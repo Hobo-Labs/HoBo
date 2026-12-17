@@ -121,10 +121,11 @@ export function createGithubOAuthSession(options: {
 		if (!raw) return undefined;
 		const key = digest(raw);
 		const record = await options.store.session(key, now());
-		if (!record || !(await control(record.controlToken, record.accountId)))
-			return undefined;
+		if (!record) return undefined;
+		const principal = await control(record.controlToken, record.accountId);
+		if (!principal) return undefined;
 		return {
-			...record,
+			principal,
 			digest: key,
 			actor: {
 				accountId: record.accountId,
@@ -133,6 +134,33 @@ export function createGithubOAuthSession(options: {
 		};
 	}
 	return {
+		async repositoryAccess(request: Request) {
+			const active = await session(request);
+			const owner = await options.trustedBootstrapControl?.(request);
+			const bootstrap = owner ? await control(owner) : undefined;
+			if (
+				owner &&
+				(!bootstrap ||
+					(active && active.principal.accountId !== bootstrap.accountId))
+			)
+				return undefined;
+			const principal = active?.principal ?? bootstrap;
+			return (
+				principal && {
+					accountId: principal.accountId,
+					installationIds: [
+						...new Set([
+							...principal.installationIds,
+							...(bootstrap?.installationIds ?? []),
+						]),
+					],
+					actor: active?.actor,
+					browser:
+						active?.digest ??
+						digest(cookie(request, "__Host-hobo_ci_bootstrap") ?? ""),
+				}
+			);
+		},
 		async authenticate(
 			request: Request,
 		): Promise<GithubSessionActor | undefined> {

@@ -1,7 +1,13 @@
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
+import {
+	isReleaseHistory,
+	isReleaseTrail,
+	type ReleaseTrail,
+} from "@hobo/cd-core/service";
 import type { CdHost } from "@hobo/cli/cd-platform";
 import { z } from "zod";
 import { CD_TOPOLOGY_PATH, escapeHtml } from "./dashboard-html.js";
+import { migrationHistory } from "./release-trails.js";
 
 const limit = 20;
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
@@ -79,6 +85,7 @@ const detail = summary
 					.optional(),
 			})
 			.optional(),
+		trails: z.array(z.custom<ReleaseTrail>(isReleaseTrail)).max(200).optional(),
 		timeline: z
 			.array(
 				z.object({
@@ -92,8 +99,10 @@ const detail = summary
 			)
 			.max(200),
 	})
-	.refine((page) =>
-		page.timeline.every((event) => event.releaseId === page.releaseId),
+	.refine(
+		(page) =>
+			page.timeline.every((event) => event.releaseId === page.releaseId) &&
+			isReleaseHistory(page),
 	);
 type Detail = z.infer<typeof detail>;
 type Target = z.infer<typeof target>;
@@ -261,6 +270,7 @@ function detailsHtml(
 	plan: Detail,
 	operations: readonly Detail[],
 	limited: boolean,
+	trails = plan.trails ?? [],
 ) {
 	const targets = plan.desired
 		.map((target) =>
@@ -279,10 +289,17 @@ function detailsHtml(
 			return `<li>${when(item.at)}${escapeHtml(item.type)}${op?.stepId ? ` · ${escapeHtml(op.stepId)}` : ""}</li>`;
 		})
 		.join("");
-	return `${monitor(link(plan.releaseId), plan.timeline.at(-1))}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
+	const last = plan.timeline.at(-1);
+	const newest = trails.at(-1);
+	const cursor =
+		newest && BigInt(newest.position) > BigInt(last?.position ?? "0")
+			? newest
+			: last;
+	return `${monitor(link(plan.releaseId), cursor)}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
  <code>${plan.releaseId}</code>${plan.planId ? `<p>Plan <code>${plan.planId}</code></p>` : ""}<p>Recorded ${when(plan.recordedAt)}</p></div>
  <h2>Targets</h2>${limited ? '<p class="empty">Showing observations for the eight most recent operations. Older observations may be unavailable.</p>' : ""}
  ${targets ? `<ol class="stages">${targets}</ol>` : '<p class="empty">No proposed targets yet.</p>'}
+ ${migrationHistory(trails, when)}
  <h2>Step timeline</h2>${timeline ? `<ol class="history">${timeline}</ol>` : '<p class="empty">No activity yet.</p>'}`;
 }
 export async function releaseDashboard(
@@ -375,7 +392,12 @@ export async function releaseDashboard(
 		}
 		return {
 			status: 200,
-			content: detailsHtml(plan, operations, ids.size > 8),
+			content: detailsHtml(
+				plan,
+				operations,
+				ids.size > 8,
+				release.trails ?? [],
+			),
 		};
 	} catch {
 		return unavailable;

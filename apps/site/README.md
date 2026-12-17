@@ -576,6 +576,16 @@ The app directory CUE schema constrains repository paths to a single owner and p
 
 `/HoBo/apps/index.json` serves the versioned public app directory. The build projects reviewed entries from the Examples catalog into the generated AppDirectory shape. Keep the actual application source in the Examples runtime. Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it before reading its code, topology or handlers. Legacy examples default to public. A self-hosting guide alone conveys no runtime support.
 
+To contribute a browser example, start from
+[`examples/try-site/apps/hello-world`](../../examples/try-site/apps/hello-world).
+Rename the directory and update `meta.id` and `meta.sourcePath` to match.
+Review the declared resources, first useful action, health check and how a
+user resets the app. Run `pnpm --filter @hobo/site examples:validate` after
+building site dependencies. This checks public metadata and descriptor
+versions without evaluating the application files. Run the site tests and
+the try-site tests for runtime and reset evidence. Reviewed evidence is
+recorded separately from author metadata.
+
 The directory uses the same WIT station as the Examples guide. A directory trial starts without restored tasks. It never sends the task list to the parent page for saving. A new frame starts with empty state. Runtime redirects or a changed source digest block startup.
 
 Browser evidence in `src/lib/examples/directory-source.ts` binds one example ID, repository revision, SHA-256 of its serialized catalog entry and a browser target. Retest start, first useful interaction and reset on a fresh build before renewing a record. The trial expires after 30 UTC days, including its test date. Changes disable only the affected listing's trial. Recipe IDs indicate compatible primitives and carry no deployment guarantee.

@@ -71,6 +71,7 @@ export function resolveHandoff(
 	if (!app) return;
 	const source = query.has("repo") ? "repository" : "catalog";
 	const expected = handoffUrl(url, app, mode, source);
+	if (!query.has("ref")) expected.searchParams.delete("ref");
 	if (expected.search !== url.search) return;
 	return {
 		app,

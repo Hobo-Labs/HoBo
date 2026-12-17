@@ -1,6 +1,11 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { isText } from "../../src/promotion/journal.js";
 import {
+	CD_SLOS,
+	createAvailabilityProbe,
 	createReleaseInvestigation,
 	createReleaseMonitor,
 	createReleaseWatch,
@@ -311,4 +316,262 @@ it("delivers sustained breach, recovery and missing alerts independently of reas
 	await expect(
 		watch.health({ ...request, signal: AbortSignal.abort() }),
 	).rejects.toThrow();
+});
+
+it("probes both cohorts and delivers OTLP and independent alerts to isolated receivers without inference", async () => {
+	const alerts: string[] = [];
+	const metrics: string[] = [];
+	let status = 200;
+	let probes = 0;
+	const server = createServer(async (req, res) => {
+		if (req.method === "HEAD") {
+			probes++;
+			res.writeHead(req.url === "/health/prior" ? 204 : status).end();
+			return;
+		}
+		let body = "";
+		req.setEncoding("utf8");
+		for await (const chunk of req) body += chunk;
+		if (req.url === "/v1/metrics") metrics.push(body);
+		else if (req.url === "/alerts") alerts.push(body);
+		else return res.writeHead(404).end();
+		res.end("{}");
+	});
+	server.listen(0, "127.0.0.1");
+	try {
+		await once(server, "listening");
+		const address = server.address();
+		if (!address || isText(address)) throw Error("No loopback");
+		const http: HttpTransport = async ({
+			url,
+			method,
+			headers,
+			body,
+			timeoutMs,
+		}) => {
+			const response = await fetch(
+				`http://127.0.0.1:${address.port}${new URL(url).pathname}`,
+				{
+					method,
+					headers,
+					body,
+					redirect: "manual",
+					signal: AbortSignal.timeout(timeoutMs),
+				},
+			);
+			return {
+				status: response.status,
+				headers: {},
+				body: await response.text(),
+			};
+		};
+		const route = {
+			http,
+			baseline: "https://target.example/health/prior",
+			candidate: "https://target.example/health/new",
+			egress: {
+				allowedHosts: ["target.example"],
+				allowedPathPrefixes: ["/health/"],
+				maxTimeoutMs: 2000,
+				maxResponseBytes: 1024,
+			},
+		};
+		const options = { ...service, deployment, exporter: exporter(http) };
+		const policy: Parameters<typeof createAvailabilityProbe>[1] = {
+			limit: 0.99,
+			severity: "ticket",
+			subject: "sre",
+			cwd: "/app",
+			maintenance: (ms) => ms < 300000,
+			notify: async (transition, severity, evidence) => {
+				await http({
+					url: "https://alerts.example/alerts",
+					method: "POST",
+					headers: {},
+					body: JSON.stringify({ transition, severity, evidence }),
+					timeoutMs: 2000,
+					maxResponseBytes: 1024,
+				});
+			},
+		};
+		expect(() =>
+			createAvailabilityProbe(options, policy, {
+				...route,
+				candidate: "https://other.example/health/new",
+			}),
+		).toThrow();
+		const probe = createAvailabilityProbe(options, policy, route);
+		expect(await probe.tick({ ...ctx, tenant: "other" })).toBe("denied");
+		for (let minute = 1; minute <= 15; minute++) {
+			status = minute === 15 ? 403 : minute >= 6 && minute <= 9 ? 503 : 200;
+			const clock = { ...ctx, now: () => minute * 60000 };
+			const tick = probe.tick(clock);
+			expect(await probe.tick(clock)).toBe("duplicate");
+			expect(await tick).toMatchObject({
+				baseline: "exported",
+				candidate: minute === 15 ? "unknown" : "exported",
+			});
+		}
+		expect(probes).toBe(30);
+		expect(metrics).toHaveLength(29);
+		expect(
+			metrics.every((body) => body.includes("hobo.infrastructure.health")),
+		).toBe(true);
+		expect(alerts.map((body) => JSON.parse(body).transition)).toEqual([
+			"breach",
+			"recovered",
+			"missing",
+		]);
+		expect(alerts.join("")).not.toContain("target.example");
+	} finally {
+		server.closeAllConnections();
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	}
+});
+
+const burn = {
+	objective: 0.99,
+	multiple: 30,
+	shortMinutes: 3,
+	longMinutes: 10,
+};
+
+function burnFixture(environment = "production", health = false) {
+	const deliveries: {
+		transition: string;
+		severity: string;
+		evidence: string;
+	}[] = [];
+	const options = health
+		? {
+				...service,
+				environment,
+				deployment,
+				layer: "infrastructure" as const,
+				metric: "health" as const,
+			}
+		: { ...service, environment, deployment };
+	const policy = {
+		limit: health ? 0.99 : 0.01,
+		burn,
+		severity: "ticket" as const,
+		subject: "sre",
+		cwd: "/work",
+		maintenance: (now: number) => now === 15 * 60000,
+		notify: async (transition: string, severity: string, evidence: string) => {
+			deliveries.push({ transition, severity, evidence });
+		},
+	};
+	const watch = createReleaseWatch(options, policy);
+	async function tick(
+		minute: number,
+		condition: "good" | "bad" | "absent" | "idle" = "good",
+		evaluate = true,
+	) {
+		const atMs = minute * 60000;
+		const clock = { tenant: "one", now: () => atMs };
+		const good = health ? 1 : 0;
+		await watch.baseline({ ...point, atMs, value: good }, clock);
+		if (condition !== "absent") {
+			const status = await watch.candidate(
+				{
+					...point,
+					atMs,
+					value: condition === "bad" ? 0.2 : good,
+					traffic: condition === "idle" ? 0 : 2,
+				},
+				clock,
+			);
+			if (condition === "idle") expect(status).toBe("no-traffic");
+		}
+		if (minute < 5 || !evaluate) return;
+		const [result, duplicate] = await Promise.all([
+			watch.evaluate(clock),
+			watch.evaluate(clock),
+		]);
+		expect(duplicate).toBe("duplicate");
+		return result;
+	}
+	return { tick, deliveries, policy, options };
+}
+
+it("requires both burn windows, suppresses maintenance and recovers only after clean samples", async () => {
+	const { tick, deliveries } = burnFixture();
+	for (let i = 1; i <= 11; i++) await tick(i, i === 1 ? "bad" : "good");
+	for (let i = 12; i <= 15; i++)
+		expect(await tick(i, "bad")).toBe("suppressed");
+	expect(deliveries).toEqual([]);
+	expect(await tick(16, "bad")).toBe("breach");
+	for (let i = 17; i <= 20; i++) expect(await tick(i)).toBe("suppressed");
+	expect(await tick(21)).toBe("recovered");
+	expect(deliveries.map((d) => d.transition)).toEqual(["breach", "recovered"]);
+});
+
+it("separates escalated availability loss, telemetry loss and no traffic by environment", async () => {
+	const production = burnFixture("prod", true);
+	const staging = burnFixture("stage", true);
+	for (const { tick, deliveries } of [production, staging]) {
+		for (let i = 1; i <= 16; i++) await tick(i, i >= 7 ? "bad" : "good");
+		expect(await tick(17, "absent")).toBe("missing");
+		for (let i = 18; i < 27; i++) expect(await tick(i)).toBe("suppressed");
+		expect(await tick(27)).toBe("recovered");
+		expect(await tick(28, "idle")).toBe("missing");
+		expect(deliveries.map((d) => [d.transition, d.severity])).toEqual([
+			["breach", "ticket"],
+			["escalated", "page"],
+			["missing", "ticket"],
+			["recovered", "ticket"],
+			["missing", "ticket"],
+		]);
+	}
+	expect(
+		new Set(
+			[...production.deliveries, ...staging.deliveries].map((d) => d.evidence),
+		).size,
+	).toBe(10);
+});
+
+it("withholds a long-window-only spike and refuses to bridge gaps beyond retained samples", async () => {
+	const { tick, deliveries } = burnFixture();
+	for (let i = 1; i <= 10; i++) await tick(i, i <= 6 ? "bad" : "good");
+	expect(deliveries).toEqual([]);
+	for (let i = 11; i <= 15; i++) await tick(i, "good", false);
+	expect(await tick(16)).toBe("missing");
+});
+
+it("rejects unbounded, inverted and unreachable burn thresholds before collection", () => {
+	const { options, policy } = burnFixture();
+	for (const invalid of [
+		{ objective: 1 },
+		{ objective: 0 },
+		{ multiple: NaN },
+		{ multiple: 1 },
+		{ multiple: 101 },
+		{ shortMinutes: 1 },
+		{ shortMinutes: 10 },
+		{ longMinutes: 4 },
+		{ longMinutes: 10.2 },
+		{ longMinutes: 1441 },
+	]) {
+		expect(() =>
+			createReleaseWatch(options, { ...policy, burn: { ...burn, ...invalid } }),
+		).toThrow(RangeError);
+	}
+});
+
+it("provides separate SLOs and suppresses an isolated outlier after warm-up", async () => {
+	const objectives = new Map(CD_SLOS.map((slo) => [slo.name, slo]));
+	for (const name of [
+		"release-availability",
+		"release-errors",
+		"release-latency",
+		"release-saturation",
+		"reconcile-convergence",
+		"collection-freshness",
+	]) {
+		expect(objectives.get(name)?.windowMs).toBe(28 * 86400000);
+	}
+	const { tick, deliveries } = burnFixture();
+	for (let i = 1; i <= 25; i++) await tick(i, i === 12 ? "bad" : "good");
+	expect(deliveries).toEqual([]);
 });

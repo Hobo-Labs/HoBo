@@ -187,9 +187,10 @@ export async function yardTrail(
 ) {
 	const set = input.desired;
 	const resource = pin.resource ?? "application";
-	const params = input.resolved.plan.resources.find(
+	const planned = input.resolved.plan.resources.find(
 		(r) => r.name === resource,
-	)?.realizationParameters;
+	);
+	const params = planned?.realizationParameters;
 	const source =
 		set.origin === SetOrigin.ROLLBACK ? undefined : params?.yardSource;
 	let from = isJsonObject(source) ? source : undefined;
@@ -259,7 +260,18 @@ export async function yardTrail(
 					physicalIdHash: sha256Digest(Buffer.from(physicalId)),
 					artifactDigest: pin.artifactDigest,
 				}
-			: { ...common, from: from ? trailEndpoint(from) : null, to, trail };
+			: {
+					...common,
+					from: from ? trailEndpoint(from) : null,
+					to,
+					trail,
+					...(planned?.deps.length &&
+						(!history.length ||
+							(isJsonObject(history[0]?.data) &&
+								history[0].data.dependsOn)) && {
+							dependsOn: planned.deps.map(trailLabel),
+						}),
+				};
 		const prior = history[seq - 1];
 		if (prior) {
 			if (

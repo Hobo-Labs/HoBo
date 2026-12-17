@@ -1,9 +1,5 @@
 import type { JsonObject, PositionedEvent, PrincipalRef } from "@hobo/core";
 import {
-	containsProviderCredential,
-	EMBEDDED_ACCESS_CREDENTIAL,
-} from "@hobo/secrets-locators/credential-patterns";
-import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "../_generated/cd_pb.js";
@@ -29,22 +25,13 @@ import {
 	type OperationStatus,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
+import { acceptedReceipt, followStream } from "./release-continuation.js";
+import { safeText } from "./release-label.js";
+import { releaseTrailProjection } from "./release-trails.js";
 import type { ReleaseReader } from "./release-views.js";
+import type { ReleaseReadRoute } from "./routes.js";
 import { recordJson } from "./wire.js";
 
-const textPattern = /^[A-Za-z0-9][A-Za-z0-9_+:./-]{0,255}$/u;
-export function safeText<T>(v: T) {
-	if (
-		!isJsonString(v) ||
-		!textPattern.test(v) ||
-		v.includes("://") ||
-		/^eyJ[A-Za-z0-9_-]+\.eyJ/u.test(v) ||
-		containsProviderCredential(v) ||
-		EMBEDDED_ACCESS_CREDENTIAL.test(v)
-	)
-		return;
-	return v;
-}
 function count<T>(v: T) {
 	return isJsonNumber(v) && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
 }
@@ -162,6 +149,13 @@ type StepView = {
 	status?: RolloutStatus;
 };
 type PlanEntry = {
+	submission?: {
+		requestDigest: Digest;
+		operationId: Digest;
+		at: string;
+		version: number;
+		stopped?: string;
+	};
 	steps: Map<string, StepView>;
 	rolloutVersion: number;
 	paused: boolean;
@@ -187,6 +181,10 @@ type OperationEntry = {
 	requestDigest: Digest;
 	fence: bigint;
 };
+type ProjectedOperation = Omit<OperationEntry, "fence"> & {
+	submitted?: boolean;
+	failure?: string;
+};
 function opState(type: string): OperationStatus | undefined {
 	switch (type) {
 		case "release.OperationIntent":
@@ -201,27 +199,98 @@ function opState(type: string): OperationStatus | undefined {
 			return;
 	}
 }
-export function releaseProjection(reader: ReleaseReader) {
+export function releaseProjection(
+	reader: ReleaseReader,
+	scope: ReleaseReadRoute | "stream",
+) {
+	const trails =
+		scope !== "stream" && scope.kind === "releases"
+			? undefined
+			: releaseTrailProjection(reader.ctx.tenant, scope);
 	const releases = new Map<string, ReleaseEntry>();
 	const plans = new Map<string, PlanEntry>();
 	const operations = new Map<string, OperationEntry>();
 	const proposers = new Map<string, ReadonlySet<string>>();
-	function destinations(plan: PlanEntry, subject?: OperationEntry) {
+	const scheduled = new Map<string, JsonObject>();
+	const admitted = new Map<string, PlanEntry>();
+	function operation(id: string): ProjectedOperation | undefined {
+		const actual = operations.get(id);
+		const plan = admitted.get(id);
+		if (!plan?.submission) return actual;
+		const { submission } = plan;
+		const target = plan.desired.find(
+			(t) => plan.steps.get(t.stepId)?.operationId === id,
+		);
+		const step = target && plan.steps.get(target.stepId);
+		if (
+			!target?.operation ||
+			!step ||
+			(actual && actual.requestDigest !== step.configDigest)
+		)
+			return;
+		const done = step.status === "READY" || step.status === "HEALTH_BREACH";
+		const failure =
+			done || !submission.stopped
+				? undefined
+				: submission.stopped === "settled"
+					? "INSUFFICIENT_EVIDENCE"
+					: submission.stopped;
+		const uncertain = failure === "UNKNOWN_OUTCOME";
+		const entry = actual ?? {
+			releaseId: plan.releaseId,
+			planId: plan.planId,
+			stepId: target.stepId,
+			targetId: target.targetId,
+			operationId: step.operationId,
+			action: target.operation,
+			state: "running" as const,
+			at: submission.at,
+			requestDigest: step.configDigest,
+			evidenceDigest: undefined,
+			seq: 0,
+		};
+		return {
+			...entry,
+			submitted: true,
+			seq: entry.seq + submission.version + (failure ? 1 : 0),
+			...(failure
+				? {
+						failure,
+						at: submission.at,
+						state:
+							uncertain || entry.state === "uncertain"
+								? ("uncertain" as const)
+								: entry.state === "running"
+									? ("cancelled" as const)
+									: entry.state,
+					}
+				: undefined),
+		};
+	}
+	function destinations(plan: PlanEntry, subject?: ProjectedOperation) {
 		return plan.desired.map((target) => {
 			const match = plan.steps.get(target.stepId);
 			const step =
 				subject && subject.operationId !== match?.operationId
 					? undefined
 					: match;
+			const current = step && operation(step.operationId);
 			const operationId =
-				step &&
-				operations.get(step.operationId)?.requestDigest === step.configDigest
+				step && current?.requestDigest === step.configDigest
 					? step.operationId
 					: undefined;
 			const terminal =
 				step?.status === "READY" || step?.status === "HEALTH_BREACH";
 			const rolloutStatus =
-				step && plan.paused && !terminal ? "PAUSED" : step?.status;
+				step && plan.paused && !terminal
+					? "PAUSED"
+					: current?.failure
+						? current.state === "uncertain"
+							? "UNKNOWN_OUTCOME"
+							: current.failure === "REVOKED"
+								? "REVOKED"
+								: "POLICY"
+						: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
 			return { ...target, operationId, rolloutStatus };
 		});
 	}
@@ -232,13 +301,18 @@ export function releaseProjection(reader: ReleaseReader) {
 		position,
 	}: PositionedEvent): TimelineEntry | undefined {
 		const { type, streamId, data, seq } = event;
-		if (
-			event.tenant !== tenant ||
-			event.v !== 1 ||
-			!type.startsWith("release.") ||
-			!isJsonObject(data)
-		)
+		if (event.tenant !== tenant || event.v !== 1 || !isJsonObject(data)) return;
+		if (!type.startsWith("release.")) {
+			const item = trails?.observe(event, data, position);
+			if (item)
+				return {
+					type,
+					position: item.position,
+					at: item.at,
+					releaseId: item.releaseId,
+				};
 			return;
+		}
 		const common = { type, position: String(position), at: event.ts };
 		if (
 			type === CD_EVENTS.ReleaseRecorded ||
@@ -310,8 +384,75 @@ export function releaseProjection(reader: ReleaseReader) {
 			release.timeline.push(item);
 			return item;
 		}
+		if (type === "release.CommandDecided") {
+			const pending = scheduled.get(streamId);
+			if (!pending) return;
+			scheduled.delete(streamId);
+			const id = digest(pending.planDigest);
+			const plan = id && plans.get(id);
+			const app = plan && releases.get(plan.releaseId)?.app;
+			const receipt = app && acceptedReceipt(event, pending, app);
+			const requestDigest = digest(pending.requestDigest);
+			const operationId = digest(pending.operationId);
+			if (
+				!plan ||
+				(plan.submission && plan.submission.stopped !== "REVOKED") ||
+				!receipt ||
+				receipt.subjectId !== plan.releaseId ||
+				!requestDigest ||
+				!operationId
+			)
+				return;
+			const ids = new Set(receipt.evidenceRefs.slice(1, -1));
+			if (
+				ids.size !== plan.steps.size ||
+				ids.size + 2 !== receipt.evidenceRefs.length ||
+				![...plan.steps.values()].every((step) => ids.has(step.operationId))
+			)
+				return;
+			plan.submission = {
+				requestDigest,
+				operationId,
+				at: event.ts,
+				version: plan.submission ? plan.submission.version + 2 : 1,
+			};
+			for (const key of ids) admitted.set(key, plan);
+			return;
+		}
 		const planId = digest(data.planDigest);
 		if (!planId) return;
+		if (
+			type === "release.ObservationScheduled" ||
+			type === "release.ObservationStopped"
+		) {
+			const plan = plans.get(planId);
+			const release = plan && releases.get(plan.releaseId);
+			if (
+				plan?.review !== "accepted" ||
+				!release ||
+				streamId !== followStream(tenant, release.app) ||
+				data.generation !== plan.generation
+			)
+				return;
+			if (type === "release.ObservationScheduled") {
+				if (
+					(!plan.submission || plan.submission.stopped === "REVOKED") &&
+					digest(data.requestRef) &&
+					digest(data.admission)
+				)
+					scheduled.set(`cd-release-command-${data.requestRef}`, data);
+			} else if (
+				plan.submission &&
+				!plan.submission.stopped &&
+				plan.submission.operationId === data.operationId &&
+				plan.submission.requestDigest === data.requestDigest &&
+				isJsonString(data.reason)
+			) {
+				plan.submission.stopped = data.reason;
+				plan.submission.at = event.ts;
+			}
+			return;
+		}
 		const verb = reviewAction(type);
 		if (verb || type === "release.PlanAccepted") {
 			const id = digest(data.releaseId);
@@ -404,6 +545,26 @@ export function releaseProjection(reader: ReleaseReader) {
 						return;
 					proposers.delete(planId);
 					review = verb === "approve" ? "approved" : "rejected";
+				}
+			}
+			if (review === "accepted" && trails) {
+				for (const target of desired) {
+					const freight = release.bindings.find(
+						(b) => b.key === target.memberKey,
+					)?.freightId;
+					const key =
+						desired.length === 1
+							? planId
+							: steps.get(target.stepId)?.operationId;
+					if (key && freight)
+						trails.accept(
+							target,
+							planId,
+							key,
+							id,
+							freight,
+							steps.get(target.stepId)?.operationId,
+						);
 				}
 			}
 			plans.set(planId, {
@@ -555,5 +716,5 @@ export function releaseProjection(reader: ReleaseReader) {
 		releases.get(plan.releaseId)?.timeline.push(item);
 		return item;
 	}
-	return { releases, plans, operations, apply, destinations };
+	return { releases, plans, operation, apply, destinations, trails };
 }

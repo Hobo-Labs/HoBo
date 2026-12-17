@@ -195,6 +195,7 @@ export interface RelayRealization {
 }
 
 export type RelayDeliveryInput = Readonly<{
+	bitwardenProjection?: boolean;
 	/** The relay's project directory (holds `deploy/delivery.ts`). */
 	cwd: string;
 	env: Readonly<Record<string, string | undefined>>;
@@ -797,7 +798,11 @@ async function deliverWith(
 	);
 	const railCatalog = createJournalRailCatalog({ store });
 	const policyPack = createCdBaselinePack();
-	const joined = await loadRelayJoinedYards(input.cwd, input.yard);
+	const joined = await loadRelayJoinedYards(
+		input.cwd,
+		input.yard,
+		input.bitwardenProjection ? "bitwardenRelayJunction" : undefined,
+	);
 	const registry = createRegistryFromProviders([
 		relayYardRegistryProvider(input.yard),
 		...joined.map((yard) => relayYardRegistryProvider(yard, true)),

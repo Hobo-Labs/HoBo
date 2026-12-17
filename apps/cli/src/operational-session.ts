@@ -9,6 +9,7 @@ import {
 	type SessionRequest,
 } from "@hobo/identity-core";
 import { createTrustedVault } from "@hobo-labs/core";
+import { localFleetRequest } from "./fleet-local.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {
@@ -96,7 +97,7 @@ export async function operationalSession(input: {
 	const verb = request?.verb ?? "fleet";
 	if (
 		request?.help ||
-		(!request && (argv[1] === "--help" || argv[1] === "-h")) ||
+		(!request && localFleetRequest(argv)) ||
 		verb === "doctor" ||
 		verb === "recipes" ||
 		verb === "plan" ||
@@ -109,7 +110,8 @@ export async function operationalSession(input: {
 		(env.CI && env.CI !== "false" && env.CI !== "0") ||
 			env.GITHUB_ACTIONS === "true",
 	);
-	if (verb === "login") return unattended ? "denied" : "local";
+	if (verb === "login")
+		return unattended && !request?.flags.logout ? "denied" : "local";
 	try {
 		const override =
 			verb === "ci" || verb === "cd" ? relayFlagOf(argv) : undefined;
