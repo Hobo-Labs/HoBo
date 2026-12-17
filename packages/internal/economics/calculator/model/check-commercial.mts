@@ -1,3 +1,4 @@
+import "./rejection-phase.mts";
 import "./check-precision.mts";
 import "./check-distribution.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
