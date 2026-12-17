@@ -29,9 +29,11 @@ export function valuationTerms(
 	value: string,
 	spec: Pick<Valuation, "price" | "per" | "deduct" | "minimum" | "maximum">,
 	get: (ref: string) => string,
+	product: (value: string) => string = (x) => x,
 ) {
 	const required: string[] = [];
-	if (spec.price !== undefined) value = `(* ${value} ${get(spec.price)})`;
+	if (spec.price !== undefined)
+		value = product(`(* ${value} ${get(spec.price)})`);
 	if (spec.per !== undefined) {
 		const per = get(spec.per);
 		required.push(`(> ${per} 0)`);
@@ -89,7 +91,7 @@ function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 		.flatMap((f) => f.samples ?? [])
 		.filter((x) => x.name === m.source);
 	const values = observations.map((x) =>
-		p.term(
+		p.bounded(
 			quantize(`(* ${decimal(x.value)} ${decimal(x.multiplier ?? "1")})`, m),
 		),
 	);
@@ -237,13 +239,15 @@ export function scenario(
 				value = delta;
 			}
 		} else if (spec.baseline !== undefined) p.requireTerm(`(not ${guard})`);
-		const adjusted = valuationTerms(value, spec, get);
+		const adjusted = valuationTerms(value, spec, get, (x) =>
+			p.bounded(x, guard),
+		);
 		p.requireTerm(implies(guard, adjusted.allowed));
 		value = adjusted.result;
 		if (spec.multiple !== undefined)
 			p.requireTerm(implies(guard, `(> ${decimal(spec.multiple)} 0)`));
 		else if (spec.rounding) p.requireTerm(`(not ${guard})`);
-		return { amount: p.term(quantize(value, spec)), delta };
+		return { amount: p.bounded(quantize(value, spec), guard), delta };
 	}
 	function add(table: Map<string, string>, key: string, value: string) {
 		table.set(key, p.term(sum([table.get(key) ?? "0.0", value])));
@@ -349,9 +353,9 @@ export function scenario(
 						);
 						index = p.term(sum([index, choose(run, "1")]));
 						if (monetary) {
-							const change = p.term(choose(run, flow));
-							cash = p.term(sum([cash, change]));
-							subtotal = p.term(sum([subtotal, change]));
+							const change = p.bounded(choose(run, flow));
+							cash = p.bounded(sum([cash, change]));
+							subtotal = p.bounded(sum([subtotal, change]));
 							add(paid, account, change);
 							add(line, account, change);
 						} else if (kind === "credit") {

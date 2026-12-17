@@ -1,3 +1,4 @@
+import "./check-precision.mts";
 import "./check-distribution.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,6 +11,8 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { scenario } from "./scenario.mts";
+import { problem } from "./terms.mts";
 import { verifyCommercial } from "./verify-commercial.mts";
 
 function choice(input: CommercialRequest) {
@@ -527,3 +530,81 @@ console.log(
 	"commercial manifest obligations and rejected mutations",
 );
 await import("./check-manifests.mts");
+
+for (const [factor, repeat] of [
+	[`1${"0".repeat(59)}`, 16],
+	[`0.${"0".repeat(35)}1`, 13],
+] as const) {
+	for (const active of [true, false]) {
+		const request = parseCommercialRequest({
+			currency: "USD",
+			objective: "expected",
+			limit: 1,
+			scenarios: [{ id: "one", probabilityBps: 10000, frames: [{ at: 0 }] }],
+			plans: [
+				{
+					id: "product",
+					decisions: [
+						{
+							mode: "all",
+							rules: [
+								{
+									id: "seed",
+									postings: [
+										{
+											kind: "set",
+											account: "power",
+											value: { quantity: factor },
+										},
+									],
+								},
+								{
+									id: "grow",
+									repeat,
+									postings: [
+										{
+											kind: "set",
+											account: "power",
+											value: { quantity: "var:power", price: factor },
+										},
+									],
+								},
+								{
+									id: "divide",
+									conditions: [
+										{ left: "1", relation: "eq", right: active ? "1" : "0" },
+									],
+									postings: [
+										{
+											kind: "charge",
+											account: "net",
+											value: {
+												quantity: "var:power",
+												price: factor,
+												per: factor,
+											},
+										},
+									],
+								},
+							],
+						},
+					],
+				},
+			],
+		});
+		const proof = problem();
+		scenario(proof, request, request.plans[0], request.scenarios[0]);
+		proof.check(
+			"price multiplication precedes division",
+			"true",
+			active ? "unsat" : "sat",
+		);
+		equal(proof.prove(), 1);
+		if (active)
+			throws(
+				() => optimizeCommercialPlan(request),
+				/commercial arithmetic precision exceeded/,
+			);
+		else equal(optimizeCommercialPlan(request).status, "optimal");
+	}
+}
