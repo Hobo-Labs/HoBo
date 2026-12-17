@@ -1,6 +1,7 @@
 import {
 	ARTIFACT_REASON,
 	createArtifactStore as createPort,
+	sha256Digest,
 } from "@hobo/cd-core/artifacts";
 import {
 	bytesOf,
@@ -20,7 +21,11 @@ import {
 	META,
 	rejection,
 } from "../../../../cd/core/test/artifacts/backend-suite.js";
-import { createS3ArtifactStore as createArtifactStore } from "../src/index.js";
+import {
+	createS3ArtifactStore as createArtifactStore,
+	createS3SourceReader,
+	type S3SourceDependencies,
+} from "../src/index.js";
 import { FakeS3 } from "./fake-s3.js";
 
 const SECRET_KEY = "s3cr3t-AKIA-never-logged-0123456789";
@@ -297,5 +302,249 @@ describe("s3-compatible backend", () => {
 			(await rejection(store.has(pinned(`sha256:${"0".repeat(64)}`)))).code,
 		).toBe(ARTIFACT_REASON.credentialUnavailable);
 		expect(s3.requests).toEqual([]);
+	});
+});
+
+const external = {
+	endpoint: "https://objects.example.test",
+	bucket: "publisher-outputs",
+	account: "111122223333",
+	region: "us-east-1",
+	prefix: "checkout/",
+	credentialRef: "owner://PUBLISHER_READ",
+};
+const selected = { key: "checkout/app.bin", versionId: "old+/=" };
+const binary = Uint8Array.of(0, 255, 128, 10);
+const signal = new AbortController().signal;
+function sourceHarness(
+	respond: (request: Request) => Response,
+	unversioned?: S3SourceDependencies["unversioned"],
+) {
+	const requests: Request[] = [];
+	const credentials = new StaticCredentials({
+		accessKeyId: "AKIDEXAMPLE",
+		secretAccessKey: SECRET_KEY,
+	});
+	const deps: S3SourceDependencies = {
+		credentials,
+		now: () => T0,
+		authorize: async (location) =>
+			location.endpoint === external.endpoint &&
+			location.account === external.account &&
+			location.bucket === external.bucket &&
+			location.prefix === external.prefix,
+		fetch: async (url, init) => {
+			const request = new Request(url, init);
+			requests.push(request);
+			return respond(request);
+		},
+	};
+	return {
+		reader: createS3SourceReader(
+			external,
+			unversioned ? { ...deps, unversioned } : deps,
+		),
+		deps,
+		requests,
+		credentials,
+	};
+}
+
+describe("external S3 release inputs", () => {
+	it("reads the pinned binary twice despite a different current version", async () => {
+		const h = sourceHarness((request) => {
+			const pinnedVersion =
+				new URL(request.url).searchParams.get("versionId") ===
+				selected.versionId;
+			return new Response(pinnedVersion ? binary : "new head", {
+				headers: {
+					"x-amz-version-id": pinnedVersion ? selected.versionId : "current",
+					"content-type": "application/octet-stream",
+					etag: "opaque-multipart-123",
+				},
+			});
+		});
+		for (let attempt = 0; attempt < 2; attempt++) {
+			expect(await h.reader.read(selected, signal)).toEqual({
+				...selected,
+				bytes: binary,
+				digest: sha256Digest(binary),
+				sizeBytes: 4,
+				mediaType: "application/octet-stream",
+			});
+		}
+		expect(h.credentials.calls).toHaveLength(2);
+		expect(h.requests).toHaveLength(2);
+		for (const request of h.requests) {
+			expect(request.method).toBe("GET");
+			expect(request.redirect).toBe("manual");
+			expect(request.headers.get("authorization")).toContain(
+				"x-amz-expected-bucket-owner",
+			);
+			expect(request.headers.get("x-amz-expected-bucket-owner")).toBe(
+				external.account,
+			);
+		}
+	});
+
+	it("requires independently verified evidence and retained identical bytes for unversioned objects", async () => {
+		const key = "checkout/index.json";
+		const digest = sha256Digest(binary);
+		const respond = () =>
+			new Response(binary, {
+				headers: { etag: digest, "x-amz-version-id": "null" },
+			});
+		const missing = sourceHarness(respond);
+		await expect(
+			missing.reader.read({ key, digest }, signal),
+		).rejects.toMatchObject({ code: ARTIFACT_REASON.unverifiable });
+		const retained: Uint8Array[] = [];
+		const proof = {
+			verifySignedDigest: async () => true,
+			retain: async (item) => {
+				retained.push(item.bytes);
+				return sha256Digest(item.bytes);
+			},
+		} satisfies NonNullable<S3SourceDependencies["unversioned"]>;
+		const invalid = sourceHarness(respond, {
+			...proof,
+			verifySignedDigest: async () => false,
+		});
+		await expect(
+			invalid.reader.read({ key, digest }, signal),
+		).rejects.toMatchObject({ code: ARTIFACT_REASON.unverifiable });
+		const h = sourceHarness(respond, proof);
+		await expect(h.reader.read({ key }, signal)).rejects.toMatchObject({
+			code: ARTIFACT_REASON.unverifiable,
+		});
+		expect((await h.reader.read({ key, digest }, signal)).digest).toBe(digest);
+		const changed = sourceHarness(
+			() => new Response("changed", { headers: { etag: digest } }),
+			proof,
+		);
+		await expect(
+			changed.reader.read({ key, digest }, signal),
+		).rejects.toMatchObject({ code: ARTIFACT_REASON.digestMismatch });
+		expect(retained).toEqual([binary]);
+		const lost = sourceHarness(respond, {
+			...proof,
+			retain: async () => sha256Digest(bytesOf("other")),
+		});
+		await expect(
+			lost.reader.read({ key, digest }, signal),
+		).rejects.toMatchObject({ code: ARTIFACT_REASON.digestMismatch });
+	});
+
+	it("denies path, account and endpoint substitutions before acquiring credentials", async () => {
+		const h = sourceHarness(() => new Response("denied"));
+		for (const key of [
+			"checkout/../app",
+			"checkout/./app",
+			"/checkout/app",
+			"checkout//app",
+			"checkout2/app",
+			"checkout/%2e%2e/app",
+			"checkout/%252fescape",
+			"checkout/a\\b",
+			"checkout/a?acl",
+		]) {
+			await expect(
+				h.reader.read({ ...selected, key }, signal),
+			).rejects.toMatchObject({ code: ARTIFACT_REASON.coordinateInvalid });
+		}
+		for (const override of [
+			{ account: "999999999999" },
+			{ endpoint: "https://foreign.example" },
+			{ bucket: "another-bucket" },
+		]) {
+			const reader = createS3SourceReader({ ...external, ...override }, h.deps);
+			await expect(reader.read(selected, signal)).rejects.toMatchObject({
+				code: ARTIFACT_REASON.backendRejected,
+			});
+		}
+		const substituted = { ...selected, endpoint: "https://foreign.example" };
+		await expect(h.reader.read(substituted, signal)).rejects.toMatchObject({
+			code: ARTIFACT_REASON.coordinateInvalid,
+		});
+		expect(h.credentials.calls).toEqual([]);
+		expect(h.requests).toEqual([]);
+	});
+
+	it("fails closed on truncated pages, repeated continuation tokens and out-of-prefix keys", async () => {
+		for (const xml of [
+			"<ListBucketResult><IsTruncated>false</IsTruncated>",
+			"<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>loop</NextContinuationToken></ListBucketResult>",
+			"<ListBucketResult><IsTruncated>false</IsTruncated><Key>other/secret</Key></ListBucketResult>",
+		]) {
+			const h = sourceHarness(() => new Response(xml));
+			await expect(h.reader.keys(signal).next()).rejects.toMatchObject({
+				name: "ArtifactStoreError",
+			});
+			expect(h.requests.length).toBeLessThanOrEqual(2);
+		}
+	});
+
+	it("refuses denied, missing, redirected, partial or drifting versions without retrying at head", async () => {
+		for (const [status, code] of [
+			[403, ARTIFACT_REASON.backendRejected],
+			[404, ARTIFACT_REASON.missing],
+			[302, ARTIFACT_REASON.backendRejected],
+			[206, ARTIFACT_REASON.backendRejected],
+			[200, ARTIFACT_REASON.digestMismatch],
+		] as const) {
+			const h = sourceHarness(
+				() =>
+					new Response(SECRET_KEY, {
+						status,
+						headers: { "x-amz-version-id": "other" },
+					}),
+			);
+			const error = await rejection(h.reader.read(selected, signal));
+			expect(error.code).toBe(code);
+			expect(error.message).not.toContain(SECRET_KEY);
+			expect(h.requests).toHaveLength(1);
+			expect(
+				new URL(h.requests[0]?.url ?? "").searchParams.get("versionId"),
+			).toBe(selected.versionId);
+		}
+	});
+
+	it("cancels an in-flight stream and never accepts partial or oversized bytes", async () => {
+		const controller = new AbortController();
+		let cancelled = false;
+		const headers = { "x-amz-version-id": selected.versionId };
+		const h = sourceHarness(
+			() =>
+				new Response(
+					new ReadableStream({
+						pull(stream) {
+							stream.enqueue(binary);
+							controller.abort();
+						},
+						cancel() {
+							cancelled = true;
+						},
+					}),
+					{ headers },
+				),
+		);
+		await expect(
+			h.reader.read(selected, controller.signal),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(cancelled).toBe(true);
+		for (const [length, code] of [
+			["5", ARTIFACT_REASON.sizeMismatch],
+			["536870913", ARTIFACT_REASON.tooLarge],
+		] as const) {
+			const incomplete = sourceHarness(
+				() =>
+					new Response(binary, {
+						headers: { ...headers, "content-length": length },
+					}),
+			);
+			await expect(
+				incomplete.reader.read(selected, signal),
+			).rejects.toMatchObject({ code });
+		}
 	});
 });

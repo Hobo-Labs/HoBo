@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,11 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
+import {
+	type CampDataHandoverInput,
+	executeCampDataHandover,
+	readCampDataAuthority,
+} from "../src/camp-handover.js";
 import {
 	executeDataHandover,
 	inspectDataHandover,
@@ -97,6 +103,198 @@ const path = parseCustodyPath({
 });
 
 describe("Trails durable data handover", () => {
+	it.each(["finalize", "rollback"] as const)(
+		"recovers a native Camp cutover across a missing receiver receipt and can %s",
+		async (decision) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-camp-native-"));
+			const journalStore = createRuntimeLocalEventStore({
+				dataDir: join(dir, "facts"),
+				clock: createManualClock(),
+			});
+			const journal = createEventStoreMigrationJournal(journalStore, {
+				tenant: "acme",
+				actor: { kind: "system", id: "controller" },
+			});
+			const key = generateKeyPairSync("ed25519");
+			const badKey = generateKeyPairSync("ed25519");
+			const sourceOptions = {
+				path: join(dir, "old.sqlite"),
+				clock: () => NOW,
+				operationReceivers: new Map([["station-key", key.publicKey]]),
+			};
+			let source = createSqliteEngine(sourceOptions);
+			const target = createSqliteEngine({
+				path: join(dir, "new.sqlite"),
+				clock: () => NOW,
+			});
+			const scope = scopeOf("orders");
+			let funded = false;
+			let foreign = false;
+			let live = targetRoute;
+			let active = false;
+			let validSigner = false;
+			let completions = 0;
+			let soak: "hold" | "rollback" | "finalize" = "hold";
+			const input = (): CampDataHandoverInput => ({
+				tenant: "acme",
+				campId: "orders",
+				setId: "set-native",
+				scope,
+				schema,
+				journal,
+				source: { ...sourceRoute, engine: source },
+				target: { ...targetRoute, engine: target },
+				expectedGeneration: 0,
+				receiverKeyId: "station-key",
+				clock: () => NOW,
+				revalidate: async () => {},
+				policy: () =>
+					evaluateCustodyPath({
+						path,
+						policy: { classification: "public" },
+						now: NOW,
+					}),
+				soakDecision: () => soak,
+				async acquire(request) {
+					expect(active).toBe(false);
+					expect(request).toMatchObject({
+						campId: "orders",
+						tenant: "acme",
+						source: sourceRoute,
+						target: targetRoute,
+						scopeTenant: "",
+					});
+					active = true;
+					return {
+						async verify() {
+							return {
+								locked: active,
+								funded,
+								requestDigest: foreign ? "other" : request.requestDigest,
+							};
+						},
+						async observeSource() {
+							return live;
+						},
+						async signReceipt(payload) {
+							expect(active).toBe(true);
+							expect((await readCampDataAuthority(input()))?.current).toEqual(
+								completions === 0 ? targetRoute : sourceRoute,
+							);
+							if (validSigner) completions++;
+							return sign(
+								null,
+								Buffer.from(payload),
+								validSigner ? key.privateKey : badKey.privateKey,
+							).toString("base64url");
+						},
+						async release() {
+							active = false;
+						},
+					};
+				},
+			});
+			try {
+				await source.datasets.ensureDataset(schema);
+				const record = parseCanonicalRecord(schema, { id: "a", total: "1" });
+				await source.records.write({
+					dataset: "orders",
+					mutations: [
+						upsertMutation("", encodeRecordKey(schema, record), record),
+					],
+				});
+				await expect(executeCampDataHandover(input())).rejects.toThrow(
+					/lock or funding/u,
+				);
+				funded = true;
+				foreign = true;
+				await expect(executeCampDataHandover(input())).rejects.toThrow(
+					/lock or funding/u,
+				);
+				foreign = false;
+				await expect(executeCampDataHandover(input())).rejects.toThrow(
+					/Live Camp source/u,
+				);
+				expect(await readCampDataAuthority(input())).toBeUndefined();
+				live = sourceRoute;
+				await expect(
+					executeCampDataHandover({
+						...input(),
+						pattern: "offline-copy",
+						pauseAfter: "verify",
+					}),
+				).rejects.toThrow(/pause phase/u);
+				const expand = () =>
+					executeCampDataHandover({ ...input(), pauseAfter: "verify" });
+				const first = await expand();
+				expect(first).toMatchObject({ status: "held", phase: "verify" });
+				await expect(expand()).resolves.toMatchObject({
+					status: "held",
+					phase: "verify",
+					facts: first.facts,
+				});
+				expect(await readCampDataAuthority(input())).toEqual({
+					generation: 1,
+					current: sourceRoute,
+				});
+				await expect(
+					executeCampDataHandover({ ...input(), expectedGeneration: 1 }),
+				).rejects.toThrow(/unsettled/u);
+				await expect(
+					executeCampDataHandover({ ...input(), receiverKeyId: "changed" }),
+				).rejects.toThrow(/admission/u);
+				await expect(executeCampDataHandover(input())).rejects.toThrow(
+					/untrusted/u,
+				);
+				expect(active).toBe(false);
+				const operation = source.fence?.operation;
+				expect(await operation?.inspect(scope)).toMatchObject({
+					status: "held",
+				});
+				const fenceToken = await source.fence?.heldToken(scope);
+				if (!fenceToken || !source.fence)
+					throw new Error("Missing native source fence.");
+				await expect(
+					Promise.resolve().then(() =>
+						source.fence?.release({ scope, fenceToken }),
+					),
+				).rejects.toThrow(/still held/u);
+				await source.close();
+				source = createSqliteEngine(sourceOptions);
+				validSigner = true;
+				const restored = await executeCampDataHandover(input());
+				expect(restored.status).toBe("held");
+				expect(await readCampDataAuthority(input())).toEqual({
+					generation: 1,
+					current: targetRoute,
+				});
+				expect(await source.fence?.operation?.inspect(scope)).toBeUndefined();
+				expect(completions).toBe(1);
+				expect(
+					await target.verify?.digest({ scope, buckets: 4 }),
+				).toMatchObject({ count: 1 });
+				soak = decision;
+				const final = await executeCampDataHandover(input());
+				expect(final.status).toBe(
+					decision === "finalize" ? "completed" : "rolled-back",
+				);
+				expect((await readCampDataAuthority(input()))?.current).toEqual(
+					decision === "finalize" ? targetRoute : sourceRoute,
+				);
+				expect(completions).toBe(decision === "finalize" ? 1 : 2);
+				expect(
+					await source.verify?.digest({ scope, buckets: 4 }),
+				).toMatchObject({ count: decision === "finalize" ? 0 : 1 });
+				expect(active).toBe(false);
+			} finally {
+				await source.close();
+				await target.close();
+				journalStore.close();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("resumes a fenced, zero-loss copy on real stores and retires only after soak", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-trail-handover-"));
 		const sourcePath = join(dir, "source.db"),

@@ -1,4 +1,5 @@
 import type { JsonObject } from "@hobo/core";
+import { RELEASE_ROLLOUT_STATUSES } from "./release-projection.js";
 
 export type CdApiSchema = JsonObject;
 
@@ -57,8 +58,159 @@ type CdApiSchemaName =
 	| "FailoverList"
 	| "ComplianceList"
 	| "HealthReport"
+	| "ReleasePage"
+	| "ReleaseView"
+	| "PlanView"
+	| "OperationView"
+	| "StreamGap"
 	| "StreamFrame";
 
+const integer = { type: "integer" } satisfies CdApiSchema;
+const digest = {
+	type: "string",
+	pattern: "^sha256:[0-9a-f]{64}$",
+} satisfies CdApiSchema;
+const identityFields = {
+	releaseId: digest,
+	app: str,
+	version: str,
+	recordedAt: str,
+	withdrawn: bool,
+};
+const fields = {
+	v: { const: 1 },
+	...identityFields,
+	identity: record("ReleaseRecord", ["v", "app", "members", "version"]),
+	bindings: arrayOf(
+		obj(["key", "evidenceRefs"], {
+			key: str,
+			freightId: str,
+			evidenceRefs: arrayOf(digest),
+		}),
+	),
+	legacy: arrayOf(digest),
+	desired: arrayOf(
+		obj(["stepId", "targetId", "memberKey"], {
+			stepId: str,
+			targetId: digest,
+			memberKey: str,
+			operation: str,
+			operationId: digest,
+			rolloutStatus: { type: "string", enum: [...RELEASE_ROLLOUT_STATUSES] },
+			unit: str,
+			percent: integer,
+			predecessorId: str,
+		}),
+	),
+	observed: obj(["targetId", "observedAt"], {
+		targetId: digest,
+		revision: str,
+		currentVersion: str,
+		previousVersion: str,
+		observedAt: integer,
+		exposure: obj(["unit", "numerator", "denominator"], {
+			unit: str,
+			numerator: integer,
+			denominator: integer,
+		}),
+	}),
+	assurance: str,
+	health: str,
+	pendingApprovals: integer,
+	reasons: strings,
+	nextActions: strings,
+	installations: arrayOf(
+		obj(
+			["metric", "unit", "numerator", "denominator", "source", "observedAt"],
+			{
+				metric: str,
+				unit: str,
+				numerator: integer,
+				denominator: integer,
+				source: str,
+				observedAt: str,
+			},
+		),
+	),
+	trails: arrayOf(
+		obj(
+			[
+				"position",
+				"type",
+				"at",
+				"releaseId",
+				"planId",
+				"stepId",
+				"targetId",
+				"memberKey",
+				"camp",
+				"station",
+				"yard",
+				"junction",
+				"freightId",
+			],
+			{
+				position: str,
+				type: str,
+				at: str,
+				releaseId: digest,
+				planId: digest,
+				targetId: digest,
+				memberKey: str,
+				stepId: str,
+				camp: str,
+				station: str,
+				yard: str,
+				junction: str,
+				freightId: digest,
+				dependencyIds: strings,
+				service: str,
+				dependsOn: strings,
+				sourceYard: str,
+				sourceCamp: str,
+				sourceSetId: str,
+				provider: str,
+				productId: str,
+				binding: str,
+				setId: str,
+				predecessorSetId: str,
+				gateDecisionId: str,
+				trailHash: digest,
+				planHash: digest,
+				artifactDigest: digest,
+				physicalIdHash: digest,
+				reason: str,
+				percent: integer,
+				authority: str,
+				generation: integer,
+				migration: digest,
+			},
+		),
+	),
+	timeline: arrayOf(
+		obj(["position", "type", "at", "releaseId"], {
+			position: str,
+			type: str,
+			at: str,
+			releaseId: digest,
+			planId: digest,
+			operationId: digest,
+		}),
+	),
+};
+const detailFields = [
+	"v",
+	...Object.keys(identityFields),
+	"identity",
+	"bindings",
+	"desired",
+	"assurance",
+	"health",
+	"installations",
+	"reasons",
+	"nextActions",
+	"timeline",
+];
 export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 	Object.freeze({
 		Reason: obj(["code", "message", "remediation", "subject"], {
@@ -233,6 +385,47 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 				obj(["name", "ok", "detail"], { name: str, ok: bool, detail: str }),
 			),
 		}),
+		ReleasePage: obj(["v", "items"], {
+			v: { const: 1 },
+			items: arrayOf(obj(Object.keys(identityFields), identityFields)),
+			nextCursor: str,
+		}),
+		ReleaseView: obj(detailFields, fields),
+		PlanView: obj([...detailFields, "planId", "generation", "expiresAt"], {
+			...fields,
+			planId: digest,
+			generation: integer,
+			expiresAt: integer,
+		}),
+		OperationView: obj(
+			[
+				...detailFields,
+				"planId",
+				"operationId",
+				"state",
+				"stateVersion",
+				"stepId",
+				"targetId",
+				"action",
+				"at",
+			],
+			{
+				...fields,
+				planId: digest,
+				operationId: digest,
+				state: str,
+				stateVersion: integer,
+				stepId: str,
+				targetId: digest,
+				action: str,
+				at: str,
+				evidenceDigest: digest,
+			},
+		),
+		StreamGap: obj(["code", "refresh"], {
+			code: { const: "cursor-compacted" },
+			refresh: str,
+		}),
 		StreamFrame: obj(["position", "streamId", "type", "ts"], {
 			position: str,
 			streamId: str,
@@ -276,6 +469,7 @@ function getOperation(
 	value: CdApiSchemaName,
 	parameters: readonly CdApiSchema[],
 	notFound: boolean,
+	authenticated = false,
 ): CdApiSchema {
 	const responses = {
 		"200": ok(value),
@@ -286,7 +480,17 @@ function getOperation(
 		? { ...responses, "404": refused("not-found") }
 		: responses;
 	return {
-		get: { summary, parameters: [...parameters], responses: withNotFound },
+		get: {
+			summary,
+			parameters: [...parameters],
+			responses: authenticated
+				? {
+						...withNotFound,
+						"401": refused("unauthenticated"),
+						"405": refused("method-not-allowed"),
+					}
+				: withNotFound,
+		},
 	};
 }
 
@@ -312,6 +516,46 @@ export function cdOpenApi(): CdOpenApiDocument {
 					responses: { "200": ok("HealthReport"), "503": refused("not-ready") },
 				},
 			},
+			"/v1/cd/releases": getOperation(
+				"Scoped releases sorted by recorded time then release ID",
+				"ReleasePage",
+				[
+					query("app", "Limit results to one authorized app"),
+					{
+						name: "limit",
+						in: "query",
+						required: false,
+						schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+					},
+					query(
+						"cursor",
+						"Signed cursor from the previous page for this scope and filter",
+					),
+				],
+				false,
+				true,
+			),
+			"/v1/cd/releases/{releaseId}": getOperation(
+				"Release identity, evidence and deployment timeline",
+				"ReleaseView",
+				[pathParam("releaseId", "Immutable release digest")],
+				true,
+				true,
+			),
+			"/v1/cd/plans/{planId}": getOperation(
+				"Reviewed destination and approval state",
+				"PlanView",
+				[pathParam("planId", "Reviewed plan digest")],
+				true,
+				true,
+			),
+			"/v1/cd/operations/{operationId}": getOperation(
+				"Observed operation state and permitted actions",
+				"OperationView",
+				[pathParam("operationId", "Logical operation digest")],
+				true,
+				true,
+			),
 			"/v1/cd/pipelines/{name}": getOperation(
 				"Pipeline graph with per-node current Freight and availability",
 				"PipelineView",
@@ -390,8 +634,7 @@ export function cdOpenApi(): CdOpenApiDocument {
 			),
 			"/v1/cd/stream": {
 				get: {
-					summary:
-						"SSE stream of every @hobo/cd-core journal fact; resume with Last-Event-ID",
+					summary: "Resume the CD stream with Last-Event-ID",
 					parameters: [
 						{
 							name: "Last-Event-ID",
@@ -405,14 +648,19 @@ export function cdOpenApi(): CdOpenApiDocument {
 							"decimal journal position (when headers cannot be set)",
 						),
 						query("types", "comma-separated event types"),
+						query(
+							"scope",
+							"Use releases for authenticated release, plan and operation updates",
+						),
 					],
 					responses: {
 						"200": {
 							description:
-								"text/event-stream of `id: <position>` / `event: <type>` / `data: StreamFrame`, ending with `event: end`",
+								"text/event-stream of `id: <position>` / `event: <type>` / `data: StreamFrame`, ending with `event: end` or `event: gap` carrying StreamGap and a bounded refresh URL",
 							content: { "text/event-stream": { schema: ref("StreamFrame") } },
 						},
 						"400": refused("last-event-id-invalid"),
+						"401": refused("unauthenticated"),
 					},
 				},
 			},

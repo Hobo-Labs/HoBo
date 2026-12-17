@@ -70,6 +70,10 @@ import { buildFrame, frameJson, verifiedBlob } from "./frames.js";
 import { createFeedJournal } from "./journal.js";
 import { headerOf, isNumber, texts } from "./json.js";
 import {
+	createReleaseContentRoute,
+	type ReleaseContentAuthority,
+} from "./release-content.js";
+import {
 	encodeEnd,
 	encodeFrame,
 	encodeHeartbeat,
@@ -91,6 +95,7 @@ import {
 
 export type DeliveryFeedDeps = CdBase & {
 	readonly desired: DesiredStateReader;
+	readonly releaseContent?: ReleaseContentAuthority;
 	readonly enrollment: AgentEnrollment;
 	readonly artifacts: ArtifactStore;
 	readonly posture: PostureService;
@@ -121,6 +126,8 @@ const FEED_ROUTE_LABELS: ReadonlyMap<string, string> = new Map([
 	[FEED_ROUTES.observations, "observations"],
 	[FEED_ROUTES.checkpoints, "checkpoints"],
 	[FEED_ROUTES.feed, "feed"],
+	[FEED_ROUTES.contentGrant, "content"],
+	[FEED_ROUTES.contentRead, "content"],
 ]);
 
 function feedRouteLabel(path: string): string {
@@ -178,6 +185,7 @@ function recordJson(record: ReconcilerRecord): PbJsonValue {
 export function createDeliveryFeedHandler(
 	d: DeliveryFeedDeps,
 ): DeliveryFeedHandler {
+	const content = createReleaseContentRoute(d);
 	const journal = createFeedJournal({ store: d.store, tenant: d.tenant });
 	const meter = createMeter(d.telemetry, d.now);
 	const heartbeatMs = d.heartbeatMs ?? CD_DEFAULTS.feedHeartbeatMs;
@@ -679,6 +687,24 @@ export function createDeliveryFeedHandler(
 			);
 		const method = request.method.toUpperCase();
 		const isPost = method === "POST";
+		if (path === FEED_ROUTES.contentGrant || path === FEED_ROUTES.contentRead) {
+			const denied = respond(404, "");
+			if (!isPost || request.path !== path || !d.releaseContent) return denied;
+			try {
+				const auth = await authenticated(request);
+				const parsed = parseJsonBody(request.body);
+				if (!auth.ok || !parsed.ok) return denied;
+				const result = await content(
+					auth.value,
+					parsed.value,
+					path === FEED_ROUTES.contentGrant,
+					signal,
+				);
+				return result ? respond(200, okBody(result)) : denied;
+			} catch {
+				return denied;
+			}
+		}
 		const knownPost: readonly string[] = [
 			FEED_ROUTES.enrollments,
 			FEED_ROUTES.svidRefresh,

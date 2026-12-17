@@ -51,6 +51,9 @@ export async function startRelayFromEnvironment(
 	/** A host embedding the relay may supply its own GitHub App transport. */
 	ports: {
 		github?: GithubAppTransport;
+		enqueueReviewedWorkflow?: Parameters<
+			typeof createRelayHost
+		>[0]["enqueueReviewedWorkflow"];
 		/**
 		 * The App's private key and webhook secret, held in memory by a host
 		 * that read them from the owner's secret store into its trusted vault.
@@ -192,6 +195,7 @@ export async function startRelayFromEnvironment(
 			: undefined;
 		wiring = wired;
 		const { service, runtime } = createRelayHost({
+			enqueueReviewedWorkflow: ports.enqueueReviewedWorkflow,
 			store,
 			agent,
 			wiring: wired && {

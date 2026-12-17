@@ -10,6 +10,12 @@ export type {
 	ProviderClient,
 	ResourcePlan,
 } from "@hobo/core";
+export type {
+	WorkerAllocationObservation,
+	WorkerAllocationStep,
+	WorkerVersionRef,
+	WorkerVersionUpload,
+} from "./_generated/cue/data_models/types.js";
 export {
 	type BootstrapCorsRelayInput,
 	type BootstrapCorsRelayResult,
@@ -300,3 +306,9 @@ export {
 	cloudflareTransportPolicy,
 	guardedCloudflareTransport,
 } from "./transport.js";
+export {
+	CloudflareWorkerVersionError,
+	type CloudflareWorkerVersionOptions,
+	cloudflareWorkerVersionCapabilities,
+	createCloudflareWorkerVersionAdapter,
+} from "./worker-versions.js";

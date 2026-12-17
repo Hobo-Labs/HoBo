@@ -10,8 +10,7 @@ export async function getStaticPaths() {
 }
 interface Props {app:AppListing;sourceDigest:string}
 const {app,sourceDigest}=Astro.props;
-const probe = app.id==="todo-api"?"Open an empty list, add “Pack a picnic” and check it off.":"Type “Bo” and check that the greeting includes your name.";
-const source = `https://github.com/${app.repository}/tree/${app.revision}${app.mode==="browser"?`/examples/try-site/apps/${app.id}`:"/deployment/self-host"}`;
+const source = `https://github.com/${app.repository}/tree/${app.revision}${app.mode==="browser"?`/examples/try-site/apps/${app.id}`:""}`;
 ---
 <Base localFont title={`${app.title} · HoBo apps`} description={app.outcome}>
 	<article class="container app">
@@ -32,25 +31,34 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 					</div>
 				):(
 					<>
-						<p><strong>HoBo hasn’t verified this deployment.</strong> The upstream guide covers manual installation and maintenance.</p>
-						<a href="https://nod.n8n.io/docs/deploy/self-host/">Read the Nod server guide</a>
+						<p><strong>Reference only.</strong> HoBo hasn’t verified a deployable Bindle for this version. Managed hosting is unavailable here.</p>
+						<a class="btn btn-primary" href={source}>Review the {app.title} source</a>
+						<p>This page can’t start a server or open a private installation.</p>
+						<a href={href("/apps/?trial=yes")}>Try an account-free browser example</a>
 					</>
 				)}
 			</section>
 			<aside>
-				<h2>{app.mode==="browser"?"Your first run":"Before you install"}</h2>
+				<h2>Your first run</h2>
 				<ol>{app.steps.map(step=><li>{step}</li>)}</ol>
-				<p>{app.check?`Last browser test on ${app.check.checked}.`:"No verified HoBo run for this version."}</p>
-				{app.mode==="browser"&&<p>{probe} Reset and close to discard your work.</p>}
+				{app.firstRun&&<blockquote>{app.firstRun.firstTask}</blockquote>}
+				{app.mode==="browser"&&<p>Reset and close to discard your work.</p>}
+				{app.firstRun?.details?.map(({ title, text }) =>
+					<details>
+						<summary>{title}</summary>
+						<p>{text}</p>
+					</details>
+				)}
 				<details>
 					<summary>Version and technical details</summary>
 					<p><a href={source}>{app.repository} · {app.revision.slice(0,9)}</a></p>
 					{app.mode==="browser"?(
 						<>
+							<p>{app.check?`Last browser test on ${app.check.checked}.`:"No verified browser run for this version."}</p>
 							<p>The sample runs in a sandboxed frame on this device. No credentials or backup service are needed. We haven’t measured minimum memory or processor requirements.</p>
 							{app.check&&<p>Browser checks · Startup {app.check.started?"passed":"failed"}, first use {app.check.firstUse?"passed":"failed"}, reset {app.check.cleared?"passed":"failed"}.</p>}
 						</>
-					):<p>HoBo hasn’t measured minimum resources or tested startup, chat, backups, restore or removal on your server. Keep credentials in your server’s secret store.</p>}
+					):<p>The link identifies the upstream app version. Check how to back up your data before you remove the app.</p>}
 					{app.check&&<p>Tested app digest <code>{app.check.digest}</code></p>}
 					{app.recipes.length>0&&<>
 						<p>These recipes match the app’s building blocks. They still need deployment tests.</p>
@@ -62,9 +70,10 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 	</article>
 </Base>
 <script>
-	import {connectTrial} from "../../lib/examples/directory-trial";
-
-	connectTrial();
+	if (document.querySelector("[data-listing]")) {
+		const { connectTrial } = await import("../../lib/examples/directory-trial");
+		connectTrial();
+	}
 </script>
 <style>
 	.app{max-width:67rem;padding-block:clamp(1.5rem,4vw,4rem) 5rem}
@@ -76,8 +85,10 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 	p,li{color:var(--text-mute)}
 	ol,ul{padding-left:1.2rem}
 	li+li{margin-top:.6rem}
-	summary{cursor:pointer;font-weight:650}
-	details{border-top:1px solid var(--border-strong);padding-top:1rem;overflow-wrap:anywhere}
+	blockquote{font:400 1.32rem/1.35 var(--font-display);margin:1.25rem 0;border-left:.25rem solid var(--spark);padding-left:1rem}
+	summary{cursor:pointer;font-weight:650;padding-block:.8rem}
+	details{border-top:1px solid var(--border-strong);overflow-wrap:anywhere}
+	.app a:not(.btn){text-decoration:underline;text-underline-offset:.17em}
 	code{font-size:.8rem}
 	iframe{border:2px solid var(--ink);border-radius:.65rem;width:100%;height:22rem;padding:.4rem}
 	button[aria-disabled="true"]{opacity:.75}

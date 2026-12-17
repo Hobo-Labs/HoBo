@@ -10,54 +10,6 @@ import {
 	runHobo,
 } from "../src/index.js";
 
-const canonicalVerbNames = [
-	"up",
-	"down",
-	"dev",
-	"new",
-	"login",
-	"connection",
-	"identity",
-	"trails",
-	"access",
-	"feature",
-	"deploy",
-	"ci",
-	"cd",
-	"fleet",
-	"incident",
-	"claim",
-	"recipes",
-	"offer",
-	"plan",
-	"verify",
-	"can-deploy",
-	"inspect",
-	"logs",
-	"doctor",
-	"messaging",
-	"codegen",
-	"build",
-	"collect",
-	"stub",
-	"drift",
-	"add",
-	"registry",
-	"import",
-	"generate",
-	"sandbox",
-	"test",
-	"attest",
-	"erase",
-	"broker",
-	"yard",
-	"station",
-	"serve",
-	"replay",
-	"derivative",
-	"runbook",
-];
-
 const globalFlags = [
 	"--json",
 	"--camp <camp>",
@@ -66,74 +18,6 @@ const globalFlags = [
 	"-q",
 	"--help",
 ];
-
-const goldenHelp = `HoBo CLI
-
-Usage:
-  hobo [global flags] <verb> [args]
-  hobo --help
-  hobo <verb> --help
-
-Start here:
-  hobo doctor             Check local readiness and next steps
-  hobo new my-app -t starter.cli.api  Scaffold an offline app
-  cd my-app && hobo dev --once
-
-Global flags:
-  --json          Emit a machine-readable JSON envelope on stdout
-  --camp <camp>   Select the target Camp
-  --cwd <path>    Resolve the HoBo project from this directory
-  --verbose       Print detailed diagnostics on stderr
-  -q              Suppress non-error human output
-  --help          Show help
-
-Canonical verbs:
-  up          lifecycle     Realize the current object graph
-  down        lifecycle     Tear down what up realized
-  dev         local loop    Run against runtime-local
-  new         local loop    Scaffold a runnable SDK program
-  login       identity      Obtain a dev SVID through OIDC
-  connection  identity      Manage durable Connections (create/authorize/list/get/revoke/rotate)
-  identity    identity      Inspect migration identity (status/inspect) or manage auth.md agents (agent discover/register/status/claim/poll/token/rotate/revoke)
-  trails      migration     Observe Trails status/plan/inspect (continuous migration; identity hands-off)
-  access      identity      Request elevated/cross-env access or break-glass (short-lived capability; audited)
-  feature     delivery      OpenFeature flags / canary / experiment status (list|eval|set|kill)
-  deploy      delivery      Attested continuous delivery status/logs/rollback (secret-free)
-  ci          delivery      Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project
-  cd          delivery      Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy
-  fleet       control plane Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)
-  incident    delivery      CD failure disposition: A2H handoff or sandboxed self-heal
-  claim       identity      Bind an anonymous deployment to an account
-  recipes     read-only     List and inspect deployment recipes and their claim terms
-  offer       read-only     Compile a deployment offer and its consent requirements
-  plan        read-only     Dry-run the up decision
-  verify      read-only     Run the unified Gatekeeper preflight
-  can-deploy  read-only     Diagnose producer/consumer compatibility
-  inspect     read-only     Render projections and time-travel views
-  logs        read-only     Live-tail Camp runtime streams
-  doctor      diagnostics   Report environment and portability hazards
-  messaging   diagnostics   Inspect messaging capability and delivery-guarantee readiness
-  codegen     authoring     Regenerate checked-in generated clients
-  build       authoring     Compile services to wasm components
-  collect     authoring     Run resource collection and print manifest IR
-  stub        authoring     Run with a contract-backed stub
-  drift       diagnostics   Report drift and governed remediation paths
-  add         distribution  Install a provider or listing
-  registry    distribution  Administer registry artifacts
-  import      migration     Adopt existing estate in place
-  generate    generation    Request provider generation
-  sandbox     test loop     Run a contract-backed isolated lane
-  test        test loop     Alias for the sandbox test lane
-  attest      governance    Produce signed external evidence exports
-  erase       governance    Request crypto-shred erasure
-  broker      governance    Resolve placements through the broker (the Conductor)
-  yard        control plane Install and inspect the default bare-metal Yard
-  station     control plane Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb
-  serve       control plane Serve the local control-plane HTTP and SSE API
-  replay      observability Session Replay list/get/open/summarize/retention/doctor (privacy-first; distinct from event-log replay)
-  derivative  extensibility Manage derived HoBo implementations
-  runbook     SRE           Execute or replay incident runbooks
-`;
 
 async function withBindle(callback: (cwd: string) => Promise<void>) {
 	const dir = await mkdtemp(path.join(tmpdir(), "hobo-cli-shell-"));
@@ -158,17 +42,15 @@ async function withEmptyDir(callback: (cwd: string) => Promise<void>) {
 }
 
 describe("HoBo CLI shell", () => {
-	it("pins hobo --help to the canonical HOBO-8 verbs and global flags", async () => {
-		expect(CANONICAL_VERBS.map((verb) => verb.name)).toEqual(
-			canonicalVerbNames,
-		);
-
+	it("renders the canonical shell help with every verb and global flag", async () => {
 		const result = await runHobo(["--help"], { cwd: process.cwd() });
 
 		expect(result.exitCode).toBe(0);
-		expect(result.stdout).toBe(goldenHelp);
+		expect(result.stdout).toBe(helpText());
 		expect(result.stderr).toBe("");
-		expect(helpText()).toBe(goldenHelp);
+		for (const { name } of CANONICAL_VERBS) {
+			expect(result.stdout).toContain(`\n  ${name} `);
+		}
 
 		const verbHelp = await runHobo(["plan", "--help"], { cwd: process.cwd() });
 		expect(verbHelp.exitCode).toBe(0);

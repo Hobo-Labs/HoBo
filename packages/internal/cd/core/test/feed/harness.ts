@@ -59,7 +59,10 @@ export type Exchange = Readonly<{
 }>;
 
 export type StationOptions = Partial<
-	Pick<DeliveryFeedDeps, "heartbeatMs" | "longPollMs" | "maxFramesPerResponse">
+	Pick<
+		DeliveryFeedDeps,
+		"heartbeatMs" | "longPollMs" | "maxFramesPerResponse" | "releaseContent"
+	>
 > & {
 	camps?: readonly string[];
 	observeFields?: readonly string[];
@@ -94,6 +97,9 @@ export async function createStation(options: StationOptions = {}) {
 		now: clock.now,
 		desired,
 		enrollment,
+		...(options.releaseContent
+			? { releaseContent: options.releaseContent }
+			: undefined),
 		artifacts,
 		posture: createFakePosture(options.observeFields ?? ["tls.minVersion"]),
 		inventory,
@@ -232,7 +238,9 @@ export function observation(
 	lease: ReconcilerLease,
 	set: SetRecord,
 	status: ReconcileStatus,
-	extra: Partial<ReconcileObservationRecord> = {},
+	extra: Partial<
+		Omit<ReconcileObservationRecord, "$typeName" | "$unknown">
+	> = {},
 ) {
 	return create(ReconcileObservationRecordSchema, {
 		campId: lease.campId,

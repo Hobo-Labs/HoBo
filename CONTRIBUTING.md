@@ -133,6 +133,11 @@ Separate commits on one branch still count together. For an upper layer, set
 
 ## Pull request expectations
 
+Use offline checks and fixtures to validate drafts. Advance the draft after
+local review and required checks pass, even when live evidence is pending.
+For a changed channel between deployed components, link the qualification
+issue. Record the observation there after an authorized deployment.
+
 For a reviewed stack, mark the child ready while it still targets the parent.
 After the parent merges, check out the clean, published child and run
 `node scripts/dev/advance-stack.mts PARENT CHILD` with the two PR numbers.

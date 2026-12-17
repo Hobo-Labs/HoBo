@@ -4,7 +4,12 @@ import {
 	evaluateUpgradeDryRun,
 	type UpgradeDryRunRequest,
 } from "../upgrade-preflight.js";
-import { directory, fingerprint, publishOnce } from "./files.js";
+import {
+	directory,
+	fingerprint,
+	publishOnce,
+	type RecoveryLease,
+} from "./files.js";
 
 export interface ControllerObservation {
 	readonly version: string;
@@ -15,6 +20,7 @@ export interface ControllerObservation {
 }
 
 export interface ControllerInstaller {
+	readonly lease: RecoveryLease;
 	observe(): Promise<ControllerObservation>;
 	migrateOnce(digest: string, from: string, to: string): Promise<void>;
 	switchOnce(
@@ -52,6 +58,19 @@ export async function reconcileController(
 	approved: string,
 	port: ControllerInstaller,
 	intent: "update" | "rollback" = "update",
+) {
+	const request = structuredClone(input);
+	return port.lease(join(directory(root), "controller.lease.sqlite"), () =>
+		resume(root, request, approved, port, intent),
+	);
+}
+
+async function resume(
+	root: string,
+	input: ControllerUpdate,
+	approved: string,
+	port: ControllerInstaller,
+	intent: "update" | "rollback",
 ) {
 	const dry = evaluateUpgradeDryRun(input.request);
 	const {

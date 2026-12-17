@@ -174,7 +174,7 @@ describe("the reaper workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/^ {2}relay-recovery:\n {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.action != 'requested' \|\| github\.event\.workflow_run\.event == 'merge_group'$/mu,
+			/^ {2}recovery:\n {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.action != 'requested' \|\| github\.event\.workflow_run\.event == 'merge_group'$/mu,
 		);
 	});
 
@@ -182,7 +182,7 @@ describe("the reaper workflow", () => {
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
 	);
-	it("coalesces compatible Fabric wakeups before allocating one dashboard-routed runner", () => {
+	it("coalesces compatible Fabric wakeups before allocating one GitHub-hosted runner", () => {
 		assert.match(
 			workflow,
 			/^concurrency:\n {2}group: >-\n(?: {4,}.+\n)+ {2}cancel-in-progress: false$/mu,
@@ -198,20 +198,14 @@ describe("the reaper workflow", () => {
 			/^ {4}concurrency:\n {6}group: ci-queue-recovery-mutations\n {6}queue: max$/mu,
 		);
 	});
-	it("runs every five minutes and after each merge-group CI Fabric run, on its relay runner with only actions: write", () => {
+	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub with only actions: write", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
 		assert.match(
 			workflow,
 			/ {2}workflow_run:\n {4}workflows: \["HoBo CI Fabric"\]\n {4}types: \[requested, completed\]\n/,
 		);
-		assert.match(
-			workflow,
-			/ {4}needs: \[relay-recovery\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.relay-recovery\.result == 'success' \}\}/u,
-		);
-		assert.match(
-			workflow,
-			/ {4}runs-on: \$\{\{ needs\.relay-recovery\.outputs\.runner \}\}/u,
-		);
+		assert.doesNotMatch(workflow, /relayrunner|^ {4}needs:/mu);
+		assert.match(workflow, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			workflow,
 			/ {6}- name: Cancel merge-group runs whose queue branch is gone\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,

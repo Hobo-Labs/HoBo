@@ -1,7 +1,43 @@
 {
-  "supported": 18,
-  "total": 25,
+  "supported": 24,
+  "total": 31,
   "definitions": [
+    {
+      "name": "MoveId",
+      "file": "approved_move.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "MoveDigest",
+      "file": "approved_move.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "MoveInt",
+      "file": "approved_move.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "MoveCandidate",
+      "file": "approved_move.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "MoveSnapshot",
+      "file": "approved_move.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "ApprovedMove",
+      "file": "approved_move.cue",
+      "line": 35,
+      "supported": true
+    },
     {
       "name": "AtomicJournalName",
       "file": "atomic_object_journal.cue",

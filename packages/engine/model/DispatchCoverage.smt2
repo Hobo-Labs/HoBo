@@ -41,6 +41,7 @@
 (push)(assert (and issued (> size 1) (distinct fallback (select amounts probe))))(check-sat)(pop)
 (push)(assert (and observationPassed (< distinctOffers wire_offers) (not issued)))(check-sat)(pop)
 (push)(assert (and comparisonReturned (not quote_bound) dispatch (not issued)))(check-sat)(pop)
+
 (declare-const distinctPrefix Int)
 (declare-const consumed Int)
 (declare-const repeat Bool)

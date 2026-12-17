@@ -106,7 +106,7 @@ const funded = deficits(needed);
         let cash = zero, index = 0;
         let stage = bundle.stages[0];
         const pending = new Map(frontier);
-        pending.delete(funded);
+        pending.delete($excluded);
         for (let count = 1; pending.size && count <= $limit; count++) {
             work += pending.size;
             if ($pendingLimit)
@@ -487,6 +487,7 @@ const missing = captured("missing");
 const noReceipt = captured("noReceipt");
 ok(noReceipt === "!best" || noReceipt === "best");
 ok(missing === "!best" || missing === "best");
+const excluded = captured("excluded");
 const finished = captured("finished"),
 	deleted = captured("deleted");
 ok(finished === "state === funded" || finished === "state !== funded");
@@ -596,9 +597,43 @@ for (const [name, atoms] of Object.entries({
 	admissionTerms.set(name, translate(guard));
 }
 
+const refundGuard = admissionTerms.get("refund");
+ok(refundGuard);
 const offersRejected = admissionTerms.get("offers");
 ok(offersRejected);
 export const offerIdentity = `(define-fun duplicateOffers ((length Int)(sizeAfter Int)) Bool ${offersRejected})`;
+const pairProof = read("OfferCollision.smt2").replace(
+	"@identity",
+	offerIdentity,
+);
+const pairCheck = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(pairCheck(pairProof), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store positions incoming length)", "positions"],
+	["(>= prior 0)", "(> prior 0)"],
+	["(ite seen 0 1)", "1"],
+	["(ite existed left prior)", "prior"],
+	["(ite existed right length)", "length"],
+	["(duplicateOffers length sizeAfter)", "false"],
+	["(duplicateOffers length sizeAfter)", "true"],
+	["(tracks positions incoming probe length)", "true"],
+	["(=> (duplicate probe other length) existed)", "true"],
+] as const) {
+	ok(pairProof.includes(from), from);
+	strictEqual(
+		pairCheck(pairProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The emitted duplicate offer guard rejects exactly when two distinct input positions share an identifier",
+);
+
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
@@ -843,6 +878,24 @@ const mapProof = (body: string) =>
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
+const scan = read("RefundScan.smt2").replace("@refund", refundGuard);
+strictEqual(mapProof(scan), expected + "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store totals key impl_credit)", "(store totals key value)"],
+	["(ite settledCash totals", "(ite false totals"],
+	["(or foundRefund ", "(or false "],
+	[refundGuard, "(<= amount 0)"],
+	["(minimum low (select posted target))", "low"],
+	["(store totals key impl_credit)", "(store totals target impl_credit)"],
+] as const)
+	strictEqual(
+		mapProof(scan.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Final asset signs determine refund rejection across posting and scan prefixes",
+);
 strictEqual(
 	mapProof(dictionary),
 	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,
@@ -871,21 +924,35 @@ const stop = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun stop "));
 ok(stop);
+ok(excluded === "funded" || excluded === "initial");
 const workModel = read("FundingWork.smt2")
+	.replaceAll("@excluded", excluded === "funded" ? "zeroKey" : "initialKey")
 	.replace("; stop", stop)
 	.replace(
 		"@finished",
 		finished === "state === funded" ? "finished" : "(not finished)",
 	)
 	.replace("@deleted", deleted === "key" ? "original" : "targetId");
+for (const [from, to] of [
+	["(store extended zeroKey false)", "(store extended other false)"],
+	["(store frontier original true)", "frontier"],
+	["(ite (= original zeroKey) 0 1)", "1"],
+	["(- initialSize (ite fundedPresent 1 0))", "initialSize"],
+	["(ite (select extended zeroKey) 1 0)", "0"],
+] as const)
+	strictEqual(
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
 strictEqual(
 	mapProof(workModel),
-	`${expected}sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
+	`${expected}unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
 );
 strictEqual(
 	mapProof(workModel.replace("(ite inserted 1 0)", "(ite inserted 2 0)"))
 		.slice(expected.length)
-		.split("\n")[7],
+		.split("\n")[11],
 	"sat",
 );
 for (const [from, to] of [
@@ -896,7 +963,7 @@ for (const [from, to] of [
 	["(< remainingWork 0)", "(<= remainingWork 0)"],
 ] as const)
 	strictEqual(
-		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[3],
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[7],
 		"sat",
 		from,
 	);

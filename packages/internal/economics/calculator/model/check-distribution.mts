@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { normalizationConstant } from "./check-decimal.mts";
 import {
 	adjustmentTerm,
 	ledgerKernel,
@@ -824,6 +825,9 @@ operators.set(">=", ">=");
 const bound = 10n ** BigInt(digits.getText().slice(0, -1));
 const precisionCheck = read("SignedPrecision.smt2")
 	.replace("@guard", emit(overflow))
+	.replace("@modulus", normalizationConstant("modulus"))
+	.replace("@divisor", normalizationConstant("divisor"))
+	.replace("@step", normalizationConstant("step"))
 	.replace("@limit", String(bound))
 	.replaceAll("@expected", `1${"0".repeat(1024)}`);
 const rounding = parse(read("../dist/decimal.js")).statements.filter(
@@ -1282,7 +1286,18 @@ const winner = [
 		.replace("@continue", traversal("continue"))
 		.replace("@done", traversal("done")),
 ].join("\n");
-strictEqual(check(winner), `sat\nunsat${"\nsat".repeat(9)}`);
+strictEqual(
+	check(winner),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(< probe planEnd)", "(<= probe planEnd)"],
+	["(<= planStart probe)", "(< planStart probe)"],
+	["plansSeen owner)", "plansSeen (- 1))"],
+	["(< nextOwner plansSeen)", "(<= nextOwner plansSeen)"],
+	["(+ planStart planWidth)", "(+ planStart planWidth 1)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
 	["(and scored (accepts a))", "(accepts a)"],
 	["(= (units s) 0)", "false"],
@@ -1487,7 +1502,25 @@ for (const [mask, from, to] of [
 		from,
 	);
 
-strictEqual(check(precisionCheck), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(precisionCheck),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(mod c 10)", "(mod c 5)"],
+	["(div c 10)", "(div c 11)"],
+	["(- scale 1)", "scale"],
+	["(ite (= c 0) 0", "(ite (= c 0) scale"],
+	["(<= scale 513)", "(< scale 513)"],
+	["(< magnitude (* 10 limit))", "(<= magnitude (* 10 limit))"],
+] as const) {
+	ok(precisionCheck.includes(from));
+	strictEqual(
+		check(precisionCheck.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
 for (const [from, to] of [
 	["(<= x (- limit))", "(< x (- limit))"],
 	["(>= x limit)", "(> x limit)"],
@@ -1748,8 +1781,27 @@ console.log(
 verifyChoiceDomain();
 const encodedIndex =
 	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
-	read("HistoryEncoding.smt2");
-strictEqual(check(encodedIndex), "sat\nunsat\nsat\nsat\nsat\nsat");
+	read("HistoryEncoding.smt2").replace(
+		"@increment",
+		emit(fresh).replaceAll(/\bnodes\b/g, "size"),
+	);
+strictEqual(
+	check(encodedIndex),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(ite last 0 (+ offset 1))", "0"],
+	["(ite last (+ completed 1) completed)", "completed"],
+	["(<= size limit)", "true"],
+	["(<= rows 10000)", "true"],
+	["(<= width 4294967295)", "true"],
+	["(ite fresh (+ size 1) size)", "(ite fresh (+ size 2) size)"],
+] as const)
+	strictEqual(
+		check(encodedIndex.replace(from, to)).split("\n")[6],
+		"sat",
+		from,
+	);
 for (const [from, to] of [
 	["(select signals (label current))", "(select signals 0)"],
 	["(select bucket (parent current))", "(select bucket 0)"],

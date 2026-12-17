@@ -75,7 +75,7 @@ export function describeDeployTarget(
 		lane: "in-memory",
 		live: false,
 		summary:
-			"No cloud credential present — `hobo up` runs the in-memory lane. Set one of the options below to deploy for real.",
+			"No cloud credential present. The cloud backend uses in-memory storage.",
 		activate: [
 			{ backend: "vercel", missing: ["VERCEL_TOKEN"] },
 			{ backend: "cloudflare", missing: cloudflareMissing },

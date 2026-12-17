@@ -27,6 +27,7 @@ import {
 	type ProvenanceRef,
 	type RolloutPlanRecord,
 	RolloutPlanRecordSchema,
+	RolloutStrategy,
 	type SetRecord,
 	SetRecordSchema,
 	type VerificationResultRecord,
@@ -66,7 +67,7 @@ import type {
 	WindowEvaluation,
 } from "../../src/ports.js";
 import { reason } from "../../src/promotion/reasons.js";
-import { T0 } from "./store.js";
+import { T0, TENANT } from "./store.js";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -233,6 +234,31 @@ export function pipelineNode(
 	return node;
 }
 
+export function defineReleaseCanaries(pipelines: FakePipelines) {
+	const selectors = {
+		pipeline: "shop",
+		stagingNode: "staging",
+		productionNode: "production",
+	};
+	const canary = (name: string, camp: string) =>
+		pipelineNode(name, {
+			campIds: [camp],
+			strategy: RolloutStrategy.CANARY,
+			verification: {
+				probes: [
+					{ name: "probe", urlRef: "https://example.com", intervalMs: 60000n },
+				],
+			},
+		});
+	pipelines.define(selectors.pipeline, [
+		canary(selectors.stagingNode, "stage"),
+		canary(selectors.productionNode, "prod"),
+	]);
+	for (const node of [selectors.stagingNode, selectors.productionNode])
+		pipelines.makeAvailable(selectors.pipeline, node, "f1");
+	return selectors;
+}
+
 export class FakePipelines implements PipelineController {
 	readonly pipelines = new Map<string, PipelineRecord>();
 	readonly availability = new Map<string, string[]>();
@@ -285,7 +311,7 @@ export class FakePipelines implements PipelineController {
 	async autoPromotionHolds() {
 		return [];
 	}
-	async promoteByOrigin() {
+	async promoteByOrigin(): ReturnType<PipelineController["promoteByOrigin"]> {
 		return { ok: false, reasons: [] };
 	}
 }
@@ -328,6 +354,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 	): SetRecord {
 		const predecessor = this.currentByCamp.get(campId) ?? "";
 		const set = create(SetRecordSchema, {
+			tenant: TENANT,
 			setId: `set_${this.nextSet}`,
 			campId,
 			freightId,

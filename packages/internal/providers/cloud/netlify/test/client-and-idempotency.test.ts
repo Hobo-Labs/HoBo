@@ -385,3 +385,221 @@ describe("createInMemoryIdempotencyStore", () => {
 		).toBe("fresh");
 	});
 });
+
+import { createHash } from "node:crypto";
+import { parseJsonObject } from "@hobo/core/json";
+import {
+	assets,
+	publish,
+	restore,
+	siteFixture,
+	stage,
+} from "./support/release-site.js";
+
+describe("completed Netlify releases", () => {
+	it("observes the uniquely claimed draft without writing or publishing while it processes", async () => {
+		const { client, state, calls, mutations } = siteFixture();
+		expect(await client().observeDraft(stage)).toEqual({ status: "denied" });
+		expect(calls).toEqual([]);
+		state.processing = true;
+		expect(await client().stage(stage)).toEqual({
+			status: "pending",
+			deployId: "preview",
+		});
+		const sent = mutations();
+		expect((await client().observeDraft(stage)).status).toBe("pending");
+		state.processing = false;
+		expect((await client(false).observeDraft(stage)).status).toBe("denied");
+		state.duplicate = true;
+		expect((await client().observeDraft(stage)).status).toBe("unknown");
+		state.duplicate = false;
+		state.tamper = true;
+		expect((await client().observeDraft(stage)).status).toBe("conflict");
+		state.tamper = false;
+		expect(await client().observeDraft(stage)).toMatchObject({
+			status: "observed",
+			deployId: "preview",
+		});
+		expect(state.current).toBe("stable");
+		expect(mutations()).toEqual(sent);
+	});
+	it("sends a digest draft and only originally encoded missing assets, then observes immutable and served SHA-256", async () => {
+		const {
+			client,
+			state,
+			uploads,
+			manifests,
+			mutations,
+			grants,
+			requestedEncodings,
+			servedHeaders,
+		} = siteFixture();
+		expect(await client().inspect()).toEqual({
+			status: "inspected",
+			currentDeployId: "stable",
+		});
+		const evidence = [...assets]
+			.sort(([a], [b]) => (a < b ? -1 : 1))
+			.map(([path, bytes]) => ({
+				path,
+				size: bytes.byteLength,
+				sha256: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+			}));
+		expect(await client().stage(stage)).toEqual({
+			status: "staged",
+			deployId: "preview",
+			files: evidence,
+		});
+		expect(state.current).toBe("stable");
+		expect(manifests.map((body) => parseJsonObject(body))).toEqual([
+			{
+				draft: true,
+				files: Object.fromEntries(
+					[...assets].map(([name, body]) => [
+						`/${name}`,
+						createHash("sha1").update(body).digest("hex"),
+					]),
+				),
+			},
+		]);
+		expect([...uploads.keys()].sort()).toEqual([
+			"app.js",
+			"assets/logo.png",
+			"empty",
+		]);
+		for (const [path, bytes] of uploads)
+			expect(
+				Buffer.from(bytes).equals(Buffer.from(assets.get(path) ?? [])),
+			).toBe(true);
+		expect((await client().stage(stage)).status).toBe("staged");
+		expect(manifests).toHaveLength(1);
+		servedHeaders.set("Content-Encoding", "Identity");
+		state.lost = true;
+		const published = {
+			status: "published",
+			deployId: "preview",
+			files: evidence,
+		};
+		expect(await client().publish(publish)).toEqual(published);
+		expect(await client().publish(publish)).toEqual(published);
+		expect(await client().observe("preview", assets)).toEqual({
+			...published,
+			status: "observed",
+		});
+		state.lost = false;
+		expect(await client().restore(restore)).toMatchObject({
+			status: "restored",
+			deployId: "stable",
+		});
+		expect(state.current).toBe("stable");
+		expect(requestedEncodings).toEqual(new Set(["identity"]));
+		expect(grants).toContainEqual({
+			files: evidence,
+			deployId: "preview",
+			action: "publish",
+			siteId: "store",
+			accountId: "north",
+			alias: state.alias,
+			expectedDeployId: "stable",
+			operationId: "publish-1",
+		});
+		expect(mutations()).toEqual([
+			"POST /sites/store/deploys",
+			"PUT /deploys/preview/files/empty",
+			"PUT /deploys/preview/files/assets/logo.png",
+			"PUT /deploys/preview/files/app.js",
+			"POST /sites/store/deploys/preview/restore",
+			"POST /sites/store/deploys/stable/restore",
+		]);
+	});
+	it("withholds release evidence when a matching body carries a non-identity encoding", async () => {
+		const { client, state, servedHeaders, mutations } = siteFixture();
+		servedHeaders.set("Content-Encoding", "gzip");
+		const unknown = { status: "unknown" };
+		expect(await client().stage(stage)).toEqual(unknown);
+		const sent = mutations();
+		expect(await client().observeDraft(stage)).toEqual(unknown);
+		expect(await client().publish(publish)).toEqual(unknown);
+		expect(state.current).toBe("stable");
+		state.current = "preview";
+		servedHeaders.set("Content-Encoding", "identity, br");
+		expect(await client().publish(publish)).toEqual(unknown);
+		expect(await client().observe("preview", assets)).toEqual(unknown);
+		expect(await client().restore(restore)).toEqual(unknown);
+		expect(state.current).toBe("preview");
+		state.current = "stable";
+		expect(await client().restore(restore)).toEqual(unknown);
+		expect(mutations()).toEqual(sent);
+	});
+	it.each([
+		{ siteId: "other" },
+		{ owner: "south" },
+		{ alias: "https://another.netlify.app" },
+		{ auto: true },
+		{ locked: true },
+		{ extra: true },
+		{ move: true },
+		{ tamper: true },
+		{ current: "other" },
+	])("rejects unsafe publication %j before any write", async (change) => {
+		const { client, state, mutations } = siteFixture();
+		Object.assign(state, change);
+		expect(await client().publish(publish)).toEqual({ status: "conflict" });
+		expect(mutations()).toEqual([]);
+	});
+	it("holds unavailable recovery, unproven ownership and unapproved operations", async () => {
+		const { client, state, mutations } = siteFixture();
+		state.current = "preview";
+		state.expired = "stable";
+		expect(await client().restore(restore)).toEqual({ status: "unavailable" });
+		state.expired = "";
+		expect(await client(false).restore(restore)).toEqual({ status: "denied" });
+		state.missingOwner = true;
+		expect(await client().inspect()).toEqual({ status: "unknown" });
+		state.forbidden = true;
+		expect(await client().inspect()).toEqual({ status: "unknown" });
+		expect(mutations()).toEqual([]);
+	});
+	it("resumes a lost draft by its operation and refuses to upload after a site transfer", async () => {
+		const resumed = siteFixture();
+		resumed.state.lostDraft = true;
+		expect((await resumed.client().stage(stage)).status).toBe("staged");
+		expect(resumed.manifests).toHaveLength(1);
+		expect(resumed.calls).toContain("GET /sites/store/deploys");
+		const moved = siteFixture();
+		moved.state.transferred = true;
+		expect(await moved.client().stage(stage)).toEqual({ status: "conflict" });
+		expect(moved.uploads.size).toBe(0);
+	});
+	it("stops sending assets when the site changes owner during upload", async () => {
+		const site = siteFixture();
+		site.state.transferAfterUpload = true;
+		expect(site.missing.length).toBeGreaterThan(1);
+		expect(await site.client().stage(stage)).toEqual({ status: "conflict" });
+		expect(site.uploads.size).toBe(1);
+		expect(site.mutations()).toHaveLength(2);
+		expect(site.state.current).toBe("stable");
+	});
+	it("does not retransmit an uncertain publication while the alias still shows its predecessor", async () => {
+		const { client, state, mutations } = siteFixture();
+		state.drop = true;
+		state.lost = true;
+		expect(await client().publish(publish)).toEqual({ status: "unknown" });
+		expect(await client().publish(publish)).toEqual({ status: "unknown" });
+		expect(mutations()).toEqual(["POST /sites/store/deploys/preview/restore"]);
+	});
+	it("refuses unknown required digests and unsafe paths before uploading", async () => {
+		const { client, state, mutations } = siteFixture();
+		expect(
+			(
+				await client().stage({
+					...stage,
+					files: new Map([["../file", new Uint8Array()]]),
+				})
+			).status,
+		).toBe("conflict");
+		state.badHash = true;
+		expect((await client().stage(stage)).status).toBe("conflict");
+		expect(mutations()).toEqual(["POST /sites/store/deploys"]);
+	});
+});

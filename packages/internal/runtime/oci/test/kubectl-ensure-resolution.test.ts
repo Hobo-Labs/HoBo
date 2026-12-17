@@ -166,7 +166,7 @@ describe("resolution order", () => {
 });
 
 describe("when nothing is found", () => {
-	it("refuses rather than downloading when download is off", async () => {
+	it("reports diagnostics and the binary override when downloads are off", async () => {
 		emptyPath();
 		await expect(
 			ensureKubectlBinary({
@@ -174,18 +174,7 @@ describe("when nothing is found", () => {
 				env: {},
 				download: false,
 			}),
-		).rejects.toThrow(/kubectl not found/);
-	});
-
-	it("names both ways out", async () => {
-		emptyPath();
-		await expect(
-			ensureKubectlBinary({
-				hoboHome: hoboHomeWith(),
-				env: {},
-				download: false,
-			}),
-		).rejects.toThrow(/hobo yard ensure.*HOBO_KUBECTL_BIN/s);
+		).rejects.toThrow(/kubectl not found.*hobo doctor.*HOBO_KUBECTL_BIN/su);
 	});
 });
 

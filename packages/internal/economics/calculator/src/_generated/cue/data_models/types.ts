@@ -26,6 +26,9 @@ CommercialRule?: CommercialRule
 Decision?: Decision
 CommercialPlan?: CommercialPlan
 CommercialRequest?: CommercialRequest
+PlacementTerms?: PlacementTerms
+PlacementModel?: PlacementModel
+PlacementComparison?: PlacementComparison
 }
 export interface MeterUsage {
 dimension: Name
@@ -210,4 +213,63 @@ plans: [CommercialPlan, ...(CommercialPlan)[]]
  * @minItems 1
  */
 scenarios: [MarketScenario, ...(MarketScenario)[]]
+}
+export interface PlacementTerms {
+account: Name
+backupGibDay?: Amount
+buildMinute?: Amount
+choice: ("stay" | "move" | "pause")
+credit?: (Grant & {
+expires: number
+})
+currency: string
+diskGibDay?: Amount
+egressGib?: Amount
+features?: Name[]
+id: Name
+maxCpuMilli: number
+maxMemoryMib: number
+maxServices: number
+overlap?: Amount
+payer: Name
+privateNetwork: boolean
+quotedDay: number
+region: Name
+serviceDay?: Amount
+source: Name
+transferGib?: Amount
+validUntilDay: number
+}
+export interface PlacementModel {
+currency?: string
+kind: ("local" | "user-managed-subscription" | "metered")
+pricePerToken?: Amount
+quotedDay?: number
+source?: Name
+tokensPerDay?: Amount
+validUntilDay?: number
+}
+export interface PlacementComparison {
+accounts?: Name[]
+backupGib: Amount
+cpuMilliPerService: number
+currency: string
+dailyBuildMinutes: Amount
+dailyEgressGib: Amount
+maxFirstMonthCost?: Amount
+memoryMibPerService: number
+migrationGib: Amount
+minorDigits: number
+model?: PlacementModel
+needsPrivateNetwork: boolean
+region: Name
+requiredFeatures?: Name[]
+retainedGib: Amount
+services: number
+startDay: number
+/**
+ * @minItems 1
+ */
+terms: [PlacementTerms, ...(PlacementTerms)[]]
+workload: Name
 }

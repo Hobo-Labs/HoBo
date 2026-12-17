@@ -109,6 +109,27 @@ describe("available", () => {
 		expect(prod[0]?.availableAt).toBe(new Date(T0 + 30 * MINUTE).toISOString());
 	});
 
+	it("counts only continuous time spent running each Freight across restarts", async () => {
+		const h = await arranged(Availability.ONE_OF, BigInt(HOUR));
+		for (const id of ["a", "b"]) h.ledger.add(id, T0 - MINUTE);
+		const enter = async (id: string, minute: number) => {
+			h.c.set(T0 + minute * MINUTE);
+			h.ledger.qualify(id, "dev-1", "shop", "dev", h.c.now());
+			await h.promoted(id, ["dev-1"], "shop", "dev");
+		};
+		await enter("a", 0);
+		await enter("b", 10);
+		h.c.set(T0 + HOUR);
+		expect(await ids(h, "prod")).toEqual([]);
+		await enter("a", 70);
+		h.c.set(T0 + 120 * MINUTE);
+		expect(await ids(h, "prod")).toEqual(["b"]);
+		h.c.set(T0 + 130 * MINUTE);
+		const replay = await h
+			.build()
+			.available({ pipeline: "shop", node: "prod" });
+		expect(replay.map((x) => x.freightId).sort()).toEqual(["a", "b"]);
+	});
 	it("an approval bypasses only its Camp and only until expiry (expired approval: refused)", async () => {
 		const h = await arranged(Availability.ONE_OF);
 		h.ledger.add("hotfix", T0 - HOUR);

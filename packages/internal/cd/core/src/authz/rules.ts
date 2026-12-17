@@ -156,6 +156,25 @@ export const CD_ACTION_SPECS: Readonly<Record<CdAction, CdActionSpec>> =
 			"campId",
 			"rail",
 		]),
+
+		"installation.observe": spec(
+			"installation.observe",
+			"runtime",
+			"cd.installation",
+			["windowRef"],
+		),
+		"installation.read": spec(
+			"installation.read",
+			"runtime",
+			"cd.installation",
+			["windowRef"],
+		),
+		"installation.delete": spec(
+			"installation.delete",
+			"runtime",
+			"cd.installation",
+			["windowRef"],
+		),
 		"rail.promote": spec("rail.promote", "promote", "cd.rail", [
 			"rail",
 			"bindle",

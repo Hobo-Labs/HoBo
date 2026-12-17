@@ -13,6 +13,7 @@ export interface GithubTransport {
 		method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
 		body?: string,
 		ifNoneMatch?: string,
+		signal?: AbortSignal,
 	): Promise<Response>;
 }
 const Run = z.object({
@@ -421,8 +422,16 @@ export function createGithubAppTransport(options: {
 				signal: AbortSignal.timeout(15000),
 			});
 		},
-		async request(installationId, path, method = "GET", body, ifNoneMatch) {
+		async request(
+			installationId,
+			path,
+			method = "GET",
+			body,
+			ifNoneMatch,
+			signal,
+		) {
 			const url = githubApiUrl(path);
+			signal?.throwIfAborted();
 			const token = await installationToken(installationId);
 			const conditional =
 				method === "GET" && ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {};
@@ -434,9 +443,12 @@ export function createGithubAppTransport(options: {
 					Authorization: `Bearer ${token}`,
 				},
 				redirect: "error",
-				signal: AbortSignal.timeout(15000),
+				signal: signal
+					? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+					: AbortSignal.timeout(15000),
 			};
 			if (body !== undefined) init.body = body;
+			signal?.throwIfAborted();
 			const response = await send(url, init);
 			if (response.status === 401) tokens.delete(installationId);
 			return response;

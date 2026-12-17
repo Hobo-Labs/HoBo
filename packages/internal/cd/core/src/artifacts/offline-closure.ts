@@ -48,7 +48,7 @@ export interface OfflinePackageClosureManifest {
 	readonly ready: boolean;
 }
 
-interface OfflinePackageClosureDeps {
+export interface OfflinePackageClosureDeps {
 	readonly store: Pick<CdBase["store"], "read">;
 	readonly freight: Pick<FreightLedger, "get" | "list" | "isUsable">;
 	readonly artifacts: Pick<ArtifactStore, "get">;
@@ -78,7 +78,7 @@ function sortedDigests(values: readonly string[]): Digest[] {
 	return [...new Set(values.map(requireDigest))].sort();
 }
 
-async function invalidation(
+export async function offlineInvalidation(
 	deps: OfflinePackageClosureDeps,
 	id: FreightId,
 	bindle: string,
@@ -137,7 +137,7 @@ export async function readOfflinePackageClosure(
 	const freight = await deps.freight.get(freightId);
 	const manifest = freight?.manifest;
 	const state = manifest
-		? await invalidation(deps, freightId, manifest.bindle)
+		? await offlineInvalidation(deps, freightId, manifest.bindle)
 		: "unrecorded";
 	const recorded = new Set(manifest?.artifacts.map((entry) => entry.digest));
 	const pointers = manifest?.provenance ?? [];
@@ -179,7 +179,7 @@ export async function readOfflinePackageClosure(
 	}
 	const finalState =
 		manifest && state === undefined
-			? await invalidation(deps, freightId, manifest.bindle)
+			? await offlineInvalidation(deps, freightId, manifest.bindle)
 			: undefined;
 	const resolved =
 		finalState === undefined

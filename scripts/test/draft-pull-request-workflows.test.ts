@@ -107,7 +107,10 @@ function draftGatedBlocks(
 			!jobBlockFromText(text, id).some((line) => line.startsWith("    needs:")),
 	);
 	return draftGateEntryJobs(file, jobIds, entryJobIds).map((id) => {
-		const checked = entryJobIds.includes(id) ? id : `relay-${id}`;
+		const checked =
+			entryJobIds.includes(id) || !jobIds.includes(`relay-${id}`)
+				? id
+				: `relay-${id}`;
 		return [checked, jobBlockFromText(text, checked)] as const;
 	});
 }
@@ -209,7 +212,7 @@ describe("draft pull request CI policy", () => {
 		const gated = draftGatedBlocks("hobo-ci.yml", text);
 		assert.ok(gated.length > 0);
 		for (const [jobId, block] of gated) {
-			assert.match(jobId, /^relay-/u);
+			assert.match(jobId, /^(?:relay-|required-checks$)/u);
 			assert.equal(
 				jobLevelIfHasRequiredDraftGate("hobo-ci.yml", jobId, block),
 				true,
@@ -355,9 +358,9 @@ describe("draft pull request CI policy", () => {
 			["hobo-ci.yml", "required-checks", true],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
-			const block = jobBlockFromText(text, `relay-${id}`);
+			const block = jobBlockFromText(text, id);
 			const line = block.find((entry) => entry.startsWith("    if:"));
-			assert.ok(line, `${file}:relay-${id} must have a job condition`);
+			assert.ok(line, `${file}:${id} must have a job condition`);
 			const expression = line
 				.replace(/^\s*if:\s*/, "")
 				.replace(/^\$\{\{\s*/, "")

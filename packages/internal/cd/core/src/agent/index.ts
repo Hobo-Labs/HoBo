@@ -6,3 +6,4 @@ export * from "./events.js";
 export * from "./fleet-port.js";
 export * from "./http-transport.js";
 export * from "./metrics.js";
+export * from "./release-content.js";

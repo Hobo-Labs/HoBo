@@ -1,11 +1,20 @@
+import { createHash } from "node:crypto";
 import type {
 	HttpTransport,
 	ResolveRequest,
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
-import { ResolverError } from "@hobo/core";
-import { type JsonValue, parseJsonValue } from "@hobo/core/json";
+import {
+	ResolverError,
+	type ResourceMutationJournal,
+	stableDigest,
+} from "@hobo/core";
+import {
+	type JsonObject,
+	type JsonValue,
+	parseJsonValue,
+} from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,8 +28,10 @@ import {
 	CLOUDFLARE_WORKERS_PRODUCT_ID,
 	cloudflareResolverRegistry,
 	cloudflareResolvers,
+	createCloudflareWorkerVersionAdapter,
 	guardedCloudflareTransport,
 	redactCloudflareText,
+	type WorkerVersionRef,
 } from "../src/index.js";
 
 const ACCOUNT_ID = "acct-1234";
@@ -1335,5 +1346,335 @@ describe("Cron Triggers resolver", () => {
 			),
 		).rejects.toThrow(/invalid schedule/);
 		expect(fake.countOf("PUT", SCHEDULES)).toBe(0);
+	});
+});
+
+function cloudflareId(n: number) {
+	return `00000000-1111-2222-3333-${String(n).padStart(12, "0")}`;
+}
+const moduleText = "export default {fetch: () => new Response('published')};\n";
+const bindingRows = [
+	{ type: "kv_namespace", name: "DATA", namespace_id: "north" },
+];
+const workerExports = {
+	Counter: { type: "durable-object", storage: "sqlite" },
+};
+const baseline: WorkerVersionRef = {
+	accountId: "a".repeat(32),
+	scriptName: "shop",
+	versionId: cloudflareId(1),
+	moduleDigest: `sha256:${"a".repeat(64)}`,
+	bindingsDigest: stableDigest(bindingRows),
+	etag: "old",
+};
+const selected: WorkerVersionRef = {
+	...baseline,
+	versionId: cloudflareId(2),
+	moduleDigest: `sha256:${createHash("sha256").update(moduleText).digest("hex")}`,
+	etag: "next",
+};
+const scriptPath = `/client/v4/accounts/${baseline.accountId}/workers/scripts/shop`;
+function step(
+	candidatePercent: number,
+	expectedDeploymentId = cloudflareId(30),
+) {
+	return {
+		previous: baseline,
+		candidate: selected,
+		previousPercent: 100 - candidatePercent,
+		candidatePercent,
+		expectedDeploymentId,
+		operationId: `step-${candidatePercent}`,
+	};
+}
+
+function versionFixture() {
+	const state = {
+		approved: true,
+		missing: "",
+		changedBindings: false,
+		changedMigration: false,
+		changedClass: false,
+		changedStorage: false,
+		transferring: false,
+		badEtag: false,
+		lost: false,
+		pending: false,
+		activeWriter: false,
+		reads: 0,
+	};
+	const initial = {
+		id: cloudflareId(30),
+		created_on: "2026-01-01T00:00:00Z",
+		strategy: "percentage",
+		versions: [{ version_id: baseline.versionId, percentage: 100 }],
+	};
+	let current: JsonObject = initial;
+	let delayed: JsonObject | undefined;
+	let seq = 30;
+	const fake = fakeTransport((call) => {
+		if (call.path === `${scriptPath}/deployments`) {
+			if (call.method === "GET") {
+				state.reads++;
+				if (state.activeWriter && state.reads === 2)
+					current = { ...current, id: cloudflareId(93) };
+				if (!state.pending && delayed) {
+					current = delayed;
+					delayed = undefined;
+				}
+				return ok({ deployments: [current] });
+			}
+			const body = parseJsonValue(call.body ?? "");
+			if (!isJsonObject(body)) return missing();
+			const next = {
+				...body,
+				id: cloudflareId(++seq),
+				created_on: `2026-01-01T00:00:${seq}Z`,
+			};
+			if (state.pending) delayed = next;
+			else current = next;
+			if (state.lost) throw new Error(LEAKED_TOKEN);
+			return ok(next);
+		}
+		if (call.path === `${scriptPath}/versions` && call.method === "POST")
+			return ok({ id: selected.versionId });
+		if (
+			call.path.startsWith(`${scriptPath}/versions/`) &&
+			call.method === "GET"
+		) {
+			const id = call.path.split("/").at(-1);
+			if (
+				!id ||
+				id === state.missing ||
+				![baseline.versionId, selected.versionId].includes(id)
+			)
+				return missing();
+			const old = id === baseline.versionId;
+			return ok({
+				id,
+				resources: {
+					bindings: state.changedBindings && !old ? [] : bindingRows,
+					script: {
+						etag: old ? baseline.etag : state.badEtag ? "other" : selected.etag,
+						named_handlers:
+							state.changedClass && !old ? [{ name: "ChangedClass" }] : [],
+					},
+					script_runtime: {
+						exports: state.transferring
+							? {
+									Counter: {
+										...workerExports.Counter,
+										state: "expecting-transfer",
+									},
+								}
+							: state.changedStorage && !old
+								? { Counter: { ...workerExports.Counter, storage: "kv" } }
+								: workerExports,
+						migration_tag: state.changedMigration && !old ? "v2" : "v1",
+						compatibility_date: "2026-01-01",
+						compatibility_flags: [],
+					},
+				},
+			});
+		}
+		throw new Error("unexpected Cloudflare request");
+	});
+	const entries = new Map<string, string>();
+	const acknowledged = new Set<string>();
+	const journal: ResourceMutationJournal = {
+		persistence: "durable-cas",
+		async claim({ mutationId, requestDigest }) {
+			if (entries.has(mutationId)) {
+				if (entries.get(mutationId) !== requestDigest)
+					throw new Error("digest mismatch");
+				return {
+					status: acknowledged.has(mutationId) ? "acknowledged" : "uncertain",
+				};
+			}
+			entries.set(mutationId, requestDigest);
+			return { status: "claimed" };
+		},
+		async acknowledge(mutationId) {
+			acknowledged.add(mutationId);
+		},
+		async uncertain() {},
+	};
+	const connect = (credentialRef = CREDENTIAL_REF) =>
+		createCloudflareWorkerVersionAdapter(
+			{
+				accountId: baseline.accountId,
+				resolveCredential,
+				mutationJournal: journal,
+				async verifyWorkerControl(input) {
+					return (
+						state.approved &&
+						input.accountId === baseline.accountId &&
+						input.scriptName === baseline.scriptName
+					);
+				},
+			},
+			fake.transport,
+			credentialRef,
+		);
+	return {
+		state,
+		connect,
+		adapter: connect(),
+		unresolved: () => [...entries.keys()].filter((id) => !acknowledged.has(id)),
+		fake,
+		writes: () => fake.calls.filter((c) => c.method !== "GET"),
+	};
+}
+
+describe("Cloudflare immutable Worker versions", () => {
+	it("adopts the pinned version and uploads the approved completed module without routing traffic", async () => {
+		const f = versionFixture();
+		await expect(
+			f.connect("owner://invalid/path").adopt(selected),
+		).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+		expect(f.fake.calls).toHaveLength(0);
+		await expect(f.adapter.adopt(selected)).resolves.toEqual(selected);
+		await expect(
+			f.connect("hobo-secret://cloudflare/owner").adopt(selected),
+		).resolves.toEqual(selected);
+		expect(f.writes()).toEqual([]);
+		const input = {
+			base: baseline,
+			expectedDeploymentId: cloudflareId(30),
+			operationId: "upload",
+			moduleDigest: selected.moduleDigest,
+			mainModule: "worker.js",
+		};
+		await expect(
+			f.adapter.upload(input, `${moduleText}changed`),
+		).rejects.toMatchObject({ code: "INTEGRITY_MISMATCH" });
+		await expect(f.adapter.upload(input, moduleText)).resolves.toEqual(
+			selected,
+		);
+		await expect(f.connect().upload(input, moduleText)).rejects.toMatchObject({
+			code: "UNKNOWN_OUTCOME",
+		});
+		expect(f.writes()).toHaveLength(1);
+		expect(f.writes()[0]).toMatchObject({
+			path: `${scriptPath}/versions`,
+			method: "POST",
+		});
+		expect(f.writes()[0]?.body).toContain(moduleText);
+		expect(f.writes()[0]?.body).toContain(JSON.stringify(bindingRows));
+		expect(f.writes()[0]?.body).toContain(JSON.stringify(workerExports));
+	});
+	it("reads exact 95/5, 75/25 and 0/100 allocations, then restores the compatible predecessor", async () => {
+		const f = versionFixture();
+		const before = await f.adapter.inspect(step(5));
+		expect(before).toMatchObject({
+			status: "pending",
+			previousPercent: 100,
+			candidatePercent: 0,
+		});
+		expect(f.writes()).toEqual([]);
+		let id = before.deploymentId;
+		for (const percent of [5, 25, 100, 0]) {
+			const plan = step(percent, id);
+			const observed =
+				percent === 0
+					? await f.adapter.restore(plan)
+					: await f.adapter.shift(plan);
+			expect(observed).toMatchObject({
+				status: "observed",
+				previousVersionId: baseline.versionId,
+				candidateVersionId: selected.versionId,
+				candidatePercent: percent,
+				previousPercent: 100 - percent,
+			});
+			expect(observed.deploymentId).toBe(observed.requestedDeploymentId);
+			expect(observed.deploymentId).not.toBe(id);
+			id = observed.deploymentId;
+		}
+		expect(f.writes().map((call) => call.path)).toEqual(
+			Array(4).fill(`${scriptPath}/deployments`),
+		);
+		const allocations = f
+			.writes()
+			.map((call) => parseJsonValue(call.body ?? ""))
+			.map((body) => (isJsonObject(body) ? body.versions : null));
+		expect(allocations).toEqual([
+			[
+				{ version_id: baseline.versionId, percentage: 95 },
+				{ version_id: selected.versionId, percentage: 5 },
+			],
+			[
+				{ version_id: baseline.versionId, percentage: 75 },
+				{ version_id: selected.versionId, percentage: 25 },
+			],
+			[{ version_id: selected.versionId, percentage: 100 }],
+			[{ version_id: baseline.versionId, percentage: 100 }],
+		]);
+	});
+	it("reconciles a lost response and delayed propagation without a duplicate or overlapping write", async () => {
+		const f = versionFixture();
+		f.state.lost = true;
+		f.state.pending = true;
+		const first = await f.adapter.shift(step(5));
+		expect(first).toMatchObject({
+			status: "pending",
+			candidatePercent: 0,
+			deploymentId: cloudflareId(30),
+		});
+		expect(JSON.stringify(first)).not.toContain(LEAKED_TOKEN);
+		await expect(f.connect().shift(step(5))).resolves.toEqual(first);
+		const pending = f.unresolved();
+		expect(pending).toHaveLength(2);
+		await expect(f.connect().shift(step(25))).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+		f.state.pending = false;
+		await expect(f.connect().shift(step(5))).resolves.toMatchObject({
+			status: "observed",
+			candidatePercent: 5,
+			deploymentId: cloudflareId(31),
+		});
+		for (const id of pending) expect(f.unresolved()).not.toContain(id);
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("refuses a deleted predecessor without deploying code or routing to a substitute", async () => {
+		const f = versionFixture();
+		const result = await f.adapter.shift(step(100));
+		f.state.missing = baseline.versionId;
+		await expect(
+			f.adapter.restore(step(0, result.deploymentId)),
+		).rejects.toMatchObject({ code: "RECOVERY_UNAVAILABLE" });
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("rejects an unapproved account, second script or invalid weight before I/O", async () => {
+		const f = versionFixture();
+		await expect(
+			f.adapter.shift({ ...step(5), candidatePercent: 8 }),
+		).rejects.toMatchObject({ code: "INVALID_ALLOCATION" });
+		await expect(
+			f.adapter.shift({
+				...step(5),
+				candidate: { ...selected, scriptName: "shop-candidate" },
+			}),
+		).rejects.toMatchObject({ code: "WRONG_TARGET" });
+		await expect(
+			f.adapter.adopt({ ...selected, accountId: "b".repeat(32) }),
+		).rejects.toMatchObject({ code: "WRONG_TARGET" });
+		expect(f.fake.calls).toHaveLength(0);
+	});
+	it.each([
+		[{ approved: false }, "APPROVAL_REQUIRED"],
+		[{ activeWriter: true }, "STALE_PLAN"],
+		[{ missing: selected.versionId }, "WRONG_TARGET"],
+		[{ badEtag: true }, "INTEGRITY_MISMATCH"],
+		[{ changedMigration: true }, "INCOMPATIBLE_BINDINGS"],
+		[{ changedClass: true }, "INCOMPATIBLE_BINDINGS"],
+		[{ changedStorage: true }, "INCOMPATIBLE_BINDINGS"],
+		[{ transferring: true }, "INCOMPATIBLE_BINDINGS"],
+		[{ changedBindings: true }, "INCOMPATIBLE_BINDINGS"],
+	] as const)("refuses unverified changes %o", async (patch, code) => {
+		const f = versionFixture();
+		Object.assign(f.state, patch);
+		await expect(f.adapter.shift(step(5))).rejects.toMatchObject({ code });
+		expect(f.writes()).toEqual([]);
 	});
 });

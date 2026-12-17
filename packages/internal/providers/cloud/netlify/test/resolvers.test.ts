@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
-import type {
-	HttpTransport,
-	ResolveRequest,
-	ResourceMutationJournal,
-} from "@hobo/core";
-import type { JsonObject } from "@hobo/core/json";
+import type { HttpTransport, ResolveRequest } from "@hobo/core";
+import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
 import { describe, expect, it } from "vitest";
 import { NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID } from "../src/definitions.js";
@@ -13,33 +9,10 @@ import {
 	netlifyResolverRegistry,
 } from "../src/resolvers.js";
 
-function journal(): ResourceMutationJournal {
-	const states = new Map<
-		string,
-		{ digest: string; status: "acknowledged" | "uncertain" }
-	>();
-	return {
-		persistence: "durable-cas",
-		async claim({ mutationId, requestDigest }) {
-			const prior = states.get(mutationId);
-			if (prior) {
-				if (prior.digest !== requestDigest)
-					throw new Error("mutation payload identity conflict");
-				return { status: prior.status };
-			}
-			states.set(mutationId, { digest: requestDigest, status: "uncertain" });
-			return { status: "claimed" };
-		},
-		async acknowledge(id, digest) {
-			states.set(id, { digest, status: "acknowledged" });
-		},
-		async uncertain(id, digest) {
-			states.set(id, { digest, status: "uncertain" });
-		},
-	};
-}
+import { journal } from "./support/mutation-journal.js";
+
 function request(
-	productId = NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID,
+	productId: string = NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID,
 	desired: JsonObject = { name: "example", operationId: "create-one" },
 ): ResolveRequest {
 	return {
@@ -73,10 +46,10 @@ function harness(
 				body: content ?? "",
 			};
 		}
-		const body =
+		const body: JsonObject =
 			call.headers["content-type"] === "application/octet-stream"
 				? {}
-				: JSON.parse(call.body ?? "{}");
+				: parseJsonObject(call.body ?? "{}");
 		const answer = (
 			status: number,
 			record: JsonObject | JsonObject[] | null,
@@ -93,7 +66,7 @@ function harness(
 		if (path === "/team/sites" && call.method === "POST") {
 			const site = {
 				id: `site-${sites.size + 1}`,
-				name: body.name,
+				name: body.name ?? "",
 				account_id: options.owner ?? "account",
 			};
 			sites.set(site.id, site);
@@ -110,6 +83,7 @@ function harness(
 			parts[2] === "deploys" &&
 			call.method === "POST"
 		) {
+			if (!parts[1] || !isJsonObject(body.files)) return answer(400, {});
 			const deploy = {
 				id: `deploy-${deploys.size + 1}`,
 				site_id: parts[1],

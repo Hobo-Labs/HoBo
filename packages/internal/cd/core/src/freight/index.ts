@@ -29,6 +29,7 @@ export {
 } from "./manifest.js";
 export { FREIGHT_REASON, type FreightReasonCode } from "./reasons.js";
 export { parseRelease, releaseId } from "./release.js";
+export * from "./release-journal.js";
 export {
 	type CampDeployments,
 	LEGAL_HOLD_LABEL,

@@ -180,7 +180,11 @@ export function defaultCdAdapters(host: CdHostInputs): CdComposeAdapters {
 		...(routing !== undefined
 			? {
 					traffic: (s: CdComposeScope) =>
-						createCutoverTrafficShifter({ routing, now: s.base.now }),
+						createCutoverTrafficShifter({
+							routing,
+							now: s.base.now,
+							store: s.base.store,
+						}),
 				}
 			: undefined),
 		drift: () => createDriftPolicy(host.drift ?? {}),

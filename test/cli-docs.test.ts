@@ -25,7 +25,7 @@ test("canonical CLI spec maps every verb to an implementation issue", async () =
 	// `deploy` is the attested CD observe family (status|logs|rollback), not lifecycle shipping.
 	assert.equal(verbs.has("deploy"), true);
 	assert.equal(verbs.has("trails"), true);
-	assert.equal(verbs.has("yard"), true);
+	assert.equal(verbs.has("doctor"), true);
 	assert.deepEqual(
 		[...verbs.keys()].sort(),
 		CANONICAL_VERBS.map((verb) => verb.name).sort(),
@@ -70,7 +70,7 @@ test("cli package summaries reject retired and unknown pipe-delimited verbs", as
 	const spec = await loadCliSpec(root);
 	const problems = lintMarkdownContent(
 		"packages.md",
-		"  cli/ @hobo/commands hobo dev|plan|inspect|login|registry|yard|forge\n",
+		"  cli/ @hobo/commands hobo dev|plan|inspect|login|registry|doctor|forge\n",
 		spec,
 	);
 

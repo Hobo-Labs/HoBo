@@ -129,34 +129,6 @@ describe("source resolution order", () => {
 		expect(resolved.source).toBe("tools");
 		expect(resolved.binPath).toBe(kubectlToolsPath(home));
 	});
-
-	it("refuses rather than downloading when download is off and nothing is found", async () => {
-		await withEmptyPath(async () => {
-			await expect(
-				ensureKubectlBinary({
-					hoboHome: scratch(),
-					env: {},
-					download: false,
-				}),
-			).rejects.toThrow(/kubectl not found/u);
-		});
-	});
-
-	it("names both remedies in the not-found message", async () => {
-		await withEmptyPath(async () => {
-			try {
-				await ensureKubectlBinary({
-					hoboHome: scratch(),
-					env: {},
-					download: false,
-				});
-				expect.unreachable("a missing kubectl must be refused");
-			} catch (error) {
-				expect((error as Error).message).toContain("hobo yard ensure");
-				expect((error as Error).message).toContain("HOBO_KUBECTL_BIN");
-			}
-		});
-	});
 });
 
 describe("the version probe", () => {

@@ -12,6 +12,10 @@ The in-process API surface is described by
 
 ## Lanes
 
+The extended gate runs both categories in one Vitest process. The simulator
+suites keep test-home isolation and omit the Wasmtime download. The manifest
+hash check covers all six orders of its three resource IDs.
+
 [HoBo fuzz nightly](../../.github/workflows/fuzz-nightly.yml) runs the bounded
 property tests and serialized-input/API harnesses every day at 04:41 UTC.
 Use GitHub Actions to run the same simulator suites on demand. The workflow

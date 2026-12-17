@@ -11,18 +11,23 @@ import {
 	ArtifactKind,
 	type ArtifactRef,
 	ArtifactRefSchema,
+	ProviderRevisionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { sha256Digest } from "../../src/artifacts/digest.js";
 import {
 	isJsonObject,
 	type JsonObject,
 	type JsonValue,
 	parseJsonText,
 } from "../../src/artifacts/json.js";
+import { freightIdentity } from "../../src/freight/index.js";
 import {
 	createProvenanceVerifier,
 	PROVENANCE_REASON,
 	ProvenanceTrustPolicyError,
 	SIGSTORE_PUBLIC_GOOD_SEED,
+	type SourceAssurancePolicy,
+	verifySourceAssurance,
 } from "../../src/provenance/index.js";
 import {
 	context,
@@ -31,6 +36,7 @@ import {
 	ScriptedTransport,
 	TENANT,
 } from "../artifacts/fakes.js";
+import { manifest } from "../freight/builders.js";
 import {
 	actionsAttestBundle,
 	actionsAttestStatement,
@@ -488,6 +494,249 @@ describe("Sigstore bundles", () => {
 	});
 });
 
+const subjectBytes = encodeText("api.wasm bytes");
+const resolved = {
+	artifact: { ...WASM_REF, sizeBytes: BigInt(subjectBytes.length) },
+	origin: sha256Digest(encodeText("pinned-release")),
+};
+const artifacts = { get: async () => subjectBytes };
+const proof = actionsAttestStatement([{ name: "api.wasm", sha256: WASM }]);
+const producer = {
+	version: sha256Digest(encodeText("policy-3")),
+	required: "producer-verified",
+	builderId: GITHUB_BUILDER,
+	signerIdentity: RELEASE_WORKFLOW,
+	issuer: GITHUB_ISSUER,
+	repository: "https://github.com/acme/api",
+	workflow: ".github/workflows/release.yml",
+	ref: "refs/tags/v1.4.0",
+	maxAgeMs: NOW - SIGNED_AT + 1,
+	clockSkewMs: 1000,
+} satisfies SourceAssurancePolicy;
+
+describe("acquired source assurance", () => {
+	it("requires current scoped readback and never labels a provider revision as bytes", async () => {
+		const revision = create(ProviderRevisionRecordSchema, {
+			provider: "vercel",
+			project: "shop",
+			account: "team-A",
+			id: "dpl_A",
+		});
+		const ctx = context(() => NOW);
+		const deps = {
+			tenant: TENANT,
+			policy: {
+				version: producer.version,
+				required: "provider-revision-only",
+			} satisfies SourceAssurancePolicy,
+			readRevision: async () => revision,
+		};
+		const result = await verifySourceAssurance(deps, { revision }, ctx);
+		expect(result).toMatchObject({
+			ok: true,
+			value: {
+				level: "provider-revision-only",
+				revision,
+				policyVersion: producer.version,
+			},
+		});
+		if (result.ok) expect(result.value).not.toHaveProperty("digest");
+		for (const observed of [
+			undefined,
+			{ ...revision, id: "dpl_B" },
+			{ ...revision, account: "team-B" },
+		]) {
+			expect(
+				(
+					await verifySourceAssurance(
+						{ ...deps, readRevision: async () => observed },
+						{ revision },
+						ctx,
+					)
+				).ok,
+			).toBe(false);
+		}
+		for (const policy of [
+			producer,
+			{ ...producer, required: "byte-verified" as const },
+		]) {
+			expect(
+				(await verifySourceAssurance({ ...deps, policy }, { revision }, ctx))
+					.ok,
+			).toBe(false);
+		}
+	});
+	it("checks retained content independently and ignores unsigned source assertions", async () => {
+		const deps = {
+			tenant: TENANT,
+			policy: {
+				version: producer.version,
+				required: "byte-verified",
+			} satisfies SourceAssurancePolicy,
+			artifacts,
+		};
+		const claimed = { ...resolved, verified: true, level: "producer-verified" };
+		const ctx = context(() => NOW);
+		expect(await verifySourceAssurance(deps, claimed, ctx)).toMatchObject({
+			ok: true,
+			value: { level: "byte-verified", digest: WASM_REF.digest },
+		});
+		for (const bytes of [
+			undefined,
+			encodeText("not the bytes?"),
+			subjectBytes.slice(1),
+		]) {
+			expect(
+				(
+					await verifySourceAssurance(
+						{ ...deps, artifacts: { get: async () => bytes } },
+						claimed,
+						ctx,
+					)
+				).ok,
+			).toBe(false);
+		}
+		const signedOnly = { ...deps, policy: producer };
+		expect(await verifySourceAssurance(signedOnly, claimed, ctx)).toMatchObject(
+			{
+				ok: false,
+				reasons: [{ code: PROVENANCE_REASON.verifierUnconfigured }],
+			},
+		);
+		expect(
+			await verifySourceAssurance(
+				{ ...signedOnly, provenance: sigstoreSetup().verifier },
+				claimed,
+				ctx,
+			),
+		).toMatchObject({
+			ok: false,
+			reasons: [{ code: PROVENANCE_REASON.unsigned }],
+		});
+		expect(
+			(await verifySourceAssurance(deps, claimed, { ...ctx, tenant: "other" }))
+				.ok,
+		).toBe(false);
+	});
+	it("holds when a verification dependency is revoked, aborts or fails mid-read", async () => {
+		const policy = {
+			version: producer.version,
+			required: "byte-verified" as const,
+		};
+		const controller = new AbortController();
+		const ctx = { ...context(() => NOW), signal: controller.signal };
+		const stale = async () => {
+			policy.version = sha256Digest(encodeText("updated policy"));
+			return subjectBytes;
+		};
+		const cancelled = async () => {
+			controller.abort();
+			return subjectBytes;
+		};
+		const failing = async () => {
+			throw new Error("private provider details");
+		};
+		for (const get of [stale, failing, cancelled]) {
+			const outcome = await verifySourceAssurance(
+				{ tenant: TENANT, policy, artifacts: { get } },
+				resolved,
+				ctx,
+			);
+			expect(outcome).toMatchObject({
+				ok: false,
+				reasons: [{ code: PROVENANCE_REASON.verifierUnconfigured }],
+			});
+			expect(JSON.stringify(outcome)).not.toContain("private provider details");
+		}
+	});
+	it("verifies signed repository, workflow, identity, subject and time with current roots", async () => {
+		const { root, verifier } = sigstoreSetup();
+		const bundle = encode(
+			actionsAttestBundle(root, { statement: proof, signedAtMs: SIGNED_AT }),
+		);
+		const input = { ...resolved, statement: proof, bundle };
+		const deps = {
+			tenant: TENANT,
+			policy: producer,
+			artifacts,
+			provenance: verifier,
+		};
+		const ctx = context(() => NOW);
+		const decision = await verifySourceAssurance(deps, input, ctx);
+		expect(decision).toMatchObject({
+			ok: true,
+			value: {
+				level: "producer-verified",
+				policyVersion: producer.version,
+				verifiedAt: NOW,
+				expiresAt: NOW + 1,
+				provenance: { verified: true },
+			},
+		});
+		if (!decision.ok || decision.value.level !== "producer-verified")
+			throw new Error("signed fixture refused");
+		const base = manifest({ artifacts: [resolved.artifact], provenance: [] });
+		expect(freightIdentity(base)).toEqual(
+			freightIdentity({ ...base, provenance: [decision.value.provenance] }),
+		);
+		expect(decision.value.evidenceDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
+		for (const changes of [
+			{ issuer: "https://other.invalid" },
+			{ builderId: "wrong-builder" },
+			{ repository: "https://github.com/acme/other" },
+			{ workflow: ".github/workflows/preview.yml" },
+			{ ref: "refs/heads/main" },
+			{ signerIdentity: "other" },
+			{ maxAgeMs: NOW - SIGNED_AT },
+		]) {
+			expect(
+				(
+					await verifySourceAssurance(
+						{ ...deps, policy: { ...producer, ...changes } },
+						input,
+						ctx,
+					)
+				).ok,
+			).toBe(false);
+		}
+		const revoked = {
+			...deps,
+			provenance: sigstoreSetup().verifier,
+			policy: { ...producer, version: sha256Digest(encodeText("revoked")) },
+		};
+		expect((await verifySourceAssurance(revoked, input, ctx)).ok).toBe(false);
+		expect(
+			(
+				await verifySourceAssurance(
+					deps,
+					input,
+					context(() => SIGNED_AT - 1001),
+				)
+			).ok,
+		).toBe(false);
+		const wrong = {
+			...input,
+			artifact: {
+				...ASSETS_REF,
+				sizeBytes: BigInt(encodeText("static assets bytes").length),
+			},
+		};
+		expect(
+			await verifySourceAssurance(
+				{
+					...deps,
+					artifacts: { get: async () => encodeText("static assets bytes") },
+				},
+				wrong,
+				ctx,
+			),
+		).toMatchObject({
+			ok: false,
+			reasons: [{ code: PROVENANCE_REASON.subjectMismatch }],
+		});
+	});
+});
+
 describe("HoBo-signed attestations", () => {
 	async function issued(claims: {
 		digest: string;
@@ -532,6 +781,53 @@ describe("HoBo-signed attestations", () => {
 		trustedBuilderIds: [GITHUB_BUILDER],
 		trustedSignerIdentities: ["spiffe://acme/ci/release"],
 	};
+
+	it("uses the verified JWT audience and exact expiry without storing the token", async () => {
+		const { token, policy } = await issued({ digest: sha256Digest(proof) });
+		const input = { ...resolved, statement: proof, bundle: encodeText(token) };
+		const deps = {
+			tenant: TENANT,
+			policy: {
+				...producer,
+				signerIdentity: "spiffe://acme/ci/release",
+				issuer: "https://identity.hobo.test",
+			},
+			artifacts,
+			provenance: verifierWith(policy).verifier,
+		};
+		const ctx = context(() => NOW);
+		const decision = await verifySourceAssurance(deps, input, ctx);
+		expect(decision).toMatchObject({
+			ok: true,
+			value: { level: "producer-verified", expiresAt: NOW + 600_000 },
+		});
+		expect(JSON.stringify(decision)).not.toContain(token);
+		expect(
+			(
+				await verifySourceAssurance(
+					deps,
+					input,
+					context(() => NOW + 600_000),
+				)
+			).ok,
+		).toBe(false);
+		if (!isJsonObject(policy.hoboJwt)) throw new Error("missing JWT policy");
+		const wrong = verifierWith({
+			hoboJwt: Object.assign({}, policy.hoboJwt, { audience: "other" }),
+		}).verifier;
+		expect(
+			(await verifySourceAssurance({ ...deps, provenance: wrong }, input, ctx))
+				.ok,
+		).toBe(false);
+		expect(
+			(
+				await verifySourceAssurance({ ...deps, tenant: "other" }, input, {
+					...ctx,
+					tenant: "other",
+				})
+			).ok,
+		).toBe(false);
+	});
 
 	it("verifies a JWT whose codeVersion.digest binds the statement", async () => {
 		const { token, policy } = await issued({ digest: statementDigest });

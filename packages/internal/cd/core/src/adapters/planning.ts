@@ -244,13 +244,16 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 	): Promise<Outcome<ResolvedDeploymentSet>> {
 		const source = previewSourceOf(campId);
 		const declared = await d.camp(campId);
-		const inherited = declared ?? (source ? await d.camp(source) : undefined);
+		const isolated = /--pv-(pr-[a-f0-9]{32})$/u.exec(campId);
+		const inherited = isolated
+			? undefined
+			: (declared ?? (source ? await d.camp(source) : undefined));
 		const camp =
 			declared ??
 			(inherited
 				? { ...inherited, environment: `${inherited.environment}-preview` }
 				: undefined);
-		if (!camp)
+		if (!camp || (isolated && camp.environment !== isolated[1]))
 			return {
 				ok: false,
 				reasons: [

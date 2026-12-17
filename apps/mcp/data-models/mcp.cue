@@ -8,13 +8,23 @@ package hobo
 	verb:     string & !=""
 }
 
-#McpToolDescriptor: {
-	name:            string & !=""
+#McpToolDeclaration: {
+	name:            string & =~"^[a-z][a-z0-9-]*$"
 	verb:            string & !=""
 	role:            string & !=""
 	summary:         string & !=""
-	capability:      #McpCapabilityScope
 	inputSchemaJson: string & !=""
+	capability: #McpCapabilityScope & {
+		port:     "hobo:mcp"
+		verb:     "call"
+		resource: =~"^tool:[a-z][a-z0-9-]*$"
+	}
+}
+
+#McpToolDescriptor: #McpToolDeclaration & {
+	name: string
+	verb: name
+	capability: resource: "tool:\(name)"
 }
 
 #McpToolCallRequest: {

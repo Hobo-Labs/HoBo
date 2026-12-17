@@ -7,6 +7,144 @@
   },
   "interactions": [
     {
+      "description": "an agent receives a capability for a retained range",
+      "providerState": "the enrolled agent has a selected file retained for the current set",
+      "request": {
+        "method": "POST",
+        "path": "/v1/cd/release-content/grant",
+        "headers": [
+          "authorization",
+          "dpop",
+          "content-type"
+        ],
+        "body": [
+          "tenant",
+          "campId",
+          "setId",
+          "releaseId",
+          "path",
+          "digest",
+          "size",
+          "offset",
+          "length"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "ok": true,
+          "value": {
+            "capability": "<capability>",
+            "expiresAt": 0
+          }
+        },
+        "matchingRules": {
+          "$.body.value.capability": {
+            "match": "regex",
+            "regex": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    {
+      "description": "an unselected release file cannot receive a capability",
+      "providerState": "the digest is retained for a different path",
+      "request": {
+        "method": "POST",
+        "path": "/v1/cd/release-content/grant",
+        "headers": [
+          "authorization",
+          "dpop",
+          "content-type"
+        ],
+        "body": [
+          "tenant",
+          "campId",
+          "setId",
+          "releaseId",
+          "path",
+          "digest",
+          "size",
+          "offset",
+          "length"
+        ]
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "empty": true
+      }
+    },
+    {
+      "description": "an agent reads the exact granted range",
+      "providerState": "the agent holds a fresh capability for three bytes at offset one",
+      "request": {
+        "method": "POST",
+        "path": "/v1/cd/release-content/read",
+        "headers": [
+          "authorization",
+          "dpop",
+          "content-type"
+        ],
+        "body": [
+          "tenant",
+          "campId",
+          "setId",
+          "releaseId",
+          "path",
+          "digest",
+          "size",
+          "offset",
+          "length",
+          "capability",
+          "expiresAt"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "ok": true,
+          "value": {
+            "offset": 1,
+            "content": "YWJj"
+          }
+        }
+      }
+    },
+    {
+      "description": "a capability cannot be replayed at a different offset",
+      "providerState": "the enrolled agent requests offset two with a capability for offset one",
+      "request": {
+        "method": "POST",
+        "path": "/v1/cd/release-content/read",
+        "headers": [
+          "authorization",
+          "dpop",
+          "content-type"
+        ],
+        "body": [
+          "tenant",
+          "campId",
+          "setId",
+          "releaseId",
+          "path",
+          "digest",
+          "size",
+          "offset",
+          "length",
+          "capability",
+          "expiresAt"
+        ]
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "empty": true
+      }
+    },
+    {
       "description": "an agent forwards its fleet enrollment with a bootstrap token",
       "providerState": "a single-use fleet bootstrap token scoped to Camp set fleet",
       "request": {

@@ -2,6 +2,7 @@
 
 export interface CueDefinitions {
 BrowserCheck?: BrowserCheck
+FirstRun?: FirstRun
 AppListing?: AppListing
 AppDirectory?: AppDirectory
 BrowserStationRequest?: BrowserStationRequest
@@ -20,9 +21,17 @@ revision: string
 started: boolean
 target: "browser-wasm"
 }
+export interface FirstRun {
+details?: {
+text: string
+title: string
+}[]
+firstTask: string
+}
 export interface AppListing {
 check?: BrowserCheck
 custody: string
+firstRun?: FirstRun
 id: string
 job: string
 mode: ("browser" | "self-host")
@@ -30,7 +39,7 @@ outcome: string
 persistent: boolean
 prerequisite: string
 recipes: string[]
-repository: ("Hobo-Labs/HoBo" | "n8n-io/nod")
+repository: string
 revision: string
 steps: string[]
 title: string

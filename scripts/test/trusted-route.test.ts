@@ -46,15 +46,15 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asText(steps[install]?.run) ?? "",
 		/pnpm-install\.mts --frozen-lockfile/u,
 	);
-	const sameTree =
-		"${{ steps.group-tree.outputs.unchanged == 'true' || (steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true') }}";
+	const verifiedPluginScope =
+		"${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}";
 	assert.equal(
 		asObject(steps[install]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
-		sameTree,
+		verifiedPluginScope,
 	);
 	assert.equal(
 		asObject(steps[layer]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
-		sameTree,
+		verifiedPluginScope,
 	);
 	const store = steps.find(
 		(step) => step?.name === "Restore hosted pnpm store",
@@ -101,7 +101,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	);
 	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
 	assert.ok(steps.indexOf(scope) < steps.indexOf(store));
-	assert.equal(asObject(store.with)?.["plugin-only"], sameTree);
+	assert.equal(asObject(store.with)?.["plugin-only"], verifiedPluginScope);
 	assert.equal(
 		asObject(steps.find((s) => s?.id === "check")?.env)
 			?.HOBO_CI_VERIFIED_IMPACT,
@@ -206,7 +206,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		assert.equal(
 			asObject(check?.env)?.[key],
 			output
-				? value.replace("|| ''", `|| needs.validate.outputs.${output} || ''`)
+				? value.replace(
+						"|| ''",
+						`|| (github.job == 'validate-parts' && needs.validate.outputs.${output}) || ''`,
+					)
 				: value,
 		);
 	}

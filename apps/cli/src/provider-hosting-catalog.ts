@@ -21,7 +21,10 @@ import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
 	githubResolverRegistry,
+	loadSiteContent,
 	parseGithubApiBinding,
+	parseStaticSiteTree,
+	readSiteBlob,
 } from "@hobo/cloud-github";
 import {
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
@@ -1390,6 +1393,9 @@ function externalRegistry(
 
 export const CATALOG_REALIZER_LABELS = Object.freeze({
 	credentialRef: "hobo.cd/credential-ref",
+	netlifyAccountId: "hobo.cd/netlify.account-id",
+	netlifyAccountSlug: "hobo.cd/netlify.account-slug",
+	netlifySiteId: "hobo.cd/netlify.site-id",
 	/** Camp: `npmjs`, `github-packages` or a Verdaccio `https://` origin. */
 	npmRegistry: "hobo.cd/npm.registry",
 	/** Camp: `token` or `oidc-trusted-publishing`. */
@@ -1471,6 +1477,7 @@ export function catalogOciChunkBytes(host: string): number {
 }
 
 export const CATALOG_REALIZED_PRODUCTS = Object.freeze({
+	netlify: NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	npm: NPM_PACKAGE_VERSION_PRODUCT_ID,
 	"oci-registry": OCI_REGISTRY_IMAGE_PRODUCT_ID,
 	github: GITHUB_PAGES_SITE_PRODUCT_ID,
@@ -1483,6 +1490,7 @@ export function catalogRealizedProvider(
 	provider: string,
 ): CatalogRealizedProviderId | undefined {
 	const ids: readonly CatalogRealizedProviderId[] = [
+		"netlify",
 		"npm",
 		"oci-registry",
 		"github",
@@ -1511,6 +1519,9 @@ export type CatalogCampBinding = Readonly<{
 	registry: HostingResolverRegistry;
 	/** One resolve request per Freight artifact this provider realizes. */
 	requests(freight: CatalogFreight): readonly ResolveRequest[];
+	materialize?(
+		request: ResolveRequest,
+	): Promise<Readonly<{ request: ResolveRequest; expectedDigest: string }>>;
 	/**
 	 * The transport the resolver calls through, given the realizer's
 	 * transport and memory the realizer keeps for this Camp across passes.
@@ -1519,6 +1530,7 @@ export type CatalogCampBinding = Readonly<{
 }>;
 
 export type CatalogCampBindingDeps = Readonly<{
+	mutationJournal?: NetlifyResolverOptions["mutationJournal"];
 	/** The CD artifact store (`ArtifactStore.get`). */
 	artifacts: { get(digest: string): Promise<Uint8Array | undefined> };
 	/** The host CredentialResolver, for exactly the Camp's declared locator. */
@@ -1567,6 +1579,7 @@ function npmRegistryOf(campId: string, value: string): NpmRegistryBinding {
  */
 export function catalogCampBinding(
 	camp: Readonly<{
+		envType?: string;
 		campId: string;
 		provider: string;
 		labels: Readonly<Record<string, string>>;
@@ -1764,6 +1777,113 @@ export function catalogCampBinding(
 						);
 					}
 					return out;
+				},
+			});
+		}
+		case "netlify": {
+			if (camp.envType !== "candidate")
+				return bindingRefusal(
+					camp.campId,
+					"Netlify draft deployments require a candidate Camp",
+				);
+			const siteId = required(L.netlifySiteId);
+			if (!/^owner:\/\/[A-Za-z0-9_-]+$/.test(credentialRef))
+				return bindingRefusal(
+					camp.campId,
+					"Netlify requires a named owner credential",
+				);
+			const accountId = required(L.netlifyAccountId);
+			const scopedRef = `hobo-secret://netlify/${encodeURIComponent(accountId)}`;
+			const registry = netlifyResolverRegistry({
+				accountId,
+				accountSlug: required(L.netlifyAccountSlug),
+				resolveCredential: async (ref) => {
+					if (ref !== scopedRef)
+						throw new ResolverError(
+							"RESOLVER_CREDENTIAL_MISSING",
+							"Netlify requested a credential outside the Camp account",
+						);
+					return token(credentialRef);
+				},
+				...(deps.mutationJournal && { mutationJournal: deps.mutationJournal }),
+			});
+			return Object.freeze({
+				providerId,
+				productId,
+				credentialRef,
+				mode,
+				registry,
+				requests(freight: CatalogFreight) {
+					const trees = freight.artifacts.filter(
+						(a) => a.kind === "STATIC_ASSETS",
+					);
+					if (trees.length > 1)
+						return bindingRefusal(
+							camp.campId,
+							"choose a single static-site tree per Netlify site",
+						);
+					return trees.map((tree) =>
+						request(`netlify-${siteId}`, {
+							siteId,
+							artifactDigest: tree.digest,
+							operationId: freight.freightId,
+						}),
+					);
+				},
+				async materialize(input: ResolveRequest) {
+					const digest = input.desired.artifactDigest;
+					if (!isJsonString(digest) || !/^sha256:[a-f0-9]{64}$/.test(digest))
+						return bindingRefusal(
+							camp.campId,
+							"a SHA-256 tree digest is required",
+						);
+					const index = await deps.artifacts.get(digest);
+					if (!index)
+						return bindingRefusal(
+							camp.campId,
+							"the static-site index is missing",
+						);
+					const tree = parseStaticSiteTree(index, digest);
+					if (
+						!tree.files.length ||
+						tree.files.length > 256 ||
+						tree.totalBytes > 1048576
+					)
+						return bindingRefusal(
+							camp.campId,
+							"Netlify previews accept 1 to 256 files totaling at most one MiB",
+						);
+					const read = (key: string) => deps.artifacts.get(key);
+					const site = await loadSiteContent(tree, read);
+					const contents = new Map<string, string>();
+					const decoder = new TextDecoder("utf-8", {
+						fatal: true,
+						ignoreBOM: true,
+					});
+					for (const blob of site.blobs) {
+						const bytes = await readSiteBlob(blob, read);
+						try {
+							contents.set(`/${blob.path}`, decoder.decode(bytes));
+						} catch {
+							return bindingRefusal(
+								camp.campId,
+								"Netlify previews require UTF-8 text files",
+							);
+						}
+					}
+					const operationId = input.desired.operationId;
+					if (!isJsonString(operationId) || !operationId)
+						return bindingRefusal(camp.campId, "The Freight id is required");
+					const files = Object.fromEntries(contents);
+					const expectedDigest = `sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`;
+					return {
+						request: {
+							...input,
+							credentialRef: scopedRef,
+							desired: { siteId, files, operationId },
+						},
+						expectedDigest,
+					};
 				},
 			});
 		}

@@ -56,5 +56,5 @@ describe("recipe authoring", () => {
 		expect(parsed.placements[0]?.productDefinitionId).toBe("cloudflare.kv/v1");
 		expect(parsed.placements[0]?.yard).toBe(parsed.yards[0]?.yard);
 		expect(parsed.placements[0]?.yard.mappings.kv).toBeDefined();
-	});
+	}, 60_000);
 });

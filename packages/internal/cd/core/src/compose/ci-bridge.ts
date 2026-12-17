@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { parseEventPosition } from "@hobo/core";
 import {
 	ArtifactKind,
 	AssemblyRule,
@@ -9,6 +10,32 @@ import {
 	SubscriptionRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, SOURCE_SCHEMA } from "../events.js";
+import type { CdBase, CiEventReader } from "../ports.js";
+import { CI_RESULT_EVENT } from "../sources/drivers/hobo-ci.js";
+import { isRecord } from "../sources/json.js";
+
+export function createJournalCiEventReader(base: CdBase): CiEventReader {
+	return async function* (after, signal) {
+		const start =
+			after && /^\d+$/.test(after)
+				? parseEventPosition(BigInt(after))
+				: undefined;
+		for await (const { position, event } of base.store.readAll({
+			tenant: base.tenant,
+			filter: { type: CI_RESULT_EVENT },
+			...(start !== undefined && { after: start }),
+		})) {
+			if (signal.aborted) return;
+			if (
+				event.tenant !== base.tenant ||
+				event.type !== CI_RESULT_EVENT ||
+				!isRecord(event.data)
+			)
+				continue;
+			yield { cursor: position.toString(), type: event.type, data: event.data };
+		}
+	};
+}
 
 export type HoboCiSourceInput = Readonly<{
 	name: string;
@@ -46,7 +73,9 @@ export function hoboCiSource(input: HoboCiSourceInput): FreightSourceRecord {
 		subscriptions,
 		assembly:
 			subscriptions.length > 1
-				? AssemblyRule.SAME_COMMIT
+				? outputs.some((output) => output.kind === ArtifactKind.SOURCE_TREE)
+					? AssemblyRule.SAME_VERSION
+					: AssemblyRule.SAME_COMMIT
 				: AssemblyRule.INDEPENDENT,
 		automatic: input.automatic ?? true,
 		pollIntervalMs: BigInt(CD_DEFAULTS.sourcePollIntervalMs),

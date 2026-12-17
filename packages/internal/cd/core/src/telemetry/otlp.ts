@@ -113,6 +113,17 @@ function numberPoint(p: OtelMetricPoint) {
 }
 
 function histogramPoint(p: OtelMetricPoint) {
+	const explicitBounds = !p.name.startsWith("hobo.cd.release.")
+		? []
+		: p.unit === "1"
+			? [0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1]
+			: [0.1, 1, 5, 15, 30, 60, 120, 300, 600, 1800];
+	const bucketCounts = Array.from(
+		{ length: explicitBounds.length + 1 },
+		() => "0",
+	);
+	const bucket = explicitBounds.findIndex((max) => p.value <= max);
+	bucketCounts[bucket < 0 ? explicitBounds.length : bucket] = "1";
 	return {
 		attributes: otlpAttributes(p.attributes),
 		timeUnixNano: nanos(p.atMs),
@@ -120,8 +131,8 @@ function histogramPoint(p: OtelMetricPoint) {
 		sum: p.value,
 		min: p.value,
 		max: p.value,
-		bucketCounts: ["1"],
-		explicitBounds: [],
+		bucketCounts,
+		explicitBounds,
 	};
 }
 

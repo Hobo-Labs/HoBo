@@ -111,7 +111,7 @@ export async function ensureKubectlBinary(
 
 	if (!download) {
 		throw new Error(
-			`kubectl not found; run \`hobo yard ensure\` or set HOBO_KUBECTL_BIN`,
+			`kubectl not found. Run \`hobo doctor\` for diagnostics or set HOBO_KUBECTL_BIN to the kubectl executable.`,
 		);
 	}
 

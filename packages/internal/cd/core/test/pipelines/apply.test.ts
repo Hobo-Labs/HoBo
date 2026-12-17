@@ -43,6 +43,21 @@ function linear() {
 }
 
 describe("apply", () => {
+	it("rejects an explicitly empty verification policy before publishing the pipeline", async () => {
+		const h = harness();
+		await h.source("images");
+		const configured = pipeline("shop", [
+			node("dev", {
+				campIds: ["dev-1"],
+				fromSources: ["images"],
+				verification: {},
+			}),
+		]);
+		expect(await refusalCodes(h, configured)).toContain(
+			"verification-spec-empty",
+		);
+		expect(h.store.events(CD_EVENTS.PipelineApplied)).toHaveLength(0);
+	});
 	it("records pipeline.Applied once, normalized and stamped, and lists it", async () => {
 		const h = harness();
 		await h.source("images");

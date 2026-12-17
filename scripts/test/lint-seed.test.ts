@@ -33,7 +33,7 @@ it("limits cache publishing credentials to trusted main pushes", () => {
 		?.split("  lint-cache-seed:\n")[0];
 	const publisher = workflow
 		.split("  lint-cache-seed:\n")[1]
-		?.split("  relay-validation-probe:\n")[0];
+		?.split("  validation-probe:\n")[0];
 	assert.ok(validation && relay && publisher);
 	assert.match(validation, /contents: read/u);
 	assert.doesNotMatch(validation, /contents: write/u);

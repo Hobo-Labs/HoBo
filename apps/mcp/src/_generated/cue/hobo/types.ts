@@ -5,7 +5,7 @@ export type McpToolDecisionEffect = ("allow" | "deny")
 export interface CueDefinitions {
 McpToolDecisionEffect?: McpToolDecisionEffect
 McpCapabilityScope?: McpCapabilityScope
-McpToolDescriptor?: McpToolDescriptor
+McpToolDeclaration?: McpToolDeclaration
 McpToolCallRequest?: McpToolCallRequest
 McpToolCallResult?: McpToolCallResult
 McpAuthDecisionEvent?: McpAuthDecisionEvent
@@ -20,8 +20,12 @@ port: string
 resource: string
 verb: string
 }
-export interface McpToolDescriptor {
-capability: McpCapabilityScope
+export interface McpToolDeclaration {
+capability: (McpCapabilityScope & {
+port?: "hobo:mcp"
+resource: string
+verb?: "call"
+})
 inputSchemaJson: string
 name: string
 role: string

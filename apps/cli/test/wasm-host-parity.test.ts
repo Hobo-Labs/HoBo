@@ -10,7 +10,6 @@ import {
 	resolvePrivateWasmGuest,
 } from "@hobo/runtime-wasm";
 import { afterEach, describe, expect, it } from "vitest";
-import { createComposedHoboCli } from "../src/cli.js";
 import {
 	HOBO_ENV_HEADER_PREFIX,
 	INTERNAL_ROUTER_HOST,
@@ -42,70 +41,6 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 			"explicitly registered providers",
 		);
 	});
-
-	it("hobo yard ensure installs host runtimes under HOBO_HOME", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-ensure-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const cli = createComposedHoboCli();
-		const result = await cli.run(
-			["yard", "ensure", "--home", hoboHome, "--json"],
-			{ cwd: hoboHome },
-		);
-		expect(result.stdout.length).toBeGreaterThan(0);
-		const envelope = JSON.parse(result.stdout) as {
-			ok: boolean;
-			code: string;
-			message?: string;
-			data: {
-				hosts: Array<{
-					kind: string;
-					ready: boolean;
-					notes: readonly string[];
-					details?: { wasmtimeVersion?: string };
-				}>;
-			};
-		};
-		const unready = envelope.data.hosts.filter((host) => !host.ready);
-		expect(unready.map((host) => host.kind)).toEqual(
-			unready.length === 0 ? [] : ["oci"],
-		);
-		expect(envelope.ok, envelope.message ?? result.stdout).toBe(
-			unready.length === 0,
-		);
-		expect(envelope.code).toBe(
-			unready.length === 0 ? "HOBO_YARD_ENSURE" : "HOBO_YARD_ENSURE_PARTIAL",
-		);
-		for (const host of unready)
-			expect(host.notes.join(" ")).toMatch(/kubectl|cluster|oci/i);
-		const wasmHost = envelope.data.hosts.find((h) => h.kind === "wasm");
-		expect(wasmHost?.details?.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
-	}, 180_000);
-
-	it("hobo yard init --host wasm records config", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-iso-home-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const cli = createComposedHoboCli();
-		const init = await cli.run(
-			["yard", "init", "--home", hoboHome, "--host", "wasm", "--json"],
-			{ cwd: hoboHome },
-		);
-		const envelope = JSON.parse(init.stdout) as {
-			ok: boolean;
-			message: string;
-			data: {
-				config: { componentHost: string };
-				hostEnsure?: { ready: boolean; details?: { wasmtimeVersion?: string } };
-			};
-		};
-		expect(envelope.ok).toBe(true);
-		expect(envelope.data.config.componentHost).toBe("wasm");
-		expect(envelope.data.config).not.toHaveProperty("host");
-		expect(envelope.message).toContain("componentHost=wasm");
-		expect(envelope.data.hostEnsure?.ready).toBe(true);
-		expect(envelope.data.hostEnsure?.details?.wasmtimeVersion).toMatch(
-			/^\d+\.\d+\.\d+$/,
-		);
-	}, 120_000);
 
 	it("local component host: Yard places Camp; only web is public", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-local-"));
@@ -177,19 +112,6 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Iso`)).text();
 		expect(html).toContain("howdy, Iso");
 	}, 180_000);
-
-	it("refuses an unsupported --host without initializing a Yard", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-invalid-host-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const result = await createComposedHoboCli().run(
-			["yard", "init", "--home", hoboHome, "--host", "isolated-wasm", "--json"],
-			{ cwd: hoboHome },
-		);
-		expect(JSON.parse(result.stdout)).toMatchObject({
-			ok: false,
-			code: "HOBO_YARD_USAGE",
-		});
-	});
 
 	it("pins wasmtime floor for sandboxes", () => {
 		expect(PINNED_WASMTIME_VERSION).toBe("46.0.1");

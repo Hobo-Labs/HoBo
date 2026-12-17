@@ -7,10 +7,12 @@ import { createGithubAppTransport } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
 import { z } from "zod";
 import {
+	type AgentEnginePorts,
 	createConfiguredEngines,
 	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
+import type { EvidenceScheduler } from "./evidence-scheduler.js";
 import {
 	createRelayAgent,
 	type RelayConnection,
@@ -48,7 +50,8 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
  */
 export async function startAgentDaemonFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
-	ports: {
+	ports: AgentEnginePorts & {
+		readonly evidence?: EvidenceScheduler;
 		github?: AgentGithubApp;
 		fetch?: typeof fetch;
 		remoteUrl?: (repository: string) => string;
@@ -76,7 +79,19 @@ export async function startAgentDaemonFromEnvironment(
 	if (!Number.isInteger(seconds) || seconds < 10 || seconds > 86_400)
 		throw new Error("invalid agent interval");
 	const credential = environmentCredentials(env);
-	const engines = await createConfiguredEngines(config, { credential });
+	const engines = await createConfiguredEngines(
+		config,
+		{
+			...(ports.queueProfile !== undefined && {
+				queueProfile: ports.queueProfile,
+			}),
+			...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
+			...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
+			...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
+			credential,
+		},
+		"daemon",
+	);
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference
@@ -124,6 +139,7 @@ export async function startAgentDaemonFromEnvironment(
 	}
 
 	const agent = createRelayAgent({
+		evidence: ports.evidence,
 		config,
 		connections,
 		token: (installationId) => github.installationToken(installationId),
@@ -164,6 +180,7 @@ export async function startAgentDaemonFromEnvironment(
 		},
 		/** Stop scheduling, wait for a pass in flight, close the journal. */
 		async stop() {
+			ports.evidence?.close();
 			stopped = true;
 			clearInterval(timer);
 			await pass;

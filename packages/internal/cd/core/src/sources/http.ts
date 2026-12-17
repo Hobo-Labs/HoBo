@@ -31,7 +31,7 @@ export function header(
 	return undefined;
 }
 
-function retryAfter(response: TransportResponse, nowMs: number): number {
+export function retryAfter(response: TransportResponse, nowMs: number): number {
 	const value = header(response, "retry-after");
 	if (value !== undefined) {
 		if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1000;
@@ -92,10 +92,10 @@ export async function fetchSource(
 				? outbound
 				: { ...outbound, body: request.body },
 		);
-	} catch (error) {
+	} catch {
 		return refuse(
 			SOURCE_REASON.unreachable,
-			`${where} could not be read: ${error instanceof Error ? error.message : "transport failure"}`,
+			`${where} could not be read`,
 			"check network reachability and the host allowlist; the source retries with backoff",
 			where,
 		);

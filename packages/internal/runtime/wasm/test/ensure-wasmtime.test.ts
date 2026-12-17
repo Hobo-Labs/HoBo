@@ -327,7 +327,7 @@ describe("resolution order", () => {
 		});
 	});
 
-	it("refuses with both remedies when nothing is found and download is off", async () => {
+	it("reports diagnostics and the binary override when downloads are off", async () => {
 		await withEmptyPath(async () => {
 			try {
 				await ensureWasmtimeBinary({
@@ -339,7 +339,8 @@ describe("resolution order", () => {
 			} catch (error) {
 				const message = (error as Error).message;
 				expect(message).toContain(PINNED_WASMTIME_VERSION);
-				expect(message).toContain("hobo yard ensure");
+				expect(message).toContain("hobo doctor");
+				expect(message).toContain("HOBO_WASMTIME_BIN");
 			}
 		});
 	});

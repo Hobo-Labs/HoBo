@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createAiSdkEngine, resolutionPrompt } from "../src/ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "../src/config.js";
+import { createHarnessEngine } from "../src/harness-engine.js";
 
 const Region = z.object({
 	id: z.number(),
@@ -67,65 +68,82 @@ const engineFor = (contents: z.infer<ReturnType<typeof z.json>>) =>
 		}),
 	});
 
-describe("resolution engine consumer contract", () => {
-	it.each(pact.interactions)("$description", async (interaction) => {
-		const { contents } = interaction.request;
-		const request: EngineRequest = {
-			path: contents.path,
-			oursLabel: contents.ours,
-			theirsLabel: contents.theirs,
-			regions: contents.regions,
-			maxOutputTokens: 1000,
-			signal: new AbortController().signal,
-		};
-		expect(JSON.parse(resolutionPrompt(request))).toEqual(contents);
+describe.each(["mock", "codex", "claude-code", "opencode", "pi", "grok-build"])(
+	"resolution engine consumer contract for %s",
+	(adapter) => {
+		it.each(pact.interactions)("$description", async (interaction) => {
+			const { contents } = interaction.request;
+			const request: EngineRequest = {
+				path: contents.path,
+				oursLabel: contents.ours,
+				theirsLabel: contents.theirs,
+				regions: contents.regions,
+				maxOutputTokens: 1000,
+				signal: new AbortController().signal,
+			};
+			expect(JSON.parse(resolutionPrompt(request))).toEqual(contents);
 
-		const [region] = contents.regions;
-		if (!region) throw new Error("contract region missing");
-		const merged = `${region.before}<<<<<<< ours\n${region.ours}||||||| base\n${region.base}=======\n${region.theirs}>>>>>>> theirs\n${region.after}`;
-		const { resolution, budget } = agentPolicies(
-			parseAgentConfig(
-				JSON.stringify({
-					mode: "observe",
-					engines: [
-						{ id: "contract", kind: "gateway", model: "openai/gpt-5.1" },
-					],
-				}),
-			),
-		);
-		const result = await resolveConflicts({
-			files: [
-				{
-					path: contents.path,
-					kind: "content",
-					merged,
-					markerSize: 7,
-					bytes: merged.length,
-				},
-			],
-			policy: resolution,
-			budget,
-			engines: [engineFor(interaction.response[0]?.contents ?? null)],
-			remainingTokens: 1_000_000,
-			oursLabel: contents.ours,
-			theirsLabel: contents.theirs,
-		});
-		if (interaction.expectedOutcome === "failed") {
-			expect(result).toMatchObject({
-				outcome: "failed",
-				reason: "engine-unavailable",
+			const [region] = contents.regions;
+			if (!region) throw new Error("contract region missing");
+			const merged = `${region.before}<<<<<<< ours\n${region.ours}||||||| base\n${region.base}=======\n${region.theirs}>>>>>>> theirs\n${region.after}`;
+			const { resolution, budget } = agentPolicies(
+				parseAgentConfig(
+					JSON.stringify({
+						mode: "observe",
+						engines: [
+							{ id: "contract", kind: "gateway", model: "openai/gpt-5.1" },
+						],
+					}),
+				),
+			);
+			const response = interaction.response[0]?.contents ?? null;
+			const engine =
+				adapter === "mock"
+					? engineFor(response)
+					: createHarnessEngine({
+							id: "contract",
+							adapter,
+							runner: {
+								run: async () => ({
+									text: JSON.stringify(response),
+									usage: { inputTokens: 200, outputTokens: 30 },
+								}),
+							},
+						});
+			const result = await resolveConflicts({
+				files: [
+					{
+						path: contents.path,
+						kind: "content",
+						merged,
+						markerSize: 7,
+						bytes: merged.length,
+					},
+				],
+				policy: resolution,
+				budget,
+				engines: [engine],
+				remainingTokens: 1_000_000,
+				oursLabel: contents.ours,
+				theirsLabel: contents.theirs,
 			});
-			return;
-		}
-		expect(result).toMatchObject({
-			outcome: "resolved",
-			usage: { inputTokens: 200, outputTokens: 30 },
-			files: [
-				{
-					confidence: 0.86,
-					content: `${region.before}export const RATE = 0.2;\nexport const CURRENCY = "USD";\n${region.after}`,
-				},
-			],
+			if (interaction.expectedOutcome === "failed") {
+				expect(result).toMatchObject({
+					outcome: "failed",
+					reason: "engine-unavailable",
+				});
+				return;
+			}
+			expect(result).toMatchObject({
+				outcome: "resolved",
+				usage: { inputTokens: 200, outputTokens: 30 },
+				files: [
+					{
+						confidence: 0.86,
+						content: `${region.before}export const RATE = 0.2;\nexport const CURRENCY = "USD";\n${region.after}`,
+					},
+				],
+			});
 		});
-	});
-});
+	},
+);

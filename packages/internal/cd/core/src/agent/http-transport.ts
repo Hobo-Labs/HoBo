@@ -70,6 +70,10 @@ import {
 } from "./egress.js";
 import { AGENT_FAILURES, agentRefusal, reasonOf } from "./errors.js";
 import { agentKeyFromJwk } from "./fleet-port.js";
+import {
+	type ReleaseContentTransport,
+	releaseContentTransport,
+} from "./release-content.js";
 
 export type HttpTransportDeps = Readonly<{
 	baseUrl: string;
@@ -155,7 +159,9 @@ function expOf(svid: string): number {
 	}
 }
 
-export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
+export function createHttpTransport(
+	d: HttpTransportDeps,
+): ReconcilerTransport & ReleaseContentTransport {
 	const origin = parseStationOrigin(d.baseUrl);
 	const http = stationTransport(origin, d.http);
 	const key = agentKeyFromJwk(d.privateJwk);
@@ -508,6 +514,7 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 	}
 
 	return Object.freeze({
+		...releaseContentTransport(call),
 		async claim(input) {
 			if (input.reconcilerId !== d.reconcilerId)
 				return agentRefusal(

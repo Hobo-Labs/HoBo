@@ -10,7 +10,6 @@ import {
 	chooseRecipe,
 	compareDestinations,
 	compileRecipe,
-	nodServerRequirements,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type SolutionRecipe,
@@ -548,9 +547,9 @@ describe("compareDestinations", () => {
 		).toContainEqual(expect.objectContaining({ code: "WEBSOCKET_REQUIRED" }));
 	});
 });
-it("requires live evidence for the exact Nod server, revision and architecture", () => {
+it("checks the requested VM and host capabilities for any application", () => {
 	const server = {
-		definitionId: "fixture.nod-server/v1",
+		definitionId: "fixture.private-server/v1",
 		providerId: "fixture",
 		profiles: ["api.http/v1"],
 		runtimeModels: ["vm_iaas"],
@@ -561,8 +560,8 @@ it("requires live evidence for the exact Nod server, revision and architecture",
 	});
 	const recipe = parseSolutionRecipe({
 		schemaVersion: "hobo.solution-recipe/v1",
-		id: "recipe.test.nod/v1",
-		displayName: "Nod",
+		id: "recipe.test.private-server/v1",
+		displayName: "Private server",
 		description: "One private server.",
 		yards: [
 			{
@@ -612,11 +611,10 @@ it("requires live evidence for the exact Nod server, revision and architecture",
 	});
 	const result = compileRecipe(options);
 	if (!result.ok) throw new Error(JSON.stringify(result.rejections));
-	const requirements = nodServerRequirements();
 	const capabilities = new Set([
-		...requirements.requiredCapabilities,
+		"private-network",
+		"durable-storage",
 		"linux/amd64",
-		"sha256sum",
 		"websocket",
 		"private-access",
 	]);
@@ -629,9 +627,14 @@ it("requires live evidence for the exact Nod server, revision and architecture",
 	]);
 	const input: CompareDestinationsInput = {
 		...options,
-		workload: { kind: "nod", architecture: "amd64" },
+		workload: {
+			kind: "application",
+			revision: "release-12",
+			singleVm: true,
+			requiredHostCapabilities: new Set(["linux/amd64", "private-network"]),
+		},
 		destinations,
-		privateAccess: false,
+		privateAccess: true,
 		allowedJurisdictions: new Set(["DE"]),
 		maximumAccounts: 1,
 		allowDataTransfer: true,
@@ -641,7 +644,7 @@ it("requires live evidence for the exact Nod server, revision and architecture",
 				{
 					destinationId,
 					kind,
-					revision: requirements.sourceRevision,
+					revision: "release-12",
 					topologyDigest: result.topologyDigest,
 					catalogDigest: options.catalogDigest,
 					observedAtMs: NOW,
@@ -660,12 +663,37 @@ it("requires live evidence for the exact Nod server, revision and architecture",
 		"database",
 		"worker",
 	]);
+	const missing = compareDestinations({
+		...input,
+		workload: {
+			...input.workload,
+			requiredHostCapabilities: new Set(["snapshots", "linux/arm64"]),
+		},
+	});
+	expect(missing.recommendation).toBeNull();
 	expect(
-		compareDestinations({
-			...input,
-			workload: { kind: "nod", architecture: "arm64" },
-		}).recommendation,
-	).toBeNull();
-	capabilities.delete("private-access");
-	expect(compareDestinations(input).recommendation).toBeNull();
+		missing.rejected.find(({ id }) => id === "vm")?.reasons,
+	).toContainEqual(
+		expect.objectContaining({
+			code: "FEATURE_UNSATISFIED",
+			detail: "linux/arm64, snapshots",
+		}),
+	);
+	const required = [...capabilities];
+	for (let mask = 0; mask < 2 ** required.length; mask++) {
+		const remaining = new Set(
+			required.filter((_, bit) => (mask & (1 << bit)) !== 0),
+		);
+		const verifiedLive = new Map(
+			[...input.verifiedLive].map(([id, proof]) => [
+				id,
+				{ ...proof, capabilities: remaining },
+			]),
+		);
+		const choice = compareDestinations({ ...input, verifiedLive });
+		expect(
+			choice.ranked.map(({ id }) => id),
+			JSON.stringify([...remaining]),
+		).toEqual(remaining.size === required.length ? ["owner", "vm"] : []);
+	}
 });

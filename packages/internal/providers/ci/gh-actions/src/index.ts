@@ -600,6 +600,7 @@ export {
 } from "./relay-mcp-insights.js";
 export { createRelayMcpOauth, type RelayMcpOauth } from "./relay-mcp-oauth.js";
 export * from "./relay-mcp-oauth-protocol.js";
+export { checkRelayMcp, diagnoseRelaySetup } from "./relay-mcp-readiness.js";
 export {
 	createRelayOwnerLogin,
 	type RelayOwnerAccount,
@@ -676,6 +677,11 @@ export {
 	relayWiringOn,
 	type WiredConnection,
 } from "./relay-wiring.js";
+export {
+	buildReviewedWorkflow,
+	type ReviewedWorkflow,
+	type ReviewedWorkflowQueue,
+} from "./reviewed-workflow.js";
 export {
 	judgeRoutingSlip,
 	type ParsedRoutingSlip,

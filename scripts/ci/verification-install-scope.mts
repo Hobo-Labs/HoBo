@@ -16,6 +16,8 @@ import {
 } from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
 
+import { buildsCliWorkspace } from "./workspace-test-durations.mts";
+
 const ROOT_CHECKS = new Set([
 	"architecture:guard",
 	"case:check",
@@ -41,7 +43,7 @@ export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	const cli = "apps/cli";
 	return (
 		plan.full.includes(cli) ||
-		(plan.subsets.get(cli)?.includes("test/mcp-cold-start.test.ts") ??
+		(plan.subsets.get(cli)?.some(buildsCliWorkspace) ??
 			plan.vitestShards?.has(cli) ??
 			false)
 	);
@@ -225,6 +227,12 @@ export function workspaceInstallDirs(
 		if (!name) return undefined;
 		seeds.add(name);
 		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");
+		if (name === "@hobo/cli") {
+			for (const fixture of ["@hobo/example-hello-bindle", "@hobo/cd-vercel"]) {
+				if (!names.has(fixture)) return undefined;
+				seeds.add(fixture);
+			}
+		}
 		const overrides: typeof tasks = !existsSync(`${dir}/turbo.json`)
 			? {}
 			: (JSON.parse(readFileSync(`${dir}/turbo.json`, "utf8")).tasks ?? {});

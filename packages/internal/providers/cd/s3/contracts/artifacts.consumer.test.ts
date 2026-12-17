@@ -15,6 +15,7 @@ import {
 	pactTransport,
 } from "../../../../cd/core/test/artifacts/http-pact.js";
 import { createS3Backend } from "../src/backend.js";
+import { createS3SourceReader } from "../src/source.js";
 import s3Pact from "./artifacts.pact.json" with { type: "json" };
 
 const S3: readonly HttpInteraction[] = s3Pact.interactions;
@@ -121,4 +122,61 @@ describe("artifact store → S3-compatible object store (artifacts.pact.json)", 
 		expect(pact.failures).toEqual([]);
 		expect(pact.used).toEqual(steps);
 	});
+});
+
+it("pages only the approved prefix and reads an exact external release index version", async () => {
+	const steps = [
+		"list external release inputs",
+		"continue listing external release inputs",
+		"read the approved release index version",
+	];
+	const pact = pactTransport(S3, steps);
+	const credentials = new StaticCredentials({
+		accessKeyId: "AKIDEXAMPLE",
+		secretAccessKey: "fixture",
+	});
+	const reader = createS3SourceReader(
+		{
+			account: "111122223333",
+			endpoint: "https://objects.example.test",
+			bucket: "publisher-outputs",
+			region: "us-east-1",
+			prefix: "checkout/",
+			credentialRef: "owner://PUBLISHER_READ",
+		},
+		{
+			now: () => T0,
+			credentials,
+			authorize: async () => true,
+			fetch: async (url, init) => {
+				const request = new Request(url, init);
+				if (request.method !== "GET")
+					throw new Error("Unexpected source mutation");
+				const response = await pact.http({
+					method: request.method,
+					url: request.url,
+					headers: Object.fromEntries(request.headers),
+					timeoutMs: 120000,
+					maxResponseBytes: 4096,
+				});
+				return new Response(response.body, {
+					status: response.status,
+					headers: response.headers,
+				});
+			},
+		},
+	);
+	const signal = new AbortController().signal;
+	const keys: string[] = [];
+	for await (const key of reader.keys(signal)) keys.push(key);
+	expect(keys).toEqual(["checkout/app.bin", "checkout/index.json"]);
+	const result = await reader.read(
+		{ key: "checkout/index.json", versionId: "v+/1" },
+		signal,
+	);
+	expect(new TextDecoder().decode(result.bytes)).toBe('{"version":"2.4.0"}');
+	expect(result.mediaType).toBe("application/json");
+	expect(credentials.calls).toHaveLength(3);
+	expect(pact.failures).toEqual([]);
+	expect(pact.used).toEqual(steps);
 });

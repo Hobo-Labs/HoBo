@@ -71,6 +71,17 @@ describe("standalone agent daemon", () => {
 		});
 	};
 
+	it("applies the injected engine policy before the daemon opens its journal", async () => {
+		const env = environment();
+		await expect(
+			startAgentDaemonFromEnvironment(env, {
+				github,
+				authorizeEngine: () => false,
+			}),
+		).rejects.toThrow("chain denied");
+		expect(existsSync(env.HOBO_CI_AGENT_DIR)).toBe(false);
+	});
+
 	it("watches the listed repositories the App is installed on, with no relay store", async () => {
 		lookups.splice(0);
 		const logs: Readonly<Record<string, string | number>>[] = [];

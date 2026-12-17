@@ -131,6 +131,7 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		["campset list", []],
 		["camp list", ["campset"]],
 		["camp show", []],
+		["camp enroll", []],
 		["camp taint", ["key", "value", "effect", "reason"]],
 		["camp untaint", ["key", "effect"]],
 		["camp manage", ["management"]],

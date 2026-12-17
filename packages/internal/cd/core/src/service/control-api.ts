@@ -12,7 +12,16 @@ import type {
 import { isStoreFailure, serviceReason, serviceRefusal } from "./errors.js";
 import { sanitizedCdHealth } from "./health.js";
 import { type CdOpenApiDocument, cdOpenApi } from "./openapi.js";
-import { type CdReadRoute, parseReadRequest } from "./routes.js";
+import {
+	type ReleaseReadAccess,
+	releaseStreamAccess,
+	releaseView,
+} from "./release-views.js";
+import {
+	type CdReadRoute,
+	parseReadRequest,
+	type ReleaseReadRoute,
+} from "./routes.js";
 import { cdEventStream, STREAM_DEFAULTS } from "./stream.js";
 import {
 	campInventoryView,
@@ -63,6 +72,7 @@ export type CdControlApiDeps = Readonly<{
 	topology?: TopologyReader;
 	service?: Readonly<{ health(): HealthReport }>;
 	telemetry?: TelemetrySink;
+	releaseReads?: ReleaseReadAccess;
 	streamPollMs?: number;
 	streamHeartbeatMs?: number;
 	streamMaxMs?: number;
@@ -121,7 +131,7 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 	async function view(
 		route: Exclude<
 			CdReadRoute,
-			Readonly<{ kind: "openapi" | "ready" | "stream" }>
+			Readonly<{ kind: "openapi" | "ready" | "stream" }> | ReleaseReadRoute
 		>,
 	): Promise<Outcome<WireValue>> {
 		switch (route.kind) {
@@ -168,33 +178,59 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 		const name = segmentOf(request.path);
 		if (r.kind === "openapi") return [rawJsonResponse(cdOpenApi()), name];
 		if (r.kind === "ready") return [ready(), name];
-		if (r.kind === "stream") {
-			const body = cdEventStream({
-				store: d.store,
-				tenant: d.tenant,
-				signal,
-				pollMs: d.streamPollMs ?? STREAM_DEFAULTS.pollMs,
-				heartbeatMs: d.streamHeartbeatMs ?? STREAM_DEFAULTS.heartbeatMs,
-				maxMs: d.streamMaxMs ?? STREAM_DEFAULTS.maxMs,
-				batch: d.streamBatch ?? STREAM_DEFAULTS.batch,
-				onFrames: (count) =>
-					emit([
-						{
-							name: CD_API_METRICS.streamFrames,
-							kind: "counter",
-							value: count,
-							unit: "1",
-							atMs: d.now(),
-							attributes: {},
-						},
-					]),
-				after: r.after,
-				types: r.types,
-			});
-			return [sseResponse(body), name];
-		}
 		try {
-			const result = await view(r);
+			if (r.kind === "stream") {
+				const releases = r.releases
+					? await releaseStreamAccess(
+							d.store,
+							d.releaseReads,
+							request,
+							d.tenant,
+							signal,
+							r.after,
+							r.types,
+						)
+					: undefined;
+				if (releases && !releases.ok) return [refusalResponse(releases), name];
+				const body = cdEventStream({
+					store: d.store,
+					tenant: d.tenant,
+					signal,
+					pollMs: d.streamPollMs ?? STREAM_DEFAULTS.pollMs,
+					heartbeatMs: d.streamHeartbeatMs ?? STREAM_DEFAULTS.heartbeatMs,
+					maxMs: d.streamMaxMs ?? STREAM_DEFAULTS.maxMs,
+					batch: d.streamBatch ?? STREAM_DEFAULTS.batch,
+					onFrames: (count) =>
+						emit([
+							{
+								name: CD_API_METRICS.streamFrames,
+								kind: "counter",
+								value: count,
+								unit: "1",
+								atMs: d.now(),
+								attributes: {},
+							},
+						]),
+					releases: releases?.value,
+					after: r.after,
+					types: r.types,
+				});
+				return [sseResponse(body), name];
+			}
+			const result =
+				r.kind === "releases" ||
+				r.kind === "release" ||
+				r.kind === "releasePlan" ||
+				r.kind === "releaseOperation"
+					? await releaseView(
+							d.store,
+							d.releaseReads,
+							r,
+							request,
+							d.tenant,
+							signal,
+						)
+					: await view(r);
 			return [
 				result.ok ? okResponse(result.value) : refusalResponse(result),
 				name,

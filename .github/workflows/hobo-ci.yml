@@ -19,11 +19,12 @@ concurrency:
 
 jobs:
   relay-validate:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
       os: linux
+      github: ubuntu-latest
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
@@ -54,6 +55,7 @@ jobs:
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        id: checkout
         env:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: checkout.workers
@@ -159,9 +161,9 @@ jobs:
         uses: $/.github/actions/deps-layer
         env: &verification-install
           HOBO_CI_PART: ${{ matrix.part }}
-          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
+          HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           HOBO_CI_SCOPE_INSTALL: "true"
-          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.group-tree.outputs.unchanged == 'true' || (steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true') }}
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
@@ -181,17 +183,17 @@ jobs:
         if: steps.distribute.outputs.groups == '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
           HOBO_CI_PART: ${{ matrix.part }}
-          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
+          HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
-          HOBO_CI_INDEXES: ${{ needs.validate.outputs.indexes }}
-          HOBO_CI_WORKER_EVIDENCE: ${{ needs.validate.outputs.worker-evidence }}
+          HOBO_CI_INDEXES: ${{ github.job == 'validate-parts' && needs.validate.outputs.indexes || '' }}
+          HOBO_CI_WORKER_EVIDENCE: ${{ github.job == 'validate-parts' && needs.validate.outputs.worker-evidence || '' }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || needs.validate.outputs.proven-base || '' }}
-          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || needs.validate.outputs.proven-tree || '' }}
-          PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || needs.validate.outputs.partial-checkpoint || '' }}
+          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || (github.job == 'validate-parts' && needs.validate.outputs.proven-base) || '' }}
+          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || (github.job == 'validate-parts' && needs.validate.outputs.proven-tree) || '' }}
+          PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || (github.job == 'validate-parts' && needs.validate.outputs.partial-checkpoint) || '' }}
         run: mise run --skip-tools --output interleave ci:verify
       - name: Upload completed validation results
         if: github.job == 'validate-parts' && needs.validate.outputs.worker-evidence != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -262,7 +264,7 @@ jobs:
           fi
       - name: Prune Turbo task results
         id: turbo-prune
-        if: "!cancelled() && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        if: "!cancelled() && steps.checkout.outcome == 'success' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
         continue-on-error: true
         run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save new Turbo task results
@@ -282,6 +284,7 @@ jobs:
     with:
       os: linux
       cpus: 4
+      github: ubuntu-latest
 
   validate-parts:
     name: Validate group ${{ matrix.part }}
@@ -304,6 +307,7 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
       os: linux
+      github: ubuntu-latest
 
   validation-evidence:
     needs: [relay-validation-evidence, validate, validate-parts]
@@ -345,6 +349,8 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    with:
+      github: ubuntu-latest
 
   lint-cache-seed:
     name: Main build cache
@@ -385,72 +391,116 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
-  relay-validation-probe:
-    needs: [validate]
-    if: ${{ !cancelled() && needs.validate.result == 'failure' && (github.event_name == 'merge_group' || github.event_name == 'pull_request') }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-
   validation-probe:
-    needs: [relay-validation-probe, validate]
-    if: ${{ !cancelled() && needs.relay-validation-probe.result == 'success' }}
-    runs-on: ${{ needs.relay-validation-probe.outputs.runner }}
+    needs: [validate, validate-parts, validation-evidence, relay-validate, relay-validate-parts, relay-validation-evidence]
+    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validation-evidence.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validation-evidence.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      retry: ${{ steps.classify.outputs.retry }}
+      runner: ${{ steps.capacity.outputs.runner }}
+    steps:
+      - name: Classify interrupted validation
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: &classify-interruption |
+          set -euo pipefail
+          jobs="$(curl -fsS --retry 2 --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")"
+          retry="$(jq -c '
+            def relevant:
+              if $ENV.GITHUB_JOB == "direct-probe" then .name == "Validate directly"
+              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|validation-evidence|relay-(validate|validate-parts|validation-evidence) / RelayRunner)$")
+              end;
+            def setup_failure:
+              (.[0].name == "Set up job" and .[0].conclusion == "failure" or
+               .[0].name == "Set up job" and .[0].conclusion == "success" and
+               .[1].name == "Set up runner" and .[1].conclusion == "failure") and
+              all(.[]; .status == "completed" and
+                (.conclusion == "success" or .conclusion == "skipped" or
+                 (.conclusion == "failure" and (.name == "Set up job" or .name == "Set up runner"))));
+            def disconnected:
+              .[0].name == "Set up job" and .[0].conclusion == "success" and
+              ([.[] | select(.status == "in_progress")] | length == 1) and
+              all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
+                ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null));
+            (.total_count // (.jobs | length)) == (.jobs | length) and
+            ([.jobs[] | select(relevant and .conclusion != "success" and .conclusion != "skipped")] |
+              length > 0 and length == (unique_by(.name) | length) and
+              all(.[]; .status == "completed" and .conclusion == "failure" and
+                (.steps | type == "array" and (length == 0 or setup_failure or disconnected))))
+          ' <<< "$jobs")"
+          printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$jobs" > "$RUNNER_TEMP/validation-jobs.json"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        id: routing
+        if: steps.classify.outputs.retry == 'true' && github.event.pull_request.head.repo.fork != true
+        continue-on-error: true
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .hobo/ci.json
+            packages/internal/ci/core/src/pool-authorization.ts
+            scripts/ci/pool-routing.mts
+            scripts/ci/route-runner.mts
+            scripts/ci/runner-routing.mts
+            scripts/ci/validation-fallback.mts
+      - name: Check independent provider capacity
+        id: capacity
+        if: steps.routing.outcome == 'success'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBLIC_REPOSITORY: ${{ github.event.repository.private == false }}
+        run: timeout 30s node --experimental-strip-types scripts/ci/validation-fallback.mts "$RUNNER_TEMP/validation-jobs.json"
+
+  validate-direct:
+    name: Validate directly
+    needs: [validation-probe, validate]
+    if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' && needs.validation-probe.outputs.runner != '' }}
+    runs-on: ${{ needs.validation-probe.outputs.runner }}
+    timeout-minutes: *validation-timeout
+    permissions: *validation-permissions
+    env: *validation-env
+    steps: *validation-steps
+
+  direct-probe:
+    needs: [validate-direct]
+    if: ${{ !cancelled() && needs.validate-direct.result == 'failure' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
     steps:
-      - name: Classify interrupted validation
+      - name: Classify interrupted direct validation
         id: classify
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jobs="$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")"
-          retry="$(jq -c '
-            [.jobs[] | select(.name == "Validate planned checks")] |
-            length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
-              (.steps | type == "array" and (length == 0 or (
-                .[0].name == "Set up job" and .[0].conclusion == "success" and
-                ([.[] | select(.status == "in_progress")] | length == 1) and
-                all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
-                  ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null))
-              ))))
-          ' <<< "$jobs")"
-          printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
-
-  relay-validate-retry:
-    needs: [validation-probe]
-    if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-    with:
-      os: linux
+        run: *classify-interruption
 
   validate-retry:
     name: Validate planned checks (retry)
-    needs: [relay-validate-retry, validation-probe]
-    if: ${{ !cancelled() && needs.relay-validate-retry.result == 'success' }}
-    runs-on: ${{ needs.relay-validate-retry.outputs.runner }}
+    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || needs.direct-probe.outputs.retry == 'true') }}
+    runs-on: ubuntu-latest
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
     env: *validation-env
     steps: *validation-steps
 
-  relay-required-checks:
-    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-    with:
-      os: linux
-
   required-checks:
     name: PR impact gate
-    needs: [relay-required-checks, validate, validate-retry, validate-parts, validation-evidence]
-    if: ${{ !cancelled() && needs.relay-required-checks.result != 'skipped' }}
-    runs-on: ${{ needs.relay-required-checks.outputs.runner || 'ubuntu-latest' }}
+    needs: [validate, validate-direct, validate-retry, validate-parts, validation-evidence]
+    if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       checks: write
@@ -460,7 +510,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: >-
-            ${{ needs.validate-retry.result == 'success' ||
+            ${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||
               (needs.validate.result == 'success' &&
               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&

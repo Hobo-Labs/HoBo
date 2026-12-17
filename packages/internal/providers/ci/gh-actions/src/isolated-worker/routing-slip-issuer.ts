@@ -236,6 +236,7 @@ export async function writeRoutingSlipCommit(
 		repository: string;
 		message: string;
 		treeSha?: string | undefined;
+		signal?: AbortSignal | undefined;
 		requestTimeoutMs?: number | undefined;
 	}>,
 ): Promise<RoutingSlipWriteResult> {
@@ -247,7 +248,11 @@ export async function writeRoutingSlipCommit(
 		method: "POST" | "PATCH",
 		body: GitDataBody,
 	): Promise<Response> => {
-		const signal = AbortSignal.timeout(requestTimeoutMs);
+		const timeout = AbortSignal.timeout(requestTimeoutMs);
+		const signal = target.signal
+			? AbortSignal.any([target.signal, timeout])
+			: timeout;
+		if (signal.aborted) return new Response(null, { status: 598 });
 		const timedOut = new Promise<Response>((resolve) =>
 			signal.addEventListener(
 				"abort",
@@ -262,11 +267,13 @@ export async function writeRoutingSlipCommit(
 					path,
 					method,
 					JSON.stringify(body),
+					undefined,
+					signal,
 				),
 				timedOut,
 			]);
 		} catch {
-			return new Response(null, { status: 599 });
+			return new Response(null, { status: signal.aborted ? 598 : 599 });
 		}
 	};
 	let treeSha = target.treeSha;
@@ -430,7 +437,12 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		return value;
 	}
 
-	async function issue(pass: number, target: RoutingSlipTarget, nowMs: number) {
+	async function issue(
+		pass: number,
+		signal: AbortSignal,
+		target: RoutingSlipTarget,
+		nowMs: number,
+	) {
 		let classes: RoutingSlipClasses;
 		try {
 			classes = await within(pass, "decide", () =>
@@ -472,6 +484,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		writes += 1;
 		const result = await within(pass, "write", () =>
 			writeRoutingSlipCommit(options.github, {
+				signal,
 				installationId: target.installationId,
 				repository: target.repository,
 				message,
@@ -522,7 +535,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		});
 	}
 
-	async function tickOnce(pass: number): Promise<void> {
+	async function tickOnce(pass: number, signal: AbortSignal): Promise<void> {
 		if (options.enabled && !options.enabled()) return;
 		let leads: boolean;
 		try {
@@ -550,7 +563,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		const targets = await within(pass, "targets", () => options.targets());
 		for (const target of targets) {
 			if (now() < refusedUntilMs(target)) continue;
-			await issue(pass, target, now());
+			await issue(pass, signal, target, now());
 		}
 	}
 
@@ -558,11 +571,13 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		if (inFlight) return inFlight;
 		generation += 1;
 		const pass = generation;
+		const controller = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const deadline = new Promise<void>((resolve) => {
 			timer = setTimeout(() => {
 				if (pass !== generation) return resolve();
 				generation += 1;
+				controller.abort();
 				lastOutcome = `timeout:${step}`;
 				log("hobo_ci_slip_tick_timeout", {
 					step,
@@ -574,7 +589,7 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 			timer.unref?.();
 		});
 		const current = Promise.race([
-			tickOnce(pass).catch(() => undefined),
+			tickOnce(pass, controller.signal).catch(() => undefined),
 			deadline,
 		]).finally(() => {
 			clearTimeout(timer);

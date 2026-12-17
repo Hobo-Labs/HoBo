@@ -210,7 +210,13 @@ function guardedEngine(
 }
 /* oxlint-enable anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-get, anti-slop/no-reflect-apply, anti-slop/no-runtime-typeof */
 
-function prepared(input: DataHandoverInput) {
+type HandoverPlan = Omit<DataHandoverInput, "flipAuthority"> &
+	Readonly<{
+		receiverKeyId?: string;
+		expectedGeneration?: number;
+	}>;
+
+function prepared(input: HandoverPlan) {
 	const source = endpointIdentity(input.source),
 		target = endpointIdentity(input.target);
 	if (
@@ -237,7 +243,6 @@ function prepared(input: DataHandoverInput) {
 		!(input.journal?.append instanceof Function) ||
 		!(input.revalidate instanceof Function) ||
 		!(input.policy instanceof Function) ||
-		!(input.flipAuthority instanceof Function) ||
 		!(input.soakDecision instanceof Function)
 	)
 		throw new Error(
@@ -252,6 +257,13 @@ function prepared(input: DataHandoverInput) {
 		tenant: input.tenant,
 		campId: input.campId,
 		setId: input.setId,
+		...(input.receiverKeyId === undefined ||
+		input.expectedGeneration === undefined
+			? undefined
+			: {
+					receiverKeyId: input.receiverKeyId,
+					expectedGeneration: input.expectedGeneration,
+				}),
 		source,
 		target,
 		schema: {
@@ -273,8 +285,14 @@ function prepared(input: DataHandoverInput) {
 	return { source, target, schema, scope, pattern, migrationId };
 }
 
+export function dataHandoverId(input: HandoverPlan) {
+	return prepared(input).migrationId;
+}
+
 /** Read the journal without starting or resuming any migration effects. */
-export async function inspectDataHandover(input: DataHandoverInput): Promise<
+export async function inspectDataHandover(
+	input: HandoverPlan & Partial<Pick<DataHandoverInput, "flipAuthority">>,
+): Promise<
 	Readonly<{
 		migrationId: string;
 		status: "new" | "running" | "cutover-held" | "completed" | "blocked";

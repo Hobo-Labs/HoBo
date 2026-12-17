@@ -76,7 +76,9 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(
+		/\n {8}run: (?:&classify-interruption )?\|\n((?: {10}[^\n]*\n?)+)/u,
+	);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -1826,7 +1828,7 @@ describe("DCO sign-off check", () => {
 });
 
 describe("validation runner loss", () => {
-	it("replays a disconnected runner once and refuses terminal step failures", () => {
+	it("replays provisioning failures and disconnections but refuses failed checks", () => {
 		const current = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 		const script = shellForStep(
 			job("validation-probe", current),
@@ -1866,6 +1868,8 @@ describe("validation runner loss", () => {
 						...process.env,
 						PATH: directory + ":" + process.env.PATH,
 						JOBS: jobsFile,
+						RUNNER_TEMP: directory,
+						GITHUB_JOB: "validation-probe",
 						GITHUB_OUTPUT: output,
 						GH_TOKEN: "",
 						GITHUB_API_URL: "",
@@ -1878,6 +1882,55 @@ describe("validation runner loss", () => {
 				assert.equal(readFileSync(output, "utf8").trim(), "retry=" + expected);
 			};
 			probe([jobData], true);
+			const refused = {
+				...jobData,
+				steps: [
+					setup,
+					{ ...setup, name: "Set up runner", conclusion: "failure" },
+					{ ...setup, name: "Checkout", conclusion: "skipped" },
+				],
+			};
+			probe([refused], true);
+			for (const name of [
+				"Main integration",
+				"Validate group 2",
+				"validation-evidence",
+			])
+				probe([{ ...refused, name }], true);
+			probe(
+				[{ ...refused, name: "relay-validate / RelayRunner", steps: [] }],
+				true,
+			);
+			probe(
+				[
+					{ ...refused, name: "Validate group 1" },
+					{
+						...refused,
+						name: "Validate group 2",
+						steps: [
+							setup,
+							{ ...running, status: "completed", conclusion: "failure" },
+						],
+					},
+				],
+				false,
+			);
+			probe(
+				[
+					{
+						...refused,
+						steps: [
+							...refused.steps,
+							{
+								...setup,
+								name: "Check pull request or merge group",
+								conclusion: "failure",
+							},
+						],
+					},
+				],
+				false,
+			);
 			probe([{ ...jobData, steps: [] }], true);
 			probe([], false);
 			probe([jobData, jobData], false);
@@ -1911,10 +1964,12 @@ describe("validation runner loss", () => {
 				job("validate-retry", current),
 				/steps: \*validation-steps/u,
 			);
-			assert.doesNotMatch(
-				job("relay-validation-probe", current),
-				/validate-retry/u,
+			assert.match(
+				job("validate-direct", current),
+				/steps: \*validation-steps/u,
 			);
+			assert.match(job("direct-probe", current), /\*classify-interruption/u);
+			assert.match(job("validate-retry", current), /runs-on: ubuntu-latest/u);
 		});
 	});
 });

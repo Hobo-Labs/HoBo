@@ -157,7 +157,7 @@ const file = ts.createSourceFile(
 	true,
 	ts.ScriptKind.JS,
 );
-export const kernelTerms = new Map<string, string>();
+const verifiedTerms = new Map<string, string>();
 const remaining = new Set(Object.keys(laws));
 for (const fn of file.statements) {
 	if (
@@ -183,7 +183,7 @@ for (const fn of file.statements) {
 	const parameters = args.split(" ");
 	const guards: string[] = [];
 	const body = expression(statement.expression, parameters, guards);
-	kernelTerms.set(name, body);
+	verifiedTerms.set(name, body);
 	const integer = name === "payable" || name === "midpoint";
 	if (!integer) strictEqual(guards.length, 0);
 	const obligation = (term: string) => `(push)
@@ -207,6 +207,9 @@ for (const fn of file.statements) {
 	);
 }
 strictEqual(remaining.size, 0, "missing compiled kernel functions");
+export const kernelTerms = Object.freeze({
+	get: (name: string) => verifiedTerms.get(name),
+});
 console.log(
 	Object.keys(laws).length,
 	"compiled bigint kernel obligations and negative controls passed",

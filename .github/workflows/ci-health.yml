@@ -32,16 +32,10 @@ env:
   CI_HEALTH_STALL_MINUTES: "30"
 
 jobs:
-  relay-ci-health:
-    if: github.event_name != 'push'
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-
   ci-health:
+    if: github.event_name != 'push'
     name: CI health
-    needs: [relay-ci-health]
-    if: ${{ !cancelled() && needs.relay-ci-health.result == 'success' }}
-    runs-on: ${{ needs.relay-ci-health.outputs.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

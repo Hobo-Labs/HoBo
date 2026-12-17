@@ -52,6 +52,8 @@ VercelProjectView?: VercelProjectView
 SponsorAuthorityRevocationRecord?: SponsorAuthorityRevocationRecord
 RotatedAssociatedResourceBindingRecord?: RotatedAssociatedResourceBindingRecord
 VercelDropClassificationRecord?: VercelDropClassificationRecord
+VercelProductionSelection?: VercelProductionSelection
+VercelProductionObservation?: VercelProductionObservation
 }
 export interface VercelAnonymousDeploymentEvidenceRecord {
 anonymous?: true
@@ -158,4 +160,25 @@ separate_from_definition_id?: "vercel.sponsored-project-transfer/v1"
  * @minItems 1
  */
 sources: [VerifiedSourceRef, ...(VerifiedSourceRef)[]]
+}
+export interface VercelProductionSelection {
+deploymentId: string
+/**
+ * @minItems 1
+ */
+domains: [string, ...(string)[]]
+previousDeploymentId: ("none" | string)
+projectId: string
+teamId: string
+}
+export interface VercelProductionObservation {
+autoAssignCustomDomains?: false
+currentDeploymentId: ("none" | string)
+domainsConfirmed: boolean
+jobStatus: ("none" | "pending" | "in-progress" | "succeeded" | "failed" | "skipped")
+readyState?: "READY"
+readySubstate: ("STAGED" | "PROMOTED")
+requestedAt?: EpochMillis
+selection: VercelProductionSelection
+status: ("eligible" | "pending" | "serving" | "uncertain")
 }

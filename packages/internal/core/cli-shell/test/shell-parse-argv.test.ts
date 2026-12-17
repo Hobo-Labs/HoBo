@@ -23,13 +23,15 @@ describe("verb and positional arguments", () => {
 	});
 
 	it("collects later bare tokens as arguments", () => {
-		const request = parse(["yard", "init", "local"]);
-		expect(request.verb).toBe("yard");
-		expect(request.args).toEqual(["init", "local"]);
+		const request = parse(["deploy", "pipeline", "list", "--yard", "yard.ts"]);
+		expect(request.verb).toBe("deploy");
+		expect(request.args).toEqual(["pipeline", "list"]);
+		expect(request.flags.subcommandOptions.yard).toBe("yard.ts");
 	});
 
 	it("keeps argument order", () => {
-		expect(parse(["yard", "a", "b", "c"]).args).toEqual(["a", "b", "c"]);
+		const request = parse(["deploy", "pipeline", "show", "production"]);
+		expect(request.args).toEqual(["pipeline", "show", "production"]);
 	});
 
 	it("stops interpreting flags after a bare double dash", () => {
@@ -109,6 +111,39 @@ describe("value flags", () => {
 	});
 });
 
+describe("doctor assistance and repair", () => {
+	it("keeps advice and repairs independent and opt-in", () => {
+		for (const assist of [false, true]) {
+			for (const fix of [false, true]) {
+				const argv = ["doctor", "--json"];
+				if (assist) argv.push("--assist");
+				if (fix) argv.push("--fix");
+				const request = parse(argv);
+				expect(request.flags).toMatchObject({ assist, fix, json: true });
+				expect(request.args).toEqual([]);
+			}
+		}
+	});
+
+	it.each(["--assist", "--fix"])(
+		"rejects %s with offline mode in either order",
+		(flag) => {
+			for (const options of [
+				["--offline", flag],
+				[flag, "--offline"],
+			]) {
+				expect(() => parse(["doctor", ...options])).toThrow(/--offline/u);
+			}
+		},
+	);
+
+	it("does not treat positional arguments as consent", () => {
+		const request = parse(["doctor", "--", "--fix", "--assist"]);
+		expect(request.flags).toMatchObject({ fix: false, assist: false });
+		expect(request.args).toEqual(["--fix", "--assist"]);
+	});
+});
+
 describe("verb-scoped flags", () => {
 	const scoped = [
 		{ flag: "--token", value: true, verbs: ["claim"] },
@@ -116,10 +151,12 @@ describe("verb-scoped flags", () => {
 		{ flag: "--temporary", value: false, verbs: ["up"] },
 		{ flag: "--init", value: false, verbs: ["broker"] },
 		{ flag: "--offline", value: false, verbs: ["doctor"] },
+		{ flag: "--assist", value: false, verbs: ["doctor"] },
+		{ flag: "--fix", value: false, verbs: ["doctor"] },
 		{ flag: "--once", value: false, verbs: ["dev", "serve"] },
 		{ flag: "--region", value: true, verbs: ["verify", "up"] },
-		{ flag: "--port", value: true, verbs: ["dev", "yard", "serve"] },
-		{ flag: "--host", value: true, verbs: ["yard", "dev", "serve"] },
+		{ flag: "--port", value: true, verbs: ["dev", "serve"] },
+		{ flag: "--host", value: true, verbs: ["dev", "serve"] },
 		{ flag: "--broker", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--broker-uri", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--config", value: true, verbs: ["broker"] },
@@ -176,11 +213,10 @@ describe("verb-scoped flags", () => {
 		expect(parse(["up", "--temporary"]).flags.temporary).toBe(true);
 	});
 
-	it("accepts --home for each of its six verbs", () => {
-		for (const verb of ["yard", "dev", "up", "claim", "login", "serve"]) {
+	it("passes --home through to setup, diagnostics and deployment", () => {
+		for (const verb of ["doctor", "dev", "up", "claim", "login", "serve"]) {
 			expect(parse([verb, "--home", "/tmp/hobo"]).flags.home).toBe("/tmp/hobo");
 		}
-		expect(() => parse(["doctor", "--home", "/tmp/hobo"])).toThrow(UsageError);
 	});
 
 	it("maps the broker value flags onto their own fields", () => {
@@ -312,4 +348,40 @@ describe("CLI startup", () => {
 			});
 		}
 	});
+});
+
+describe("local sign-out", () => {
+	it("does not echo unexpected values", () => {
+		expect(() => parse(["login", "--logout=untrusted"])).toThrow(
+			/^--logout takes no value\.$/,
+		);
+	});
+	it("keeps global flags and explicit home on login", () => {
+		expect(
+			parse(["login", "--logout", "--home", "/work/test", "--json"]).flags,
+		).toMatchObject({ logout: true, home: "/work/test", json: true });
+	});
+	it.each([
+		["up", "--logout"],
+		["login", "--", "--logout"],
+		["login", "logout"],
+		["login", "--logout", "--home", ""],
+		["login", "--logout", "--home", "a", "--home", "b"],
+		["login", "--cwd", "a", "--logout", "--cwd", "b"],
+		["login", "--logout", "--logout"],
+		["login", "--logout", "extra"],
+		["login", "--broker", "https://broker.example", "--logout"],
+		["login", "--logout", "--broker-uri", "https://broker.example"],
+		["login", "--relay", "https://relay.example", "--logout"],
+	])("rejects ambiguous arguments %s %s", (...args) => {
+		expect(() => parse(args)).toThrow(UsageError);
+	});
+});
+
+it("keeps Yard enrollment review positional and refuses options from other commands", () => {
+	const request = ["deploy", "camp", "enroll", "restore", "review"];
+	expect(parse([...request, "--json"]).args).toEqual(request.slice(1));
+	for (const flag of ["--management", "--file", "--station"]) {
+		expect(() => parse([...request, flag, "override"])).toThrow(UsageError);
+	}
 });

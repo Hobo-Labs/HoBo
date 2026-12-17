@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withSqliteLease } from "@hobo/data-sqlite";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	type ControllerInstaller,
@@ -39,6 +40,7 @@ it.each(["before", "after", "migration"])(
 			migrations = 0,
 			switches = 0;
 		const port: ControllerInstaller = {
+			lease: withSqliteLease,
 			async observe() {
 				return {
 					schema,
@@ -68,7 +70,9 @@ it.each(["before", "after", "migration"])(
 				port,
 				intent,
 			);
-		await expect(run()).rejects.toThrow("offline");
+		const first = expect(run()).rejects.toThrow("offline");
+		await expect(run("rollback")).rejects.toThrow("lease unavailable");
+		await first;
 		expect(await (await fetch(url)).text()).toBe("healthy");
 		if (point === "after")
 			expect(await run()).toMatchObject({

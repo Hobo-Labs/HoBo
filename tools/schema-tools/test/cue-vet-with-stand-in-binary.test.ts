@@ -206,6 +206,31 @@ describe("vetting a package's fixtures", () => {
 		);
 	});
 
+	it("batches valid records but checks each negative control separately", async () => {
+		const log = join(tempDir(), "calls");
+		fakeCueOnPath(`
+			const files = argv.filter(a => a.endsWith(".json")).map(a => require("node:path").basename(a));
+			require("node:fs").appendFileSync(${JSON.stringify(log)}, files.join(",") + "\\n");
+			process.exit(files.includes("bad.json") ? 1 : 0);
+		`);
+		const { root, pkg } = dataModelPackage({
+			valid: ["b.json", "a.json"],
+			invalid: ["bad.json", "unexpected.json"],
+		});
+		const result = await vetCueConstraints(pkg, root);
+		expect((await readFileStat(log)).content.trim()).toBe(
+			"a.json,b.json\nbad.json\nunexpected.json",
+		);
+		expect(result.violations).toHaveLength(1);
+		expect(result.violations[0]?.message).toContain("unexpected.json");
+	});
+
+	it("does not count a tool crash as a rejected invalid record", async () => {
+		fakeCueOnPath("process.exit(2);");
+		const { root, pkg } = dataModelPackage({ invalid: ["bad.json"] });
+		await expect(vetCueConstraints(pkg, root)).rejects.toThrow("exited 2");
+	});
+
 	it("vets fixtures in sorted order", async () => {
 		fakeCueOnPath("process.exit(1);");
 		const { root, pkg } = dataModelPackage({

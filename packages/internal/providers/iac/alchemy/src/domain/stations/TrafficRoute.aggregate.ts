@@ -617,6 +617,14 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							reason: "ttl-not-lowered",
 						});
 					}
+					if (
+						state.ttlSeconds > 9007199254740 ||
+						cmd.nowMs > 9007199254740991 - state.ttlSeconds * 1000
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,

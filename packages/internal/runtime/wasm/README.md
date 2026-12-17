@@ -18,8 +18,9 @@ const privateServe = await host.servePrivate({
 });
 ```
 
-Wired by the composition root (`hobo yard init --host wasm`). Generated guests
-apply `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
+For local deployments, `hobo up` sets up hosting automatically. Run
+`hobo doctor` to check Wasmtime availability. Generated guests apply
+`x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 
 ## Toolchain resolution

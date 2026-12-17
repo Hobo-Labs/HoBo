@@ -63,6 +63,18 @@ to cover a blocked definition, extend `tools/cue-ts` (its coverage command
 ranks blockers by how many definitions each one holds back). `--check` treats
 the generated parsers like protobuf output: any drift fails.
 
+Fixture and drift checks each run up to two packages at a time and report
+results in package order. Generation that writes into the checkout stays
+serial. Drift checks share a temporary Node compile cache across generator processes.
+The codegen pass resolves CUE once for all packages. Valid JSON records for
+one definition share a `cue vet` invocation when they fit the command line.
+A failed batch is retried file by file for sorted diagnostics. Invalid records
+always run individually so each must fail independently. Process errors and
+unexpected exit codes fail the gate.
+
+`pnpm run verify:full` runs the drift check through `test:schema`. Use
+`pnpm run codegen:check` for the standalone check.
+
 ## Commands
 
 ```bash

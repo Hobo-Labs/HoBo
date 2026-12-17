@@ -163,7 +163,7 @@ const MAX_LIST_PAGES = 25;
 const LIST_PAGE_SIZE = 100;
 
 /** Fixed multipart boundary: a random one would make requests nondeterministic. */
-const WORKER_MULTIPART_BOUNDARY = "----hobo-cloudflare-worker-boundary";
+export const WORKER_MULTIPART_BOUNDARY = "----hobo-cloudflare-worker-boundary";
 
 const DEFAULT_WORKER_MAIN_MODULE = "worker.js";
 
@@ -1326,6 +1326,14 @@ function workerUploadBody(context: CloudflareResolverContext): string {
 			? undefined
 			: { placement: { mode: smartPlacement ? "smart" : "off" } }),
 	});
+	return workerModuleMultipart(mainModule, metadata, script);
+}
+
+export function workerModuleMultipart(
+	mainModule: string,
+	metadata: string,
+	script: string,
+): string {
 	if (
 		script.includes(WORKER_MULTIPART_BOUNDARY) ||
 		mainModule.includes(WORKER_MULTIPART_BOUNDARY) ||
@@ -1846,3 +1854,8 @@ export function cloudflareResolverRegistry(
 } {
 	return createResolverRegistry(cloudflareResolvers(options));
 }
+
+export {
+	parseEnvelope as parseCloudflareEnvelope,
+	send as sendCloudflareRequest,
+};

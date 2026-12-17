@@ -1,6 +1,6 @@
 import type { EngineRequest } from "@hobo/ci-agent-core/resolver";
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createAiSdkEngine,
 	createConfiguredEngines,
@@ -204,30 +204,186 @@ describe("AI SDK engine", () => {
 		).rejects.toThrow("CI agent credential is not set: env:OPENAI_KEY");
 	});
 
-	it("builds a harness engine over the runner for its adapter", async () => {
-		const harness = config([
-			{ id: "cc", kind: "harness", model: "claude-code" },
-		]);
-		const asked: string[] = [];
-		const [engine] = await createConfiguredEngines(harness, {
-			credential: () => undefined,
-			harnessRunner: async (adapter) => {
-				asked.push(adapter);
-				return {
-					run: async () => ({
-						text: JSON.stringify({
-							regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+	it.each(["claude-code", "codex", "pi", "opencode", "grok-build"])(
+		"resolves the same conflict through %s",
+		async (model) => {
+			const harness = config([{ id: "cc", kind: "harness", model }]);
+			const asked: string[] = [];
+			const [engine] = await createConfiguredEngines(harness, {
+				credential: () => undefined,
+				harnessRunner: async (adapter) => {
+					asked.push(adapter);
+					return {
+						run: async () => ({
+							text: JSON.stringify({
+								regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+							}),
+							usage: { inputTokens: 7, outputTokens: 3 },
 						}),
-						usage: { inputTokens: 7, outputTokens: 3 },
-					}),
-				};
+					};
+				},
+			});
+			expect(asked).toEqual([model]);
+			expect(engine).toMatchObject({ id: "cc", model });
+			expect(await engine?.resolve(request())).toEqual({
+				regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+				usage: { inputTokens: 7, outputTokens: 3 },
+			});
+		},
+	);
+
+	it.each([
+		{
+			id: "api",
+			kind: "anthropic",
+			model: "claude-sonnet-4-5",
+			credential: "env:API_KEY",
+		},
+		{
+			id: "elsewhere",
+			kind: "openai-compatible",
+			model: "local",
+			baseUrl: "https://elsewhere.example/v1",
+		},
+	])(
+		"rejects $id before any credential read or provider load",
+		async (fallback) => {
+			const calls: string[] = [];
+			await expect(
+				createConfiguredEngines(
+					config([{ id: "cc", kind: "harness", model: "codex" }, fallback]),
+					{
+						credential: (key) => {
+							calls.push(key);
+							return "secret";
+						},
+						harnessRunner: async (adapter) => {
+							calls.push(adapter);
+							throw new Error("unreachable");
+						},
+						authorizeEngine: (engine) =>
+							engine.kind === "harness" && engine.model === "codex",
+					},
+				),
+			).rejects.toThrow("chain denied by host policy");
+			expect(calls).toEqual([]);
+		},
+	);
+
+	it("blocks revoked work and discards in-flight results after revocation", async () => {
+		let allowed = true;
+		let calls = 0;
+		const [engine] = await createConfiguredEngines(
+			config([{ id: "cc", kind: "harness", model: "codex" }]),
+			{
+				credential: () => undefined,
+				authorizeEngine: () => allowed,
+				harnessRunner: async () => ({
+					run: async () => {
+						calls++;
+						allowed = false;
+						return {
+							text: '{"regions":[]}',
+							usage: { inputTokens: 2, outputTokens: 1 },
+						};
+					},
+				}),
 			},
-		});
-		expect(asked).toEqual(["claude-code"]);
-		expect(engine).toMatchObject({ id: "cc", model: "claude-code" });
-		expect(await engine?.resolve(request())).toEqual({
-			regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
-			usage: { inputTokens: 7, outputTokens: 3 },
-		});
+		);
+		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
+		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
+		expect(calls).toBe(1);
+	});
+
+	it("pins mode, billing order and credential references to the trusted profile", async () => {
+		const primary = { id: "primary", kind: "harness", model: "claude-code" };
+		const fallback = {
+			id: "fallback",
+			kind: "anthropic",
+			model: "claude-sonnet-5-5",
+			credential: "env:ANTHROPIC_API_KEY",
+		};
+		const trustedConfig = config([primary, fallback]);
+		const ports = {
+			trustedConfig,
+			credential: () => "fixture",
+			harnessRunner: async () => ({
+				run: async () => {
+					throw new Error("unused");
+				},
+			}),
+		};
+		const engines = await createConfiguredEngines(
+			config([primary, fallback]),
+			ports,
+		);
+		expect(engines.map(({ id }) => id)).toEqual(["primary", "fallback"]);
+		for (const request of [
+			config([fallback, primary]),
+			config([primary, { ...fallback, credential: "env:OTHER" }]),
+			parseAgentConfig(
+				JSON.stringify({ mode: "apply", engines: [primary, fallback] }),
+			),
+			parseAgentConfig(
+				JSON.stringify({
+					mode: "observe",
+					engines: [primary, fallback],
+					budget: { maxTokensPerDay: 5000000 },
+				}),
+			),
+		])
+			await expect(createConfiguredEngines(request, ports)).rejects.toThrow(
+				"trusted host profile",
+			);
+	});
+
+	it("uses only the approved OpenAI-compatible endpoint offline", async () => {
+		const endpoint = "https://models.example/v1";
+		const calls: string[] = [];
+		const transport = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async (input) => {
+				calls.push(input instanceof Request ? input.url : String(input));
+				return Response.json({
+					id: "fixture",
+					model: "local",
+					created: 1,
+					choices: [
+						{
+							index: 0,
+							finish_reason: "stop",
+							message: {
+								role: "assistant",
+								content: JSON.stringify({
+									regions: [{ id: 0, resolution: "x", confidence: 0.95 }],
+								}),
+							},
+						},
+					],
+					usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+				});
+			});
+		try {
+			const [engine] = await createConfiguredEngines(
+				config([
+					{
+						id: "local",
+						kind: "openai-compatible",
+						model: "local",
+						baseUrl: endpoint,
+					},
+				]),
+				{
+					credential: () => undefined,
+					authorizeEngine: (engine) => engine.baseUrl === endpoint,
+				},
+			);
+			expect(await engine?.resolve(request())).toMatchObject({
+				regions: [{ id: 0, resolution: "x", confidence: 0.95 }],
+			});
+			expect(calls).toEqual([`${endpoint}/chat/completions`]);
+		} finally {
+			transport.mockRestore();
+		}
 	});
 });

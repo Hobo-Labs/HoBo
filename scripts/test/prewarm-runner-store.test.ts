@@ -232,7 +232,7 @@ describe("runner store prewarm", () => {
 		const fleet = request(workflow, "relay-pnpm-store");
 		assert.deepEqual(fleet, { os: "linux" });
 		assert.deepEqual(
-			fleet,
+			{ os: "linux", github: "ubuntu-latest" },
 			request(
 				readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
 				"relay-validate",

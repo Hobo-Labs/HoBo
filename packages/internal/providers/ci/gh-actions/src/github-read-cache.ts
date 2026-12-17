@@ -27,9 +27,24 @@ export function withGithubReadCache(
 	const cache = new Map<string, CacheEntry>();
 
 	return {
-		async request(installationId, path, method = "GET", body, ifNoneMatch) {
+		async request(
+			installationId,
+			path,
+			method = "GET",
+			body,
+			ifNoneMatch,
+			signal,
+		) {
+			signal?.throwIfAborted();
 			if (method !== "GET" || !cacheableGet(path))
-				return api.request(installationId, path, method, body, ifNoneMatch);
+				return api.request(
+					installationId,
+					path,
+					method,
+					body,
+					ifNoneMatch,
+					signal,
+				);
 			const key = `${installationId}:${path}`;
 			const now = Date.now();
 			const hit = cache.get(key);
@@ -45,6 +60,7 @@ export function withGithubReadCache(
 				method,
 				body,
 				conditional,
+				signal,
 			);
 			if (response.status === 304 && hit) {
 				cache.set(key, { ...hit, expiresAt: now + ttlMs });

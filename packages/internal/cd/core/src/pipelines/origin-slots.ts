@@ -1,6 +1,7 @@
 import {
 	AutoPromotion,
 	type FreightOriginSlotRecord,
+	type FreightRecord,
 	type PipelineNodeRecord,
 } from "../_generated/cd_pb.js";
 import type { PromotionCandidate } from "./auto-promotion.js";
@@ -15,13 +16,22 @@ type ReasonFn = (
 	target: string,
 ) => void;
 
+export function freightMatchesOrigin(
+	freight: FreightRecord,
+	origin: string,
+): boolean {
+	const mapped = ORIGIN_SOURCES.get(origin);
+	return mapped === undefined
+		? freight.sourceName === origin
+		: freight.origin === mapped;
+}
+
 export function candidatesForSlot(
 	list: readonly PromotionCandidate[],
 	slot: FreightOriginSlotRecord,
 ): PromotionCandidate[] {
-	const sources = new Set(slot.fromSources);
-	return list.filter((candidate) =>
-		candidate.availability.via.some((via) => sources.has(via)),
+	return list.filter(({ freight }) =>
+		slot.fromSources.some((source) => freightMatchesOrigin(freight, source)),
 	);
 }
 

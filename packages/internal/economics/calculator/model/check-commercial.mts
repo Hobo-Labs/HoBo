@@ -449,7 +449,7 @@ for (const unreachable of ["1invalid", "00", "1.", "9".repeat(61), "var:"]) {
 }
 
 for (const mode of ["one", "optional"] as const) {
-	obligations += verifyCommercial({
+	const request: CommercialRequest = {
 		currency: "USD",
 		objective: "expected",
 		limit: 8,
@@ -471,10 +471,23 @@ for (const mode of ["one", "optional"] as const) {
 							},
 						],
 					},
+					{
+						mode: "all",
+						rules: [
+							{
+								...offer("fallback", "3"),
+								conditions: [
+									{ left: "count:paid", relation: "eq", right: "0" },
+								],
+							},
+						],
+					},
 				],
 			},
 		],
-	});
+	};
+	equal(choice(request).risk.expected, "1");
+	obligations += verifyCommercial(request);
 }
 
 for (const input of [oneFrame, volume, { ...volume, budget: "89" }]) {

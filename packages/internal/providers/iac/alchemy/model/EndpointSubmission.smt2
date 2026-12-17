@@ -5,9 +5,10 @@
                          (= destination (select records to)))))
 (push)
 (assert (not (and
+ (=> (not (select paths plannedPath)) (and (not propose) (not accepted)))
  (=> propose (and hasRoute (resolves priorPath expectedKey) (resolves plannedPath to)
                   (= expected (lookupTarget priorPath)) (= destination (lookupTarget plannedPath))))
- (=> accepted (and actor_minimumPlan actor_pending (= current (lookupTarget priorPath))
+ (=> accepted (and actor_pending (= current (lookupTarget priorPath))
                    (distinct current (lookupTarget plannedPath))
                    (distinct priorPath plannedPath) (distinct old selectedHop)
                    (distinct expectedKey to)))

@@ -9,6 +9,7 @@
 	},
 	"include": [
 		"index.ts",
+		"browser.ts",
 		"operators/**/*.ts",
 		"orchestration/**/*.ts",
 		"providers/**/*.ts",

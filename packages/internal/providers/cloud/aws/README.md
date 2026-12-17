@@ -356,3 +356,10 @@ the VM-plus-block-storage form can be declared and assessed. They are catalog
 only: both ids are in `AWS_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
 nothing here provisions either. `AWS_HOST_FORMS` cites the vendor's
 documentation for the VM and for the attached volume.
+
+## Route53 offline recovery
+
+With `offlineCache` enabled, a rejected list fetch returns the tenant and
+zone's local records. Signing and response read failures propagate. A non-OK
+HTTP response rejects with code `ROUTE53_HTTP_FAILURE` and numeric `status`
+for list, upsert and delete. Response text never determines recovery.

@@ -352,13 +352,8 @@ export function traceGithubTransport<T extends GithubTransport>(
 	now: () => number = Date.now,
 ): T {
 	if (!trace.enabled) return github;
-	const request: GithubTransport["request"] = async (
-		installationId,
-		path,
-		method = "GET",
-		body,
-		ifNoneMatch,
-	) => {
+	const request: GithubTransport["request"] = async (...args) => {
+		const [installationId, path, method = "GET"] = args;
 		const startMs = now();
 		const target = githubRoute(path);
 		const record = (status: number) => {
@@ -384,13 +379,7 @@ export function traceGithubTransport<T extends GithubTransport>(
 			});
 		};
 		try {
-			const response = await github.request(
-				installationId,
-				path,
-				method,
-				body,
-				ifNoneMatch,
-			);
+			const response = await github.request(...args);
 			record(response.status);
 			return response;
 		} catch (error) {

@@ -1,5 +1,6 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -28,8 +29,7 @@ import {
 import {
 	fakeNeon,
 	fakeVercel,
-	fakeVercelCli,
-	readStagedBuilds,
+	stagedCdFixture,
 } from "./support/fake-providers.js";
 import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
@@ -171,27 +171,14 @@ function startServer(env: NodeJS.ProcessEnv) {
 }
 
 describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
-	it("converges the CD project from the current checkout after the owner ceremony", async () => {
+	it("promotes a staged production deployment after the owner ceremony without building", async () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		// The providers at their real hostnames, behind an inspecting proxy
 		// that trusts only its own CA: real-internet egress, or egress that
 		// bypasses the proxy, fails instead of passing silently.
 		const api = await startFakeInfisical("org-1");
 		api.seedJournalFleet();
-		const vercelCli = fakeVercelCli(
-			mkdtempSync(path.join(tmpdir(), "hobo-smoke-vercel-cli-")),
-			path.join(
-				REPO,
-				"packages",
-				"internal",
-				"providers",
-				"cd",
-				"vercel",
-				"deploy",
-				"secret-store.binding.json",
-			),
-		);
-		const vercel = fakeVercel(vercelCli.staged);
+		const { vercel, args, cli } = stagedCdFixture(config);
 		const neon = fakeNeon();
 		const world = await startTlsWorld({
 			"app.infisical.com": api.handle,
@@ -215,7 +202,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
 			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
-			HOBO_VERCEL_CLI: vercelCli.cli,
+			HOBO_VERCEL_CLI: cli,
 			GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-smoke",
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
@@ -236,7 +223,10 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			// One cd up, start to end: every step the owner takes is a form in
 			// their host, its link inside it, asked in this call. Nothing is
 			// relayed through the agent.
-			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
+			const run = server.tool("cd", {
+				args,
+				cwd: REPO,
+			});
 			const formParams = z.object({
 				message: z.string(),
 				requestedSchema: z.object({
@@ -325,16 +315,12 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 					/^api\.vercel\.com POST \/v13\/deployments\b/u.test(request),
 				),
 			).toHaveLength(0);
-			const head = execFileSync("git", ["rev-parse", "HEAD"], {
-				cwd: REPO,
-				encoding: "utf8",
-			}).trim();
-			expect(readStagedBuilds(vercelCli.staged)).toEqual([
-				{
-					bundled: true,
-					meta: { hoboSha: head, hoboFreight: `hobo-cd-${head}` },
-				},
-			]);
+			expect(existsSync(`${cli}.called`)).toBe(false);
+			expect(
+				vercel.calls.filter(
+					(call) => call === "GET /v13/deployments/dpl_staged0",
+				).length,
+			).toBeGreaterThanOrEqual(2);
 			expect(vercel.promoted).toEqual(["dpl_staged0"]);
 			expect(world.requests).toContainEqual(
 				expect.stringMatching(

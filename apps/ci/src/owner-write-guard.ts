@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
+import { adoptOwnerSignInCache } from "./owner-sign-in-cache-scope.js";
 import { OwnerStoreOperationUncertainError } from "./owner-store-errors.js";
 
 const UNAVAILABLE =
@@ -218,11 +219,44 @@ function syncAncestors(
 	}
 }
 
+function adoptInitialSignIn(
+	database: SqliteConnection,
+	scope: string,
+	file: string,
+): void {
+	if (
+		!existsSync(file.replace(/\.sqlite$/u, ".seal-key")) ||
+		hasUncertainMarker(file)
+	)
+		return;
+	begin(database);
+	if (selection(database)) {
+		rollback(database);
+		return;
+	}
+	initialize(database);
+	const initial = selection(database);
+	if (!initial) throw new OwnerWriteGuardUnavailableError();
+	database.exec("COMMIT");
+	begin(database);
+	if (
+		selection(database)?.generation === initial.generation &&
+		settingsRevision(database) === 0 &&
+		operationRevision(database) === 0 &&
+		nonce(database) === undefined &&
+		!hasUncertainMarker(file)
+	)
+		adoptOwnerSignInCache(scope, initial.generation);
+	database.exec("COMMIT");
+}
+
 function openGuard(
+	scope: string,
 	file: string,
 	platform: OwnerWriteGuardPlatform,
 ): SqliteConnection {
 	try {
+		let created = false;
 		try {
 			const handle = openSync(
 				file,
@@ -233,6 +267,7 @@ function openGuard(
 				0o600,
 			);
 			closeSync(handle);
+			created = true;
 		} catch (error) {
 			if (
 				!(error instanceof Error && "code" in error && error.code === "EEXIST")
@@ -256,6 +291,7 @@ function openGuard(
 		const database = openSqlite(file);
 		try {
 			database.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = EXTRA");
+			if (created) adoptInitialSignIn(database, scope, file);
 		} catch (error) {
 			database.close();
 			throw error;
@@ -514,7 +550,7 @@ export function ownerWriteGuard(
 	const file = () => guardFile(scope, cwd);
 	return {
 		currentSelection(): { generation: string; requiresChoice: boolean } {
-			const database = openGuard(file(), platform);
+			const database = openGuard(scope, file(), platform);
 			try {
 				let selected = selection(database);
 				if (selected === undefined) {
@@ -536,7 +572,7 @@ export function ownerWriteGuard(
 		},
 		changeGeneration(expected: string): string {
 			const selected = file();
-			const database = openGuard(selected, platform);
+			const database = openGuard(scope, selected, platform);
 			try {
 				begin(database);
 				initialize(database);
@@ -566,7 +602,7 @@ export function ownerWriteGuard(
 			}
 		},
 		currentSettingsRevision(): number {
-			const database = openGuard(file(), platform);
+			const database = openGuard(scope, file(), platform);
 			try {
 				let current = settingsRevision(database);
 				if (current === undefined) {
@@ -588,7 +624,7 @@ export function ownerWriteGuard(
 		},
 		currentPreparationSnapshot(expected: string): OwnerPreparationSnapshot {
 			const selected = file();
-			const database = openGuard(selected, platform);
+			const database = openGuard(scope, selected, platform);
 			try {
 				begin(database);
 				initialize(database);
@@ -615,7 +651,7 @@ export function ownerWriteGuard(
 		},
 		advanceSettingsRevision(expected: string, ownerNonce?: string): number {
 			const selected = file();
-			const database = openGuard(selected, platform);
+			const database = openGuard(scope, selected, platform);
 			try {
 				begin(database);
 				initialize(database);
@@ -648,7 +684,7 @@ export function ownerWriteGuard(
 			if (hasUncertainMarker(selected))
 				throw new OwnerStoreOperationUncertainError();
 			if (!existsSync(selected)) return;
-			const database = openGuard(selected, platform);
+			const database = openGuard(scope, selected, platform);
 			try {
 				if (nonce(database) !== undefined)
 					throw new OwnerStoreOperationUncertainError();
@@ -671,7 +707,7 @@ export function ownerWriteGuard(
 			expectedSnapshot?: OwnerPreparationSnapshot,
 		): Promise<T> {
 			const selected = file();
-			const database = openGuard(selected, platform);
+			const database = openGuard(scope, selected, platform);
 			const own = randomUUID();
 			let writeFailed = false;
 			try {

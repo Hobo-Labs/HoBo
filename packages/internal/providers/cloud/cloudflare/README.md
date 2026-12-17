@@ -50,6 +50,22 @@ The voter does not create a database, establish an independent failure domain,
 or fence effects in another provider. An ambiguous request retains its
 financial hold until independently authenticated terminal evidence is available.
 
+## Traffic between Worker versions
+
+Use `createCloudflareWorkerVersionAdapter` for two approved versions of the same
+account and script. Supply a scoped owner credential reference, the control
+verifier and a durable mutation journal. The verifier must bind the original
+module digest, version ID, Cloudflare ETag and binding digest to the approved
+release. `adopt` checks an existing receipt against Cloudflare. `upload` sends
+one completed UTF-8 module as a new version and leaves traffic unchanged.
+
+Pin the current deployment ID and assign whole percentages totaling 100.
+Use `shift` for each approved step. If propagation is pending, reuse that
+step's operation ID to reconcile the write. `inspect` reads Cloudflare's
+deployment allocation separately from request telemetry. `restore` returns
+100% to the compatible predecessor. A missing predecessor returns
+`RECOVERY_UNAVAILABLE` without uploading a replacement.
+
 ## Temporary Environment Stations (in scope)
 
 Anonymous visitors need a real Cloudflare Environment Station without OAuth.

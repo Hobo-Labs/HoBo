@@ -10,6 +10,8 @@ const cases = [
  ['LocalHostingContext',['CheckIdentities','CheckAuthorities','CheckEvidence','CheckFinal'],[
   ['CheckIdentities','IdentitiesCurrent'],['CheckAuthorities','AuthoritiesCurrent'],['CheckEvidence','EvidenceCurrent'],['CheckFinal','CurrentAtReceipt']]],
  ['EmbeddedLocalRuntime',['CheckDerived','CheckDeclared','CheckDerivedDuring','CheckDeclaredDuring','CheckDerivedHandoff','CheckDeclaredHandoff'],[['CheckDerived','LocalHostOnly'],['CheckDeclared','LocalRequirementsOnly'],['CheckDerivedDuring','StableDerivedDuring'],['CheckDeclaredDuring','StableDeclaredDuring'],['CheckDerivedHandoff','StableDerivedAtHandoff'],['CheckDeclaredHandoff','StableDeclaredAtHandoff']]],
+ ['EmbeddedLocalContainers',['CheckScope','CheckOwner','CheckFee','CheckPolicy','CheckHandoff'],[
+   ['CheckScope','Scoped'],['CheckOwner','OwnerApproved'],['CheckFee','LocalFee'],['CheckPolicy','PolicyCurrent'],['CheckHandoff','HandoffCurrent']]],
  ['LocalYardGeneration',['RequireFunding'],[['RequireFunding','FundedGeneration']]],
 ] as const;
 try {

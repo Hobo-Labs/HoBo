@@ -529,6 +529,10 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
+		"hobo-ci.yml:required-checks",
+		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+	],
+	[
 		"hobo-ci.yml:lint-cache-seed",
 		"github.event_name == 'push' && github.ref == 'refs/heads/main'",
 	],
@@ -542,7 +546,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
-		"hobo-ci.yml:required-checks",
+
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -560,6 +564,8 @@ export function normalizeDraftIfExpression(expression: string): string {
 }
 
 function expectedEntryJobDraftIf(file: string, jobId: string): string {
+	if (file === "hobo-ci.yml" && jobId === "relay-validate")
+		return `github.run_attempt == '1' && (${CANONICAL_ENTRY_JOB_DRAFT_IF})`;
 	const allowlisted = ALLOWLISTED_ENTRY_JOB_DRAFT_IF.get(
 		`${file}:${jobId.replace(/^relay-/, "")}`,
 	);
@@ -929,6 +935,8 @@ function relayOnly(file: string): boolean {
 }
 
 const GITHUB_HOSTED_RELAYS = new Set([
+	"provider-ledger.yml:relay-ledger",
+	"hobo-ci.yml:relay-lint-cache-seed",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
@@ -945,10 +953,27 @@ function allowedRelayRequest(
 	job: Record<string, JsonValue>,
 ): boolean {
 	const inputs = asObject(job.with);
+	if (
+		file === "hobo-ci.yml" &&
+		[
+			"relay-validate",
+			"relay-validation-evidence",
+			"relay-validate-parts",
+		].includes(id)
+	) {
+		const heavy = id === "relay-validate-parts";
+		return (
+			!!inputs &&
+			inputs.os === "linux" &&
+			inputs.github === "ubuntu-latest" &&
+			Object.keys(inputs).length === (heavy ? 3 : 2) &&
+			(!heavy || inputs.cpus === 4)
+		);
+	}
 	if (inputs && Object.hasOwn(inputs, "cpus"))
 		return (
-			((file === "hobo-ci.yml" && id === "relay-validate-parts") ||
-				(file === "pricing-ci.yml" && id === "relay-pricing-gate")) &&
+			file === "pricing-ci.yml" &&
+			id === "relay-pricing-gate" &&
 			Object.keys(inputs).length === 2 &&
 			inputs.os === "linux" &&
 			inputs.cpus === 4
@@ -959,30 +984,78 @@ function allowedRelayRequest(
 	return request === "" || request === LINUX_RELAY_REQUEST;
 }
 
-function isFabricReporter(file: string, job: string): boolean {
-	return file === "hobo-ci.yml" && job === "required-checks";
-}
+const recoveryJobs = new Map<string, string[]>([
+	["ci-health.yml:ci-health", []],
+	["merge-queue-reaper.yml:recovery", []],
+	[
+		"hobo-ci.yml:required-checks",
+		[
+			"validate",
+			"validate-direct",
+			"validate-retry",
+			"validate-parts",
+			"validation-evidence",
+		],
+	],
+	[
+		"hobo-ci.yml:validation-probe",
+		[
+			"validate",
+			"validate-parts",
+			"validation-evidence",
+			"relay-validate",
+			"relay-validate-parts",
+			"relay-validation-evidence",
+		],
+	],
+	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
+	["hobo-ci.yml:direct-probe", ["validate-direct"]],
+	[
+		"hobo-ci.yml:validate-retry",
+		[
+			"validation-probe",
+			"validate-direct",
+			"direct-probe",
+			"relay-validate",
+			"validate",
+		],
+	],
+]);
 
 function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	const jobs = asObject(workflowDocument(text).jobs);
 	if (jobs === undefined) return;
 	for (const [id, entry] of Object.entries(jobs)) {
 		const job = asObject(entry) ?? {};
+		const recovery = recoveryJobs.get(`${file}:${id}`);
+		if (recovery) {
+			const runner =
+				id === "validate-direct"
+					? "${{ needs.validation-probe.outputs.runner }}"
+					: "ubuntu-latest";
+			if (
+				asText(job["runs-on"]) !== runner ||
+				jobs[`relay-${id}`] ||
+				needsList(job.needs).join(",") !== recovery.join(",")
+			)
+				errors.push(
+					`${file}: ${id} must run independently on ${runner} after [${recovery.join(", ")}]`,
+				);
+			continue;
+		}
 		if (id.startsWith("relay-")) {
 			const targetId = id.slice("relay-".length);
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
-			const dependencies = isFabricReporter(file, targetId)
-				? []
-				: needsList(target?.needs).filter(
-						(need) =>
-							need !== id &&
-							!(
-								file === "hobo-ci.yml" &&
-								targetId === "validation-evidence" &&
-								need === "validate-parts"
-							),
-					);
+			const dependencies = needsList(target?.needs).filter(
+				(need) =>
+					need !== id &&
+					!(
+						file === "hobo-ci.yml" &&
+						targetId === "validation-evidence" &&
+						need === "validate-parts"
+					),
+			);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
@@ -999,11 +1072,9 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const reporter = isFabricReporter(file, id);
+
 		const runsOn =
-			gate && (reporter || !relayOnly(file))
-				? gateRelayRunsOn(relay)
-				: relayRunsOn(relay);
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		const jobIf = asText(job.if) ?? "";
 		const relayConditionOk =
@@ -1014,7 +1085,6 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			asText(job["runs-on"]) !== runsOn ||
 			!relayConditionOk ||
 			needsList(job.needs)[0] !== relay ||
-			(reporter && (!gate || !needsList(job.needs).includes("validate"))) ||
 			jobs[relay] === undefined
 		)
 			errors.push(

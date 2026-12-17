@@ -12,6 +12,10 @@ export type ServiceFailureSpec = Readonly<{
 }>;
 
 export const SERVICE_FAILURES = Object.freeze({
+	unauthenticated: {
+		status: 401,
+		remediation: "Authenticate with an active, scoped CD read session.",
+	},
 	"route-unknown": {
 		status: 404,
 		remediation:

@@ -80,6 +80,13 @@ export const CICD_METRICS = Object.freeze({
 
 // public-contract: HoBo CD metric names (DORA, reconcile, fleet and policy).
 export const CD_METRICS = Object.freeze({
+	releaseDecision: "hobo.cd.release.decision",
+	releaseAlert: "hobo.cd.release.alert",
+	releaseExposure: "hobo.cd.release.observed_exposure",
+	ingest: "hobo.cd.release.ingest_to_eligible",
+	approval: "hobo.cd.release.approve_to_accepted",
+	provider: "hobo.cd.release.provider_wait",
+	stop: "hobo.cd.release.detection_to_stop",
 	doraDeploymentFrequency: "hobo.cd.dora.deployment_frequency",
 	doraLeadTime: "hobo.cd.dora.lead_time",
 	doraChangeFailureRate: "hobo.cd.dora.change_failure_rate",
@@ -94,4 +101,23 @@ export const CD_METRICS = Object.freeze({
 	exportFailures: "hobo.cd.telemetry.export_failures",
 	authzDecisions: "hobo.cd.authz.decisions",
 	authzRefusals: "hobo.cd.authz.refusals",
+} as const);
+
+export const RELEASE_RESOURCE = Object.freeze({
+	schema: "hobo.cd.correlation.version",
+	service: "service.name",
+	version: "service.version",
+	environment: DEPLOYMENT_ENVIRONMENT_NAME,
+	tenant: "hobo.tenant.id",
+	project: "hobo.project.id",
+	provider: "cloud.provider",
+	region: "cloud.region",
+	revision: "hobo.cd.revision",
+	digest: "hobo.freight.digest",
+	commit: "vcs.ref.head.revision",
+	ciRun: CICD.pipelineRunId,
+	cohort: "hobo.cd.cohort",
+	layer: "hobo.observation.layer",
+	trace: "hobo.cd.promotion.trace_id",
+	span: "hobo.cd.promotion.span_id",
 } as const);

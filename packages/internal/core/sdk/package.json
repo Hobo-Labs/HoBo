@@ -21,6 +21,7 @@
 		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
+		"@hobo/cd-core": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
