@@ -1,36 +1,22 @@
-import type { ParsedDashboard } from "./_generated/cue/dashboard_widgets/parse.js";
-
 export {
 	checkDashboard,
 	checkWidget,
+	checkWidgetView,
 	type ParsedDashboard,
 	type ParsedWidget,
+	type ParsedWidgetView,
 	parseDashboard,
 	parseWidget,
+	parseWidgetView,
 } from "./_generated/cue/dashboard_widgets/parse.js";
 export type {
 	Dashboard,
 	Widget,
+	WidgetItem,
 	WidgetKind,
+	WidgetView,
 } from "./_generated/cue/dashboard_widgets/types.js";
-
-export type DashboardBinding =
-	| Readonly<{ ok: true; dashboard: ParsedDashboard }>
-	| Readonly<{ ok: false; unavailable: readonly string[] }>;
-
-export function bindDashboard(
-	dashboard: ParsedDashboard,
-	servedTools: Iterable<string>,
-): DashboardBinding {
-	const served = new Set(servedTools);
-	const unavailable = [
-		...new Set(
-			dashboard.widgets
-				.map((widget) => widget.source)
-				.filter((source) => !served.has(source)),
-		),
-	];
-	return unavailable.length === 0
-		? { ok: true, dashboard }
-		: { ok: false, unavailable };
-}
+export { bindDashboard, type DashboardBinding } from "./bind.js";
+export { type Composition, composeDashboard } from "./compose.js";
+export { createWidgetLibrary, type WidgetViews } from "./library.js";
+export { WidgetFrame } from "./views.js";

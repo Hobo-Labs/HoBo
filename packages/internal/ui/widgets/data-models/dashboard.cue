@@ -11,12 +11,28 @@ import (
 #Widget: {
 	id:     string & =~"^[a-z0-9][a-z0-9-]{0,63}$"
 	kind:   #WidgetKind
-	title:  string & !="" & strings.MaxRunes(80)
+	title:  string & strings.MinRunes(1) & strings.MaxRunes(80)
 	source: #ToolName
 	span?:  1 | 2 | 3 | 4
 }
 
 #Dashboard: {
-	title:   string & !="" & strings.MaxRunes(80)
+	title:   string & strings.MinRunes(1) & strings.MaxRunes(80)
 	widgets: [...#Widget] & list.MinItems(1) & list.MaxItems(24)
+}
+
+#WidgetItem: {
+	label:   string & strings.MinRunes(1) & strings.MaxRunes(120)
+	detail?: string & strings.MaxRunes(240)
+	tone?:   "ok" | "warn" | "error" | "neutral"
+}
+
+#WidgetView: {
+	observedAtMs: int & >=0 & <=9007199254740991
+	tone?:        "ok" | "warn" | "error" | "neutral"
+	headline?:    string & strings.MaxRunes(80)
+	value?:       number
+	unit?:        "1" | "s" | "ms" | "requests" | "bytes"
+	points?:      [...number] & list.MaxItems(120)
+	items?:       [...#WidgetItem] & list.MaxItems(50)
 }

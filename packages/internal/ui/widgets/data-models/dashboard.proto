@@ -14,3 +14,19 @@ message Dashboard {
   string title = 1;
   repeated Widget widgets = 2;
 }
+
+message WidgetItem {
+  string label = 1;
+  string detail = 2;
+  string tone = 3;
+}
+
+message WidgetView {
+  uint64 observed_at_ms = 1;
+  string tone = 2;
+  string headline = 3;
+  double value = 4;
+  string unit = 5;
+  repeated double points = 6;
+  repeated WidgetItem items = 7;
+}
