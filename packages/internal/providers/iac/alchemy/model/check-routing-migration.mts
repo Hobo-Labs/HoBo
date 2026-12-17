@@ -6,6 +6,7 @@ import "./station-abort.mts";
 import "./station-ramp.mts";
 import "./station-clock.mts";
 import "./station-receipts.mts";
+import "./station-activities.mts";
 import "./station-view.mts";
 import "./station-arithmetic.mts";
 import "./provider.mts";

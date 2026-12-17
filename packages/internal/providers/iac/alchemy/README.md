@@ -1057,3 +1057,5 @@ StationArithmetic.smt2 composes each cooldown with TTL feasibility and the compl
 StationRamp.smt2 follows the command weight through the event into replay. The first TTL receipt starts at zero, repeated TTL receipts preserve any current weight, and each admitted advance leaves at most 100 minus the new weight further steps.
 
 After reconciliation the proposal checks the completion clock before the rollback clock. Reconciliation.smt2 checks both compiled overflow and cooling guards and the timestamp returned with each cooldown refusal. It covers simultaneous blocks, exact expiry, an absent rollback and a deadline beyond the safe epoch.
+
+The activity checker reads all 23 emitted cutover sites. It compares the five external method input fields and schemas with the calls and checks result field types against the persisted success schemas, including result wrappers and rejection types. Fourteen name templates over weights 1 through 100 and nine fixed names yield 1,409 distinct keys within a workflow. The ramp proof excludes repeated weights and the completion branch returns. Durable storage and isolation between workflow instances rely on the workflow runtime.
