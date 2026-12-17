@@ -34,5 +34,6 @@ export {
 	parseComparisonRequest,
 	withJsonArrays,
 } from "./manifest.js";
+export { utcBillingMonth } from "./month.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
