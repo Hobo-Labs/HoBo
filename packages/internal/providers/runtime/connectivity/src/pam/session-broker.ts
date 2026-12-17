@@ -10,6 +10,7 @@ import {
 	generateKeyPairSync,
 	type KeyObject,
 	randomBytes,
+	timingSafeEqual,
 } from "node:crypto";
 import type { IsolationClass } from "@hobo/fleet-network";
 import { isJsonString, type JsonValue } from "@hobo/fleet-network/json";
@@ -163,7 +164,9 @@ export function verifySessionToken(input: {
 			const expected = createHmac("sha256", input.keys.hmacSecret)
 				.update(signingInput)
 				.digest("base64url");
-			if (expected !== sB64) {
+			const digest = (value: string) =>
+				createHash("sha256").update(value).digest();
+			if (!timingSafeEqual(digest(expected), digest(sB64))) {
 				return {
 					ok: false,
 					code: "bad-signature",
