@@ -101,6 +101,37 @@ const pricedIntake = [
 			"(define-fun comparisonReturned () Bool offer_returned)",
 		),
 ].join("\n");
+const reservationBoundary = settlementContext.indexOf(
+	"(assert journal_issued)",
+);
+ok(reservationBoundary > 0);
+const reservationEntry = [
+	pricedIntake,
+	settlementContext.slice(0, reservationBoundary),
+	readFileSync(new URL("ReservationEntry.smt2", import.meta.url), "utf8"),
+].join("\n");
+strictEqual(check(reservationEntry), `unsat${"\nsat".repeat(9)}`);
+for (const [from, to] of [
+	["(= entered routed)", "true"],
+	["(and reached reserved)", "reserved"],
+	["(ite reached stored journal_prior)", "stored"],
+	["(and wrote reserve)", "wrote"],
+	["(and reached (or held reserve))", "(or held reserve)"],
+	["(and wrote acknowledgeFirst)", "acknowledgeFirst"],
+	["(and entered (not reject))", "entered"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+	["(and secondRead clockTwo (not expired) copied)", "copied"],
+] as const) {
+	ok(reservationEntry.includes(from), from);
+	strictEqual(
+		check(reservationEntry.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every priced call and settlement attempt crosses an acknowledged reservation, with holds and intake faults isolated",
+);
 const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
 	const script = [
