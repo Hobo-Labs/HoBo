@@ -44,6 +44,7 @@ entry: Entry
 key: Key
 os: OS
 type: ("static" | "service" | "native" | "worker" | "lambda" | "desktop" | "ios" | "android")
+version?: Label
 }
 export interface ReleaseOCI {
 arch: Arch
@@ -52,6 +53,7 @@ entry: ("" | Entry)
 key: Key
 os: OS
 type: "oci"
+version?: Label
 }
 export interface ReleaseRevision {
 arch: Arch
