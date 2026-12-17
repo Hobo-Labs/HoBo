@@ -149,6 +149,7 @@ const registered = new Set([
 	"ScoreReplay",
 	"PrecisionReplay",
 	"PrecisionDenominator",
+	"PrecisionBridge",
 	"Provider",
 	"ProviderOrder",
 	"BudgetPrefix",
