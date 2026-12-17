@@ -10,7 +10,7 @@ export const CREDENTIAL_AUDIT_RETENTION = Object.freeze({
 
 export type IdentityEvent = Readonly<{
 	id: string;
-	type: "identity.Issued" | "identity.Rotated";
+	type: "identity.Issued" | "identity.Rotated" | "identity.Revoked";
 	schemaVersion: typeof IDENTITY_EVENT_SCHEMA_VERSION;
 	tenant: string;
 	seq: number;
@@ -88,6 +88,33 @@ export function createIdentityRotatedEvent(input: {
 	};
 }
 
+export function createIdentityRevokedEvent(input: {
+	identityId: string;
+	subject: string;
+	reason: string;
+	tenant: string;
+	seq?: number;
+	time?: string;
+}): IdentityEvent {
+	return {
+		id: `evt-identity-revoked-${input.identityId}`,
+		type: "identity.Revoked",
+		schemaVersion: IDENTITY_EVENT_SCHEMA_VERSION,
+		tenant: input.tenant,
+		seq: input.seq ?? 0,
+		time: input.time ?? new Date().toISOString(),
+		actor: { kind: "service", id: "yard/identity" },
+		correlationId: `corr-${input.identityId}`,
+		causationId: `cmd-revoke-${input.identityId}`,
+		retention: CREDENTIAL_AUDIT_RETENTION,
+		data: {
+			identityId: input.identityId,
+			subject: input.subject,
+			reason: input.reason,
+		},
+	};
+}
+
 export function validateIdentityEvent(event: IdentityEvent): void {
 	if (event.schemaVersion !== IDENTITY_EVENT_SCHEMA_VERSION) {
 		throw new Error("identity event schema version mismatch");
@@ -102,6 +129,13 @@ export function validateIdentityEvent(event: IdentityEvent): void {
 		] as const) {
 			if (event.data[field] === undefined) {
 				throw new Error(`identity.Issued missing ${field}`);
+			}
+		}
+	}
+	if (event.type === "identity.Revoked") {
+		for (const field of ["identityId", "subject", "reason"] as const) {
+			if (event.data[field] === undefined) {
+				throw new Error(`identity.Revoked missing ${field}`);
 			}
 		}
 	}

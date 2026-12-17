@@ -51,6 +51,12 @@ package hobo
 	expiresAt:          string & !=""
 }
 
+#IdentityRevokedEventData: {
+	identityId: string & !=""
+	subject:    =~"^spiffe://yard/"
+	reason:     string & !=""
+}
+
 #IdentityServiceEvidence: {
 	issue:         string & !=""
 	summary:       string & !=""
