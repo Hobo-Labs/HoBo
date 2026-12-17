@@ -2,11 +2,13 @@ import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
+import { verifyRouteTraversal } from "./route-traversal.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified: string | undefined;
 export function verifyFrontier() {
 	if (verified) return verified;
+	verifyRouteTraversal();
 	const file = parse(read("../dist/solver.js"));
 	const holes = new Map<string, ts.Node>();
 	const grammar =

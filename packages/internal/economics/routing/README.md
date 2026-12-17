@@ -397,3 +397,7 @@ The first matching slot reconstructs the selected digit at every prefix. The ver
 Each rejection identifies its compiled rule and retains the original event, demand, path or resource fields. Budget failures carry the scenario index. The solver records each check once at its first failure. Rejection.smt2 checks that ordering and RuleReceipt.smt2 bounds the number of checks and proves the split into ordered subranges. Read rejected through journalEntries from the calculator for both arrays and large receipts. Summary reservations are arrays so delimiter characters cannot merge identifiers.
 
 The rejection verifier replays the first failure of each compiled check into a separate tape. Empty receipts use the array representation. For larger receipts, each split preserves the position of an arbitrary entry and the range reaches a leaf within 98 splits.
+
+RouteTraversal.smt2 imports the emitted calculator continuation, successor and exhaustion conditions and the routing rank and outcome functions. At every digit, the last open branch is absent exactly at the maximum rank. Advancing that branch increases the rank by one even through a suffix of unit widths. The final visit agrees with both the capped routing product and calculator exhaustion, including an exact tie with the limit.
+
+RouteCarry.smt2 binds path deletion, required depth and the successor to an arbitrary replay position. It proves that carrying through the maximal suffix leaves earlier digits unchanged, resets later digits and increments the rank by exactly one.
