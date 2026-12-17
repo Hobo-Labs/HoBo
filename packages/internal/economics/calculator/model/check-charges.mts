@@ -213,6 +213,7 @@ const registered = new Set([
 	"ValidatorPayload",
 	"Parser",
 	"ParserExit",
+	"ParserDiagnostic",
 	"JsonTree",
 	"JsonForest",
 	"JsonWork",
