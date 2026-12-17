@@ -315,6 +315,24 @@ for (const [from, to, index] of [
 console.log(
 	"Every invalid candidate has a reported failing check, including repeats",
 );
+const positions = rejection.split("(push)")[0] + read("RejectionIndex.smt2");
+deepStrictEqual(run(positions), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store slot n label)", "(store slot n probe)"],
+	["(store rank label n)", "(store rank label (+ n 1))"],
+	[
+		"(store receipt n (select rules label))",
+		"(store receipt n (select rules probe))",
+	],
+	["(store receipt n", "(store receipt 0"],
+	["(ite append (+ n 1) n)", "(ite failed (+ n 1) n)"],
+	["(store first label cursor)", "(store first label 0)"],
+	["(and failed (not (reported label)))", "failed"],
+] as const)
+	deepStrictEqual(run(positions.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Reported slots and diagnostic receipt positions are inverse in first-failure order",
+);
 const pareto =
 	prefix +
 	read("Witness.smt2").split("(push)")[0] +
