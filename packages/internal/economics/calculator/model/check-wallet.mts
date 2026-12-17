@@ -1909,3 +1909,121 @@ for (const [from, to] of [
 console.log(
 	"Adjustment replay preserves the first refusal and every accepted prefix value",
 );
+const offerIndex = failureVerifier.body.statements.findIndex(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "offer",
+);
+ok(offerIndex >= 0);
+bind(
+	parse(`function offer(o){
+offerId=o.id;
+unique(o.rates.map((rate)=>rate.dimension),"duplicate rate dimension");
+const needs=new Map();
+for(const item of r.usage){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+const q=rate&&convertUnits(item.quantity,item.unit,rate.unit);
+if(!rate||q===undefined)return;
+rateChecks(rate);
+const base=incrementalRate(rate,amount(q));
+p.check("earlier rate",equal(tariff(rate,decimal(q)),decimal(formatDecimal(base))),"sat");
+const value=adjustments(rate.adjustments,base);
+if(rate.settlement!=="cash")needs.set(rate.settlement,addDecimal(needs.get(rate.settlement)??DECIMAL_ZERO,value));
+}
+if([...needs.values()].some((x)=>x.coefficient<0n))return;
+if(replayWallet(r,o,needs,guard)==="funded")adjustments(o.adjustments);
+}
+try{
+unique(r.usage.map((u)=>u.dimension),"aggregate each dimension once");
+unique(r.offers.map((o)=>o.id),"duplicate offer");
+guard("incomparable currencies",r.offers.some((o)=>o.currency!==r.offers[0].currency),\`(distinct \${new Set(r.offers.map((o)=>o.currency)).size} 1)\`);
+for(const o of r.offers)offer(o);
+}catch(cause){
+if(cause!==stop)throw cause;
+return {checks:p.prove(),rejection:{status:"rejected",reason:error.message,offerId,},};
+}
+throw error;`),
+	parse(
+		failureVerifier.body.statements
+			.slice(offerIndex)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const certifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyComparison",
+);
+ok(certifier);
+bind(
+	parse(`export function certifyComparison(input,supplied){
+const r=parseComparisonRequest(input);
+let report;
+try{report=compareProviders(r);}
+catch(error){
+if(!(error instanceof RangeError)||supplied!==undefined)throw error;
+const failure=verifyComparisonFailure(r,error);
+const id=failure.rejection.offerId;
+let prefixChecks=0;
+if(id!==undefined){
+const index=r.offers.findIndex((o)=>o.id===id);
+const first=r.offers[index];
+ok(first);
+if(index>0){
+const prefix=parseComparisonRequest({...r,offers:r.offers.slice(0,index),});
+prefixChecks=verifyReport(prefix,compareProviders(prefix));
+}
+throws(()=>compareProviders({...r,offers:[first]}),{name:"RangeError",message:failure.rejection.reason,});
+}
+return {...failure,prefixChecks,checks:failure.checks+prefixChecks};
+}
+if(supplied)deepStrictEqual(supplied,report);
+return {checks:verifyReport(r,report),report};
+}`),
+	parse(certifier.getText()),
+	new Map(),
+);
+const failureReplay = read("FailureReplay.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	},
+);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(8)}`);
+for (const [from, to] of [
+	["(and rate converted)", "rate"],
+	[
+		"(ite invalidRate 2 (ite badStep 3 0))",
+		"(ite badStep 3 (ite invalidRate 2 0))",
+	],
+	["(>= amount 0)", "(> amount 0)"],
+	["(not refund)", "true"],
+	["(and checkWallet (= funding 3))", "(= funding 3)"],
+	[
+		"(and checkWallet (= funding 0) finalError)",
+		"(and checkWallet finalError)",
+	],
+	["(>= stopped 0)", "false"],
+	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
+	["(< sizeAfter (+ length 1))", "false"],
+] as const)
+	strictEqual(
+		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Rejection replay preserves the earliest failing offer and the exact successful prefix",
+);
+const uniqueGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "unique",
+);
+ok(uniqueGuard);
+bind(
+	parse(`function unique(keys,message){
+const ids=new Map(keys.map((key,i)=>[key,i]));
+guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+}`),
+	parse(uniqueGuard.getText()),
+	new Map(),
+);
