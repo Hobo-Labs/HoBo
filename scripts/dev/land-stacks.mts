@@ -217,6 +217,18 @@ function parsePulls(text: string): Pull[] {
 	}));
 }
 
+export function allowedMethod(
+	repositoryAllowsMerge: boolean,
+	rulesJson: string,
+): MergeMethod {
+	const rules: unknown = JSON.parse(rulesJson);
+	const allowed = (Array.isArray(rules) ? rules : [])
+		.filter((rule) => rule?.type === "pull_request")
+		.flatMap((rule) => rule?.parameters?.allowed_merge_methods ?? []);
+	const rulesetAllowsMerge = allowed.length === 0 || allowed.includes("merge");
+	return repositoryAllowsMerge && rulesetAllowsMerge ? "merge" : "squash";
+}
+
 export function github(run: Run, repo: string): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
 	return {
@@ -231,10 +243,10 @@ export function github(run: Run, repo: string): Gh {
 			}
 		},
 		mergeMethod() {
-			return api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() ===
-				"true"
-				? "merge"
-				: "squash";
+			return allowedMethod(
+				api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true",
+				api(`repos/${repo}/rules/branches/main`),
+			);
 		},
 		landStack(last, method) {
 			return parseResult(

@@ -55,12 +55,6 @@ export class DataCoreError extends Error {
 	}
 }
 
-export function isDataCoreError(
-	value: DataCoreError | Error | null | undefined,
-): value is DataCoreError {
-	return value instanceof DataCoreError;
-}
-
 export class FencedWriteError extends DataCoreError {
 	readonly dataset: string;
 	readonly tenant: string;

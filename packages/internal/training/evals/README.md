@@ -35,7 +35,8 @@ Non-goal: model hosting — evaluators are ports.
   `@hobo/fuzz` `fuzzTrainable`; the sidecar falls back to corpus evidence
   when no invoker is supplied. Unobserved gold seeds fail silver
   `seedHolds`. `canonicalJson` / `matchGolden` fail closed on circular and
-  bigint values instead of throwing.
+  bigint values instead of throwing; an object reused at several places
+  without a cycle compares as its value, not as a cycle.
 - `evaluatePromotionGate({rubricReport, thresholds})` — the gate verdict:
   structurally the same `{ok, reasons: [{code, message}]}` shape as the
   contracts package's `ResidencyGateVerdict`/`CanMigrateGateVerdict`

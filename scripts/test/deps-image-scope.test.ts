@@ -43,7 +43,11 @@ const mainGate = workflow.jobs["main-gate"];
 const mainPlan = workflow.jobs["main-gate-plan"];
 const mainPlanRelay = workflow.jobs["relay-main-gate-plan"];
 
-function publisherInputs(conclusion: string, event = "workflow_run") {
+function publisherInputs(
+	conclusion: string,
+	event = "workflow_run",
+	trigger = { event: "push", repository: "Hobo-Labs/HoBo" },
+) {
 	return (path: string) => {
 		switch (path) {
 			case "github.repository":
@@ -52,6 +56,10 @@ function publisherInputs(conclusion: string, event = "workflow_run") {
 				return event;
 			case "github.event.workflow_run.conclusion":
 				return conclusion;
+			case "github.event.workflow_run.event":
+				return trigger.event;
+			case "github.event.workflow_run.head_repository.full_name":
+				return trigger.repository;
 			case "needs.runner-image.result":
 				return "success";
 			default:
@@ -64,8 +72,25 @@ function publisherCondition(
 	expression: string,
 	conclusion: string,
 	event?: string,
+	trigger?: { event: string; repository: string },
 ) {
-	return evaluateExpression(expression, publisherInputs(conclusion, event));
+	return evaluateExpression(
+		expression,
+		publisherInputs(conclusion, event, trigger),
+	);
+}
+
+function expectOnlyMainPushes(expression: string) {
+	for (const trigger of [
+		{ event: "pull_request", repository: "attacker/HoBo" },
+		{ event: "pull_request", repository: "Hobo-Labs/HoBo" },
+		{ event: "push", repository: "attacker/HoBo" },
+		{ event: "merge_group", repository: "Hobo-Labs/HoBo" },
+	])
+		for (const conclusion of ["success", "failure"])
+			expect(
+				publisherCondition(expression, conclusion, "workflow_run", trigger),
+			).toBe(false);
 }
 
 function publisherGroup(group: string, conclusion: string) {
@@ -193,6 +218,7 @@ describe("CI deps image push scope", () => {
 		expect(publisherCondition(jobRelay.if, "failure")).toBe(true);
 		expect(publisherCondition(jobRelay.if, "cancelled")).toBe(false);
 		expect(publisherCondition(jobRelay.if, "", "workflow_dispatch")).toBe(true);
+		expectOnlyMainPushes(jobRelay.if);
 		expect(jobRelay.if).toContain(
 			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
@@ -200,6 +226,7 @@ describe("CI deps image push scope", () => {
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
 		);
+		expect(job.steps[0].with["persist-credentials"]).toBe(false);
 		expect(job.steps[1].run).toBe(
 			"bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 		);
@@ -220,6 +247,7 @@ describe("CI deps image push scope", () => {
 		expect(publisherCondition(jobRelay.if, "failure")).toBe(true);
 		expect(publisherCondition(jobRelay.if, "cancelled")).toBe(false);
 		expect(publisherCondition(jobRelay.if, "", "workflow_dispatch")).toBe(true);
+		expectOnlyMainPushes(jobRelay.if);
 		expect(jobRelay.if).toContain(
 			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
@@ -232,6 +260,7 @@ describe("CI deps image push scope", () => {
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
 		);
+		expect(job.steps[0].with["persist-credentials"]).toBe(false);
 		const named = (name: string) =>
 			job.steps.find((step: Step) => step.name === name);
 		expect(named("Ask GHCR for this commit's worker image").run).toBe(

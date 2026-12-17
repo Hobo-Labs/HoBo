@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	allowedMethod,
 	type Gh,
 	land,
 	type MergeMethod,
@@ -208,5 +209,18 @@ describe("GitHub refusals", () => {
 		]);
 		land(gh, { apply: true });
 		assert.deepEqual(calls, ["#4 squash", "#4 queue"]);
+	});
+});
+
+describe("merge method", () => {
+	const rules = (methods: string[]) =>
+		JSON.stringify([
+			{ type: "pull_request", parameters: { allowed_merge_methods: methods } },
+		]);
+	it("uses merge commits only when the repository and the main ruleset both allow them", () => {
+		assert.equal(allowedMethod(true, rules(["merge"])), "merge");
+		assert.equal(allowedMethod(true, rules(["squash"])), "squash");
+		assert.equal(allowedMethod(false, rules(["merge"])), "squash");
+		assert.equal(allowedMethod(true, "[]"), "merge");
 	});
 });

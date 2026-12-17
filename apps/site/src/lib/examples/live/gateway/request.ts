@@ -10,7 +10,7 @@ import {
 	customEndpoint,
 	type Endpoints,
 	type Offer,
-	outputTokens,
+	outputLimit,
 	providers,
 } from "./catalog.js";
 
@@ -159,8 +159,8 @@ export async function sendQuestion(
 			messages: [{ role: "user", content: prompt }],
 			...(anthropic && !custom ? route.messagesFields : undefined),
 			...(source.tag === "openai" && !custom
-				? { max_completion_tokens: outputTokens }
-				: { max_tokens: outputTokens }),
+				? { max_completion_tokens: outputLimit(route) }
+				: { max_tokens: outputLimit(route) }),
 			provider:
 				source.tag === "openrouter"
 					? {

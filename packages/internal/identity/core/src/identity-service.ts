@@ -205,8 +205,18 @@ export class IdentityService {
 		if (!current) {
 			return { status: "denied", reason: "unknown-identity", events: [] };
 		}
+		return this.rotateRecord(current, input, current.scope);
+	}
 
+	private async rotateRecord(
+		current: ActiveSvidRecord,
+		input: { now?: string; nextKeyId?: string },
+		scope: readonly ScopeEntry[],
+	): Promise<RotateSvidResult> {
 		const nowIso = input.now ?? new Date().toISOString();
+		if (!Number.isFinite(Date.parse(nowIso))) {
+			return { status: "denied", reason: "invalid-time", events: [] };
+		}
 		const nowSeconds = Math.floor(Date.parse(nowIso) / 1000);
 		const expiresMs = Date.parse(current.expiresAt);
 		const graceStartMs = expiresMs - this.renewalGraceSeconds * 1000;
@@ -230,14 +240,14 @@ export class IdentityService {
 		const claims: JwtSvidClaims = {
 			sub: current.subject,
 			aud: current.audience,
-			tenant: current.subject.split("/")[2] ?? "unknown",
+			tenant: current.subject.split("/")[3] ?? "unknown",
 			parentPrincipal: { kind: "agent", id: current.identityId },
 			codeVersion: {
 				digest:
 					"sha256:0000000000000000000000000000000000000000000000000000000000000000",
 				version: "rotation",
 			},
-			scope: current.scope,
+			scope,
 			iat: nowSeconds,
 			nbf: nowSeconds,
 			exp: nowSeconds + this.ttlSeconds,
@@ -249,7 +259,7 @@ export class IdentityService {
 			subject: current.subject,
 			token,
 			audience: current.audience,
-			scope: current.scope,
+			scope,
 			expiresAt,
 			signerKid: this.issuer.activeKeyId,
 		};
@@ -299,7 +309,12 @@ export class IdentityService {
 		if (input.now !== undefined) {
 			rotateInput.now = input.now;
 		}
-		return this.rotateSvid(rotateInput);
+		return this.rotateRecord(current, rotateInput, [
+			Object.freeze({
+				...input.requestedScope,
+				verbs: Object.freeze([...input.requestedScope.verbs]),
+			}),
+		]);
 	}
 
 	async authenticateAtGateway(input: {
@@ -309,6 +324,9 @@ export class IdentityService {
 	}): Promise<GatewayAuthResult> {
 		const nowIso = input.now ?? new Date().toISOString();
 		const nowSeconds = Math.floor(Date.parse(nowIso) / 1000);
+		if (!Number.isFinite(nowSeconds)) {
+			return { status: "denied", reason: "invalid-time" };
+		}
 		try {
 			const verified = await verifyJwtWithJwks(input.token, this.jwks(), {
 				issuer: this.issuerUrl,

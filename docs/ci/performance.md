@@ -880,6 +880,11 @@ lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-26.04` for that one job
 (`ci-deps-publish.yml`'s `publish`) and no other job in the workflow; it asks
 for `ubuntu-26.04` rather than `ubuntu-24.04` because the box's Docker-less local
 pool registers runners for `ubuntu-24.04` (see the [release pipelines](../release/pipelines.md)).
+Both publish relays run only for a `workflow_run` whose triggering event is `push`
+and whose head repository is this repository. The `branches: [main]` filter matches
+the head branch name alone, so a fork pull request from a branch named `main` would
+otherwise check out the fork's commit and run its scripts with a `packages: write`
+token. Both checkouts set `persist-credentials: false`.
 The main-train release jobs that consume that image left `hobo-trunk` for the same reason: those pods pulled it for 15 minutes and failed every image leg at the 900-second materialize budget, so they run on GitHub-hosted `ubuntu-26.04` too (see the [release pipelines](../release/pipelines.md)).
 Before tagging, `build-deps.sh` runs `scripts/ci/deps-layer.mts link` in the new
 image with only the deps context and the files it stages. It stages that script and
