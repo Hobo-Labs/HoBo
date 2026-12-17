@@ -182,9 +182,29 @@ describe("createVercelConnectFlow", () => {
 		expect(names()).not.toContain("HOBO_CD_VERCEL_TOKEN");
 	});
 
-	it("refuses a forged state, a missing integration secret, and a token for someone else", async () => {
+	it("ignores a callback with a forged state and still takes the owner's own", async () => {
+		const { store } = await memoryStore(true);
+		const flow = flowWith(store, fakeVercel("user1").fetch);
+		const chosen = await flow.onAction(
+			"connect.chooseStore",
+			{ store: "infisical" },
+			flow.initial,
+		);
+		const started = await flow.onAction("connect.start", {}, chosen.step);
+		const forged = await flow.onCallback?.(
+			new URLSearchParams({ code: "one-time", state: "forged" }),
+			started.step,
+		);
+		expect(forged?.step).toEqual(started.step);
+		const real = await flow.onCallback?.(
+			new URLSearchParams({ code: "one-time", state: "state-1" }),
+			started.step,
+		);
+		expect(real?.step.kind).toBe("connected");
+	});
+
+	it("refuses a missing integration secret and a token for someone else", async () => {
 		for (const [secret, userId, state, expected] of [
-			[true, "user1", "forged", /did not match/],
 			[false, "user1", "state-1", /integration secret is not in/],
 			[true, "someone-else", "state-1", /did not verify/],
 		] as const) {
