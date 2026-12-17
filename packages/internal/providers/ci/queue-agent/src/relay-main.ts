@@ -126,8 +126,19 @@ export async function startRelayWithAgentFromEnvironment(
 	};
 }
 
-const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(entry).href) {
+export function runsAsEntry(
+	env: NodeJS.ProcessEnv,
+	entry: string | undefined,
+	moduleUrl: string,
+): boolean {
+	return (
+		env.HOBO_CI_RELEASE_BUILD !== "1" &&
+		entry !== undefined &&
+		moduleUrl === pathToFileURL(entry).href
+	);
+}
+
+if (runsAsEntry(process.env, process.argv[1], import.meta.url)) {
 	startRelayWithAgentFromEnvironment()
 		.then((running) => {
 			const stop = () => {
