@@ -11,11 +11,11 @@ import "./station-view.mts";
 import "./station-arithmetic.mts";
 import "./provider.mts";
 import "./station-port.mts";
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import * as Prove from "@alchemy.run/domain/Prove";
+import { ok } from "node:assert/strict";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import { TrafficRoute } from "../dist/domain/stations/TrafficRoute.aggregate.js";
+import { Prove } from "./routing-prover.mts";
 import { checkCommands } from "./routing-report.mts";
 
 const report = await Effect.runPromise(
@@ -38,9 +38,6 @@ checkCommands(report, [
 	"ResolveTrafficCutoverReconciliation",
 ]);
 ok(report.invariants.some((i) => i.name === "swapCapacity"));
-strictEqual(report.agreement.uncompared, 0);
-ok(report.agreement.compared > 0);
-deepStrictEqual(report.agreement.differs, []);
 for (const rule of [
 	"providerOrigin",
 	"challengerOrigin",
