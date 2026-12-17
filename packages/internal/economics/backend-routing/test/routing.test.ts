@@ -264,6 +264,42 @@ describe("before exhaustion", () => {
 		});
 		expect(route.candidates[1]?.reasons).toContain("over-budget-cap");
 	});
+
+	it("projects stored bytes as a level, not a growth rate", () => {
+		const storage = (backend: string, included: number) =>
+			parseFleetOffer({
+				tier: "free",
+				capMicros: undefined,
+				model: parseFleetFinancialModel({
+					backend,
+					plan: "free",
+					fixedMonthlyFeeMicros: 0,
+					allowances: [
+						{
+							unit: "storage-bytes",
+							included,
+							beyond: "hard-stop",
+							meteredMicrosPerUnit: undefined,
+						},
+					],
+					evidence,
+				}),
+			});
+		const stored = [{ unit: "storage-bytes" as const, used: 10 }];
+		const route = routeFleetByBudget(
+			input("upstash", {
+				members: ["upstash", "turso"],
+				observations: [seen("upstash", stored), seen("turso", stored)],
+				workload: stored,
+				offers: [storage("upstash", 15), storage("turso", 100)],
+			}),
+		);
+		expect(route).toMatchObject({
+			action: "keep",
+			reasons: ["writer-healthy"],
+		});
+		expect(route.candidates[0]?.projectedFraction).toBeCloseTo(10 / 15);
+	});
 });
 
 describe("preference and budget caps", () => {

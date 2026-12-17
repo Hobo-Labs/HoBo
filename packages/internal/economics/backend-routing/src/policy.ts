@@ -34,10 +34,10 @@ import {
 import { BackendFleetError } from "./errors.js";
 import {
 	type BillingPeriod,
-	FLEET_LEVEL_UNITS,
 	FLEET_USAGE_UNITS,
 	type FleetUsageMeasurement,
 	type FleetUsageUnit,
+	fleetUsageTrend,
 } from "./usage.js";
 
 export const FLEET_OVERAGE_KINDS = ["hard-stop", "metered", "unknown"] as const;
@@ -303,15 +303,18 @@ function project(
 	const measurements: FleetUsageMeasurement[] = [];
 	if (model === undefined) unknowns.push("no-financial-model");
 	for (const allowance of model?.allowances ?? []) {
-		const level = FLEET_LEVEL_UNITS.includes(allowance.unit);
 		const workload = measured(writer, allowance.unit);
 		if (workload === undefined) {
 			unknowns.push(`${allowance.unit}:workload-not-measured`);
 			continue;
 		}
-		const spent = level ? 0 : (measured(own, allowance.unit) ?? 0);
-		const rate = level ? 0 : workload / elapsed;
-		const projected = level ? workload : Math.ceil(spent + rate * remaining);
+		const { baseline, ratePerMs: rate } = fleetUsageTrend(
+			allowance.unit,
+			workload,
+			measured(own, allowance.unit) ?? 0,
+			elapsed,
+		);
+		const projected = Math.ceil(baseline + rate * remaining);
 		measurements.push({ unit: allowance.unit, used: projected });
 		if (allowance.included === undefined) {
 			unknowns.push(`${allowance.unit}:allowance-unknown`);
@@ -323,7 +326,7 @@ function project(
 				(allowance.meteredMicrosPerUnit ?? 0);
 			continue;
 		}
-		const left = allowance.included - (level ? workload : spent);
+		const left = allowance.included - baseline;
 		const runsOutIn =
 			left <= 0 ? 0 : rate <= 0 ? undefined : Math.floor(left / rate);
 		if (
