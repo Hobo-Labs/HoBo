@@ -194,7 +194,7 @@ for (const [command, guard] of terms) {
 		.replace("@flag", flagFull);
 	strictEqual(run(script.replace(flagFull, "false")).split("\n")[1], "sat");
 	strictEqual(run(script.replace(room, "false")).split("\n")[1], "sat");
-	strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat\nsat\nsat", command);
+	strictEqual(run(script), "sat\nunsat" + "\nsat".repeat(8), command);
 	for (const term of ["(distinct current expected)", "(>= current (- cap 1))"])
 		strictEqual(
 			run(script.replace(term, "false")).split("\n")[1],
@@ -203,6 +203,10 @@ for (const [command, guard] of terms) {
 		);
 	for (const [from, to] of [
 		["(or (= kind 3) ordinaryPending)", "ordinaryPending"],
+		["(and allowed otherChecks)", "allowed"],
+		["(and allowed otherChecks)", "false"],
+		["ordinaryPending) pending)", "ordinaryPending) true)"],
+		["(+ current 1) current)", "(+ current 1) 0)"],
 		["(ite appended (+ current 1) current)", "(+ current 1)"],
 		["(ite (= kind 0) (= current 0)", "(ite (= kind 0) true"],
 	] as const)
