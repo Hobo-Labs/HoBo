@@ -133,13 +133,13 @@ export function project(model, choices) {
             served: $served,
             latencyMs: scaled(s.delay),
             cashMicros: String(read(model.costs[i] ?? -1n)),
-            routes: s.allocations
+            routes: s.allocations.flatMap((group)=>group
                 .filter((a) => $selected)
                 .map((a) => ({
                 demand: a.demand,
                 path: a.path,
                 recoveryMs: $recovery,
-            })),
+            }))),
         })),
     };
 }

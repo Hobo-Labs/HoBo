@@ -27,13 +27,15 @@ export function project(model: Model, choices: number[]) {
 			served: read(s.served) === 1n,
 			latencyMs: scaled(s.delay),
 			cashMicros: String(read(model.costs[i] ?? -1n)),
-			routes: s.allocations
-				.filter((a) => read(a.selected) === 1n)
-				.map((a) => ({
-					demand: a.demand,
-					path: a.path,
-					recoveryMs: Number(read(a.recovery)),
-				})),
+			routes: s.allocations.flatMap((group) =>
+				group
+					.filter((a) => read(a.selected) === 1n)
+					.map((a) => ({
+						demand: a.demand,
+						path: a.path,
+						recoveryMs: Number(read(a.recovery)),
+					})),
+			),
 		})),
 	};
 }

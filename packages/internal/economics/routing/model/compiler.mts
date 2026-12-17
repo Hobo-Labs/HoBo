@@ -15,6 +15,7 @@ export function verifyCompiler() {
 		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
+import { Tape } from "./tape.js";
 function unique(ids) {
     if ($duplicate)
         throw new RangeError("duplicate routing identifier");
@@ -74,8 +75,12 @@ function live(r, event) {
 export function compile(input) {
     const n = parseNetwork(input), get = parseResourceIndex(n);
     const p = new Program(), lit = (x) => p.literal(x);
-    const checks = [];
-    const requireRule = (rule, term) => checks.push({ rule, term });
+    const checks = new Tape();
+    let valid = lit(1);
+    const requireRule = (rule, term) => {
+        checks.push({rule,term});
+        valid = p.times(valid,term);
+    };
     const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
     const base = new Map();
     const stale = n.resources
@@ -85,7 +90,7 @@ export function compile(input) {
         const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
         const served = event.required ? lit(1) : p.input(2);
         const moves = [];
-        const allocations = n.demands.flatMap((d) => {
+        const allocations = n.demands.map((d) => {
             const pick = p.input(d.paths.length);
             if (!index)
                 base.set(d.id, pick);
@@ -107,14 +112,11 @@ export function compile(input) {
                 const votes = voters.filter((r) => live(r, event)).length;
                 const eligible = $eligible;
                 requireRule(\`\${event.id}/\${d.id}/\${path.id}: eligibility\`, $admission);
-                for (const r of [...hops, ...voters])
+                for (const group of [hops,voters]) for (const r of group)
                     reserve.set(r.id, $reserve);
                 for (const r of hops)
                     load.set(r.id, $load);
-                const recovery = p.sum([
-                    lit(event.detectionMs),
-                    ...hops.map((r) => lit(r.recoveryMs)),
-                ]);
+                const recovery = p.plus(lit(event.detectionMs),p.sum(hops.map((r)=>lit(r.recoveryMs))));
                 requireRule(\`\${event.id}/\${path.id}: recovery\`, $recover);
                 return {
                     selected,
@@ -132,7 +134,7 @@ export function compile(input) {
             return $charge;
         });
         let delay = lit(0);
-        for (const a of allocations) {
+        for (const group of allocations) for (const a of group) {
             const pathDelay = p.sum(a.hops.map((r) => $hop));
 const latency = $latency;
             requireRule(\`\${event.id}/\${a.path}: latency\`, $deadline);
@@ -144,7 +146,7 @@ const latency = $latency;
             served,
             allocations,
             delay,
-            cash: p.sum([...charges, ...moves]),
+            cash: p.plus(p.sum(charges), p.sum(moves)),
         };
     });
     const fixed = p.sum(n.resources.map((r) => $fixed));
@@ -156,7 +158,7 @@ const latency = $latency;
     const latency = scenarios.reduce((v, s) => $peak, lit(0));
     const cost = p.sum(scenarios.map((s) => $expected));
     const scores = { cost, latency, risk };
-    const valid = p.all(checks.map((c) => c.term));
+
     return {
         p,
         checks,
@@ -345,6 +347,45 @@ const latency = $latency;
 		input: lines.join("\n"),
 	});
 	deepStrictEqual(result.trim().split(/\s+/), answers);
+	const selection = terms.get("select");
+	ok(selection);
+	const grouped = read("GroupedFolds.smt2").replace("@selected", selection);
+	function checkGroups(input: string) {
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	}
+	deepStrictEqual(checkGroups(grouped), "sat\nunsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[selection, "served"],
+		["(= selected 1)", "(= selected 0)"],
+		["(store assignments slot position)", "(store assignments slot 0)"],
+		["(store owners slot demands)", "(store owners slot 0)"],
+		["(+ emitted (prefix position))", "emitted"],
+		["(+ slot (ite visible 1 0))", "(+ slot 1)"],
+	] as const)
+		deepStrictEqual(
+			checkGroups(grouped.replace(from, to)).split("\n")[2],
+			"sat",
+			from,
+		);
+	for (const [from, to] of [
+		["(+ emitted (prefix width))", "(+ emitted width)"],
+		["(* valid term)", "term"],
+		["(+ detection (+ elapsed hop))", "(+ elapsed hop)"],
+		["(+ charges (+ moves move))", "(+ moves move)"],
+		["(peak (peak reserved viaHop) viaVoter)", "(peak reserved viaHop)"],
+	] as const)
+		deepStrictEqual(
+			checkGroups(grouped.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
+	);
+
 	verified = () => ({ declarations, terms: new Map(terms) });
 	return verified();
 }

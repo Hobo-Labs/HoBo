@@ -6,6 +6,7 @@ import type {
 } from "./_generated/cue/data_models/types.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
+import { Tape } from "./tape.js";
 
 function unique(ids: string[]) {
 	if (new Set(ids).size !== ids.length)
@@ -73,9 +74,12 @@ export function compile(input: Network) {
 		get = parseResourceIndex(n);
 	const p = new Program(),
 		lit = (x: number | boolean | string) => p.literal(x);
-	const checks: { rule: string; term: bigint }[] = [];
-	const requireRule = (rule: string, term: bigint) =>
+	const checks = new Tape<{ rule: string; term: bigint }>();
+	let valid = lit(1);
+	const requireRule = (rule: string, term: bigint) => {
 		checks.push({ rule, term });
+		valid = p.times(valid, term);
+	};
 	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
 	const base = new Map<string, bigint>();
 	const stale = n.resources
@@ -85,7 +89,7 @@ export function compile(input: Network) {
 		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
 		const served = event.required ? lit(1) : p.input(2);
 		const moves: bigint[] = [];
-		const allocations = n.demands.flatMap((d) => {
+		const allocations = n.demands.map((d) => {
 			const pick = p.input(d.paths.length);
 			if (!index) base.set(d.id, pick);
 			const initial = base.get(d.id);
@@ -136,17 +140,18 @@ export function compile(input: Network) {
 					`${event.id}/${d.id}/${path.id}: eligibility`,
 					p.within(selected, lit(eligible)),
 				);
-				for (const r of [...hops, ...voters])
-					reserve.set(r.id, p.peak(reserve.get(r.id) ?? lit(0), selected));
+				for (const group of [hops, voters])
+					for (const r of group)
+						reserve.set(r.id, p.peak(reserve.get(r.id) ?? lit(0), selected));
 				for (const r of hops)
 					load.set(
 						r.id,
 						p.plus(load.get(r.id) ?? lit(0), p.times(selected, lit(d.units))),
 					);
-				const recovery = p.sum([
+				const recovery = p.plus(
 					lit(event.detectionMs),
-					...hops.map((r) => lit(r.recoveryMs)),
-				]);
+					p.sum(hops.map((r) => lit(r.recoveryMs))),
+				);
 				requireRule(
 					`${event.id}/${path.id}: recovery`,
 					p.within(p.times(selected, recovery), lit(n.rtoMs)),
@@ -173,33 +178,34 @@ export function compile(input: Network) {
 			return p.times(units, lit(r.unitMicros));
 		});
 		let delay = lit(0);
-		for (const a of allocations) {
-			const pathDelay = p.sum(
-				a.hops.map((r) =>
-					p.plus(
-						lit(r.latencyMs),
-						p.times(load.get(r.id) ?? lit(0), lit(r.queueMsPerUnit ?? 0)),
+		for (const group of allocations)
+			for (const a of group) {
+				const pathDelay = p.sum(
+					a.hops.map((r) =>
+						p.plus(
+							lit(r.latencyMs),
+							p.times(load.get(r.id) ?? lit(0), lit(r.queueMsPerUnit ?? 0)),
+						),
 					),
-				),
-			);
-			const latency = p.all([
-				pathDelay,
-				a.selected,
-				lit(event.latencyBps ?? 10000),
-			]);
-			requireRule(
-				`${event.id}/${a.path}: latency`,
-				p.within(latency, p.times(lit(a.deadline), lit(10000))),
-			);
-			delay = p.peak(delay, latency);
-		}
+				);
+				const latency = p.all([
+					pathDelay,
+					a.selected,
+					lit(event.latencyBps ?? 10000),
+				]);
+				requireRule(
+					`${event.id}/${a.path}: latency`,
+					p.within(latency, p.times(lit(a.deadline), lit(10000))),
+				);
+				delay = p.peak(delay, latency);
+			}
 		return {
 			id: event.id,
 			weight: lit(event.probabilityBps),
 			served,
 			allocations,
 			delay,
-			cash: p.sum([...charges, ...moves]),
+			cash: p.plus(p.sum(charges), p.sum(moves)),
 		};
 	});
 	const fixed = p.sum(
@@ -217,7 +223,7 @@ export function compile(input: Network) {
 		scenarios.map((s) => p.times(s.weight, p.plus(s.cash, fixed))),
 	);
 	const scores = { cost, latency, risk };
-	const valid = p.all(checks.map((c) => c.term));
+
 	return {
 		p,
 		checks,
