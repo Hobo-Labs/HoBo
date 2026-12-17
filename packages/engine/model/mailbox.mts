@@ -971,6 +971,33 @@ const payloadStart = delivery.indexOf(
 	delivery.indexOf("(define-fun pendingUntil"),
 );
 ok(payloadStart > 0);
+const pathRetention =
+	delivery.slice(0, payloadStart) + read("PathRetention.smt2");
+strictEqual(check(pathRetention), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite schedule quoted originalNetwork)", "quoted"],
+	["(ite schedule winner originalPlan)", "winner"],
+	["(ite schedule actionPayload suspended)", "actionPayload"],
+	["(ite schedule evidence savedEvidence)", "evidence"],
+	["(= (ticketFields evidence) (encoded actionPayload))", "true"],
+	["(content (select m k_network))", "(content (select m k_plan))"],
+	["(content (select m k_plan))", "(content (select m k_network))"],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt quoted (plan suspended))",
+	],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt (network suspended) winner)",
+	],
+] as const) {
+	const step = pathRetention.slice(0, pathRetention.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"A suspended route retains the original path selection even after a later observation reorders its paths",
+);
 const ownership = delivery.slice(0, payloadStart) + read("DelayOwnership.smt2");
 strictEqual(check(ownership), "unsat\nunsat" + "\nsat".repeat(6));
 for (const [from, to] of [
