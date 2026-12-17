@@ -164,6 +164,7 @@ const registered = new Set([
 	"Decision",
 	"ChoiceSnapshot",
 	"CommercialAdmission",
+	"CommercialKeys",
 	"ClockAlignment",
 	"GroupAdmission",
 	"RuleWindows",
