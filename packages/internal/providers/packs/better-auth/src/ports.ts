@@ -25,14 +25,14 @@ function refuse(
 }
 
 function readPortString(record: JsonObject, field: string): string {
-	if (!Object.hasOwn(record, field) || record[field] === undefined) {
+	const value = Object.hasOwn(record, field) ? record[field] : undefined;
+	if (value === undefined) {
 		refuse(
 			"BETTER_AUTH_BUNDLE_PORT_MISSING",
 			`bundle port ${field} is missing`,
 			`set ${field} to a non-empty string on BetterAuthBundlePortRefs`,
 		);
 	}
-	const value = record[field];
 	if (!isJsonString(value) || value.length === 0) {
 		refuse(
 			"BETTER_AUTH_BUNDLE_PORT_INVALID",
