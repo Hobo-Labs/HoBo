@@ -216,7 +216,9 @@ and Copilot. Standalone documentation comments follow the same rule. Run
 `pnpm run source:guard -- --worktree` when checking manually, including ignored
 agent artifacts in nested projects;
 the pre-commit hook checks staged changes. The same edit hooks run
-`secrets:guard` (`scripts/checks/secret-storage.mts`), and a pre-tool hook in
+`secrets:guard` (`scripts/checks/secret-storage.mts`), which also checks
+gitignored secret files but skips those inside a gitignored directory such as
+`dist/`, because those are build output, and a pre-tool hook in
 each harness (`scripts/agent/secret-policy.mts`) refuses commands that store
 Actions secrets or variables, Vercel environment variables, `.env` writes,
 edits to secret files, and credential-storing tools such as
