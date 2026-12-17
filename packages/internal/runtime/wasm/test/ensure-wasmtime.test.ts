@@ -169,7 +169,7 @@ describe("download staging", () => {
 							? /failed to download/u
 							: failure === "extract"
 								? /failed to extract/u
-								: /ENOTDIR/u,
+								: /cannot use a HoBo home: cannot create/u,
 					);
 				expect(readdirSync(staging)).toEqual([]);
 			} finally {
@@ -222,6 +222,20 @@ describe("applyHoboMeshEnvHeaders", () => {
 });
 
 describe("an explicitly supplied binary", () => {
+	it("needs no HoBo home", async () => {
+		const binPath = fakeWasmtime(join(scratch(), "wasmtime"));
+		for (const options of [
+			{ binPath, env: { HOBO_HOME: "relative" } },
+			{ env: { HOBO_HOME: "relative", HOBO_WASMTIME_BIN: binPath } },
+		]) {
+			const resolved = await ensureWasmtimeBinary({
+				...options,
+				download: false,
+			});
+			expect(resolved).toMatchObject({ binPath, source: "env" });
+		}
+	});
+
 	it("is used when it meets the floor", async () => {
 		const binPath = fakeWasmtime(join(scratch(), "wasmtime"));
 		const resolved = await ensureWasmtimeBinary({

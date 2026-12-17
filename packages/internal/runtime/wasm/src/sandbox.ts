@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveHoboHome } from "@hobo/core/hobo-home";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
@@ -162,7 +162,6 @@ export async function ensureWasmtimeBinary(
 	} = {},
 ): Promise<WasmtimeBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -188,6 +187,7 @@ export async function ensureWasmtimeBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "wasmtime");
 	const toolsProbe = tryWasmtime(toolsPath);
 	if (toolsProbe && meetsFloor(toolsProbe.version)) {
@@ -259,7 +259,7 @@ export async function ensureWasmtimeBinary(
 			throw new Error(`wasmtime binary missing after extract: ${extracted}`);
 		}
 
-		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
 		tmpTarget = join(
 			toolsDir(hoboHome),
 			`.wasmtime-${process.pid}-${randomUUID()}.tmp`,

@@ -13,12 +13,12 @@ function accountHome(): string {
 
 export function testToolsHome(
 	env: NodeJS.ProcessEnv = process.env,
-	account: string = accountHome(),
+	account: () => string = accountHome,
 ): string {
 	const named = env[TEST_TOOLS_HOME_ENV]?.trim();
 	if (named) return named;
 	const xdg = env.XDG_CACHE_HOME?.trim();
-	const cache = xdg && isAbsolute(xdg) ? xdg : join(account, ".cache");
+	const cache = xdg && isAbsolute(xdg) ? xdg : join(account(), ".cache");
 	return join(cache, "hobo-test-tools");
 }
 

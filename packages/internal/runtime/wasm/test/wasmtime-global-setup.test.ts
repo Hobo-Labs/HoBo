@@ -36,15 +36,16 @@ function standInWasmtime(home: string): string {
 
 describe("the wasmtime global setup", () => {
 	it("caches per user: where HOBO_TEST_TOOLS_HOME names, else under XDG_CACHE_HOME, else under the account's own home", () => {
-		const account = join(scratch, "account");
+		const home = join(scratch, "account");
+		const account = () => home;
 		expect(testToolsHome({ HOME: join(scratch, "replaced") }, account)).toBe(
-			join(account, ".cache", "hobo-test-tools"),
+			join(home, ".cache", "hobo-test-tools"),
 		);
 		expect(
 			testToolsHome({ XDG_CACHE_HOME: join(scratch, "xdg") }, account),
 		).toBe(join(scratch, "xdg", "hobo-test-tools"));
 		expect(testToolsHome({ XDG_CACHE_HOME: "relative" }, account)).toBe(
-			join(account, ".cache", "hobo-test-tools"),
+			join(home, ".cache", "hobo-test-tools"),
 		);
 		expect(
 			testToolsHome(
