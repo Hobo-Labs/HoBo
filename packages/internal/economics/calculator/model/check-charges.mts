@@ -72,6 +72,7 @@ const registered = new Set([
 	"SettlementMap",
 	"CommercialOrder",
 	"CommercialFrontier",
+	"FrontierScan",
 	"ShortcutAdmission",
 	"ShortcutChoice",
 	"OptionalChoice",
