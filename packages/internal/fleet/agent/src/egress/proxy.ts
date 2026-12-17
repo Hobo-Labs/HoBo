@@ -10,6 +10,7 @@ import { request as httpsRequest } from "node:https";
 import { type AddressInfo, isIPv4, isIPv6, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
+import { guardLoopbackProxyRequests } from "@hobo/core/loopback";
 import type { EgressProxyFactory, FleetLog } from "@hobo/fleet-core";
 import {
 	normaliseHost,
@@ -96,10 +97,12 @@ export function createEgressProxyFactoryWith(
 				socket.once("close", () => sockets.delete(socket));
 			};
 
-			const server = createServer((req, res) => {
-				track(req.socket);
-				void forward(req, res, vet, refuse, options.deps, track);
-			});
+			const server = createServer(
+				guardLoopbackProxyRequests((req, res) => {
+					track(req.socket);
+					void forward(req, res, vet, refuse, options.deps, track);
+				}),
+			);
 			Object.assign(server, { httpAllowHalfOpen: true });
 			server.on("connection", track);
 			server.on(
