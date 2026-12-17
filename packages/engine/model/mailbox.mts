@@ -301,8 +301,26 @@ const queue = read("Queue.smt2")
 	.replace("@success", recovers("successReaction"))
 	.replace("@failure", recovers("failureReaction"));
 strictEqual(check(queue), "unsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+const queuePrefix = queue.split("(push)(assert (and begin rejected")[0];
+ok(queuePrefix);
+for (const witness of [
+	"(and (> newSignals 9007199254740991) begin rejected (startAt extended))",
+	"(and (> newSignals 0) release rejected (releaseAt extended))",
+	"(and (> index received) (startAt extended) (> newSignals 1))",
+	"(and finish (> newSignals 0) (= index (+ received 1)) (not (startAt extended)))",
+])
+	strictEqual(
+		check(`${queuePrefix}(assert ${witness})(check-sat)`),
+		"unsat\nsat\nunsat\nunsat\nsat",
+		witness,
+	);
 for (const [from, to] of [
 	["(- index 1)", "0"],
+	["(+ received newSignals)", "received"],
+	["(<= index n)", "(= index n)"],
+	["(startAt extended)", "false"],
+	["(releaseAt extended)", "false"],
+	["(= index (+ received 1))", "(<= index extended)"],
 	["(< released finished)", "(< released received)"],
 	["(ite rejected true true)", "(ite rejected false true)"],
 	["(ite rejected true true)", "(ite rejected true false)"],
@@ -397,6 +415,15 @@ for (const guard of definitions) {
 		guard,
 	);
 }
+for (const [from, to] of [
+	["(distinct result 3)", "(distinct result 1)"],
+	["(distinct result 3)", "false"],
+	["(not matchesEvidence)", "false"],
+	["(not matchesRevision)", "false"],
+] as const) {
+	ok(mailbox.includes(from));
+	strictEqual(check(mailbox.replace(from, to)), "sat\nsat", from);
+}
 const journal = read("Journal.smt2");
 const boundary = journal.lastIndexOf("(assert (not (and");
 ok(boundary > 0);
@@ -430,6 +457,19 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+for (const claim of [
+	"(and (not mismatch) submitted (not committed) (distinct result laterOutcome))",
+	"(and (= result 3) (not matchesRevision) matchesEvidence mismatch)",
+	"(and (= result 3) matchesRevision (not matchesEvidence) mismatch)",
+	"(and (= result 4) matchesRevision matchesEvidence mismatch)",
+	"(and confirmed success (not committed))",
+	"(and confirmed (not success) (not committed))",
+])
+	strictEqual(
+		check(`${gates}(assert (and dispatch returned ${claim}))(check-sat)`),
+		"sat",
+		claim,
+	);
 const combined = [
 	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
