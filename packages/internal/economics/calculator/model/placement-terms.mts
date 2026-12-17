@@ -289,3 +289,67 @@ verifyPlacement({
 		},
 	],
 });
+
+const metered = {
+	kind: "metered",
+	source: "quote",
+	currency: "USD",
+	quotedDay: 100,
+	validUntilDay: 101,
+	tokensPerDay: "1500000",
+	pricePerToken: "0.000000375",
+} as const;
+for (const model of [
+	{ kind: "local" },
+	{ kind: "user-managed-subscription" },
+	{ kind: "metered" },
+	{ ...metered, currency: "EUR" },
+	{ ...metered, quotedDay: 101 },
+	{ ...metered, quotedDay: 99, validUntilDay: 100 },
+	{
+		kind: "metered",
+		source: "quote",
+		currency: "USD",
+		quotedDay: 100,
+		validUntilDay: 101,
+		pricePerToken: "1",
+	},
+	{ ...metered, tokensPerDay: "0" },
+	metered,
+] as const)
+	verifyPlacement({ ...request, model, maxFirstMonthCost: "100" });
+const twin: PlacementTerms = {
+	...incumbent,
+	id: "aaa",
+	choice: "move",
+	transferGib: "0",
+	overlap: "0",
+};
+const { serviceDay: omitted, ...unpriced } = twin;
+ok(omitted);
+for (const maxFirstMonthCost of [
+	"0",
+	"86.99",
+	"87",
+	"89.99",
+	"90",
+	"90.01",
+	"1000",
+]) {
+	verifyPlacement({ ...request, maxFirstMonthCost, terms: [incumbent, twin] });
+	verifyPlacement({
+		...request,
+		maxFirstMonthCost,
+		terms: [incumbent, unpriced],
+	});
+	verifyPlacement({
+		...request,
+		maxFirstMonthCost,
+		terms: [incumbent, { ...unpriced, choice: "pause" }],
+	});
+	verifyPlacement({
+		...request,
+		maxFirstMonthCost,
+		terms: [{ ...incumbent, maxServices: 1 }],
+	});
+}
