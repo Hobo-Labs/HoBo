@@ -53,7 +53,8 @@ the catalog snapshot and its digest, the evidence snapshot, and the policy are
 explicit inputs. Equivalent inputs produce byte-identical output regardless of
 declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
-value of the offer.
+value of the offer. That test rebuilds inputs with reversed keys into
+null-prototype records, so every key it reorders stays data.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
