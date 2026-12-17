@@ -84,18 +84,21 @@ const emit = translator(
 		}),
 	),
 );
-const script = read("InputGate.smt2").replace(/@(\w+)/g, (_, name: string) => {
-	const term = capture.get("$" + name);
-	ok(term);
-	return emit(term);
-});
+export const gateScript = read("InputGate.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = capture.get("$" + name);
+		ok(term);
+		return emit(term);
+	},
+);
 const check = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
 		input,
 		encoding: "utf8",
 	}).trim();
 strictEqual(
-	check(script),
+	check(gateScript),
 	"unsat" + "\nsat".repeat(8) + "\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
@@ -107,8 +110,8 @@ for (const [from, to] of [
 	["(ite enter 1 0)", "0"],
 	["(ite leave (- 1) 0)", "0"],
 ] as const) {
-	ok(script.includes(from));
-	strictEqual(check(script.replace(from, to)).split("\n")[0], "sat", from);
+	ok(gateScript.includes(from));
+	strictEqual(check(gateScript.replace(from, to)).split("\n")[0], "sat", from);
 }
 console.log(
 	"The installed input gate preserves storage ownership through completion, cancellation and reentrant exclusive sections",
@@ -119,10 +122,10 @@ for (const [from, to] of [
 	["(ite same (+ selected 1) selected)", "selected"],
 	["(ite same (- matching 1) matching)", "matching"],
 ] as const)
-	strictEqual(check(script.replace(from, to)).split("\n")[9], "sat", from);
+	strictEqual(check(gateScript.replace(from, to)).split("\n")[9], "sat", from);
 for (const [from, to] of [
 	["(or (not poll) (> pending 0))", "true"],
 	["(and take rivalWrite)", "(and start rivalWrite)"],
 	["(= sameFiberGroup (= call mine))", "true"],
 ] as const)
-	strictEqual(check(script.replace(from, to)).split("\n")[12], "sat", from);
+	strictEqual(check(gateScript.replace(from, to)).split("\n")[12], "sat", from);
