@@ -1,21 +1,5 @@
 /* oxlint-disable anti-slop/no-unknown-parameters */
-import { createHash } from "node:crypto";
 import * as z from "zod";
-
-export const START_FENCE_EXIT = {
-	authorized: 0,
-	rejected: 41,
-	conflict: 42,
-	unavailableFailClosed: 43,
-} as const;
-
-export function runnerSlotName(slotId: string): string {
-	return `hobo-${slotId}`;
-}
-
-export function hashBindingSecret(secret: string): string {
-	return createHash("sha256").update(secret, "utf8").digest("hex");
-}
 
 const workflowJobKeySchema = z.strictObject({
 	kind: z.literal("github-job"),
