@@ -22,7 +22,7 @@ import { amount, incrementalRate } from "./rates.js";
 
 function requireValue(values: Map<string, Decimal>, name: string) {
 	const value = values.get(name);
-	if (!value) throw new RangeError(`unknown value: ${name}`);
+	if (!value) throw new RangeError("unknown value", { cause: name });
 	return value;
 }
 
@@ -97,7 +97,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 			case "var":
 				return requireValue(state.variables, key);
 			default:
-				throw new RangeError(`unknown reference ${ref}`);
+				throw new RangeError("unknown reference", { cause: ref });
 		}
 	}
 

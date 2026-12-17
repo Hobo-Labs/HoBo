@@ -78,8 +78,8 @@ export function searchError(error: Error, r: CommercialRequest) {
 	if (error instanceof CueConstraintError) return error.definition === "Amount";
 	if (!(error instanceof RangeError)) return false;
 	return (
-		error.message.startsWith("unknown reference ") ||
-		error.message.startsWith("unknown value: ") ||
+		error.message === "unknown reference" ||
+		error.message === "unknown value" ||
 		[
 			"empty grant window",
 			"empty reference",
@@ -277,6 +277,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 			strictEqual(cursor.next, undefined);
 			strictEqual(cause.constructor, error.constructor);
 			strictEqual(cause.message, error.message);
+			if (cause instanceof RangeError) strictEqual(cause.cause, error.cause);
 			if (
 				cause instanceof CueConstraintError &&
 				error instanceof CueConstraintError
