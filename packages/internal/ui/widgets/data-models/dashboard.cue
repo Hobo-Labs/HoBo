@@ -3,6 +3,7 @@ package dashboard_widgets
 import (
 	"list"
 	"strings"
+	"struct"
 )
 
 #WidgetKind: "status" | "count" | "timeseries" | "table" | "log"
@@ -16,9 +17,22 @@ import (
 	span?:  1 | 2 | 3 | 4
 }
 
+#ActionInputValue: (string & strings.MaxRunes(200)) | number | bool
+
+#ActionInput: {[string]: #ActionInputValue} & struct.MaxFields(16)
+
+#Action: {
+	id:      string & =~"^[a-z0-9][a-z0-9-]{0,63}$"
+	tool:    #ToolName
+	title:   string & strings.MinRunes(1) & strings.MaxRunes(60)
+	summary: string & strings.MinRunes(1) & strings.MaxRunes(200)
+	input?:  #ActionInput
+}
+
 #Dashboard: {
-	title:   string & strings.MinRunes(1) & strings.MaxRunes(80)
-	widgets: [...#Widget] & list.MinItems(1) & list.MaxItems(24)
+	title:    string & strings.MinRunes(1) & strings.MaxRunes(80)
+	widgets:  [...#Widget] & list.MinItems(1) & list.MaxItems(24)
+	actions?: [...#Action] & list.MaxItems(8)
 }
 
 #WidgetItem: {

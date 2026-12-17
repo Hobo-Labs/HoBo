@@ -1,3 +1,4 @@
+import type { ParsedAction } from "./_generated/cue/dashboard_widgets/parse.js";
 import type {
 	Widget,
 	WidgetView,
@@ -100,5 +101,26 @@ export function WidgetFrame({
 				<p data-slot="widget-empty">Waiting for {widget.source}</p>
 			)}
 		</article>
+	);
+}
+
+export function ActionButton({
+	action,
+	onAction,
+}: Readonly<{
+	action: ParsedAction;
+	onAction: ((action: ParsedAction) => void) | undefined;
+}>) {
+	return (
+		<button
+			type="button"
+			data-slot="action"
+			data-tool={action.tool}
+			title={action.summary}
+			disabled={onAction === undefined}
+			onClick={() => onAction?.(action)}
+		>
+			{action.title}
+		</button>
 	);
 }

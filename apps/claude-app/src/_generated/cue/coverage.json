@@ -1,7 +1,19 @@
 {
-  "supported": 3,
-  "total": 3,
+  "supported": 5,
+  "total": 5,
   "definitions": [
+    {
+      "name": "ActionOutcome",
+      "file": "action_outcome.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CallFailure",
+      "file": "action_outcome.cue",
+      "line": 14,
+      "supported": true
+    },
     {
       "name": "PinnedDashboard",
       "file": "pinned_dashboard.cue",
