@@ -6,10 +6,10 @@ import type { CdContext, Digest, FeedRequest, Outcome } from "../ports.js";
 import type { InstallationView } from "../verification/installation-projection.js";
 import type { ReleaseHealthDecision } from "../verification/release-health.js";
 import { serviceRefusal } from "./errors.js";
+import { safeText } from "./release-label.js";
 import {
 	type ReleaseDestination,
 	releaseProjection,
-	safeText,
 } from "./release-projection.js";
 import { RELEASE_MAX_LIMIT, type ReleaseReadRoute } from "./routes.js";
 import type { WireValue } from "./wire.js";
@@ -41,6 +41,7 @@ const REASONS = [
 	"UNKNOWN_OUTCOME",
 	"INSUFFICIENT_EVIDENCE",
 	"RECOVERY_UNAVAILABLE",
+	"window-closed",
 	"REVOKED",
 ];
 export type ReleaseReader = Readonly<{
@@ -329,7 +330,7 @@ export async function releaseView(
 			? cursorFields(reader, access.cursorKey, route)
 			: undefined;
 	if (route.kind === "releases" && !cursor) return invalidCursor();
-	const index = releaseProjection(reader);
+	const index = releaseProjection(reader, route);
 	let watermark = 0n;
 	for await (const e of journalPages(store, tenant)) {
 		signal.throwIfAborted();
@@ -377,9 +378,7 @@ export async function releaseView(
 		};
 	}
 	const operation =
-		route.kind === "releaseOperation"
-			? index.operations.get(route.id)
-			: undefined;
+		route.kind === "releaseOperation" ? index.operation(route.id) : undefined;
 	const plan =
 		route.kind === "releasePlan"
 			? index.plans.get(route.id)
@@ -438,7 +437,7 @@ export async function releaseView(
 				)
 		: currentDestinations();
 	const facts = observedDetails(
-		details,
+		operation?.submitted && !operation.evidenceDigest ? undefined : details,
 		subject,
 		reader,
 		desired,
@@ -460,7 +459,8 @@ export async function releaseView(
 	) {
 		facts.health = "unknown";
 	}
-	const review = plan?.review ?? releasePlans.at(-1)?.review;
+	const latest = plan ?? releasePlans.at(-1);
+	const review = latest?.review;
 	if (review === "proposed") {
 		facts.pendingApprovals = 1;
 		facts.nextActions = facts.nextActions.filter(
@@ -468,14 +468,47 @@ export async function releaseView(
 		);
 	} else if (review === "approved" || review === "rejected") {
 		facts.pendingApprovals = 0;
+		const expected = latest?.desired.every(
+			(step) => step.operation === "restore",
+		)
+			? "recover"
+			: "execute";
 		facts.nextActions = facts.nextActions.filter(
-			(action) => review === "approved" && action === "execute",
+			(action) => review === "approved" && !withdrawn && action === expected,
 		);
 		facts.reasons = facts.reasons.filter(
 			(reason) => reason !== "APPROVAL_REQUIRED",
 		);
 	}
+	if (
+		operation?.failure &&
+		REASONS.includes(operation.failure) &&
+		!facts.reasons.includes(operation.failure)
+	)
+		facts.reasons.push(operation.failure);
+	const tracked =
+		operation?.submitted &&
+		desired.some(
+			(item) =>
+				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
+		);
+	const decisionReason = withdrawn
+		? "REVOKED"
+		: review === "rejected"
+			? "DENIED"
+			: facts.reasons.includes("window-closed")
+				? "CONFLICT"
+				: (facts.pendingApprovals ?? 0) > 0
+					? "APPROVAL_REQUIRED"
+					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
+						? "INSUFFICIENT_EVIDENCE"
+						: undefined;
+	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
+	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
+		facts.reasons.push(decisionReason);
+	const trails = index.trails?.history(subject, operation?.stepId);
 	const summary = {
+		trails: trails?.length ? trails : undefined,
 		v: 1,
 		...subject,
 		version,
@@ -525,7 +558,7 @@ export async function releaseStreamAccess(
 ): Promise<Outcome<import("./stream.js").ReleaseStream>> {
 	const auth = await releaseReader(access, request, tenant, signal);
 	if (!auth.ok || !access) return unauthenticated();
-	const projection = releaseProjection(auth.value);
+	const projection = releaseProjection(auth.value, "stream");
 	const compacted = async (position: EventPosition | undefined) => {
 		if (position === undefined) return false;
 		const through = await access.compactedThrough?.(tenant);

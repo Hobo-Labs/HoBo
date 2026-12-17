@@ -80,6 +80,60 @@ describe("subscription leases", () => {
 		}
 	});
 
+	it("releases immediately without letting the old fence renew, write, or release the next lease", async () => {
+		const j = journal(movableClock());
+		try {
+			const a = await j.claimSubscription({ ...SUB, holderId: "a" });
+			await expect(
+				j.releaseSubscription({ ...a, holderId: "b" }),
+			).rejects.toThrow();
+			await expect(
+				j.releaseSubscription({ ...a, fenceToken: a.fenceToken + 1n }),
+			).rejects.toThrow();
+			await j.renewSubscription(a);
+			await j.releaseSubscription(a);
+			await j.releaseSubscription(a);
+			await expect(j.renewSubscription(a)).rejects.toThrow();
+			await expect(
+				j.commitCheckpoint({ ...a, position: 1n }),
+			).rejects.toThrow();
+			const b = await j.claimSubscription({ ...SUB, holderId: "b" });
+			expect(b.fenceToken).toBe(a.fenceToken + 1n);
+			await expect(j.releaseSubscription(a)).rejects.toThrow();
+			await expect(
+				j.releaseSubscription({ ...a, holderId: "b" }),
+			).rejects.toThrow();
+			await j.renewSubscription(b);
+			await j.commitCheckpoint({ ...b, position: 2n });
+			expect((await j.loadCheckpoint(SUB))?.position).toBe(2n);
+		} finally {
+			j.close();
+		}
+	});
+	it("renews an expired lease while the same fence still owns the partition", async () => {
+		const clock = movableClock();
+		const j = journal(clock);
+		try {
+			const lease = await j.claimSubscription({
+				...SUB,
+				holderId: "a",
+				leaseTtlMs: 100,
+			});
+			clock.advanceMs(100);
+			const renewed = await j.renewSubscription(lease);
+			expect(renewed.fenceToken).toBe(lease.fenceToken);
+			await j.commitCheckpoint({ ...renewed, position: 1n });
+			clock.advanceMs(30000);
+			const next = await j.claimSubscription({ ...SUB, holderId: "other" });
+			expect(next.fenceToken).toBe(lease.fenceToken + 1n);
+			await expect(j.renewSubscription(renewed)).rejects.toThrow();
+			await expect(
+				j.commitCheckpoint({ ...renewed, position: 2n }),
+			).rejects.toThrow();
+		} finally {
+			j.close();
+		}
+	});
 	it("renews a lease held with the right fence", async () => {
 		const clock = movableClock();
 		const j = journal(clock);
