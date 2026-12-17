@@ -235,10 +235,13 @@ function immediate(n: ts.Node): string {
 	ok(ts.isBinaryExpression(n) && key === "10000 - n.availabilityBps", key);
 	return `(- ${immediate(n.left)} ${immediate(n.right)})`;
 }
-function emit(n: ts.Node): string {
+function emit(n: ts.Node, used = new Set<string>()): string {
 	const key = n.getText();
 	const name = registers.get(key);
-	if (name) return name;
+	if (name) {
+		used.add(key);
+		return name;
+	}
 	ok(ts.isCallExpression(n), key);
 	const [a, b] = n.arguments;
 	ok(a);
@@ -246,14 +249,14 @@ function emit(n: ts.Node): string {
 	if (op === "lit" || op === "p.not" || op === "p.all") {
 		deepStrictEqual(n.arguments.length, 1);
 		if (op === "lit") return immediate(a);
-		if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
+		if (op === "p.not") return `(ite (= ${emit(a, used)} 0) 1 0)`;
 		ok(ts.isArrayLiteralExpression(a));
-		return `(* 1 ${a.elements.map(emit).join(" ")})`;
+		return `(* 1 ${a.elements.map((element) => emit(element, used)).join(" ")})`;
 	}
 	ok(b && n.arguments.length === 2 && op.startsWith("p."));
 	const meaning = ops.get(op.slice(2));
 	ok(meaning, key);
-	return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
+	return `(let ((a ${emit(a, used)})(b ${emit(b, used)})) ${meaning})`;
 }
 
 function clock(node: ts.Node): string {
@@ -292,6 +295,56 @@ const obligations = {
 	peak: "(ite (>= peak delay) peak delay)",
 	expected: "(+ (* fixed weight) (* weight cash))",
 };
+const held = "reserve.get(r.id) ?? lit(0)";
+const loaded = "load.get(r.id) ?? lit(0)";
+const sources = new Map<string, readonly string[]>(
+	Object.entries({
+		change: ["initial", "pick"],
+		switch: ["pick"],
+		move: ["served", "moved"],
+		select: ["served", "pick"],
+		admission: ["selected"],
+		reserve: [held, "selected"],
+		load: [loaded, "selected"],
+		recover: ["selected", "recovery"],
+		capacity: ["units"],
+		charge: ["units"],
+		hop: [loaded],
+		latency: ["pathDelay", "a.selected"],
+		deadline: ["latency"],
+		maximum: ["delay", "latency"],
+		fixed: [held],
+		scenario: ["s.cash", "fixed"],
+		budget: ["cost"],
+		risk: ["s.weight", "s.served"],
+		availability: ["risk"],
+		peak: ["v", "s.delay"],
+		expected: ["s.weight", "s.cash", "fixed"],
+	} satisfies Record<Exclude<keyof typeof obligations, "stale">, string[]>),
+);
+function scoped(id: string, node: ts.Node) {
+	const allowed = sources.get(id);
+	ok(allowed, id);
+	const used = new Set<string>();
+	const term = emit(node, used);
+	deepStrictEqual(used, new Set(allowed), id);
+	return term;
+}
+for (const [site, source] of [
+	["risk", "p.times(s.weight,p.not(served))"],
+	["latency", "p.all([pathDelay, selected, lit(event.latencyBps ?? 10000)])"],
+	["charge", "p.times(load.get(r.id) ?? lit(0),lit(r.unitMicros))"],
+	["peak", "p.peak(v,delay)"],
+	["maximum", "p.peak(s.delay,latency)"],
+] as const) {
+	const statement = parse(source).statements[0];
+	ok(statement && ts.isExpressionStatement(statement));
+	const expression = statement.expression;
+	const original = holes.get("$" + site);
+	ok(original);
+	deepStrictEqual(emit(expression), emit(original), site);
+	throws(() => scoped(site, expression), { name: "AssertionError" }, site);
+}
 const lines = ["(set-logic ALL)"];
 for (const x of new Set([
 	...registers.values(),
@@ -310,7 +363,7 @@ for (const [id, spec] of Object.entries(obligations)) {
 	const node = holes.get(`$${id}`);
 	ok(node, id);
 	holes.delete(`$${id}`);
-	const term = id === "stale" ? clock(node) : emit(node);
+	const term = id === "stale" ? clock(node) : scoped(id, node);
 	translated.set(id, term);
 	lines.push(
 		`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
