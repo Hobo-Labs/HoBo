@@ -2359,6 +2359,32 @@ console.log(
 	"Shared policy decisions and repeat counts agree across first visits, skips and later ineligible observations",
 );
 
+const cacheStart = decisionCache.indexOf("(push)");
+ok(cacheStart > 0);
+const sharedMaps =
+	decisionCache.slice(0, cacheStart).replace("QF_AUFLIA", "ALL") +
+	read("DecisionMaps.smt2")
+		.replace("@decoded", emit(decodedCount))
+		.replace("@translated", riskTerm("repeat").replace("digit", "runValue"));
+strictEqual(check(sharedMaps), "unsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select runPick slot) chosen", "(select runQty slot) chosen"],
+	["(select verifyPick slot) witness", "(select verifyPick probe) witness"],
+	["(select runQty slot) runValue", "(select runPick slot) runValue"],
+	["(select verifyQty slot) verifyValue", "(select verifyQty slot) runValue"],
+	["(= storedDigit (- 2))", "(<= storedDigit 0)"],
+	["(= storedCount (- 2))", "(<= storedCount 1)"],
+	["(separated runPick runQty)", "true"],
+	["(separated verifyPick verifyQty)", "true"],
+	["(store runAfterPick", "(store runMap"],
+	["(store verifyAfterPick", "(store verifyMap"],
+] as const) {
+	ok(sharedMaps.includes(from), from);
+	strictEqual(check(sharedMaps.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"One map per implementation preserves the separate choice and quantity arrays at every policy slot",
+);
 const allLoop = parse(`if(group.mode==="all"){
  for(const rule of group.rules){
  for(let left=rule.repeat??1;$loop;left--){
