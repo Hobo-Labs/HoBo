@@ -3921,3 +3921,30 @@ console.log(
 		"Replay conjunctions, disjunctions and signed totals preserve empty, extended and regrouped prefixes",
 	);
 }
+const flowBoundary = leafFlow.indexOf("(push)");
+ok(flowBoundary > 0);
+const progress = read("ReplayRank.smt2");
+const rankProof = leafFlow.slice(0, flowBoundary) + progress;
+strictEqual(check(rankProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite (= replay 3) next position)", "position"],
+	["(ite (= replay 3) 0", "(ite (= replay 3) frame"],
+	["(ite (= replay 2) (+ frame 1) frame)", "frame"],
+	["(ite (= replay 1) (+ group 1) 0)", "(+ group 1)"],
+	["(ite (= replay 1) (+ group 1) 0)", "0"],
+	["(* s width)", "s"],
+	["(* (+ (* s width) f) width)", "(+ (* s width) f)"],
+	["(=> (distinct replay 3) (= nextLength length))", "true"],
+] as const) {
+	ok(progress.includes(from), from);
+	strictEqual(
+		check(leafFlow.slice(0, flowBoundary) + progress.replace(from, to)).split(
+			"\n",
+		)[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every continuing replay step strictly decreases remaining work across groups, frames and scenarios",
+);
