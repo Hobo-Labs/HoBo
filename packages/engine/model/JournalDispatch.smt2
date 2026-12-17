@@ -38,7 +38,7 @@
  (= (position finalRow) (+ (position prior) (ite wrote 1 0) (ite released 1 0)))
  (<= (position finalRow) 9007199254740991)
  (=> (and held wrote) (= (phase finalRow) 1))
- (=> encodingError (= finalRow prior)))))
+ (=> (or pathFailure encodingError) (= finalRow prior)))))
 (check-sat)
 (pop)
 (push)(assert (and issued (not accepted) pending))(check-sat)(pop)

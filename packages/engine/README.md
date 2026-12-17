@@ -91,6 +91,8 @@ the authorized decision. This does not contact a provider. It assumes a
 trusted fleet policy produced the candidate list. Review actual provider
 enforcement and delivery separately from this per-observation certificate.
 
+FleetPaths.smt2 checks every final hop before fleet approval. A mismatched path rejects even when it is outside the optimal route. The actor leaves the journal unchanged and never dispatches on this error. Expiry, a missing writer fence and a multiple-demand veto take precedence. The observation audit checks these ordering rules against the compiled actor.
+
 ### Signal safety proof
 
 The routing trace command also requires Z3. It reads the emitted actor,
