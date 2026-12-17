@@ -430,3 +430,5 @@ QuotePrecision binds fraction and price replay to the emitted quote guards. It c
 QuoteWire checks the canonical decimal width against the Micros schema and tracks the earliest oversized resource through an arbitrary scan. It uses the bound charge for each resource independently of provider iteration order. The existing generated parser and quote key proofs supply traversal and coverage.
 
 CertificateScope checks the emitted order of unrestricted model comparison, rank cutoff, rejection evidence and feasible policy queries. The mixed radix induction proves that the cutoff includes exactly the visited prefix even when the running count saturates above the work limit. The routing batch reuses the calculator answer proof.
+
+FrontierQueries proves that the three score comparisons detect strict dominance, that the coverage fold includes exactly the points weakly dominated by a reported point, and that a minimum with no earlier equal score is first in visit order. The verifier binds these queries to the emitted certificate branch.

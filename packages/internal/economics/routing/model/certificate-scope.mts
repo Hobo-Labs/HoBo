@@ -64,6 +64,47 @@ function verifyBatch(text: string) {
 	ok(policy && ts.isIfStatement(policy) && policy.elseStatement);
 	for (const n of [failure, policy])
 		strictEqual(n.expression.getText(), "!report.plan");
+	const named = (nodes: readonly ts.Statement[], names: string[]) =>
+		nodes.filter(
+			(n) =>
+				ts.isVariableStatement(n) &&
+				n.declarationList.declarations.some((d) =>
+					names.includes(d.name.getText()),
+				),
+		);
+	compare(named(source.statements, ["and", "or"]), [
+		'const and=(terms)=>`(and true ${terms.join(" ")})`;',
+		'const or=(terms)=>`(or false ${terms.join(" ")})`;',
+	]);
+	compare(named(body, ["axes"]), ['const axes=["cost","latency","risk"];']);
+	ok(ts.isBlock(policy.elseStatement));
+	const feasible = policy.elseStatement.statements;
+	compare(feasible.slice(-4), [
+		"const chosen=report.plan;",
+		'deepStrictEqual(chosen,frontier.find((plan)=>point(plan)[n.objective]===point(chosen)[n.objective]),"first minimum");',
+		'check(`(< ${scores[n.objective]} ${point(report.plan)[n.objective]})`,"unsat");',
+		'check(`(not ${or(covered)})`,"unsat");',
+	]);
+	const fold = feasible.at(-5);
+	ok(fold);
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse("const covered=frontier.map((plan)=>$block);"),
+		parse(fold.getText()),
+		holes,
+	);
+	const block = holes.get("$block");
+	ok(block && ts.isBlock(block));
+	for (const node of block.statements.slice(0, -1)) noReturn(node);
+	compare(named(feasible, ["frontier"]), ["const frontier=report.frontier;"]);
+	compare(named(block.statements, ["values"]), ["const values=point(plan);"]);
+	compare(block.statements.slice(-5), [
+		'check(and(witness),"sat");',
+		"const le=axes.map((a)=>`(<= ${scores[a]} ${values[a]})`);",
+		"const lt=axes.map((a)=>`(< ${scores[a]} ${values[a]})`);",
+		'check(and([...le,or(lt)]),"unsat");',
+		"return `(not ${or(lt)})`;",
+	]);
 	function inspect(n: ts.Node) {
 		if (ts.isIdentifier(n)) {
 			ok(!["answers", "serial"].includes(n.text), n.getText());
@@ -102,9 +143,32 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	const queries = read("FrontierQueries.smt2");
+	strictEqual(run(queries), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(and le lt)", "le"],
+		["(<= r risk)", "true"],
+		["(< l latency)", "false"],
+		["(or prefix (not lt))", "(not lt)"],
+		["(and earlier (= rival chosen))", "earlier"],
+		["(or (< rival chosen) earlierTie)", "(< rival chosen)"],
+	] as const) {
+		ok(queries.includes(from));
+		strictEqual(run(queries.replace(from, to)).split("\n")[0], "sat", from);
+	}
+
 	for (const [from, to] of [
 		['check("true", "sat");', ""],
 		["answers.push(answer);", ""],
+		["...le, or(lt)", "...le"],
+		["or(covered)", "and(covered)"],
+		[
+			"const values = point(plan);",
+			"if (plan) return `true`; const values = point(plan);",
+		],
+		["point(plan)[n.objective] ===", "point(plan)[n.objective] <="],
+		['check(and(witness), "sat");', ""],
+		['"latency", "risk"', '"latency", "cost"'],
 		["count <= BigInt(n.limit)", "count < BigInt(n.limit)"],
 		["(< ${rank} ${n.limit})", "(<= ${rank} ${n.limit})"],
 		["deepStrictEqual(output.trim()", "deepStrictEqual(output.trimStart()"],
