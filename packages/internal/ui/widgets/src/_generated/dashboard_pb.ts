@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file dashboard.proto.
  */
 export const file_dashboard: GenFile = /*@__PURE__*/
-  fileDesc("Cg9kYXNoYm9hcmQucHJvdG8SFmhvYm8uZGFzaGJvYXJkX3dpZGdldHMiTwoGV2lkZ2V0EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFdGl0bGUYAyABKAkSDgoGc291cmNlGAQgASgJEgwKBHNwYW4YBSABKA0iSwoJRGFzaGJvYXJkEg0KBXRpdGxlGAEgASgJEi8KB3dpZGdldHMYAiADKAsyHi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldCI5CgpXaWRnZXRJdGVtEg0KBWxhYmVsGAEgASgJEg4KBmRldGFpbBgCIAEoCRIMCgR0b25lGAMgASgJIqQBCgpXaWRnZXRWaWV3EhYKDm9ic2VydmVkX2F0X21zGAEgASgEEgwKBHRvbmUYAiABKAkSEAoIaGVhZGxpbmUYAyABKAkSDQoFdmFsdWUYBCABKAESDAoEdW5pdBgFIAEoCRIOCgZwb2ludHMYBiADKAESMQoFaXRlbXMYByADKAsyIi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldEl0ZW1iBnByb3RvMw");
+  fileDesc("Cg9kYXNoYm9hcmQucHJvdG8SFmhvYm8uZGFzaGJvYXJkX3dpZGdldHMiTwoGV2lkZ2V0EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFdGl0bGUYAyABKAkSDgoGc291cmNlGAQgASgJEgwKBHNwYW4YBSABKA0iTQoQQWN0aW9uSW5wdXRWYWx1ZRIOCgR0ZXh0GAEgASgJSAASEAoGbnVtYmVyGAIgASgBSAASDgoEZmxhZxgDIAEoCEgAQgcKBXZhbHVlItQBCgZBY3Rpb24SCgoCaWQYASABKAkSDAoEdG9vbBgCIAEoCRINCgV0aXRsZRgDIAEoCRIPCgdzdW1tYXJ5GAQgASgJEjgKBWlucHV0GAUgAygLMikuaG9iby5kYXNoYm9hcmRfd2lkZ2V0cy5BY3Rpb24uSW5wdXRFbnRyeRpWCgpJbnB1dEVudHJ5EgsKA2tleRgBIAEoCRI3CgV2YWx1ZRgCIAEoCzIoLmhvYm8uZGFzaGJvYXJkX3dpZGdldHMuQWN0aW9uSW5wdXRWYWx1ZToCOAEifAoJRGFzaGJvYXJkEg0KBXRpdGxlGAEgASgJEi8KB3dpZGdldHMYAiADKAsyHi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldBIvCgdhY3Rpb25zGAMgAygLMh4uaG9iby5kYXNoYm9hcmRfd2lkZ2V0cy5BY3Rpb24iOQoKV2lkZ2V0SXRlbRINCgVsYWJlbBgBIAEoCRIOCgZkZXRhaWwYAiABKAkSDAoEdG9uZRgDIAEoCSKkAQoKV2lkZ2V0VmlldxIWCg5vYnNlcnZlZF9hdF9tcxgBIAEoBBIMCgR0b25lGAIgASgJEhAKCGhlYWRsaW5lGAMgASgJEg0KBXZhbHVlGAQgASgBEgwKBHVuaXQYBSABKAkSDgoGcG9pbnRzGAYgAygBEjEKBWl0ZW1zGAcgAygLMiIuaG9iby5kYXNoYm9hcmRfd2lkZ2V0cy5XaWRnZXRJdGVtYgZwcm90bzM");
 
 /**
  * @generated from message hobo.dashboard_widgets.Widget
@@ -50,6 +50,78 @@ export const WidgetSchema: GenMessage<Widget> = /*@__PURE__*/
   messageDesc(file_dashboard, 0);
 
 /**
+ * @generated from message hobo.dashboard_widgets.ActionInputValue
+ */
+export type ActionInputValue = Message<"hobo.dashboard_widgets.ActionInputValue"> & {
+  /**
+   * @generated from oneof hobo.dashboard_widgets.ActionInputValue.value
+   */
+  value: {
+    /**
+     * @generated from field: string text = 1;
+     */
+    value: string;
+    case: "text";
+  } | {
+    /**
+     * @generated from field: double number = 2;
+     */
+    value: number;
+    case: "number";
+  } | {
+    /**
+     * @generated from field: bool flag = 3;
+     */
+    value: boolean;
+    case: "flag";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message hobo.dashboard_widgets.ActionInputValue.
+ * Use `create(ActionInputValueSchema)` to create a new message.
+ */
+export const ActionInputValueSchema: GenMessage<ActionInputValue> = /*@__PURE__*/
+  messageDesc(file_dashboard, 1);
+
+/**
+ * @generated from message hobo.dashboard_widgets.Action
+ */
+export type Action = Message<"hobo.dashboard_widgets.Action"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string tool = 2;
+   */
+  tool: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string summary = 4;
+   */
+  summary: string;
+
+  /**
+   * @generated from field: map<string, hobo.dashboard_widgets.ActionInputValue> input = 5;
+   */
+  input: { [key: string]: ActionInputValue };
+};
+
+/**
+ * Describes the message hobo.dashboard_widgets.Action.
+ * Use `create(ActionSchema)` to create a new message.
+ */
+export const ActionSchema: GenMessage<Action> = /*@__PURE__*/
+  messageDesc(file_dashboard, 2);
+
+/**
  * @generated from message hobo.dashboard_widgets.Dashboard
  */
 export type Dashboard = Message<"hobo.dashboard_widgets.Dashboard"> & {
@@ -62,6 +134,11 @@ export type Dashboard = Message<"hobo.dashboard_widgets.Dashboard"> & {
    * @generated from field: repeated hobo.dashboard_widgets.Widget widgets = 2;
    */
   widgets: Widget[];
+
+  /**
+   * @generated from field: repeated hobo.dashboard_widgets.Action actions = 3;
+   */
+  actions: Action[];
 };
 
 /**
@@ -69,7 +146,7 @@ export type Dashboard = Message<"hobo.dashboard_widgets.Dashboard"> & {
  * Use `create(DashboardSchema)` to create a new message.
  */
 export const DashboardSchema: GenMessage<Dashboard> = /*@__PURE__*/
-  messageDesc(file_dashboard, 1);
+  messageDesc(file_dashboard, 3);
 
 /**
  * @generated from message hobo.dashboard_widgets.WidgetItem
@@ -96,7 +173,7 @@ export type WidgetItem = Message<"hobo.dashboard_widgets.WidgetItem"> & {
  * Use `create(WidgetItemSchema)` to create a new message.
  */
 export const WidgetItemSchema: GenMessage<WidgetItem> = /*@__PURE__*/
-  messageDesc(file_dashboard, 2);
+  messageDesc(file_dashboard, 4);
 
 /**
  * @generated from message hobo.dashboard_widgets.WidgetView
@@ -143,5 +220,5 @@ export type WidgetView = Message<"hobo.dashboard_widgets.WidgetView"> & {
  * Use `create(WidgetViewSchema)` to create a new message.
  */
 export const WidgetViewSchema: GenMessage<WidgetView> = /*@__PURE__*/
-  messageDesc(file_dashboard, 3);
+  messageDesc(file_dashboard, 5);
 

@@ -1,10 +1,13 @@
 import {
 	composeDashboard,
 	createWidgetLibrary,
+	type ParsedAction,
 	type ParsedWidgetView,
 } from "@hobo/ui-widgets";
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
+import { ActionConfirm } from "./action-confirm.js";
+import type { ActionCaller } from "./actions.js";
 import {
 	LOCAL_SERVER,
 	type ObservationWatcher,
@@ -13,6 +16,8 @@ import {
 	watchObservation,
 } from "./connector.js";
 import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+import type { DesktopBridge } from "./desktop.js";
+import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
 
 type Tracked = Readonly<{
@@ -55,13 +60,20 @@ export function HoboApp({
 	servedTools,
 	program = DEFAULT_DASHBOARD,
 	servers = SERVERS,
+	desktop = null,
+	trayIcon,
+	caller = null,
 }: Readonly<{
 	mcp: ObservationWatcher;
 	servedTools: Iterable<string>;
 	program?: string;
 	servers?: readonly string[];
+	desktop?: DesktopBridge | null;
+	trayIcon?: string;
+	caller?: ActionCaller | null;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
+	const [pending, setPending] = useState<ParsedAction | null>(null);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
 		() =>
@@ -109,7 +121,10 @@ export function HoboApp({
 				);
 		return map;
 	}, [updates]);
-	const library = useMemo(() => createWidgetLibrary(() => views), [views]);
+	const library = useMemo(
+		() => createWidgetLibrary(() => views, caller ? setPending : undefined),
+		[views, caller],
+	);
 	if (!composition.ok)
 		return (
 			<section data-slot="problems">
@@ -137,6 +152,23 @@ export function HoboApp({
 					: "Looking for a HoBo server"}
 			</p>
 			<Renderer library={library} response={program} />
+			{pending && caller ? (
+				<ActionConfirm
+					key={pending.id}
+					action={pending}
+					caller={caller}
+					servers={servers}
+					onClose={() => setPending(null)}
+				/>
+			) : null}
+			{desktop ? (
+				<DesktopAlerts
+					desktop={desktop}
+					widgets={composition.dashboard.widgets}
+					views={views}
+					{...(trayIcon === undefined ? {} : { trayIcon })}
+				/>
+			) : null}
 			<ul data-slot="source-status">
 				{statuses
 					.filter((status) => status.state !== "live")

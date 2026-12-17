@@ -11,9 +11,10 @@ export function bindDashboard(
 	const served = new Set(servedTools);
 	const unavailable = [
 		...new Set(
-			dashboard.widgets
-				.map((widget) => widget.source)
-				.filter((source) => !served.has(source)),
+			[
+				...dashboard.widgets.map((widget) => widget.source),
+				...(dashboard.actions ?? []).map((action) => action.tool),
+			].filter((tool) => !served.has(tool)),
 		),
 	];
 	return unavailable.length === 0

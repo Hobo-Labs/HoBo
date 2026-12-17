@@ -63,7 +63,7 @@ body {
 	min-width: 0;
 	padding: 1rem;
 	border: 3px solid var(--ui-border);
-	border-radius: 0.5rem;
+	border-radius: var(--ui-radius);
 	box-shadow: 5px 5px 0 var(--ui-border);
 	background: var(--ui-background);
 }
@@ -131,7 +131,7 @@ body {
 	max-width: 34rem;
 	padding: 1.5rem;
 	border: 3px solid var(--ui-border);
-	border-radius: 0.5rem;
+	border-radius: var(--ui-radius);
 	box-shadow: 6px 6px 0 var(--ui-border);
 }
 
@@ -140,4 +140,147 @@ body {
 		display: flex;
 		flex-direction: column;
 	}
+}
+
+[data-slot="workspace"] {
+	display: grid;
+	gap: 0.75rem;
+}
+
+[data-slot="dashboards"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+[data-slot="dashboards"] button,
+[data-slot="composer"] button,
+[data-slot="desktop-access"] button,
+[data-slot="dashboard-actions"] button,
+[data-slot="action-confirm"] button {
+	font: inherit;
+	color: var(--ui-foreground);
+	background: var(--ui-background);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	padding: 0.25rem 0.75rem;
+	cursor: pointer;
+}
+
+[data-slot="dashboards"] button[aria-pressed="true"] {
+	color: var(--ui-background);
+	background: var(--ui-foreground);
+}
+
+[data-slot="dashboards"] button:disabled,
+[data-slot="composer"] button:disabled,
+[data-slot="dashboard-actions"] button:disabled,
+[data-slot="action-confirm"] button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+[data-slot="pin"] {
+	display: inline-flex;
+	gap: 0.125rem;
+}
+
+[data-slot="composer"] {
+	display: grid;
+	gap: 0.375rem;
+}
+
+[data-slot="composer"] textarea {
+	font: inherit;
+	color: var(--ui-foreground);
+	background: var(--ui-muted);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	padding: 0.5rem;
+	resize: vertical;
+}
+
+[data-slot="composer-actions"] {
+	display: flex;
+	gap: 0.5rem;
+}
+
+[data-slot="composer-note"],
+[data-slot="pin-note"],
+[data-slot="desktop-access"] {
+	margin: 0;
+}
+
+[data-slot="dashboard-actions"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-block: 1rem;
+}
+
+[data-slot="action-confirm"] {
+	box-sizing: border-box;
+	position: fixed;
+	inset: auto 1rem 1rem auto;
+	display: grid;
+	gap: 0.75rem;
+	width: min(28rem, calc(100vw - 2rem));
+	max-height: calc(100vh - 2rem);
+	overflow: auto;
+	padding: 1rem;
+	border: 3px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	box-shadow: 5px 5px 0 var(--ui-border);
+	background: var(--ui-background);
+}
+
+[data-slot="action-confirm"] h2,
+[data-slot="action-confirm"] h3,
+[data-slot="action-confirm"] p {
+	margin: 0;
+}
+
+[data-slot="action-call"] {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0.25rem 0.75rem;
+	margin: 0;
+}
+
+[data-slot="action-call"] > div {
+	display: contents;
+}
+
+[data-slot="action-call"] dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+[data-slot="action-buttons"] {
+	display: flex;
+	gap: 0.5rem;
+}
+
+[data-slot="action-confirm"] [data-slot="action-run"] {
+	color: var(--ui-background);
+	background: var(--ui-foreground);
+}
+
+[data-slot="action-outcome"] {
+	display: grid;
+	justify-items: start;
+	gap: 0.5rem;
+}
+
+[data-slot="action-outcome"] pre {
+	margin: 0;
+	max-height: 16rem;
+	overflow: auto;
+	white-space: pre-wrap;
+	color: var(--ui-muted-foreground);
+}
+
+[data-slot="action-outcome"][data-state="failed"] h3 {
+	color: var(--ui-destructive);
 }

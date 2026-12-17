@@ -105,7 +105,7 @@
 						"content": {
 							"ok": false,
 							"problems": [
-								"unknown-component: Unknown component \"Chart\" — not found in catalog or builtins. Available components: Dashboard, Widget"
+								"unknown-component: Unknown component \"Chart\" \u2014 not found in catalog or builtins. Available components: Dashboard, Widget, ToolAction"
 							]
 						}
 					}
@@ -136,6 +136,89 @@
 							"ok": false,
 							"problems": [
 								"type-mismatch: field \"/kind\" expects one of [\"status\", \"count\", \"timeseries\", \"table\", \"log\"] but got \"pie\""
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Compose a dashboard with a confirmed tool action",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"program": "root = Dashboard(\"Release control\", [releases], [drift])\nreleases = Widget(\"releases\", \"table\", \"monitoring-releases\", \"Deployments\", 2)\ndrift = ToolAction(\"check-drift\", \"Compare the deployed Bindle with its declared state. Nothing is changed.\", \"Check drift\", \"drift\", {camp: \"prod\", verbose: true, limit: 20})",
+						"servedTools": [
+							"monitoring-releases",
+							"drift"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"ok": true,
+							"dashboard": {
+								"title": "Release control",
+								"widgets": [
+									{
+										"id": "releases",
+										"kind": "table",
+										"source": "monitoring-releases",
+										"title": "Deployments",
+										"span": 2
+									}
+								],
+								"actions": [
+									{
+										"id": "check-drift",
+										"summary": "Compare the deployed Bindle with its declared state. Nothing is changed.",
+										"title": "Check drift",
+										"tool": "drift",
+										"input": {
+											"camp": "prod",
+											"verbose": true,
+											"limit": 20
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Refuse an action whose tool HoBo does not serve to this viewer",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"program": "root = Dashboard(\"Release control\", [releases], [drift])\nreleases = Widget(\"releases\", \"table\", \"monitoring-releases\", \"Deployments\", 2)\ndrift = ToolAction(\"check-drift\", \"Compare the deployed Bindle with its declared state. Nothing is changed.\", \"Check drift\", \"drift\", {camp: \"prod\", verbose: true, limit: 20})",
+						"servedTools": [
+							"monitoring-releases"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"ok": false,
+							"problems": [
+								"unavailable: drift"
 							]
 						}
 					}

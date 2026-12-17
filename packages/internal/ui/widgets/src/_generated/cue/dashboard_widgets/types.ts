@@ -2,11 +2,15 @@
 
 export type WidgetKind = ("status" | "count" | "timeseries" | "table" | "log")
 export type ToolName = string
+export type ActionInputValue = (string | number | boolean)
 
 export interface CueDefinitions {
 WidgetKind?: WidgetKind
 ToolName?: ToolName
 Widget?: Widget
+ActionInputValue?: ActionInputValue
+ActionInput?: ActionInput
+Action?: Action
 Dashboard?: Dashboard
 WidgetItem?: WidgetItem
 WidgetView?: WidgetView
@@ -18,7 +22,21 @@ source: ToolName
 span?: (1 | 2 | 3 | 4)
 title: string
 }
+export interface ActionInput {
+[k: string]: ActionInputValue | undefined
+}
+export interface Action {
+id: string
+input?: ActionInput
+summary: string
+title: string
+tool: ToolName
+}
 export interface Dashboard {
+/**
+ * @maxItems 8
+ */
+actions?: []|[Action]|[Action, Action]|[Action, Action, Action]|[Action, Action, Action, Action]|[Action, Action, Action, Action, Action]|[Action, Action, Action, Action, Action, Action]|[Action, Action, Action, Action, Action, Action, Action]|[Action, Action, Action, Action, Action, Action, Action, Action]
 title: string
 /**
  * @minItems 1

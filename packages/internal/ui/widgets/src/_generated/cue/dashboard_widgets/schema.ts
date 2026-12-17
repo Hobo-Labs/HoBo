@@ -14,6 +14,15 @@ export const definitions = {
 		"Widget": {
 			"$ref": "#/$defs/Widget"
 		},
+		"ActionInputValue": {
+			"$ref": "#/$defs/ActionInputValue"
+		},
+		"ActionInput": {
+			"$ref": "#/$defs/ActionInput"
+		},
+		"Action": {
+			"$ref": "#/$defs/Action"
+		},
 		"Dashboard": {
 			"$ref": "#/$defs/Dashboard"
 		},
@@ -78,9 +87,72 @@ export const definitions = {
 			"title": "Widget",
 			"type": "object"
 		},
+		"ActionInputValue": {
+			"anyOf": [
+				{
+					"maxLength": 200,
+					"type": "string"
+				},
+				{
+					"type": "number"
+				},
+				{
+					"type": "boolean"
+				}
+			],
+			"title": "ActionInputValue"
+		},
+		"ActionInput": {
+			"additionalProperties": {
+				"$ref": "#/$defs/ActionInputValue"
+			},
+			"maxProperties": 16,
+			"title": "ActionInput",
+			"type": "object"
+		},
+		"Action": {
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"pattern": "^[0-9a-z](?:[\\-0-9a-z]){0,63}$",
+					"type": "string"
+				},
+				"input": {
+					"$ref": "#/$defs/ActionInput"
+				},
+				"summary": {
+					"maxLength": 200,
+					"minLength": 1,
+					"type": "string"
+				},
+				"title": {
+					"maxLength": 60,
+					"minLength": 1,
+					"type": "string"
+				},
+				"tool": {
+					"$ref": "#/$defs/ToolName"
+				}
+			},
+			"required": [
+				"id",
+				"summary",
+				"title",
+				"tool"
+			],
+			"title": "Action",
+			"type": "object"
+		},
 		"Dashboard": {
 			"additionalProperties": false,
 			"properties": {
+				"actions": {
+					"items": {
+						"$ref": "#/$defs/Action"
+					},
+					"maxItems": 8,
+					"type": "array"
+				},
 				"title": {
 					"maxLength": 80,
 					"minLength": 1,

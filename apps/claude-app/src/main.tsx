@@ -1,6 +1,11 @@
 import { createRoot } from "react-dom/client";
-import { ConnectHint, HoboApp } from "./app.js";
+import type { ActionCaller } from "./actions.js";
+import { ConnectHint } from "./app.js";
+import type { Sampler } from "./compose-request.js";
 import { type ObservationWatcher, SERVERS } from "./connector.js";
+import type { DesktopBridge } from "./desktop.js";
+import type { PinStore } from "./pins.js";
+import { type PinAccess, Workspace } from "./workspace.js";
 
 type ListedServers = Readonly<{
 	servers: readonly Readonly<{
@@ -10,12 +15,80 @@ type ListedServers = Readonly<{
 }>;
 
 type McpNamespace = ObservationWatcher &
+	ActionCaller &
 	Readonly<{ listTools(): Promise<ListedServers> }>;
+
+type DesktopNamespace = Partial<DesktopBridge> &
+	Readonly<{
+		app?: Readonly<{
+			dock: Readonly<{
+				setIcon(png: string): Promise<Readonly<{ written: boolean }>>;
+			}>;
+		}>;
+	}>;
+
+type Capabilities = Readonly<{
+	mcp: McpNamespace;
+	sample: Sampler;
+	db: PinStore;
+	user: Readonly<{ id(): Promise<string | null> }>;
+	desktop: DesktopNamespace;
+}>;
 
 declare global {
 	interface Window {
-		claude?: Readonly<{ use(name: "mcp"): Promise<McpNamespace | null> }>;
+		claude?: Readonly<{
+			use<K extends keyof Capabilities>(
+				name: K,
+			): Promise<Capabilities[K] | null>;
+		}>;
 	}
+}
+
+function token(name: string): string {
+	return getComputedStyle(document.documentElement)
+		.getPropertyValue(name)
+		.trim();
+}
+
+function drawMark(
+	size: number,
+	disc: string,
+	letter?: string,
+): string | undefined {
+	const canvas = document.createElement("canvas");
+	canvas.width = size;
+	canvas.height = size;
+	const context = canvas.getContext("2d");
+	if (!context) return undefined;
+	context.fillStyle = disc;
+	context.beginPath();
+	context.arc(size / 2, size / 2, size * 0.42, 0, Math.PI * 2);
+	context.fill();
+	if (letter) {
+		context.fillStyle = letter;
+		context.font = `700 ${Math.round(size * 0.5)}px system-ui, sans-serif`;
+		context.textAlign = "center";
+		context.textBaseline = "middle";
+		context.fillText("H", size / 2, size / 2);
+	}
+	return canvas.toDataURL("image/png");
+}
+
+function bridgeOf(desktop: DesktopNamespace | null): DesktopBridge | null {
+	const { permissions, tray, notification, window: appWindow } = desktop ?? {};
+	return permissions && tray && notification && appWindow
+		? { permissions, tray, notification, window: appWindow }
+		: null;
+}
+
+async function pinAccess(): Promise<PinAccess | null> {
+	const [db, user] = await Promise.all([
+		window.claude?.use("db"),
+		window.claude?.use("user"),
+	]);
+	const userId = (await user?.id()) ?? null;
+	return db && userId ? { db, userId } : null;
 }
 
 const host = document.getElementById("root");
@@ -31,6 +104,25 @@ if (host) {
 		const servedTools = listed.servers
 			.filter((entry) => SERVERS.some((server) => server === entry.server))
 			.flatMap((entry) => entry.tools.map((tool) => tool.name));
-		root.render(<HoboApp mcp={mcp} servedTools={servedTools} />);
+		root.render(<Workspace mcp={mcp} caller={mcp} servedTools={servedTools} />);
+		const [sample, pins, desktop] = await Promise.all([
+			window.claude?.use("sample") ?? null,
+			pinAccess().catch(() => null),
+			window.claude?.use("desktop") ?? null,
+		]);
+		const appIcon = drawMark(256, token("--ink"), token("--paper"));
+		if (appIcon) void desktop?.app?.dock.setIcon(appIcon).catch(() => {});
+		const trayIcon = drawMark(36, "black");
+		root.render(
+			<Workspace
+				mcp={mcp}
+				caller={mcp}
+				servedTools={servedTools}
+				sample={sample ?? null}
+				pins={pins}
+				desktop={bridgeOf(desktop ?? null)}
+				{...(trayIcon === undefined ? {} : { trayIcon })}
+			/>,
+		);
 	}
 }
