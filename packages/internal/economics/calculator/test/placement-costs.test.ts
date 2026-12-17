@@ -235,3 +235,132 @@ describe("cost of equivalent placements", () => {
 		);
 	});
 });
+
+describe("application model costs", () => {
+	const quote = {
+		kind: "metered",
+		source: "model-rates-v1",
+		currency: "USD",
+		quotedDay: 98,
+		validUntilDay: 104,
+		pricePerToken: "0.0025",
+	} as const;
+
+	it("estimates the model separately without spending the hosting grant on it", () => {
+		const hosting = comparePlacementCosts(request);
+		const { model, ...sameHosting } = comparePlacementCosts({
+			...request,
+			model: { ...quote, tokensPerDay: "3000" },
+		});
+		expect(sameHosting).toEqual(hosting);
+		expect(model).toEqual({
+			...quote,
+			tokensPerDay: "3000",
+			dailyEstimate: "7.5",
+		});
+		expect(
+			comparePlacementCosts({
+				...request,
+				model: { ...quote, tokensPerDay: "4000" },
+			}).model,
+		).toMatchObject({ dailyEstimate: "10" });
+	});
+
+	it("discloses unknown usage, incomplete, stale and mixed-currency quotes", () => {
+		for (const [model, reason] of [
+			[quote, "missing-model-usage"],
+			[{ kind: "metered" }, "missing-model-quote"],
+			[{ ...quote, validUntilDay: 100 }, "model-quote-outside-validity"],
+			[{ ...quote, currency: "EUR" }, "model-currency"],
+		] as const) {
+			expect(comparePlacementCosts({ ...request, model }).model).toEqual(
+				expect.objectContaining({ kind: "metered", reason }),
+			);
+			expect(
+				comparePlacementCosts({ ...request, model }).model,
+			).not.toHaveProperty("dailyEstimate");
+		}
+		for (const kind of ["local", "user-managed-subscription"] as const) {
+			expect(
+				comparePlacementCosts({ ...request, model: { kind } }).model,
+			).toEqual({
+				kind,
+			});
+		}
+	});
+});
+
+describe("capped hosting recommendation", () => {
+	const { credit: _credit, ...unfundedMove } = move;
+	const input: PlacementComparison = {
+		...request,
+		services: 1,
+		retainedGib: "0",
+		backupGib: "0",
+		dailyEgressGib: "0",
+		dailyBuildMinutes: "0",
+		migrationGib: "0",
+		maxFirstMonthCost: "5",
+		terms: [
+			{
+				...incumbent,
+				serviceDay: "0.266666666667",
+				validUntilDay: 170,
+				credit: { asset: "USD", amount: "8", expires: 130 },
+			},
+			{
+				...unfundedMove,
+				serviceDay: "0.1",
+				overlap: "0",
+				validUntilDay: 170,
+			},
+		],
+	};
+
+	it("recommends a quote under the cap and reevaluates after credit expiry", () => {
+		const credited = comparePlacementCosts(input);
+		expect(credited.recommendation).toMatchObject({
+			selectedId: "source",
+			reason: "lowest-estimated-first-month",
+		});
+		expect(credited.options).toContainEqual(
+			expect.objectContaining({
+				id: "source",
+				totals: expect.objectContaining({ day30: "0" }),
+			}),
+		);
+		const expired = { ...input, startDay: 130 };
+		expect(comparePlacementCosts(expired).recommendation).toEqual({
+			maxFirstMonthCost: "5",
+			selectedId: "destination",
+			reason: "lowest-estimated-first-month",
+			overBudgetIds: ["source"],
+		});
+		expect(
+			comparePlacementCosts({ ...expired, maxFirstMonthCost: "2" })
+				.recommendation,
+		).toMatchObject({
+			selectedId: null,
+			reason: "over-budget",
+			overBudgetIds: ["destination", "source"],
+		});
+	});
+
+	it("reports incompatible regions and incomplete rates without inventing a fit", () => {
+		expect(
+			comparePlacementCosts({ ...input, region: "elsewhere" }).recommendation,
+		).toMatchObject({
+			selectedId: null,
+			reason: "no-compatible-hosting",
+		});
+		const [source, destination] = input.terms;
+		if (!destination) throw new Error("missing fixture destination");
+		const { serviceDay: _serviceDay, ...withoutRate } = destination;
+		expect(
+			comparePlacementCosts({
+				...input,
+				terms: [source, withoutRate],
+			}).recommendation,
+		).toMatchObject({ selectedId: null, reason: "unpriced-hosting" });
+	});
+});
