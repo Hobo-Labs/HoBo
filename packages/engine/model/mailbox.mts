@@ -735,3 +735,24 @@ for (const [from, to] of [
 console.log(
 	"All fourteen mailbox completion classes agree with the issued and committed journal trace",
 );
+const faults = issueStep + read("ActorInterrupt.smt2");
+strictEqual(check(faults), `unsat${"\nsat".repeat(7)}`);
+for (const [from, to] of [
+	["(and entered (not reject))", "entered"],
+	["(not clockFault)", "true"],
+	["(not malformed)", "true"],
+	["(and reached reserved)", "reserved"],
+	["(ite reached stored prior)", "stored"],
+	[
+		"(and secondRead clockTwo (not expired) copied)",
+		"(and secondRead clockTwo (not expired))",
+	],
+	["(and secondRead clockTwo (or expired", "(and secondRead (or expired"],
+	["(and copied returned", "(and returned"],
+	["(and settleAttempt deliverLast)", "settleAttempt"],
+	["(and (not expired) success)", "false"],
+] as const)
+	strictEqual(check(faults.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Actor exceptions before reservation leave the journal untouched and later clock or clone faults retain the pending receipt",
+);
