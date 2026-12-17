@@ -343,6 +343,61 @@ const wireLinks = joins.map((join, places) => {
 		charged.replaceAll("@places", String(10n ** BigInt(places)))
 	);
 });
+const entryFacts = reservationEntry
+	.slice(pricedIntake.length)
+	.split("(push)")[0];
+ok(entryFacts?.includes("(define-fun handoff"));
+const bill = readFileSync(
+	new URL("ReservationBill.smt2", import.meta.url),
+	"utf8",
+);
+const billLinks = wireLinks.map((link, places) => {
+	const cut = link.indexOf("(define-fun authorizedBill");
+	ok(cut > 0);
+	return (
+		link.slice(0, cut) +
+		bill.replaceAll("@places", String(10n ** BigInt(places)))
+	);
+});
+for (const [scale, script] of invoiceScripts.entries()) {
+	const account = script.split("(define-fun validity")[0];
+	ok(account?.includes("(define-fun referenceBill"));
+	const prefix = [account, rows, eventContext, entryFacts].join("\n");
+	const request = simplifyQuery([prefix, ...billLinks].join("\n"));
+	strictEqual(
+		check(request),
+		"unsat" + "\nunsat\nsat".repeat(billLinks.length),
+		String(scale),
+	);
+	if (scale === 6) {
+		const last = billLinks.at(-1);
+		ok(last);
+		const sample = [prefix, last].join("\n");
+		for (const [from, to] of [
+			["(= entered routed)", "true"],
+			["(and sentInitial reserve)", "sentInitial"],
+			["(= wire_revision revision)", "true"],
+			["(= wire_bill invoice)", "true"],
+			["(= wire_micros ceilingMicros)", "true"],
+			["(= offer_offerCount wire_offers)", "true"],
+			["(= selected_budget ceilingMicros)", "true"],
+			["(fundedTotal subtotal fundingCost)", "subtotal"],
+			["(= observationPassed wire_accepted)", "true"],
+			["(= wire_seenAt observed)", "true"],
+		] as const) {
+			ok(sample.includes(from), from);
+			strictEqual(
+				check(simplifyQuery(sample.replace(from, to))).split("\n")[1],
+				"sat",
+				from,
+			);
+		}
+	}
+}
+console.log(
+	invoiceScripts.length * billLinks.length,
+	"precision pairs preserve exact funding and the event optimum before reservation acknowledgement",
+);
 const start = settlementResult.indexOf("(push)");
 ok(start > 0);
 for (const [scale, script] of invoiceScripts.entries()) {
