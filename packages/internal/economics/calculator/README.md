@@ -1068,3 +1068,5 @@ ReportCoverage verifies that every accepted row consumes a distinct offered iden
 SolverAnswers binds the emitted query registration, invocation and result loop. A nonempty batch passes exactly when its token count and every ordered answer match. Unknown, missing, extra or differing tokens fail closed. Empty batches issue no queries. This relies on Z3 answering the submitted predicates in order.
 
 BoundedTerms links the complete solver factory to its emitted statements. Given the decimal certificate invariant, skipping certified terms preserves the conjunction of all guarded precision requirements. Every other bounded term gets its own assertion and the predicate is declared exactly once before first use.
+
+PrecisionGrid proves the fractional part of the certificate invariant for arbitrary signed coefficients. It uses the extracted combine scales, proves decimal power composition by induction, and checks cross products for addition, subtraction, multiplication, negation and either branch of a selection. This complements the strict magnitude bounds in PrecisionBounds.

@@ -306,3 +306,31 @@ for (const [from, to] of [
 	["(and wallet (= funding 3))", "(= funding 3)"],
 ] as const)
 	strictEqual(check(comparison.replace(from, to)).split("\n")[1], "sat", from);
+
+const grid = readFileSync(
+	new URL("./PrecisionGrid.smt2", import.meta.url),
+	"utf8",
+).replace(/@(scale|fraction)/g, (_, name: string) => {
+	const n = captures.get("$" + name);
+	ok(n);
+	return emit(n);
+});
+strictEqual(check(grid), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(max2 l r)", "l"],
+	["(+ l r)", "(max2 l r)"],
+	["(* 10 (* unit gap))", "(* unit gap)"],
+	["(ite (< l r) gap 1)", "1"],
+	["(ite (< r l) gap 1)", "1"],
+	["(+ alignedX alignedY)", "(- alignedX alignedY)"],
+	["(- alignedX alignedY)", "(+ alignedX alignedY)"],
+	["(ite branch alignedX alignedY)", "alignedX"],
+	["(* (- x) rightUnit)", "(* x rightUnit)"],
+	["(* (* x y) both)", "(* (* x y) denominator)"],
+] as const) {
+	ok(grid.includes(from), from);
+	strictEqual(check(grid.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Extracted decimal scales preserve exact signed coefficients across arithmetic and selection",
+);
