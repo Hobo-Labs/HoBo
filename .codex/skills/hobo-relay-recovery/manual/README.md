@@ -81,6 +81,8 @@ The live status reports the production release separately from the requested rev
 
 ## Experience acceptance
 
+Run `node manual/measure.mts <preview-origin> <port> <output-path-prefix> 490 dark` against a controlled test preview. The browser checks three framed loads and saves the first screenshot. Review the rendered marks alongside the automated checks. A repository path or App slug such as `hobo-ci` is a service identifier and stays visible. The wordmark check flags standalone brand text.
+
 Acceptance rubric for the private relay recovery journey. The initial release floor is 5/10 per area. Full credit requires each additional observed check. An unobserved outcome earns no credit. The first five points require the entire named foundation, with one further point per check in the right column.
 
 | Metric | Foundation worth 5 | Five additional checks |
