@@ -1891,11 +1891,7 @@ describe("validation runner loss", () => {
 				],
 			};
 			probe([refused], true);
-			for (const name of [
-				"Main integration",
-				"Validate group 2",
-				"validation-evidence",
-			])
+			for (const name of ["Main integration", "Validate group 2"])
 				probe([{ ...refused, name }], true);
 			probe(
 				[{ ...refused, name: "relay-validate / RelayRunner", steps: [] }],

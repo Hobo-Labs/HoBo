@@ -1,4 +1,5 @@
 (set-logic QF_LIA)
+@identity
 (declare-const length Int)
 (declare-const used Int)
 (declare-const seen Bool)
@@ -39,6 +40,8 @@
  (= (= nextGap (- 1)) (and priced rate converted))
  (= @usage (not distinctAfter))
  (= @offers (not distinctAfter))
+ (= (duplicateOffers length sizeAfter) (not distinctAfter))
+ (=> (not (duplicateOffers length sizeAfter)) (and (= sizeAfter (+ length 1)) (= used length) (not seen)))
  (= @rates (not distinctAfter))
  (= @currencies (not uniformAfter))
  (<= 0 sizeAfter) (<= sizeAfter (+ length 1))

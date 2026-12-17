@@ -756,3 +756,67 @@ for (const [from, to] of [
 console.log(
 	"Actor exceptions before reservation leave the journal untouched and later clock or clone faults retain the pending receipt",
 );
+const encodingPrefix = treeProof.split("(check-sat)")[0];
+ok(encodingPrefix);
+ok(
+	encodingPrefix.includes("(define-fun nextMap") &&
+		encodingPrefix.startsWith("(set-logic ALL)"),
+);
+const encodingTrace = [
+	issueStep,
+	encodingPrefix
+		.replace("(set-logic ALL)", "")
+		.replace(/\baccepted\b/g, "fieldAccepted"),
+	read("JournalEncoding.smt2"),
+].join("\n");
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and siblingsValid fieldAccepted)",
+	],
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson fieldAccepted)",
+	],
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid)",
+	],
+	["(and (not held) encodable)", "(not held)"],
+	["(store decoded key roundTrip)", "(store decoded probe roundTrip)"],
+	["(or slot (distinct tag 0))", "true"],
+	["(and wrote acknowledgeFirst)", "wrote"],
+	["(and (or held reserve) deliverFirst)", "deliverFirst"],
+] as const)
+	strictEqual(
+		check(encodingTrace.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled evidence validation and encoding failure compose with journal reservation, lost acknowledgements and dispatch",
+);
+const capacityTrace =
+	encodingTrace.split("(check-sat)")[0] + read("EncodingCapacity.smt2");
+strictEqual(check(capacityTrace), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite (and observe issue) 2 1)", "1"],
+	["(ite (and observe issue) 2 1)", "2"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(>= t (stamp s))", "(> t (stamp s))"],
+	["(distinct (phase s) 2)", "true"],
+	["(and (or held reserve) deliverFirst)", "(or held reserve)"],
+	["(and wrote acknowledgeFirst)", "wrote"],
+	["(and reserved (not expired))", "reserved"],
+] as const) {
+	ok(capacityTrace.includes(from), from);
+	strictEqual(
+		check(capacityTrace.replace(from, to)).split("\n")[0],
+		"sat",
+		from + " to " + to,
+	);
+}
+console.log(
+	"Encoded reservations need two journal slots and a current revision before acknowledgement can authorize dispatch",
+);

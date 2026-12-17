@@ -3,8 +3,7 @@
   "name": "Verify live OCI image candidates",
   "from": [
     ".github/workflows/release-hobo.yml#release-oci-build-tag",
-    ".github/workflows/release-hobo.yml#release-oci-build-cli",
-    ".github/workflows/release-hobo.yml#release-oci-build-mcp"
+    ".github/workflows/release-hobo.yml#release-oci-build-cli"
   ],
   "events": [
     "workflow_dispatch"

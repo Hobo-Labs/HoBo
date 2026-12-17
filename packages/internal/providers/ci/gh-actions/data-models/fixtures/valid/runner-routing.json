@@ -14,7 +14,8 @@
     "reuseMergeQueue": true
   },
   "mergeGroup": {
-    "reusePrFabric": true
+    "reusePrFabric": true,
+    "minPoolHealth": "healthy"
   },
   "verdict": {
     "minFreeRunners": 1,

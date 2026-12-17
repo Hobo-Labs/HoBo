@@ -12,7 +12,7 @@ import { validBudget } from "../budget.js";
 import {
 	modelId,
 	type Offer,
-	outputTokens,
+	outputLimit,
 	providers,
 	type Question,
 	type RequestPolicy,
@@ -64,24 +64,25 @@ export function planQuestion(request: RequestPolicy, catalog: Offer[]) {
 		catalog.filter((o) => o.tag === tag && o.id === id),
 	);
 	const inputTokens = new TextEncoder().encode(request.prompt).length + 256;
-	const rows = offers.length
-		? compareProviders(
-				parseComparisonRequest({
-					at: Math.floor(Date.now() / 1000),
-					budget: (request.cents / 100).toFixed(6),
-					usage: [
-						{
-							dimension: "input",
-							unit: "token",
-							quantity: String(inputTokens),
-						},
-						{
-							dimension: "output",
-							unit: "token",
-							quantity: String(outputTokens),
-						},
-					],
-					offers: offers.map((offer, i) => ({
+	const rows = offers.flatMap((offer, i) =>
+		compareProviders(
+			parseComparisonRequest({
+				at: Math.floor(Date.now() / 1000),
+				budget: (request.cents / 100).toFixed(6),
+				usage: [
+					{
+						dimension: "input",
+						unit: "token",
+						quantity: String(inputTokens),
+					},
+					{
+						dimension: "output",
+						unit: "token",
+						quantity: String(outputLimit(offer)),
+					},
+				],
+				offers: [
+					{
 						id: "model-" + i,
 						currency: "USD",
 						fixed: "0",
@@ -94,10 +95,11 @@ export function planQuestion(request: RequestPolicy, catalog: Offer[]) {
 							settlement: "cash",
 							bands: [{ from: "0", price: offer[dimension], flat: "0" }],
 						})),
-					})),
-				}),
-			)
-		: [];
+					},
+				],
+			}),
+		),
+	);
 	const prices = rows.flatMap((row) => {
 		const offer = offers[Number(row.id.slice(6))];
 		if (!offer || row.status !== "estimated" || !row.cash) return [];
@@ -132,6 +134,6 @@ export function planQuestion(request: RequestPolicy, catalog: Offer[]) {
 				: prices.some((p) => p.tag === first?.tag)
 					? "Your first choice is over budget. This model fits."
 					: "Your first choice is unavailable. This model fits.";
-	return { inputTokens, outputTokens, prices, routes, chosen, reason };
+	return { inputTokens, prices, routes, chosen, reason };
 }
 export type Plan = ReturnType<typeof planQuestion>;

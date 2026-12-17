@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { firstFailure } from "./commercial-admission.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -13,7 +14,7 @@ ok(visitor && ts.isFunctionDeclaration(visitor) && visitor.body);
 const tail = parse(`
 if(error instanceof CueConstraintError)return error.definition==="Amount";
 if(!(error instanceof RangeError))return false;
-return (error.message.startsWith($ref)||error.message.startsWith($value)||$messages.includes(error.message));`);
+return (error.message===$ref||error.message===$value||$messages.includes(error.message));`);
 const guards = new Map<string, ts.Node>();
 strictEqual(visitor.body.statements.length, tail.statements.length + 1);
 for (const [i, pattern] of tail.statements.entries()) {
@@ -28,8 +29,8 @@ function literal(node: ts.Node | undefined) {
 }
 const messages = guards.get("$messages");
 ok(messages && ts.isArrayLiteralExpression(messages));
-const prefixes = ["$ref", "$value"].map(
-	(key) => `(str.prefixof ${literal(guards.get(key))} message)`,
+const categories = ["$ref", "$value"].map(
+	(key) => `(= message ${literal(guards.get(key))})`,
 );
 const match = (text: string) => `(= message ${text})`;
 const accepted = messages.elements.map((node) => match(literal(node)));
@@ -84,6 +85,13 @@ const preflight = new Set([
 	"empty percentile sample",
 	"frames must be strictly chronological",
 ]);
+const fields: string[] = [];
+const detailed = new Set<string>();
+const identifiers = new Map([
+	["name", "name"],
+	["ref", "ref"],
+	["spec.source", "source"],
+]);
 for (const file of [
 	"commercial",
 	"risk",
@@ -98,7 +106,11 @@ for (const file of [
 	function collect(node: ts.Node) {
 		if (ts.isThrowStatement(node)) {
 			const error = node.expression;
-			ok(ts.isNewExpression(error) && error.arguments?.length === 1);
+			ok(
+				ts.isNewExpression(error) &&
+					error.arguments &&
+					[1, 2].includes(error.arguments.length),
+			);
 
 			const text = error.arguments[0];
 			ok(text);
@@ -109,14 +121,25 @@ for (const file of [
 					? "Error"
 					: "RangeError",
 			);
-			if (ts.isTemplateExpression(text)) {
-				strictEqual(text.templateSpans.length, 1);
-				strictEqual(text.templateSpans[0]?.literal.text, "");
-				ok(/^[a-z :]+$/.test(text.head.text));
-				ok(file === "measurement" || file === "journal");
-				(file === "measurement" ? admission : dynamic).add(
-					`(str.prefixof "${text.head.text}" message)`,
+			if (error.arguments.length === 2) {
+				ok(ts.isStringLiteral(text));
+				const source = error.arguments[1];
+				ok(
+					source &&
+						ts.isObjectLiteralExpression(source) &&
+						source.properties.length === 1,
 				);
+				const property = source.properties[0];
+				ok(property && ts.isPropertyAssignment(property));
+				strictEqual(property.name.getText(), "cause");
+				const actual = property.initializer.getText();
+				const field = identifiers.get(actual);
+				ok(field, actual);
+				const category = literal(text);
+				const key = match(category);
+				(file === "measurement" ? admission : dynamic).add(key);
+				detailed.add(key);
+				fields.push(`(=> ${key} (= detail ${field}))`);
 				return;
 			}
 			ok(ts.isStringLiteral(text));
@@ -145,20 +168,75 @@ strictEqual(searchSites.size, 0);
 strictEqual(admission.size, preflight.size + 1);
 strictEqual(dynamic.size, 2);
 strictEqual(accepted.length, compiled.size);
+const admissionModule = parse(read("commercial-admission.mts")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyAdmission",
+);
+ok(
+	admissionModule &&
+		ts.isFunctionDeclaration(admissionModule) &&
+		admissionModule.body,
+);
+const rejection = admissionModule.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "reject",
+);
+const rejectionPattern =
+	parse(`function reject(message:string,condition:string,source?:string){
+ const id=message===reason && source===detail?"1":"2";
+ result=p.term(firstFailure(result,condition,id),"Int");
+}`).statements[0];
+ok(rejection && rejectionPattern);
+bind(rejectionPattern, rejection, new Map());
+
+const certifier = parse(read("verify-commercial.mts")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyCommercial",
+);
+ok(certifier && ts.isFunctionDeclaration(certifier) && certifier.body);
+const [parseInput, actual, attempt] = certifier.body.statements;
+ok(parseInput && actual && attempt);
+const expectedTry = parse(`try {
+ actual = optimizeCommercialPlan(r);
+} catch (error) {
+ if (supplied !== undefined || !(error instanceof Error)) throw error;
+ const detail = $hasDetail ? {detail:error.cause} : {};
+ if(searchError(error,r)){
+  const admission=certifyAdmission(r);
+  const {visits,checks}=replayVisits(r,error);
+  return {checks:admission+checks+certifyMeters(r).checks,report:{status:"rejected",reason:error.message,...detail,visits,} as const,};
+ }
+ if(!(error instanceof RangeError)) throw error;
+ const checks=certifyAdmission(r,error.message,error.cause);
+ return {checks,report:{status:"rejected",reason:error.message,...detail,visits:0,} as const,};
+}`).statements[0];
+ok(expectedTry);
+const reportFields = new Map<string, ts.Node>();
+bind(expectedTry, attempt, reportFields);
+const condition = reportFields.get("$hasDetail");
+ok(condition && ts.isBinaryExpression(condition));
+strictEqual(condition.left.getText(), "error instanceof RangeError");
+strictEqual(
+	condition.operatorToken.kind,
+	ts.SyntaxKind.AmpersandAmpersandToken,
+);
+strictEqual(condition.right.getText(), "error.cause !== undefined");
+const causeGuard = "(and range (distinct suppliedCause absent))";
 const proof = read("RejectionPhase.smt2")
+	.replace("@detailed", [...detailed].join(" "))
+	.replace("@causeGuard", causeGuard)
+	.replace("@after", firstFailure("prior", "bad", "code"))
+	.replace("@fields", fields.join(" "))
 	.replace("@compiled", [...compiled].join(" "))
 	.replace("@dynamic", [...dynamic].join(" "))
 	.replace("@admission", [...admission].join(" "))
 	.replace("@guards", [...internal].join(" "))
-	.replace("@prefixes", prefixes.join(" "))
+	.replace("@categories", categories.join(" "))
 	.replace("@messages", accepted.join(" "));
 const check = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(proof), `unsat${"\nsat".repeat(5)}`);
-for (const term of [...prefixes, ...accepted]) {
+strictEqual(check(proof), `unsat${"\nsat".repeat(8)}`);
+for (const term of [...categories, ...accepted]) {
 	const boundary = proof.indexOf("(define-fun recognized");
 	const mutated =
 		proof.slice(0, boundary) + proof.slice(boundary).replace(term, "false");
@@ -174,5 +252,34 @@ for (const term of [...prefixes, ...accepted]) {
 }
 console.log(
 	compiled.size,
-	"compiled search messages and both dynamic prefixes agree with replay and exclude admission and invariant failures",
+	"compiled search messages and both reference categories agree with replay and exclude admission and invariant failures",
 );
+
+for (const field of fields)
+	strictEqual(check(proof.replace(field, "true")).split("\n")[0], "sat", field);
+
+for (const [from, to] of [
+	[
+		"(ite (and (= observedName requiredName) (= observedDetail requiredDetail))",
+		"(ite (= observedName requiredName)",
+	],
+	[
+		"(ite (and (= observedName requiredName) (= observedDetail requiredDetail))",
+		"(ite (= observedDetail requiredDetail)",
+	],
+	[firstFailure("prior", "bad", "code"), "(ite bad code prior)"],
+] as const)
+	strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
+
+for (const [from, to] of [
+	[causeGuard, "range"],
+	["(ite included suppliedCause absent)", "absent"],
+	["(ite detailed (provided detail) absent)", "(provided detail)"],
+	[
+		"(ite detailed (provided detail) absent)",
+		"(ite detailed (provided message) absent)",
+	],
+] as const) {
+	ok(proof.includes(from), from);
+	strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
+}

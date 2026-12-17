@@ -5,6 +5,15 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { adjustmentTerm } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import {
+	adjustedInvoice,
+	all,
+	arithmetic,
+	invoiceBand,
+	packageInvoice,
+	sum,
+} from "./terms.mts";
+import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -582,6 +591,41 @@ for (const [name, atoms] of Object.entries({
 
 const refundGuard = admissionTerms.get("refund");
 ok(refundGuard);
+const offersRejected = admissionTerms.get("offers");
+ok(offersRejected);
+export const offerIdentity = `(define-fun duplicateOffers ((length Int)(sizeAfter Int)) Bool ${offersRejected})`;
+const pairProof = read("OfferCollision.smt2").replace(
+	"@identity",
+	offerIdentity,
+);
+const pairCheck = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(pairCheck(pairProof), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store positions incoming length)", "positions"],
+	["(>= prior 0)", "(> prior 0)"],
+	["(ite seen 0 1)", "1"],
+	["(ite existed left prior)", "prior"],
+	["(ite existed right length)", "length"],
+	["(duplicateOffers length sizeAfter)", "false"],
+	["(duplicateOffers length sizeAfter)", "true"],
+	["(tracks positions incoming probe length)", "true"],
+	["(=> (duplicate probe other length) existed)", "true"],
+] as const) {
+	ok(pairProof.includes(from), from);
+	strictEqual(
+		pairCheck(pairProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The emitted duplicate offer guard rejects exactly when two distinct input positions share an identifier",
+);
+
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
@@ -592,12 +636,14 @@ for (const [name, witnesses] of [
 	const template = read(`${name}.smt2`);
 	const used = new Set<string>();
 	function checkAdmission(invert?: string) {
-		const body = template.replace(/@(\w+)/g, (_, key: string) => {
-			used.add(key);
-			const term = admissionTerms.get(key);
-			ok(term, key);
-			return invert === key ? `(not ${term})` : term;
-		});
+		const body = template
+			.replace("@identity", offerIdentity)
+			.replace(/@(\w+)/g, (_, key: string) => {
+				used.add(key);
+				const term = admissionTerms.get(key);
+				ok(term, key);
+				return invert === key ? `(not ${term})` : term;
+			});
 		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 			input: body,
 			encoding: "utf8",
@@ -1094,4 +1140,252 @@ for (const [from, to] of [
 	);
 console.log(
 	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
+);
+function tariffRow(mode: "volume" | "graduated", end?: string) {
+	return invoiceBand(mode, "q", "from", end, "flat", "price", "per");
+}
+const bandContext = bandProof.split("(check-sat)")[0];
+ok(bandContext);
+const smaller = arithmetic.match(/^\(define-fun smaller .*$/m)?.[0];
+ok(smaller);
+const tariffProof = read("TariffReplay.smt2")
+	.replace(
+		"@band",
+		bandContext.replace("(set-logic QF_NRA)", "(set-logic QF_NRA)\n" + smaller),
+	)
+	.replace("@volumeBound", tariffRow("volume", "to"))
+	.replace("@volumeOpen", tariffRow("volume"))
+	.replace("@stepBound", tariffRow("graduated", "to"))
+	.replace("@stepOpen", tariffRow("graduated"))
+	.replace("@arithmetic", arithmetic)
+	.replace("@package", packageInvoice("q", "price", "size"));
+strictEqual(verifyFold(tariffProof), "unsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+
+const termsModule = parse(read("terms.mts"));
+const tariffSource = termsModule.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "tariff",
+);
+const tariffPattern =
+	parse(`export function tariff(rate:MeterRate,quantity:string,baseline=decimal(rate.baseline),){
+const size=decimal(rate.per);
+function invoice(q:string){
+if(rate.mode==="package")return packageInvoice(q,decimal(rate.bands[0].price),size);
+const mode=rate.mode;
+return sum(rate.bands.map((band,index)=>{
+const start=decimal(band.from);
+const next=rate.bands[index+1];
+const end=next?decimal(next.from):undefined;
+return invoiceBand(mode,q,start,end,decimal(band.flat),decimal(band.price),size,);
+}),);
+}
+return \`(- \${invoice(sum([quantity, baseline]))} \${invoice(baseline)})\`;
+}`).statements[0];
+ok(tariffSource && tariffPattern);
+bind(tariffPattern, tariffSource, new Map());
+for (const [from, to, index] of [
+	["(< q to)", "(<= q to)", 0],
+	["(smaller q to)", "q", 0],
+	["(/ price per)", "price", 0],
+	["(= price (* per unit))", "true", 0],
+	["(certificate after)", "(certificate before)", 0],
+	["(ceil (/ q size))", "(floor (/ q size))", 3],
+	["(* price (ceil (/ q size)))", "price", 3],
+] as const)
+	strictEqual(
+		verifyFold(tariffProof.replaceAll(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Certificate tariff rows agree with the compiled band fold and exact package ceiling",
+);
+const folded = read("InvoiceFold.smt2").split("(assert")[0];
+ok(folded);
+const generate = (high?: string) =>
+	adjustedInvoice("reference", "applies", "factor", "deduction", "low", high);
+const invoiceReplay =
+	arithmetic +
+	invoiceKernel +
+	folded +
+	read("InvoiceReplay.smt2")
+		.replace("@capped", generate("high"))
+		.replace("@free", generate())
+		.replace("@cash", sum(["priorCash", "delta"]))
+		.replace("@total", sum(["row", "funding"]))
+		.replace("@evidence", all("prior", "matched"));
+strictEqual(verifyFold(invoiceReplay), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(smaller high", "(larger high"],
+	["(larger low", "(smaller low"],
+	["(ite applies", "(ite true"],
+	["(ite open", "(ite true"],
+	["(and true prior matched)", "matched"],
+	["(+ 0.0 row funding)", "row"],
+	["(+ 0.0 priorCash delta)", "delta"],
+] as const)
+	strictEqual(
+		verifyFold(invoiceReplay.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+const comparisonCode = parse(
+	ts.transpileModule(read("verify-comparison.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const verifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyOffer",
+);
+ok(verifier && ts.isFunctionDeclaration(verifier) && verifier.body);
+const linePattern = parse(`
+strictEqual(result.currency,o.currency);
+const p=problem();
+const active=(w)=>windowAt(w,r.at);
+function adjust(start,steps=[]){
+for(const step of steps){
+p.check("nonempty adjustment window",\`(< \${step.starts ?? 0} \${step.expires ?? 4294967296})\`,"sat");
+}
+return steps.filter(active).reduce((value,s)=>{
+const usage=r.usage.find((u)=>u.dimension===s.dimension);
+strictEqual(s.threshold===undefined,s.dimension===undefined);
+const applies=s.dimension===undefined?"true":\`(>= \${decimal(usage?.quantity ?? "")} \${decimal(s.threshold ?? "")})\`;
+if(s.maximum!==undefined)p.check("active adjustment interval",implies(applies,\`(<= \${decimal(s.minimum)} \${decimal(s.maximum)})\`),"sat");
+return p.term(adjustedInvoice(value,applies,decimal(s.factor),decimal(s.deduction),decimal(s.minimum),s.maximum===undefined?undefined:decimal(s.maximum)));
+},start);
+}
+let evidence="true";
+function requireLine(condition){evidence=p.term(all(evidence,condition),"Bool");}
+let priced="true";
+strictEqual(new Set(o.rates.map((rate)=>rate.dimension)).size,o.rates.length);
+let cash=decimal(o.fixed);
+const usage=new Map();
+for(const [i,item] of r.usage.entries()){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+const quantity=rate&&convert(item,rate.unit);
+const converted=rate&&convertUnits(item.quantity,item.unit,rate.unit);
+if(!rate||!quantity){
+strictEqual(result.status,"unpriced");
+strictEqual(result.dimension,item.dimension);
+p.check("first unpriced dimension",all(priced,String(converted===undefined)),"sat");
+return p.prove();
+}
+ok(converted!==undefined);
+priced=p.term(all(priced,tariffDomain(rate),equal(quantity,decimal(converted)),\`(>= \${quantity} 0)\`),"Bool");
+const charge=adjust(p.term(tariff(rate,quantity)),rate.adjustments);
+if(rate.settlement==="cash")cash=p.term(sum([cash,charge]));
+else plus(usage,rate.settlement,charge);
+if(result.status==="estimated"){
+const line=result.lines[i];
+strictEqual(line?.dimension,item.dimension);
+strictEqual(line?.settlement,rate.settlement);
+requireLine(equal(charge,decimal(line?.amount??"")));
+}
+}
+p.check("exact price for every used tariff",priced,"sat");
+`);
+for (const [i, stmt] of linePattern.statements.entries()) {
+	const actual = verifier.body.statements[i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const finalInvoice = verifier.body.statements.find(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations[0]?.name.getText() === "total",
+);
+const totalPattern = parse(
+	"const total=adjust(sum([cash,sum(invoices)]),o.adjustments);",
+).statements[0];
+ok(finalInvoice && totalPattern);
+bind(totalPattern, finalInvoice, new Map());
+console.log(
+	"Comparison certificate preserves every active adjustment, cash line and funding subtotal",
+);
+const offsetTerm = kernelTerms.get("roundingOffset");
+ok(offsetTerm);
+const digitsForDivision = read("../dist/decimal.js").match(
+	/const DIVISION_SCALE = (\d+);/,
+)?.[1];
+strictEqual(digitsForDivision, "18");
+const packages = read("PackageRoundTrip.smt2")
+	.replace("@offset", offsetTerm.replaceAll(/(\d+)\.0\b/g, "$1"))
+	.replace("@factor", String(10n ** BigInt(digitsForDivision)));
+strictEqual(verifyFold(packages), "unsat\nunsat\nsat\nsat\nsat\nunsat");
+for (const [from, to, idx] of [
+	["(* 10 stripped)", "(* 9 stripped)", 0],
+	["(offset remainder size 0)", "(offset remainder size 1)", 1],
+	["(* coefficient packages)", "coefficient", 1],
+	["(* normalized scale factor)", "(* normalized scale)", 1],
+	["(+ target (offset 0 exact 2))", "(+ target 1)", 1],
+	["(< residue d)", "(<= residue d)", 5],
+] as const)
+	strictEqual(
+		verifyFold(packages.replace(from, to)).split("\n")[idx],
+		"sat",
+		from,
+	);
+console.log(
+	"Package counts survive normalization and half-up decimal division exactly",
+);
+const installmentLine = purchase.match(/^\(define-fun installment .*$/m)?.[0];
+ok(installmentLine);
+for (const end of ["hi", undefined]) {
+	const fundingProof: string =
+		arithmetic +
+		read("StageFunding.smt2")
+			.replace("@discount", invoiceTerm("discount"))
+			.replace("@history", invoiceTerm("history"))
+			.replace("@end", end ? "(< position hi)" : "true")
+			.replace("@active", invoiceTerm("window"))
+			.replace("@prior", stageCount("bought", "(- count 1)", "lo", end))
+			.replace("@units", stageCount("bought", "count", "lo", end))
+			.replace("@fee", stageFee("u", "price", "bps"))
+			.replace("@reward", stageReward("u", "grant"))
+			.replace("@credit", invoiceTerm("credit"))
+			.replace("@installment", installmentLine);
+	strictEqual(verifyFold(fundingProof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(- count 1)", "count"],
+		["(<= lo position)", "(< lo position)"],
+		["(* u grant)", "grant"],
+		["(* u price", "(* 1.0 price"],
+		["(> u 0)", "(>= u 0)"],
+		["(and activeGrant inStage)", "inStage"],
+	] as const)
+		strictEqual(
+			verifyFold(fundingProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+}
+const bundles = verifier.body.statements.find(
+	(n) => ts.isForOfStatement(n) && n.initializer.getText() === "const b",
+);
+const bundlePattern = parse(`for(const b of (o.bundles??[]).filter(active)){
+const chosen=purchases.find((x)=>x.id===b.id);
+if(chosen){seen.push(chosen.id);ok(Number.isSafeInteger(chosen.count)&&chosen.count>0);}
+const count=p.choice(b.id,0,b.limit-b.purchased);
+requireLine(equal(count,decimal(chosen?.count??0)));
+const rewards=new Map(),earned=new Map();
+const pieces=b.stages.map((stage,j)=>{
+const next=b.stages[j+1];
+const units=p.term(stageCount(decimal(b.purchased),count,decimal(stage.after),next?decimal(next.after):undefined));
+for(const g of stage.rewards.filter(active)){
+const value=stageReward(units,decimal(g.amount));
+plus(rewards,g.asset,value);
+plus(assets,g.asset,value);
+for(const table of [issued,earned])table.set(g.asset,any([table.get(g.asset)??"false",\`(> \${units} 0)\`]));
+}
+return stageFee(units,decimal(b.price),decimal(stage.discountBps));
+});
+const price=p.term(sum(pieces));invoices.push(price);
+if(chosen)requireLine(all(equal(price,decimal(chosen.cash)),recordMatches(rewards,chosen.rewards,earned)));
+}`).statements[0];
+ok(bundles && bundlePattern);
+bind(bundlePattern, bundles, new Map());
+console.log(
+	"Progressive purchase receipts preserve discounted cash, active reward balances and reward presence",
 );

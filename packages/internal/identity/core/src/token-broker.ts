@@ -165,7 +165,13 @@ export function createInMemoryProviderStsExchange(options: {
 				return { status: "rejected", reason: "subject-mismatch" };
 			}
 			// Reject an expired / past-TTL assertion — no token minted from stale input.
-			if (Date.parse(request.now) >= Date.parse(assertion.exp)) {
+			const assertionNowMs = Date.parse(request.now);
+			const assertionExpMs = Date.parse(assertion.exp);
+			if (
+				!Number.isFinite(assertionNowMs) ||
+				!Number.isFinite(assertionExpMs) ||
+				assertionNowMs >= assertionExpMs
+			) {
 				return { status: "rejected", reason: "oidc-assertion-expired" };
 			}
 
@@ -394,7 +400,8 @@ export class TokenBroker {
 		connectionCredentialRef?: string;
 		connectionProvider?: string;
 	}): GrantTokenResult {
-		if (!svidAuthorizesScope(input.svid, input.scope)) {
+		const scope = Object.freeze({ ...input.scope });
+		if (!svidAuthorizesScope(input.svid, scope)) {
 			return {
 				status: "denied",
 				reason: "scope-not-authorized-by-svid",
@@ -403,15 +410,21 @@ export class TokenBroker {
 		}
 
 		const nowIso = input.now ?? new Date().toISOString();
+		if (!Number.isFinite(Date.parse(nowIso))) {
+			return { status: "denied", reason: "invalid-time", events: [] };
+		}
 		const tenant = tenantOfSubject(input.svid.subject);
 		const grantId = `grant-${input.deployId}-${input.svid.identityId}`;
+		if (this.revoked.has(grantId)) {
+			return { status: "denied", reason: "grant-revoked", events: [] };
+		}
 
 		// Keyless-by-default: prefer an OIDC-federation token exchange; the vaulted
 		// static key is a bounded escape hatch used only when federation is
 		// unavailable (ai-native-agent-auth.md §6.2).
 		const federation = this.tryFederate({
 			svid: input.svid,
-			scope: input.scope,
+			scope,
 			nowIso,
 		});
 		if (federation.status === "denied") {
@@ -444,7 +457,7 @@ export class TokenBroker {
 				grantId,
 				subject: input.svid.subject,
 				identityId: input.svid.identityId,
-				scope: input.scope,
+				scope,
 				deployId: input.deployId,
 				audience: this.audience,
 				expiresAt,
@@ -469,7 +482,7 @@ export class TokenBroker {
 				grantId,
 				subject: input.svid.subject,
 				identityId: input.svid.identityId,
-				scope: input.scope,
+				scope,
 				deployId: input.deployId,
 				audience: this.audience,
 				expiresAt,
@@ -487,7 +500,7 @@ export class TokenBroker {
 			token,
 			svidSubject: input.svid.subject,
 			svidIdentityId: input.svid.identityId,
-			scope: input.scope,
+			scope,
 			deployId: input.deployId,
 			audience: this.audience,
 			issuedAt: nowIso,
@@ -505,7 +518,7 @@ export class TokenBroker {
 			svidSubject: grant.svidSubject,
 			svidIdentityId: grant.svidIdentityId,
 			tokenRef,
-			scope: input.scope,
+			scope,
 			expiresAt,
 			tenant,
 			seq: this.nextSeq(),
@@ -528,7 +541,11 @@ export class TokenBroker {
 			return { status: "denied", reason: "grant-revoked", events: [] };
 		}
 		const nowIso = input.now ?? new Date().toISOString();
-		if (Date.parse(nowIso) >= Date.parse(grant.expiresAt)) {
+		const nowMs = Date.parse(nowIso);
+		if (!Number.isFinite(nowMs)) {
+			return { status: "denied", reason: "invalid-time", events: [] };
+		}
+		if (nowMs >= Date.parse(grant.expiresAt)) {
 			return { status: "denied", reason: "grant-expired", events: [] };
 		}
 

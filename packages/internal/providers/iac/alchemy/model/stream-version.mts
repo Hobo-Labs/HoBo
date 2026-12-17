@@ -1,7 +1,11 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { FleetAssignmentView } from "../dist/domain/backend-routing/model.js";
+import { TrafficRoutingView } from "../dist/domain/stations/model.js";
+import { contract, properties } from "./domain-schema.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { sequenceGuard, sourceUpdate } from "./view-gap.mts";
 
 function one<T extends ts.Node>(
 	root: ts.Node,
@@ -113,6 +117,7 @@ console.log(
 );
 const compact = (n: ts.Node) =>
 	n.getText().replaceAll(/\s/g, "").replaceAll(",)", ")");
+const views = new Map<string, string>();
 for (const [dir, extension] of [
 	["lib", "js"],
 	["src", "ts"],
@@ -220,6 +225,9 @@ for (const [dir, extension] of [
 		.replace("@seq", translate(field(last.right, "seq")))
 		.replace("@checkpoint", translate(save.right))
 		.replace("@observed", "nextPosition");
+	const fragment = projection.split("(push)")[0];
+	ok(fragment);
+	views.set(dir, fragment);
 	strictEqual(run(projection), "unsat\nsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(>= checkpoint seq)", "(> checkpoint seq)"],
@@ -249,7 +257,7 @@ for(const [i,work]of pending.entries()){
 if($stop)break;
 if(seen.has(work.lane))continue;
 seen.add(work.lane);
-ready.push(i);
+ready.push($append);
 }
 const choice=ready.length>1&&options.choose?options.choose(ready.map((i)=>pending[i].label)):0;
 const [work]=pending.splice(ready[choice]??$fallback,$width);
@@ -304,18 +312,29 @@ for (const file of ["lib/InMemory.js", "src/InMemory.ts"]) {
 		ok(value && /^\d+$/.test(value));
 		return value;
 	};
+	const appended = capture.get("$append");
+	ok(appended);
+	const indexTerm = translator(new Map([["i", "scanned"]]));
 	const script = read("ViewQueue.smt2")
+		.replace("@append", indexTerm(appended))
 		.replace("@lane", writer(lane.condition))
 		.replace("@break", stop(gate))
 		.replace("@width", number("$width"))
 		.replace("@fallback", number("$fallback"));
-	strictEqual(run(script), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	strictEqual(
+		run(script),
+		"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	);
 	for (const [from, to, index] of [
 		["(= 0 1)", "true", 0],
 		["(= hasLane false)", "false", 0],
 		["(ite available chosen 0)", "(ite available chosen later)", 0],
 		["(- i 1)", "i", 0],
 		["(- waiting 1)", "waiting", 4],
+		["stored () Int scanned", "stored () Int (+ scanned 1)", 7],
+		["stored () Int scanned", "stored () Int 0", 7],
+		["(= slot count)", "(<= slot count)", 7],
+		["(ite append (+ count 1) count)", "(+ count 1)", 7],
 		["(+ position 1) position", "position position", 4],
 	] as const)
 		strictEqual(run(script.replace(from, to)).split("\n")[index], "sat", from);
@@ -362,6 +381,18 @@ for (const [folder, ext] of [
 		ts.isBinaryExpression,
 		(n) => compact(n) === "current.version=result.version",
 	);
+	const block = save.parent.parent;
+	ok(ts.isBlock(block));
+	ok(ts.isExpressionStatement(save.parent));
+	const at = block.statements.indexOf(save.parent);
+	ok(at >= 3);
+	strictEqual(
+		block.statements
+			.slice(at - 3, at + 1)
+			.map(compact)
+			.join(""),
+		`constlive=yield*${compact(route)};current.routed=live.routed;current.state=result.state;current.version=result.version;`,
+	);
 	const committed = invoke(commit, "commits.push");
 	const write = invoke(commit, "current.events.push");
 	strictEqual(compact(write), "current.events.push(...result.events)");
@@ -392,6 +423,15 @@ for (const [folder, ext] of [
 		(n) => compact(n.left) === "next[target]",
 	);
 	ok(ts.isIfStatement(update.parent.parent));
+	const loop = update.parent.parent.parent;
+	ok(ts.isForOfStatement(loop) && !loop.awaitModifier);
+	strictEqual(compact(loop.initializer), "consttarget");
+	strictEqual(compact(loop.expression), "targets");
+	strictEqual(
+		compact(loop.statement),
+		"if(live(target))" + compact(update) + ";",
+	);
+	strictEqual(update.operatorToken.kind, ts.SyntaxKind.EqualsToken);
 	strictEqual(compact(update.parent.parent.expression), "live(target)");
 	strictEqual(
 		compact(field(live, "deliveries")),
@@ -442,6 +482,7 @@ for (const [folder, ext] of [
 console.log(
 	"Live Alchemy view enqueue preserves every contiguous source prefix and withholds lagging deliveries",
 );
+const moreByEntry = new Map<string, string>();
 for (const [folder, ext] of [
 	["lib", "js"],
 	["src", "ts"],
@@ -535,6 +576,7 @@ for (const [folder, ext] of [
 			["routed[target] ?? 0", "routed"],
 		]),
 	);
+	moreByEntry.set(folder, term(guard.expression));
 	const script = read("ViewHandoff.smt2")
 		.replace(
 			"@through",
@@ -686,12 +728,28 @@ for (const [folder, ext] of [
 			["routed[target] ?? 0", "cursor"],
 		]),
 	);
+	const more = moreByEntry.get(folder);
+	ok(more);
 	const proof = read("ViewPage.smt2")
+		.replace("@more", more)
 		.replace("@limit", limit.text)
 		.replace("@cursor", term(cursor))
 		.replace("@filter", term(predicate.body))
 		.replace("@lag", term(lag.body));
-	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(and retained match", "(and true match"],
+		["(< size limit)", "(<= size limit)"],
+		["(ite take seq last)", "seq"],
+		["(or gap (and take", "(or false (and take"],
+		["(> seq (+ last 1))", "(>= seq (+ last 1))"],
+		["(> current checkpoint)", "(>= current checkpoint)"],
+		["(or missed more)", "missed"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[5], "sat", from);
+	strictEqual(
+		run(proof),
+		"unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
 	for (const [from, to] of [
 		["(> seq after)", "(>= seq after)"],
 		["(- seq 1)", "seq"],
@@ -747,14 +805,50 @@ for (const [folder, ext] of [
 	);
 	strictEqual(compact(invoke(applied, "host.apply")), "host.apply([delivery])");
 	const buffer = variable(module, "buffer");
-	const loop = one(
-		buffer,
-		ts.isForOfStatement,
-		(n) => n.expression.getText() === "deliveries",
-	);
-	const pattern = parse(`function* test(){for(const delivery of deliveries){
+	const typed = ext === "ts";
+	const consumption = ts.createSourceFile(
+		"consume.ts",
+		`function* consume(){
+const feeds=new Map${typed ? "<string, Feed>" : ""}();
+const applied${typed ? ": Array<Delivery>" : ""}=[];
+let starved=false;
+for(const [,delivery] of page){
+const feed=feeds.get(delivery.source)??(yield* storage.get${typed ? "<Feed>" : ""}(feedKey(target,delivery.source)))${typed ? "!" : ""};
+const row=orderKey(target,delivery);
+const held=(yield* storage.get(heldKey(row)))!==undefined;
+if(held) yield* storage.delete([heldKey(row)]);
+const next=held?feed:{...feed,buffered:feed.buffered-1};
+feeds.set(delivery.source,next);
+yield* host.apply([delivery]);
+applied.push(delivery);
+if(starves(next)){starved=true;break;}
+}
+if(applied.length>0){
+yield* storage.delete(page.slice(0,applied.length).map(([row])=>row));
+for(const [stream,feed] of feeds) yield* putFeed(target,stream,feed);
+}
+}`,
+		ts.ScriptTarget.ESNext,
+		true,
+	).statements[0];
+	ok(consumption && ts.isFunctionDeclaration(consumption) && consumption.body);
+	const block = applied.parent;
+	ok(ts.isBlock(block));
+	const start = block.statements.indexOf(applied) - 3;
+	ok(start >= 0);
+	for (const [index, expected] of consumption.body.statements.entries()) {
+		const statement = block.statements[start + index];
+		ok(statement);
+		matcher().match(expected, statement);
+	}
+
+	const pattern = ts.createSourceFile(
+		"check.ts",
+		`function* test(){
+const feeds=new Map${typed ? "<string, Feed>" : ""}();
+for(const delivery of deliveries){
 const key=orderKey(target,delivery);
-const feed=$init;
+const feed=feeds.get(delivery.source)??(yield* storage.get${typed ? "<Feed>" : ""}(feedKey(target,delivery.source)))??{ref:null,cursor:0,live,buffered:0,};
 if((yield* storage.get(key))!==undefined){
 if($release){
 yield* storage.delete([heldKey(key)]);
@@ -769,12 +863,44 @@ feeds.set(delivery.source,feed);
 continue;
 }
 feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
-}}`).statements[0];
-	ok(
-		pattern && ts.isFunctionDeclaration(pattern) && pattern.body?.statements[0],
-	);
+}
+for(const [stream,feed] of feeds) yield* putFeed(target,stream,feed);
+}`,
+		ts.ScriptTarget.ESNext,
+		true,
+	).statements[0];
+	ok(pattern && ts.isFunctionDeclaration(pattern) && pattern.body);
+	ok(ts.isArrowFunction(buffer) && ts.isCallExpression(buffer.body));
+	strictEqual(buffer.body.expression.getText(), "Effect.gen");
+	strictEqual(buffer.body.arguments.length, 1);
+	const action = buffer.body.arguments[0];
+	ok(action && ts.isFunctionExpression(action) && action.asteriskToken);
 	const { match, capture } = matcher();
-	match(pattern.body.statements[0], loop);
+	strictEqual(
+		buffer.parameters.map((param) => param.name.getText()).join(","),
+		"target,deliveries,live",
+	);
+	strictEqual(action.parameters.length, 0);
+	const expected = pattern.body;
+	match(expected, action.body);
+	const actual = action.body.getText();
+	for (const [from, to] of [
+		["buffered: 0", "buffered: 9"],
+		["feeds.get", "feeds.delete"],
+		["putFeed(target, stream, feed)", "putFeed(target, stream, null)"],
+	] as const) {
+		const changed = actual.replace(from, to);
+		ok(changed !== actual);
+		const mutant = ts.createSourceFile(
+			"mutant.ts",
+			"function* test()" + changed,
+			ts.ScriptTarget.ESNext,
+			true,
+		).statements[0];
+		ok(mutant && ts.isFunctionDeclaration(mutant) && mutant.body);
+		const body = mutant.body;
+		throws(() => matcher().match(expected, body), { code: "ERR_ASSERTION" });
+	}
 	const release = capture.get("$release"),
 		defer = capture.get("$defer");
 	ok(release && defer);
@@ -785,7 +911,7 @@ feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
 			["feed.buffered", "n"],
 			["0", "0"],
 			["live", "arrivingLive"],
-			["feed.ref !== null", "true"],
+			["feed.ref !== null", "known"],
 			["(yield* storage.get(heldKey(key))) !== undefined", "held"],
 		]),
 	);
@@ -795,8 +921,15 @@ feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
 		.replace("@release", emit(release))
 		.replace("@defer", emit(defer))
 		.replace("@starve", emit(starves.body));
-	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
+		["(ite held 0 1)", "1"],
+		["(ite held 0 1)", "0"],
+		["(+ removed otherHeld)", "removed"],
+		["(and arrivingLive known)", "arrivingLive"],
+		["(and arrivingLive known)", "false"],
+		["(ite defer buffered", "(ite defer 0"],
+		["(and held (not release))", "false"],
 		["(not arrivingLive) held", "true held"],
 		["(not live))", "true)"],
 		["(= n 0)", "false"],
@@ -839,6 +972,59 @@ for (const [folder, ext] of [
 		"SubscriptionRef.set(current.snapshot,result.snapshot)",
 	);
 	ok(load.end < result.pos && result.end < save.pos);
+	const body = load.parent.parent.parent.parent;
+	ok(ts.isBlock(body));
+	strictEqual(result.parent.parent.parent.parent, body);
+	ok(
+		ts.isYieldExpression(save.parent) &&
+			save.parent.asteriskToken &&
+			ts.isExpressionStatement(save.parent.parent),
+	);
+	strictEqual(save.parent.parent.parent, body);
+	const references = (root: ts.Node) => {
+		const uses: string[] = [];
+		function visit(n: ts.Node) {
+			if (ts.isIdentifier(n) && n.text === "current") {
+				const parent = n.parent;
+				ok(
+					ts.isPropertyAccessExpression(parent) ||
+						ts.isVariableDeclaration(parent),
+				);
+				if (compact(parent) === "current.snapshot")
+					uses.push(compact(parent.parent));
+			}
+			if (ts.isIdentifier(n) && n.text === "before")
+				uses.push(compact(n.parent));
+			ts.forEachChild(n, visit);
+		}
+		visit(root);
+		return uses.join("|");
+	};
+	const access = references(write);
+	strictEqual(
+		access,
+		[
+			"before=yield*SubscriptionRef.get(current.snapshot)",
+			"SubscriptionRef.get(current.snapshot)",
+			"kit.apply(key,before,deliveries)",
+			"before.seq",
+			"SubscriptionRef.set(current.snapshot,result.snapshot)",
+		].join("|"),
+	);
+	const changed = write
+		.getText()
+		.replace(
+			"const result =",
+			"yield* SubscriptionRef.update(current.snapshot, () => null); const result =",
+		);
+	ok(changed !== write.getText());
+	const mutation = ts.createSourceFile(
+		"mutant." + ext,
+		"const " + changed + ";",
+		ts.ScriptTarget.ESNext,
+		true,
+	);
+	ok(references(mutation) !== access);
 	const kernel = source("Kernel");
 	const decoder = variable(kernel, "decodeEnvelope");
 	strictEqual(compact(field(decoder, "seq")), "json.seq");
@@ -914,6 +1100,40 @@ for (const [folder, ext] of [
 	const bypass = one(readGate, ts.isIfStatement, () => true);
 	strictEqual(compact(bypass), "if(!atLeast)returnread;");
 	const poll = variable(readGate, "poll");
+	ok(ts.isArrowFunction(readGate) && ts.isBlock(readGate.body));
+	const comma = ext === "ts" ? "," : "";
+	const expected = ts.createSourceFile(
+		"reader.ts",
+		`function readAtLeast(){
+	const read=store.read(id);
+	const atLeast=options?.atLeast;
+	if(!atLeast)return read;
+	const poll=read.pipe(Effect.flatMap((snapshot)=>$check?Effect.succeed(snapshot):Effect.fail("stale"${ext === "ts" ? " as const" : ""})${comma}),Effect.retry({schedule:Schedule.spaced("25 millis"),times:Math.ceil(Duration.toMillis(Duration.fromInputUnsafe(options?.timeout??"10 seconds"))/25${comma}),})${comma});
+	return Effect.gen(function*(){const wait=yield* RunWait;return yield* wait(poll);}).pipe(Effect.mapError(()=>View.ConsistencyTimeout.make({view:view.viewName,key:id,stream:atLeast.stream,version:atLeast.version,})${comma})${comma});
+	}`,
+		ts.ScriptTarget.ESNext,
+		true,
+	).statements[0];
+	ok(expected && ts.isFunctionDeclaration(expected) && expected.body);
+	const template = expected.body;
+	matcher().match(template, readGate.body);
+	for (const [from, to] of [
+		["read.pipe(", "store.read(other).pipe("],
+		["wait(poll)", "wait(read)"],
+		["Effect.fail(", "Effect.succeed("],
+	] as const) {
+		const text = readGate.body.getText().replace(from, to);
+		ok(text !== readGate.body.getText());
+		const changed = ts.createSourceFile(
+			"mutant." + ext,
+			"function changed()" + text,
+			ts.ScriptTarget.ESNext,
+			true,
+		).statements[0];
+		ok(changed && ts.isFunctionDeclaration(changed) && changed.body);
+		const body = changed.body;
+		throws(() => matcher().match(template, body), { code: "ERR_ASSERTION" });
+	}
 	const result = one(poll, ts.isConditionalExpression, () => true);
 	strictEqual(compact(result.whenTrue), "Effect.succeed(snapshot)");
 	strictEqual(
@@ -932,7 +1152,53 @@ for (const [folder, ext] of [
 	const proof = read("ViewRead.smt2")
 		.replace("@reset", emit(reset.expression))
 		.replace("@satisfied", emit(result.condition));
-	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> remaining 0)", "(>= remaining 0)"],
+		["(= remaining 0)", "true"],
+		["success () Bool satisfied", "success () Bool true"],
+		["(< previous version) (=>", "true (=>"],
+		["(- budget tried)", "budget"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[5], "sat", from);
+	const fragment = views.get(folder);
+	ok(fragment);
+	const guarded = fragment.replace(
+		"(define-fun applied () Bool (not (or obsolete fails duplicate)))",
+		"(define-fun applied () Bool (and (not (or obsolete fails duplicate)) (not " +
+			sequenceGuard +
+			")))",
+	);
+	const connected =
+		guarded +
+		read("ViewDelivery.smt2")
+			.replace("@version", sourceUpdate)
+			.replace(
+				"@reset",
+				emit(reset.expression).replace(/\bdeployed\b/g, "consumerGen"),
+			)
+			.replace(
+				"@satisfied",
+				emit(result.condition)
+					.replace(/\bposition\b/g, "visible")
+					.replace(/\bversion\b/g, "minimum"),
+			);
+	strictEqual(run(connected), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[sequenceGuard, "false"],
+		["(ite applied seq checkpoint)", "checkpoint"],
+		[
+			"sourceVersion () Int (ite applied seq checkpoint)",
+			"sourceVersion () Int checkpoint",
+		],
+		["(ite applied seq position)", "position"],
+		["(evolve state seq)", "state"],
+		["(>= visible minimum)", "true"],
+		["(= source requested)", "true"],
+		["(< stored consumerGen)", "false"],
+		["(< deliveryGen consumerGen)", "false"],
+	] as const)
+		strictEqual(run(connected.replace(from, to)).split("\n")[0], "sat", from);
 	for (const [from, to] of [
 		["(< stored deployed)", "false"],
 		["(>= position version)", "(> position version)"],
@@ -944,4 +1210,136 @@ for (const [folder, ext] of [
 }
 console.log(
 	"Generation reset and atLeast polling bind successful reads to the requested stream prefix",
+);
+function reducerCoverage(tags: string[], handlers: Map<string, ts.Expression>) {
+	strictEqual(new Set(tags).size, tags.length);
+	deepStrictEqual(new Set(handlers.keys()), new Set(tags));
+	for (const handler of handlers.values()) ok(ts.isArrowFunction(handler));
+}
+for (const [view, folder] of [
+	[FleetAssignmentView, "backend-routing"],
+	[TrafficRoutingView, "stations"],
+] as const) {
+	const def = view.definition;
+	strictEqual(def.from.length, 1);
+	strictEqual(def.from[0], def.key);
+	ok(def.state && def.evolve);
+	strictEqual(def.keyOf, undefined);
+	const tags = def.key.definition.events.map((e) => e.tag);
+	const produced = def.key.definition.commands.flatMap((c) =>
+		c.events.map((e) => e.tag),
+	);
+	deepStrictEqual(new Set(tags), new Set(produced));
+	deepStrictEqual(new Set(tags), new Set(Object.keys(def.evolve)));
+	const model = parse(read(`../dist/domain/${folder}/model.js`));
+	const handlers = properties(
+		contract(model, view.viewName, "Domain.View").get("evolve"),
+	);
+	reducerCoverage(tags, handlers);
+	for (const key of tags) {
+		const changed = new Map(handlers);
+		changed.delete(key);
+		throws(() => reducerCoverage(tags, changed));
+		changed.set(key, ts.factory.createObjectLiteralExpression());
+		throws(() => reducerCoverage(tags, changed));
+	}
+}
+for (const path of ["src/Kernel.ts", "lib/Kernel.js"]) {
+	const code = ts.transpileModule(
+		read("../node_modules/@alchemy.run/domain/" + path),
+		{
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+				removeComments: true,
+			},
+		},
+	).outputText;
+	const kernel = parse(code);
+	const body = (key: string) => {
+		const node = variable(kernel, key);
+		ok(ts.isArrowFunction(node), key);
+		return compact(node.body);
+	};
+	strictEqual(body("handlers"), "value");
+	strictEqual(
+		body("keyOfSource"),
+		'entry.kind==="aggregate"?entry.aggregate:entry.view.definition.key',
+	);
+	strictEqual(
+		body("consumes"),
+		"{constdef=view.definition;returnBoolean(def.evolve?.[tag]||def.evolve?.[source]||def.emit?.[tag]||def.emit?.[source]||def.events?.some((event)=>event.tag===tag));}",
+	);
+	ok(
+		body("outputTags").startsWith(
+			'{if(entry.kind==="aggregate")returncodecsOf(entry.aggregate).events;',
+		),
+	);
+	strictEqual(
+		body("subscribe"),
+		"{constbyTag=subscribers.get(source)??newMap();subscribers.set(source,byTag);constlist=byTag.get(tag)??[];byTag.set(tag,list);list.push(subscriber);}",
+	);
+	strictEqual(
+		body("pick"),
+		'{consthandler=map?.[tag]??map?.[source];if(typeofhandler==="function")returnhandler;returnhandler&&route!==undefined?handler[route]:undefined;}',
+	);
+	strictEqual(
+		body("fanOut"),
+		"{constout=[];for(constsubscriberofsubscribers.get(delivery.origin)?.get(delivery.tag)??[]){consttarget=targetOf(subscriber);if(only&&!only.has(CatchUp.targetId(target)))continue;for(const{key,routes}ofsubscriber.route(input)){out.push({...delivery,target,key,...(routes?{routes}:{}),});}}returnout;}",
+	);
+	const codec = one(
+		kernel,
+		ts.isPropertyAssignment,
+		(n) =>
+			n.name.getText() === "events" &&
+			compact(n.initializer).startsWith("newSet(def.events.map("),
+	);
+	strictEqual(compact(codec.initializer), "newSet(def.events.map((e)=>e.tag))");
+	const router = variable(kernel, "routerOf");
+	const delivered = invoke(router, "fanOut").arguments[1];
+	ok(delivered);
+	strictEqual(compact(field(delivered, "tag")), "row.event._tag");
+	strictEqual(compact(field(delivered, "origin")), "aggregate.aggregateName");
+	strictEqual(compact(field(delivered, "seq")), "row.envelope.seq");
+	const route = variable(kernel, "keyRoute");
+	strictEqual(
+		compact(variable(route, "custom")),
+		"handlers(def.keyOf)?.[tag]??handlers(def.keyOf)?.[source]",
+	);
+	const identity = one(
+		route,
+		ts.isIfStatement,
+		(n) => compact(n.expression) === "keyOfSource(upstream)===def.key",
+	);
+	strictEqual(
+		compact(identity.thenStatement),
+		"{constroute=(input)=>[{key:Aggregate.targetId(input.source)}];identityRoutes.add(route);returnroute;}",
+	);
+	const viewKit = variable(kernel, "viewKit");
+	strictEqual(compact(variable(viewKit, "evolve")), "handlers(def.evolve)");
+	strictEqual(compact(variable(viewKit, "stateful")), "def.state!==undefined");
+	const delivery = variable(viewKit, "applyBatch");
+	const routes = one(
+		delivery,
+		ts.isForOfStatement,
+		(n) => n.initializer.getText() === "const route",
+	);
+	strictEqual(
+		compact(routes.expression),
+		"covered?[]:(delivery.routes??[undefined])",
+	);
+	const sourceLoop = one(
+		kernel,
+		ts.isForOfStatement,
+		(n) =>
+			n.expression.getText() === "def.from" &&
+			n.getText().includes("subscribe("),
+	);
+	strictEqual(
+		compact(sourceLoop.statement),
+		'{constupstream=sourceEntry(view.viewName,source);if(!upstream)continue;constname=nameOf(source);for(consttagofoutputTags(upstream)){if(!consumes(view,tag,name))continue;subscribe(name,tag,{kind:"view",name:view.viewName,route:keyRoute(view.viewName,def,upstream,name,tag),});}}',
+	);
+}
+console.log(
+	"All command event tags select one direct reducer on their own aggregate key in both installed kernels",
 );

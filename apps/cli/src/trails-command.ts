@@ -7,7 +7,7 @@ import {
 	type LocalTrailFixtures,
 } from "@hobo-labs/sdk/trails";
 import { defaultHoboHome } from "./bare-metal-yard.js";
-import { loadHoboProfile } from "./hobo-profile.js";
+import { resolveTenant } from "./identity-command.js";
 import { isJsonString, type JsonObject } from "./json.js";
 
 export interface TrailsCommandDeps {
@@ -18,19 +18,6 @@ export interface TrailsCommandDeps {
 
 const SUBCOMMANDS = ["status", "plan", "inspect"] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
-
-function resolveTenant(
-	hoboHome: string,
-	flags: JsonObject,
-	env: NodeJS.ProcessEnv,
-): string {
-	const flag = flags.tenant;
-	if (isJsonString(flag) && flag.length > 0) return flag;
-	if (isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT.length > 0) {
-		return env.HOBO_TENANT;
-	}
-	return loadHoboProfile(hoboHome)?.session?.tenant ?? "local";
-}
 
 function resolveTarget(flags: JsonObject, env: NodeJS.ProcessEnv): string {
 	const flag = flags.target;
