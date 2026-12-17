@@ -792,3 +792,93 @@ for (const [from, to] of [
 	['str.prefixof "drive:"', 'str.prefixof "bf-merge:"'],
 ] as const)
 	strictEqual(check(ids.replace(from, to)).split("\n")[0], "sat", from);
+{
+	const inMemoryProtocol = parse(`
+const scheduled=new Set();
+const memoryJobs=(address,run)=>({
+ schedule:(id,afterMillis)=>Effect.suspend(()=>{
+ const key=\`\${address}|\${id}\`;
+ if(afterMillis>0)return timer(\`bf|\${key}\`,now()+afterMillis,run(id).pipe(Effect.catchCause((cause)=>Effect.sync(()=>failures.push(cause)))));
+ if(scheduled.has(key))return Effect.void;
+ scheduled.add(key);
+ return enqueueWork([{run:Effect.suspend(()=>{
+ scheduled.delete(key);
+ return run(id).pipe(Effect.catchCause((cause)=>Effect.sync(()=>failures.push(cause))));
+ }),label:\`backfill \${key}\`,lane:undefined,},]);
+ }),
+});
+const enqueueWork=(work)=>Effect.suspend(()=>{
+ pending.push(...work);
+ if(options.manual||draining||pending.length===0)return Effect.void;
+ draining=true;
+ return Effect.forkDetach(drain).pipe(Effect.asVoid);
+});
+const timers=new Map();
+const fireDue=Effect.suspend(()=>{
+ const due=[...timers.values()].filter((timer)=>$due);
+ return Effect.forEach(due,(timer)=>timer.fire,{discard:true});
+});
+const timer=(key,at,fire,exclusive=(effect)=>effect)=>Effect.suspend(()=>{
+ const armed={at,fire:exclusive(Effect.suspend(()=>{
+ if($stale)return Effect.void;
+ timers.delete(key);
+ return fire;
+ })),};
+ timers.set(key,armed);
+ if(options.manual)return Effect.void;
+ const wait=Effect.suspend(()=>{
+ if(timers.get(key)!==armed)return Effect.void;
+ const left=at-now();
+ return left>0?Effect.sleep(left).pipe(Effect.andThen(wait)):fireDue;
+ });
+ return Effect.forkDetach(wait).pipe(Effect.asVoid);
+});
+`);
+	const scheduling = matcher();
+	for (const name of [
+		"scheduled",
+		"memoryJobs",
+		"enqueueWork",
+		"timers",
+		"fireDue",
+		"timer",
+	])
+		scheduling.match(
+			declaration(inMemoryProtocol, name),
+			declaration(memory, name),
+		);
+	const due = scheduling.capture.get("$due");
+	const stale = scheduling.capture.get("$stale");
+	ok(due && stale);
+	const predicate = translator(
+		new Map([
+			["timer.at", "deadline"],
+			["now()", "clock"],
+			["timers.get(key)", "token"],
+			["armed", "snapshot"],
+		]),
+	);
+	const queueModel = read("BackfillQueue.smt2")
+		.replace("@due", predicate(due))
+		.replace("@valid", `(not ${predicate(stale)})`);
+	const answers = check(queueModel).split("\n");
+	strictEqual(answers.join(" "), "unsat sat sat sat sat sat unsat sat sat sat");
+	for (const [from, to, index] of [
+		["(not held)", "true", 0],
+		["invoke false", "invoke true", 0],
+		["pushWork 1", "pushWork 2", 0],
+		["dequeue (- 1)", "dequeue 0", 0],
+		["(<= deadline clock)", "(< deadline clock)", 6],
+		["(distinct token snapshot)", "(= token snapshot)", 6],
+		["fires 0 live", "fires live live", 6],
+		["(+ issued 1)", "issued", 6],
+	] as const)
+		strictEqual(
+			check(queueModel.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Immediate backfill coalescing and delayed timer replacement preserve per-key invariants",
+	);
+}
