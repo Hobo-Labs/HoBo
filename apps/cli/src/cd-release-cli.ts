@@ -1,9 +1,13 @@
 import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import {
+	isReleaseHistory,
+	isReleaseTrail,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionResponse,
+	type ReleaseActionVerb,
+	type ReleaseTrail,
 	SERVICE_FAILURES,
 } from "@hobo/cd-core/service";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
@@ -11,7 +15,6 @@ import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
-import type { TransportResponse } from "@hobo-labs/core";
 import { z } from "zod";
 import {
 	type CdReleaseCommand,
@@ -127,6 +130,7 @@ const detail = summary.extend({
 	bindings: z
 		.array(z.object({ key: label, freightId: id, evidenceRefs: z.array(id) }))
 		.optional(),
+	trails: z.array(z.custom<ReleaseTrail>(isReleaseTrail)).max(200).optional(),
 	timeline: z
 		.array(
 			z.object({
@@ -155,17 +159,54 @@ function result(exitCode: number, text: string, json?: string) {
 		: { exitCode, stdout: output, stderr: "" };
 }
 
-function actionResult(action: ReleaseActionResponse, json: boolean) {
+function actionResult(
+	action: ReleaseActionResponse,
+	json: boolean,
+	verb?: ReleaseActionVerb,
+) {
 	const exit =
 		action.decision === "uncertain" ? 3 : action.decision === "denied" ? 1 : 0;
 	const lines = [action.reason, action.remediation];
-	if (action.operationId && action.decision === "accepted")
+	const [first, second, ...extra] = action.evidenceRefs;
+	if (
+		verb === "inspect-source" &&
+		action.decision === "inspected" &&
+		first &&
+		second &&
+		!extra.length &&
+		label.safeParse(action.app).success &&
+		label.safeParse(action.subjectId).success
+	) {
 		lines.push(
-			"Accepted for processing. Verify the observed revision and health.",
+			`Candidate ${first}`,
+			`Release ${second}`,
+			`Review before adopting. Use hobo cd adopt --app ${action.app} --subject ${action.subjectId} --candidate-id ${first} --expected-version 1 with --reason, --idempotency-key and --reviewed.`,
 		);
-	if (action.operationId)
-		lines.push(`hobo cd operations show ${action.operationId}`);
-	if (action.evidenceRefs.length) lines.push(...action.evidenceRefs);
+	} else {
+		if (action.operationId) lines.push(`Operation ${action.operationId}`);
+		if (action.decision === "accepted" && first && verb === "adopt") {
+			lines.push(`hobo cd releases show ${first}`);
+		} else if (action.decision === "accepted" && first && verb === "propose") {
+			lines.push(
+				`hobo cd plans show ${first}`,
+				"Obtain independent approval before execution.",
+			);
+		} else if (
+			action.operationId &&
+			(verb === "execute" ||
+				verb === "recover" ||
+				action.decision === "uncertain")
+		) {
+			if (action.decision === "accepted") {
+				lines.push(
+					"Accepted for processing. Verify the observed revision and health.",
+				);
+				if (first && second) lines.push(`hobo cd plans show ${first}`);
+			}
+			lines.push(`hobo cd operations show ${action.operationId} --wait 60`);
+		}
+		if (action.evidenceRefs.length) lines.push(...action.evidenceRefs);
+	}
 	return result(
 		exit,
 		lines.join("\n"),
@@ -213,11 +254,16 @@ const readEnvelope = z.discriminatedUnion("ok", [
 			.min(1),
 	}),
 ]);
+type OperationWatch = {
+	previous?: z.infer<typeof detail>;
+	pending: boolean;
+};
 function readResult(
 	path: string,
 	body: JsonValue,
 	status: number,
 	json: boolean,
+	watch: OperationWatch,
 ) {
 	const raw = readEnvelope.parse(body);
 	if (!raw.ok) {
@@ -279,7 +325,51 @@ function readResult(
 				: value.releaseId !== requested
 	)
 		return failure("UNAVAILABLE", json);
+	const previous = watch.previous;
+	if (
+		previous &&
+		(value.app !== previous.app ||
+			value.releaseId !== previous.releaseId ||
+			value.planId !== previous.planId ||
+			value.targetId !== previous.targetId ||
+			value.stepId !== previous.stepId ||
+			(value.stateVersion ?? 0) < (previous.stateVersion ?? 0))
+	)
+		return failure("UNAVAILABLE", json);
 	const lines = [`${value.app} ${value.version} ${value.releaseId}`];
+	if (!isReleaseHistory(value)) return failure("UNAVAILABLE", json);
+	for (const item of value.trails ?? []) {
+		lines.push(
+			[
+				"Trail",
+				item.position,
+				item.at,
+				item.stepId,
+				item.type,
+				item.service,
+				item.sourceCamp && `${item.sourceCamp} →`,
+				item.camp,
+				item.station,
+				item.junction,
+				item.yard,
+				item.provider,
+				item.productId,
+				item.setId,
+				item.reason,
+				item.gateDecisionId && `gate ${item.gateDecisionId}`,
+				item.percent === undefined ? undefined : `${item.percent}%`,
+				item.authority && `authority ${item.authority}`,
+				item.generation === undefined
+					? undefined
+					: `generation ${item.generation}`,
+				item.dependencyIds?.length &&
+					`required steps ${item.dependencyIds.join(", ")}`,
+				item.dependsOn?.length && `depends on ${item.dependsOn.join(", ")}`,
+			]
+				.filter(Boolean)
+				.join(" "),
+		);
+	}
 	if (value.planId)
 		lines.push(
 			`Plan ${value.planId}${value.generation === undefined ? "" : ` generation ${value.generation}`}`,
@@ -323,47 +413,86 @@ function readResult(
 		value.pendingApprovals ||
 		value.reasons?.length ||
 		["blocked", "unhealthy", "failed"].includes(value.health ?? "");
-	const exit =
+	const uncertain =
 		value.state === "uncertain" ||
-		value.state === "running" ||
+		value.reasons?.includes("UNKNOWN_OUTCOME") ||
+		value.desired?.some((step) => step.rolloutStatus === "UNKNOWN_OUTCOME");
+	const ready =
+		value.operationId &&
+		value.evidenceDigest &&
 		value.desired?.some(
 			(step) =>
-				step.rolloutStatus === "UNKNOWN_OUTCOME" ||
-				(!blocked && step.rolloutStatus === "PENDING"),
-		) ||
-		(!blocked &&
-			value.state === "accepted" &&
+				step.rolloutStatus === "READY" &&
+				step.operationId === value.operationId &&
+				step.stepId === value.stepId &&
+				step.targetId === value.targetId &&
+				(!value.observed ||
+					(value.observed.targetId === step.targetId &&
+						value.observed.revision === step.revision)),
+		);
+	const pending =
+		value.state === "running" ||
+		value.desired?.some((step) => step.rolloutStatus === "PENDING") ||
+		(value.state === "accepted" &&
+			!ready &&
 			(!value.observed?.revision ||
 				value.health !== "healthy" ||
 				!value.desired?.some(
 					(target) =>
 						target.targetId === value.observed?.targetId &&
+						(!target.operationId || target.operationId === value.operationId) &&
+						(!value.targetId || value.targetId === target.targetId) &&
+						(!value.stepId || value.stepId === target.stepId) &&
 						target.revision === value.observed.revision,
-				)))
-			? 3
-			: blocked
-				? 1
-				: 0;
+				)));
+	watch.pending = !uncertain && !blocked && pending;
+	watch.previous = value;
+	const exit = uncertain ? 3 : blocked ? 1 : pending ? 3 : 0;
 	return result(
 		exit,
 		lines.join("\n"),
 		json ? JSON.stringify({ ok: true, value }) : undefined,
 	);
 }
-function render(
-	command: Extract<CdReleaseCommand, { kind: "read" | "action" }>,
-	response: TransportResponse,
+async function readRelease(
+	command: Extract<CdReleaseCommand, { kind: "read" }>,
+	session: NonNullable<Awaited<ReturnType<typeof openCdReleaseSession>>>,
 ) {
-	const { json } = command;
-	if (
-		!/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-			response.headers["content-type"] ?? "",
-		)
-	)
-		throw new Error("Invalid release response.");
+	const watch: OperationWatch = { pending: false };
+	const deadline = performance.now() + (command.waitSeconds ?? 0) * 1000;
+	let last: ReturnType<typeof result> | undefined;
+	for (;;) {
+		const remaining = Math.ceil(deadline - performance.now());
+		if (last && remaining <= 0) return last;
+		watch.pending = false;
+		const response = await session
+			.read(command.path, command.waitSeconds ? remaining : undefined)
+			.catch(() => undefined);
+		if (!response)
+			return last && performance.now() >= deadline
+				? last
+				: failure("UNAVAILABLE", command.json);
+		last = readResult(
+			command.path,
+			parseBudgetPolicyDocumentJson(response.body),
+			response.status,
+			command.json,
+			watch,
+		);
+		if (!command.waitSeconds || !watch.pending) return last;
+		const delay = Math.min(1000, deadline - performance.now());
+		if (delay <= 0) return last;
+		await new Promise<void>((resolve) => setTimeout(resolve, delay));
+		if (delay < 1000) return last;
+	}
+}
+async function previewProposal(
+	command: Extract<CdReleaseCommand, { kind: "action" }>,
+	session: NonNullable<Awaited<ReturnType<typeof openCdReleaseSession>>>,
+) {
+	const response = await session.preview(command.request);
 	const body = parseBudgetPolicyDocumentJson(response.body);
-	if (command.kind === "read")
-		return readResult(command.path, body, response.status, json);
+	const { json } = command;
 	const action = parseReleaseActionResponse(body);
 	if (
 		!action ||
@@ -371,13 +500,49 @@ function render(
 		(action.app &&
 			(action.app !== command.request.app ||
 				action.subjectId !== command.request.subjectId)) ||
-		(action.decision === "accepted" &&
-			command.request.verb === "inspect-source") ||
-		(action.decision === "inspected" &&
-			command.request.verb !== "inspect-source")
+		(action.decision !== "inspected" &&
+			(action.decision !== "denied" || action.evidenceRefs.length !== 0))
 	)
 		throw new Error("Mismatched release receipt.");
-	return actionResult(action, json);
+	if (action.decision === "inspected") {
+		const [
+			idempotencyKey,
+			planDigest,
+			targetId,
+			sourceDigest,
+			policyVersion,
+			predecessor,
+		] = action.evidenceRefs;
+		if (
+			command.request.verb !== "propose" ||
+			action.evidenceRefs.length !== 6 ||
+			!action.evidenceRefs.every((ref) => id.safeParse(ref).success) ||
+			targetId !== command.request.params.targetId
+		)
+			throw new Error("Invalid proposal preview");
+		const preview = {
+			idempotencyKey,
+			planDigest,
+			targetId,
+			sourceDigest,
+			policyVersion,
+			predecessor,
+		};
+		return result(
+			0,
+			[
+				"Proposal preview. No review requested.",
+				`Plan ${planDigest}`,
+				`Target ${targetId}`,
+				`Source ${sourceDigest}`,
+				`Policy ${policyVersion}`,
+				`Predecessor ${predecessor}`,
+				`After review, replace --preview with --reviewed --idempotency-key ${idempotencyKey}`,
+			].join("\n"),
+			json ? JSON.stringify({ ...action, preview }) : undefined,
+		);
+	}
+	return actionResult(action, json, command.request.verb);
 }
 export async function runCdReleaseCommand(
 	argv: readonly string[],
@@ -407,17 +572,30 @@ export async function runCdReleaseCommand(
 			command.json ? JSON.stringify(response) : undefined,
 		);
 	}
-	const command = parseCdReleaseArguments(argv);
+	const command = parseCdReleaseArguments(argv, true);
 	if (!command || command.kind === "invalid")
 		return failure("INVALID_REQUEST", command?.json ?? false);
 	if (command.kind === "help") return result(0, command.text);
-	const send = await openCdReleaseSession(client).catch(() => undefined);
-	if (!send) return failure("UNAUTHENTICATED", command.json);
+	const session = await openCdReleaseSession(client).catch(() => undefined);
+	if (!session) return failure("UNAUTHENTICATED", command.json);
 	try {
-		return render(command, await send(command));
+		if (command.kind === "read") return await readRelease(command, session);
+		if (command.preview) return await previewProposal(command, session);
+		const receipt = await session.action(command.request);
+		if ("response" in receipt)
+			return actionResult(receipt.response, command.json, command.request.verb);
+		return failure(
+			receipt.reason === "UNKNOWN_OUTCOME" ||
+				receipt.reason === "INVALID_REQUEST"
+				? receipt.reason
+				: "UNAVAILABLE",
+			command.json,
+		);
 	} catch {
 		return failure(
-			command.kind === "action" && command.request.verb !== "inspect-source"
+			command.kind === "action" &&
+				!command.preview &&
+				command.request.verb !== "inspect-source"
 				? "UNKNOWN_OUTCOME"
 				: "UNAVAILABLE",
 			command.json,
