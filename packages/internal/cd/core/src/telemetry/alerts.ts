@@ -28,6 +28,17 @@ const AUTHZ_RUNBOOK = "packages/internal/cd/core/src/authz/README.md#runbook";
 
 export const CD_ALERT_RULES: readonly CdAlertRule[] = Object.freeze([
 	{
+		name: "CdReleaseHold",
+		metric: CD_METRICS.releaseAlert,
+		op: ">",
+		threshold: 0,
+		forMs: 0,
+		severity: "page",
+		summary:
+			"A release has an unresolved operation, missed two verification intervals or changed outside authority.",
+		runbook: RUNBOOK,
+	},
+	{
 		name: "CdReconcileLagHigh",
 		metric: CD_METRICS.reconcileLag,
 		op: ">",
@@ -160,6 +171,44 @@ export const CD_ALERT_RULES: readonly CdAlertRule[] = Object.freeze([
 ]);
 
 export const CD_SLOS: readonly CdSlo[] = Object.freeze([
+	{
+		name: "release-availability",
+		indicator: "hobo.infrastructure.health >= 0.999",
+		objective: 0.999,
+		windowMs: 28 * 86_400_000,
+		description: "99.9% of measured minutes reach 99.9% probe success.",
+	},
+	{
+		name: "release-errors",
+		indicator: "hobo.application.errors <= 0.01",
+		objective: 0.99,
+		windowMs: 28 * 86_400_000,
+		description: "99% of measured minutes have at most 1% failed requests.",
+	},
+	{
+		name: "release-latency",
+		indicator: "hobo.application.latency <= 0.5s",
+		objective: 0.99,
+		windowMs: 28 * 86_400_000,
+		description:
+			"99% of measured minutes have p95 request latency at most 500 ms.",
+	},
+	{
+		name: "release-saturation",
+		indicator: "hobo.application.saturation <= 0.9",
+		objective: 0.99,
+		windowMs: 28 * 86_400_000,
+		description:
+			"99% of measured minutes stay at or below 90% resource utilization.",
+	},
+	{
+		name: "collection-freshness",
+		indicator: "latest complete observation age <= 90s",
+		objective: 0.999,
+		windowMs: 28 * 86_400_000,
+		description:
+			"99.9% of independent minute checks find fresh paired telemetry.",
+	},
 	{
 		name: "reconcile-convergence",
 		indicator: `${CD_METRICS.reconcileLag} <= ${CD_DEFAULTS.unreachableAfterMs / 1_000}s`,
