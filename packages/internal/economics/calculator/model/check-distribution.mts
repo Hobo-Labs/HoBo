@@ -1,4 +1,3 @@
-import "./choice-memo.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -11,6 +10,7 @@ import {
 	postingKernel,
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { verifyChoiceDomain } from "./choice-memo.mts";
 import { firstFailure } from "./commercial-admission.mts";
 import { precisionPredicate, removeBlock } from "./precision.mts";
 import {
@@ -1720,6 +1720,7 @@ for (const [separator, suffix, line] of [
 console.log(
 	"Runtime and verifier policy keys distinguish every prefix, decision and quantity slot",
 );
+verifyChoiceDomain();
 const encodedIndex =
 	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
 	read("HistoryEncoding.smt2").replace(
