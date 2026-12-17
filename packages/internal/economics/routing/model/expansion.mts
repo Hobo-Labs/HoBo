@@ -144,6 +144,26 @@ return paths;
 		["(ite completed (+ outputs 1) outputs)", "(+ outputs 1)"],
 	] as const)
 		strictEqual(check(stack.replace(from, to)).split("\n")[1], "sat", from);
+
+	const coverage = read("DiscoveryCoverage.smt2").replace(
+		"; executable",
+		[
+			...definitions.slice(0, 3),
+			stack.split("\n").find((line) => line.startsWith("(define-fun full ")),
+		].join("\n"),
+	);
+	strictEqual(check(coverage), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(<= k wanted)", "(< k wanted)"],
+		["(and queued appended)", "queued"],
+		["(and emitted appended)", "appended"],
+		["(and advance (not finish))", "(and advance finish)"],
+		["(store prefix depth", "(store witness depth"],
+		["(= scan wanted))))", "true)))"],
+		["(and (= from node) (not known)", "(and (= from node) true"],
+		["(and finish (or full (not encoded)))", "(and finish full)"],
+	] as const)
+		strictEqual(check(coverage.replace(from, to)).split("\n")[1], "sat", from);
 	const admissionGuards = [
 		["unbound", "!n.resources.some((r) => r.id === item.id)", "(not bound)"],
 		["uncertified", 'item.status !== "estimated"', "(not estimated)"],
