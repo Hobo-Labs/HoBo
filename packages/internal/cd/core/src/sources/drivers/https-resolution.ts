@@ -30,8 +30,9 @@ import {
 	type HttpsSourceTransport,
 	openHttps,
 } from "./https-transport.js";
+import type { SourceNetworkPolicy } from "./private-origins.js";
 
-export interface HttpIndexResolution {
+export interface HttpIndexResolution extends SourceNetworkPolicy {
 	readonly approvedPaths: readonly string[];
 	readonly transport?: HttpsSourceTransport;
 	trustedDigest(
@@ -95,6 +96,7 @@ export function pinnedIndexTransport(
 				headers,
 				bounded,
 				policy.transport,
+				policy,
 			);
 			return response ?? new Response(null, { status: 403 });
 		},
@@ -131,8 +133,8 @@ export function createHttpsResolution(
 			const ref = artifact.artifact;
 			if (
 				ref?.ecosystem !== "http" ||
-				!approvedEndpoint(subscription.locator, bases) ||
-				!approvedEndpoint(ref.coordinate, bases) ||
+				!approvedEndpoint(subscription.locator, bases, policy.privateOrigins) ||
+				!approvedEndpoint(ref.coordinate, bases, policy.privateOrigins) ||
 				!ref.mediaType ||
 				!artifact.version ||
 				artifact.version.length > 256
@@ -154,8 +156,13 @@ export function createHttpsResolution(
 		},
 		async stream({ artifact, subscription, signal }, ctx) {
 			const ref = artifact.artifact;
-			const endpoint = ref && approvedEndpoint(ref.coordinate, bases);
-			const index = approvedEndpoint(subscription.locator, bases);
+			const endpoint =
+				ref && approvedEndpoint(ref.coordinate, bases, policy.privateOrigins);
+			const index = approvedEndpoint(
+				subscription.locator,
+				bases,
+				policy.privateOrigins,
+			);
 			if (!endpoint || !index || !ref) return denied();
 			const auth = await credentialHeaders(
 				credentials,
@@ -183,6 +190,7 @@ export function createHttpsResolution(
 				{ ...auth.value, accept: ref.mediaType },
 				signal,
 				policy.transport,
+				policy,
 			);
 			if (!response) return denied();
 			const cancel = () => {

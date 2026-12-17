@@ -1,6 +1,6 @@
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 
-import type { McpPrincipal } from "./auth.js";
+import type { AuthContext, McpPrincipal } from "./auth.js";
 
 // S3-06 — per-principal / per-tenant backpressure at the tool-call boundary
 // (NFR-019). A token bucket (burst capacity + steady refill) plus an optional
@@ -92,92 +92,126 @@ export function rateLimitKey(tenant: string, principal: McpPrincipal): string {
  * two identical call sequences at identical clock values decide identically.
  */
 export function createRateLimiter(policy: RateLimitPolicy): RateLimiter {
+	return createBuckets(policy);
+}
+
+export function createReadLimiter(policy: RateLimitPolicy) {
+	const buckets = createBuckets(policy);
+	return (
+		auth: Pick<AuthContext, "tenant" | "subject" | "principal">,
+		now: number,
+	) =>
+		buckets.check({
+			tenant: auth.tenant,
+			principal: auth.principal,
+			subject: auth.subject,
+			now,
+		}).allowed;
+}
+
+function createBuckets(policy: RateLimitPolicy) {
 	const states = new Map<string, BucketState>();
 
 	function stateFor(key: string, now: number): BucketState {
 		const existing = states.get(key);
-		if (existing) return existing;
-		const created: BucketState = {
+		if (existing) return { ...existing };
+		return {
 			tokens: policy.capacity,
 			lastRefill: now,
 			windowStart: now,
 			windowCount: 0,
 		};
-		states.set(key, created);
-		return created;
+	}
+
+	function consume(
+		state: BucketState,
+		key: string,
+		now: number,
+	): RateLimitDecision {
+		const elapsed = Math.max(0, now - state.lastRefill);
+		const refills = Math.floor(elapsed / policy.refillIntervalMs);
+		if (refills > 0) {
+			state.tokens = Math.min(
+				policy.capacity,
+				state.tokens + refills * policy.refillTokens,
+			);
+			state.lastRefill += refills * policy.refillIntervalMs;
+		}
+
+		if (policy.quota && now - state.windowStart >= policy.quota.windowMs) {
+			state.windowStart = now;
+			state.windowCount = 0;
+		}
+
+		const quotaRemaining = policy.quota
+			? Math.max(0, policy.quota.limit - state.windowCount)
+			: Number.POSITIVE_INFINITY;
+
+		if (policy.quota && state.windowCount >= policy.quota.limit) {
+			const retryAfterMs = Math.max(
+				0,
+				state.windowStart + policy.quota.windowMs - now,
+			);
+			return {
+				allowed: false,
+				key,
+				reason: "quota",
+				retryAfterMs,
+				remainingTokens: Math.floor(state.tokens),
+				quotaRemaining: 0,
+			};
+		}
+
+		if (state.tokens < 1) {
+			const sinceRefill = Math.max(0, now - state.lastRefill);
+			const retryAfterMs = Math.max(0, policy.refillIntervalMs - sinceRefill);
+			return {
+				allowed: false,
+				key,
+				reason: "rate",
+				retryAfterMs,
+				remainingTokens: 0,
+				quotaRemaining:
+					quotaRemaining === Number.POSITIVE_INFINITY ? -1 : quotaRemaining,
+			};
+		}
+
+		state.tokens -= 1;
+		state.windowCount += 1;
+		return {
+			allowed: true,
+			key,
+			reason: "ok",
+			retryAfterMs: 0,
+			remainingTokens: Math.floor(state.tokens),
+			quotaRemaining:
+				quotaRemaining === Number.POSITIVE_INFINITY
+					? -1
+					: Math.max(0, quotaRemaining - 1),
+		};
 	}
 
 	return {
-		check({ tenant, principal, now }) {
+		check({
+			tenant,
+			principal,
+			now,
+			subject,
+		}: Parameters<RateLimiter["check"]>[0] & { subject?: string }) {
 			const key = rateLimitKey(tenant, principal);
-			const state = stateFor(key, now);
-
-			// Lazy refill: add whole intervals' worth of tokens since the last refill.
-			const elapsed = Math.max(0, now - state.lastRefill);
-			const refills = Math.floor(elapsed / policy.refillIntervalMs);
-			if (refills > 0) {
-				state.tokens = Math.min(
-					policy.capacity,
-					state.tokens + refills * policy.refillTokens,
-				);
-				state.lastRefill += refills * policy.refillIntervalMs;
+			const actorKey = JSON.stringify([tenant, principal.kind, principal.id]);
+			const actor = stateFor(actorKey, now);
+			const decision = consume(actor, key, now);
+			if (!decision.allowed) return decision;
+			if (subject !== undefined) {
+				const subjectKey = JSON.stringify([tenant, subject]);
+				const account = stateFor(subjectKey, now);
+				const shared = consume(account, key, now);
+				if (!shared.allowed) return shared;
+				states.set(subjectKey, account);
 			}
-
-			// Roll the quota window if it has elapsed.
-			if (policy.quota && now - state.windowStart >= policy.quota.windowMs) {
-				state.windowStart = now;
-				state.windowCount = 0;
-			}
-
-			const quotaRemaining = policy.quota
-				? Math.max(0, policy.quota.limit - state.windowCount)
-				: Number.POSITIVE_INFINITY;
-
-			// Quota is the hard ceiling: exhausting it throttles until the window rolls.
-			if (policy.quota && state.windowCount >= policy.quota.limit) {
-				const retryAfterMs = Math.max(
-					0,
-					state.windowStart + policy.quota.windowMs - now,
-				);
-				return {
-					allowed: false,
-					key,
-					reason: "quota",
-					retryAfterMs,
-					remainingTokens: Math.floor(state.tokens),
-					quotaRemaining: 0,
-				};
-			}
-
-			// Then the burst bucket.
-			if (state.tokens < 1) {
-				const sinceRefill = Math.max(0, now - state.lastRefill);
-				const retryAfterMs = Math.max(0, policy.refillIntervalMs - sinceRefill);
-				return {
-					allowed: false,
-					key,
-					reason: "rate",
-					retryAfterMs,
-					remainingTokens: 0,
-					quotaRemaining:
-						quotaRemaining === Number.POSITIVE_INFINITY ? -1 : quotaRemaining,
-				};
-			}
-
-			// Allowed — consume one token and one quota unit.
-			state.tokens -= 1;
-			state.windowCount += 1;
-			return {
-				allowed: true,
-				key,
-				reason: "ok",
-				retryAfterMs: 0,
-				remainingTokens: Math.floor(state.tokens),
-				quotaRemaining:
-					quotaRemaining === Number.POSITIVE_INFINITY
-						? -1
-						: Math.max(0, quotaRemaining - 1),
-			};
+			states.set(actorKey, actor);
+			return decision;
 		},
 	};
 }
