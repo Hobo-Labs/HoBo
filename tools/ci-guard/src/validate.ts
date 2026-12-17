@@ -369,8 +369,7 @@ function validateHoboCiWorkflow(
 	}
 	const releaseWorkflow =
 		findWorkflow(workflows, "release-hobo.yml")?.content ?? "";
-	const qualification =
-		workflowJob(releaseWorkflow, "release-main-train-gate") ?? "";
+	const qualification = workflowJob(releaseWorkflow, "release-qualify") ?? "";
 	const verifiesScheduledMain =
 		/^ {2}schedule:\s*$/mu.test(workflowSection(releaseWorkflow, "on") ?? "") &&
 		qualification.includes("ref: ${{ github.sha }}") &&
