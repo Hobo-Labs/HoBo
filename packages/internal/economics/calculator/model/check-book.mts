@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
+import { kernelTerms } from "./check-kernel.mts";
+import { unboundedExpiry } from "./scenario.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -637,4 +639,61 @@ for (const [x, y] of [
 }
 console.log(
 	"Compiled valuation and posting select the earliest active failure across 21 sites",
+);
+const expiry = holes.get("$expiry"),
+	sort = holes.get("$sort"),
+	valid = kernelTerms.get("validAt");
+ok(expiry && sort && valid);
+const lotOrder = read("LotOrder.smt2")
+	.replace("@expiry", emit(expiry))
+	.replace("@sort", emit(sort))
+	.replace("@valid", valid)
+	.replace("@forever", String(unboundedExpiry));
+strictEqual(check(lotOrder), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[String(unboundedExpiry), "8589934590"],
+	[emit(sort), "(- b a)"],
+	[emit(expiry), "stamp"],
+	[valid, "(and (<= a t) (<= t b))"],
+	["(and (= cmp 0) before)", "false"],
+] as const)
+	strictEqual(check(lotOrder.replace(from, to)).split("\n")[1], "sat", from);
+const modelSource = ts.createSourceFile(
+	"scenario.mts",
+	read("scenario.mts"),
+	ts.ScriptTarget.ESNext,
+	true,
+);
+const comparisons: ts.Node[] = [];
+const deadlines: ts.Node[] = [];
+function collectExpiry(node: ts.Node) {
+	if (
+		ts.isCallExpression(node) &&
+		node.expression.getText() === "balances(account).sort"
+	) {
+		strictEqual(node.arguments.length, 1);
+		const fn = node.arguments[0];
+		ok(fn);
+		comparisons.push(fn);
+	}
+	if (ts.isPropertyAssignment(node) && node.name.getText() === "expires")
+		deadlines.push(node.initializer);
+	ts.forEachChild(node, collectExpiry);
+}
+collectExpiry(modelSource);
+for (const [nodes, source] of [
+	[
+		comparisons,
+		"(a,b)=>(a.expires??unboundedExpiry)-(b.expires??unboundedExpiry)",
+	],
+	[deadlines, "lifetime?at+lifetime:unboundedExpiry"],
+] as const) {
+	strictEqual(nodes.length, 1);
+	const first = nodes[0],
+		statement = parse(source).statements[0];
+	ok(first && statement && ts.isExpressionStatement(statement));
+	bind(statement.expression, first, new Map());
+}
+console.log(
+	"Lot expiry, availability and stable spending order agree over uint32 dates and lifetimes",
 );
