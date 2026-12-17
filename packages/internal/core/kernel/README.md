@@ -32,6 +32,15 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/contained-path` entrypoint joins an untrusted archive member
+or request name to a root. `resolveInside(root, member, link?)` returns a
+branded `ContainedPath` or throws `PathEscapeError`. It refuses empty names,
+NUL, backslashes, absolute paths and `..` segments, follows symlinks already
+on disk and refuses any that leave the root, and refuses symlink or hardlink
+members whose target leaves the root. Extractors, unpackers and cache
+restores call it before writing; the `no-unchecked-archive-join` anti-slop
+rule flags joins that skip it.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards

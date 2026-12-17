@@ -56,6 +56,10 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./contained-path": {
+			"types": "./dist/contained-path.d.ts",
+			"default": "./dist/contained-path.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
