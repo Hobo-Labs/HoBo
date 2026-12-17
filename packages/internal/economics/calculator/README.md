@@ -1088,3 +1088,5 @@ The kernel checker rejects missing exports, generators and asynchronous declarat
 The module checker counts unconditional top-level reads of emitted JavaScript through the checked UTF-8 reader or readFileSync. Unused URL construction, nested reads, short circuits and type-only dependencies cannot supply coverage. Both proof and runtime import walks grow insertion-ordered sets from their declared roots.
 
 The proof and runtime inventories use one insertion-ordered traversal. Each eligible edge extends the same live set that supplies the iterator. EpsilonClosure checks the least closed set for arbitrary finite graphs, including cycles and empty seed sets. The module checker binds the traversal and rejects snapshots that miss new dependencies.
+
+Pricing parsers require dense arrays with exactly the indexed enumerable keys. A named property can otherwise survive the clone while disappearing from replay. The array guard checks each nested value and rejects ancestor cycles while allowing shared subtrees. ArrayShape checks key coverage, child traversal and path restoration.
