@@ -149,7 +149,7 @@ const funded = deficits(needed);
         frontier = next;
     }
     const best = frontier.get(funded);
-    if (!best)
+    if ($noReceipt)
         return { status: "insufficient-credits" };
     const remaining = new Map(best.assets);
     for (const [id, value] of usage)
@@ -484,6 +484,8 @@ strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
 ok(/^\d$/.test(scale));
 const missing = captured("missing");
+const noReceipt = captured("noReceipt");
+ok(noReceipt === "!best" || noReceipt === "best");
 ok(missing === "!best" || missing === "best");
 const excluded = captured("excluded");
 const finished = captured("finished"),
@@ -1981,14 +1983,20 @@ return {checks:verifyReport(r,report),report};
 	parse(certifier.getText()),
 	new Map(),
 );
-const failureReplay = read("FailureReplay.smt2").replace(
-	/@(\w+)/g,
-	(_, name: string) => {
+const workEnd = workReplay.indexOf("(check-sat)");
+ok(workEnd > 0);
+const workExit = workReplay
+	.slice(0, workEnd)
+	.replace("(set-logic QF_LIA)", "")
+	.replace("(define-fun outcome ", "(define-fun workExit ");
+const failureReplay = read("FailureReplay.smt2")
+	.replace("@workExit", workExit)
+	.replace("@noReceipt", noReceipt === "!best" ? "(not receipt)" : "receipt")
+	.replace(/@(\w+)/g, (_, name: string) => {
 		const term = grantTerms.get(name);
 		ok(term, name);
 		return term;
-	},
-);
+	});
 const endOfOffer = failureReplay.indexOf("(check-sat)");
 ok(endOfOffer > 0);
 const offerDefinitions = failureReplay
@@ -2007,8 +2015,13 @@ strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(16)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(20)}`);
 for (const [from, to] of [
+	["(and running stop)", "stop"],
+	["(and running stop)", "(and running rowLimit)"],
+	["(ite (not receipt) 1 0)", "(ite receipt 1 0)"],
+	["(ite receipt 0 1)", "0"],
+	["(ite invalidBundle 3", "(ite invalidBundle 1"],
 	["(and rate converted)", "rate"],
 	["(ite badUsage 1 (ite badOffers 2", "(ite badOffers 2 (ite badUsage 1"],
 	["(= preflight 0)", "true"],
@@ -2023,9 +2036,9 @@ for (const [from, to] of [
 	],
 	["(>= amount 0)", "(> amount 0)"],
 	["(not refund)", "true"],
-	["(and checkWallet (= funding 3))", "(= funding 3)"],
+	["(and checkWallet (= replayFunding 3))", "(= replayFunding 3)"],
 	[
-		"(and checkWallet (= funding 0) finalError)",
+		"(and checkWallet (= replayFunding 0) finalError)",
 		"(and checkWallet finalError)",
 	],
 	["(>= stopped 0)", "false"],
