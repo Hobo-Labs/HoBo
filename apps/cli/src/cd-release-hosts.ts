@@ -105,11 +105,16 @@ function id(plan: ReviewedPlan, step: HostedStep) {
 	});
 }
 
-async function recorded(host: Host, operationId: string) {
+export async function readHostedReceipt(
+	host: Pick<Host, "store" | "tenant">,
+	operationId: string,
+) {
 	let saved: HostedReceipt | undefined;
-	for await (const event of host.store.read(stream(operationId))) {
+	const streamId = stream(operationId);
+	for await (const event of host.store.read(streamId)) {
 		if (
 			saved ||
+			event.streamId !== streamId ||
 			event.tenant !== host.tenant ||
 			event.type !== "hosting.ReleaseObserved" ||
 			event.seq !== 1 ||
@@ -171,7 +176,7 @@ async function reviewedRevision(
 		)
 			return denied();
 		if (index >= position) continue;
-		const saved = await recorded(host, id(plan, current));
+		const saved = await readHostedReceipt(host, id(plan, current));
 		if (
 			!saved ||
 			saved.requestDigest !== current.configDigest ||
@@ -207,7 +212,7 @@ async function persist(
 			},
 		);
 	} catch {
-		const previous = await recorded(host, ref.operationId);
+		const previous = await readHostedReceipt(host, ref.operationId);
 		if (!previous || !isDeepStrictEqual(previous, result)) return denied();
 	}
 	return hash(result);
@@ -406,7 +411,7 @@ export function createHostedReleaseBindings(
 		const journal = ports.mutationJournal;
 		const mutationId = `hosted-operation:${operationId}`;
 		const request = { mutationId, requestDigest: ref.requestDigest };
-		const saved = await recorded(host, operationId);
+		const saved = await readHostedReceipt(host, operationId);
 		if (saved) {
 			if (
 				saved.requestDigest !== ref.requestDigest ||
@@ -477,7 +482,7 @@ export function createHostedReleaseBindings(
 				releaseId(view.release) !== plan.releaseId
 			)
 				return denied();
-			const saved = await recorded(host, operationId);
+			const saved = await readHostedReceipt(host, operationId);
 			if (
 				saved &&
 				(saved.targetId !== step.targetId ||
@@ -488,7 +493,7 @@ export function createHostedReleaseBindings(
 			return saved;
 		},
 		async observe(step: HostedStep, ctx: CdContext) {
-			const saved = await recorded(host, checked(step, ctx));
+			const saved = await readHostedReceipt(host, checked(step, ctx));
 			if (
 				!saved ||
 				saved.targetId !== step.targetId ||

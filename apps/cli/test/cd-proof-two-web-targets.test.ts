@@ -348,37 +348,72 @@ describe("two web destinations on a loopback machine and fixture provider transp
 		}
 		const binding = selection("vercel");
 		const step = webStep(binding, "promote", "dpl_old");
-		const parsed = parseRelease(
-			JSON.stringify({
-				v: 1,
-				app: "shop",
-				version: "2.4.0",
-				members: [
-					{
-						key: step.memberKey,
-						type: "staged",
-						os: "portable",
-						arch: "universal",
-						entry: "",
-						revision: {
-							provider: "vercel",
-							account: step.target.account,
-							project: step.target.project,
-							id: "dpl_next",
+		function revision(id: string) {
+			const parsed = parseRelease(
+				JSON.stringify({
+					v: 1,
+					app: "shop",
+					version: "2.4.0",
+					members: [
+						{
+							key: step.memberKey,
+							type: "staged",
+							os: "portable",
+							arch: "universal",
+							entry: "",
+							revision: {
+								provider: "vercel",
+								account: step.target.account,
+								project: step.target.project,
+								id,
+							},
 						},
-					},
-				],
-			}),
-		);
-		const member = parsed.ok && parsed.value.members[0];
-		if (!member) throw new Error("missing immutable revision");
-		const assigned = await dispatchHostedCommand(
-			{ step, member, binding, observe: false, operationId: hash("assign") },
-			ports(),
-			ctx,
-		);
-		expect(assigned.observedVersion).toBe("dpl_next");
+					],
+				}),
+			);
+			const member = parsed.ok && parsed.value.members[0];
+			if (!member) throw new Error("missing immutable revision");
+			return member;
+		}
+		const promote = {
+			step,
+			binding,
+			member: revision("dpl_next"),
+			operationId: hash("assign"),
+		};
+		const rollback = {
+			binding,
+			step: webStep(binding, "restore", "dpl_next"),
+			member: revision("dpl_old"),
+			operationId: hash("restore"),
+			observe: false,
+		};
+		const restore = () => dispatchHostedCommand(rollback, ports(), ctx);
+		const observe = () =>
+			dispatchHostedCommand({ ...promote, observe: true }, ports(), ctx);
+		vercel.state.disconnect = true;
+		await expect(
+			dispatchHostedCommand({ ...promote, observe: false }, ports(), ctx),
+		).rejects.toThrow();
+		await store.close();
+		store = open();
+		await expect(observe()).rejects.toThrow();
+		vercel.state.disconnect = false;
+		vercel.state.offline = false;
+		await expect(restore()).rejects.toThrow("in-flight or uncertain");
+		await expect(observe()).resolves.toMatchObject({
+			observedVersion: "dpl_next",
+		});
+		await store.close();
+		store = open();
+		await expect(observe()).resolves.toMatchObject({
+			observedVersion: "dpl_next",
+		});
 		expect(vercel.writes).toEqual(["POST"]);
+		await expect(restore()).resolves.toMatchObject({
+			observedVersion: "dpl_old",
+		});
+		expect(vercel.writes).toEqual(["POST", "POST"]);
 	}, 30000);
 	it("expires isolated content in two passes despite a lost response", async ({
 		onTestFinished,

@@ -25,5 +25,5 @@
 			]
 		}
 	},
-	"include": ["../scripts", "../ui", "./*.mts"]
+	"include": ["../scripts", "../ui", "./*.mts", "./tests/*.mts"]
 }

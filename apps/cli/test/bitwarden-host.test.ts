@@ -88,3 +88,26 @@ it("replaces a stranded preview without replacing an authorized candidate", asyn
 	await expect(host.pin(binding, old, "stage", read)).rejects.toThrow();
 	host.close();
 });
+
+it("persists only matching completed grants and revokes a candidate on write failure", async () => {
+	const save = vi.fn(() => {
+		throw Error("disk unavailable");
+	});
+	const host = createBitwardenRelayHost(
+		binding,
+		async () => () => async () => new Response(null, { status: 200 }),
+		save,
+	);
+	await host.pin(binding, old, "stage", read, "one");
+	await expect(
+		host.pin(binding, old, "authorize", read, "two"),
+	).rejects.toThrow();
+	await host.pin(binding, old, "authorize", read, "one");
+	expect(save).not.toHaveBeenCalled();
+	await expect(
+		host.pin(binding, old, "complete", read, "one"),
+	).rejects.toThrow();
+	expect(save).toHaveBeenCalledWith(old, "one");
+	expect((await host.handle(request(old))).status).toBe(503);
+	host.close();
+});
