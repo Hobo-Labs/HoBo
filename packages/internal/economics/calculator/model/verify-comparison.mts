@@ -106,7 +106,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 			strictEqual(result.dimension, item.dimension);
 			p.check(
 				"first unpriced dimension",
-				all(...priced, String(converted === undefined)),
+				all(priced, String(converted === undefined)),
 				"sat",
 			);
 			return p.prove();
@@ -129,7 +129,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 			lines.push(equal(charge, decimal(line?.amount ?? "")));
 		}
 	}
-	p.check("exact price for every used tariff", all(...priced), "sat");
+	p.check("exact price for every used tariff", all(priced), "sat");
 	const negative = any(Array.from(usage.values(), (x) => `(< ${x} 0)`));
 	if (result.status === "credit-refund-unsupported") {
 		p.check("credit refund", negative, "sat");
@@ -222,7 +222,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 	p.check(
 		"invoice and wallet witness",
 		all(
-			...lines,
+			lines,
 			recordMatches(usage, result.usage),
 			recordMatches(assets, result.remaining, issued),
 			equal(total, decimal(result.cash)),

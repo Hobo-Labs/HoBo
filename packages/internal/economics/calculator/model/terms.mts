@@ -22,8 +22,8 @@ export function decimal(value: string | number) {
 export function sum(values: string[]) {
 	return values.length > 0 ? `(+ 0.0 ${values.join(" ")})` : "0.0";
 }
-export function all(...conditions: string[]) {
-	return `(and true ${conditions.join(" ")})`;
+export function all(...conditions: (string | readonly string[])[]) {
+	return `(and true ${conditions.flat().join(" ")})`;
 }
 export function any(conditions: string[]) {
 	return `(or false ${conditions.join(" ")})`;
@@ -58,7 +58,7 @@ export function tariffDomain(rate: MeterRate) {
 		);
 	return all(
 		basis,
-		...rate.bands.map((band, i) => {
+		rate.bands.map((band, i) => {
 			const previous = rate.bands[i - 1];
 			return all(
 				previous
@@ -197,16 +197,18 @@ export function recordMatches(
 	reported: Record<string, string>,
 	present: Map<string, string> = new Map(),
 ) {
-	const keys = new Set([...values.keys(), ...Object.keys(reported)]);
+	const keys = new Set([
+		...values.keys(),
+		...present.keys(),
+		...Object.keys(reported),
+	]);
 	return all(
-		...Array.from(keys, (key) => {
+		Array.from(keys, (key) => {
 			const exists = present.get(key) ?? String(values.has(key));
-			return Object.hasOwn(reported, key)
-				? all(
-						exists,
-						equal(values.get(key) ?? "0", decimal(reported[key] ?? "")),
-					)
-				: `(not ${exists})`;
+			if (!Object.hasOwn(reported, key)) return `(not ${exists})`;
+			const value = values.get(key);
+			if (value === undefined) return "false";
+			return all(exists, equal(value, decimal(reported[key] ?? "")));
 		}),
 	);
 }

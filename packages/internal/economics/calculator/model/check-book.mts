@@ -6,6 +6,7 @@ import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { unboundedExpiry } from "./scenario.mts";
+import { recordMatches } from "./terms.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -697,3 +698,35 @@ for (const [nodes, source] of [
 console.log(
 	"Lot expiry, availability and stable spending order agree over uint32 dates and lifetimes",
 );
+
+for (const name of ["account", "__proto__", "toString", "constructor", "0"]) {
+	const values = new Map([[name, "amount"]]);
+	const presence = new Map([[name, "existsHere"]]);
+	const empty = new Map<string, string>();
+	const report = Object.fromEntries([[name, "17"]]);
+	const emptyReport = {};
+	const tests = [
+		[
+			recordMatches(values, report, presence),
+			"(and existsHere (= amount reported))",
+		],
+		[recordMatches(values, emptyReport, presence), "(not existsHere)"],
+		[recordMatches(empty, emptyReport, presence), "(not existsHere)"],
+		[recordMatches(empty, report, presence), "false"],
+		[recordMatches(empty, { [name]: "0" }, presence), "false"],
+		[recordMatches(values, report), "(= amount reported)"],
+		[recordMatches(values, emptyReport), "false"],
+		[recordMatches(empty, report), "false"],
+	] as const;
+	const model = `(set-logic QF_LRA)
+ (declare-const existsHere Bool)(declare-const amount Real)(declare-const prefix Bool)(declare-const reported Real)
+ (check-sat)
+ (assert (not (and ${tests.map(([actual, expected]) => `(= (and prefix ${actual.replaceAll("17.0", "reported")}) (and prefix ${expected}))`).join(" ")})))
+ (check-sat)`;
+	strictEqual(check(model), "sat\nunsat", name);
+	for (const [from, to] of [
+		["(not existsHere)", "true"],
+		["(= amount reported)", "true"],
+	] as const)
+		strictEqual(check(model.replace(from, to)), "sat\nsat", from);
+}
