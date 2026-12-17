@@ -164,6 +164,28 @@ describe("application release normalization", () => {
 		}
 		expect(identities.size).toBe(1);
 	});
+	it("binds a member version to its retained index independently of the release version", async () => {
+		const deps = harness();
+		const input = { ...candidate(), payload: raw };
+		const member = input.release.members[0];
+		if (!member) throw new Error("missing member");
+		member.version = "1.7.0";
+		const result = await normalizeApplicationRelease(input, deps, context());
+		if (!result.ok) throw new Error(result.reasons[0]?.message);
+		const { manifest } = result.value;
+		const index = manifest.artifacts.find(
+			(ref) => ref.name === "application.index",
+		);
+		if (!index) throw new Error("missing index");
+		const bytes = await deps.artifacts.get(pinned(index.digest));
+		expect(new TextDecoder().decode(bytes)).toContain('"version":"1.7.0"');
+		expect(await deps.artifacts.get(pinned(digest))).toEqual(hello);
+		const verify = () =>
+			verifyApplicationContent(input.release, "web", manifest, context(), deps);
+		expect(await verify()).toBe(true);
+		member.version = "1.8.0";
+		expect(await verify()).toBe(false);
+	});
 	it.each(["application.declaration", "application.index"])(
 		"rejects missing or substituted %s bytes after normalization",
 		async (name) => {

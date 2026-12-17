@@ -224,10 +224,15 @@ describe("SQLite native fence operation", () => {
 	});
 });
 
-it("serializes a native fence release against operation claims from another process", async () => {
+it("serializes a native fence release against operation claims from a worker", async ({
+	onTestFinished,
+}) => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-fence-race-")),
 		path = join(dir, "source.db");
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
 	const engine = createSqliteEngine({ path, operationReceivers: receivers });
+	onTestFinished(() => engine.close());
+	await engine.datasets.ensureDataset(schema);
 	const { Worker } = await import("node:worker_threads"),
 		{ once } = await import("node:events");
 	const worker = new Worker(
@@ -255,39 +260,65 @@ it("serializes a native fence release against operation claims from another proc
 			},
 		},
 	);
-	try {
-		await engine.datasets.ensureDataset(schema);
-		const [ready] = await once(worker, "message");
-		expect(ready).toEqual({ ready: true });
-		if (!engine.fence?.operation) throw new Error("missing operation port");
-		for (let i = 0; i < 8; i++) {
-			const scope = scopeOf("orders", `tenant-${i}`);
-			const grant = await engine.fence.raise({ scope, reason: "cutover" });
-			const reply = once(worker, "message");
-			worker.postMessage({ scope, token: grant.fenceToken });
-			let claim: FenceOperationClaim | undefined;
-			try {
-				claim = await engine.fence.operation.claim({
-					scope,
-					fenceToken: grant.fenceToken,
-					operationId: `race-${i}`,
-					routeDigest: digest,
-					receiverKeyId: "router",
-				});
-			} catch {}
-			const [message] = await reply;
-			expect(Boolean(claim) && message.released === true).toBe(false);
-			if (claim) {
-				await engine.fence.operation.complete(receipt(claim));
-				await engine.fence.release({ scope, fenceToken: grant.fenceToken });
-			} else if (!message.released) {
-				await engine.fence.release({ scope, fenceToken: grant.fenceToken });
-			}
-		}
-	} finally {
-		worker.postMessage({ stop: true });
+	onTestFinished(async () => {
 		await worker.terminate();
+	});
+	const [ready] = await once(worker, "message");
+	expect(ready).toEqual({ ready: true });
+	if (!engine.fence?.operation) throw new Error("missing operation port");
+	for (let i = 0; i < 8; i++) {
+		const scope = scopeOf("orders", `tenant-${i}`);
+		const grant = await engine.fence.raise({ scope, reason: "cutover" });
+		const reply = once(worker, "message");
+		worker.postMessage({ scope, token: grant.fenceToken });
+		let claim: FenceOperationClaim | undefined;
+		try {
+			claim = await engine.fence.operation.claim({
+				scope,
+				fenceToken: grant.fenceToken,
+				operationId: `race-${i}`,
+				routeDigest: digest,
+				receiverKeyId: "router",
+			});
+		} catch {}
+		const [message] = await reply;
+		expect(Boolean(claim) && message.released === true).toBe(false);
+		if (claim) {
+			await engine.fence.operation.complete(receipt(claim));
+			await engine.fence.release({ scope, fenceToken: grant.fenceToken });
+		} else if (!message.released) {
+			await engine.fence.release({ scope, fenceToken: grant.fenceToken });
+		}
+	}
+	const exited = once(worker, "exit");
+	worker.postMessage({ stop: true });
+	expect(await exited).toEqual([0]);
+}, 45_000);
+
+it("opens an engine while another connection briefly holds a write lock", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-fence-open-"));
+	const path = join(dir, "source.db");
+	const initial = createSqliteEngine({ path, operationReceivers: receivers });
+	await initial.close();
+	const { Worker } = await import("node:worker_threads");
+	const { once } = await import("node:events");
+	const worker = new Worker(
+		`
+		const { parentPort, workerData } = require('node:worker_threads');
+		const { DatabaseSync } = require('node:sqlite');
+		const db = new DatabaseSync(workerData.path);
+		db.exec('BEGIN IMMEDIATE');
+		parentPort.postMessage({ locked: true });
+		setTimeout(() => { db.exec('COMMIT'); db.close(); parentPort.close(); }, 250);
+		`,
+		{ eval: true, workerData: { path } },
+	);
+	try {
+		expect((await once(worker, "message"))[0]).toEqual({ locked: true });
+		const engine = createSqliteEngine({ path, operationReceivers: receivers });
 		await engine.close();
+	} finally {
+		await worker.terminate();
 		rmSync(dir, { recursive: true, force: true });
 	}
-}, 45_000);
+}, 15_000);

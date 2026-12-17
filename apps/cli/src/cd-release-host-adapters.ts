@@ -334,7 +334,11 @@ export async function dispatchHostedCommand(
 			credentialRef,
 		);
 		const result = observe
-			? await adapter.inspect(selection, operationId)
+			? await adapter.reconcile(
+					selection,
+					operationId,
+					operation === "restore" ? "rollback" : "promote",
+				)
 			: operation === "restore"
 				? await adapter.restore(selection, operationId)
 				: await adapter.promote(selection, operationId);
