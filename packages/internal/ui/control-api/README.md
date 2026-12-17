@@ -15,14 +15,12 @@ const server = await createControlApiServer({
 
 CLI: `hobo serve control` or programmatic start above.
 
-The Station routes are unauthenticated, so the server answers them only for
-its own origin. It sends no CORS grant and refuses with 403 any request whose
-`Origin` is not the request's own `Host`, or, on a loopback listener, whose
-`Host` is not `127.0.0.1`, `localhost` or `[::1]` on its port. A web page the
-owner visits cannot read Station state or change connections, including
-through a body sent as `text/plain` to avoid a preflight or through a domain
-rebound to the loopback address. The authenticated CD and project mounts keep
-their own origin and CSRF checks.
+The station, connection, Yard and CD routes have no login, so the server
+answers only same-origin loopback requests. It sends no CORS headers. It
+refuses a `Host` other than the bound host and port (for loopback and
+wildcard binds: `127.0.0.1`, `localhost` or `[::1]`), a foreign `Origin` and
+a cross-site `Sec-Fetch-Site`. It also requires `application/json` on every
+POST, so a web page cannot change or read the owner's local state.
 
 PACT: `contracts/pacts/control-api.pact.json`
 

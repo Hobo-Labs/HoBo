@@ -84,6 +84,7 @@ describe("conflict resolver", () => {
 			[file(".github/workflows/ci.yml", conflicted.merged)],
 			{},
 		],
+		["protected-path", [file(".hobo/ci\n.json", conflicted.merged)], {}],
 		[
 			"protected-path",
 			[file("db/migrations/1.sql", conflicted.merged)],

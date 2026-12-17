@@ -530,30 +530,3 @@ export function selectMigrationPattern(
 		digest: digestOf(body),
 	});
 }
-
-export function migrationDecisionToJson(
-	decision: MigrationDecision,
-): JsonObject {
-	return {
-		contract: decision.contract,
-		authority: decision.authority,
-		change: decision.change,
-		selected:
-			decision.selected === undefined
-				? null
-				: candidateToJson(decision.selected),
-		candidates: decision.candidates.map((candidate) =>
-			candidateToJson(candidate),
-		),
-		mappingFindings: decision.mappingFindings.map((finding) => ({
-			code: finding.code,
-			field: finding.field,
-			canonical: finding.canonical,
-			fidelity: finding.fidelity,
-			waiverKey: finding.waiverKey,
-			detail: finding.detail,
-		})),
-		catalogDigest: decision.catalogDigest,
-		digest: decision.digest,
-	};
-}

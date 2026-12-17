@@ -168,6 +168,7 @@ describe("@hobo/ui-control-api", () => {
 		);
 		expect(res.status).toBe(200);
 		expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
+		expect(res.headers.has("access-control-allow-origin")).toBe(false);
 		assert(res.body);
 		const reader = res.body.getReader();
 		const decoder = new TextDecoder();

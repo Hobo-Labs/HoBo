@@ -146,12 +146,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
   For pricing plans without workspace tests and plans with six workspace
-  shards, compare the local and distributed estimates with four test workers
-  per runner. Budget 75 seconds for local setup and reporting and 156 seconds for
-  distributed execution. Keep this conservative threshold for dispatch. For
-  independent workers the forecast deducts 34 seconds for the avoided join
-  based on runs 49323167688 and 49329518428. Require at least 20 seconds of projected savings. Plans
-  without workspace tests claim no shared workspace coverage.
+  shards, compare the local and distributed estimates. The estimate runs two
+  workspace shards at a time at 115 seconds each. On 2026-12-17 one runner
+  took 102 seconds for two shards and 356–529 seconds for five to seven.
+  Budget 75 seconds for local setup and reporting and 156 seconds for
+  distributed execution. For independent workers the forecast deducts 34
+  seconds for the avoided join based on runs 49323167688 and 49329518428.
+  Require at least 20 seconds of projected savings. Plans without workspace
+  tests claim no shared workspace coverage.
+  Before it splits any plan, the planner reads its own queue wait from the
+  run's jobs API. It adds 120 seconds plus four times that wait, up to 900
+  seconds, to the distributed estimate. It runs the plan itself unless the
+  split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
+  group waited 2–863 seconds, and this forecast missed by a median of 126
+  seconds. If the planner cannot read its wait, it keeps the split.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. For expensive CLI suites
@@ -207,8 +215,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install. The registered MCP launcher
+  preparation hook can finish without a second install. A group of
+  workspace test shards installs the packages for its own shards. If any of
+  those shards needs the complete lockfile, the group installs everything. The
+  data-live group installs its seven data and broker packages and their
+  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  40–48 seconds; the 64-project pricing install took 20–26 seconds.
+  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
@@ -327,9 +340,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker can trigger a complete replay. A failed check prevents that replay.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
-  machine sizes. Fork PRs skip this direct attempt. If capacity is unknown,
-  no provider qualifies or the direct worker fails to start, GitHub runs the
-  same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  machine sizes. Fork PRs skip this direct attempt. A merge group's direct
+  attempt has a reliability tier: it takes only a provider whose health,
+  measured from the live job queue, reaches `runnerRouting.mergeGroup.minPoolHealth`
+  in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
+  ledger-vouched provider is skipped). Pull requests keep every provider. If
+  capacity is unknown, no provider qualifies or the direct worker fails to
+  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,

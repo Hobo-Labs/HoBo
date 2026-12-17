@@ -359,7 +359,10 @@ async function freePort(host: string): Promise<number> {
 	return port;
 }
 
-async function boundedText(path: string, limit: number): Promise<string> {
+export async function boundedText(
+	path: string,
+	limit: number,
+): Promise<string> {
 	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
 	try {
 		const stat = await file.stat();
