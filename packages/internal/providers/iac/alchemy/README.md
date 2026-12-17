@@ -1211,3 +1211,5 @@ JournalSafety checks the TLA+ safety clauses against the compiled acceptance and
 StationFreshness discharges the station expiry premise against the dispatched resource and age bound. Every accepted command records an exact millisecond stamp in the validity window of each sampled resource, including proposals whose acknowledgement is lost. The argument requires no ordering between the second actor clock read and the station clock read.
 
 JournalAccounting combines the stream counters, compiled acceptance guards and TLA+ set updates. It proves the prefix differences for issued and settled revisions and recovers the next stream length from holds and both set sizes. A failed application closes one reservation, while a refused or repeated settlement changes neither count.
+
+RoutingSignals now records stream position. A reservation requires two available slots, while a hold or resolution consumes the last available slot. JournalInterference compares the TLA+ guard and position increment with the compiled command and stream counters. The TLC instance uses six slots so a trace can exhaust storage before exhausting revisions.

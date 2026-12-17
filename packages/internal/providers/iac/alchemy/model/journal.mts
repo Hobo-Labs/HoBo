@@ -254,18 +254,22 @@ for (const [from, to] of [
 const signal = read("RoutingSignals.tla").replace(/\s+/g, " ").trim();
 const signalTransitions = String.raw`---- MODULE RoutingSignals ----
 EXTENDS Naturals, FiniteSets
-CONSTANTS MaxRevision, MaxObserved
-VARIABLES phase, revision, observed, issued, settled
-vars == <<phase,revision,observed,issued,settled>>
+CONSTANTS MaxRevision, MaxObserved, Capacity
+VARIABLES phase, revision, observed, issued, settled, position
+vars == <<phase,revision,observed,issued,settled,position>>
 Revisions == 1..MaxRevision
-Init == /\ phase = "Idle" /\ revision = 0 /\ observed = 0 /\ issued = {} /\ settled = {}
+Init == /\ position = 0 /\ phase = "Idle" /\ revision = 0 /\ observed = 0 /\ issued = {} /\ settled = {}
 Observe(r,t,optimal) ==
+ /\ position + (IF optimal THEN 2 ELSE 1) <= Capacity
+ /\ position' = position + 1
  /\ phase @pending "Pending" /\ r @newer revision /\ t @recent observed
  /\ revision' = r /\ observed' = t
  /\ phase' = IF optimal THEN @issued ELSE @held
  /\ issued' = IF @authorize THEN issued \cup {r} ELSE issued
  /\ UNCHANGED settled
 Resolve(r,success) ==
+ /\ position + 1 <= Capacity
+ /\ position' = position + 1
  /\ phase @active "Pending" /\ r @same revision
  /\ phase' = IF success THEN @applied ELSE @failed
  /\ settled' = settled \cup {r}
@@ -353,7 +357,10 @@ strictEqual(
 	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
-	["(and enabled room", "(and enabled true"],
+	["(and enabled tlaRoom", "(and enabled true"],
+	["(ite reserve 2 1)) capacity)", "1) capacity)"],
+	["(<= (+ stream 1) capacity)", "true"],
+	["(ite accepted (+ 1 stream) stream)", "(+ 1 stream)"],
 	["(distinct phase 2) (> incoming revision)", "true (> incoming revision)"],
 	["(>= stamp observed)))", "(> stamp observed)))"],
 	["(ite reserve 2 1) (ite success 3 1)", "1 (ite success 3 1)"],
@@ -381,6 +388,7 @@ strictEqual(
 	signal.slice(signal.indexOf("SingleFlight ==")),
 	String.raw`SingleFlight == issued \ settled = (IF phase = "Pending" THEN {revision} ELSE {})
 Authorized == settled \subseteq issued /\ (phase = "Applied" => revision \in settled)
+HasRoom == position <= Capacity /\ (phase = "Pending" => position < Capacity)
 NoReplay == \A k \in issued : k <= revision
 Monotone == [][revision' >= revision /\ observed' >= observed]_vars
 NoDuplicate == [][issued' # issued => Cardinality(issued') = Cardinality(issued)+1 /\ revision' > revision]_vars
@@ -392,12 +400,13 @@ strictEqual(
 	read("RoutingSignals.cfg")
 		.trim()
 		.replace(/\s+/g, " ")
-		.replace(/(MaxRevision|MaxObserved) = [1-9][0-9]*\b/g, "$1 = n"),
+		.replace(/(MaxRevision|MaxObserved|Capacity) = [1-9][0-9]*\b/g, "$1 = n"),
 	`SPECIFICATION Spec
 CONSTANT MaxRevision = n
 CONSTANT MaxObserved = n
+CONSTANT Capacity = n
 CHECK_DEADLOCK FALSE
-INVARIANTS SingleFlight Authorized NoReplay
+INVARIANTS SingleFlight Authorized HasRoom NoReplay
 PROPERTIES Monotone NoDuplicate FairSettlement`.replace(/\s+/g, " "),
 );
 const journalStep = interference.slice(

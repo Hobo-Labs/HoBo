@@ -7,6 +7,9 @@
  (and (<= 1 incoming maxRevision)
       (ite observe (and (<= 0 stamp maxObserved) @observe)
                    @resolve)))
+(define-fun tlaRoom () Bool
+ (ite observe (<= (+ stream (ite reserve 2 1)) capacity) (<= (+ stream 1) capacity)))
+(define-fun tlaPosition () Int (ite accepted (+ 1 stream) stream))
 (define-fun abstractPhase () Int (ite observe @observePhase @resolvePhase))
 (define-fun abstractRevision () Int (ite observe incoming revision))
 (define-fun abstractTime () Int (ite observe stamp observed))
@@ -25,7 +28,10 @@
 (check-sat)
 (push)
 (assert (not (and
- (= accepted (and enabled room (or observe (= receipt ticket))))
+ (= tlaRoom room)
+ (<= 0 tlaPosition capacity)
+ (=> (= finalPhase 2) (< tlaPosition capacity))
+ (= accepted (and enabled tlaRoom (or observe (= receipt ticket))))
  (ite accepted
   (and (= finalPhase abstractPhase) (= finalRevision abstractRevision)
        (= finalObserved abstractTime) (= nextIssued abstractIssued)
