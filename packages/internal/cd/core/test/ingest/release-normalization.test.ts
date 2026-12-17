@@ -164,6 +164,71 @@ describe("application release normalization", () => {
 		}
 		expect(identities.size).toBe(1);
 	});
+	it("binds a member version to its retained index independently of the release version", async () => {
+		const deps = harness();
+		const input = { ...candidate(), payload: raw };
+		const member = input.release.members[0];
+		if (!member) throw new Error("missing member");
+		member.version = "1.7.0";
+		const result = await normalizeApplicationRelease(input, deps, context());
+		if (!result.ok) throw new Error(result.reasons[0]?.message);
+		const { manifest } = result.value;
+		const index = manifest.artifacts.find(
+			(ref) => ref.name === "application.index",
+		);
+		if (!index) throw new Error("missing index");
+		const bytes = await deps.artifacts.get(pinned(index.digest));
+		expect(new TextDecoder().decode(bytes)).toContain('"version":"1.7.0"');
+		expect(await deps.artifacts.get(pinned(digest))).toEqual(hello);
+		const verify = () =>
+			verifyApplicationContent(input.release, "web", manifest, context(), deps);
+		expect(await verify()).toBe(true);
+		member.version = "1.8.0";
+		expect(await verify()).toBe(false);
+	});
+	it.each(["application.declaration", "application.index"])(
+		"rejects missing or substituted %s bytes after normalization",
+		async (name) => {
+			const deps = harness();
+			const input = { ...candidate(), payload: raw };
+			const result = await normalizeApplicationRelease(input, deps, context());
+			if (!result.ok) throw new Error("normalization failed");
+			const { manifest } = result.value;
+			const ref = manifest.artifacts.find((item) => item.name === name);
+			if (!ref) throw new Error("missing metadata");
+			const verify = () =>
+				verifyApplicationContent(
+					input.release,
+					"web",
+					manifest,
+					context(),
+					deps,
+				);
+			expect(await verify()).toBe(true);
+			const key = pinned(ref.digest);
+			const bytes = await deps.artifacts.get(key);
+			if (!bytes) throw new Error("missing bytes");
+			const changed = bytes.slice();
+			changed.fill(0);
+			expect(
+				await verifyApplicationContent(
+					input.release,
+					"web",
+					manifest,
+					context(),
+					{
+						artifacts: {
+							get: async (id) =>
+								id === key ? changed : deps.artifacts.get(id),
+						},
+					},
+				),
+			).toBe(false);
+			await deps.artifacts.delete(key, "test metadata loss", context());
+			expect(await deps.artifacts.get(pinned(digest))).toEqual(hello);
+			expect(await verify()).toBe(false);
+		},
+	);
 	it("sorts the loose index, distinguishes the original archive and retains its original bytes", async () => {
 		const files = new Map([
 			[entry, hello],

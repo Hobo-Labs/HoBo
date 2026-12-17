@@ -216,7 +216,9 @@ export function strandedRuns(input: {
 			const label = job.labels[0]?.toLowerCase();
 			return job.labels.length === 1 &&
 				label !== undefined &&
-				input.labels.has(label) &&
+				(input.labels.has(label) ||
+					(run.path === ".github/workflows/hobo-ci.yml" &&
+						!githubHostedOnly(job.labels))) &&
 				job.startedAtMs === undefined &&
 				job.abandonedAtMs === undefined
 				? [
