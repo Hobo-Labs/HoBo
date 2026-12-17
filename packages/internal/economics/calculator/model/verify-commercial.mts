@@ -168,7 +168,11 @@ export function certifyCommercial(
 	let checks = admission + replay.checks + meters.checks;
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
-	if (report.status === "incomplete") return { checks, report };
+	function certified() {
+		if (supplied !== undefined) deepStrictEqual(supplied, actual);
+		return { checks, report };
+	}
+	if (report.status === "incomplete") return certified();
 	ok(report.status === "optimal" || report.status === "infeasible");
 	if (report.status === "optimal") {
 		strictEqual(report.currency, r.currency);
@@ -275,8 +279,7 @@ export function certifyCommercial(
 		);
 	}
 	replay.confirm(report);
-	if (supplied) deepStrictEqual(supplied, actual);
-	return { checks, report };
+	return certified();
 }
 
 function exact(p: Solver, r: CommercialRequest, item: Optimal["choice"]) {
