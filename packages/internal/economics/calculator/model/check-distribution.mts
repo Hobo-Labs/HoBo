@@ -2258,3 +2258,64 @@ for (const [from, to] of [
 console.log(
 	"Plan, path, dispatch and worst outcome lookups stay inside the admitted collection bounds",
 );
+
+const meterCode = parse(
+	ts.transpileModule(read("scenario.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const meterFunction = meterCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "measure",
+);
+ok(
+	meterFunction &&
+		ts.isFunctionDeclaration(meterFunction) &&
+		meterFunction.body,
+);
+const windowScan = parse(`
+const frame=s.frames[finish];
+ok(frame);
+let start=finish;
+const cutoff=frame.at-(m.seconds??1);
+while(start>0){
+ const prior=s.frames[start-1];
+ ok(prior);
+ if(prior.at<=cutoff)break;
+ start--;
+}
+const observations=s.frames.slice(start,finish+1).flatMap((f)=>(f.samples??[]).filter((x)=>$keep));
+`);
+const meterTerms = new Map<string, ts.Node>();
+for (const [i, stmt] of windowScan.statements.entries()) {
+	const actual = meterFunction.body.statements[i];
+	ok(actual);
+	bind(stmt, actual, meterTerms);
+}
+const keep = meterTerms.get("$keep");
+ok(keep && ts.isBinaryExpression(keep));
+strictEqual(keep.left.getText(), "x.name");
+strictEqual(keep.right.getText(), "m.source");
+strictEqual(keep.operatorToken.getText(), "===");
+const sourceProjection = read("MeterProjection.smt2").replace(
+	"@keep",
+	"(= name source)",
+);
+strictEqual(check(sourceProjection), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= name source)", "true"],
+	["(store receipt count value)", "(store receipt local value)"],
+	["(store receipt count value)", "(store receipt count probe)"],
+	["(+ local (ite keep 1 0))", "(+ local 1)"],
+	["(<= next limit)", "(<= matches limit)"],
+] as const)
+	strictEqual(
+		check(sourceProjection.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Per-frame source projection preserves ordered observations without a combined sample array",
+);
