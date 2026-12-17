@@ -1,11 +1,23 @@
 (assert provedPrice)
+(assert @scoreBinding)
+(define-fun ranked () Bool
+ (and (= price_objective actor_objective)
+  (= price_winnerFeasible (actor_feasible actor_bestRank actor_exact))
+  (= price_rivalFeasible (actor_feasible actor_rank actor_exact))
+  (= actor_chosen (actor_point price_selectedCost price_selectedPeak price_selectedRisk))
+  (= actor_rival (actor_point price_rivalCost price_rivalPeak price_rivalRisk))
+  (= (actor_cash actor_chosen)
+     (+ price_selected_variablePaid (* price_selected_mass price_selected_fixed)
+        (* price_selected_weight price_selected_eventBill)))
+  (= (+ price_selected_mass price_selected_weight) 10000)
+  (=> price_rivalFeasible (<= (actor_value actor_chosen) (actor_value actor_rival)))))
 (define-fun covered () Bool
  (and price_offer_replayReceipt (= price_offer_evidenceCash price_fundingCost)
   (= price_referenceBill (to_real price_selected_eventBill))
   (<= 0 price_selected_eventBill price_ceilingMicros)
   (=> price_wire_hasBudget (<= (* price_selected_eventBill price_unitFactor) (* price_wire_amount 1000000)))))
 (define-fun best () Bool
- (and price_winnerFeasible
+ (and ranked price_winnerFeasible
   (=> price_rivalFeasible
    (and (=> (= price_objective 0) (<= price_selectedCost price_rivalCost))
     (=> (= price_objective 1) (<= price_selectedPeak price_rivalPeak))
