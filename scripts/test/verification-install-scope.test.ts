@@ -10,9 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { readRepo } from "../ci/dependent-tests.mts";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import {
 	affectedInstallSeeds,
+	groupShardPlans,
 	needsWorkspaceLockfile,
 	providerInstallDirs,
 	verificationInstallDirs,
@@ -360,6 +362,71 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 	])
 		assert.ok(selected.has(name), name);
 	assert.ok(!selected.has("@hobo/site"));
+});
+
+test("installs only the live data engines and their dependencies for the data-live group", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["data-live"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	const selected = new Set(
+		readWorkspace(process.cwd())
+			.filter(({ dir }) => dirs.includes(`./${dir}`))
+			.map(({ name }) => name),
+	);
+	for (const name of [
+		"@hobo/data-core",
+		"@hobo/data-sqlite",
+		"@hobo/data-node-sqlite",
+		"@hobo/data-postgres",
+		"@hobo/data-mongodb",
+		"@hobo/trails",
+		"@hobo/economics-broker",
+	])
+		assert.ok(selected.has(name), name);
+	for (const name of ["@hobo/site", "@hobo/cli"])
+		assert.ok(!selected.has(name), name);
+});
+
+test("plans a validation group's install from its own workspace shards", () => {
+	const repo = readRepo("HEAD");
+	const full = repo.workspaces
+		.map(({ dir }) => dir)
+		.filter((dir) => dir.startsWith("packages/internal/data/"));
+	assert.ok(full.length >= 6);
+	const plan = {
+		mode: "scoped",
+		full,
+		subsets: new Map<string, readonly string[]>(),
+		skipped: [],
+	} as const;
+	const all = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+	assert.deepEqual(groupShardPlans(plan, all, repo.workspaces, repo), [plan]);
+	assert.deepEqual(
+		groupShardPlans(plan, ["pr-affected"], repo.workspaces, repo),
+		[plan],
+	);
+	const covered = new Set<string>();
+	for (let i = 0; i < 3; i++) {
+		const pair = groupShardPlans(
+			plan,
+			[`workspace-tests:${i}/6`, `workspace-tests:${5 - i}/6`],
+			repo.workspaces,
+			repo,
+		);
+		assert.equal(pair.length, 2);
+		for (const shard of pair) {
+			assert.equal(shard.mode, "scoped");
+			if (shard.mode !== "scoped") continue;
+			for (const dir of shard.full) {
+				assert.ok(full.includes(dir), dir);
+				covered.add(dir);
+			}
+		}
+	}
+	assert.deepEqual([...covered].sort(), [...full].sort());
 });
 
 test("includes the hello-bindle fixture when installing for CLI tests", () => {
