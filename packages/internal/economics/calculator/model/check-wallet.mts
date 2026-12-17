@@ -22,8 +22,11 @@ export function active(window, at) {
 export function accrue(assets, asset, value) {
     assets.set(asset, $credit);
 }
+function* formatted(assets) {
+ for (const [id, value] of assets) yield [id, fmt(value)];
+}
 export function amounts(assets) {
-    return Object.fromEntries(Array.from(assets, ([id, value]) => [id, fmt(value)]));
+ return Object.fromEntries(formatted(assets));
 }
 function grant(assets, grants, at) {
     for (const g of grants) {
@@ -33,8 +36,21 @@ function grant(assets, grants, at) {
             accrue(assets, g.asset, amount(g.amount));
     }
 }
-function deficits(needed, assets) {
-    return Array.from(needed, ([id, n]) => fmt($deficit)).join($separator);
+function deficitIndex(needed) {
+ const root = new Map();
+ return (assets) => {
+ let node=root;
+ for (const [id,n] of needed) {
+ const key=fmt($deficit);
+ let child=node.get(key);
+ if(!child){
+ child=new Map();
+ node.set(key,child);
+ }
+ node=child;
+ }
+ return node;
+ };
 }
 function merge(left, right) {
     const sum = new Map(left);
@@ -57,8 +73,9 @@ export function fund(usage, offer, at) {
     grant(balances, offer.balances ?? [], at);
     const needed = new Map(usage);
     grant(needed, offer.reserves ?? [], at);
-    const funded = deficits(needed, needed);
-    const initial = deficits(needed, balances);
+    const deficits=deficitIndex(needed);
+const funded = deficits(needed);
+    const initial = deficits(balances);
     let frontier = new Map([
         [initial, { cash: zero, assets: balances, purchases: [] }],
     ]);
@@ -104,7 +121,7 @@ export function fund(usage, offer, at) {
             };
             for (const [key, wallet] of pending) {
                 const assets = merge(wallet.assets, rewards);
-                const state = deficits(needed, assets);
+                const state = deficits(assets);
                 if ($finished)
                     pending.delete($deleted);
                 const cost = $cost;
@@ -449,10 +466,7 @@ strictEqual(inactive, "!active(step, at)");
 strictEqual(captured("leftEstimated"), 'a.status === "estimated"');
 strictEqual(captured("rightEstimated"), 'b.status === "estimated"');
 strictEqual(captured("tie"), "a.id < b.id ? -1 : a.id > b.id ? 1 : 0");
-const separator = holes.get("$separator");
-ok(separator && ts.isStringLiteral(separator));
-strictEqual(separator.text.length, 1);
-holes.delete("$separator");
+
 const stage = captured("upcoming");
 strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
@@ -707,14 +721,86 @@ for (const [before, after] of [
 console.log(
 	"Invoice prefix, funding handoff and ordered adjustment fold proved",
 );
-function keys(code: number) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input: read("DeficitKeys.smt2").replace("@separator", String(code)),
+function keys(script: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		input: script,
 		encoding: "utf8",
 	}).trim();
 }
-strictEqual(keys(separator.text.charCodeAt(0)), "sat\nunsat\nunsat");
-for (const code of [46, 48, 57]) strictEqual(keys(code), "sat\nsat\nunsat");
+const deficitKeys = read("DeficitKeys.smt2");
+strictEqual(
+	keys(deficitKeys),
+	"unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(+ size 1)", "size"],
+	["(ite known (select links source) fresh)", "fresh"],
+	["(store links source id)", "(store links probe id)"],
+	["(store links source id)", "(store links source 0)"],
+	["(= (parent source) (parent probe))", "true"],
+	["(= (amount source) (amount probe))", "true"],
+] as const)
+	strictEqual(keys(deficitKeys.replace(from, to)).split("\n")[1], "sat", from);
+const replay = parse(
+	ts.transpileModule(read("funding-work.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const replayFunction = replay.statements.find(
+	(node): node is ts.FunctionDeclaration =>
+		ts.isFunctionDeclaration(node) && node.name?.text === "replayWallet",
+);
+ok(replayFunction?.body);
+const fragment = replayFunction.body.statements;
+const begin = fragment.findIndex(
+	(statement) => statement.getText() === "const extend = historyIndex();",
+);
+ok(begin >= 0);
+bind(
+	parse(`const extend=historyIndex();
+function reduce(row,credit){
+const next=new Map();
+for(const [key,value] of row)next.set(key,max(zero,sub(value,credit.get(key)??zero)));
+return next;
+}
+function identity(row){
+let key=0n;
+for(const value of row.values())key=extend(key,fmt(value));
+return key;
+}
+function unpaid(row){
+for(const v of row.values())if(v.coefficient>0n)return true;
+return false;
+}
+const initial=reduce(needs,balances);
+const frontier=new Map([[identity(initial),initial]]);`),
+	parse(
+		fragment
+			.slice(begin, begin + 6)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const writes: ts.CallExpression[] = [];
+function collectWrites(node: ts.Node) {
+	if (ts.isCallExpression(node) && node.expression.getText() === "frontier.set")
+		writes.push(node);
+	ts.forEachChild(node, collectWrites);
+}
+collectWrites(replayFunction);
+strictEqual(writes.length, 1);
+strictEqual(writes[0]?.getText(), "frontier.set(identity(target), target)");
+for (const [from, to] of [
+	["(- remaining increment)", "remaining"],
+	["(+ balance increment)", "balance"],
+	["(or oldUnpaid (> projected 0.0))", "(> projected 0.0)"],
+	["(> projected 0.0)", "(>= projected 0.0)"],
+] as const)
+	strictEqual(keys(deficitKeys.replace(from, to)).split("\n")[5], "sat", from);
 console.log(
 	"Deficit vector key equality reflects component equality for arbitrary asset counts",
 );
