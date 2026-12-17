@@ -63,6 +63,7 @@ const registered = new Set([
 	"TailThreshold",
 	"MeterWitness",
 	"MeterCertificate",
+	"HistoryEncoding",
 	"HistoryIndex",
 	"OfferFailure",
 	"PolicyKeys",
