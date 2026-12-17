@@ -157,7 +157,19 @@ export function verifySubmission(decisions: string, targets: string) {
 		journal,
 		read("StationSubmission.smt2"),
 	].join("\n");
-	strictEqual(check(joined), "unsat\nsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		check(joined),
+		"unsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(= r (rev s))", "true"],
+		["(= e (token s))", "true"],
+		["(= (journalPhase s) 2) (= r", "true (= r"],
+		["(> r (rev s))", "(>= r (rev s))"],
+		["(advance s false false revision now evidence false)", "s"],
+		["(ite observe t (journalStamp s))", "t"],
+	] as const)
+		strictEqual(check(joined.replace(from, to)).split("\n")[6], "sat", from);
 	for (const [from, to] of [
 		["(and propose delivered)", "propose"],
 		["(and ran acknowledged)", "ran"],

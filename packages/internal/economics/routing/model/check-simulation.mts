@@ -3,14 +3,17 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
-import { pricingTerms } from "./compiler.mts";
+import { verifyCompiler } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
+let verified = false;
+export function verifySimulation() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
 import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { route } from "./solver.js";
 export function summarize(input, plan) {
@@ -105,11 +108,11 @@ export function simulate(snapshots, dwellSeconds) {
     });
 }
 `),
-	parse(read("../dist/simulation.js")),
-	holes,
-);
-const projection =
-	parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
+		parse(read("../dist/simulation.js")),
+		holes,
+	);
+	const projection =
+		parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
 import { compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
@@ -143,118 +146,121 @@ export function project(model, choices) {
     };
 }
 `);
-const implementation = parse(read("../dist/solver.js"));
-for (const [index, part] of projection.statements.entries()) {
-	const statement = implementation.statements[index];
-	ok(statement);
-	bind(part, statement, holes);
-}
-const exponent = holes.get("$scale")?.getText();
-ok(exponent && /^[0-9]$/.test(exponent));
-holes.delete("$scale");
-const values = new Map(
-	Object.entries({
-		"mass >= rank": "(>= mass rank)",
-		"10000 - plan.unavailableBps": "(- 10000 risk)",
-		"n.now <= last": "(<= now last)",
-		"Math.max(prior.until, d.lockedUntil ?? 0)":
-			"(ite (> prior requested) prior requested)",
-		'decision.status === "optimal"': "optimal",
-		"prior?.id !== assignment.path": "(distinct previous target)",
-		"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
-		"n.now + dwellSeconds": "(+ now dwell)",
-		"Number(read(model.scores.risk))": "risk",
-		"read(key) > 0n": "(> reserved 0)",
-		"read(s.served) === 1n": "(= served 1)",
-		"read(a.selected) === 1n": "(= selected 1)",
-		"Number(read(a.recovery))": "recovery",
-	}),
-);
-const lifecycle = new Map([
-	[
-		"invalidDwell",
+	const implementation = parse(read("../dist/solver.js"));
+	for (const [index, part] of projection.statements.entries()) {
+		const statement = implementation.statements[index];
+		ok(statement);
+		bind(part, statement, holes);
+	}
+	const exponent = holes.get("$scale")?.getText();
+	ok(exponent && /^[0-9]$/.test(exponent));
+	holes.delete("$scale");
+	const values = new Map(
+		Object.entries({
+			"mass >= rank": "(>= mass rank)",
+			"10000 - plan.unavailableBps": "(- 10000 risk)",
+			"n.now <= last": "(<= now last)",
+			"Math.max(prior.until, d.lockedUntil ?? 0)":
+				"(ite (> prior requested) prior requested)",
+			'decision.status === "optimal"': "optimal",
+			"prior?.id !== assignment.path": "(distinct previous target)",
+			"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
+			"n.now + dwellSeconds": "(+ now dwell)",
+			"Number(read(model.scores.risk))": "risk",
+			"read(key) > 0n": "(> reserved 0)",
+			"read(s.served) === 1n": "(= served 1)",
+			"read(a.selected) === 1n": "(= selected 1)",
+			"Number(read(a.recovery))": "recovery",
+		}),
+	);
+	const lifecycle = new Map([
 		[
-			"!Number.isSafeInteger(dwellSeconds) || dwellSeconds < 0",
-			"(or (not safeDwell) (< dwell 0))",
+			"invalidDwell",
+			[
+				"!Number.isSafeInteger(dwellSeconds) || dwellSeconds < 0",
+				"(or (not safeDwell) (< dwell 0))",
+			],
 		],
-	],
-	["stateless", ["!d.writer", "(not writer)"]],
-	["purge", ["!stateless.has(id)", "(not (and existsNow stateless))"]],
-	[
-		"ignorePrior",
+		["stateless", ["!d.writer", "(not writer)"]],
+		["purge", ["!stateless.has(id)", "(not (and existsNow stateless))"]],
 		[
-			"d.writer || !prior || !d.paths.some((p) => p.id === prior.id)",
-			"(or writer (not (and known (not purge))) (not listed))",
+			"ignorePrior",
+			[
+				"d.writer || !prior || !d.paths.some((p) => p.id === prior.id)",
+				"(or writer (not (and known (not purge))) (not listed))",
+			],
 		],
-	],
-	[
-		"skipAssignment",
-		["!stateless.has(assignment.demand)", "(not (and existsNow stateless))"],
-	],
-] as const);
-const compiledLifecycle = Array.from(lifecycle, ([id, [expression, term]]) => {
-	const node = holes.get(`$${id}`);
-	strictEqual(node?.getText(), expression);
-	holes.delete(`$${id}`);
-	return `(define-fun ${id} () Bool ${term})`;
-});
-function comparisonArm(name: string) {
-	const key = `$${name}`;
-	const value = holes.get(key)?.getText();
-	ok(value);
-	holes.delete(key);
-	if (value === "order(a.value, b.value)")
-		return "(ite (< x y) (- 1) (ite (> x y) 1 0))";
-	ok(["-1", "0", "1"].includes(value));
-	return value === "-1" ? "(- 1)" : value;
-}
-const comparator = `(ite missingX (ite missingY ${comparisonArm("bothMissing")} ${comparisonArm("leftMissing")}) (ite missingY ${comparisonArm("rightMissing")} ${comparisonArm("compareLatency")}))`;
-const definitions = [...holes].map(([id, n]) => {
-	const expr = values.get(n.getText());
-	ok(expr, n.getText());
-	const numeric = [
-		"$risk",
-		"$recovery",
-		"$uptime",
-		"$lock",
-		"$expiry",
-	].includes(id);
-	const define = (value: string) =>
-		`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
-	return {
-		actual: define(expr),
-		mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
-	};
-});
-const proof = read("Simulation.smt2").replace(
-	"; compiled",
-	definitions.map((x) => x.actual).join("\n"),
-);
-const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input,
-		encoding: "utf8",
-	}).trim();
-strictEqual(run(proof), "sat\nunsat");
-for (const { actual, mutant } of definitions)
-	strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
-console.log(
-	"Simulation dwell, percentile crossing and plan projection obligations passed",
-);
-const { terms } = pricingTerms();
-function compile(key: string) {
-	const expression = terms.get(key);
-	ok(expression);
-	return expression;
-}
-function project(key: string) {
-	const expression = holes.get(`$${key}`);
-	ok(expression);
-	const term = values.get(expression.getText());
-	ok(term);
-	return term;
-}
-const outputs = `
+		[
+			"skipAssignment",
+			["!stateless.has(assignment.demand)", "(not (and existsNow stateless))"],
+		],
+	] as const);
+	const compiledLifecycle = Array.from(
+		lifecycle,
+		([id, [expression, term]]) => {
+			const node = holes.get(`$${id}`);
+			strictEqual(node?.getText(), expression);
+			holes.delete(`$${id}`);
+			return `(define-fun ${id} () Bool ${term})`;
+		},
+	);
+	function comparisonArm(name: string) {
+		const key = `$${name}`;
+		const value = holes.get(key)?.getText();
+		ok(value);
+		holes.delete(key);
+		if (value === "order(a.value, b.value)")
+			return "(ite (< x y) (- 1) (ite (> x y) 1 0))";
+		ok(["-1", "0", "1"].includes(value));
+		return value === "-1" ? "(- 1)" : value;
+	}
+	const comparator = `(ite missingX (ite missingY ${comparisonArm("bothMissing")} ${comparisonArm("leftMissing")}) (ite missingY ${comparisonArm("rightMissing")} ${comparisonArm("compareLatency")}))`;
+	const definitions = [...holes].map(([id, n]) => {
+		const expr = values.get(n.getText());
+		ok(expr, n.getText());
+		const numeric = [
+			"$risk",
+			"$recovery",
+			"$uptime",
+			"$lock",
+			"$expiry",
+		].includes(id);
+		const define = (value: string) =>
+			`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
+		return {
+			actual: define(expr),
+			mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
+		};
+	});
+	const proof = read("Simulation.smt2").replace(
+		"; compiled",
+		definitions.map((x) => x.actual).join("\n"),
+	);
+	const run = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	strictEqual(run(proof), "sat\nunsat");
+	for (const { actual, mutant } of definitions)
+		strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
+	console.log(
+		"Simulation dwell, percentile crossing and plan projection obligations passed",
+	);
+	const { terms } = verifyCompiler();
+	function compile(key: string) {
+		const expression = terms.get(key);
+		ok(expression);
+		return expression;
+	}
+	function project(key: string) {
+		const expression = holes.get(`$${key}`);
+		ok(expression);
+		const term = values.get(expression.getText());
+		ok(term);
+		return term;
+	}
+	const outputs = `
 (define-fun chosen () Int ${compile("select")})
 (define-fun recoveryOk () Int ${compile("recover")})
 (define-fun outage () Int ${compile("risk")})
@@ -263,73 +269,38 @@ const outputs = `
 (define-fun displayedRecovery () Int ${project("recovery")})
 (define-fun includeRoute () Bool ${project("selected")})
 (define-fun includeEvent () Bool ${project("served")})`;
-const plan = read("PlanProjection.smt2")
-	.replace("@scale", String(10 ** Number(exponent)))
-	.replace("; projection", outputs);
-strictEqual(run(plan), "sat\nunsat\nsat\nsat");
-for (const [term, mutation] of [
-	["scale () Int 10000", "scale () Int 1000"],
-	["(= recoveryOk 1)", "true"],
-	["(= selected chosen)", "true"],
-	["(div amount factor)", "amount"],
-	["(distinct (mod digits 10) 0)", "true"],
-	["(<= priorRisk priorMass)", "true"],
-] as const)
-	strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
-console.log(
-	"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
-);
-const history =
-	proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
-	read("DwellHistory.smt2").replace(
-		"; lifecycle",
-		compiledLifecycle.join("\n"),
+	const plan = read("PlanProjection.smt2")
+		.replace("@scale", String(10 ** Number(exponent)))
+		.replace("; projection", outputs);
+	strictEqual(run(plan), "sat\nunsat\nsat\nsat");
+	for (const [term, mutation] of [
+		["scale () Int 10000", "scale () Int 1000"],
+		["(= recoveryOk 1)", "true"],
+		["(= selected chosen)", "true"],
+		["(div amount factor)", "amount"],
+		["(distinct (mod digits 10) 0)", "true"],
+		["(<= priorRisk priorMass)", "true"],
+	] as const)
+		strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
+	console.log(
+		"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
 	);
-strictEqual(run(history), "sat\nunsat\nsat\nsat\nsat\nsat");
-for (const [from, to] of [
-	["(not safeDwell)", "false"],
-	["(not writer)", "true"],
-	["purge () Bool (not (and existsNow stateless))", "purge () Bool false"],
-	["(not listed)", "false"],
-	[
-		"skipAssignment () Bool (not (and existsNow stateless))",
-		"skipAssignment () Bool false",
-	],
-	["(or (not kept) impl_changed)", "impl_changed"],
-	["(ite replace now heldSince)", "now"],
-	["(and replace impl_overflow)", "impl_overflow"],
-] as const)
-	strictEqual(run(history.replace(from, to)).split("\n")[1], "sat", from);
-const latency =
-	proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
-	read("LatencyRank.smt2").replace("@comparator", comparator);
-strictEqual(run(latency), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
-for (const [from, to, index] of [
-	["(ite missingY 0 1)", "(ite missingY 0 0)", 1],
-	["(ite missingY (- 1)", "(ite missingY 1", 1],
-	["(< x y)", "(> x y)", 1],
-	["(>= mass rank)", "(> mass rank)", 3],
-	["(>= previousMass rank) below", "(>= previousMass rank) false", 3],
-	["(=> hasPrior (<= (order x y outageX outageY) 0))", "true", 3],
-	["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
-] as const)
-	strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
-const certificate = ts.createSourceFile(
-	"certify.mts",
-	read("certify.mts"),
-	ts.ScriptTarget.ES2022,
-	true,
-	ts.ScriptKind.TS,
-);
-const certificateHoles = new Map<string, ts.Node>();
-function inspect(node: ts.Node) {
-	if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
-		ok(ts.isBlock(node.parent));
-		const start = node.parent.statements.indexOf(node);
-		const point = node.parent.statements[start + 1];
-		ok(point);
-		bind(
-			parse(String.raw`function numeric(value: string) {
+	const certificate = ts.createSourceFile(
+		"certify.mts",
+		read("certify.mts"),
+		ts.ScriptTarget.ES2022,
+		true,
+		ts.ScriptKind.TS,
+	);
+	const certificateHoles = new Map<string, ts.Node>();
+	function inspect(node: ts.Node) {
+		if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
+			ok(ts.isBlock(node.parent));
+			const start = node.parent.statements.indexOf(node);
+			const point = node.parent.statements[start + 1];
+			ok(point);
+			bind(
+				parse(String.raw`function numeric(value: string) {
  match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
  const [whole, part = ""] = value.split(".");
  return BigInt(whole ?? "") * $multiplier + BigInt(part.padEnd(4, "0"));
@@ -342,46 +313,87 @@ function inspect(node: ts.Node) {
  risk: BigInt(plan.unavailableBps),
  };
  }`),
-			parse(`${node.getText()}\n${point.getText()}`),
-			certificateHoles,
-		);
+				parse(`${node.getText()}\n${point.getText()}`),
+				certificateHoles,
+			);
+		}
+		ts.forEachChild(node, inspect);
 	}
-	ts.forEachChild(node, inspect);
-}
-inspect(certificate);
-const multiplier = certificateHoles.get("$multiplier")?.getText();
-ok(multiplier && /^[0-9]+n$/.test(multiplier));
-const trimming = plan
-	.slice(
-		plan.indexOf("(define-fun keep "),
-		plan.indexOf("(define-fun trimmed "),
-	)
-	.replaceAll("amount", "c")
-	.replace("factor", "trimFactor");
-const projectionText =
-	decimalTextContext.replace("(= joint (* factor power))", "true") +
-	read("ProjectionText.smt2")
-		.replace("@exponent", exponent)
-		.replace("@trimming", trimming)
-		.replace("@multiplier", multiplier.slice(0, -1));
-strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
-for (const [from, to] of [
-	["(distinct e 0)", "false"],
-	["(* consumed 10)", "(* consumed 11)"],
-	["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
-	["(< (+ split i) end)", "(< (+ split i 1) end)"],
-	["(* parsedNext 10000)", "(* parsedNext 1000)"],
-	["(select reader 0) 0", "(select reader 0) 1"],
-	["(- (printed position) 48)", "(ite lastWhole (- (printed position) 48) 0)"],
-	["(=> (< k 4) (= e 0))", "true"],
-	["(keep 10000)", "false"],
-	["(+ split i)) 48", "(+ split i)) 49"],
-] as const)
-	strictEqual(
-		run(projectionText.replace(from, to)).split("\n")[1],
-		"sat",
-		from,
+	inspect(certificate);
+	const multiplier = certificateHoles.get("$multiplier")?.getText();
+	ok(multiplier && /^[0-9]+n$/.test(multiplier));
+	const trimming = plan
+		.slice(
+			plan.indexOf("(define-fun keep "),
+			plan.indexOf("(define-fun trimmed "),
+		)
+		.replaceAll("amount", "c")
+		.replace("factor", "trimFactor");
+	const projectionText =
+		decimalTextContext.replace("(= joint (* factor power))", "true") +
+		read("ProjectionText.smt2")
+			.replace("@exponent", exponent)
+			.replace("@trimming", trimming)
+			.replace("@multiplier", multiplier.slice(0, -1));
+	strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
+	for (const [from, to] of [
+		["(distinct e 0)", "false"],
+		["(* consumed 10)", "(* consumed 11)"],
+		["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
+		["(< (+ split i) end)", "(< (+ split i 1) end)"],
+		["(* parsedNext 10000)", "(* parsedNext 1000)"],
+		["(select reader 0) 0", "(select reader 0) 1"],
+		[
+			"(- (printed position) 48)",
+			"(ite lastWhole (- (printed position) 48) 0)",
+		],
+		["(=> (< k 4) (= e 0))", "true"],
+		["(keep 10000)", "false"],
+		["(+ split i)) 48", "(+ split i)) 49"],
+	] as const)
+		strictEqual(
+			run(projectionText.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Canonical route text restores the exact cost and latency coefficients",
 	);
-console.log(
-	"Canonical route text restores the exact cost and latency coefficients",
-);
+	const history =
+		proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
+		read("DwellHistory.smt2").replace(
+			"; lifecycle",
+			compiledLifecycle.join("\n"),
+		);
+	strictEqual(run(history), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(not safeDwell)", "false"],
+		["(not writer)", "true"],
+		["purge () Bool (not (and existsNow stateless))", "purge () Bool false"],
+		["(not listed)", "false"],
+		[
+			"skipAssignment () Bool (not (and existsNow stateless))",
+			"skipAssignment () Bool false",
+		],
+		["(or (not kept) impl_changed)", "impl_changed"],
+		["(ite replace now heldSince)", "now"],
+		["(and replace impl_overflow)", "impl_overflow"],
+	] as const)
+		strictEqual(run(history.replace(from, to)).split("\n")[1], "sat", from);
+	const latency =
+		proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
+		read("LatencyRank.smt2").replace("@comparator", comparator);
+	strictEqual(run(latency), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(ite missingY 0 1)", "(ite missingY 0 0)", 1],
+		["(ite missingY (- 1)", "(ite missingY 1", 1],
+		["(< x y)", "(> x y)", 1],
+		["(>= mass rank)", "(> mass rank)", 3],
+		["(>= previousMass rank) below", "(>= previousMass rank) false", 3],
+		["(=> hasPrior (<= (order x y outageX outageY) 0))", "true", 3],
+		["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
+	] as const)
+		strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
+
+	verified = true;
+}
