@@ -73,7 +73,7 @@ for (const [file, template] of [
 	const tree = parse(read(`../dist/${file}.js`));
 	for (const line of [
 		file === "policy"
-			? 'import {forecastCostMicros,forecastHeadroomMs,forecastUsage,} from "@hobo/economics-calculator";'
+			? 'import {forecastCostMicros,forecastHeadroomMs,forecastUsage,isBillingDay,} from "@hobo/economics-calculator";'
 			: 'import {forecastCostMicros,forecastUsage,} from "@hobo/economics-calculator";',
 		'import {safeProjection} from "./projection.js";',
 	]) {

@@ -26,6 +26,7 @@ import {
 	forecastCostMicros,
 	forecastHeadroomMs,
 	forecastUsage,
+	isBillingDay,
 } from "@hobo/economics-calculator";
 import {
 	type AssignmentEntry,
@@ -38,6 +39,7 @@ import {
 	failingLongerThan,
 } from "@hobo/fleet-core/observation";
 import { BackendFleetError } from "./errors.js";
+import { isJournalString } from "./json.js";
 import { safeProjection } from "./projection.js";
 import {
 	type BillingPeriod,
@@ -94,6 +96,8 @@ function refuse(message: string, field: string): never {
 }
 
 export function memberName(value: string, field = "backend"): string {
+	if (!isJournalString(value))
+		return refuse(`${field} must be a short lower-case token`, field);
 	try {
 		return parseMemberName(value, field);
 	} catch {
@@ -122,7 +126,10 @@ export function parseFleetFinancialModel(
 	input: FleetFinancialModel,
 ): FleetFinancialModel {
 	const backend = memberName(input.backend);
-	if (!/^[a-z0-9][a-z0-9 ._-]{0,63}$/u.test(input.plan))
+	if (
+		!isJournalString(input.plan) ||
+		!/^[a-z0-9][a-z0-9 ._-]{0,63}$/u.test(input.plan)
+	)
 		refuse("plan must be a short lower-case name", "plan");
 	quantity(input.fixedMonthlyFeeMicros, "fixedMonthlyFeeMicros");
 	const units = new Set<string>();
@@ -143,9 +150,10 @@ export function parseFleetFinancialModel(
 			refuse("exactly a metered allowance carries a price", "beyond");
 	}
 	if (
-		input.evidence.source.length === 0 ||
-		input.evidence.source.length > 300 ||
-		!/^\d{4}-\d{2}-\d{2}$/u.test(input.evidence.observedAt)
+		!isJournalString(input.evidence?.source) ||
+		!/^[^\n]{1,300}$/u.test(input.evidence.source) ||
+		!isJournalString(input.evidence.observedAt) ||
+		!isBillingDay(input.evidence.observedAt)
 	)
 		refuse("evidence needs a source and a YYYY-MM-DD date", "evidence");
 	return Object.freeze({
