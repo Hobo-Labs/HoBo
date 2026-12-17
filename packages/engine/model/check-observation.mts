@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
-import { certifyPrices } from "../../internal/economics/routing/model/quote.mts";
+import { certifyNetwork } from "../../internal/economics/routing/model/quote.mts";
 import {
 	type RoutingAction,
 	type RoutingObservation,
@@ -17,7 +17,7 @@ async function certify(
 		Number.isSafeInteger(input.revision) &&
 		input.revision > 0 &&
 		Number.isSafeInteger(input.expires)
-			? certifyPrices(input, currency)
+			? certifyNetwork(input, currency)
 			: {
 					pricing: 0,
 					rejection: {
@@ -190,6 +190,60 @@ if (file) {
 	]);
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [
+		(x) => {
+			x.network.events[0].required = false;
+			x.network.events.push(structuredClone(x.network.events[0]));
+		},
+		(x) => {
+			x.network.events[0].probabilityBps = 9999;
+			x.network.demands[0].writer = "db";
+		},
+		(x) => {
+			x.network.events.push({
+				...x.network.events[0],
+				id: "other",
+				probabilityBps: 0,
+				failed: ["missing"],
+			});
+		},
+		(x) => {
+			x.network.demands[0].incumbent = "missing";
+			x.network.demands[0].writer = "db";
+		},
+		(x) => {
+			x.network.demands[0].writer = "db";
+		},
+		(x) => {
+			x.network.demands[0].paths[0].hops[0] = "missing";
+		},
+		(x) => {
+			x.network.demands[0].source = "disconnected";
+			x.network.demands[0].paths[0].voters = ["missing"];
+		},
+		(x) => {
+			x.network.demands[0].paths[0].voters = ["missing", "missing"];
+		},
+		(x) => {
+			x.network.demands[0].paths[0].voters = ["missing"];
+		},
+		(x) => {
+			const d = x.network.demands[0];
+			Object.assign(d, { writer: "db", epoch: 0, quorum: 1 });
+			d.paths[0].voters = ["east", "west"];
+		},
+		(x) => {
+			const d = x.network.demands[0];
+			Object.assign(d, { writer: "db", epoch: 0, quorum: 1 });
+			d.paths[0].voters = ["east"];
+			const other = d.paths[1];
+			ok(other);
+			other.voters = ["west"];
+		},
+		(x) => {
+			const d = x.network.demands[0];
+			Object.assign(d, { writer: "db", epoch: 0, quorum: 1 });
+			x.network.demands.push({ ...structuredClone(d), id: "replica" });
+		},
 		(x) => {
 			x.revision = 0;
 			x.network.budgetMicros = "-1";
