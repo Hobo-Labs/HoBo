@@ -39,6 +39,10 @@
 (check-sat)
 (assert (not (and
  (= (< first expiry) (and (< first until) (<= (- first sampled) age)))
+ (= (not mismatch) (and matchesRevision matchesEvidence (or (= result 1) (= result 2) (= result 3))))
+ (= (and (not mismatch) submitted) (and matchesRevision matchesEvidence (= result 3)))
+ (= (and returned (not mismatch) (not submitted)) confirmed)
+ (=> confirmed (= success (= result 1)))
  (= reserve authorized)
  (=> encodingError (not (or held reserve dispatch settled applied)))
  (=> (not encodable) (not reserve))
