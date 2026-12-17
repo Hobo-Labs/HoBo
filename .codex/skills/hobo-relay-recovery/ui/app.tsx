@@ -34,6 +34,8 @@ const pairing = [
 	},
 ];
 const label: Record<string, string> = {
+	HOBO_CI_RELAY_PROJECTION_REQUIRED:
+		"The store is connected. The trusted Bitwarden reader must verify this deployment before release.",
 	HOBO_CI_DEPLOY_AUTH_REQUIRED:
 		"The connected store has no working Vercel deployment credential.",
 	HOBO_OWNER_PERSISTENCE_UNAVAILABLE:
@@ -404,7 +406,6 @@ function Experience() {
 					</>
 				) : state?.github ? (
 					<GithubPanel
-						key={state.github.phase}
 						value={state.github}
 						internal={local}
 						offline={offline}

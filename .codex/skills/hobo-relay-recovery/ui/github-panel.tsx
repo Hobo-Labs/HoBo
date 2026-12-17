@@ -4,17 +4,24 @@ import {
 	type ComponentRegistry,
 } from "@json-render/react";
 import { Button } from "@ui-sdk/react/button";
-import { createContext, useContext, useRef, useState } from "react";
+import {
+	createContext,
+	useContext,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type {
 	GithubView,
 	GithubStep,
 	Handoff,
 } from "../scripts/github-journey.mts";
+import { TargetEditor } from "./github-target";
 import { post } from "./transport";
 
 type Item =
 	| { label: string; href: string }
-	| { label: string; step: GithubStep };
+	| { label: string; step: GithubStep | "edit"; candidate?: string };
 type Panel = {
 	value: GithubView;
 	internal: boolean;
@@ -104,7 +111,8 @@ function actions(view: GithubView, internal: boolean): Item[] {
 			check,
 		];
 	}
-	if (view.action === "manage") return [...settings, check];
+	if (view.action === "manage" || view.issue === "INVENTORY")
+		return [...settings, check];
 	if (view.phase === "review")
 		return internal
 			? [open]
@@ -124,7 +132,7 @@ function actions(view: GithubView, internal: boolean): Item[] {
 const Controls = createContext<{
 	items: Item[];
 	busy: boolean;
-	press: (action: GithubStep) => void;
+	press: (action: GithubStep | "edit", candidate?: string) => void;
 } | null>(null);
 const registry: ComponentRegistry = {
 	Actions({ children }) {
@@ -149,9 +157,10 @@ const registry: ComponentRegistry = {
 		return (
 			<Button
 				type="button"
+				data-editor={item.step === "edit" ? (item.candidate ?? "") : undefined}
 				data-variant={index === 0 ? "primary" : "secondary"}
 				disabled={current.busy}
-				onClick={() => current.press(item.step)}
+				onClick={() => current.press(item.step, item.candidate)}
 			>
 				{current.busy && index === 0 ? "Checking…" : item.label}
 			</Button>
@@ -193,37 +202,100 @@ export function handoff(data: Handoff) {
 	form.submit();
 	form.remove();
 }
-export function GithubPanel({ value, internal, offline, changed }: Panel) {
+export function GithubPanel(props: Panel) {
+	const panel = useRef<HTMLElement>(null);
+	const pending = useRef<string | undefined>(undefined);
+	const { selection } = props.value;
+	useLayoutEffect(() => {
+		if (pending.current && pending.current !== selection) {
+			pending.current = undefined;
+			panel.current?.querySelector<HTMLElement>("h2")?.focus();
+		}
+	}, [selection]);
+	return (
+		<section ref={panel} className="github" aria-label="GitHub App">
+			<GithubControls
+				key={selection}
+				{...props}
+				saved={() => {
+					pending.current = selection;
+				}}
+			/>
+		</section>
+	);
+}
+function GithubControls({
+	value,
+	internal,
+	offline,
+	changed,
+	saved,
+}: Panel & { saved: () => void }) {
 	const [busy, set] = useState(false),
 		lock = useRef(false);
 	const [notice, say] = useState("");
+	const [editing, edit] = useState<string>();
+	const section = useRef<HTMLDivElement>(null);
+	const opener = useRef<string | undefined>(undefined);
+	useLayoutEffect(() => {
+		const container = section.current?.parentElement;
+		if (editing !== undefined) {
+			container?.querySelector<HTMLInputElement>("form input")?.focus();
+		} else if (opener.current !== undefined) {
+			const button = Array.from(
+				container?.querySelectorAll<HTMLButtonElement>("[data-editor]") ?? [],
+			).find((el) => el.dataset.editor === opener.current);
+			if (button && !button.disabled) button.focus();
+			else container?.querySelector<HTMLElement>("h2")?.focus();
+			opener.current = undefined;
+		}
+	}, [editing]);
 	const items = actions(value, internal);
+	if (internal && !value.pending && value.phase !== "uncertain") {
+		for (const candidate of value.candidates ?? [])
+			items.push({ label: "Choose " + candidate, step: "edit", candidate });
+		items.push({ label: "Change repository", step: "edit" });
+	}
 	const [title, summary] =
 		copy[
 			value.phase === "linked" && value.issue === "BINDING"
 				? "installed"
 				: value.phase
 		];
-	const message =
-		value.action === "authorize"
-			? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
-			: value.issue === "BINDING"
-				? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
-				: value.issue === "REPORTED"
-					? "We’ll check the App you reported when the saved connection is available. New App creation is off."
-					: value.issue === "TARGET"
-						? "The checkout has no verified GitHub repository."
-						: value.issue === "RUNTIME"
-							? "The owner store is connected. The runtime binding still needs verification before setup."
-							: summary;
-	async function press(step: GithubStep) {
+	const message = value.previous
+		? "GitHub confirms earlier activity by " +
+			value.previous.slug +
+			". Current repository access still needs verification. New App creation is off."
+		: value.issue === "INVENTORY"
+			? "GitHub shows " +
+				value.observed +
+				" on this repository. Deployment still requires the matching saved connection."
+			: value.issue === "OWNER"
+				? "GitHub couldn’t verify this account and account type. Check the repository selection."
+				: value.action === "authorize"
+					? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
+					: value.issue === "BINDING"
+						? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
+						: value.issue === "REPORTED"
+							? "We’ll check the App you reported when the saved connection is available. New App creation is off."
+							: value.issue === "TARGET"
+								? "The checkout has no verified GitHub repository."
+								: value.issue === "RUNTIME"
+									? "The owner store is connected. The runtime binding still needs verification before setup."
+									: summary;
+	async function press(step: GithubStep | "edit", candidate?: string) {
 		if (lock.current) return;
+		if (step === "edit") {
+			opener.current = candidate ?? "";
+			return edit(candidate ?? value.slug ?? value.previous?.slug ?? "");
+		}
 		lock.current = true;
 		set(true);
 		say("");
 		try {
 			const data = await post<Handoff | { github: GithubView }>("/github", {
 				step,
+				selection: value.selection,
 			});
 			if ("kind" in data) handoff(data);
 			else if (step === "check" && data.github.phase === value.phase)
@@ -264,19 +336,58 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 		},
 	};
 	return (
-		<section className="github" aria-label="GitHub App">
-			<div className="repository">
+		<>
+			<div ref={section} className="repository">
 				<strong>GitHub App</strong>
-				<span>{value.repo}</span>
+				<span>{value.repo || "Choose a repository"}</span>
 			</div>
-			<h2>{title}</h2>
-			<p className="hobo-muted">{message}</p>
-			<Controls.Provider value={{ items, busy: offline || busy, press }}>
-				<JSONUIProvider registry={registry}>
-					<Renderer spec={spec} registry={registry} />
-				</JSONUIProvider>
-			</Controls.Provider>
-			{notice && <p role="status">{notice}</p>}
-		</section>
+			{value.slug && <p className="hobo-muted">Selected App · {value.slug}</p>}
+			{internal && editing !== undefined ? (
+				<TargetEditor
+					value={value}
+					app={editing}
+					offline={offline}
+					changed={changed}
+					cancel={() => edit(undefined)}
+					saved={saved}
+				/>
+			) : (
+				<>
+					<h2 tabIndex={-1} aria-live="polite">
+						{title}
+					</h2>
+					<p className="hobo-muted">{message}</p>
+					{value.previous && (
+						<p>
+							Registered by {value.previous.owner} ·{" "}
+							<a
+								href={
+									"https://github.com/" +
+									value.repo +
+									"/pull/" +
+									value.previous.number
+								}
+								target="_blank"
+								rel="noreferrer"
+							>
+								View pull request #{value.previous.number}
+							</a>
+						</p>
+					)}
+					{value.candidates?.length ? (
+						<p>
+							Apps with access to {value.repo} include{" "}
+							{value.candidates.join(", ")}. No App was selected automatically.
+						</p>
+					) : null}
+					<Controls.Provider value={{ items, busy: offline || busy, press }}>
+						<JSONUIProvider registry={registry}>
+							<Renderer spec={spec} registry={registry} />
+						</JSONUIProvider>
+					</Controls.Provider>
+					{notice && <p role="status">{notice}</p>}
+				</>
+			)}
+		</>
 	);
 }

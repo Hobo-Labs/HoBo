@@ -300,3 +300,121 @@ test("unavailable authority and incomplete inventories cannot prove absence", as
 		{ numRuns: 100, seed: 4824 },
 	);
 });
+
+test("private inventory uses existing read access and excludes the hosting connector", async () => {
+	const { inventory: check } = await import("../scripts/github-inventory.mts");
+	const connector = {
+		...installation,
+		app_slug: "chatgpt-codex-connector",
+		id: 12,
+		app_id: 32,
+	};
+	const calls: string[] = [];
+	const send: typeof fetch = async (url, init) => {
+		assert.equal(init?.method, "GET");
+		assert.equal(init?.redirect, "error");
+		assert.equal(init?.cache, "no-store");
+		assert.equal(new Headers(init?.headers).has("authorization"), false);
+		const request = new URL(String(url));
+		assert.equal(request.origin, "https://api.github.com");
+		calls.push(request.pathname);
+		if (request.pathname.startsWith("/apps/"))
+			return new Response(null, { status: 404 });
+		if (request.pathname === "/repos/" + repo) return Response.json(target);
+		if (request.pathname === "/orgs/Widget/installations")
+			return new Response(null, { status: 403 });
+		if (request.pathname === "/user/installations")
+			return Response.json(
+				list([
+					outsider,
+					connector,
+					{ ...installation, repository_selection: "selected" },
+				]),
+			);
+		if (request.pathname === "/user/installations/5/repositories")
+			return Response.json({ total_count: 1, repositories: [target] });
+		throw new Error("Unexpected call");
+	};
+	const state = await check({ repo }, base.signal, send);
+	assert.equal(state.state, "unconfigured");
+	assert.deepEqual(
+		state.candidates?.map((item) => item.slug),
+		[trusted.slug],
+	);
+	assert.equal(state.complete, false);
+	assert.deepEqual(calls, [
+		"/repos/" + repo,
+		"/orgs/Widget/installations",
+		"/user/installations",
+		"/user/installations/5/repositories",
+		"/apps/hobo-ci",
+	]);
+	assert.equal(
+		(await check({ repo, slug: trusted.slug }, base.signal, send)).state,
+		"installed",
+	);
+	assert.equal(
+		(await check({ repo, slug: "unobserved" }, base.signal, send)).state,
+		"unknown",
+	);
+	const count = calls.length;
+	for (const slug of [
+		connector.app_slug,
+		"../../foreign",
+		"?secret",
+		"other/path",
+	])
+		assert.equal(
+			(await check({ repo, slug }, base.signal, send)).state,
+			"unknown",
+		);
+	assert.equal(calls.length, count);
+});
+
+test("repository history is evidence of past activity only for an exact bot, relay and repository", async () => {
+	const { inventory: check } = await import("../scripts/github-inventory.mts");
+	const record = {
+		id: 1,
+		slug: "example",
+		client_id: "Iv1.sample",
+		owner,
+		external_url: "https://hobo-ci.vercel.app",
+		permissions: { organization_self_hosted_runners: "write" },
+	};
+	const pull = {
+		number: 9,
+		repository_url: "https://api.github.com/repos/" + repo,
+		user: { login: "example[bot]", type: "Bot" },
+		pull_request: {},
+	};
+	for (const [registration, activity, expected] of [
+		[record, pull, true],
+		[{ ...record, external_url: "https://foreign.invalid" }, pull, false],
+		[record, { ...pull, user: { ...pull.user, type: "User" } }, false],
+		[
+			record,
+			{ ...pull, repository_url: "https://api.github.com/repos/other/repo" },
+			false,
+		],
+		[{ ...record, slug: "another" }, pull, false],
+	] as const) {
+		const result = await check(
+			{ repo, slug: "example" },
+			base.signal,
+			async (url) => {
+				const path = new URL(String(url)).pathname;
+				if (path === "/apps/example") return Response.json(registration);
+				if (path === "/search/issues")
+					return Response.json({
+						incomplete_results: false,
+						items: [activity],
+					});
+				return new Response(null, { status: 403 });
+			},
+		);
+		assert.equal(!!result.previous, expected);
+		if (expected) assert.equal(result.previous?.organizationRunners, true);
+		assert.equal(result.state, "unknown");
+		assert.equal(result.installationId, undefined);
+	}
+});

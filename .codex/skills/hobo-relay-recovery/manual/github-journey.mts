@@ -207,3 +207,181 @@ test("arbitrary clicks, time, restarts and unavailable providers never reauthori
 	);
 	assert.deepEqual(state.unexpected, []);
 });
+test("target changes cannot carry approvals, select a different App silently or escape a receipt", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-change-"));
+	const record = join(work.path, "receipt");
+	const { flow, start, open, state } = fixture(record);
+	const old = flow.get().selection;
+	await flow.inspect("review");
+	assert(flow.select({ repo, ownerType: "Organization" }, old));
+	assert(!flow.select({ repo: "other/repo" }, old));
+	assert.equal(await flow.inspect("create"), undefined);
+	assert.equal(flow.get().phase, "empty");
+	const pending = flow.inspect("review");
+	assert(!flow.select({ repo: "other/repo" }, flow.get().selection));
+	await pending;
+	await flow.inspect("cancel");
+	const { query, browser } = await start();
+	const change = () =>
+		flow.select({ repo: "other/repo" }, flow.get().selection);
+	assert(!change());
+	assert(!open().select({ repo: "other/repo" }, flow.get().selection));
+	assert(await flow.callback(query, browser));
+	await flow.inspect("install");
+	assert(!change());
+	state.installed = true;
+	await flow.inspect();
+	assert(await flow.confirm());
+	assert(flow.select({ repo, slug: "other" }, flow.get().selection));
+	assert(!(await flow.confirm()));
+	assert.equal(flow.get().action, "check");
+	assert(!(await flow.callback(query, browser)));
+	assert(flow.select({ repo, ownerType: "User" }, flow.get().selection));
+	assert(!(await flow.confirm()));
+	assert.equal(flow.get().issue, "OWNER");
+	assert(flow.select({ repo, slug: "fixture" }, flow.get().selection));
+	assert(await open().confirm());
+	assert.equal(state.conversions, 1);
+});
+
+test("recovered selections only grant read-only discovery without a matching owner session", async () => {
+	await using work = await mkdtempDisposable(
+		join(tmpdir(), "github-discovery-"),
+	);
+	const record = join(work.path, "receipt");
+	const selected = {
+		repo: "someone/other",
+		ownerType: "User" as const,
+		slug: "existing",
+	};
+	const { flow, open, state } = fixture(record, async (target) => {
+		assert.deepEqual(target, selected);
+		return {
+			state: "installed",
+			code: "GITHUB_INSTALLED",
+			app: { id: "999", slug: "existing" },
+			installationId: "45",
+		};
+	});
+	state.available = false;
+	assert(flow.select(selected, flow.get().selection));
+	const resumed = open(true);
+	assert(!resumed.select({ repo }, flow.get().selection));
+	for (const step of [
+		"check",
+		"review",
+		"create",
+		"install",
+		"authorize",
+	] as const) {
+		assert.equal(await resumed.inspect(step), undefined);
+		assert.equal(resumed.get().phase, "installed");
+		assert.equal(resumed.get().action, "check");
+		assert.equal(resumed.get().observed, "existing");
+		assert.equal(
+			resumed.get().settings,
+			"https://github.com/settings/installations",
+		);
+		assert(!(await resumed.confirm()));
+	}
+	assert.equal(state.conversions, 0);
+	assert.equal(state.probes, 0);
+	assert.deepEqual(
+		JSON.parse(await readFile(record + ".github-target", "utf8")),
+		{ checkout: repo, target: selected },
+	);
+});
+
+test("only a GitHub account, repository, optional App slug and account kind can be selected", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-names-"));
+	const { flow } = fixture(join(work.path, "receipt"));
+	const snapshot = flow.get();
+	for (const target of [
+		{ repo: "owner/.." },
+		{ repo: "other/.git" },
+		{ repo: "owner/repo?url=evil" },
+		{ repo: "evil.com/name" },
+		{ repo: "a/b/c" },
+		{ repo: "owner/../other" },
+		{ repo, slug: "https://evil.com/apps/app" },
+		{ repo, slug: "../app" },
+		{ repo, origin: "https://evil.com" },
+		{ repo, existingApp: false },
+		{ repo, slug: "app#t" },
+	])
+		assert(!flow.select(target, snapshot.selection));
+	fc.assert(
+		fc.property(
+			fc.string({ maxLength: 120 }),
+			fc.constantFrom("/", "%", "\\", "?", "#", "\n", "\0"),
+			(v, sep) => {
+				assert(
+					!flow.select({ repo: "owner/" + v + sep + "x" }, snapshot.selection),
+				);
+				assert(
+					!flow.select(
+						{ repo, slug: "my" + v + sep + "app" },
+						snapshot.selection,
+					),
+				);
+			},
+		),
+		{ seed: 41948, numRuns: 300 },
+	);
+	assert.deepEqual(flow.get(), snapshot);
+});
+
+test("personal App registration on an organization repository recovers signed identifiers only with the expected runner scope", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-owners-"));
+	const { flow, state, start, meta } = fixture(join(work.path, "receipt"));
+	const { query, browser } = await start();
+	assert(await flow.callback(query, browser));
+	state.installed = true;
+	state.missingIdentifiers = true;
+	meta.owner = { login: "maintainer", type: "User", id: 44 };
+	meta.permissions = {
+		...meta.permissions,
+		organization_self_hosted_runners: "write",
+	};
+	const selected = {
+		repo,
+		slug: "fixture",
+		ownerType: "Organization" as const,
+		appOwner: "maintainer",
+		organizationRunners: true as const,
+	};
+	const id = "HOBO_CI_GITHUB_APP_ID";
+	for (const input of [
+		{ ...selected, appOwner: "widget" },
+		{ ...selected, organizationRunners: undefined },
+		selected,
+	]) {
+		assert(flow.select(input, flow.get().selection));
+		assert.equal(flow.verifiedField(id), undefined);
+		assert.equal(await flow.confirm(), input === selected);
+	}
+	assert.equal(flow.verifiedField(id), "123");
+	assert.equal(flow.verifiedField("HOBO_CI_GITHUB_APP_CLIENT_ID"), "Iv1.test");
+	assert.equal(flow.verifiedField("HOBO_CI_GITHUB_APP_PRIVATE_KEY"), undefined);
+	state.moved = true;
+	assert(!(await flow.confirm()));
+	assert.equal(flow.verifiedField(id), undefined);
+	assert.equal(state.conversions, 1);
+});
+
+test("past App activity prevents a duplicate even if the saved store is empty", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-prior-"));
+	const previous = { slug: "fixture", owner: "maintainer", number: 23 };
+	const { flow, state } = fixture(join(work.path, "receipt"), async () => ({
+		state: "unknown",
+		code: "GITHUB_INCOMPLETE",
+		previous,
+	}));
+	for (const step of ["review", "create", "authorize", "install"] as const) {
+		assert.equal(await flow.inspect(step), undefined);
+		assert.deepEqual(flow.get().previous, previous);
+		assert.equal(flow.get().action, "check");
+		assert(!(await flow.confirm()));
+	}
+	assert.equal(state.conversions, 0);
+});

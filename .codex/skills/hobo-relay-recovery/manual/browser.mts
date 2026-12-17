@@ -276,6 +276,7 @@ try {
 	const popup = context.waitForEvent("page");
 	await f.getByRole("link", { name: "Open in browser" }).click();
 	const external = await popup;
+	await external.waitForURL(origin + "/open");
 	assert.equal(external.url(), origin + "/open");
 	await external.getByText("3 settings need attention").waitFor();
 	await shell.bringToFront();
