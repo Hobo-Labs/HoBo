@@ -181,6 +181,7 @@ const registered = new Set([
 	"CommercialLookup",
 	"MeterProjection",
 	"FrontierPair",
+	"PlanCertificate",
 	"ReplaySelection",
 	"CertificateExit",
 	"AdmissionPrefix",
