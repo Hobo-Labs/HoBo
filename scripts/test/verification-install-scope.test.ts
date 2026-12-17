@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import {
+	affectedInstallSeeds,
 	needsWorkspaceLockfile,
 	providerInstallDirs,
 	verificationInstallDirs,
@@ -488,4 +489,64 @@ test("provider installs cover every lane build filter and exclude unrelated apps
 		);
 	}
 	assert.throws(() => providerInstallDirs("unknown"));
+});
+
+test("scopes the pr-affected install to ci-dagger, affected packages and their cross-package builds", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const dirOf = (name: string) => {
+		const pkg = workspaces.find((entry) => entry.name === name);
+		assert.ok(pkg);
+		return pkg.dir;
+	};
+	const sqlite = dirOf("@hobo/data-sqlite");
+	const tasks = (dir: string) =>
+		dir === sqlite
+			? { "test:unit": { dependsOn: ["@hobo/data-node-sqlite#build"] } }
+			: {};
+	const seeds = affectedInstallSeeds(
+		{ mode: "filtered", filters: [`--filter=./${sqlite}`] },
+		workspaces,
+		tasks,
+		{},
+	);
+	assert.ok(seeds);
+	assert.deepEqual(seeds.slice(0, 2), ["@hobo/ci-dagger", "@hobo/data-sqlite"]);
+	assert.ok(seeds.includes("@hobo/data-node-sqlite"));
+	assert.ok(seeds.length < workspaces.length);
+	assert.deepEqual(
+		affectedInstallSeeds(
+			{ mode: "skip", reason: "docs" },
+			workspaces,
+			tasks,
+			{},
+		),
+		["@hobo/ci-dagger"],
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "all", reason: "root" },
+			workspaces,
+			tasks,
+			{},
+		),
+		undefined,
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "filtered", filters: ["--filter=./not/a/package"] },
+			workspaces,
+			tasks,
+			{},
+		),
+		undefined,
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "filtered", filters: [`--filter=./${sqlite}`] },
+			workspaces,
+			() => ({ lint: { dependsOn: ["@hobo/data-node-sqlite#test"] } }),
+			{},
+		),
+		undefined,
+	);
 });

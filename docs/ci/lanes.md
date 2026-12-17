@@ -215,7 +215,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
+  preparation hook can finish without a second install. The pr-affected group
+  installs `@hobo/ci-dagger`, the affected packages and the packages their
+  Turbo tasks build first, 55–62 of 226 projects on sampled PRs; a
+  whole-workspace affected plan keeps the full install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
