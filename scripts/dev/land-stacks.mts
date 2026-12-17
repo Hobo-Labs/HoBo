@@ -14,7 +14,7 @@ export type Stack = Readonly<{ bottom: Pull; layers: readonly Pull[] }>;
 
 export type Plan = Readonly<{
 	bottom: Pull;
-	fold: readonly Pull[];
+	ready: readonly Pull[];
 	held: readonly Pull[];
 }>;
 
@@ -23,16 +23,14 @@ export type MergeMethod = "merge" | "squash";
 export type Gh = Readonly<{
 	pulls(): Pull[];
 	mergeMethod(): MergeMethod;
-	signoff(sha: string): string;
-	merge(
-		pull: Pull,
-		head: string,
-		method: MergeMethod,
-		title: string,
-		message: string,
-	): string | undefined;
-	enqueue(pull: Pull, method: MergeMethod): void;
-	sleep(ms: number): void;
+	landStack(top: Pull, method: MergeMethod): LandResult;
+	settle(top: Pull, request: string): LandResult;
+}>;
+
+export type LandResult = Readonly<{
+	status: "pending" | "merged" | "enqueued" | "failed";
+	message: string;
+	request?: string | undefined;
 }>;
 
 export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
@@ -60,44 +58,38 @@ export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
 
 export function plan(stack: Stack, maxLayers = Number.POSITIVE_INFINITY): Plan {
 	if (stack.bottom.draft)
-		return { bottom: stack.bottom, fold: [], held: stack.layers };
-	const ready = stack.layers.findIndex((layer) => layer.draft);
+		return { bottom: stack.bottom, ready: [], held: stack.layers };
+	const draft = stack.layers.findIndex((layer) => layer.draft);
 	const end = Math.min(
-		ready === -1 ? stack.layers.length : ready,
+		draft === -1 ? stack.layers.length : draft,
 		Math.max(0, Math.floor(maxLayers)),
 	);
 	return {
 		bottom: stack.bottom,
-		fold: stack.layers.slice(0, end),
+		ready: stack.layers.slice(0, end),
 		held: stack.layers.slice(end),
 	};
 }
 
+export function top(planned: Plan): Pull {
+	return planned.ready.at(-1) ?? planned.bottom;
+}
+
 export function describe(plans: readonly Plan[]): string {
 	return plans
-		.map(({ bottom, fold, held }) =>
+		.map((planned) =>
 			[
-				`#${bottom.number} ${bottom.draft ? "(draft, waiting)" : "lands"} with ${fold.length} folded layer(s)`,
-				fold.length
-					? `  fold #${fold[0]?.number}..#${fold.at(-1)?.number}`
-					: "",
-				held.length
-					? `  held from #${held[0]?.number} (${held.length} layer(s) behind a draft)`
+				planned.bottom.draft
+					? `#${planned.bottom.number} is a draft; its stack waits`
+					: `#${planned.bottom.number}..#${top(planned).number} land as one unit (${planned.ready.length + 1} pull request(s))`,
+				planned.held.length
+					? `  #${planned.held[0]?.number} and ${planned.held.length - 1} above it wait`
 					: "",
 			]
 				.filter(Boolean)
 				.join("\n"),
 		)
 		.join("\n");
-}
-
-function attempt<T>(gh: Gh, action: () => T | undefined): T | undefined {
-	for (const delay of [0, 2000, 5000, 10000, 20000]) {
-		if (delay) gh.sleep(delay);
-		const result = action();
-		if (result !== undefined) return result;
-	}
-	return undefined;
 }
 
 export function land(
@@ -120,50 +112,68 @@ export function land(
 	const report = [describe(plans)];
 	if (!options.apply) return report;
 	const method = gh.mergeMethod();
-	for (const { bottom, fold } of plans) {
-		if (bottom.draft) continue;
-		const folded = [...fold].reverse();
-		let carried: string[] = [];
-		let stopped = false;
-		for (const [index, layer] of folded.entries()) {
-			const below = folded[index + 1] ?? bottom;
-			carried = [`#${layer.number} ${layer.title}`, ...carried];
-			const message = [...carried, "", gh.signoff(layer.head)].join("\n");
-			const result = attempt(gh, () =>
-				gh.merge(
-					layer,
-					layer.head,
-					method,
-					`${layer.title} (#${layer.number})`,
-					message,
-				),
-			);
-			if (result === undefined) {
-				report.push(
-					`stopped: #${layer.number} would not merge into ${below.branch}; #${bottom.number} was not queued`,
-				);
-				stopped = true;
-				break;
-			}
-			const next = folded[index + 1];
-			if (next) folded[index + 1] = { ...next, head: result };
-		}
-		if (stopped) continue;
+	for (const planned of plans) {
+		if (planned.bottom.draft) continue;
+		report.push(...landOne(gh, planned, method, options.maxLayers));
+	}
+	return report;
+}
+
+function landOne(
+	gh: Gh,
+	first: Plan,
+	method: MergeMethod,
+	maxLayers: number | undefined,
+): string[] {
+	const report: string[] = [];
+	let planned: Plan | undefined = first;
+	for (let segment = 0; planned && segment < 1000; segment++) {
+		const last = top(planned);
+		let result: LandResult;
 		try {
-			gh.enqueue(bottom, method);
-			report.push(
-				`queued #${bottom.number} (${method}) carrying ${fold.length} folded layer(s)`,
-			);
+			result = gh.landStack(last, method);
+			if (result.status === "pending" && result.request)
+				result = gh.settle(last, result.request);
 		} catch (error) {
 			report.push(
-				`folded ${fold.length} layer(s) into #${bottom.number}; queueing failed: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+				`#${last.number}: refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
 			);
+			return report;
 		}
+		report.push(`#${last.number}: ${result.status} ${result.message}`.trim());
+		if (result.status !== "merged" || last === planned.bottom) return report;
+		const bottom: number = planned.bottom.number;
+		const next: Stack | undefined = stacks(gh.pulls()).find(
+			(stack) => stack.bottom.number === bottom,
+		);
+		planned = next ? plan(next, maxLayers) : undefined;
 	}
 	return report;
 }
 
 type Run = (command: string, ...args: string[]) => string;
+
+function parseResult(text: string): LandResult {
+	const answer = JSON.parse(text);
+	const status = ["pending", "merged", "enqueued", "failed"].find(
+		(candidate) => candidate === answer?.status,
+	);
+	if (
+		status !== "pending" &&
+		status !== "merged" &&
+		status !== "enqueued" &&
+		status !== "failed"
+	)
+		throw new Error(`Unexpected merge answer: ${text.slice(0, 200)}`);
+	return {
+		status,
+		message: String(answer?.details?.message ?? ""),
+		request:
+			answer?.details?.uuid === undefined
+				? undefined
+				: String(answer.details.uuid),
+	};
+}
 
 function parsePulls(text: string): Pull[] {
 	const rows = JSON.parse(text);
@@ -197,59 +207,32 @@ export function github(run: Run, repo: string): Gh {
 				? "merge"
 				: "squash";
 		},
-		signoff(sha) {
-			const author = api(
-				`repos/${repo}/commits/${sha}`,
-				"--jq",
-				'.commit.author | "\\(.name) <\\(.email)>"',
-			).trim();
-			return `Signed-off-by: ${author}`;
-		},
-		merge(pull, head, method, title, message) {
-			try {
-				return api(
-					"-X",
-					"PUT",
-					`repos/${repo}/pulls/${pull.number}/merge`,
-					"-f",
-					`merge_method=${method}`,
-					"-f",
-					`sha=${head}`,
-					"-f",
-					`commit_title=${title}`,
-					"-f",
-					`commit_message=${message}`,
-					"--jq",
-					".sha",
-				).trim();
-			} catch {
-				return undefined;
-			}
-		},
-		enqueue(pull, method) {
-			try {
-				run(
-					"gh",
-					"pr",
-					"merge",
-					String(pull.number),
-					"--repo",
-					repo,
-					"--auto",
-					`--${method}`,
-				);
-			} catch {
+		landStack(last, method) {
+			return parseResult(
 				api(
 					"-X",
 					"PUT",
-					`repos/${repo}/pulls/${pull.number}/ccr/auto_merge`,
+					`repos/${repo}/pulls/${last.number}/merge-async`,
+					"-f",
+					`sha=${last.head}`,
 					"-f",
 					`merge_method=${method}`,
-				);
-			}
+				),
+			);
 		},
-		sleep(ms) {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+		settle(last, request) {
+			for (let poll = 0; poll < 90; poll++) {
+				Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000);
+				const result = parseResult(
+					api(`repos/${repo}/pulls/${last.number}/merge-async/${request}`),
+				);
+				if (result.status !== "pending") return result;
+			}
+			return {
+				status: "pending",
+				message: "still pending after 30 minutes",
+				request,
+			};
 		},
 	};
 }

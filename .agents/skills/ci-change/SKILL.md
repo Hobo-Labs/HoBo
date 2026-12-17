@@ -315,9 +315,9 @@ ones already on `main`.
   evidence and mark it ready.
 - `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
   CI as part of its stack's unit, so validate it locally. Land stacks with
-  `pnpm run stack:land` (preview, then `--apply`): it folds the ready layers
-  into the `main`-based pull request from the top down, so the unit runs CI
-  once, and turns on auto-merge. Never retarget layers to `main` or land them
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`

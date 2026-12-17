@@ -10,15 +10,10 @@ import {
 	stacks,
 } from "../dev/land-stacks.mts";
 
-const pull = (
-	number: number,
-	base: string,
-	draft = false,
-	branch = `layer-${number}`,
-): Pull => ({
+const pull = (number: number, base: string, draft = false): Pull => ({
 	number,
 	title: `layer ${number}`,
-	branch,
+	branch: `layer-${number}`,
 	base,
 	head: `${number}`.padStart(40, "a"),
 	draft,
@@ -29,23 +24,41 @@ const chain = (...numbers: number[]) =>
 		pull(number, index === 0 ? "main" : `layer-${numbers[index - 1]}`),
 	);
 
-function fake(pulls: Pull[], method: MergeMethod, refuse = new Set<number>()) {
-	const merges: Array<{ number: number; head: string; message: string }> = [];
-	const queued: Array<{ number: number; method: MergeMethod }> = [];
+function fake(pulls: Pull[], method: MergeMethod, segments: number[] = []) {
+	let open = [...pulls];
+	const landed: Array<{ number: number; head: string; method: MergeMethod }> =
+		[];
 	const gh: Gh = {
-		pulls: () => pulls,
+		pulls: () => open,
 		mergeMethod: () => method,
-		signoff: () => "Signed-off-by: Local <local@example.com>",
-		merge(target, head, _method, _title, message) {
-			if (refuse.has(target.number)) return undefined;
-			merges.push({ number: target.number, head, message });
-			return `merged-${target.number}`.padEnd(40, "0");
+		landStack(top, how) {
+			landed.push({ number: top.number, head: top.head, method: how });
+			if (top.base === "main") return { status: "enqueued", message: "queued" };
+			return {
+				status: "pending",
+				message: "started",
+				request: `r${top.number}`,
+			};
 		},
-		enqueue: (target, how) =>
-			queued.push({ number: target.number, method: how }),
-		sleep: () => {},
+		settle(top) {
+			const start = Math.max(
+				...segments.filter((first) => first <= top.number),
+			);
+			const below = open.find((candidate) => candidate.number === start - 1);
+			open = open
+				.filter(
+					(candidate) =>
+						candidate.number < start || candidate.number > top.number,
+				)
+				.map((candidate) =>
+					candidate === below
+						? { ...candidate, head: `${top.number}`.padStart(40, "f") }
+						: candidate,
+				);
+			return { status: "merged", message: "merged" };
+		},
 	};
-	return { gh, merges, queued };
+	return { gh, landed };
 }
 
 describe("stack discovery", () => {
@@ -56,9 +69,8 @@ describe("stack discovery", () => {
 			pull(5, "layer-3"),
 			pull(6, "main"),
 		];
-		const found = stacks(pulls);
 		assert.deepEqual(
-			found.map((stack) => [
+			stacks(pulls).map((stack) => [
 				stack.bottom.number,
 				stack.layers.map((layer) => layer.number),
 			]),
@@ -69,7 +81,7 @@ describe("stack discovery", () => {
 		);
 	});
 
-	it("folds only the ready layers below the first draft", () => {
+	it("lands only the ready layers below the first draft", () => {
 		const [bottom, ...layers] = chain(1, 2, 3, 4);
 		assert.ok(bottom);
 		const drafted = layers.map((layer) =>
@@ -77,53 +89,70 @@ describe("stack discovery", () => {
 		);
 		const result = plan({ bottom, layers: drafted });
 		assert.deepEqual(
-			result.fold.map((layer) => layer.number),
+			result.ready.map((layer) => layer.number),
 			[2],
 		);
 		assert.deepEqual(
 			result.held.map((layer) => layer.number),
 			[3, 4],
 		);
-		assert.deepEqual(plan({ bottom, layers: drafted }, 0).fold, []);
+		assert.equal(plan({ bottom, layers }, 1).ready.length, 1);
 		assert.deepEqual(
-			plan({ bottom: { ...bottom, draft: true }, layers }).fold,
+			plan({ bottom: { ...bottom, draft: true }, layers }).ready,
 			[],
 		);
 	});
 });
 
 describe("landing", () => {
-	it("previews without merging or queueing", () => {
-		const { gh, merges, queued } = fake(chain(1, 2, 3), "merge");
-		const report = land(gh, { apply: false });
-		assert.match(report.join("\n"), /#1 lands with 2 folded layer/u);
-		assert.equal(merges.length, 0);
-		assert.equal(queued.length, 0);
+	it("previews without landing anything", () => {
+		const { gh, landed } = fake(chain(1, 2, 3), "merge");
+		assert.match(
+			land(gh, { apply: false }).join("\n"),
+			/#1\.\.#3 land as one unit/u,
+		);
+		assert.deepEqual(landed, []);
 	});
 
-	it("folds top down so the bottom changes once, then queues one unit", () => {
-		const { gh, merges, queued } = fake(chain(1, 2, 3), "merge");
+	it("asks GitHub to land each stack once, from its top ready layer at its reviewed head", () => {
+		const { gh, landed } = fake([...chain(1, 2, 3), pull(9, "main")], "merge");
+		land(gh, { apply: true });
+		assert.deepEqual(landed, [
+			{ number: 3, head: "3".padStart(40, "a"), method: "merge" },
+			{ number: 9, head: "9".padStart(40, "a"), method: "merge" },
+		]);
+	});
+
+	it("follows GitHub's native stack segments down to the queue", () => {
+		const { gh, landed } = fake(chain(1, 2, 3, 4, 5), "squash", [2, 4]);
+		const report = land(gh, { apply: true });
+		assert.deepEqual(
+			landed.map((entry) => [entry.number, entry.head.slice(-1)]),
+			[
+				[5, "5"],
+				[3, "5"],
+				[1, "3"],
+			],
+		);
+		assert.match(report.join("\n"), /#1: enqueued/u);
+	});
+
+	it("skips a stack whose bottom is a draft and limits landing to a named stack", () => {
+		const drafted = chain(1, 2).map((layer, index) =>
+			index === 0 ? { ...layer, draft: true } : layer,
+		);
+		const { gh, landed } = fake([...drafted, ...chain(7, 8)], "squash");
 		land(gh, { apply: true });
 		assert.deepEqual(
-			merges.map((merge) => merge.number),
-			[3, 2],
+			landed.map((entry) => entry.number),
+			[8],
 		);
-		assert.equal(merges[1]?.head, "merged-3".padEnd(40, "0"));
-		assert.match(merges[1]?.message ?? "", /#2 layer 2\n#3 layer 3/u);
-		assert.deepEqual(queued, [{ number: 1, method: "merge" }]);
-	});
-
-	it("does not queue a unit whose fold stopped", () => {
-		const { gh, queued } = fake(chain(1, 2, 3), "squash", new Set([2]));
-		const report = land(gh, { apply: true });
-		assert.deepEqual(queued, []);
-		assert.match(report.join("\n"), /stopped: #2/u);
-	});
-
-	it("limits landing to the stack holding the named pull request", () => {
-		const { gh, queued } = fake([...chain(1, 2), ...chain(7, 8)], "merge");
-		land(gh, { apply: true, only: 8 });
-		assert.deepEqual(queued, [{ number: 7, method: "merge" }]);
+		const named = fake([...chain(1, 2), ...chain(7, 8)], "squash");
+		land(named.gh, { apply: true, only: 2 });
+		assert.deepEqual(
+			named.landed.map((entry) => entry.number),
+			[2],
+		);
 	});
 });
 
