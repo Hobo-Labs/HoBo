@@ -187,6 +187,27 @@ export class DeploymentPlanError extends Error {
 const CREDENTIAL_KEY_PATTERN =
 	/(secret|password|token|credential|private[_-]?key|api[_-]?key)/i;
 
+const PROTOTYPE_BEARING_KEYS: ReadonlySet<string> = new Set([
+	"__proto__",
+	"constructor",
+	"prototype",
+]);
+
+function parameterKey(key: string, path: string, fail: Fail): void {
+	if (PROTOTYPE_BEARING_KEYS.has(key)) {
+		fail(
+			`${path}.${key}`,
+			"prototype-bearing key; assigning it into a record rewrites the record's prototype instead of adding a field, hiding the value from the plan digest",
+		);
+	}
+	if (CREDENTIAL_KEY_PATTERN.test(key)) {
+		fail(
+			`${path}.${key}`,
+			"realization parameters carry locators, never credential values; reference the secret by locator instead",
+		);
+	}
+}
+
 const RESOURCE_PLAN_KEYS = [
 	"name",
 	"port",
@@ -405,6 +426,7 @@ function parameterValue(
 		const out: MutableJsonObject = {};
 		for (const key of Object.keys(value)) {
 			if (!Object.hasOwn(value, key)) continue;
+			parameterKey(key, path, fail);
 			out[key] = parameterValue(value[key], `${path}.${key}`, fail);
 		}
 		return Object.freeze(out);
@@ -423,12 +445,7 @@ function realizationParameters(
 	const source = record(value, path, fail);
 	const out: MutableJsonObject = {};
 	for (const key of Object.keys(source)) {
-		if (CREDENTIAL_KEY_PATTERN.test(key)) {
-			fail(
-				`${path}.${key}`,
-				"realization parameters carry locators, never credential values; reference the secret by locator instead",
-			);
-		}
+		parameterKey(key, path, fail);
 		const entry = source[key];
 		if (entry === undefined) {
 			fail(

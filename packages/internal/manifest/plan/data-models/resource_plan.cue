@@ -10,6 +10,8 @@ package hobo
 // exactly how that divergence starts.
 #PlanCredentialKeyPattern: "(?i)(secret|password|token|credential|private[_-]?key|api[_-]?key)"
 
+#PlanParameterKeyPattern: "^(__proto__|constructor|prototype)$|\(#PlanCredentialKeyPattern)"
+
 // An arbitrary JSON value, matching google.protobuf.Value.
 //
 // Deliberately wider than hobo.cloud.v1's `{[_]: string}`: realization
@@ -21,7 +23,7 @@ package hobo
 		number |
 		string |
 		[...#PlanParameterValue] |
-		{[string]: #PlanParameterValue}
+		{[!~#PlanParameterKeyPattern]: #PlanParameterValue}
 
 #NonPortableRows: {
 	values: [...string & !=""]
@@ -44,7 +46,7 @@ package hobo
 
 	// Keys are locators, never values. A credential-shaped key is refused, the
 	// same refusal the Yard binding rows these are merged from already carry.
-	realizationParameters?: {[!~#PlanCredentialKeyPattern]: #PlanParameterValue}
+	realizationParameters?: {[!~#PlanParameterKeyPattern]: #PlanParameterValue}
 
 	nonPortableRows?: [...string & !=""]
 }
