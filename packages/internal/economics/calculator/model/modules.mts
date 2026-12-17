@@ -49,6 +49,13 @@ export function verifyModules(
 	const expected = parse(surface);
 	const compare = (body: string) => bind(expected, parse(body), new Map());
 	compare(read(entry));
+	const first = expected.statements[0];
+	ok(first && ts.isExportDeclaration(first));
+	for (const mutation of [
+		surface.slice(first.end),
+		surface + 'export * from "./unverified.js";',
+	])
+		throws(() => compare(mutation), { name: "AssertionError" });
 	throws(() =>
 		compare(surface.replace(/from "[^"]+"/, 'from "./unverified.js"')),
 	);
