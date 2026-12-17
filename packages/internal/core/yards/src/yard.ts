@@ -206,11 +206,16 @@ function parseResolverDefaults(
 			return Object.freeze({ slot: p.slot, resolverId: p.resolverId });
 		}),
 	);
+	const properties = canonicalizeProperties(
+		input.properties ?? {},
+		"yard resolver default properties",
+	);
+	assertNoCredentials(properties);
 	return deepFreeze({
 		require: canonicalizeStringList(input.require ?? []),
 		prefer: canonicalizeStringList(input.prefer ?? []),
 		pins,
-		properties: canonicalizeProperties(input.properties ?? {}),
+		properties,
 		labels: canonicalizeLabels(input.labels ?? {}),
 	});
 }
