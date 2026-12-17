@@ -291,6 +291,10 @@ if (staged && baseArg !== undefined && !isCommit(base)) {
 	process.exit(2);
 }
 const diffBase = capture("git", ["merge-base", base, "HEAD"]) || base;
+function scopeBase() {
+	const parent = process.env.PR_BASE_SHA;
+	return process.env.PR_STACK_BASE && parent ? parent : base;
+}
 const records = changedFileRecords();
 const event = process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME;
 const batch =
@@ -298,7 +302,7 @@ const batch =
 if (!all && !batch) {
 	if (explain) console.log("- lint:pr-scope (one workspace per PR)");
 	else {
-		const status = lintPrScope(staged, staged ? requestedBase : base);
+		const status = lintPrScope(staged, staged ? requestedBase : scopeBase());
 		if (status !== 0) process.exit(status);
 	}
 }

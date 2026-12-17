@@ -39,12 +39,19 @@ function fixture() {
 		writeFileSync(join(cwd, path), text);
 	}
 	function check(event: string, ...args: string[]) {
+		return checkWith({}, event, ...args);
+	}
+	function checkWith(
+		extra: Record<string, string>,
+		event: string,
+		...args: string[]
+	) {
 		return spawnSync(
 			process.execPath,
 			[join(root, "scripts/dev/run-relevant-checks.ts"), ...args],
 			{
 				cwd,
-				env: { ...env, GITHUB_EVENT_NAME: event },
+				env: { ...env, ...extra, GITHUB_EVENT_NAME: event },
 				encoding: "utf8",
 			},
 		);
@@ -61,7 +68,14 @@ function fixture() {
 	git("add", ".");
 	git("commit", "-qm", "base");
 	git("switch", "-qc", "layer");
-	return { cwd, git, write, check };
+	function sha(ref: string) {
+		return execFileSync("git", ["rev-parse", ref], {
+			cwd,
+			env,
+			encoding: "utf8",
+		}).trim();
+	}
+	return { cwd, git, write, check, checkWith, sha };
 }
 
 const first = "packages/internal/providers/cloud/first";
@@ -162,5 +176,28 @@ describe("lint:pr-scope", () => {
 		assert.equal(pr.status, 1, pr.stdout + pr.stderr);
 		assert.match(pr.stderr, /lint:pr-scope/u);
 		assert.equal(check("merge_group", ...args).status, 0);
+	});
+
+	it("checks a stack top against its parent layer, not the whole stack", () => {
+		const { git, checkWith, sha } = fixture();
+		git("rm", "-q", "apps/cli/src/file.ts");
+		git("commit", "-qm", "foundation");
+		const parent = sha("HEAD");
+		git("rm", "-q", "apps/site/src/file.ts");
+		git("commit", "-qm", "consumer");
+		const args = [
+			`--base=${sha("main")}`,
+			"--promotion",
+			"--external-workspace-tests",
+		];
+		const stack = { PR_STACK_BASE: sha("main"), PR_BASE_SHA: parent };
+		assert.equal(checkWith({}, "pull_request", ...args).status, 1);
+		const top = checkWith(stack, "pull_request", ...args);
+		assert.equal(top.status, 0, top.stdout + top.stderr);
+		git("rm", "-q", "packages/core/src/file.ts");
+		git("commit", "-qm", "wide");
+		const wide = checkWith(stack, "pull_request", ...args);
+		assert.equal(wide.status, 1, wide.stdout + wide.stderr);
+		assert.match(wide.stderr, /lint:pr-scope/u);
 	});
 });

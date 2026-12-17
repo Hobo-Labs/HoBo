@@ -640,7 +640,9 @@ into a branch other than `main`, the `stack-top` job looks for an open pull
 request based on its head branch. When one exists, validation and the PR impact
 gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
-gate reports the required check names on the top layer's head. Lower layers are
+gate reports the required check names on the top layer's head. `lint:pr-scope`
+still checks the top layer against its parent branch (`PR_BASE_SHA`), so one
+package per layer holds while the stack spans several. Lower layers are
 validated locally. A pull request into `main` always validates as before. The merge-group lookup below reuses only runs of pull
 requests based on `main`, so a stack top's evidence is never reused.
 
