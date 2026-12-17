@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { verifyLanguage } from "./language.mts";
+import { verifyAmountLanguage, verifyLanguage } from "./language.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -120,6 +120,15 @@ const language = holes.get("$language"),
 	forbidden = holes.get("$forbidden");
 ok(language && forbidden);
 verifyLanguage(language.getText(), forbidden.getText());
+const amountPattern = read("../data-models/calculator.cue").match(
+	/^#Amount:\s*string & =~(".*")$/m,
+)?.[1];
+ok(amountPattern);
+verifyAmountLanguage(
+	JSON.parse(amountPattern),
+	language.getText(),
+	forbidden.getText(),
+);
 holes.delete("$language");
 holes.delete("$forbidden");
 const expressions = new Map([
