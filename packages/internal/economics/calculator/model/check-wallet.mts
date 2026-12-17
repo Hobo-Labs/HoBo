@@ -1619,18 +1619,44 @@ for (const [from, to] of [
 console.log(
 	"Funding replay preserves signed settlement balances, presence and final refund decisions",
 );
+const coverageProof = read("ReportCoverage.smt2");
+strictEqual(verifyFold(coverageProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store indexed key payload)", "indexed"],
+	["(store remaining key true)", "remaining"],
+	["(store remaining key false)", "remaining"],
+	["(store visited key true)", "visited"],
+	[
+		"accept () Bool (select remaining key)",
+		"accept () Bool (select offered key)",
+	],
+	["(= remaining empty)", "true"],
+] as const)
+	strictEqual(
+		verifyFold(coverageProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Every accepted provider report consumes each offer once and preserves its payload",
+);
 const reportVerifier = comparisonCode.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyReport",
 );
 ok(reportVerifier);
 bind(
 	parse(`function verifyReport(r,report){
-deepStrictEqual(report.map((x)=>x.id).sort(),r.offers.map((x)=>x.id).sort());
+const remaining=new Map();
+for(const offer of r.offers){
+ strictEqual(remaining.has(offer.id),false);
+ remaining.set(offer.id,offer);
+}
 let checks=0;
 const p=problem();
 for(const [i,result] of report.entries()){
- const o=r.offers.find((x)=>x.id===result.id);
+ const o=remaining.get(result.id);
  ok(o);
+ remaining.delete(result.id);
  checks+=verifyOffer(r,o,result);
  const prev=report[i-1];
  if(!prev)continue;
@@ -1638,6 +1664,7 @@ for(const [i,result] of report.entries()){
  p.check("offer ordering",\`(\${prev.id<result.id?"<=":"<"} \${decimal(prev.cash)} \${decimal(result.cash)})\`,"sat");
  }else if(prev.status!=="estimated")ok(result.status!=="estimated"&&prev.id<result.id);
 }
+strictEqual(remaining.size,0);
 return checks+p.prove();
 }`),
 	parse(reportVerifier.getText()),

@@ -298,15 +298,17 @@ function verifyReport(
 	r: ComparisonRequest,
 	report: ReturnType<typeof compareProviders>,
 ) {
-	deepStrictEqual(
-		report.map((x) => x.id).sort(),
-		r.offers.map((x) => x.id).sort(),
-	);
+	const remaining = new Map<string, ProviderOffer>();
+	for (const offer of r.offers) {
+		strictEqual(remaining.has(offer.id), false);
+		remaining.set(offer.id, offer);
+	}
 	let checks = 0;
 	const p = problem();
 	for (const [i, result] of report.entries()) {
-		const o = r.offers.find((x) => x.id === result.id);
+		const o = remaining.get(result.id);
 		ok(o);
+		remaining.delete(result.id);
 		checks += verifyOffer(r, o, result);
 		const prev = report[i - 1];
 		if (!prev) continue;
@@ -319,6 +321,7 @@ function verifyReport(
 		} else if (prev.status !== "estimated")
 			ok(result.status !== "estimated" && prev.id < result.id);
 	}
+	strictEqual(remaining.size, 0);
 	return checks + p.prove();
 }
 

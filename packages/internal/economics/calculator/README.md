@@ -1062,3 +1062,5 @@ MeterPresence binds the admission scan to the emitted recent predicate. For each
 MeterVerdict joins the emitted quantization and measurement predicates with the admission accumulator. Under the sample precision bounds in AdmissionPrefix it checks the empty window and every extension, including shape errors before rounding, rounding before missing identity, and failures inherited from prior meters.
 
 RecordReplay proves the partition of ledger keys among values, explicit presence and reported fields. Every key contributes once in the original insertion order. The verifier builds the conjunction directly without a combined array or a second set. The solver input still has to fit in host memory and the runtime string limit.
+
+ReportCoverage verifies that every accepted row consumes a distinct offered identifier and uses its original offer. The remaining count detects omissions. Replay indexes offers once and removes each match as it checks the report, avoiding repeated searches and sorted copies. Provider order remains a separate adjacent comparison.
