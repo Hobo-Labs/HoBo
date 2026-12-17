@@ -111,7 +111,7 @@ describe("HoBo model and provider routing", () => {
 		const req = api.posts[0];
 		expect(req?.url).toBe("https://api.anthropic.com/v1/messages");
 		expect(req?.headers.get("x-api-key")).toBe(keys.anthropic);
-		expect(req?.headers.get("anthropic-version")).toBe("2023-06-01");
+		expect(req?.headers.get("anthropic-version")).toBe("2026-10-21");
 		expect(req?.headers.has("authorization")).toBe(false);
 		expect(await req?.json()).toEqual({
 			model: anthropic.initial,
