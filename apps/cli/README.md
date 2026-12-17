@@ -130,7 +130,22 @@ Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dis
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
 persistent data directory under `HOBO_HOME`; `hobo-mcp` and `createComposedHoboCli()`
-use the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+use the temporary default. Every command names the HoBo home by one rule,
+`resolveHoboHome` from `@hobo/core/hobo-home` (`defaultHoboHome` here delegates to it):
+`HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
+`.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
+as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. The wasmtime probe looks
+under that home's `tools/`, where `hobo add` installs it. `hobo dev` serves from the same
+resolved home; no CLI source reads `HOBO_HOME` itself (`test/hobo-home-one-rule.test.ts`
+holds that; `src/fleet-home.ts` keeps its own `~/.hobo/fleet` default). The `hobo` binary
+prepares that home before a verb that composes the local Yard runs: it creates it, and a
+directory `--home` names, readable by their owner only (`0700`); a directory that already
+exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay
+verbs of `hobo ci` compose no local Yard and create what they store themselves. A home
+it cannot use ends the run with `hobo: cannot use a HoBo home:`, the reason, and what to
+set. `hobo --help`, a usage error and a verb `hobo` does not have (`hobo bogus`) run no
+verb and write nothing to the home, nor to a directory `--home` names; their runtime uses
+the temporary default. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that
