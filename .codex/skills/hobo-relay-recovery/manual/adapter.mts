@@ -164,7 +164,9 @@ async function child() {
 		}
 		return Response.json({ message: marker }, { status });
 	};
+	let verified = true;
 	const options = {
+		confirmInstallation: async () => verified,
 		cwd,
 		revision,
 		signal: new AbortController().signal,
@@ -237,6 +239,16 @@ async function child() {
 	};
 	writer = true;
 	deployment = true;
+	verified = false;
+	await check("HOBO_CI_GITHUB_APP_SETUP_REQUIRED", "repair");
+	assert.equal(Object.keys(deposited).length, 0);
+	verified = true;
+	const appKey = "HOBO_CI_GITHUB_APP_ID";
+	const originalApp = sources[appKey];
+	delete sources[appKey];
+	await check("HOBO_CI_GITHUB_APP_SETUP_REQUIRED", "repair");
+	assert.equal(Object.keys(deposited).length, 0);
+	sources[appKey] = originalApp;
 	await check("HOBO_CI_RELAY_CONFIG_REPAIRED", "repair");
 	assert.equal(revocations, 1);
 	assert.deepEqual(Object.keys(deposited).sort(), [...missing.missing].sort());
@@ -246,6 +258,9 @@ async function child() {
 	deployment = false;
 	await check("HOBO_CI_DEPLOY_AUTH_REQUIRED", "deploy");
 	deployment = true;
+	verified = false;
+	await check("HOBO_CI_GITHUB_APP_SETUP_REQUIRED", "deploy");
+	verified = true;
 	let approvals = 0;
 	const declined = await recoverRelay({
 		...options,
@@ -260,8 +275,9 @@ async function child() {
 	assert.equal(approvals, 1);
 	assert(hasDeviceStore(cwd));
 	writer = true;
-	delete deposited.HOBO_CI_BOOTSTRAP_ACCOUNT_ID;
-	delete sources.HOBO_CI_BOOTSTRAP_ACCOUNT_ID;
+	const original = sources.HOBO_CI_CONFIG_JSON;
+	delete deposited.HOBO_CI_CONFIG_JSON;
+	delete sources.HOBO_CI_CONFIG_JSON;
 	let forms = 0;
 	for (const outcome of ["injected", "accepted"]) {
 		const repaired = await recoverRelay({
@@ -272,12 +288,12 @@ async function child() {
 				assert(!JSON.stringify(params).includes(marker));
 				const schema = JSON.parse(JSON.stringify(params.requestedSchema));
 				assert.deepEqual(Object.keys(schema.properties), [
-					"HOBO_CI_BOOTSTRAP_ACCOUNT_ID",
+					"HOBO_CI_CONFIG_JSON",
 				]);
-				assert.deepEqual(schema.required, ["HOBO_CI_BOOTSTRAP_ACCOUNT_ID"]);
+				assert.deepEqual(schema.required, ["HOBO_CI_CONFIG_JSON"]);
 				forms++;
 				const content: Record<string, string> = {
-					HOBO_CI_BOOTSTRAP_ACCOUNT_ID: "hobo-labs",
+					HOBO_CI_CONFIG_JSON: original,
 				};
 				if (outcome === "injected") content.writerClientId = "unexpected";
 				return { action: "accept", content };

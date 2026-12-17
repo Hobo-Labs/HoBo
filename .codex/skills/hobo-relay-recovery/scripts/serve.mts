@@ -1,3 +1,9 @@
+import {
+	checkoutRepo,
+	journey,
+	ownerFactory,
+	type GithubStep,
+} from "./github-journey.mts";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -24,6 +30,9 @@ export function service(options: {
 	cwd: string;
 	revision: string;
 	record: string;
+	repo?: string;
+	existingApp?: boolean;
+	github?: ReturnType<typeof journey>;
 	inspect?: typeof observe;
 	adapter?: (input: RelayRecovery) => Promise<RelayResult>;
 }) {
@@ -45,6 +54,7 @@ export function service(options: {
 					signal,
 					mode,
 					beforeMutation,
+					confirmInstallation: () => github.confirm(),
 					request: async (method, params) => {
 						const reply = await forms.request(method, params);
 						if (
@@ -63,6 +73,18 @@ export function service(options: {
 			}
 		},
 	});
+	const github =
+		options.github ??
+		journey({
+			repo: options.repo,
+			existingApp: options.existingApp,
+			origin,
+			record,
+			revision,
+			owner: ownerFactory(cwd, revision, controller.signal),
+			signal: controller.signal,
+			ready: () => task.view().remote?.ready === true,
+		});
 	const dist = resolve(import.meta.dirname, "../dist");
 	const assets = new Map(
 		readdirSync(dist).map((file) => [
@@ -81,7 +103,8 @@ export function service(options: {
 		"cross-origin-resource-policy": "same-origin",
 		vary: "Sec-Fetch-Dest",
 	};
-	let retryAfter = 0;
+	let retryAfter = 0,
+		githubAfter = 0;
 	const http = createServer(
 		{ requestTimeout: 15000, headersTimeout: 8000 },
 		async (req, res) => {
@@ -104,6 +127,35 @@ export function service(options: {
 					return end(421);
 				if (req.method === "GET") {
 					const path = url.split("?")[0] ?? "";
+					if (path === "/github/callback") {
+						const cookies = (req.headers.cookie ?? "")
+							.split(";")
+							.map((x) => x.trim())
+							.filter((x) => x.startsWith("__Host-github-setup="));
+						const browser =
+							cookies.length === 1
+								? cookies[0].slice("__Host-github-setup=".length)
+								: "";
+						const accepted = await github.callback(
+							new URL(url, origin).searchParams,
+							browser,
+						);
+						if (accepted) void task.check(true);
+						return res
+							.writeHead(303, {
+								...headers,
+								location: "/open",
+								"content-security-policy":
+									"default-src 'none'; frame-ancestors 'none'",
+								...(accepted
+									? {
+											"set-cookie":
+												"__Host-github-setup=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+										}
+									: {}),
+							})
+							.end();
+					}
 					if (path === "/" || path === "/open") {
 						const frame =
 							path === "/" &&
@@ -112,7 +164,7 @@ export function service(options: {
 							? "https://chatgpt.com https://*.chatgpt.com https://chat.openai.com https://*.openai.com"
 							: "'none'";
 						const csp =
-							"default-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors " +
+							"default-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action https://github.com; base-uri 'none'; frame-ancestors " +
 							parents;
 						return res
 							.writeHead(200, {
@@ -136,7 +188,7 @@ export function service(options: {
 				}
 				if (
 					req.method !== "POST" ||
-					!["/state", "/check", "/exchange"].includes(url)
+					!["/state", "/check", "/exchange", "/github"].includes(url)
 				)
 					return end(404);
 				if (
@@ -162,6 +214,47 @@ export function service(options: {
 					Buffer.concat(chunks).toString("utf8"),
 				);
 				if (!isJsonObject(body)) return end(400);
+				if (url === "/github") {
+					const step = body.step;
+					if (
+						Object.keys(body).length !== 1 ||
+						typeof step !== "string" ||
+						![
+							"check",
+							"review",
+							"create",
+							"install",
+							"authorize",
+							"cancel",
+						].includes(step)
+					)
+						return end(400);
+					if (
+						step !== "check" &&
+						(channel !== "external" ||
+							forms.state(false) ||
+							!["waiting", "ready"].includes(task.view().phase))
+					)
+						return end(409);
+					if (step === "check" && Date.now() < githubAfter)
+						return end(200, { github: github.get() });
+					githubAfter = Date.now() + 3000;
+					const handoff = await github.inspect(step as GithubStep);
+					if (handoff?.kind === "manifest") {
+						res.setHeader(
+							"set-cookie",
+							"__Host-github-setup=" +
+								handoff.browser +
+								"; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
+						);
+						return end(200, {
+							kind: "manifest",
+							url: handoff.url,
+							manifest: handoff.manifest,
+						});
+					}
+					return end(200, handoff ?? { github: github.get() });
+				}
 				if (url === "/exchange") {
 					const reply = forms.exchange(body);
 					return reply ? end(200, { reply }) : end(410);
@@ -170,10 +263,12 @@ export function service(options: {
 				if (url === "/check" && Date.now() >= retryAfter) {
 					retryAfter = Date.now() + 3000;
 					void task.check(true);
+					void github.inspect();
 				}
 				const view = task.view();
 				return end(200, {
 					...view,
+					github: github.get(),
 					fields: fields(view.pending),
 					channel: forms.state(channel === local),
 				});
@@ -184,6 +279,7 @@ export function service(options: {
 	);
 	const timer = setInterval(() => {
 		forms.tick();
+		github.tick();
 		void task.check();
 	}, 1000);
 	http.once("close", () => {
@@ -192,6 +288,7 @@ export function service(options: {
 		controller.abort();
 	});
 	http.once("listening", () => {
+		github.tick();
 		void task.check();
 	});
 	return http;
@@ -207,5 +304,7 @@ if (import.meta.main) {
 		revision,
 		record,
 		host: process.env.CODEX_PREVIEW_HOST ?? "",
+		repo: await checkoutRepo(cwd),
+		existingApp: process.argv.includes("--existing-app"),
 	}).listen(Number(process.env.PORT), "0.0.0.0");
 }

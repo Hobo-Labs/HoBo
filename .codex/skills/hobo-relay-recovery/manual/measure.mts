@@ -120,7 +120,14 @@ try {
 			visible: !!document.querySelector("button"),
 			target: document.body.innerText.includes("hobo-ci.vercel.app"),
 			retry: !!document.querySelector("[data-recovery]"),
-			noTypedLogo: !/\bHoBo\b/i.test(document.body.innerText),
+			noTypedLogo: !/\bHoBo\b/i.test(
+				document.body.innerText
+					.replaceAll("hobo-ci.vercel.app", "")
+					.replaceAll("Hobo-Labs/HoBo", ""),
+			),
+			noIdentifiers: !/GitHub App ID|Owner account ID|App client ID/i.test(
+				document.body.innerText,
+			),
 		}));
 		results.push(report);
 		if (rep === 0) await shell.screenshot({ path: out + ".png" });

@@ -122,6 +122,9 @@ export type DeliveryDestination = Pick<
 	Readonly<{
 		configDigest: Digest;
 		assignmentPolicy?: readonly string[] | undefined;
+		hostedRestore?:
+			| Readonly<{ priorOperationId: string; currentOperationId: string }>
+			| undefined;
 	}> &
 	(
 		| Readonly<{ native: object; hosted?: undefined; yard?: undefined }>
@@ -188,6 +191,22 @@ export type ReviewedDeliveryPorts<
 	graph?: DeliveryGraphPolicy<Input>;
 	read(): Promise<readonly Input[] | undefined>;
 	destination(input: Input): Destination;
+	hostedReceipt?(
+		operationId: Digest,
+		ctx: CdContext,
+	): Promise<
+		| Readonly<{
+				operationId: string;
+				requestDigest: string;
+				targetId: string;
+				memberKey: string;
+				provider: string;
+				plannedId: string;
+				remoteReceipt: string;
+				observedVersion: string;
+		  }>
+		| undefined
+	>;
 	verify(input: Input, initial: Input, ctx: CdContext): Promise<void>;
 	validate(
 		input: Input,

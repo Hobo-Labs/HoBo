@@ -1,15 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { ReasonRecordSchema } from "../../_generated/cd_pb.js";
-import { parseDigest } from "../../artifacts/digest.js";
 import { createReleaseAuthority } from "../../authz/release.js";
 
-import { isJsonObject, isJsonString } from "../../freight/json.js";
 import type { CdContext } from "../../ports.js";
-import type { ReviewedPlan } from "../../promotion/release-plan.js";
 import type { ReleaseProposalReads } from "../../service/release-proposal.js";
 import type { DeliveryHost, ReviewedDeliveryPorts } from "./contracts.js";
-import { type Current, same, select, unavailable } from "./review.js";
+import { unavailable } from "./journal.js";
+import { type Current, same, select } from "./review.js";
 export function deny(code: string) {
 	return {
 		ok: false as const,
@@ -23,38 +21,6 @@ export function deny(code: string) {
 		],
 	};
 }
-export const reviewStream = (p: ReviewedPlan) =>
-	`cd-release-controller-${p.planDigest}`;
-export async function reviewed(runtime: DeliveryHost, p: ReviewedPlan) {
-	let version = 0;
-	let proposer: CdContext["principal"] | undefined;
-	let decision: "approved" | "rejected" | undefined;
-	for await (const event of runtime.store.read(reviewStream(p))) {
-		if (
-			event.tenant !== p.tenant ||
-			event.v !== 1 ||
-			event.seq !== ++version ||
-			!isJsonObject(event.data) ||
-			event.data.planDigest !== p.planDigest ||
-			event.data.releaseId !== p.releaseId ||
-			!isDeepStrictEqual(event.data.plan, p) ||
-			!isJsonString(event.data.operationId) ||
-			!parseDigest(event.data.operationId) ||
-			!isJsonString(event.data.requestDigest) ||
-			!parseDigest(event.data.requestDigest)
-		)
-			return unavailable();
-		if (version === 1 && event.type === "release.PlanProposed")
-			proposer = event.actor;
-		else if (version === 2 && event.type === "release.PlanApproved")
-			decision = "approved";
-		else if (version === 2 && event.type === "release.PlanRejected")
-			decision = "rejected";
-		else return unavailable();
-	}
-	return { version, proposer, decision };
-}
-
 export function currentEvidence(
 	current: Current,
 ): ReleaseProposalReads["evidence"] {
