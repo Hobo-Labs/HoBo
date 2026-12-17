@@ -187,3 +187,9 @@ for (const [from, to] of [
 	["(+ 48 (digitAt", "(+ 49 (digitAt"],
 ] as const)
 	strictEqual(check(textProof.replace(from, to)).split("\n")[1], "sat", from);
+
+export function normalizationConstant(name: "divisor" | "modulus" | "step") {
+	const raw = holes.get("$" + name)?.getText();
+	ok(raw && /^\d+n?$/.test(raw));
+	return raw.replace(/n$/, "");
+}

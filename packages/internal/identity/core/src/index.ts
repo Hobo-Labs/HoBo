@@ -61,6 +61,13 @@ export {
 	validateConnectionEvent,
 } from "./connection-events.js";
 export {
+	createDeviceApprovalCoordinator,
+	type DeviceApprovalProvider,
+	type DeviceApprovalRequest,
+	type DeviceChallenge,
+	type DeviceOutcome,
+} from "./device-approval.js";
+export {
 	type AdapterClaims,
 	agentRebindHint,
 	type DualAudienceGrant,
@@ -364,6 +371,13 @@ export {
 	type SecretsPort,
 } from "./secrets-port.js";
 export {
+	authorizeSession,
+	type SessionAuthority,
+	type SessionBinding,
+	type SessionGrant,
+	type SessionRequest,
+} from "./session-authorization.js";
+export {
 	createMemoryFencePort,
 	createMemoryTenantTransferPort,
 	type FencePort,
@@ -396,3 +410,8 @@ export {
 
 // public-contract: the package id consumers assert against.
 export const HOBO_IDENTITY_PACKAGE = "@hobo/identity-core";
+export {
+	eligibleForInference,
+	type InferenceReview,
+	type InferenceUse,
+} from "./provider-eligibility.js";
