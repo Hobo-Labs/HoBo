@@ -20,7 +20,7 @@ import {
 	HOBO_ENV_HEADER_PREFIX,
 	PINNED_WASMTIME_VERSION,
 } from "../src/sandbox.js";
-import setup from "./wasmtime-global-setup.js";
+import setup, { TEST_TOOLS_HOME_ENV } from "./wasmtime-global-setup.js";
 
 const dirs: string[] = [];
 
@@ -95,7 +95,7 @@ describe("shared Wasmtime setup", () => {
 	it("shares the resolved binary when the sandbox is available", async () => {
 		const home = scratch();
 		const binary = fakeWasmtime(toolsPath(home));
-		vi.stubEnv("HOBO_HOME", home);
+		vi.stubEnv(TEST_TOOLS_HOME_ENV, home);
 		vi.stubEnv("HOBO_WASMTIME_BIN", undefined);
 		await setup();
 		expect(process.env.HOBO_WASMTIME_BIN).toBe(binary);
