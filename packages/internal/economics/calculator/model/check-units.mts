@@ -469,6 +469,50 @@ for (const [from, to] of [
 	["(= target 1)", "true"],
 ] as const)
 	strictEqual(check(lookupProof.replace(from, to)).split("\n")[0], "sat", from);
+const kinds = new Map<string, number>();
+for (const [i, group] of [
+	"byte GB GiB MB MiB",
+	"second minute hour",
+	"token kTok MTok",
+].entries())
+	for (const name of group.split(" ")) kinds.set(name, i + 1);
+strictEqual(names.length, kinds.size);
+let base = "v",
+	family = "u";
+for (const [i, name] of names.entries()) {
+	const factor = factors.get(name),
+		kind = kinds.get(name);
+	ok(factor && kind);
+	base = `(ite (= u ${i + 1}) (* v ${factor}.0) ${base})`;
+	family = `(ite (= u ${i + 1}) ${kind} ${family})`;
+}
+const chain =
+	lookupProof.slice(0, lookupProof.indexOf("(push)")) +
+	read("UnitChain.smt2")
+		.replace("@base", base)
+		.replace("@family", family)
+		.replace("@step", lookup(runtimeRows))
+		.replace(/@(\w+)/g, (_, key: string) => {
+			const i = names.findIndex((n) => n.toLowerCase() === key);
+			ok(i >= 0, key);
+			return String(i + 1);
+		});
+strictEqual(check(chain), "unsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to, index] of [
+	["(* v 1000000.0)", "(* v 1000.0)", 0],
+	["(* v 3600.0)", "(* v 60.0)", 0],
+	["(* v 1073741824.0)", "(* v 1000000000.0)", 0],
+	["(= (family a) (family b))", "(= a b)", 0],
+	["(preserves origin initial source x)", "true", 1],
+	["(= initial runtime)", "(= initial x)", 1],
+	["(preserves origin initial target other)", "true", 1],
+] as const) {
+	ok(chain.includes(from));
+	strictEqual(check(chain.replace(from, to)).split("\n")[index], "sat", from);
+}
+console.log(
+	"Supported conversion chains preserve dimensions, quantities and thresholds across storage, compute time and token units",
+);
 const affordable = kernelTerms.get("affordable");
 const guard = holes.get("$guard");
 ok(affordable && guard);
