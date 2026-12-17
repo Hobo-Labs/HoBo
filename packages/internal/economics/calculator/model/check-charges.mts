@@ -79,6 +79,7 @@ const registered = new Set([
 	"ComparisonWinner",
 	"FrontierWinner",
 	"ShortcutRisk",
+	"ShortcutSettlement",
 	"ChoiceMemo",
 	"SolverAnswers",
 	"SolverOutput",
