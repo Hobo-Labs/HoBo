@@ -1,0 +1,12 @@
+{
+  "supported": 1,
+  "total": 1,
+  "definitions": [
+    {
+      "name": "SourceStatus",
+      "file": "source_status.cue",
+      "line": 5,
+      "supported": true
+    }
+  ]
+}
