@@ -131,6 +131,7 @@ const registered = new Set([
 	"DivisionDomain",
 	"CommercialLookup",
 	"MeterProjection",
+	"FrontierPair",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
