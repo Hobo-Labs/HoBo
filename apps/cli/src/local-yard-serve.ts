@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { loadBindleDefinition, NoBindleError } from "@hobo/commands";
 import {
 	attachNamedEndpoints,
@@ -34,7 +34,8 @@ import {
 	DEFAULT_DEV_PORT,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
-import { isJsonObject, isJsonString } from "./json.js";
+import { isJsonString } from "./json.js";
+import { listenOnLoopback } from "./loopback-server.js";
 
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */
@@ -120,57 +121,6 @@ function componentDescriptor(
 			},
 		},
 	};
-}
-
-async function listen(
-	handler: FetchHandler,
-	port: number,
-	host = "127.0.0.1",
-): Promise<Server> {
-	const server = createServer((req, res) => {
-		const chunks: Buffer[] = [];
-		req.on("data", (chunk: Buffer) => {
-			chunks.push(chunk);
-		});
-		req.on("end", () => {
-			void (async () => {
-				try {
-					const bound = server.address();
-					const boundPort =
-						bound !== null && isJsonObject(bound) ? bound.port : port;
-					const authority =
-						isJsonString(req.headers.host) && req.headers.host.length > 0
-							? req.headers.host
-							: `${host}:${boundPort}`;
-					const url = new URL(req.url ?? "/", `http://${authority}`);
-					const body = Buffer.concat(chunks);
-					const method = req.method ?? "GET";
-					const init: RequestInit = {
-						method,
-						// SAFETY: assertion required at this I/O or test boundary.
-						headers: req.headers as HeadersInit,
-					};
-					if (!["GET", "HEAD"].includes(method) && body.length > 0) {
-						init.body = body;
-					}
-					const response = await handler(new Request(url, init));
-					res.writeHead(
-						response.status,
-						Object.fromEntries(response.headers.entries()),
-					);
-					res.end(Buffer.from(await response.arrayBuffer()));
-				} catch (error) {
-					res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-					res.end(String(error));
-				}
-			})();
-		});
-	});
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(port, host, () => resolve());
-	});
-	return server;
 }
 
 /**
@@ -297,7 +247,7 @@ export async function serveBindleOnLocalYard(options: {
 			const httpRes = await componentHost.handleHttp(componentId, httpReq);
 			return httpResponseToWeb(httpRes);
 		};
-		const server = await listen(publicHandler, requestedPort);
+		const server = await listenOnLoopback(publicHandler, requestedPort);
 		const address = server.address();
 		if (address === null || isJsonString(address)) {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
