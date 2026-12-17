@@ -8,6 +8,8 @@ WidgetKind?: WidgetKind
 ToolName?: ToolName
 Widget?: Widget
 Dashboard?: Dashboard
+WidgetItem?: WidgetItem
+WidgetView?: WidgetView
 }
 export interface Widget {
 id: string
@@ -23,4 +25,24 @@ title: string
  * @maxItems 24
  */
 widgets: [Widget, ...(Widget)[]]
+}
+export interface WidgetItem {
+detail?: string
+label: string
+tone?: ("ok" | "warn" | "error" | "neutral")
+}
+export interface WidgetView {
+headline?: string
+/**
+ * @maxItems 50
+ */
+items?: WidgetItem[]
+observedAtMs: number
+/**
+ * @maxItems 120
+ */
+points?: number[]
+tone?: ("ok" | "warn" | "error" | "neutral")
+unit?: ("1" | "s" | "ms" | "requests" | "bytes")
+value?: number
 }

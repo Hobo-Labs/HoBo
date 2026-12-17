@@ -1,6 +1,6 @@
 {
-  "supported": 4,
-  "total": 4,
+  "supported": 6,
+  "total": 6,
   "definitions": [
     {
       "name": "WidgetKind",
@@ -24,6 +24,18 @@
       "name": "Dashboard",
       "file": "dashboard.cue",
       "line": 19,
+      "supported": true
+    },
+    {
+      "name": "WidgetItem",
+      "file": "dashboard.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "WidgetView",
+      "file": "dashboard.cue",
+      "line": 30,
       "supported": true
     }
   ]

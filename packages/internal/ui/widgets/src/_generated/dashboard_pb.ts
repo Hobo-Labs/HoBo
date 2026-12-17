@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file dashboard.proto.
  */
 export const file_dashboard: GenFile = /*@__PURE__*/
-  fileDesc("Cg9kYXNoYm9hcmQucHJvdG8SFmhvYm8uZGFzaGJvYXJkX3dpZGdldHMiTwoGV2lkZ2V0EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFdGl0bGUYAyABKAkSDgoGc291cmNlGAQgASgJEgwKBHNwYW4YBSABKA0iSwoJRGFzaGJvYXJkEg0KBXRpdGxlGAEgASgJEi8KB3dpZGdldHMYAiADKAsyHi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldGIGcHJvdG8z");
+  fileDesc("Cg9kYXNoYm9hcmQucHJvdG8SFmhvYm8uZGFzaGJvYXJkX3dpZGdldHMiTwoGV2lkZ2V0EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFdGl0bGUYAyABKAkSDgoGc291cmNlGAQgASgJEgwKBHNwYW4YBSABKA0iSwoJRGFzaGJvYXJkEg0KBXRpdGxlGAEgASgJEi8KB3dpZGdldHMYAiADKAsyHi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldCI5CgpXaWRnZXRJdGVtEg0KBWxhYmVsGAEgASgJEg4KBmRldGFpbBgCIAEoCRIMCgR0b25lGAMgASgJIqQBCgpXaWRnZXRWaWV3EhYKDm9ic2VydmVkX2F0X21zGAEgASgEEgwKBHRvbmUYAiABKAkSEAoIaGVhZGxpbmUYAyABKAkSDQoFdmFsdWUYBCABKAESDAoEdW5pdBgFIAEoCRIOCgZwb2ludHMYBiADKAESMQoFaXRlbXMYByADKAsyIi5ob2JvLmRhc2hib2FyZF93aWRnZXRzLldpZGdldEl0ZW1iBnByb3RvMw");
 
 /**
  * @generated from message hobo.dashboard_widgets.Widget
@@ -70,4 +70,78 @@ export type Dashboard = Message<"hobo.dashboard_widgets.Dashboard"> & {
  */
 export const DashboardSchema: GenMessage<Dashboard> = /*@__PURE__*/
   messageDesc(file_dashboard, 1);
+
+/**
+ * @generated from message hobo.dashboard_widgets.WidgetItem
+ */
+export type WidgetItem = Message<"hobo.dashboard_widgets.WidgetItem"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string detail = 2;
+   */
+  detail: string;
+
+  /**
+   * @generated from field: string tone = 3;
+   */
+  tone: string;
+};
+
+/**
+ * Describes the message hobo.dashboard_widgets.WidgetItem.
+ * Use `create(WidgetItemSchema)` to create a new message.
+ */
+export const WidgetItemSchema: GenMessage<WidgetItem> = /*@__PURE__*/
+  messageDesc(file_dashboard, 2);
+
+/**
+ * @generated from message hobo.dashboard_widgets.WidgetView
+ */
+export type WidgetView = Message<"hobo.dashboard_widgets.WidgetView"> & {
+  /**
+   * @generated from field: uint64 observed_at_ms = 1;
+   */
+  observedAtMs: bigint;
+
+  /**
+   * @generated from field: string tone = 2;
+   */
+  tone: string;
+
+  /**
+   * @generated from field: string headline = 3;
+   */
+  headline: string;
+
+  /**
+   * @generated from field: double value = 4;
+   */
+  value: number;
+
+  /**
+   * @generated from field: string unit = 5;
+   */
+  unit: string;
+
+  /**
+   * @generated from field: repeated double points = 6;
+   */
+  points: number[];
+
+  /**
+   * @generated from field: repeated hobo.dashboard_widgets.WidgetItem items = 7;
+   */
+  items: WidgetItem[];
+};
+
+/**
+ * Describes the message hobo.dashboard_widgets.WidgetView.
+ * Use `create(WidgetViewSchema)` to create a new message.
+ */
+export const WidgetViewSchema: GenMessage<WidgetView> = /*@__PURE__*/
+  messageDesc(file_dashboard, 3);
 
