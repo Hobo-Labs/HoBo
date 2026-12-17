@@ -359,7 +359,10 @@ async function freePort(host: string): Promise<number> {
 	return port;
 }
 
-async function boundedText(path: string, limit: number): Promise<string> {
+export async function boundedText(
+	path: string,
+	limit: number,
+): Promise<string> {
 	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
 	try {
 		const stat = await file.stat();
@@ -825,8 +828,7 @@ export async function startCiServe(input: {
 	);
 	const stateDir = join(home, "ci", "serve");
 	await mkdir(stateDir, { recursive: true, mode: 0o700 });
-	const requireRealCredentials =
-		!LOOPBACK.has(plan.host) && !plan.allowInsecureLoopback;
+	const requireRealCredentials = !LOOPBACK.has(plan.host);
 	// What the owner's store gives this run lives in this vault, in memory,
 	// and is wiped when the relay stops.
 	const vault = createTrustedVault();

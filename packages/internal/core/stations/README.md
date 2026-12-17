@@ -40,6 +40,13 @@ export const acme = station("acme-platform", {
 
 CLI (ops/setup, not lifecycle verbs): `hobo station init|up|down|status|rails *`.
 
+Rails are keyed by content hash. Publishing a body whose hash the Station
+already holds returns the existing Rail and appends no event, so it never moves
+an approved or active Rail back to draft. Retirement is terminal: a retired hash
+stays retired when its body is published again, including a hash retired before
+its body was ever published, and `approveRail` and `activateRail` refuse it with
+`rail-retired`.
+
 Station initialization does not discover host capabilities or register a Yard.
 `seedLocalhostYard` in `@hobo/yards` derives rows and unavailable profiles from
 caller-provided observations; Yard registration is a separate operation.

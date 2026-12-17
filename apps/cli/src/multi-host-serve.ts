@@ -53,6 +53,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { webRequestToHttp } from "./local-yard-serve.js";
 
 interface ResolvedDependency {
 	httpUrl?: string;
@@ -84,21 +85,6 @@ function modulePathFromAnnotations(
 		if (isJsonString(path) && path.length > 0) return path;
 	}
 	return undefined;
-}
-
-async function webRequestToHttp(request: Request): Promise<HttpRequest> {
-	const url = new URL(request.url);
-	const body =
-		request.method === "GET" || request.method === "HEAD"
-			? ""
-			: await request.text();
-	return {
-		method: request.method,
-		path: `${url.pathname}${url.search}`,
-		// SAFETY: assertion required at this I/O or test boundary.
-		headers: [...request.headers.entries()] as [string, string][],
-		body,
-	};
 }
 
 function httpResponseToWeb(response: HttpResponse): Response {

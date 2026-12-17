@@ -428,6 +428,37 @@ describe("foldStationEvents — rail catalog", () => {
 		expect(state?.rails[rail.contentHash]?.activationStatus).toBe("approved");
 	});
 
+	it("keeps a hash retired before its body is published retired", () => {
+		const create = created(1);
+		const rail = nonBootstrap("rail-walled-off");
+		const state = foldStationEvents([
+			create,
+			evt(STATION_EVENTS.RailRetired, 2, { contentHash: rail.contentHash }),
+			evt(STATION_EVENTS.RailPublished, 3, { rail }),
+			evt(STATION_EVENTS.RailApproved, 4, {
+				rail: { ...rail, activationStatus: "approved" },
+			}),
+		]);
+		expect(state?.rails[rail.contentHash]?.activationStatus).toBe("retired");
+	});
+
+	it("does not downgrade an active rail when an approval for it is replayed", () => {
+		const create = created(1);
+		const rail = nonBootstrap("rail-e");
+		const state = foldStationEvents([
+			create,
+			evt(STATION_EVENTS.RailPublished, 2, { rail }),
+			evt(STATION_EVENTS.RailActivated, 3, {
+				contentHash: rail.contentHash,
+				isBootstrap: false,
+			}),
+			evt(STATION_EVENTS.RailApproved, 4, {
+				rail: { ...rail, activationStatus: "approved" },
+			}),
+		]);
+		expect(state?.rails[rail.contentHash]?.activationStatus).toBe("active");
+	});
+
 	it("freezes the returned state, catalog and event list", () => {
 		const state = foldStationEvents([created(1)]);
 		expect(Object.isFrozen(state)).toBe(true);
@@ -589,6 +620,56 @@ describe("StationService", () => {
 		} catch (error) {
 			expect(error).toHaveProperty("code", "rail-retired");
 		}
+	});
+
+	it("keeps a retired rail retired when the same body is published again", () => {
+		const svc = new StationService({ stationId: STATION_ID, now });
+		svc.create({ name: "local", isolation: ISOLATION, dataDir: "/tmp/x" });
+		const input = {
+			id: "r1",
+			name: "r1",
+			version: "1.0.0",
+			stationId: STATION_ID,
+		};
+		const rail = svc.publishRail(input);
+		svc.approveRail(rail.contentHash);
+		svc.activateRail(rail.contentHash);
+		svc.retireRail(rail.contentHash);
+		const eventCount = svc.events.length;
+
+		const republished = svc.publishRail(input);
+		expect(republished.contentHash).toBe(rail.contentHash);
+		expect(republished.activationStatus).toBe("retired");
+		expect(svc.events).toHaveLength(eventCount);
+		expect(svc.snapshot()?.rails[rail.contentHash]?.activationStatus).toBe(
+			"retired",
+		);
+		expect(() => svc.activateRail(rail.contentHash)).toThrowError(/retired/u);
+		try {
+			svc.approveRail(rail.contentHash);
+			expect.unreachable("retired rail must not be approvable");
+		} catch (error) {
+			expect(error).toHaveProperty("code", "rail-retired");
+		}
+	});
+
+	it("keeps an active rail active when the same body is published again", () => {
+		const svc = new StationService({ stationId: STATION_ID, now });
+		svc.create({ name: "local", isolation: ISOLATION, dataDir: "/tmp/x" });
+		const input = {
+			id: "r1",
+			name: "r1",
+			version: "1.0.0",
+			stationId: STATION_ID,
+		};
+		const rail = svc.publishRail(input);
+		svc.approveRail(rail.contentHash);
+		svc.activateRail(rail.contentHash);
+
+		expect(svc.publishRail(input).activationStatus).toBe("active");
+		expect(svc.snapshot()?.rails[rail.contentHash]?.activationStatus).toBe(
+			"active",
+		);
 	});
 
 	it("retireRail appends without checking the catalog", () => {

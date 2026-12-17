@@ -30,16 +30,6 @@ export type CalloutCheck =
 	| "not-active"
 	| "tenant";
 
-export const CALLOUT_CHECKS: readonly CalloutCheck[] = [
-	"request-signature",
-	"ticket",
-	"proof-ticket",
-	"proof-signature",
-	"nonce",
-	"not-active",
-	"tenant",
-];
-
 export const TICKET_REPLAY_SCOPE = "nats-ticket";
 
 export type CalloutVerdict = Readonly<
