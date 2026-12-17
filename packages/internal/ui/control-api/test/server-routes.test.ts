@@ -157,7 +157,7 @@ describe("same-origin loopback guard", () => {
 		const rebound = await rawRequest(server, "/v1/connection", {
 			host: `attacker.example:${server.port}`,
 		});
-		expect(rebound.status).toBe(403);
+		expect(rebound.status).toBe(421);
 		for (const name of ["127.0.0.1", "localhost"])
 			expect(
 				(
