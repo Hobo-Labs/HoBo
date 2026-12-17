@@ -95,8 +95,8 @@ the product of widths and restricts optimality to ranks below the work
 limit. Reported reservations, service flags, route identities, recovery
 times, cash and objective values must agree with independent SMT witnesses.
 The checker never calls the executable plan projector. Equal score triples
-have one frontier representative. Diagnostic rejection strings are outside
-the semantic certificate. Run the manual proof after the package build.
+have one frontier representative. The checker verifies rejection identity
+and order. Run the manual proof after the package build.
 
 Every search visit must have the next mixed-radix rank. The solver checks
 the visit count before claiming completion. Once the product exceeds the
@@ -338,7 +338,13 @@ a witness whenever a voter belongs to both live sets. Each member can
 increase the two counts by at most one in total unless it contributes
 to the intersection. Consequently two quorums of the same writer share
 at least twice the quorum threshold minus the membership size in voters.
-The proof uses the sorted membership equality and unique identifiers
+AdmissionSets.smt2 checks nested domain union and the voter intersection
+count. A second induction scans the first voter list before and after
+adding one distinct voter to the other list. A new match increases the
+intersection by one and keeps it within the first list’s size.
+With unique voters, equal cardinality and no missing member imply
+equal sets. This avoids flattening the domain lists or serializing voter
+identifiers. The proof uses the membership equality and unique identifiers
 checked at compilation. Whether a voter actually enforces a fencing
 token remains a property of the provider.
 
@@ -358,13 +364,13 @@ Witness.smt2 strengthens frontier coverage with a rank bound whenever the repres
 
 FrontierOrder.smt2 proves that each reverse splice has a monotone inverse on surviving positions and leaves unvisited slots untouched. Appending the current visit preserves strict rank order, including an empty frontier.
 
-For unique comparison identifiers and a parsed network, QuoteAdmission checks the compiled quote guards over arbitrary normalized decimals. The induction step preserves the first immediate error, including when it supersedes a pending 40-digit wire overflow. It proves exact nonnegative micros on success and exercises both sides of the generated schema limit. The key coverage argument remains in QuoteKeys.
+For unique comparison identifiers and a parsed network, QuoteAdmission checks the compiled quote guards over arbitrary normalized decimals. The induction step preserves the first immediate error, including when it supersedes a pending 40-digit wire overflow. It proves exact nonnegative micros on success and exercises both sides of the generated schema limit. The key coverage argument remains in QuoteKeys. The routing verifier and strict model typecheck passed.
 
-QuoteFold combines arbitrary prefixes and suffixes around a quoted resource. It checks that successful admission requires every segment to succeed and preserves immediate errors ahead of deferred wire validation. The engine can reuse the checked quote context at dispatch.
+QuoteFold combines arbitrary prefixes and suffixes around a quoted resource. It checks that successful admission requires every segment to succeed and preserves immediate errors ahead of deferred wire validation. The engine can reuse the checked quote context at dispatch. Routing verification, strict model typechecking and five mutation controls passed.
 
-The quote verifier now returns either a priced network or the expected rejection. Schema and observation guard failures precede calculator checks. For a completed comparison it checks price representability by integer division, defers oversized amounts to the final network parser and matches the compiled failure. The CLI exits with status 1 on rejection.
+The quote verifier now returns either a priced network or the expected rejection. Schema and observation guard failures precede calculator checks. For a completed comparison it checks price representability by integer division, defers oversized amounts to the final network parser and matches the compiled failure. The CLI exits with status 1 on rejection. Routing checks and a batch covering duplicate, missing, fractional, oversized, unbound and malformed quotes passed.
 
-The quoted-network verifier now reports the first semantic error after successful pricing. It checks the route exception against an independent scan with bigint probability mass and voter set comparison. NetworkAdmission checks nine emitted compiler guards, safe accumulation over array lengths and preservation of the first error through arbitrary prefixes. All 18 constant-guard mutations failed as expected.
+The quoted-network verifier now reports the first semantic error after successful pricing. It checks the route exception against an independent scan with bigint probability mass and voter set comparison. NetworkAdmission checks nine emitted compiler guards, safe accumulation over array lengths and preservation of the first error through arbitrary prefixes. All 18 constant-guard mutations failed as expected. Strict model type checking and the routing proof suite passed.
 
 The checker accepted equivalent costs with extra leading zeros and reports containing fields from incompatible outcomes. PlanProjection now proves uniqueness of the reduced decimal representation over all five supported powers of ten. The verifier checks canonical strings, integral recovery values and every supplied result against the executable after checking the independent model. The routing proof suite and both engine audits passed after rebuilding the engine and its dependencies.
 
@@ -374,4 +380,32 @@ Pareto combines the compiled dominance and objective comparisons with the insert
 
 EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and normalized result against emitted routing terms. It holds reservation prices fixed across events and tracks expected spend, worst delay, failed probability and constraint failures independently. Witnesses include a zero-weight event over budget and a one-point availability miss.
 
+Tape iteration preserves the prefix of every fixed sequence of defined register values. The proof checks the emitted append length, read bounds, iterator condition, position update and index, including positions above the safe integer limit.
+
 IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
+
+The emitted selector extends a partial route list at the demand position. Each served demand contributes exactly its selected path in input order. Unserved scenarios emit no routes, even at the maximum demand count.
+
+Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.
+
+The compiler folds checks into validity as it writes them to the register tape, visits voters and hops separately, and adds cost and timing subtotals. GroupedFolds.smt2 checks these identities and proves that at most one selected path per demand reaches projection. Only the selected paths share an output array.
+
+The public choices field contains nonzero digits in increasing slot order. Each entry carries a decimal slot string and an integer digit. An omitted slot means zero. Input widths use the bigint tape. SparseDigits.smt2 proves prefix decoding, cardinality bounded by visited rank and the capped search product. The witness checker reconstructs every slot and rejects extra entries.
+
+The first matching slot reconstructs the selected digit at every prefix. The verifier checks the emitted storage guard, strictly increasing slots, zero for absent slots and the exact visit count after capping.
+
+Each rejection identifies its compiled rule and retains the original event, demand, path or resource fields. Budget failures carry the scenario index. The solver records each check once at its first failure. Rejection.smt2 checks that ordering and RuleReceipt.smt2 bounds the number of checks and proves the split into ordered subranges. Read rejected through journalEntries from the calculator for both arrays and large receipts. Summary reservations are arrays so delimiter characters cannot merge identifiers.
+
+The rejection verifier replays the first failure of each compiled check into a separate tape. Empty receipts use the array representation. For larger receipts, each split preserves the position of an arbitrary entry and the range reaches a leaf within 98 splits.
+
+RouteTraversal.smt2 imports the emitted calculator continuation, successor and exhaustion conditions and the routing rank and outcome functions. At every digit, the last open branch is absent exactly at the maximum rank. Advancing that branch increases the rank by one even through a suffix of unit widths. The final visit agrees with both the capped routing product and calculator exhaustion, including an exact tie with the limit.
+
+RouteCarry.smt2 binds path deletion, required depth and the successor to an arbitrary replay position. It proves that carrying through the maximal suffix leaves earlier digits unchanged, resets later digits and increments the rank by exactly one.
+
+DiscoveryStack proves that each fresh edge increments the count of used resources exactly once. This supplies the strict hop bound for HopAppend. After the initial pop, pending prefixes and emitted paths together fit the work already spent. A linked stack preserves depth-first order even beyond array capacity. Discovery raises incomplete path discovery if another output would exceed the array limit or the host cannot encode its JSON hop ID. No partial set reaches the caller. The routing verifier checks the compiled operations and exercises mutations of the stack, edge count and output guards.
+
+DiscoveryCoverage tracks one arbitrary simple source-to-target path across a complete discovery. Either a pending prefix matches, the active scan still owes its next edge, or exactly one output matches. Array update equality checks the next hop against its unique resource ID. The compiled skip, finish, work and output guards preserve the count at each successful scan step. Popping transfers the matching prefix into the scan. Exhausting both scan and stack leaves exactly one occurrence. Parallel edges retain distinct IDs and an interrupted search returns no list.
+
+EventResult instantiates the compiled event fold for the winner and an arbitrary rival. Independent cash, delay, failure mass and admission formulas flow through the solver invariant for complete, exhausted and partial searches. Ten mutations exercise both sides of the comparison.
+
+EventPivot isolates one event for the invoice proof. At the marked position the full accumulator equals the prefix extended by that event. Each subsequent step preserves the same relation with the marked event applied last. All nine compiled and reference registers agree, including the hard budget check at zero probability. The projection operates on evaluated events of a fixed plan and leaves assignment order and diagnostic positions unchanged.

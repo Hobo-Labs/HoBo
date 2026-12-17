@@ -13,6 +13,7 @@ export interface GithubDiscoveryOptions {
 	repo: string;
 	app?: Partial<GithubIdentity> & { privateKey?: string };
 	inventory?: Inventory;
+	allowViewerFallback?: boolean;
 	ownerType?: "Organization" | "User";
 	ownerId?: number;
 	signal: AbortSignal;
@@ -47,6 +48,12 @@ export type GithubDiscovery = {
 	app?: GithubIdentity;
 	installationId?: string;
 	candidates?: GithubCandidate[];
+	previous?: {
+		slug: string;
+		owner: string;
+		number: number;
+		organizationRunners?: true;
+	};
 };
 
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -90,7 +97,7 @@ function consistent(value: boolean) {
 function same(a: string, b: string) {
 	return a.toLowerCase() === b.toLowerCase();
 }
-async function payload(
+export async function payload(
 	response: Response,
 	signal: AbortSignal,
 ): Promise<unknown> {
@@ -207,6 +214,7 @@ async function fromInventory(
 	expected: Expected,
 	signal: AbortSignal,
 	kind?: GithubDiscoveryOptions["ownerType"],
+	allowViewerFallback = false,
 ): Promise<GithubDiscovery> {
 	const target = repository.parse(
 		await payload(await read(`/repos/${repo}`, signal), signal),
@@ -217,11 +225,33 @@ async function fromInventory(
 			same(owner.login, repo.split("/")[0]) &&
 			(!kind || kind === owner.type),
 	);
-	const org = owner.type === "Organization";
+	let org = owner.type === "Organization";
 	const path = org
 		? `/orgs/${owner.login}/installations`
 		: "/user/installations";
-	const rows = await pages(read, path, "installations", installation, signal);
+	const rows = await pages(
+		read,
+		path,
+		"installations",
+		installation,
+		signal,
+	).catch((error) => {
+		if (
+			!org ||
+			!allowViewerFallback ||
+			!(error instanceof Refusal) ||
+			!["GITHUB_DENIED", "GITHUB_NOT_VISIBLE"].includes(error.code)
+		)
+			throw error;
+		org = false;
+		return pages(
+			read,
+			"/user/installations",
+			"installations",
+			installation,
+			signal,
+		);
+	});
 	const ids = new Set<number>();
 	const slugs = new Set<string>();
 	const candidates: GithubCandidate[] = [];
@@ -470,7 +500,14 @@ export async function discoverGithub(
 			return present(row, verified);
 		}
 		if (!inventory) throw new Refusal("GITHUB_NO_AUTHORITY");
-		return await fromInventory(inventory, repo, app ?? {}, signal, ownerType);
+		return await fromInventory(
+			inventory,
+			repo,
+			app ?? {},
+			signal,
+			ownerType,
+			input.allowViewerFallback,
+		);
 	} catch (error) {
 		return {
 			state: "unknown",

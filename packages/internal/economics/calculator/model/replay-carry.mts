@@ -67,6 +67,7 @@ try{leaf();}catch(cause){if(!error || !(cause instanceof Error) || !searchError(
 strictEqual(cursor.next,undefined);
 strictEqual(cause.constructor,error.constructor);
 strictEqual(cause.message,error.message);
+if(cause instanceof RangeError)strictEqual(cause.cause,error.cause);
 if(cause instanceof CueConstraintError && error instanceof CueConstraintError)
  deepStrictEqual(cause.violations,error.violations);
 const proof=problem();
