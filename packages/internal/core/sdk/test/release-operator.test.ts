@@ -352,6 +352,50 @@ describe("scoped release client", () => {
 			});
 		}
 	});
+	it("reads redacted Yard events and refuses foreign, malformed or private evidence", async () => {
+		const row = {
+			at: "2026-10-07T17:29:00Z",
+			releaseId,
+			planId,
+			stepId: "publish",
+			targetId,
+			memberKey: "web",
+			station: "team",
+			junction: "express",
+			camp: "east/shop",
+			yard: "east",
+			freightId: evidenceDigest,
+			position: "10",
+			type: "data.held",
+			authority: "source",
+		};
+		const read = <T>(trails: T[]) =>
+			fixture(async () =>
+				Response.json({ ok: true, value: { ...plan, trails } }),
+			).plan(planId);
+		expect(await read([row])).toMatchObject({
+			ok: true,
+			value: { trails: [row] },
+		});
+		expect(await read([row, row])).toMatchObject({
+			ok: false,
+			reason: "INVALID_RESPONSE",
+		});
+		for (const patch of [
+			{ releaseId: targetId },
+			{ planId: targetId },
+			{ type: "other" },
+			{ yard: "https://secret.example" },
+			{ provider: "ghp_" + "a".repeat(36) },
+			{ privateMessage: "do not leak" },
+			{ generation: -1 },
+		]) {
+			expect(await read([{ ...row, ...patch }])).toMatchObject({
+				ok: false,
+				reason: "INVALID_RESPONSE",
+			});
+		}
+	});
 	it("accepts scoped rollout progress and rejects unknown status, missing evidence links and private fields", async () => {
 		const assignment = {
 			...plan.desired[0],
