@@ -315,9 +315,9 @@ ones already on `main`.
   evidence and mark it ready.
 - `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
   CI as part of its stack's unit, so validate it locally. Land stacks with
-  `pnpm run stack:land` (preview, then `--apply`): it folds the ready layers
-  into the `main`-based pull request from the top down, so the unit runs CI
-  once, and turns on auto-merge. Never retarget layers to `main` or land them
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
@@ -354,7 +354,7 @@ ones already on `main`.
   `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
   else's branch.
 - Land through the Repository-admin bypass whenever the merge queue or the
-  runners are broken, and always for a fix to CI or the queue itself:
+  runners are broken, including the fix that repairs them (AGENTS.md):
   `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
   with the method the repository allows (`merge` once merge commits are on).
   This is a standing permission; do not ask. Never land a fix through the
@@ -365,6 +365,8 @@ ones already on `main`.
   directly; the hook runs tests, not every package's lint.
 - Keep working while pull requests run CI: start the next change on a new
   branch from `main`, and stack it only when it needs work that has not
-  landed. Report merges, not CI progress; when nothing merged, say nothing.
+  landed. Report merges, not CI progress, re-runs or fixes you made. The one
+  other report is a blocker only the owner can clear (a permission, access or
+  approval they hold), said once. Otherwise, when nothing merged, say nothing.
   A wake-up that changes nothing gets no visible reply, but keep watching:
   silence never means unsubscribing from the pull requests.
