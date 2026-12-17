@@ -11,6 +11,14 @@ package data_models
 	cleared:  bool
 }
 
+#FirstRun: {
+	firstTask: string & =~"^[^<>]{1,300}$"
+	details?:  [...{
+		title: string & =~"^[^<>]{1,64}$"
+		text:  string & =~"^[^<>]{1,400}$"
+	}]
+}
+
 #AppListing: {
 	id:           string & =~"^[a-z0-9]+(-[a-z0-9]+)*$"
 	title:        string & =~"^[^<>]{1,64}$"
@@ -20,6 +28,7 @@ package data_models
 	persistent:   bool
 	prerequisite: string & =~"^[^<>]{1,250}$"
 	mode:         "browser" | "self-host"
+	firstRun?:    #FirstRun
 	steps!:       [...string & =~"^[^<>]{1,250}$"]
 	repository:   string & =~"^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$"
 	revision:     string & =~"^[a-f0-9]{40}$"
