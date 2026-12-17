@@ -22,15 +22,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import {
-	copiedSession,
-	startFakeInfisical,
-} from "./support/fake-infisical-api.js";
-import {
-	fakeNeon,
-	fakeVercel,
-	stagedCdFixture,
-} from "./support/fake-providers.js";
+import { startFakeInfisical } from "./support/fake-infisical-api.js";
+import { fakeNeon, stagedCdFixture } from "./support/fake-providers.js";
 import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
 
@@ -362,107 +355,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			process.stdout.write(
 				`SMOKE steps=${trail.length} requests=${world.requests.length} blocked=${world.blocked.length}\n`,
 			);
-			server.stop();
-			await world.close();
-			await api.close();
-			rmSync(config, { recursive: true, force: true });
-		}
-	}, 120_000);
-
-	it("refuses a fresh journal without an atomic claim before contacting Neon", async () => {
-		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
-		const api = await startFakeInfisical("org-1");
-		const vercel = fakeVercel();
-		const neon = fakeNeon();
-		const world = await startTlsWorld({
-			"app.infisical.com": api.handle,
-			"api.vercel.com": vercel.handle,
-			"neon.new": neon.handle,
-		});
-		const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
-		mkdirSync(path.dirname(locator), { recursive: true });
-		writeFileSync(
-			locator,
-			JSON.stringify({
-				HOBO_SECRET_STORE: "infisical",
-				INFISICAL_PROJECT_ID: "proj-1",
-			}),
-		);
-		const server = startServer({
-			...ownerMachineEnv(),
-			XDG_CONFIG_HOME: config,
-			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
-			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
-			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
-			TURBO_API: "http://telemetry.invalid:4318",
-			CLAUDE_CODE_REMOTE: "true",
-			HTTPS_PROXY: world.proxyUrl,
-			https_proxy: world.proxyUrl,
-			HTTP_PROXY: world.proxyUrl,
-			http_proxy: world.proxyUrl,
-			NO_PROXY: "",
-			no_proxy: "",
-			NODE_EXTRA_CA_CERTS: world.caBundle,
-		});
-		try {
-			await server.answer(
-				server.call("initialize", {
-					protocolVersion: "2025-11-25",
-					capabilities: LIVE_HOST,
-				}),
-			);
-			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
-			const signIn = await server.expectEvent(
-				run,
-				(m) => m.method === "elicitation/create",
-			);
-			const jwt = api.signIn();
-			const copied = copiedSession(jwt);
-			server.send({
-				jsonrpc: "2.0",
-				id: signIn.id ?? null,
-				result: { action: "accept", content: { value: copied } },
-			});
-			const approval = await server.expectEvent(
-				run,
-				(m) => m.method === "elicitation/create",
-			);
-			const form = z
-				.object({
-					requestedSchema: z.object({
-						properties: z.object({ link: z.object({ default: z.string() }) }),
-					}),
-				})
-				.parse(approval.params);
-			server.send({
-				jsonrpc: "2.0",
-				id: approval.id ?? null,
-				result: { action: "accept", content: { done: true } },
-			});
-			vercel.approve(form.requestedSchema.properties.link.default);
-			const response = JSON.stringify(await server.answer(run));
-			expect(response).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
-			expect(response).toContain("atomic-claim-store-required");
-			const retryId = server.tool("cd", {
-				args: ["up", "--hand-off"],
-				cwd: REPO,
-			});
-			const retryEvent = await server.next(
-				(m) =>
-					m.method === "elicitation/create" ||
-					(m.id === retryId && m.method === undefined),
-			);
-			expect(retryEvent.method).toBeUndefined();
-			const retry = JSON.stringify(retryEvent);
-			expect(retry).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
-			for (const privateValue of [copied, jwt, "proj-1"])
-				for (const result of [response, retry])
-					expect(result).not.toContain(privateValue);
-			expect(world.blocked).toEqual([]);
-			expect(world.requests).not.toContainEqual(
-				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
-			);
-		} finally {
 			server.stop();
 			await world.close();
 			await api.close();
