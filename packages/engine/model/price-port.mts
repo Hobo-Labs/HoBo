@@ -1,0 +1,40 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const definition = readFileSync(
+	new URL("PriceGuarantee.smt2", import.meta.url),
+	"utf8",
+);
+const signature = definition.split(")) Bool")[0];
+ok(signature);
+const fields = Array.from(
+	(signature + ")").matchAll(/\((\w+) (Bool|Int|Real)\)/g),
+	(m) => {
+		const [, name, type] = m;
+		ok(name && type);
+		return { name, type };
+	},
+);
+strictEqual(fields.length, 24);
+function apply(bind: (name: string) => string) {
+	return (
+		definition +
+		"\n(define-fun provedPrice () Bool (priceGuarantee " +
+		fields.map(({ name }) => bind(name)).join(" ") +
+		"))\n"
+	);
+}
+export const enginePrice = apply((name) =>
+	name === "unitFactor" ? "@places" : name,
+);
+export function stationPrice() {
+	const shared = new Set(["called", "revision", "observed"]);
+	return (
+		fields
+			.filter(({ name }) => !shared.has(name))
+			.map(({ name, type }) => `(declare-const price_${name} ${type})`)
+			.join("\n") +
+		"\n" +
+		apply((name) => (shared.has(name) ? "actor_" : "price_") + name)
+	);
+}
