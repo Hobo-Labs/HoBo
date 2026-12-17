@@ -17,6 +17,7 @@ import {
 	type TrailsPhase,
 } from "@hobo/cd-core/promotion";
 import { asCamp } from "@hobo/cd-core/rollout";
+import { recordYardObservation } from "@hobo/cd-core/service";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CampDataHandoverInput,
@@ -136,6 +137,10 @@ type Scope = Readonly<{
 	campId: string;
 }>;
 type Dependencies = Pick<PromotionServiceDeps, "tenant" | "store" | "gate"> & {
+	serving?: (set: SetRecord) => Promise<boolean>;
+	authorize?:
+		| ((camp: string, freight: string, plan: string) => Promise<void>)
+		| undefined;
 	desired: Pick<
 		PromotionServiceDeps["desired"],
 		"current" | "status" | "resolved"
@@ -288,7 +293,10 @@ function handle(tenant: string, campId: string, freight: string) {
 	return `cd-yard-migration:${digest([tenant, campId, freight])}`;
 }
 const eventType = "cd.YardMigrationGated";
-async function read(deps: Dependencies, streamId: string) {
+async function read(
+	deps: Pick<Dependencies, "store" | "tenant">,
+	streamId: string,
+) {
 	let result: Receipt | undefined;
 	for await (const event of deps.store.read(streamId)) {
 		if (
@@ -391,7 +399,7 @@ function verified(facts: readonly MigrationFact[]) {
 }
 
 async function converged(
-	deps: Dependencies,
+	deps: Omit<Dependencies, "gate">,
 	set: SetRecord | undefined,
 	campId: string,
 	freight: string,
@@ -423,6 +431,7 @@ async function run(
 	record: Receipt,
 	phase: TrailsPhase,
 	ctx: CdContext,
+	promotionId: string | undefined,
 ): Promise<DataMigrationRun> {
 	const move = approved(scope, record);
 	const expand = phase === "expand";
@@ -478,8 +487,17 @@ async function run(
 						record.yardMigration
 				)
 					throw new Error("Migration target changed.");
+				if (
+					(step === "shift-reads" ||
+						step === "fence-and-flip" ||
+						step === "finalize") &&
+					scope.routes?.get(scope.campId)?.traffic &&
+					!(await deps.serving?.(target))
+				)
+					throw new Error("Migration requires the verified Station cutover.");
 			}
 			await move.revalidate(step);
+			await deps.authorize?.(scope.campId, record.freight, record.plan);
 		},
 		async policy(step) {
 			const verdict = await move.policy(step);
@@ -517,6 +535,38 @@ async function run(
 		result.status === "held" &&
 		verified(result.facts) &&
 		!result.facts.some((f) => f.type === MIGRATION_EVENTS.CutOver);
+
+	if (promotionId) {
+		const current = await readCampDataAuthority(input);
+		const matches = (endpoint: Endpoint) =>
+			current &&
+			current.current.yard === endpoint.yard &&
+			current.current.provider === endpoint.provider &&
+			current.current.accountId === endpoint.accountId &&
+			current.current.resourceId === endpoint.resourceId;
+		const authority = matches(move.source)
+			? "source"
+			: matches(move.target)
+				? "target"
+				: "unknown";
+		await recordYardObservation(deps.store, ctx, {
+			promotionId,
+			camp: scope.campId,
+			freightId: record.freight,
+			migration: digest(result.migrationId),
+			authority,
+			...(current && { generation: current.generation }),
+			state: dualWindowOpen
+				? "data.verified"
+				: result.status === "completed" && authority === "target"
+					? "data.transferred"
+					: result.status === "rolled-back" && authority === "source"
+						? "data.restored"
+						: result.status === "held"
+							? "data.held"
+							: "data.failed",
+		});
+	}
 	return {
 		status: result.status,
 		dualWindowOpen,
@@ -524,11 +574,67 @@ async function run(
 	};
 }
 
-async function verifyRollback(
-	deps: Dependencies,
+export async function yardMigrationStatus(
+	deps: Omit<Dependencies, "gate">,
+	scope: Scope,
+	set: SetRecord,
+	ctx: CdContext,
+	file: string | undefined,
+	expanded: string | undefined,
+	contracted: string | undefined,
+): Promise<"pending" | "verified" | "breach"> {
+	const id = handle(scope.tenant, scope.campId, set.freightId);
+	const record = await read(deps, id);
+	const resolved = await converged(deps, set, scope.campId, set.freightId);
+	if (
+		!record ||
+		record.plan !== set.planHash ||
+		record.base !== set.predecessorSetId ||
+		record.yardMigration !==
+			resolved.plan.resources[0]?.realizationParameters?.yardMigration
+	)
+		return "breach";
+	const move = approved(scope, record);
+	if (record.grants !== (await grants(file, move, record.freight)))
+		return "breach";
+	if (record.source) return expanded || contracted ? "breach" : "verified";
+	if (
+		expanded !== id ||
+		(contracted !== undefined && contracted !== id) ||
+		(await deps.desired.current(asCamp(move.sourceCampId)))?.setId !==
+			record.sourceSetId
+	)
+		return "breach";
+	const input = {
+		...move,
+		setId: record.sourceSetId,
+		clock: () => new Date(ctx.now()).toISOString(),
+		scope: { tenant: scope.tenant, dataset: move.schema.name },
+	};
+	const inspection = await inspectDataHandover(input);
+	const facts = await move.journal.load(inspection.migrationId);
+	if (!verified(facts) || inspection.status === "blocked") return "breach";
+	if (!contracted) return "pending";
+	const authority = await readCampDataAuthority(input);
+	if (
+		inspection.status !== "completed" ||
+		facts.at(-1)?.type !== MIGRATION_EVENTS.Completed ||
+		authority?.generation !== move.expectedGeneration + 1 ||
+		authority.current.yard !== move.target.yard ||
+		authority.current.provider !== move.target.provider ||
+		authority.current.accountId !== move.target.accountId ||
+		authority.current.resourceId !== move.target.resourceId
+	)
+		return "breach";
+	return "verified";
+}
+
+export async function verifyYardRollback(
+	deps: Omit<Dependencies, "gate">,
 	scope: Scope,
 	current: SetRecord,
 	ctx: CdContext,
+	file: string | undefined,
 ) {
 	const previous = await deps.desired.resolved(current);
 	const pin = previous.plan.resources[0]?.realizationParameters?.yardMigration;
@@ -544,10 +650,23 @@ async function verifyRollback(
 	)
 		throw new Error("Missing rollback evidence.");
 	const move = approved(scope, record);
-	if (record.source) return;
+	if (record.grants !== (await grants(file, move, record.freight)))
+		throw new Error("The migration grant changed.");
+	const destination = record.source
+		? await read(deps, handle(scope.tenant, move.campId, current.freightId))
+		: record;
+	if (!destination) return;
+	if (
+		destination.source ||
+		destination.sourceCampId !== move.sourceCampId ||
+		(record.source && destination.sourceSetId !== current.setId) ||
+		destination.grants !== record.grants ||
+		approved({ ...scope, campId: move.campId }, destination) !== move
+	)
+		throw new Error("The migration has a different source or destination.");
 	const input = {
 		...move,
-		setId: record.sourceSetId,
+		setId: destination.sourceSetId,
 		clock: () => new Date(ctx.now()).toISOString(),
 		scope: { tenant: scope.tenant, dataset: move.schema.name },
 	};
@@ -603,7 +722,7 @@ export function yardTrails(
 					await authorize(campId, freight.freightId, resolved.planHash);
 				const id = await migration(freight);
 				if (input.intent === "rollback" && current)
-					await verifyRollback(deps, scope, current, ctx);
+					await verifyYardRollback(deps, scope, current, ctx, file);
 				if (!id && !params?.yardMigration) return verdict;
 				if (
 					!id ||
@@ -680,18 +799,19 @@ export function yardTrails(
 		},
 		async run(request, ctx) {
 			return createTrailsMigrations({
-				async execute({ migrationId, campId, phase }) {
+				async execute({ migrationId, campId, phase, promotionId }) {
 					const record = await read(deps, migrationId);
 					if (!record || record.source || ctx.tenant !== tenant)
 						throw new Error("No active migration.");
 					await authorize?.(campId, record.freight, record.plan);
 					return run(
-						deps,
+						{ ...deps, authorize },
 						{ tenant, station, campId, routes },
 						file,
 						record,
 						phase,
 						ctx,
+						promotionId,
 					);
 				},
 			}).run(request, ctx);

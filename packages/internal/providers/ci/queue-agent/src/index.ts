@@ -18,6 +18,8 @@ export {
 	type Improvement,
 	type ImprovementHost,
 	improvementProposal,
+	openIssueLedger,
+	verifyImprovementClosure,
 } from "./improvement.js";
 export {
 	type PilotObservation,

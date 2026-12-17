@@ -12,6 +12,7 @@ import type { CdContext } from "../../src/ports.js";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
+	type ReleasePlanInput,
 } from "../../src/promotion/release-plan.js";
 import { createReleaseOperations } from "../../src/reconcile/release-operations.js";
 import {
@@ -186,7 +187,10 @@ export function releaseWorld() {
 		);
 		return { release, id };
 	}
-	async function prepare() {
+	async function prepare(
+		provider = "host",
+		recovery: "restore" | "unavailable" = "restore",
+	) {
 		const { release, id } = await add("3.1.0");
 		const expiresAt = T0 + 60000;
 		const target = {
@@ -194,7 +198,7 @@ export function releaseWorld() {
 			campId: "eu",
 			account: "team-a",
 			project: "front",
-			provider: "host",
+			provider,
 			environment: "production",
 			resourceId: "main",
 		};
@@ -206,63 +210,61 @@ export function releaseWorld() {
 			mediaType: "application/zip",
 			runtime: "browser",
 			approvalScope: "production",
-			recovery: "restore",
+			recovery,
 			operation: "deploy",
 			assurance: "identical-bytes",
 			unit: "assignments",
 			percentages: [100],
 		} as const;
-		const checked = inspectReleasePlan(
-			{
-				release,
-				generation: 0,
-				expiresAt,
-				currency: "USD",
-				ceilingMinor: 500,
-				stepOrder: ["publish"],
-				assignments: [
-					{
+		const input: ReleasePlanInput = {
+			release,
+			generation: 0,
+			expiresAt,
+			currency: "USD",
+			ceilingMinor: 500,
+			stepOrder: ["publish"],
+			assignments: [
+				{
+					target,
+					operation: action.operation,
+					runtime: action.runtime,
+					mediaType: action.mediaType,
+					approvalScope: action.approvalScope,
+					recovery: action.recovery,
+					assurance: action.assurance,
+					exposure: { unit: action.unit, percent: 100 },
+					stepId: "publish",
+					memberKey: "web",
+					predecessorId: "3.0.0",
+					stateVersion: "7",
+					dependencyIds: [],
+					costMinor: 45,
+					configDigest: proof,
+					secretVersionDigests: [hash("private-version")],
+					evidenceDigests: [proof],
+					policyVersion: proof,
+					compatibilityDigest: proof,
+					probe: {
+						tenant,
 						target,
-						operation: action.operation,
-						runtime: action.runtime,
-						mediaType: action.mediaType,
-						approvalScope: action.approvalScope,
-						recovery: action.recovery,
-						assurance: action.assurance,
-						exposure: { unit: action.unit, percent: 100 },
-						stepId: "publish",
-						memberKey: "web",
-						predecessorId: "3.0.0",
-						stateVersion: "7",
-						dependencyIds: [],
-						costMinor: 45,
-						configDigest: proof,
-						secretVersionDigests: [hash("private-version")],
-						evidenceDigests: [proof],
-						policyVersion: proof,
-						compatibilityDigest: proof,
-						probe: {
-							tenant,
-							target,
-							revision: "cap-1",
-							observedAt: T0,
-							expiresAt,
-							actions: [action],
-						},
+						revision: "cap-1",
+						observedAt: T0,
+						expiresAt,
+						actions: [action],
 					},
-				],
-			},
-			ctx,
-		);
+				},
+			],
+		};
+		const checked = inspectReleasePlan(input, ctx);
 		if (!checked.ok) throw new Error("Invalid fixture plan");
 		const plan = checked.value;
 		const assignment = plan.assignments[0];
 		if (!assignment) throw new Error("Missing fixture step");
 		targetId = assignment.targetId;
-		return { plan, id, expiresAt, targetId };
+		return { plan, id, expiresAt, targetId, input };
 	}
-	async function deploy(uncertain = false) {
-		const { plan, id, expiresAt } = await prepare();
+	async function deploy(uncertain = false, provider = "host") {
+		const { plan, id, expiresAt } = await prepare(provider);
 		const claimed = await createPlanGeneration(store, tenant, app).claim(
 			plan,
 			ctx,

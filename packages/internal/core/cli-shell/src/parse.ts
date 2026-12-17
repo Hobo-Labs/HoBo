@@ -27,6 +27,8 @@ export interface CliFlags {
 	readonly check: boolean;
 	readonly last: boolean;
 	readonly offline: boolean;
+	readonly assist?: boolean;
+	readonly fix?: boolean;
 	readonly template: string | null;
 	readonly force: boolean;
 	readonly hold: boolean;
@@ -52,6 +54,7 @@ export interface CliFlags {
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
 	readonly relay?: string | null;
+	readonly logout?: boolean;
 	readonly subcommandOptions?: SubcommandOptions;
 }
 
@@ -93,6 +96,8 @@ export function parseArgv(
 		check: false,
 		last: false,
 		offline: false,
+		assist: false,
+		fix: false,
 		template: null,
 		force: false,
 		hold: false,
@@ -118,6 +123,7 @@ export function parseArgv(
 		whatIf: false,
 		mode: null,
 		relay: null,
+		logout: false,
 	};
 	const args: string[] = [];
 	const subcommandOptions = new Map<string, SubcommandOptionValue>();
@@ -193,6 +199,31 @@ export function parseArgv(
 		args.push(token);
 	}
 
+	if (
+		verb === "login" &&
+		args.some(
+			(v) => v === "logout" || v === "--logout" || v.startsWith("--logout="),
+		)
+	)
+		throw new UsageError("Use hobo login --logout to clear the local session.");
+	if (
+		flags.logout &&
+		(args.length ||
+			(flags.home !== null && !flags.home.trim()) ||
+			argv.filter((v) => v === "--home").length > 1 ||
+			argv.filter((v) => v === "--cwd").length > 1 ||
+			flags.relay !== null ||
+			flags.broker !== null ||
+			flags.brokerUri !== null)
+	)
+		throw new UsageError(
+			"Use hobo login --logout with only global flags and an optional --home.",
+		);
+	if (flags.offline && (flags.assist || flags.fix)) {
+		throw new UsageError(
+			"hobo doctor --offline cannot be combined with --assist or --fix.",
+		);
+	}
 	if (flags.to && flags.rollback) {
 		throw new UsageError(
 			'--to cannot be combined with --rollback. Use one revision selector for "hobo up".',
@@ -292,6 +323,8 @@ function parseOption(
 		return index;
 	}
 
+	if (token.startsWith("--logout="))
+		throw new UsageError("--logout takes no value.");
 	switch (token) {
 		case "--json":
 			flags.json = true;
@@ -369,6 +402,11 @@ function parseOption(
 				return index;
 			}
 			throw unknownOption(token, verb);
+		case "--assist":
+		case "--fix":
+			if (verb !== "doctor") throw unknownOption(token, verb);
+			flags[token === "--assist" ? "assist" : "fix"] = true;
+			return index;
 		case "--offline":
 			if (verb === "doctor") {
 				flags.offline = true;
@@ -464,6 +502,11 @@ function parseOption(
 				return index + 1;
 			}
 			throw unknownOption(token, verb);
+		case "--logout":
+			if (verb !== "login") throw unknownOption(token, verb);
+			if (flags.logout) throw new UsageError("Pass --logout only once.");
+			flags.logout = true;
+			return index;
 		case "--relay":
 			if (verb === "login") {
 				flags.relay = takeValue(argv, index, token);

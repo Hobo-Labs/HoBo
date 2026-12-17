@@ -21,7 +21,8 @@ const CUE = readFileSync(
 	"utf8",
 );
 const SOURCE = readFileSync(
-	join(here, "..", "src", "ports", "resource-resolver.ts"),
+	process.env.HOBO_MUTATION_RESOLVER_SOURCE ??
+		join(here, "..", "src", "ports", "resource-resolver.ts"),
 	"utf8",
 );
 

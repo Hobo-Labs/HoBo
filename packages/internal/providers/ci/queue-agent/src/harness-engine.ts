@@ -49,10 +49,18 @@ export function createHarnessEngine(options: {
 		model: options.adapter,
 		async resolve(request) {
 			request.signal.throwIfAborted();
-			const reply = await options.runner.run({
-				prompt: resolutionPrompt(request),
-				signal: request.signal,
-			});
+			let reply: Awaited<ReturnType<HarnessRunner["run"]>>;
+			try {
+				reply = await options.runner.run({
+					prompt: resolutionPrompt(request),
+					signal: request.signal,
+				});
+			} catch (error) {
+				request.signal.throwIfAborted();
+				throw new HarnessFailure(
+					error instanceof HarnessFailure ? error.code : "failed",
+				);
+			}
 			request.signal.throwIfAborted();
 
 			const usage = z
@@ -129,13 +137,10 @@ export async function createAiSdkHarnessRunner(
 					abortSignal: signal,
 				});
 				signal.throwIfAborted();
-				return {
-					text: result.text,
-					usage: {
-						inputTokens: result.usage.inputTokens ?? 0,
-						outputTokens: result.usage.outputTokens ?? 0,
-					},
-				};
+				const { inputTokens, outputTokens } = result.usage;
+				if (inputTokens === undefined || outputTokens === undefined)
+					throw new HarnessFailure("invalid-output");
+				return { text: result.text, usage: { inputTokens, outputTokens } };
 			} finally {
 				await session.destroy().catch(() => {
 					throw new HarnessFailure("cleanup");

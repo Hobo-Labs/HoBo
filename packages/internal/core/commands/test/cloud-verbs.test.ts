@@ -191,6 +191,31 @@ describe("hobo plan wired to the Yard Planner", () => {
 });
 
 describe("hobo login establishes a Yard session the gateway accepts", () => {
+	it("never creates a fixture session on a sign-out request", async () => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const fixture = createLoginCommand();
+			const cli = createHoboCli({
+				commands: {
+					login: {
+						run: (input) => {
+							const flags = { ...input.flags, logout: true };
+							return fixture.run({ ...input, flags });
+						},
+					},
+				},
+			});
+			const result = await cli.run(["login", "--json"], { cwd });
+			expect(result.exitCode).not.toBe(0);
+			expect(JSON.parse(result.stdout)).toMatchObject({
+				ok: false,
+				code: "HOBO_LOGOUT_UNAVAILABLE",
+			});
+			expect(result.stdout).not.toContain("hobo-svid-");
+			await expect(
+				readFile(path.join(cwd, ".hobo", "session.json")),
+			).rejects.toMatchObject({ code: "ENOENT" });
+		});
+	});
 	it("mints a fixture principal accepted by gateway.authorize and persists it", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const cli = createHoboCli({ commands: { login: createLoginCommand() } });

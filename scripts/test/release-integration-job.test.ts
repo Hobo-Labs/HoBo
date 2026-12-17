@@ -115,6 +115,8 @@ function triggers(workflow: Workflow): Readonly<Record<string, JsonValue>> {
 const suites = [
 	"apps/cli/vitest.release-integration.config.ts",
 	"apps/cli/test/support/release-integration-test-files.ts",
+	"apps/cli/test/cd-proof-sources-release.test.ts",
+	"apps/cli/test/release-integration-lane.test.ts",
 	"apps/cli/test/vercel-project.test.ts",
 	"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
 	"apps/cli/test/evals/ceremony-explorer-expired.eval.test.ts",
