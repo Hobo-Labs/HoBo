@@ -118,11 +118,22 @@ export function globToRegExp(glob: string): RegExp {
 	return new RegExp(`^${out}$`, "u");
 }
 
+const compiledGlobs = new Map<string, RegExp>();
+
+function compiledGlob(glob: string): RegExp {
+	let pattern = compiledGlobs.get(glob);
+	if (!pattern) {
+		pattern = globToRegExp(glob);
+		compiledGlobs.set(glob, pattern);
+	}
+	return pattern;
+}
+
 export function matchesAny(file: string, globs: readonly string[]): boolean {
 	let matched = false;
 	for (const glob of globs) {
 		const negated = glob.startsWith("!");
-		if (globToRegExp(negated ? glob.slice(1) : glob).test(file))
+		if (compiledGlob(negated ? glob.slice(1) : glob).test(file))
 			matched = !negated;
 	}
 	return matched;
