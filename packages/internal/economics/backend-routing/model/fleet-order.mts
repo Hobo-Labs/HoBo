@@ -48,6 +48,20 @@ function order(budget: boolean) {
 		check(
 			`const others=members.filter((backend)=>backend!==assignment.active).map((backend)=>evaluate(backend,false)).sort((left,right)=>Number(right.candidate.eligible)-Number(left.candidate.eligible)||better(left.rank,right.rank)||${tail});`,
 		);
+		const failures = fnBody.statements.filter(
+			(s) => ts.isIfStatement(s) && s.expression.getText() === "failing",
+		);
+		const failure = failures[0];
+		ok(
+			failures.length === 1 &&
+				failure &&
+				ts.isIfStatement(failure) &&
+				ts.isBlock(failure.thenStatement),
+		);
+		check(
+			"const target=others.find((entry)=>entry.candidate.eligible)??others.find((entry)=>entry.failoverTarget);",
+			failure.thenStatement,
+		);
 		check("const best=others.find((entry)=>entry.candidate.eligible);");
 	} else {
 		check(
@@ -71,7 +85,10 @@ const model = read("FleetOrder.smt2");
 const terms = [order(false), order(true)];
 for (const term of terms) {
 	const input = model.replace("@tail", term);
-	strictEqual(solve(input), "unsat\nsat\nsat\nsat");
+	strictEqual(
+		solve(input),
+		"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	);
 }
 for (const [from, to] of [
 	["@tail", "1"],
@@ -90,6 +107,33 @@ for (const [from, to] of [
 		from,
 	);
 }
+for (const [from, to] of [
+	["(matches backup k) (some k) tail", "(matches backup k) tail (some k)"],
+	["(matches backup k) (some k) tail", "(eligible k) (some k) tail"],
+	["(matches backup k) (some k) tail", "(allowed k) (some k) tail"],
+	["(= first none) second first", "(= second none) first second"],
+	["(= first none) second first", "(= first none) none first"],
+] as const) {
+	ok(model.includes(from));
+	strictEqual(
+		solve(model.replace(from, to).replace("@tail", terms[1] ?? "")).split(
+			"\n",
+		)[4],
+		"sat",
+		from,
+	);
+}
+for (const [from, to] of [
+	["(step false x primary)", "(step true x primary)"],
+	["(step true x spare)", "(step false x spare)"],
+	["(priority nextPrimary nextSpare)", "nextPrimary"],
+	["(=> (eligible x) (allowed x))", "true"],
+	["(stable x (row spare))", "true"],
+] as const) {
+	ok(model.includes(from));
+	const faulty = model.replace(from, to).replace("@tail", terms[1] ?? "");
+	strictEqual(solve(faulty).split("\n")[8], "sat", from);
+}
 console.log(
-	"Both compiled fleet orders are consistent and preserve the earliest eligible minimum for finite ranking keys",
+	"Both compiled fleet orders are consistent and preserve the earliest eligible minimum and ordered emergency fallback for finite ranking keys",
 );

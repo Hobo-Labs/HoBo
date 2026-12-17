@@ -184,3 +184,5 @@ Offer admission checks primitive strings before applying the backend, plan and s
 MeterLookup.smt2 proves both compiled meter searches select the first matching reading. It covers absent and empty lists, repeated units, a zero first reading, and the largest array index. Ten mutations check the selection, presence and level rules.
 
 A known zero allowance with positive projected demand blocks placement. The candidate omits the nonfinite projected fraction while retaining the stop reason. Zero demand on a zero allowance remains a known zero. The prefix proofs track the last equal peak and the first equal exhaustion time.
+
+Emergency routing searches for an eligible standby first, then for a reachable fallback within the hard limits. FleetOrder.smt2 proves both searches return their earliest match in stable score order. Since every eligible standby also passes the fallback guard, the searches agree whenever an eligible standby exists.
