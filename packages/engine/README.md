@@ -238,3 +238,5 @@ The invoice, observation and event obligations now use the same comparison retur
 DispatchCoverage uses the actual distinct offer count and replayed comparison result. Each remaining offer can add at most one key, so a successful comparison must introduce a fresh key at every insertion. All resource lookups require funded replay and the compiled observation checks across every budget scale.
 
 InvoiceDispatch derives funding from the selected wallet receipt and checks it against the independent purchase history before applying adjustments. Nonnegativity follows from replay. Every admitted scale includes a positive replacement at the exact budget with a negative line delta.
+
+InvoiceDispatch instantiates the calculator readback result at each admitted price scale. It reconstructs the signed coefficient from consumed digits, verifies the recovered scale, and checks the exact cash charge against the event budget. Negative controls break the sign, digit, scale and amount links.
