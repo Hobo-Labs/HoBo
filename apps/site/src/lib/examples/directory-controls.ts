@@ -1,6 +1,10 @@
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import { parseJsonTree } from "../json-inspect.js";
-import { directoryMatch, trialAvailable } from "./app-directory.js";
+import {
+	browserEvidence,
+	directoryMatch,
+	evidenceLabel,
+} from "./app-directory.js";
 
 export function connectDirectory() {
 	const root = document.querySelector<HTMLElement>("[data-directory]");
@@ -28,9 +32,12 @@ export function connectDirectory() {
 			if (!row.hidden) visible++;
 			const info = row.querySelector<HTMLElement>("[data-result]");
 			if (!info || !app.check) continue;
-			const current = trialAvailable(app, now);
-			info.textContent = `${current ? "Trial verified" : "Needs a new check"} · ${app.check.checked}`;
-			info.dataset.current = String(current);
+			const status = browserEvidence(app, now);
+			info.textContent =
+				status === "never-run"
+					? evidenceLabel[status]
+					: `${evidenceLabel[status]} · ${app.check.checked}`;
+			info.dataset.current = String(status === "current");
 		}
 		results.textContent = `${visible} ${visible === 1 ? "app" : "apps"}`;
 		empty.hidden = visible !== 0;
@@ -53,6 +60,8 @@ export function connectDirectory() {
 				input.value = value.slice(0, 100);
 				if (input instanceof HTMLSelectElement && input.selectedIndex < 0)
 					input.selectedIndex = 0;
+				if (input instanceof HTMLSelectElement && input.value)
+					input.closest("details")?.setAttribute("open", "");
 			}
 		}
 		refresh();
