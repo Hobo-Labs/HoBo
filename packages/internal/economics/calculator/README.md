@@ -1076,3 +1076,5 @@ PlanCertificate binds the emitted plan loop through solver dispatch. For each fe
 PivotIdentity checks the exact replay projection of cash, units, exposure and probability. For any lower and higher pivots the inclusive mass at the higher pivot cannot exceed the strict mass at the lower pivot. Thus two independent threshold constraints for the same distribution select a single supported cash value, including ties and signed costs.
 
 DominanceAgreement compares the solver coverage expression against the emitted policy predicates and unit comparator for arbitrary admitted scores. It verifies both directions, strict domination and unit ordering with signed prices, exact ties and absent units.
+
+RepeatBounds proves that required and optional character transitions accept exactly the inclusive length interval. The verifier checks every supported class and bound pair through 128 against the expansion consumed by the automaton. Unknown character classes fail before a zero repetition can erase them.

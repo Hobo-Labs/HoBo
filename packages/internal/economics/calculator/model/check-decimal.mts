@@ -330,3 +330,20 @@ for (const [from, to] of [
 console.log(
 	"Every emitted decimal reaches an accepting parser state after its last digit",
 );
+
+const repetition = read("RepeatBounds.smt2");
+strictEqual(check(repetition), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(>= cursor minimum)", "(> cursor minimum)"],
+	["(>= cursor minimum)", "true"],
+	["(- length 1)", "length"],
+	["(or take skip)", "take"],
+	["(+ cursor 1)", "(+ cursor 2)"],
+	["(- maximum minimum)", "maximum"],
+] as const) {
+	ok(repetition.includes(from), from);
+	strictEqual(check(repetition.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Required and optional wire transitions accept exactly the declared repetition interval",
+);

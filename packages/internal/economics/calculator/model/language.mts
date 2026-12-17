@@ -22,22 +22,26 @@ const atoms = [
 ];
 type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
-function machine(expression: string) {
+function expandRepetitions(expression: string) {
 	ok(expression.startsWith("/^") && expression.endsWith("$/"));
 	ok(!expression.includes("}?"), "lazy bounded repetition");
-	const text = expression
+	return expression
 		.slice(2, -2)
 		.replaceAll("(?:", "(")
 		.replace(/\((\[[^\]]+\])\)(?=\{)/g, "$1")
 		.replace(
 			/(\[[^\]]+\])\{(\d+)(?:,(\d+))?\}/g,
 			(_, atom: string, start: string, end?: string) => {
+				ok(atoms.includes(atom), "unsupported repetition atom");
 				const min = Number(start),
 					max = Number(end ?? start);
 				ok(min <= max && max <= 128);
 				return atom.repeat(min) + `${atom}?`.repeat(max - min);
 			},
 		);
+}
+function machine(expression: string) {
+	const text = expandRepetitions(expression);
 	const edges: Edge[][] = [];
 	function state() {
 		edges.push([]);
@@ -229,9 +233,41 @@ function representative(code: number) {
 		return String.fromCharCode(code);
 	return "other";
 }
+function verifyRepetition() {
+	for (const atom of atoms.filter((x) => x.startsWith("["))) {
+		const required = machine(`/^${atom}$/`);
+		const optional = machine(`/^${atom}?$/`);
+		ok(!required.accept(required.initial) && optional.accept(optional.initial));
+		for (const c of alphabet) {
+			const after = optional.step(optional.initial, c);
+			strictEqual(
+				optional.accept(after),
+				required.accept(required.step(required.initial, c)),
+			);
+			for (const other of alphabet)
+				ok(!optional.accept(optional.step(after, other)));
+		}
+		let mandatory = "";
+		for (let min = 0; min <= 128; min++) {
+			let expected = mandatory;
+			for (let max = min; max <= 128; max++) {
+				const range = `{${min},${max}}`;
+				for (const token of [atom, `(${atom})`, `(?:${atom})`]) {
+					strictEqual(expandRepetitions(`/^${token}${range}$/`), expected);
+					if (min === max)
+						strictEqual(expandRepetitions(`/^${token}{${min}}$/`), expected);
+				}
+				expected += atom + "?";
+			}
+			mandatory += atom;
+		}
+	}
+}
 let alphabetChecked = false;
 function verifyAlphabet() {
 	if (alphabetChecked) return;
+	verifyRepetition();
+	throws(() => machine("/^[z-a]{0}$/"), /unsupported repetition atom/);
 	for (const pattern of [/^0|[1-9]$/, /^0|0$/, /^0|$/, /^|0$/]) {
 		ok(pattern.test("0x") || pattern.test("x0"));
 		throws(() => machine(String(pattern)), /unanchored alternative/);

@@ -112,6 +112,7 @@ const registered = new Set([
 	"PrecisionBounds",
 	"PrecisionRegister",
 	"PrecisionReader",
+	"RepeatBounds",
 	"PrecisionGrid",
 	"RiskDomain",
 	"LedgerScale",
