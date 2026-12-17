@@ -2,11 +2,13 @@ import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
+import { verifyRouteTraversal } from "./route-traversal.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified: string | undefined;
 export function verifyFrontier() {
 	if (verified) return verified;
+	verifyRouteTraversal();
 	const file = parse(read("../dist/solver.js"));
 	const holes = new Map<string, ts.Node>();
 	const grammar =
@@ -14,18 +16,22 @@ export function verifyFrontier() {
 export function route(network){
 const m=compile(network);
 if(m.stale.length)return {status:"unknown",stale:m.stale};
-const frontier=[];const rejected=new Set();let visits=0n;
-const size=m.p.widths.reduce((p,w)=>(p>BigInt(m.limit)?p:p*BigInt(w)),1n);
+const frontier=[];const rejected=new Tape();let visits=0n;
+let size=1n;
+for(const width of m.p.widths) if(size<=BigInt(m.limit))size*=BigInt(width);
 const result=searchConfigurations(m.limit,(choose)=>{
 let rank=0n;
-const choices=m.p.widths.map((width)=>{
+const choices=[];
+let slot=0n;
+for(const width of m.p.widths){
 const digit=choose(width);
-rank=appendDigit(rank,BigInt(width),BigInt(digit));return digit;
-});
+rank=appendDigit(rank,BigInt(width),BigInt(digit));if($stored)choices.push({slot:String(slot),digit});
+slot++;
+}
 if(rank!==visits++)throw new Error("nonconsecutive search");
 const read=evaluate(m.p.code,choices);
 if($invalid){
-for(const check of m.checks)if($failed)rejected.add(check.rule);
+for(const check of m.checks)if($failed && !check.reported){check.reported=true;rejected.push(check.rule);}
 return undefined;
 }
 const candidate={score:read(m.scores[m.objective]),choices,values:[read(m.scores.cost),read(m.scores.latency),read(m.scores.risk),],};
@@ -42,18 +48,18 @@ const best=frontier.reduce((prior,v)=>($seed||$better?$take:$keep),undefined);
 const verdict=outcome(visits,size,!!best);
 if(visits!==(size<BigInt(m.limit)?size:BigInt(m.limit))||
 (result.status==="incomplete")!==verdict<2n)throw new Error("inconsistent solver coverage");
-if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:[...rejected],};
+if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:rejected.receipt(),};
 return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choices),frontier:frontier.map((c)=>project(m,c.choices)),};
 }`);
 	const imports = parse(
-		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
+		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";import {Tape} from "./tape.js";`,
 	);
 	for (const [i, s] of imports.statements.entries()) {
 		const node = file.statements[i];
 		ok(node);
 		bind(s, node, holes);
 	}
-	const routeStatements = file.statements.slice(5);
+	const routeStatements = file.statements.slice(6);
 	deepStrictEqual(routeStatements.length, grammar.statements.length);
 	for (const [i, s] of grammar.statements.entries()) {
 		const node = routeStatements[i];
@@ -194,6 +200,52 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	deepStrictEqual(
 		run(insertion),
 		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+	);
+	const sparse = read("SparseDigits.smt2").replace(
+		"@stored",
+		String(
+			lookup("stored", {
+				"digit>0": "(> digit 0)",
+				"digit>=0": "(>= digit 0)",
+				"digit>1": "(> digit 1)",
+			}),
+		),
+	);
+	function checkSparse(input: string) {
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	}
+	deepStrictEqual(checkSparse(sparse), "sat\nunsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> digit 0)", "(> digit 1)"],
+		["(store digits slot digit)", "(store digits (+ slot 1) digit)"],
+		["(ite stored 1 0)", "1"],
+		["(* size width)", "size"],
+		["(+ (* rank width) digit)", "(* rank width)"],
+	] as const)
+		deepStrictEqual(
+			checkSparse(sparse.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	for (const [from, to] of [
+		["(= seek slot)", "(= seek (+ slot 1))"],
+		["(ite matches digit 0)", "(ite matches digit 1)"],
+		["(ite hit first", "(ite hit digit"],
+		["(ite stored slot lastSlot)", "slot"],
+		["(+ slot 1)", "slot"],
+		["(ite (> capped limit) limit capped)", "capped"],
+		["(or hit matches)", "matches"],
+	] as const)
+		deepStrictEqual(
+			checkSparse(sparse.replace(from, to)).split("\n")[4],
+			"sat",
+			from,
+		);
+	console.log(
+		"Sparse assignments recover every digit and use at most one entry per unit of visited rank",
 	);
 	for (const [original, faulty] of [
 		["(ite (removed witness) k witness)", "witness"],

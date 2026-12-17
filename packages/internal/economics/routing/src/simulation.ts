@@ -49,7 +49,7 @@ export function summarize(input: Network, plan: RoutePlan) {
 		p99Ms: percentile(9900),
 		worstServedMs: plan.worstLatencyMs,
 		availabilityBps: 10000 - plan.unavailableBps,
-		reserved: plan.reserved.join(", "),
+		reserved: plan.reserved.slice(),
 	};
 }
 
