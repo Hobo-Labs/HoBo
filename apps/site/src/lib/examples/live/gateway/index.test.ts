@@ -7,6 +7,7 @@ import {
 	runGateway,
 	runLocalGateway,
 } from "./index.js";
+import { offerLifetime } from "./offers.js";
 
 const input = {
 	prompt: "Name a fruit.",
@@ -295,6 +296,30 @@ describe("HoBo model and provider routing", () => {
 			["openrouter"],
 		);
 		expect(list).toEqual([]);
+	});
+	it("reuses a fetched model list for one minute, never an empty one", async () => {
+		vi.useFakeTimers();
+		try {
+			let gets = 0;
+			let up = false;
+			const fetcher = async () => {
+				gets++;
+				return up
+					? Response.json({ data: [catalog(router.initial, true)] })
+					: new Response(null, { status: 503 });
+			};
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual([]);
+			up = true;
+			const first = await loadOffers(fetcher, ["openrouter"]);
+			expect(first.map((o) => o.id)).toEqual([router.initial]);
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual(first);
+			expect(gets).toBe(2);
+			vi.advanceTimersByTime(offerLifetime);
+			await loadOffers(fetcher, ["openrouter"]);
+			expect(gets).toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 	it("restricts custom endpoints to explicit local or HTTPS browser connections", () => {
 		expect(customEndpoint("openai", "http://127.0.0.1:11434/v1")).toBe(
