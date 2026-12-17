@@ -149,12 +149,22 @@ token.
 
 ## Traffic-routing staging cutover lane (`pnpm run staging:cutover`)
 
-The Phase-5 transparency demo: `scripts/ops/staging-cutover-demo.mts` drives the
-production control loop (`@hobo/stations`) + progressive cutover through a real
-adapter while an external uptime probe (default 1 req/s) watches the public
-URL. The verdict (event trace, probe log, success rate) is written to
-`.hobo/staging-cutover/` (gitignored; `--evidence-dir` overrides it). Only the adapter
-binding changes between lanes — the swap logic is identical.
+The staging demo drives the Station control loop and progressive cutover.
+The verdict includes the routing facts, probe responses, and success rate.
+The default evidence directory is `.hobo/staging-cutover/`. Use
+`--evidence-dir` to choose a different location.
+
+Run `pnpm staging:cutover --provider=simple --probes-per-step=41` for
+a loopback checkout rehearsal at one request per second. The report shows
+measured version counts and latency for the baseline and the 10%, 50% and
+100% stages. The local supervisor restricts targets to the two loopback
+checkout handlers and checkpoints routing state. Pricing and the ledger
+are synthetic and billed costs are unknown.
+
+Add `--fail-canary` to the loopback command to inject a failed readiness
+observation at 50% and verify that traffic returns to the incumbent within
+60 seconds. The report records where the fault was injected and how long
+the observed return took. The flag requires the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|

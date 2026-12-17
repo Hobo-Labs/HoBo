@@ -13,6 +13,7 @@
 		"build": "astro build && node --import ../../scripts/lib/ts-loader.mts scripts/package-examples.mts",
 		"codegen": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --packages-root . --filter apps/site",
 		"codegen:check": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/site",
+		"examples:validate": "node --import ../../scripts/lib/ts-loader.mts scripts/validate-example-definitions.mts",
 		"examples:runtime": "node --import ../../scripts/lib/ts-loader.mts scripts/build-browser-wit-runtime.mts",
 		"examples:bridge": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-local-bridge.mts",
 		"examples:edge": "node --import ../../scripts/lib/ts-loader.mts scripts/build-examples-edge.mts",

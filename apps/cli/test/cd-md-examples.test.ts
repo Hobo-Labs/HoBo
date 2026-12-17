@@ -267,7 +267,7 @@ it("replays each completed-release example against an isolated operator service 
 					case "inspect-source":
 						expect(output).toMatchObject({
 							reason: "INSPECTED",
-							evidenceRefs: [selected.candidate],
+							evidenceRefs: [selected.candidate, selected.release],
 						});
 						break;
 					case "releases":

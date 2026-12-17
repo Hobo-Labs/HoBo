@@ -11,6 +11,62 @@ const extract = capture(
  }
  return day;
 }
+function recommend(maximum, options) {
+    const serving = options.filter((option) => $served);
+    const cap = amount(maximum);
+    const priced = serving.filter((option) => $priced);
+    const overCap = (option) => $over;
+    const unaffordable = priced.filter(overCap);
+    const eligible = priced
+        .filter((option) => !overCap(option))
+        .sort((a, b) => $order);
+    const selected = eligible[0];
+    const unpriced = serving.some((option) => $unknown);
+    return {
+        maxFirstMonthCost: maximum,
+        selectedId: unpriced ? null : (selected?.id ?? null),
+        reason: unpriced
+            ? "unpriced-hosting"
+            : selected
+                ? "lowest-estimated-first-month"
+                : unaffordable.length
+                    ? "over-budget"
+                    : "no-compatible-hosting",
+        overBudgetIds: unaffordable.map((option) => option.id),
+    };
+}
+function modelCost(input) {
+    const model = input.model;
+    if ($noModel)
+        return;
+    if ($external)
+        return { kind: model.kind };
+    const { source, currency, quotedDay, validUntilDay, tokensPerDay, pricePerToken, } = model;
+    if ($absent) {
+        return { kind: model.kind, reason: "missing-model-quote" };
+    }
+    if ($foreign) {
+        return { kind: model.kind, reason: "model-currency" };
+    }
+    if ($stale) {
+        return {
+            kind: model.kind,
+            reason: "model-quote-outside-validity",
+        };
+    }
+    const quote = {
+        kind: model.kind,
+        source,
+        currency,
+        quotedDay,
+        validUntilDay,
+    };
+    if ($unused) {
+        return { ...quote, reason: "missing-model-usage" };
+    }
+    const daily = $product;
+    return { ...quote, tokensPerDay, pricePerToken, dailyEstimate: fmt(daily) };
+}
 export function comparePlacementCosts(request){
  const input=parsePlacementComparison(request);
  if(new Set(input.terms.map((t)=>t.id)).size!==input.terms.length)
@@ -22,8 +78,12 @@ export function comparePlacementCosts(request){
  const complete=$complete;
  const ranked=complete?results.filter((r)=>$eligible).sort((a,b)=>$compare):[];
  const low=ranked[0]?.totals.day90;
+ const model=modelCost(input);
+ const recommendation=$noCap?undefined:recommend(input.maxFirstMonthCost,results);
  return {
  workload:input.workload,currency:input.currency,startDay:input.startDay,region:input.region,
+ ...(model&&{model}),
+ ...(recommendation&&{recommendation}),
  lowestEstimated90DayIds:ranked.filter((r)=>$tie).map((r)=>r.id),
  options:results.map((r)=>{
  if(r.status!=="estimated")return r;
@@ -37,6 +97,29 @@ export function comparePlacementCosts(request){
 const terms = new Map(
 	Object.entries({
 		"0": "0",
+		"option.choice": "choice",
+		"option.status": "status",
+		"amount(option.totals.day30)": "cost",
+		"amount(a.totals.day30)": "cost",
+		"amount(b.totals.day30)": "other",
+		cap: "cap",
+		model: "present",
+		"model.kind": "kind",
+		'"metered"': "2",
+		"input.maxFirstMonthCost === undefined": "(not capped)",
+		"source === undefined": "(not hasSource)",
+		"currency === undefined": "(not hasCurrency)",
+		"quotedDay === undefined": "(not hasStart)",
+		"validUntilDay === undefined": "(not hasEnd)",
+		"pricePerToken === undefined": "(not hasPrice)",
+		"tokensPerDay === undefined": "(not hasUsage)",
+		currency: "currency",
+		"input.currency": "requested",
+		"input.startDay": "today",
+		quotedDay: "quoted",
+		validUntilDay: "ends",
+		"amount(tokensPerDay)": "tokens",
+		"amount(pricePerToken)": "rate",
 		"r.status": "status",
 		"r.choice": "choice",
 		"incumbent?.status": "baseline",
@@ -57,6 +140,9 @@ const operators = new Map(
 		"===": "=",
 		"!==": "distinct",
 		"&&": "and",
+		"||": "or",
+		"<=": "<=",
+
 		">": ">",
 		">=": ">=",
 	}),
@@ -90,6 +176,10 @@ function lift(node: ts.Node): string {
 		blocked = lift(predicate.body);
 		return "unknown";
 	}
+	if (node.expression.getText() === "mul") {
+		ok(node.arguments.length === 2);
+		return `(* ${node.arguments.map(lift).join(" ")})`;
+	}
 	ok(node.expression.getText() === "compare" && node.arguments.length === 2);
 	const [a, b] = node.arguments.map(lift);
 	return `(ite (< ${a} ${b}) (- 1) (ite (> ${a} ${b}) 1 0))`;
@@ -118,3 +208,43 @@ for (const [key, value] of [
 		{ code: "ERR_ASSERTION" },
 	);
 }
+
+const extras = Object.fromEntries(
+	[
+		"noModel",
+		"external",
+		"noCap",
+		"served",
+		"priced",
+		"unknown",
+		"over",
+		"order",
+		"absent",
+		"foreign",
+		"stale",
+		"unused",
+		"product",
+	].map((key) => [key, lift(extract(key))]),
+);
+theorem("PlacementExtras", extras);
+for (const [name, fault] of [
+	["noModel", "false"],
+	["external", "false"],
+	["noCap", "true"],
+	["served", "true"],
+	["priced", "true"],
+	["unknown", "false"],
+	["over", "(>= cost cap)"],
+	["order", "(ite (< cost other) (- 1) 1)"],
+	["absent", "false"],
+	["foreign", "false"],
+	["stale", "(or (> quoted today) (< ends today))"],
+	["unused", "false"],
+	["product", "(+ tokens rate)"],
+] as const)
+	throws(() => theorem("PlacementExtras", { ...extras, [name]: fault }), {
+		code: "ERR_ASSERTION",
+	});
+console.log(
+	"Metered token estimates and first-month hosting selection verified with thirteen mutation controls",
+);

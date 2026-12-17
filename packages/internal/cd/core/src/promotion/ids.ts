@@ -1,6 +1,7 @@
 import type { CampId, PromotionId } from "../ports.js";
 import { canonicalJson, sha256Hex } from "./journal.js";
 
+export const DRIVER_ONLY_PREFIX = "hobo.cd/driver-only:";
 function short(parts: Readonly<Record<string, string>>): string {
 	return sha256Hex(canonicalJson(parts)).slice(0, 24);
 }

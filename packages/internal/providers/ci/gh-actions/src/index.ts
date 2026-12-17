@@ -600,7 +600,7 @@ export {
 } from "./relay-mcp-insights.js";
 export { createRelayMcpOauth, type RelayMcpOauth } from "./relay-mcp-oauth.js";
 export * from "./relay-mcp-oauth-protocol.js";
-export { checkRelayMcp } from "./relay-mcp-readiness.js";
+export { checkRelayMcp, diagnoseRelaySetup } from "./relay-mcp-readiness.js";
 export {
 	createRelayOwnerLogin,
 	type RelayOwnerAccount,

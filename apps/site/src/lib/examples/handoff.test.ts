@@ -58,6 +58,13 @@ describe("review link authority", () => {
 		for (const mode of modes)
 			for (const source of sources) {
 				const { url, markdown, html } = buttonSnippets(base, app, mode, source);
+				const current = new URL(url);
+				current.searchParams.delete("ref");
+				expect(resolveHandoff([app], current, now)).toEqual(
+					resolveHandoff([app], url, now),
+				);
+				current.searchParams.set("ref", "");
+				expect(resolveHandoff([app], current, now)).toBeUndefined();
 				expect(markdown).toContain(`(${url.href})`);
 				expect(html.replaceAll("&amp;", "&")).toContain(`href="${url.href}"`);
 				expect(resolveHandoff([app], url, now)).toEqual({

@@ -35,10 +35,77 @@ function classify(result: Reading, limit: number, minimum: boolean): State {
 	return "healthy";
 }
 
+type BurnPolicy = Readonly<{
+	objective: number;
+	multiple: number;
+	shortMinutes: number;
+	longMinutes: number;
+}>;
+
+function burnWindow(policy: BurnPolicy) {
+	const { objective, multiple, shortMinutes, longMinutes } = policy;
+	const allowance = (1 - objective) * multiple + Number.EPSILON * 8;
+	if (
+		!Number.isFinite(objective) ||
+		objective <= 0 ||
+		objective >= 1 ||
+		!Number.isFinite(multiple) ||
+		multiple <= 1 ||
+		allowance >= 1 ||
+		!Number.isSafeInteger(shortMinutes) ||
+		shortMinutes < 2 ||
+		!Number.isSafeInteger(longMinutes) ||
+		longMinutes < 5 ||
+		longMinutes > 1440 ||
+		shortMinutes >= longMinutes
+	)
+		throw new RangeError("Invalid release burn policy");
+	const history: boolean[] = [];
+	const above = (bad: number, total: number) => bad / total > allowance;
+	return (
+		result: Reading,
+		limit: number,
+		minimum: boolean,
+		last: number,
+		minute: number,
+	) => {
+		const gap = last >= 0 && minute - last > 5;
+		if (gap || result.status !== "observed") history.length = 0;
+		if (result.status !== "observed") return { state: "unknown" as const };
+		const rebuild = history.length === 0;
+		for (const pair of result.pairs) {
+			if (!rebuild && pair.atMs <= last * 60000) continue;
+			history.push(minimum ? pair.candidate < limit : pair.candidate > limit);
+		}
+		if (history.length > longMinutes)
+			history.splice(0, history.length - longMinutes);
+		const recent = history.slice(-shortMinutes).filter(Boolean).length;
+		const total = history.filter(Boolean).length;
+		const exceeded =
+			recent >= 2 &&
+			total >= 3 &&
+			above(recent, shortMinutes) &&
+			above(total, longMinutes);
+		const legacy = classify(result, limit, minimum);
+		let state: State = "pending";
+		if (gap) state = "unknown";
+		else if (history.length === longMinutes && exceeded) state = "unhealthy";
+		else if (legacy === "unknown") state = "unknown";
+		else if (
+			history.length === longMinutes &&
+			legacy === "healthy" &&
+			!above(recent, shortMinutes)
+		)
+			state = "healthy";
+		return { state, samples: history.length, recent, total };
+	};
+}
+
 export function createReleaseWatch(
 	options: ReleaseMonitorOptions,
 	policy: Readonly<{
 		limit: number;
+		burn?: BurnPolicy;
 		severity: AlertSeverity;
 		subject: string;
 		cwd: string;
@@ -55,6 +122,15 @@ export function createReleaseWatch(
 	const camp = options.deployment?.campId;
 	if (!camp || !Number.isFinite(limit) || limit < 0)
 		throw new RangeError("Deployment and finite service threshold required");
+	const burn =
+		policy.burn === undefined ? undefined : Object.freeze({ ...policy.burn });
+	if (
+		burn &&
+		limit > 1 &&
+		!["latency", "network", "reconciliation"].includes(metric)
+	)
+		throw new RangeError("Fraction threshold exceeds one");
+	const measure = burn && burnWindow(burn);
 	const monitor = createReleaseMonitor(options);
 	const baseline = releaseResource(options, "baseline");
 	const candidate = releaseResource(options, "candidate");
@@ -74,6 +150,12 @@ export function createReleaseWatch(
 				options.deployment?.yardId,
 				options.deployment?.provider,
 				options.deployment?.region,
+				options.deployment?.baseline.commit,
+				options.deployment?.candidate.commit,
+				options.deployment?.baseline.ciRun,
+				options.deployment?.candidate.ciRun,
+				options.deployment?.baseline.version,
+				options.deployment?.candidate.version,
 				options.deployment?.baseline.promotionId,
 				options.deployment?.candidate.promotionId,
 				options.deployment?.baseline.revision,
@@ -92,6 +174,7 @@ export function createReleaseWatch(
 	const rows: Row[] = [];
 	let last = -1;
 	let active: Transition | undefined;
+	let escalated: "missing" | "breach" | undefined;
 	let started = 0;
 	let pending = false;
 	async function evaluate(ctx: Context) {
@@ -101,10 +184,12 @@ export function createReleaseWatch(
 		const minute = Math.floor(now / 60000);
 		if (pending || minute <= last) return "duplicate";
 		const result = monitor.compare({ tenant, now: () => now });
-		const state = classify(result, limit, minimum);
+		const rates = measure?.(result, limit, minimum, last, minute);
+		const state = rates?.state ?? classify(result, limit, minimum);
 		const evidence = createHash("sha256")
 			.update(
 				JSON.stringify([
+					binding,
 					tenant,
 					project,
 					service,
@@ -115,6 +200,15 @@ export function createReleaseWatch(
 					minute,
 					limit,
 					result,
+					...(burn
+						? [
+								burn.objective,
+								burn.multiple,
+								burn.shortMinutes,
+								burn.longMinutes,
+								rates,
+							]
+						: []),
 				]),
 			)
 			.digest("hex");
@@ -138,11 +232,20 @@ export function createReleaseWatch(
 		if (!transition || maintenance(now)) return "suppressed";
 		const next =
 			transition === active && minute - started >= 5 ? "escalated" : transition;
-		if (next === active || (active === "escalated" && next !== "recovered"))
+		if (
+			next === active ||
+			(active === "escalated" &&
+				next !== "recovered" &&
+				(!burn || next === escalated))
+		)
 			return "suppressed";
 		pending = true;
 		try {
 			await notify(next, next === "escalated" ? "page" : severity, evidence);
+			escalated =
+				next === "escalated" && (active === "missing" || active === "breach")
+					? active
+					: undefined;
 			active = next === "recovered" ? undefined : next;
 			started = minute;
 			return next;
