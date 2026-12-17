@@ -441,3 +441,35 @@ for (const [from, to] of [
 console.log(
 	"Fixed quote savings reduce every scenario bill equally and enter normalized expected cost exactly once",
 );
+
+const peakTerm = threshold.match(/\(define-fun threshold \(\) Int (.+)\)/)?.[1];
+ok(peakTerm);
+const peakShift =
+	discounted.split("(push)")[0] +
+	read("QuotePeak.smt2").replace("@peak", peakTerm);
+const repriced = solverContext + read("QuoteRoute.smt2");
+strictEqual(run(peakShift), "unsat" + "\nsat".repeat(3));
+strictEqual(run(repriced), "unsat" + "\nsat".repeat(5));
+for (const [source, from, to] of [
+	[peakShift, "(peak currentPeak newBill)", "(peak currentPeak oldBill)"],
+	[peakShift, "(+ currentPeak delta)", "currentPeak"],
+	[peakShift, "(= currentPeak 0)", "true"],
+	[peakShift, "(> largest price)", "(< largest price)"],
+	[repriced, "(- oldPeak savings)", "oldPeak"],
+	[repriced, "(<= newPeak newLimit)", "(< newPeak newLimit)"],
+	[repriced, "(- oldLimit savings)", "(- oldLimit savings 1)"],
+	[repriced, "(+ (cash rival) gain)", "(cash rival)"],
+	[repriced, "(delay rival) (risk rival)", "(risk rival) (delay rival)"],
+	[repriced, "(< rank visits)", "(< rank exact)"],
+	[
+		repriced,
+		"(and found (le f rival) (<= (value chosen) (value f)))",
+		"(and found (le f rival))",
+	],
+] as const) {
+	ok(source.includes(from), from);
+	strictEqual(run(source.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Fixed quote savings can fund an equal cap reduction while retaining the visited objective bound",
+);
