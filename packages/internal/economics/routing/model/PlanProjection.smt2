@@ -1,5 +1,11 @@
 (set-logic ALL)
 (declare-const amount Int)
+(declare-const other Int)
+(declare-const divisor Int)
+(define-fun canonical ((digits Int)(base Int)) Bool
+ (and (>= digits 0)
+  (or (= base 1) (= base 10) (= base 100) (= base 1000) (= base 10000))
+  (or (= base 1) (distinct (mod digits 10) 0))))
 (declare-const risk Int)
 (declare-const priorMass Int)
 (declare-const weight Int)
@@ -30,6 +36,9 @@
 (push)
 (assert (not (and
  (= scale 10000) (= (* trimmed 10000) (* amount denominator))
+ (canonical trimmed denominator)
+ (=> (and (canonical other divisor) (= (* other 10000) (* amount divisor)))
+  (and (= trimmed other) (= denominator divisor)))
  (>= denominator 1) (<= denominator 10000)
  (=> (> denominator 1) (distinct (mod trimmed 10) 0))
  (=> (= amount 0) (and (= trimmed 0) (= denominator 1)))

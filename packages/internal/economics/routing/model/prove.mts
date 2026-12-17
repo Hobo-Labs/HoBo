@@ -276,6 +276,20 @@ if (paths[0] === "--trace") {
 			() => verify(tied, { ...repeated, plan: later, frontier: [later] }),
 			{ name: "AssertionError" },
 		);
+		const padded = structuredClone(result);
+		padded.plan.expectedMicros = `0${padded.plan.expectedMicros}`;
+		const matching = padded.frontier.find(
+			(f) => JSON.stringify(f.choices) === JSON.stringify(padded.plan.choices),
+		);
+		ok(matching);
+		matching.expectedMicros = padded.plan.expectedMicros;
+		throws(() => verify(input, padded), { name: "AssertionError" });
+		throws(() => verify(input, Object.assign({}, result, { rejected: [] })), {
+			name: "AssertionError",
+		});
+		throws(() => verify(denied, Object.assign({}, refused, { frontier: [] })), {
+			name: "AssertionError",
+		});
 		const damaged = structuredClone(result);
 		damaged.frontier[0]?.scenarios[0]?.routes.splice(0);
 		throws(() => verify(input, damaged), { name: "AssertionError" });

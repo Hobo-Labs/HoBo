@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
@@ -25,7 +25,7 @@ const or = (terms: string[]) => `(or false ${terms.join(" ")})`;
 const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
-export function verify(input: Network, report = route(input)) {
+export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 	verifyInstructions();
 	verifyRegisters();
 	verifyFrontier();
@@ -35,6 +35,17 @@ export function verify(input: Network, report = route(input)) {
 	verifySimulation();
 	verifyNetworkParser();
 	const n = parseNetwork(input);
+	const report = supplied === undefined ? route(n) : supplied;
+	const checks = certifyReport(n, report);
+	if (supplied !== undefined)
+		deepStrictEqual(
+			supplied,
+			route(n),
+			"routing result differs from executable",
+		);
+	return checks;
+}
+function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
 		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
@@ -296,7 +307,7 @@ export function verify(input: Network, report = route(input)) {
 	} else {
 		strictEqual(report.status, complete ? "optimal" : "feasible");
 		function numeric(value: string) {
-			ok(/^\d+(\.\d{1,4})?$/.test(value));
+			match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
 			const [whole, part = ""] = value.split(".");
 			return BigInt(whole ?? "") * 10000n + BigInt(part.padEnd(4, "0"));
 		}
@@ -381,7 +392,7 @@ export function verify(input: Network, report = route(input)) {
 				ok(s);
 				strictEqual(s.event, n.events[i]?.id);
 				strictEqual(s.routes.length, s.served ? n.demands.length : 0);
-				ok(/^\d+$/.test(s.cashMicros));
+				match(s.cashMicros, /^(0|[1-9][0-9]*)$/);
 				ok(s.served === true || s.served === false);
 				witness.push(
 					`(= ${e.serve} ${s.served})`,
@@ -394,6 +405,7 @@ export function verify(input: Network, report = route(input)) {
 						(x) => x.demand === r.demand && x.path === r.path,
 					);
 					ok(p);
+					ok(Number.isSafeInteger(r.recoveryMs));
 					strictEqual(BigInt(r.recoveryMs), p.recovery);
 					witness.push(p.selected);
 				}
@@ -420,6 +432,7 @@ export function verify(input: Network, report = route(input)) {
 	}
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:90"], {
 		input: lines.join("\n"),
+		maxBuffer: Math.max(1048576, 7 * answers.length),
 		encoding: "utf8",
 	});
 	deepStrictEqual(output.trim().split(/\s+/), answers);
