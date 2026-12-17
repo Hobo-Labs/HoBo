@@ -224,3 +224,5 @@ ActorHandoff combines both promise reactions with completion, interruption and j
 SharedQuote projects the winner and any competing plan over the same price table with independent reservation choices. Extending both cost prefixes preserves the exact expected currency amounts and budget checks. A resource used by both cancels from the fixed cost difference. Cost minimization excludes cheaper feasible rivals. A latency minimum may cost more.
 
 ClockReplay connects the audit to the compiled freshness cutoff and both reads of the fixed audit clock. For optimal routes, extending a resource prefix preserves equivalence between the minimum expiry and the independent per-resource age check. The audit now holds fractional timestamps. Five witnesses and eight mutations exercise time bounds and stale prefixes.
+
+OfferDispatch substitutes the calculator comparison and funding predicates into the emitted quote and dispatch checks. For any offer, an unpriced line, unsupported refund, short or incomplete funding, or a comparison failure prevents the clock read, journal writes and provider issue. Nine witnesses and eight mutations cover the joins and each effect.

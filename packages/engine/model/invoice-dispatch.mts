@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
 	invoiceKernel,
+	offerContext,
 	offerIdentity,
 } from "../../internal/economics/calculator/model/check-wallet.mts";
 import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
@@ -86,6 +87,7 @@ for (const scale of quoteFactors.keys()) {
 		dispatchContext,
 		quoteContext,
 		intake.split("(push)")[0],
+		offerContext,
 		invoiceKernel,
 		`(assert (= quote_scale ${scale}))`,
 		invoice
@@ -320,4 +322,52 @@ for (const [from, to] of [
 	);
 console.log(
 	"Shared quote selection preserves the exact currency objective and both event budgets for arbitrary resource subsets",
+);
+const intakeEnd = intake.indexOf("(push)");
+ok(intakeEnd > 0);
+const offerGates = [
+	dispatchContext,
+	offerContext,
+	quoteContext.replace(
+		"(declare-const quote_estimated Bool)",
+		"(define-fun quote_estimated () Bool offer_charge)",
+	),
+	intake
+		.slice(0, intakeEnd)
+		.replace(
+			"(declare-const comparisonReturned Bool)",
+			"(define-fun comparisonReturned () Bool offer_returned)",
+		),
+	readFileSync(new URL("OfferDispatch.smt2", import.meta.url), "utf8"),
+].join("\n");
+const mutations = [
+	[
+		"comparisonReturned () Bool offer_returned",
+		"comparisonReturned () Bool true",
+	],
+	["quote_estimated () Bool offer_charge", "quote_estimated () Bool true"],
+	["(not offer_laterFailed)", "true"],
+	["(>= offer_stopped 0)", "false"],
+	["(= offer_preflight 0)", "true"],
+	["(and routed dispatch)", "dispatch"],
+	["(and routed (not reject))", "(not reject)"],
+	["(and routed (or held reserve settled))", "(or held reserve settled)"],
+] as const;
+const endOfClaim = offerGates.indexOf(
+	"(check-sat)",
+	offerGates.indexOf("(define-fun effect"),
+);
+ok(endOfClaim > 0);
+const claim = offerGates.slice(0, endOfClaim) + "(check-sat)\n(pop)";
+const controls = mutations.map(([from, to]) => {
+	const mutant = claim.replace(from, to);
+	ok(mutant !== claim, from);
+	return mutant;
+});
+strictEqual(
+	check([offerGates, ...controls].join("\n(reset)\n")),
+	`unsat${"\nsat".repeat(9 + controls.length)}`,
+);
+console.log(
+	"Every priced dispatch requires a successful comparison and a funded estimate for each offer",
 );

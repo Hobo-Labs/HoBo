@@ -1,0 +1,25 @@
+(define-fun effect () Bool (or readClock journalWrite issued))
+(define-fun passes () Bool (and networkParsed pricingParsed observationPassed
+ (= previousError 0) (= semanticError 0) (= laterError 0)
+ (= quote_prefix 0) (= quote_suffix 0) quote_bound quote_parsed
+ (>= coefficient 0) (<= quote_scale 6) (< micros quote_limit)))
+(push)
+(assert (not (and
+ (= routed (and passes offer_usable))
+ (= issued (and passes offer_usable dispatch))
+ (=> effect (and offer_complete offer_usable (= offer_outcome 0)
+   (= offer_prior 0) offer_rate offer_converted (not offer_invalidRate) (not offer_badStep)
+   (not offer_refund) (>= offer_amount 0) (= offer_funding 0) (not offer_finalError)))
+ (=> (or offer_unpriced offer_unsupported offer_short offer_incomplete offer_laterFailed
+         (>= offer_stopped 0) (distinct offer_preflight 0)) (not effect)))))
+(check-sat)
+(pop)
+(push)(assert (and issued (= offer_index 0) (= offer_amount 0)))(check-sat)(pop)
+(push)(assert (and issued (= offer_index 4294967294)))(check-sat)(pop)
+(push)(assert (and passes offer_unpriced (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_incomplete (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_unsupported (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_short (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_charge offer_laterFailed (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_charge (>= offer_stopped 0) (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_charge offer_finalError (not effect)))(check-sat)(pop)
