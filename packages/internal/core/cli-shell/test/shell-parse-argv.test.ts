@@ -193,6 +193,15 @@ describe("verb-scoped flags", () => {
 		expect(() => parse(["claim", "--token-file", "t"])).not.toThrow();
 	});
 
+	it("refuses a claim token on the command line", () => {
+		expect(() => parse(["claim", "acme", "--token", "secret"])).toThrow(
+			/never goes on a command line/u,
+		);
+		expect(() => parse(["claim", "acme", "--token", "secret"])).not.toThrow(
+			/secret/u,
+		);
+	});
+
 	it("reads the claim token from a file or standard input", () => {
 		expect(
 			parse(["claim", "acme", "--token-file", "claim.token"]).flags,
