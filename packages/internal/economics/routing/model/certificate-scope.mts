@@ -98,6 +98,21 @@ function verifyBatch(text: string) {
 	for (const node of block.statements.slice(0, -1)) noReturn(node);
 	compare(named(feasible, ["frontier"]), ["const frontier=report.frontier;"]);
 	compare(named(block.statements, ["values"]), ["const values=point(plan);"]);
+	compare(block.statements.slice(-21, -8), [
+		'const key=axes.map((a)=>values[a]).join("/");',
+		"ok(!seen.has(key));seen.add(key);",
+		"let ordinal=0n;let cursor=0;let i=0n;",
+		"for(const width of model.p.widths){",
+		"const entry=plan.choices[cursor];let v=0;",
+		"if(entry?.slot===String(i)){ok(entry.digit>0);v=entry.digit;cursor++;}",
+		"ok(width&&Number.isSafeInteger(v)&&v>=0&&v<width);",
+		"ordinal=ordinal*BigInt(width)+BigInt(v);i++;}",
+		"strictEqual(cursor,plan.choices.length);",
+		'ok(ordinal>previous,"frontier must preserve visit order");previous=ordinal;',
+		"const witness=[`(= ${rank} ${ordinal})`];",
+		'check(and([`(< ${rank} ${ordinal})`,...axes.map((a)=>`(= ${scores[a]} ${values[a]})`),]),"unsat");',
+		"for(const a of axes) witness.push(`(= ${scores[a]} ${values[a]})`);",
+	]);
 	compare(block.statements.slice(-5), [
 		'check(and(witness),"sat");',
 		"const le=axes.map((a)=>`(<= ${scores[a]} ${values[a]})`);",
@@ -143,6 +158,18 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	const ordinal = read("OrdinalWitness.smt2");
+	strictEqual(run(ordinal), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(* prefix width)", "prefix"],
+		["(ite hit entry 0)", "entry"],
+		["(> entry 0)", "(>= entry 0)"],
+		["(< v width)", "(<= v width)"],
+		["(+ cursor 1)", "cursor"],
+	] as const) {
+		ok(ordinal.includes(from));
+		strictEqual(run(ordinal.replace(from, to)).split("\n")[0], "sat", from);
+	}
 	const queries = read("FrontierQueries.smt2");
 	strictEqual(run(queries), "unsat" + "\nsat".repeat(5));
 	for (const [from, to] of [
@@ -161,6 +188,11 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		['check("true", "sat");', ""],
 		["answers.push(answer);", ""],
 		["...le, or(lt)", "...le"],
+		["ordinal * BigInt(width)", "ordinal"],
+		["entry?.slot === String(i)", "entry?.slot === String(Number(i))"],
+		["strictEqual(cursor, plan.choices.length);", ""],
+		["ok(entry.digit > 0);", ""],
+		["(= ${rank} ${ordinal})", "(<= ${rank} ${ordinal})"],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
