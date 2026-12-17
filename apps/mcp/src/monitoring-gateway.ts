@@ -1,6 +1,12 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { IdentityService } from "@hobo/identity-core";
 import { resolveAuthContext } from "./auth.js";
 import { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
+
+function sameToken(expected: string, presented: string): boolean {
+	const digest = (token: string) => createHash("sha256").update(token).digest();
+	return timingSafeEqual(digest(expected), digest(presented));
+}
 
 export function createMonitoringVerifier(
 	identity: IdentityService,
@@ -52,7 +58,7 @@ export function createMonitoringVerifier(
 				!record ||
 				record.subject !== subject ||
 				record.audience !== audience ||
-				record.token !== header.slice(7)
+				!sameToken(record.token, header.slice(7))
 			)
 				return;
 			const expiry = Math.floor(Date.parse(record.expiresAt) / 1000) * 1000;
