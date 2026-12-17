@@ -41,15 +41,17 @@ export interface SlotBindingInput {
 	readonly properties?: JsonObject;
 }
 
+type BindingConstraint =
+	| { readonly productId: string; readonly connectivityId?: string }
+	| { readonly productId?: never; readonly connectivityId: string };
+
 /** The parsed, frozen, canonical record `@hobo/yards` compiles into a row. */
-export interface SlotBinding {
+export type SlotBinding = BindingConstraint & {
 	readonly contract: typeof SLOT_BINDING_CONTRACT;
 	readonly slot: CapabilitySlot;
 	readonly profile: string;
-	readonly productId?: string;
-	readonly connectivityId?: string;
 	readonly properties: JsonObject;
-}
+};
 
 export type SlotBindingErrorCode =
 	| "SLOT_BINDING_SLOT_INVALID"
@@ -92,7 +94,15 @@ export function slotBinding(input: SlotBindingInput): SlotBinding {
 		"connectivityId",
 		slot,
 	);
-	if (productId === undefined && connectivityId === undefined) {
+	let constraint: BindingConstraint;
+	if (productId !== undefined) {
+		constraint =
+			connectivityId === undefined
+				? { productId }
+				: { productId, connectivityId };
+	} else if (connectivityId !== undefined) {
+		constraint = { connectivityId };
+	} else {
 		throw new SlotBindingError(
 			"SLOT_BINDING_EMPTY_CONSTRAINT",
 			`slot "${slot}" binds profile "${profile}" without a productId or a connectivityId: a binding that narrows nothing cannot be satisfied by a provider, so it is refused rather than silently matching everything`,
@@ -106,8 +116,7 @@ export function slotBinding(input: SlotBindingInput): SlotBinding {
 		contract: SLOT_BINDING_CONTRACT,
 		slot,
 		profile,
-		...(productId !== undefined ? { productId } : undefined),
-		...(connectivityId !== undefined ? { connectivityId } : undefined),
+		...constraint,
 		properties,
 	});
 }

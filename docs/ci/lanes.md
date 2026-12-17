@@ -26,8 +26,9 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
-Scoped installs for CLI tests also include the `hello-bindle` example workspace,
-whose package links are needed when those tests load or copy its Bindle.
+Scoped installs for CLI tests also include the `hello-bindle` example and
+`@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
+tests copy the Bindle or load the Yard source.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
@@ -207,7 +208,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   for the MCP smoke test. Missing outputs keep the prerequisite build.
   When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
-  build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
+  build's workspace closure. An unchanged merge-group tree alone does not select that
+  closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact

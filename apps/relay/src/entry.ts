@@ -19,6 +19,7 @@ import {
 	QueueClient,
 	type RetryHandler,
 } from "@vercel/queue";
+import { ProjectionError } from "./bitwarden-runtime.js";
 import {
 	forwardQueueHandoff,
 	QueueHandoffError,
@@ -148,6 +149,10 @@ export function relayStartGaps(error: Error): RelayConfigGaps | undefined {
 
 /** The typed reason a startup failure gives at `/readyz`: a name, never a value. */
 export function relayStartState(error: Error): RelayStartState {
+	if (error instanceof ProjectionError)
+		return error.denied
+			? RELAY_START_STATES.configServiceDenied
+			: RELAY_START_STATES.configServiceUnavailable;
 	if (error instanceof RelayStartError) return error.state;
 	if (error instanceof RelayRuntimeConfigError)
 		return RELAY_START_STATES.notConfigured;
@@ -175,11 +180,16 @@ export function buildCommit(
 let startup: ReturnType<typeof composeStatelessRelay> | undefined;
 function application() {
 	startup ??= Promise.resolve()
-		.then(() => {
+		.then(async () => {
 			const { kind, config } = configLoader();
+			const scoped =
+				kind === "bitwarden-oidc" ? await config.load() : undefined;
+			if (scoped) startup = undefined;
 			return composeStatelessRelay({
 				env: process.env,
-				config,
+				config: scoped
+					? { load: async () => scoped, invalidate: config.invalidate }
+					: config,
 				configService: kind,
 				configStaleSince: () => configStaleSince,
 				send,

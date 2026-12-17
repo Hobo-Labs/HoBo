@@ -204,3 +204,114 @@ export function mcpAuthorizationRefusalPage(reason: string): Response {
 		400,
 	);
 }
+
+const existingScript = `
+const next = document.getElementById("continue");
+next?.addEventListener("click", async () => {
+ if (!next.dataset.review) { location.reload(); return; }
+ next.disabled = true;
+ const status = document.getElementById("status");
+ status.textContent = "Checking access…";
+ try {
+  const response = await fetch(location.href, {method:"POST", headers:{"x-github-review":next.dataset.review},redirect:"error"});
+  if (!response.ok) {
+   const message = new DOMParser().parseFromString(await response.text(),"text/html").getElementById("status");
+   if (!message?.textContent) throw new Error();
+   status.textContent = message.textContent;
+   next.removeAttribute("data-review");
+   next.textContent = "Check again";
+   next.disabled = false;
+   return;
+  }
+  if (response.headers.get("content-type")?.startsWith("application/json")) {
+   const result = await response.json();
+   const target = new URL(result.authorizeUrl);
+   if (target.origin !== "https://github.com" || target.pathname !== "/login/oauth/authorize" || target.username || target.password) throw new Error();
+   location.assign(target.href);
+  } else location.reload();
+ } catch {
+  status.textContent = "Could not confirm access. Recheck the repository before continuing.";
+  next.removeAttribute("data-review");
+  next.textContent = "Check again";
+  next.disabled = false;
+ }
+});`;
+
+const existingSteps = {
+	declined: [
+		"Authorization incomplete",
+		"GitHub could not confirm this request. Return to the private preview to check your connection.",
+		"",
+	],
+	conflict: [
+		"Already linked",
+		"This installation is linked to a different relay account. Check the account in the private preview.",
+		"Check again",
+	],
+	admin: [
+		"Administrator access required",
+		"GitHub did not confirm administrator access. Check your organization membership.",
+		"Check again",
+	],
+	unavailable: [
+		"Connection unavailable",
+		"Return to the private preview and check the existing owner connection.",
+		"Check again",
+	],
+	invalid: [
+		"Repository unavailable",
+		"Return to the private preview to check the repository.",
+		"",
+	],
+	unknown: [
+		"Access unconfirmed",
+		"The relay could not verify GitHub access. No new installation has been requested.",
+		"Check again",
+	],
+	changed: [
+		"Access changed",
+		"Check the current installation before continuing.",
+		"Check again",
+	],
+	connected: [
+		"GitHub is connected",
+		"The existing installation is linked. Return to the private preview to continue.",
+		"",
+	],
+	authorize: [
+		"App already installed",
+		"Authorize GitHub to verify you administer this installation.",
+		"Authorize with GitHub",
+	],
+	bind: [
+		"Use this installation",
+		"Link the installation and all repositories it can access to your relay account.",
+		"Use existing installation",
+	],
+	returned: [
+		"Back from GitHub",
+		"Return to the private preview to check repository access. This page cannot confirm installation.",
+		"",
+	],
+} as const;
+
+export function existingInstallationPage(
+	step: keyof typeof existingSteps,
+	status: number,
+	repository = "",
+	review = "",
+) {
+	const [title, description, button] = existingSteps[step];
+	const subject = repository
+		? `<p><strong>${escapeHtml(repository)}</strong></p>`
+		: "";
+	const action = button
+		? `<button type="button" id="continue" data-review="${escapeHtml(review)}">${button}</button>`
+		: "";
+	return page(
+		title,
+		`<main><h1>${title}</h1>${subject}<p id="status" role="status">${description}</p>${action}</main>`,
+		existingScript,
+		status,
+	);
+}
