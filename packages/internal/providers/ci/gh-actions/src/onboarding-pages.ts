@@ -132,27 +132,6 @@ export function appOwnerBootstrapPage(): Response {
 	);
 }
 
-const ownerReauthScript = `
-const form = document.getElementById('reauth');
-const status = document.getElementById('status');
-form.addEventListener('submit', async (event) => {
-  event.preventDefault(); status.textContent = 'Connecting to GitHub…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    if (!response.ok) throw new Error('Unable to reconnect to GitHub.');
-    const result = await response.json(); const target = new URL(result.authorizeUrl);
-    if (target.origin !== 'https://github.com' || target.pathname !== '/login/oauth/authorize') throw new Error('Unexpected GitHub authorization address.');
-    location.assign(target.href);
-  } catch (error) { status.textContent = error.message || 'Reconnection could not start.'; }
-});`;
-
-export function appOwnerReauthPage(): Response {
-	return page(
-		"Reconnect GitHub to HoBo CI",
-		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/ci/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
-		ownerReauthScript,
-	);
-}
 export function appInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",

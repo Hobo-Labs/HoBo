@@ -120,6 +120,20 @@ function refused(
 	return { kind: "refused", result };
 }
 
+async function githubAppOwner(
+	login: string,
+	env: Readonly<Record<string, string | undefined>>,
+	fetchImpl?: typeof fetch,
+): Promise<GithubAppOwner | undefined> {
+	const pinnedId = Number(env.HOBO_CI_GITHUB_OWNER_ID);
+	const pinnedKind = env.HOBO_CI_GITHUB_OWNER_TYPE;
+	return Number.isSafeInteger(pinnedId) &&
+		pinnedId > 0 &&
+		(pinnedKind === "User" || pinnedKind === "Organization")
+		? { kind: pinnedKind, login, id: pinnedId }
+		: lookupGithubOwner(login, fetchImpl);
+}
+
 export const OWNER_PAGE_LINE_PREFIX = "HOBO_OWNER_PAGE";
 
 /** Whether this run may show the owner a page: a terminal, or an agent's hand-off. */
@@ -607,7 +621,7 @@ async function prepareGithubWithVault(
 			basics = resolveSettings(CI_SETTINGS, plainEnv, await ciSettings.read());
 		}
 		const login = basics.values.HOBO_CI_GITHUB_OWNER ?? "";
-		const appOwner = await lookupGithubOwner(login, deps.fetch);
+		const appOwner = await githubAppOwner(login, plainEnv, deps.fetch);
 		if (appOwner === undefined)
 			return refused(
 				"HOBO_CI_GITHUB_OWNER_UNKNOWN",
@@ -726,14 +740,7 @@ async function prepareGithubWithVault(
 				async proceed(values) {
 					const relayUrl = values.HOBO_CI_PUBLIC_URL ?? "";
 					const login = values.HOBO_CI_GITHUB_OWNER ?? "";
-					const pinnedId = Number(plainEnv.HOBO_CI_GITHUB_OWNER_ID);
-					const pinnedKind = plainEnv.HOBO_CI_GITHUB_OWNER_TYPE;
-					const appOwner: GithubAppOwner | undefined =
-						Number.isSafeInteger(pinnedId) &&
-						pinnedId > 0 &&
-						(pinnedKind === "User" || pinnedKind === "Organization")
-							? { kind: pinnedKind, login, id: pinnedId }
-							: await lookupGithubOwner(login, deps.fetch);
+					const appOwner = await githubAppOwner(login, plainEnv, deps.fetch);
 					if (appOwner === undefined)
 						return {
 							ok: false,

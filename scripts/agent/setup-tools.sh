@@ -23,7 +23,7 @@ Examples:
 Keys / egress: AUTH.md
 Narrative:     docs/development/agent-tooling.md
 At-a-glance:   AGENTS.md
-MCP launchers (fail-closed): scripts/agent-mcp-{serena,headroom,gbrain}.sh
+MCP launchers (fail-closed): scripts/agent/mcp-{serena,headroom,gbrain}.sh
 Verify:        pnpm run doctor  (includes agent-tooling checks)
 EOF
 }

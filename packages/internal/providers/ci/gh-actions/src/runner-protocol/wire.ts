@@ -30,18 +30,13 @@ export const TOKEN_RESPONSE = z.object({
 	expires_in: z.number().int().positive().optional(),
 });
 
-export const SERVICE_ERROR = z.object({
-	errorkind: z.string().optional(),
-	error: z.string().optional(),
-});
-
 export type ContextValue =
 	| Readonly<{ kind: "text"; text: string }>
 	| Readonly<{ kind: "list"; items: readonly ContextValue[] }>
 	| Readonly<{ kind: "map"; entries: ReadonlyMap<string, ContextValue> }>;
 
 const TEXT_OF_SCALAR = z.union([
-	z.string().transform((text) => text),
+	z.string(),
 	z.number().transform(String),
 	z.boolean().transform(String),
 ]);
