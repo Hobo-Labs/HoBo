@@ -25,7 +25,7 @@ import { amount, incrementalRate } from "./rates.js";
 function requireValue(values, name) {
     const value = values.get(name);
     if (!value)
-        throw new RangeError(\`unknown value: \${name}\`);
+        throw new RangeError("unknown value", {cause:name});
     return value;
 }
 export function journal(plan, currency) {
@@ -86,7 +86,7 @@ export function journal(plan, currency) {
             case "var":
                 return $varValue;
             default:
-                throw new RangeError(\`unknown reference \${ref}\`);
+                throw new RangeError("unknown reference", {cause:ref});
         }
     }
     function matches(conditions = []) {
@@ -735,3 +735,174 @@ for (const name of ["account", "__proto__", "toString", "constructor", "0"]) {
 	] as const)
 		strictEqual(check(model.replace(from, to)), "sat\nsat", from);
 }
+const scenarioModule = parse(read("scenario.mts"));
+const scenarioBody = scenarioModule.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "scenario",
+);
+ok(scenarioBody && ts.isFunctionDeclaration(scenarioBody) && scenarioBody.body);
+const lookupBody = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "read",
+);
+const lookupPattern = parse(`function read(ref:string,guard:string):string {
+if(ref==="at")return decimal(at);
+if(ref==="total")return cash;
+if(ref==="subtotal")return subtotal;
+const [tag,...rest]=ref.split(":");
+const key=rest.join(":");
+if(!rest.length&&checkAmount(ref).ok)return decimal(ref);
+if(key)switch(tag){
+case "meter":if(meters.has(key))return meters.get(key)??"0";break;
+case "balance":return balance(key);
+case "paid":return paid.get(key)??"0.0";
+case "line":return line.get(key)??"0.0";
+case "count":return counts.get(key)??"0.0";
+case "var":p.requireTerm(implies(guard,defined.get(key)??"false"));return vars.get(key)??"0.0";
+}
+p.requireTerm(\`(not \${guard})\`);
+return "0.0";
+}`).statements[0];
+ok(lookupBody && lookupPattern);
+bind(lookupPattern, lookupBody, new Map());
+const replayProof = read("ReferenceReplay.smt2")
+	.replace("@split", reference)
+	.replace("@operand", resolution);
+strictEqual(
+	check(replayProof),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(ite separator 1 0)", "0", 5],
+	['(ite separator ":" token)', '""', 5],
+	["(> parts 0)", "(> parts 1)", 5],
+	["(str.++ first token)", "first", 5],
+	["(or (not guard) typed", "(or false typed", 11],
+	["(ite named row 0.0)", "0.0", 11],
+	["(and scalar valid) literalValue", "(and scalar valid) timestamp", 11],
+	["(not (or (= index 1) (= index 6)))", "(not (= index 1))", 11],
+	['(and (distinct key "") (> index 0))', "(> index 0)", 11],
+] as const)
+	strictEqual(
+		check(replayProof.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Reference replay preserves guarded values and definedness across every namespace and separator",
+);
+const predicates = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "matches",
+);
+const template = parse(`function matches(tests:Predicate[]=[],guard="true"){
+let valid=guard;
+for(const test of tests){
+const op={lt:$lt,le:$le,eq:$eq,ne:$ne,ge:$ge,gt:$gt,}[test.relation];
+valid=p.term(all(valid,\`(\${op} \${read(test.left, valid)} \${read(test.right, valid)})\`,),"Bool",);
+}
+return valid;
+}`).statements[0];
+ok(template && predicates);
+const relations = new Map<string, ts.Node>();
+bind(template, predicates, relations);
+const orderLine = proof.match(/^\(define-fun ord .*$/m)?.[0];
+const foldLine = eligibility.match(
+	/^\(define-fun fold \(\) Answer\s+\(ite .*$/m,
+)?.[0];
+ok(orderLine && foldLine);
+strictEqual(relations.size, 6);
+for (const [id, op] of relations) {
+	ok(
+		ts.isStringLiteral(op) &&
+			["<", "<=", "=", "distinct", ">=", ">"].includes(op.text),
+	);
+	const name = "impl_" + id.slice(1);
+	const comparison = lines.find((line) =>
+		line.actual.startsWith("(define-fun " + name + " "),
+	)?.actual;
+	ok(comparison);
+	const relationProof: string = read("PredicateReplay.smt2")
+		.replace("@order", orderLine)
+		.replace("@fold", foldLine)
+		.replace("@condition", name)
+		.replace("@runtime", comparison)
+		.replace("@relation", op.text);
+	const unequal = id === "$eq" ? "unsat" : "sat";
+	const equal = ["$le", "$eq", "$ge"].includes(id) ? "sat" : "unsat";
+	strictEqual(
+		check(relationProof),
+		`unsat\nsat\nsat\n${unequal}\n${equal}\nsat`,
+		name,
+	);
+	for (const [from, to] of [
+		["(permitted active knownLeft)", "true"],
+		["(permitted active knownRight)", "knownRight"],
+		["(and accepted (permitted", "(and true (permitted"],
+		["(= left replayLeft)", "true"],
+		["(= right replayRight)", "true"],
+		[`(${op.text} replayLeft replayRight)`, "true"],
+		["(and active (", "(and true ("],
+	] as const)
+		strictEqual(
+			check(relationProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+}
+console.log(
+	"All six predicate operators preserve short-circuit guards and reached operand failures in replay",
+);
+const assessment = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "assess",
+);
+const assessGrammar = parse(`function assess(spec:Valuation,guard:string){
+const get=(ref:string)=>read(ref,guard);
+let value=get(spec.quantity),delta="0.0";
+if($uses){
+ const rate=plan.tariffs?.find((r)=>$matches);
+ if($missing)p.requireTerm(\`(not \${guard})\`);
+ else {
+ p.requireTerm(implies(guard,tariffDomain(rate)));
+ const baseline=$defaultBase?decimal(rate.baseline):get(spec.baseline);
+ p.requireTerm(implies(guard,\`(and (>= \${value} 0) (>= \${baseline} 0))\`),);
+ delta=p.term(tariff(rate,value,baseline));value=delta;
+ }
+}else if($noRate)p.requireTerm(\`(not \${guard})\`);
+const adjusted=valuationTerms(value,spec,get,(x)=>p.bounded(x,guard),);
+p.requireTerm(implies(guard,adjusted.allowed));
+value=adjusted.result;
+if(spec.multiple!==undefined)p.requireTerm(implies(guard,\`(> \${decimal(spec.multiple)} 0)\`));
+else if(spec.rounding)p.requireTerm(\`(not \${guard})\`);
+return {amount:p.bounded(quantize(value,spec),guard),delta};
+}`).statements[0];
+ok(assessment && assessGrammar);
+const rateNodes = new Map<string, ts.Node>();
+bind(assessGrammar, assessment, rateNodes);
+let rateProof = read("RateLookup.smt2");
+for (const id of ["requested", "unusable", "negative", "orphan"])
+	rateProof = rateProof.replaceAll("@" + id, valuationGuard(id));
+bindings.set("rate", "(>= replayIndex 0)");
+bindings.set("r.dimension", "dimension");
+for (const [key, node] of rateNodes) {
+	bindings.set("spec.tariff", key === "$matches" ? "requestedKey" : "tariff");
+	rateProof = rateProof.replaceAll("@" + key.slice(1), emit(node));
+}
+strictEqual(check(rateProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, slot] of [
+	["(= dimension requestedKey)", "true", 0],
+	["(store lastIndex dimension size)", "lastIndex", 0],
+	["(= first last)", "true", 0],
+	["(=> active quantityRead)", "quantityRead", 4],
+	["(>= replayIndex 0)", "true", 4],
+	["(=> active rateDomain)", "true", 4],
+	["(>= certificateBase 0)", "true", 4],
+	["(=> (and active baseline) baselineRead)", "true", 4],
+	["base named", "named base", 4],
+	["replayed 0.0", "quantity 0.0", 4],
+] as const)
+	strictEqual(
+		check(rateProof.replace(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+console.log(
+	"Unique named tariff lookup, baseline selection and inactive valuation guards agree in journal and replay",
+);

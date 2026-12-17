@@ -1,9 +1,14 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { invoiceKernel } from "../../internal/economics/calculator/model/check-wallet.mts";
+import {
+	invoiceKernel,
+	offerIdentity,
+} from "../../internal/economics/calculator/model/check-wallet.mts";
 import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
 import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { dispatchContext, observationContexts } from "./mailbox.mts";
 
 const { terms } = verifyCompiler();
@@ -75,6 +80,7 @@ const joins = observationContexts.map((context, places) =>
 		.replace("@places", String(10n ** BigInt(places))),
 );
 ok(joins.length > 0);
+const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
 	const script = [
 		dispatchContext,
@@ -86,6 +92,7 @@ for (const scale of quoteFactors.keys()) {
 			.replace("@decimal", String(10 ** scale))
 			.replace("; projected", projected),
 	].join("\n");
+	invoiceScripts.push(script);
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
 	strictEqual(
 		check(`${script}\n${joins.join("\n")}`),
@@ -120,4 +127,154 @@ for (const scale of quoteFactors.keys()) {
 console.log(
 	joins.length * quoteFactors.length,
 	"invoice and observation scale pairs proved through dispatch",
+);
+const keySource = readFileSync(
+	new URL(
+		"../../internal/economics/routing/model/QuoteKeys.smt2",
+		import.meta.url,
+	),
+	"utf8",
+);
+const table = keySource.split("(check-sat)")[0];
+ok(table);
+ok(table.includes("(define-fun effective"));
+const coverage = readFileSync(
+	new URL("DispatchCoverage.smt2", import.meta.url),
+	"utf8",
+);
+const keyProof = [
+	dispatchContext,
+	quoteContext,
+	intake.split("(push)")[0],
+	offerIdentity,
+	table.replace("(set-logic QF_AUFLIA)", ""),
+].join("\n");
+for (const wire of observationContexts) {
+	const checked = [keyProof, wire, coverage].join("\n");
+	strictEqual(
+		check(checked),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+}
+const firstWire = observationContexts[0];
+ok(firstWire);
+const coverageCase = [keyProof, firstWire, coverage].join("\n");
+for (const [from, to] of [
+	["(= observationPassed wire_accepted)", "true"],
+	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	["(= size wire_resources)", "true"],
+	["(=> quoted (prefixCovered processedOffers count 0))", "true"],
+	["(contains remainder (missing probe))", "true"],
+	["(ite (select seen k) (select amounts k) fallback)", "fallback"],
+	["(and routed dispatch)", "dispatch"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[2],
+		"sat",
+		from,
+	);
+console.log(
+	"Every dispatched resource resolves to a calculator quote at every supported budget scale",
+);
+
+for (const [from, to] of [
+	["(ite freshKey 1 0)", "0"],
+	[
+		"(reachable (+ processedOffers 1) (+ priorKeys (ite freshKey 1 0)))",
+		"true",
+	],
+	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	["(+ processedOffers 1)", "processedOffers"],
+	["(= (+ r k) distinctOffers)", "(= (+ 1 r k) distinctOffers)"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+
+const binding = readFileSync(
+	new URL("DispatchBinding.smt2", import.meta.url),
+	"utf8",
+).replace(
+	"@rent",
+	compile("fixed", "(reserved (ite resourceUsed 1 0))(rent (effective probe))"),
+);
+const writeMap = table
+	.replace("(set-logic QF_AUFLIA)", "")
+	.replace("(declare-const price Int)", "")
+	.replace("(store amounts key price)", "(store amounts key micros)");
+ok(writeMap.includes("(store amounts key micros)"));
+for (const [scale, script] of invoiceScripts.entries()) {
+	const linked = [script, writeMap, binding].join("\n");
+	strictEqual(
+		check(linked),
+		"unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	if (scale === 6) {
+		for (const [from, to, slot] of [
+			["(store amounts key micros)", "(store amounts key fallback)", 5],
+			["(store amounts key micros)", "(store amounts probe micros)", 5],
+			["(= (select expectedAt key) referencePrice)", "true", 5],
+			["(agrees seen amounts probe)", "true", 5],
+			["(= count size)", "true", 8],
+			["(rent (effective probe))", "(rent fallback)", 8],
+			["(+ fixedPrefix selectedRent)", "selectedRent", 8],
+		] as const)
+			strictEqual(
+				check(linked.replace(from, to)).split("\n")[slot],
+				"sat",
+				from,
+			);
+	}
+}
+
+for (const [from, to] of [
+	["(ite repeat 0 1)", "1"],
+	["(- wire_offers n)", "(+ wire_offers n)"],
+	["(< k n)", "(<= k n)"],
+	["(= successor distinctOffers)", "true"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[6],
+		"sat",
+		from,
+	);
+
+const solverContext = verifyFrontier();
+const ranked = eventRanking();
+ok(ranked.startsWith(solverContext));
+const rows = ranked.slice(solverContext.length).split("(check-sat-using")[0];
+ok(rows?.includes("rival_failedTotal"));
+const eventResult = readFileSync(
+	new URL("EventDispatch.smt2", import.meta.url),
+	"utf8",
+);
+for (const [scale, script] of invoiceScripts.entries()) {
+	const account = script.split("(define-fun validity")[0];
+	ok(account?.includes("(define-fun referenceBill"));
+	const linked = [account, rows, eventResult]
+		.join("\n")
+		.replaceAll(
+			"(check-sat)",
+			"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+		);
+	strictEqual(check(linked), "unsat\nunsat\nsat\nsat", String(scale));
+	if (scale === 6) {
+		for (const [from, to] of [
+			["(+ otherFixed allocated)", "otherFixed"],
+			["(+ otherCharges marginal)", "otherCharges"],
+			["(= selected_budget ceilingMicros)", "true"],
+			["(= answer successCode)", "found"],
+			["(le f rival) (<= (value chosen) (value f))", "true"],
+		] as const)
+			strictEqual(
+				check(linked.replaceAll(from, to)).split("\n")[1],
+				"sat",
+				from,
+			);
+	}
+}
+console.log(
+	"Issued invoices meet the event budget and minimize the selected objective over all feasible rivals",
 );
