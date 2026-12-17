@@ -81,13 +81,26 @@ const joins = observationContexts.map((context, places) =>
 		.replace("@places", String(10n ** BigInt(places))),
 );
 ok(joins.length > 0);
+const intakeEnd = intake.indexOf("(push)");
+ok(intakeEnd > 0);
+const pricedIntake = [
+	dispatchContext,
+	offerContext,
+	quoteContext.replace(
+		"(declare-const quote_estimated Bool)",
+		"(define-fun quote_estimated () Bool offer_charge)",
+	),
+	intake
+		.slice(0, intakeEnd)
+		.replace(
+			"(declare-const comparisonReturned Bool)",
+			"(define-fun comparisonReturned () Bool offer_returned)",
+		),
+].join("\n");
 const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
 	const script = [
-		dispatchContext,
-		quoteContext,
-		intake.split("(push)")[0],
-		offerContext,
+		pricedIntake,
 		invoiceKernel,
 		`(assert (= quote_scale ${scale}))`,
 		invoice
@@ -106,6 +119,8 @@ for (const scale of quoteFactors.keys()) {
 		for (const link of [
 			"(= wire_micros ceilingMicros)",
 			"(= wire_seenAt observed)",
+			"(= offer_bundle_at wire_quoteTime)",
+			"(= offer_offerCount wire_offers)",
 			"(= wire_bill invoice)",
 			"(= observationPassed wire_accepted)",
 		]) {
@@ -264,6 +279,15 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	strictEqual(check(linked), "unsat\nunsat\nsat\nsat", String(scale));
 	if (scale === 6) {
 		for (const [from, to] of [
+			[
+				"(define-fun comparisonReturned () Bool offer_returned)",
+				"(define-fun comparisonReturned () Bool true)",
+			],
+			[
+				"(define-fun quote_estimated () Bool offer_charge)",
+				"(define-fun quote_estimated () Bool true)",
+			],
+			["(and queued (not unpaid))", "false"],
 			["(+ otherFixed allocated)", "otherFixed"],
 			["(+ otherCharges marginal)", "otherCharges"],
 			["(= selected_budget ceilingMicros)", "true"],
@@ -323,21 +347,8 @@ for (const [from, to] of [
 console.log(
 	"Shared quote selection preserves the exact currency objective and both event budgets for arbitrary resource subsets",
 );
-const intakeEnd = intake.indexOf("(push)");
-ok(intakeEnd > 0);
 const offerGates = [
-	dispatchContext,
-	offerContext,
-	quoteContext.replace(
-		"(declare-const quote_estimated Bool)",
-		"(define-fun quote_estimated () Bool offer_charge)",
-	),
-	intake
-		.slice(0, intakeEnd)
-		.replace(
-			"(declare-const comparisonReturned Bool)",
-			"(define-fun comparisonReturned () Bool offer_returned)",
-		),
+	pricedIntake,
 	readFileSync(new URL("OfferDispatch.smt2", import.meta.url), "utf8"),
 ].join("\n");
 const mutations = [

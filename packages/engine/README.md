@@ -232,3 +232,5 @@ The actor proof now checks that every effect requires a retained receipt, a vali
 Every clock read, journal write or provider dispatch now requires agreement on a funded receipt in the optimized and replay maps. The proof distinguishes retained receipts from fresh writes and checks the effect of malformed stages and cash grants. Five additional witnesses and four mutations exercise these cases.
 
 HandoffRaces checks the successor of an issued reservation across arbitrary competing writes. Only the winning actor can acknowledge application. Awaiting can coexist with a newer journal revision. Lost acknowledgements, interrupted calls and a competing settlement still release the next queued message, whose admission uses the durable row. The proof assumes valid journal inputs and atomic journal operations.
+
+The invoice, observation and event obligations now use the same comparison return and charge predicates as dispatch. They link the bundle and reward clock to the quote time and the offer count to resource cardinality. Every issued event requires both funded receipt checks alongside budget compliance and the objective bound at each supported scale.
