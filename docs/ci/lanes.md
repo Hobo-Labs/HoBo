@@ -120,11 +120,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
     group on a 4-CPU relay. Each worker uploads `validation-part-N`.
-  - `validation-evidence` is the read-only collector for split same-repository
-    PRs whose workers did not record their own evidence.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`.
+  - `required-checks` is `PR impact gate`. For split same-repository PRs
+    whose workers did not record their own evidence, it first checks every
+    `validation-part-*` result against the plan and records the tested tree.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -179,6 +179,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   live databases, validation and the remaining checks took 159–213 seconds.
   With both heavy checks present, the pricing worker takes the production
   build and single release integration shard (21–25 seconds combined).
+  On six- and eight-shard plans without pricing lanes, the affected-package
+  worker and the live-database worker are packed by measured lane time
+  (`measuredLaneSeconds` in `scripts/ci/validation-pool.mts`): live databases
+  run alone, and validation, builds, release integration and the lock and
+  secret checks join the affected checks. In 39 six-shard runs the shared
+  live-database worker was the slowest group every time (median 291 seconds
+  against 186 for the slowest workspace pair). A residual lane with no
+  measured time leaves both groups as planned.
   Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard with AWS and no pricing pair can run alongside
