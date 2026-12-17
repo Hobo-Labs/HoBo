@@ -575,3 +575,29 @@ for (const [from, to] of [
 console.log(
 	"Additional shared load changes the weighted score exactly and can exhaust the hard cap even at zero probability",
 );
+const prefixEnd = congestion.indexOf("(check-sat)");
+ok(prefixEnd > 0);
+const loadLimit =
+	congestion.slice(0, prefixEnd) + congestionTerms("LoadLimit.smt2");
+deepStrictEqual(congestionCheck(loadLimit), "sat\nunsat\nunsat\nsat\nsat\nsat");
+const limitClaim = loadLimit.slice(0, loadLimit.indexOf("(push)(assert"));
+for (const [from, to, slot] of [
+	["(invoice x)", "(invoice load)", 1],
+	["(timely x)", "(timely load)", 1],
+	["(fitsAt x)", "(fitsAt load)", 1],
+	["(div space 10000)", "(div space 9999)", 2],
+	["(limit cashLeft rate", "(limit cashLeft 0", 2],
+	["(limit timeLeft slope", "(limit timeLeft 0", 2],
+	["(= price 0) cap", "(= price 0) 0", 2],
+	["(div slack price)", "(div (+ slack 1) price)", 2],
+] as const) {
+	ok(limitClaim.includes(from), from);
+	deepStrictEqual(
+		congestionCheck(limitClaim.replaceAll(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The tightest remaining capacity, deadline and budget limit is the maximum feasible increase in shared load",
+);
