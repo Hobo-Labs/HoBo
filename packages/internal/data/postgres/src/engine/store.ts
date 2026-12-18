@@ -10,6 +10,7 @@ import {
 	decodeRecordKey,
 	encodeRecordKey,
 	FencedWriteError,
+	fenceTokenMatches,
 	type JsonValue,
 	parseCanonicalRecord,
 	parseDatasetSchema,
@@ -605,7 +606,7 @@ export class DatasetStore {
 		await this.dataset(scope.dataset);
 		const existing = await this.fenceToken(this.executor, scope);
 		if (existing === undefined) return;
-		if (existing !== fenceToken) {
+		if (!fenceTokenMatches(existing, fenceToken)) {
 			throw new DataCoreError(
 				"FENCE_TOKEN_MISMATCH",
 				"only the fence token holder may release a fence",
@@ -653,7 +654,7 @@ export class DatasetStore {
 					[scope.dataset],
 				);
 				await this.assertNoFenceOperation(tx, scope);
-				if ((await this.fenceToken(tx, scope)) !== fenceToken) {
+				if (!fenceTokenMatches(await this.fenceToken(tx, scope), fenceToken)) {
 					throw refused(
 						"retire needs the raised fence's token; the store may still be authoritative",
 					);

@@ -6,6 +6,7 @@ import {
 	type FenceOperationClaim,
 	type FenceOperationPort,
 	fenceTokenDigest,
+	fenceTokenMatches,
 } from "@hobo/data-core";
 import type { PostgresExecutor } from "./executor.js";
 import type { DatasetStore } from "./store.js";
@@ -141,7 +142,9 @@ export function createFenceOperationPort(
 				await tx.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
 				await checkPolicy(tx, true);
 				await lockDataset(tx, claim.scope.dataset);
-				if ((await token(tx, claim.scope)) !== request.fenceToken)
+				if (
+					!fenceTokenMatches(await token(tx, claim.scope), request.fenceToken)
+				)
 					throw new DataCoreError(
 						"FENCE_TOKEN_MISMATCH",
 						"native fence token is no longer current",
