@@ -15,13 +15,9 @@
  * So the tests below drive the refusals, and drive each accessor across its
  * expiry boundary rather than trusting the `expiresAt` field to mean something.
  */
-import {
-	createPublicKey,
-	generateKeyPairSync,
-	sign,
-	verify,
-} from "node:crypto";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { type PolicyRequest, parseTenantId } from "@hobo/core";
+import { verifyJwt } from "@hobo/fleet-core/keys";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -953,30 +949,33 @@ describe("both stores are tenant-scoped and clock-injected", () => {
 describe("elevated capability: subject binding", () => {
 	function elevatedIssuer() {
 		const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-		const jwk = publicKey.export({ format: "jwk" });
+		const jwks = {
+			keys: [
+				{
+					...publicKey.export({ format: "jwk" }),
+					kid: "elevated#1",
+					alg: "EdDSA",
+					use: "sig",
+				},
+			],
+		};
 		const encode = (
-			value: ElevatedSvidClaims | Readonly<{ alg: string; typ: string }>,
+			value:
+				| ElevatedSvidClaims
+				| Readonly<{ alg: string; kid: string; typ: string }>,
 		) => Buffer.from(JSON.stringify(value)).toString("base64url");
 		const issuerUrl = "https://identity.test";
 		const trust: ElevatedCapabilityTrust = {
 			issuer: issuerUrl,
 			async verify(token, options) {
-				const [header = "", body = "", signature = ""] = token.split(".");
-				if (
-					!verify(
-						null,
-						Buffer.from(`${header}.${body}`),
-						createPublicKey({ key: jwk, format: "jwk" }),
-						Buffer.from(signature, "base64url"),
-					)
-				)
-					throw new Error("bad signature");
-				const claims = JSON.parse(Buffer.from(body, "base64url").toString());
-				if (claims.iss !== options.issuer) throw new Error("issuer mismatch");
-				if (!claims.aud.includes(options.audience))
-					throw new Error("audience mismatch");
-				if (claims.exp <= options.now) throw new Error("expired");
-				return { claims };
+				const verified = verifyJwt(token, jwks, {
+					algorithms: ["EdDSA"],
+					issuer: options.issuer,
+					audience: options.audience,
+					now: () => options.now * 1000,
+				});
+				if (!verified.ok) throw new Error(verified.error.message);
+				return { claims: verified.value.payload };
 			},
 		};
 		return {
@@ -984,7 +983,7 @@ describe("elevated capability: subject binding", () => {
 			issuer: {
 				issuerUrl,
 				async signJwtSvid(claims: ElevatedSvidClaims) {
-					const input = `${encode({ alg: "EdDSA", typ: "JWT" })}.${encode({ ...claims, iss: issuerUrl })}`;
+					const input = `${encode({ alg: "EdDSA", kid: "elevated#1", typ: "JWT" })}.${encode({ ...claims, iss: issuerUrl })}`;
 					return `${input}.${sign(null, Buffer.from(input), privateKey).toString("base64url")}`;
 				},
 			},
