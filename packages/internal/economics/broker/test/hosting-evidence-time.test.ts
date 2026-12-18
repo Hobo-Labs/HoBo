@@ -1,4 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
+import { assertTotalOrder } from "@hobo/core/order-laws";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -302,6 +303,39 @@ describe("hosting financial evidence time", () => {
 				},
 			),
 			{ seed: 614507, numRuns: 1000 },
+		);
+	});
+});
+
+describe("financial time order laws", () => {
+	const financialTimes = fc
+		.record({
+			seconds: fc.integer({ min: -3, max: 3 }),
+			fraction: fc.stringMatching(/^[0-9]{0,9}$/u),
+			offsetHours: fc.integer({ min: -2, max: 2 }),
+		})
+		.map(({ seconds, fraction, offsetHours }) => {
+			const local = new Date(
+				Date.UTC(2026, 9, 30, 12, 0, seconds) + offsetHours * 3_600_000,
+			)
+				.toISOString()
+				.slice(0, 19);
+			const zone = `${offsetHours < 0 ? "-" : "+"}${String(Math.abs(offsetHours)).padStart(2, "0")}:00`;
+			return {
+				text: `${local}${fraction === "" ? "" : `.${fraction}`}${zone}`,
+				seconds,
+				fraction: fraction.replace(/0+$/u, ""),
+			};
+		});
+
+	it("compareFinancialTime is a total order on the instant, across offsets and fraction precision", () => {
+		assertTotalOrder(
+			(left, right) => compareFinancialTime(left.text, right.text),
+			financialTimes,
+			{
+				equals: (left, right) =>
+					left.seconds === right.seconds && left.fraction === right.fraction,
+			},
 		);
 	});
 });

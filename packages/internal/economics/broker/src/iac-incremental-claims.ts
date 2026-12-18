@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	addDecimal,
 	type Consumption,
@@ -17,10 +18,6 @@ function safeName(value: string): boolean {
 		value.trim() === value &&
 		!/[\p{Cc}]/u.test(value)
 	);
-}
-
-function compareIds(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function ceilUnits(value: Decimal, scale: number): number | undefined {
@@ -126,8 +123,8 @@ export function incrementalEntitlementClaims(
 	}
 	return claims.sort(
 		(left, right) =>
-			compareIds(left.bucketId, right.bucketId) ||
-			compareIds(left.unit, right.unit) ||
-			compareIds(left.kind, right.kind),
+			compareCodeUnits(left.bucketId, right.bucketId) ||
+			compareCodeUnits(left.unit, right.unit) ||
+			compareCodeUnits(left.kind, right.kind),
 	);
 }

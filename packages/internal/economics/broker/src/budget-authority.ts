@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { clone, create, toJson, toJsonString } from "@bufbuild/protobuf";
 import { budgetScopeIdentityKey } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { stableHash } from "@hobo/economics-pricing";
 import {
 	type BudgetAuthorityEvent,
@@ -980,7 +981,11 @@ export function createBudgetAdmissionAuthority(options: {
 				!row.requestDigest ||
 				!row.quoteDigest ||
 				!["held", "uncertain", "settled", "released"].includes(row.status) ||
-				row.ledgerSeq > event.snapshot.seq ||
+				!Number.isSafeInteger(row.ledgerSeq) ||
+				compareSequences(
+					sequence(row.ledgerSeq),
+					sequence(event.snapshot.seq),
+				) > 0 ||
 				row.identity.tenantId !== current.identity.tenantId ||
 				row.identity.budgetId !== current.identity.budgetId
 			)

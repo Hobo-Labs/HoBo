@@ -20,9 +20,14 @@
  * notice, so each is pinned on its own.
  */
 
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
-import { matchYard } from "../src/yard-placement/matching.js";
+import {
+	compareCandidates,
+	matchYard,
+} from "../src/yard-placement/matching.js";
 import type {
+	YardCandidateDecision,
 	YardInstanceRegistration,
 	YardLayout,
 	YardPlacementRequest,
@@ -622,4 +627,51 @@ describe("an empty inventory", () => {
 			).outcome,
 		).toBe("generation-required");
 	});
+});
+
+describe("candidate order laws", () => {
+	const flag = fc.constantFrom<0 | 1>(0, 1);
+	const candidates = fc.record({
+		yardId: fc.constantFrom("yard-a", "yard-b", "yard-Z"),
+		compatible: fc.boolean(),
+		hardFailures: fc.constant([]),
+		specificity: fc.record({
+			exactId: flag,
+			provider: flag,
+			runtime: flag,
+			exactLabels: fc.nat({ max: 2 }),
+			exactProperties: fc.nat({ max: 2 }),
+			hardCapabilities: fc.nat({ max: 2 }),
+		}),
+		rankInputs: fc.record({
+			totalCostMicros: fc.oneof(fc.nat({ max: 3 }), fc.maxSafeNat()),
+		}),
+	});
+
+	function sameRankKey(
+		left: YardCandidateDecision,
+		right: YardCandidateDecision,
+		costsRank: boolean,
+	): boolean {
+		return (
+			left.yardId === right.yardId &&
+			left.compatible === right.compatible &&
+			(!costsRank ||
+				!left.compatible ||
+				left.rankInputs.totalCostMicros === right.rankInputs.totalCostMicros) &&
+			JSON.stringify(left.specificity) === JSON.stringify(right.specificity)
+		);
+	}
+
+	it.each([true, false])(
+		"compareCandidates is a total order on compatibility, cost (when ranked: %s), specificity and yard id",
+		(costsRank) => {
+			assertTotalOrder(
+				(left: YardCandidateDecision, right: YardCandidateDecision) =>
+					compareCandidates(left, right, "min-cost", costsRank),
+				candidates,
+				{ equals: (left, right) => sameRankKey(left, right, costsRank) },
+			);
+		},
+	);
 });
