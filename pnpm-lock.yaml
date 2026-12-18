@@ -2824,6 +2824,9 @@ importers:
 
   packages/internal/manifest/matrix:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles

@@ -1,3 +1,9 @@
+import {
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 /**
  * One registered definition's claim on one cell, and why it is or is not
  * usable right now.
@@ -107,13 +113,15 @@ export function unavailabilityForEvidenceState(
 export function compareCandidates(
 	a: CapabilityMatrixCandidate,
 	b: CapabilityMatrixCandidate,
-): number {
-	const bucket = BUCKET_RANK[a.bucket] - BUCKET_RANK[b.bucket];
-	if (bucket !== 0) return bucket;
-	if (a.available !== b.available) return a.available ? -1 : 1;
-	if (a.definitionId !== b.definitionId) {
-		return a.definitionId < b.definitionId ? -1 : 1;
-	}
-	if (a.profileId !== b.profileId) return a.profileId < b.profileId ? -1 : 1;
-	return 0;
+): Ordering {
+	return compareKeyTuples(candidateRankKey(a), candidateRankKey(b));
+}
+
+function candidateRankKey(candidate: CapabilityMatrixCandidate): KeyTuple {
+	return keyTuple(
+		BUCKET_RANK[candidate.bucket],
+		candidate.available ? 0 : 1,
+		candidate.definitionId,
+		candidate.profileId,
+	);
 }
