@@ -154,9 +154,9 @@ function sortedSet(values: readonly string[] | undefined): readonly string[] {
 function sortedObject(value: JsonObject): Readonly<Record<string, JsonValue>> {
 	return Object.freeze(
 		Object.fromEntries(
-			Object.keys(value)
-				.sort()
-				.map((key) => [key, sortedJson(value[key] ?? null)]),
+			Object.entries(value)
+				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+				.map(([key, entry]) => [key, sortedJson(entry)]),
 		),
 	);
 }

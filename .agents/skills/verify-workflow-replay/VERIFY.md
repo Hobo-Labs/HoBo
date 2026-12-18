@@ -20,7 +20,7 @@ description: Verify durable workflow identity, sleep deadlines and replay, and t
 - `packages/internal/runtime/core/src/workflow-value.ts` captures JSON-reproducible workflow inputs and step and workflow results.
 - `packages/internal/runtime/core/test/authoring/workflow-result-snapshot.test.ts` checks generated results, producer edits during storage, invalid values, stable failures and top-level `undefined`.
 - `packages/internal/runtime/core/test/authoring/workflow-input-snapshot.test.ts` checks edits during start and resume, unreproducible values, and invalid inputs leaving no claimed journal.
-- `packages/internal/runtime/core/test/authoring/workflow-id-boundary.test.ts` checks invalid IDs at start, resume and journal access, including a numeric resume while its string-named run is active.
+- `packages/internal/runtime/core/test/authoring/workflow-id-boundary.test.ts` checks that workflow names, run IDs and seeds parse only from non-empty strings.
 - `packages/internal/runtime/core/test/authoring/workflow-parallel-replay.test.ts` exercises out-of-order completion, scheduled gaps, and caught step-name and sleep-schedule divergence against the engine.
 - `packages/internal/runtime/core/test/authoring/workflow.test.ts` checks successful and failed terminal resumes and refuses each pair of duplicate terminal fact types.
 - `packages/internal/runtime/core/test/authoring/workflow-sleep.test.ts` checks waiting, recovery, legacy rebasing, invalid deadlines, timer limits, and a reopened SQLite journal.
@@ -33,6 +33,8 @@ description: Verify durable workflow identity, sleep deadlines and replay, and t
 - `packages/internal/runtime/core/test/authoring/workflow-journal-authority.test.ts` checks reserved application event names and refuses damaged, duplicated, late, and unknown-version terminal histories.
 - `packages/internal/runtime/core/test/authoring/workflow-nested-resume.test.ts` checks nested recovery, sibling isolation, retries, recorded failures, caught divergence, and SQLite reopening.
 - `packages/internal/runtime/core/test/authoring/workflow-event-recovery.test.ts` checks committed and uncommitted lost responses, event replay and divergence, metadata validation, legacy behavior, and SQLite reopening with null and non-null payloads.
+- `packages/internal/runtime/core/test/authoring/workflow-overlap.test.ts` checks the local run fence across engine instances, pending commands after parent exit, release after setup failure and generated overlapping resumes.
+- `packages/internal/runtime/core/test/replay/replay-binding.test.ts` checks that replay refuses changed input, workflow name and seed, captures input and callbacks before reading the journal, and rejects unreproducible input.
 
 ## Run
 
@@ -126,7 +128,7 @@ stateDiagram-v2
 
 Read this model with `/statechart` using the parallel-replay view in `models/`.
 
-WorkflowRunIdBoundary explores 16 states and 25 steps for two valid strings, an empty string, a number, a boxed string, null and a proxy. It checks that only valid IDs are admitted, that a coerced value cannot access the same modeled stream, and that validation does not inspect a proxy. Its four-state projection hides 16 same-label steps. Removing the guard or safe check violates these properties; real-code tests reproduce the numeric-alias and proxy-inspection paths. Z3 proves fixed-prefix cancellation for arbitrary strings and finds counterexamples when run-ID guards are removed. The model assumes trusted JavaScript intrinsics and truthful primitive-string validation; it does not establish TypeScript refinement, cross-process fencing or global authorization.
+WorkflowRunIdBoundary explores 16 states and 25 steps for two valid strings, an empty string, a number, a boxed string, null and a proxy. It checks that only valid IDs are admitted, that a coerced value cannot access the same modeled stream, and that validation does not inspect a proxy. Its four-state projection hides 16 same-label steps. Removing the guard or safe check violates these properties. In the implementation, the `WorkflowRunId` brand rejects unparsed and non-string IDs at compile time (`test/workflow-identity.type-tests.ts`), and `workflowRunId` rejects the empty string at run time. Z3 proves fixed-prefix cancellation for arbitrary strings and finds counterexamples when run-ID guards are removed. The model assumes trusted JavaScript intrinsics and truthful primitive-string validation; it does not establish TypeScript refinement, cross-process fencing or global authorization.
 
 ```mermaid
 stateDiagram-v2

@@ -130,7 +130,22 @@ Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dis
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
 persistent data directory under `HOBO_HOME`; `hobo-mcp` and `createComposedHoboCli()`
-use the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+use the temporary default. Every command names the HoBo home by one rule,
+`resolveHoboHome` from `@hobo/core/hobo-home` (`defaultHoboHome` here delegates to it):
+`HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
+`.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
+as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. The wasmtime probe looks
+under that home's `tools/`, where `hobo add` installs it. `hobo dev` serves from the same
+resolved home; no CLI source reads `HOBO_HOME` itself (`test/hobo-home-one-rule.test.ts`
+holds that; `src/fleet-home.ts` keeps its own `~/.hobo/fleet` default). The `hobo` binary
+prepares that home before a verb that composes the local Yard runs: it creates it, and a
+directory `--home` names, readable by their owner only (`0700`); a directory that already
+exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay
+verbs of `hobo ci` compose no local Yard and create what they store themselves. A home
+it cannot use ends the run with `hobo: cannot use a HoBo home:`, the reason, and what to
+set. `hobo --help`, a usage error and a verb `hobo` does not have (`hobo bogus`) run no
+verb and write nothing to the home, nor to a directory `--home` names; their runtime uses
+the temporary default. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that
@@ -142,7 +157,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
+Canonical verb list: `CANONICAL_VERBS` in `@hobo/cli-shell` (`packages/internal/core/cli-shell/src/verbs.ts`).
 
 ### Owner store session over MCP
 
@@ -197,6 +212,12 @@ never returned. It needs form elicitation and an established session. The server
 declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
+
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
 ## Command session enforcement
 
@@ -606,6 +627,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting
@@ -868,7 +894,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
@@ -1032,7 +1061,7 @@ not brokered. `src/credentials-opensesame.ts`. An invocation that runs no verb
 (`--help`, no verb, an unknown verb or option) needs no credential: it is answered
 without starting OpenSesame, composed with none.
 
-The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
+The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. `hobo-mcp`'s server registers the same loader before it serves, so `dev`, `plan` and `up` load a TypeScript Bindle through MCP as they do from the terminal. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
 
 `hobo-mcp` relaunches the same way (its tools run the same verbs), stdin and stdout
 passing through to the relaunched server, but only with `OPENSESAME_STORE_PASSWORD`
@@ -1042,6 +1071,14 @@ read the store passphrase from. Without it, it starts nothing and exits 1 with o
 (`createComposedHoboCli`, `createDefaultYardRuntime`, `openBareMetalYard`) never
 relaunch; outside a proxied run they throw the typed `OpenSesameCredentialsError`
 when the runtime is composed.
+
+`test/mcp-cold-start.test.ts` starts `hobo-mcp` through the launcher registered in
+`.cursor/mcp.json`, unchanged, from a fresh top-level Git checkout in a temporary
+directory whose entries link to this repository. The launcher refuses a checkout
+nested under another one ("HoBo MCP cannot select a nested Git checkout."), so the
+test runs the same way from a top-level clone and from a worktree nested in
+another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
+covers that refusal.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1114,7 +1151,10 @@ snapshot folding, and answers the CLI's queries. `hobo down` replays the same lo
 to tear resources down in reverse dependency order. Boundary payloads are parsed
 by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
-messages.
+messages. Flags, profile fields, plugin exports and other parsed records are read by
+own property only, and records rebuilt from parsed input (CD wire output, the
+Agent37 CI proposal) use null prototypes, so keys such as `__proto__` and
+`constructor` stay data.
 
 ### Local hosting
 
@@ -1174,6 +1214,9 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
+
+Records built from entries, such as injected env, service discovery, metadata
+and outputs, keep keys such as `__proto__` as data.
 
 Bindle dependencies declare the runtime they need:
 
@@ -1500,6 +1543,15 @@ mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
 
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy.
+
 ```mermaid
 stateDiagram-v2
   s0: Local deployment is requested
@@ -1636,6 +1688,11 @@ alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
 
+`test/cd-production-graph.test.ts` drives this controller review end to
+end: it prepares the review, dispatches and replays the first target, then
+advances the graph. The case alone takes about 10 s, the default limit, so the review setup
+and the case each allow 30 s, as the replay step already did.
+
 ## Monitoring transports and operator control
 
 A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
@@ -1645,6 +1702,21 @@ adapter rejects local operator authority. It supports JSON-RPC POST and
 cursor polling. There is no server-sent event stream. Discovery and
 `hobo://monitoring/` resources reflect the current grant. See
 [the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+`hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
+project read-only under the `sre` monitoring profile. The Camp defaults to
+`local`. It lists `deploy` (status and logs only) and three sources:
+
+| Source | Rows |
+|---|---|
+| `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+
+A journal that cannot be opened makes the read fail. It never answers as
+an empty page. Other tools are not served, so register this server beside
+the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
+from it as `hobo-monitor`.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside

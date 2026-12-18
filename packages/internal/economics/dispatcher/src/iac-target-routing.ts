@@ -22,6 +22,7 @@ import {
 	ownDataFields,
 	uninspectable,
 } from "./iac-untrusted.js";
+import { compareCodeUnits } from "./order.js";
 
 export interface IacPricingCandidate {
 	readonly workloadRef: string;
@@ -699,10 +700,6 @@ function name(value: string): boolean {
 	);
 }
 
-function compareIdentifier(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type -- SAFETY: this boundary inspects untrusted values without invoking their accessors or proxy traps. */
 function rankingFields(
 	value: unknown,
@@ -996,12 +993,12 @@ function rankSnapshot(
 		if (a === undefined || b === undefined)
 			throw new TypeError("invalid priced amount");
 		return (
-			compareDecimal(a, b) || compareIdentifier(left.targetId, right.targetId)
+			compareDecimal(a, b) || compareCodeUnits(left.targetId, right.targetId)
 		);
 	});
 	const ranked = ranking.map((entry, index) => ({ ...entry, rank: index + 1 }));
 	rejected.sort((left, right) =>
-		compareIdentifier(left.targetId, right.targetId),
+		compareCodeUnits(left.targetId, right.targetId),
 	);
 	return {
 		tenantId: request.tenantId,

@@ -128,6 +128,22 @@ describe("parseRegoLiteDocument", () => {
 		).toThrow("rego-lite.rules[0].actions must be a non-empty array");
 	});
 
+	it("rejects an action list with a non-string entry", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", actions: [7, null] }],
+			}),
+		).toThrow(TypeError);
+	});
+
+	it("rejects actions that are not an array instead of matching every action", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", actions: "a" }],
+			}),
+		).toThrow(TypeError);
+	});
+
 	it("keeps a when clause", () => {
 		const parsed = parseRegoLiteDocument({
 			rules: [{ effect: "allow", when: { sameTenant: true } }],
@@ -164,6 +180,45 @@ describe("parseRegoLiteDocument", () => {
 		).toThrow(
 			"rego-lite.rules[0].when.sameTenantt is not a rego-lite predicate",
 		);
+	});
+
+	it("rejects a non-object when clause instead of making the rule unconditional", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", when: "always" }],
+			}),
+		).toThrow(TypeError);
+	});
+
+	it.each([
+		{ subjectTagsAny: "role:admin" },
+		{ subjectTagsAll: ["role:admin", 7] },
+		{ resourceKinds: "junction" },
+		{ actions: [null] },
+		{ sameTenant: "true" },
+		{ sameEnv: 1 },
+		{ resourceShared: "yes" },
+		{ subjectTagAny: ["role:admin"] },
+	])("rejects the malformed when predicate %j", (when) => {
+		expect(() =>
+			parseRegoLiteDocument({ rules: [{ effect: "allow", when }] }),
+		).toThrow(TypeError);
+	});
+
+	it("keeps every well-formed when predicate", () => {
+		const when = {
+			sameTenant: false,
+			sameEnv: true,
+			subjectTagsAny: ["role:admin"],
+			subjectTagsAll: ["mfa"],
+			resourceKinds: ["junction"],
+			resourceShared: false,
+			actions: ["junction.join"],
+		};
+		expect(
+			parseRegoLiteDocument({ rules: [{ effect: "allow", when }] }).rules[0]
+				?.when,
+		).toEqual(when);
 	});
 
 	it("keeps a string reason and drops a non-string one", () => {
