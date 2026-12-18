@@ -7,6 +7,25 @@ import { loadExamplesCatalog, validateExampleDefinitions } from "./catalog.js";
 import { parseExamplesCatalog } from "./catalog-contract.js";
 
 describe("Examples catalog", () => {
+	it("keeps the catalogs of a bounded number of repository roots", async () => {
+		const base = await mkdtemp(join(tmpdir(), "hobo-catalog-roots-"));
+		try {
+			const loads: Promise<unknown>[] = [];
+			const load = (index: number) => {
+				const loaded = loadExamplesCatalog(join(base, String(index)));
+				loads.push(loaded);
+				return loaded;
+			};
+			const first = load(0);
+			expect(load(0)).toBe(first);
+			for (let index = 1; index <= 8; index += 1) load(index);
+			expect(load(0)).not.toBe(first);
+			await Promise.allSettled(loads);
+		} finally {
+			await rm(base, { recursive: true, force: true });
+		}
+	});
+
 	it("loads the two try-site examples from their repository folders", async () => {
 		const catalog = await loadExamplesCatalog();
 
