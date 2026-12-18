@@ -18,6 +18,7 @@
  * checked before a frozen record exists.
  */
 
+import { compareKeyTuples, keyTuple, type Ordering } from "@hobo/core/order";
 import { parseSecretRef, SecretRefError } from "./secret-ref.js";
 
 export const BINDING_RESOLUTION_CONTRACT = "hobo.binding-resolution/v1"; // public-contract: contract id carried on every resolution record
@@ -85,17 +86,6 @@ export class BindingRecordError extends Error {
 
 /** Unicode "Other, control" — C0, DEL, and C1. Log-forging sequences live here. */
 const CONTROL_CHARACTERS = /\p{Cc}/u;
-
-/**
- * Codepoint ordering, not `localeCompare`. Canonical row keys end up in a
- * content hash and in an audit trail, so the ordering must not depend on the
- * host's collation locale.
- */
-export function compareCanonical(a: string, b: string): number {
-	if (a < b) return -1;
-	if (a > b) return 1;
-	return 0;
-}
 
 /**
  * Secret screening, delegated to the package's existing plaintext-credential
@@ -253,6 +243,13 @@ export function parseYardBindingRowKey(value: string | number): string {
 	return value;
 }
 
+export function compareAppliedRowKeys(a: string, b: string): Ordering {
+	return compareKeyTuples(
+		keyTuple(...a.split(ROW_KEY_SEPARATOR)),
+		keyTuple(...b.split(ROW_KEY_SEPARATOR)),
+	);
+}
+
 /**
  * Deduplicated, sorted, frozen. Registration order is never signal.
  *
@@ -266,17 +263,7 @@ export function canonicalizeAppliedRows(
 ): readonly string[] {
 	const keys = new Set<string>();
 	for (const value of values) keys.add(parseYardBindingRowKey(value));
-	return Object.freeze(
-		[...keys].sort((a, b) => {
-			const left = a.split(ROW_KEY_SEPARATOR);
-			const right = b.split(ROW_KEY_SEPARATOR);
-			for (let index = 0; index < 3; index += 1) {
-				const order = compareCanonical(left[index] ?? "", right[index] ?? "");
-				if (order !== 0) return order;
-			}
-			return 0;
-		}),
-	);
+	return Object.freeze([...keys].sort(compareAppliedRowKeys));
 }
 
 /**
