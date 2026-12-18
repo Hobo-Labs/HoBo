@@ -89,9 +89,9 @@ application directly proves only that the application runs.
   [CI Fabric workflow](.github/workflows/hobo-ci.yml).
 - When changing a wire format or moving a provider package, check the formal
   fixtures that exercise it. Run
-  `bash scripts/checks/state-machine.sh .agents/skills/<skill>` from the root.
-  Keep matching files in
-  `.agents/skills` and `.claude/skills` identical.
+  `bash scripts/checks/state-machine.sh .agents/skills/verify-<name>` from the
+  root. The `formal-verification` skill indexes every check by the code it
+  covers; each check's `VERIFY.md` explains it.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,

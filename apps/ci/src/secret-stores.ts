@@ -189,7 +189,7 @@ type Sdk = typeof import("@1password/sdk");
 type SdkClient = {
 	readonly items: Pick<
 		Awaited<ReturnType<Sdk["createClient"]>>["items"],
-		"list" | "get" | "create" | "put"
+		"list" | "get" | "create" | "put" | "delete"
 	>;
 };
 type SdkItem = Awaited<ReturnType<SdkClient["items"]["get"]>>;
@@ -238,6 +238,7 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 	return {
 		items: {
 			list: (vaultId) => client.items.list(vaultId),
+			delete: (vaultId, itemId) => client.items.delete(vaultId, itemId),
 			get: async (vaultId, itemId) =>
 				toPort(await client.items.get(vaultId, itemId)),
 			create: async (params) =>

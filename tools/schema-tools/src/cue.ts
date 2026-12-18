@@ -178,6 +178,12 @@ async function unifiedSchemas(
 	return unified;
 }
 
+const UNVETTED_INPUT = [/reference "#\w+" not found/u, /^invalid JSON:/mu];
+
+function isUnvettedInput(output: string): boolean {
+	return UNVETTED_INPUT.some((pattern) => pattern.test(output));
+}
+
 async function vetFixture(
 	cueBinary: string,
 	schemaPath: string,
@@ -194,11 +200,12 @@ async function vetFixture(
 		pkg.dataModelsDir,
 	);
 	const passed = result.code === 0;
+	const output = result.stderr || result.stdout;
 	if (expectValid && passed) return [];
-	if (!expectValid && result.code === 1) return [];
+	if (!expectValid && result.code === 1 && !isUnvettedInput(output)) return [];
 	if (!passed && result.code !== 1) {
 		throw new Error(
-			`cue vet exited ${result.code} for ${fixturePath}: ${result.stderr || result.stdout}`,
+			`cue vet exited ${result.code} for ${fixturePath}: ${output}`,
 		);
 	}
 
@@ -207,8 +214,10 @@ async function vetFixture(
 			package: pkg.name,
 			constraint: schemaPath,
 			message: expectValid
-				? `expected valid fixture ${fixturePath} but cue vet failed: ${result.stderr || result.stdout}`
-				: `expected invalid fixture ${fixturePath} but cue vet passed`,
+				? `expected valid fixture ${fixturePath} but cue vet failed: ${output}`
+				: passed
+					? `expected invalid fixture ${fixturePath} but cue vet passed`
+					: `expected invalid fixture ${fixturePath} to violate ${definition} but cue vet could not check it: ${output}`,
 		},
 	];
 }

@@ -246,6 +246,42 @@ describe.each([
 });
 
 describe("SignedEnvelope keys", () => {
+	it("names the key that signed it when the signer rotates while signing", async () => {
+		const before = testKey(
+			"authority#1",
+			KeyPurpose.AUTHORITY,
+			KeyAlgorithm.EDDSA,
+		);
+		const after = testKey(
+			"authority#2",
+			KeyPurpose.AUTHORITY,
+			KeyAlgorithm.EDDSA,
+		);
+		let active = before;
+		const rotating = {
+			get keyId() {
+				return active.signer.keyId;
+			},
+			get algorithm() {
+				return active.signer.algorithm;
+			},
+			async sign(bytes: Uint8Array) {
+				const signature = active.signer.sign(bytes);
+				active = after;
+				return signature;
+			},
+		};
+		const envelope = await signEnvelope(
+			rotating,
+			MEMBER_RECORD_CONTEXT,
+			new Uint8Array([7]),
+		);
+		const named = envelope.keyId === before.ref.keyId ? before : after;
+		expect(verifyEnvelope(envelope, MEMBER_RECORD_CONTEXT, named.ref)).toBe(
+			true,
+		);
+	});
+
 	it("never verifies with a SEAL or TRANSPORT key ref", async () => {
 		const key = testKey(
 			"dev_0123456789abcdef0123456789abcdef#sign",
