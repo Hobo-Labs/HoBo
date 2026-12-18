@@ -1,5 +1,7 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
+import { compareOfferings } from "../src/capability-coverage.js";
 import {
 	type AggregateStationCapabilitiesInput,
 	aggregateStationCapabilities,
@@ -491,5 +493,28 @@ describe("renderStationCapabilityCoverage()", () => {
 			aggregate({ yards: [], expected: [] }),
 		);
 		expect(digest).toContain("no Yard catalogs and no expected profiles");
+	});
+});
+
+describe("offering order laws", () => {
+	const identifier = fc.constantFrom("a", "b", "Z", "ä");
+	const offerings = fc.record(
+		{
+			yardName: identifier,
+			providerId: identifier,
+			productId: identifier,
+			connectivityId: identifier,
+		},
+		{ requiredKeys: ["yardName", "providerId"] },
+	);
+
+	it("compareOfferings is a total order on yard, product, connectivity and provider", () => {
+		assertTotalOrder(compareOfferings, offerings, {
+			equals: (left, right) =>
+				left.yardName === right.yardName &&
+				(left.productId ?? "") === (right.productId ?? "") &&
+				(left.connectivityId ?? "") === (right.connectivityId ?? "") &&
+				left.providerId === right.providerId,
+		});
 	});
 });

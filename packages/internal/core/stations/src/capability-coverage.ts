@@ -5,6 +5,12 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+} from "@hobo/core/order";
 
 export const STATION_CAPABILITY_COVERAGE_SCHEMA =
 	"hobo.station-capability-coverage/v1" as const;
@@ -156,13 +162,8 @@ function isPlainObject<T>(value: T): value is T & JsonObject {
 	);
 }
 
-function compareStrings(a: string, b: string): number {
-	if (a === b) return 0;
-	return a < b ? -1 : 1;
-}
-
 function sortedUnique(values: readonly string[]): readonly string[] {
-	return [...new Set(values)].sort(compareStrings);
+	return [...new Set(values)].sort(compareCodeUnits);
 }
 
 function parseProfile(
@@ -311,20 +312,20 @@ function parseCatalog(
 	return offerings;
 }
 
-function compareOfferings(
+function offeringKey(offering: StationCapabilityOffering): KeyTuple {
+	return keyTuple(
+		offering.yardName,
+		offering.productId ?? "",
+		offering.connectivityId ?? "",
+		offering.providerId,
+	);
+}
+
+export function compareOfferings(
 	a: StationCapabilityOffering,
 	b: StationCapabilityOffering,
 ): number {
-	const byYard = compareStrings(a.yardName, b.yardName);
-	if (byYard !== 0) return byYard;
-	const byProduct = compareStrings(a.productId ?? "", b.productId ?? "");
-	if (byProduct !== 0) return byProduct;
-	const byConnectivity = compareStrings(
-		a.connectivityId ?? "",
-		b.connectivityId ?? "",
-	);
-	if (byConnectivity !== 0) return byConnectivity;
-	return compareStrings(a.providerId, b.providerId);
+	return compareKeyTuples(offeringKey(a), offeringKey(b));
 }
 
 function gapRemediation(profile: string, yardNames: readonly string[]): string {
@@ -410,7 +411,7 @@ export function aggregateStationCapabilities(
 	}
 
 	const served: ServedStationCapability[] = [];
-	for (const profile of [...byProfile.keys()].sort(compareStrings)) {
+	for (const profile of [...byProfile.keys()].sort(compareCodeUnits)) {
 		const rows = [...(byProfile.get(profile) ?? [])].sort(compareOfferings);
 		served.push({
 			profile,
@@ -474,7 +475,7 @@ function concentration(
 		}
 	}
 	return [...providers.entries()]
-		.sort(([a], [b]) => compareStrings(a, b))
+		.sort(([a], [b]) => compareCodeUnits(a, b))
 		.map(([providerId, bucket]) => ({
 			providerId,
 			offeringCount: bucket.offeringCount,
