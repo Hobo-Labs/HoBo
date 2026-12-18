@@ -1625,3 +1625,46 @@ for (const [from, to] of [
 console.log(
 	"Funding replay preserves signed settlement balances, presence and final refund decisions",
 );
+const reportVerifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyReport",
+);
+ok(reportVerifier);
+bind(
+	parse(`function verifyReport(r,report){
+deepStrictEqual(report.map((x)=>x.id).sort(),r.offers.map((x)=>x.id).sort());
+let checks=0;
+const p=problem();
+for(const [i,result] of report.entries()){
+ const o=r.offers.find((x)=>x.id===result.id);
+ ok(o);
+ checks+=verifyOffer(r,o,result);
+ const prev=report[i-1];
+ if(!prev)continue;
+ if(prev.status==="estimated"&&result.status==="estimated"){
+ p.check("offer ordering",\`(\${prev.id<result.id?"<=":"<"} \${decimal(prev.cash)} \${decimal(result.cash)})\`,"sat");
+ }else if(prev.status!=="estimated")ok(result.status!=="estimated"&&prev.id<result.id);
+}
+return checks+p.prove();
+}`),
+	parse(reportVerifier.getText()),
+	new Map(),
+);
+const orderReplay =
+	providerOrder.slice(0, providerOrder.indexOf("(check-sat)")) +
+	read("OrderReplay.smt2");
+const pairs = (input: string) => run(input).slice(expected.length);
+strictEqual(pairs(orderReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
+	["(<= x y) (< x y)", "(< x y) (< x y)"],
+	["(and (not b) (< i j))", "(not b)"],
+	["(ite (not a) (and", "(ite a (and"],
+	["(and checked adjacent)", "adjacent"],
+	["(and checked adjacent)", "checked"],
+	["(ite (= probeId rightId) 1 0)", "0"],
+	["(distinct leftId rightId thirdId)", "true"],
+] as const)
+	strictEqual(pairs(orderReplay.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Every adjacent certificate check agrees with compiled provider ordering across all report prefixes",
+);

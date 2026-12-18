@@ -1020,3 +1020,5 @@ GrantReplay compares the compiled funding guards with wallet replay over arbitra
 DemandReplay joins the emitted adjustment and credit operations with the invoice terms and concrete demand replay. For any settlement asset, the three folds retain the same signed balance and key presence. The final negative balance scan preserves refund rejection across assets, including offsetting lines and cash-only charges.
 
 RecordReplay binds the certificate record matcher and checks the union of value, presence and report keys for an arbitrary probe. An explicit presence flag overrides a default value entry. The comparison rejects missing, extra and unequal fields while preserving earlier failures and accepting present zero amounts.
+
+OrderReplay binds the report verifier to the compiled provider comparator. For distinct admitted identifiers, every adjacent check agrees with strict order. Transitivity extends an accepted prefix to every earlier offer, including equal negative estimates and unresolved offers. Affordability of a later estimate implies affordability of each earlier one.
