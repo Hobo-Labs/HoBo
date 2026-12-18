@@ -380,6 +380,8 @@ Records, messages, data shapes, and objects are defined in protobuf
 TypeScript domain types are **parsed derived types** (parse, don't validate): the
 constructors in `src/plan-types.ts` are the only way to build a plan value, so
 downstream code never re-validates a raw record.
+Merged Yard binding realization parameters are a null-prototype record, so a
+parameter named `__proto__` stays data.
 
 ### Event catalog
 

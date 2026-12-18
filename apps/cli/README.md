@@ -1667,6 +1667,11 @@ alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
 
+`test/cd-production-graph.test.ts` drives this controller review end to
+end: it prepares the review, dispatches and replays the first target, then
+advances the graph. The case alone takes about 10 s, the default limit, so the review setup
+and the case each allow 30 s, as the replay step already did.
+
 ## Monitoring transports and operator control
 
 A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
