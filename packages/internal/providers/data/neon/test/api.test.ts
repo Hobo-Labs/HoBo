@@ -57,10 +57,11 @@ describe("parseNeonDatabaseResponse", () => {
 	});
 
 	it("rejects a claim_url pointing somewhere other than an official host", () => {
-		const body = {
-			...parseJsonObject(fixture("create-database.unclaimed.json")),
-			claim_url: "https://neon.new.attacker.example/claim/x",
-		};
+		const body = Object.assign(
+			Object.create(null),
+			parseJsonObject(fixture("create-database.unclaimed.json")),
+			{ claim_url: "https://neon.new.attacker.example/claim/x" },
+		);
 		expect(() => parseNeonDatabaseResponse(JSON.stringify(body))).toThrowError(
 			/official Neon host/u,
 		);
