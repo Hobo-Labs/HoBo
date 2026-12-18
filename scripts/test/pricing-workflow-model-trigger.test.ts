@@ -37,7 +37,9 @@ function pricingLane(id: string): PullRequestLane & { script: string } {
 		id,
 	);
 	return {
-		...lane,
+		events: lane.events,
+		paths: lane.paths,
+		needs: lane.needs,
 		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
 	};
 }

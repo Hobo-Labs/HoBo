@@ -29,7 +29,7 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(session.protocol).toBe("hobo-svid");
 		const v = gw.verifyLocalSession(session.sessionToken);
 		expect(v.ok).toBe(true);
-		await gw.renewSession(session.sessionId);
+		await gw.renewSession(session.sessionId, { subject: "user:dev" });
 		await gw.endSession(session.sessionId);
 		expect(gw.auditEvents.map((e) => e.type)).toEqual(
 			expect.arrayContaining([

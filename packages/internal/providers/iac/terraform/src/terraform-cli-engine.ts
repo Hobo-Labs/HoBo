@@ -114,7 +114,7 @@ export function renderTerraformJsonProgram(
 	}
 
 	const document: JsonBag = {};
-	const outputs: JsonBag = {};
+	const outputs: JsonBag = Object.create(null);
 	const wanted = resource.outputs ?? ["binding"];
 
 	if (token === "terraform_data") {
@@ -388,7 +388,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		// every other operation.
 		snapshot() {
 			ensureAvailable();
-			const workspaces: JsonBag = {};
+			const workspaces: JsonBag = Object.create(null);
 			if (!existsSync(workspacesDir)) {
 				return Object.freeze(workspaces);
 			}
@@ -437,7 +437,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
 			ensureAvailable();
-			const resources: JsonBag = {};
+			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { dir, workspaceKey } = ensureWorkspace(program, resource);
 				run(["apply", "-input=false", "-no-color", "-auto-approve"], dir);
@@ -490,7 +490,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		},
 		async destroy(program: IacProgramLike) {
 			ensureAvailable();
-			const destroyed: JsonBag = {};
+			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
 				const { dir, workspaceKey } = ensureWorkspace(program, resource);
 				run(["destroy", "-input=false", "-no-color", "-auto-approve"], dir);

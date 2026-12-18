@@ -23,6 +23,7 @@ import {
 	type TokenList,
 	TokenListSchema,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import {
 	type FleetId,
 	type MemberId,
@@ -46,7 +47,6 @@ import {
 	personSubject,
 	principalKey,
 	refuse,
-	sha256Hex,
 	withRetry,
 } from "./context.js";
 import {
