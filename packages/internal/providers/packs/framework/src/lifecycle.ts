@@ -1,3 +1,4 @@
+import { compareSemver, semver } from "@hobo/core/order";
 import type { PackVersion } from "./manifest.js";
 
 export interface UpgradeCandidate {
@@ -37,16 +38,6 @@ function parts(version: PackVersion): [number, number, number] {
 	return [major, minor, patch];
 }
 
-export function comparePackVersions(a: PackVersion, b: PackVersion): number {
-	const left = parts(a);
-	const right = parts(b);
-	for (let index = 0; index < 3; index += 1) {
-		const difference = (left[index] as number) - (right[index] as number);
-		if (difference !== 0) return difference;
-	}
-	return 0;
-}
-
 export function latestSatisfying(
 	versions: readonly PackVersion[],
 	major: number,
@@ -54,7 +45,7 @@ export function latestSatisfying(
 	let best: PackVersion | undefined;
 	for (const version of versions) {
 		if (parts(version)[0] !== major) continue;
-		if (best === undefined || comparePackVersions(version, best) > 0)
+		if (best === undefined || compareSemver(semver(version), semver(best)) > 0)
 			best = version;
 	}
 	return best;
@@ -69,7 +60,7 @@ function highestIn(
 		if (parts(candidate.packVersion)[0] !== major) continue;
 		if (
 			best === undefined ||
-			comparePackVersions(candidate.packVersion, best.packVersion) > 0
+			compareSemver(semver(candidate.packVersion), semver(best.packVersion)) > 0
 		)
 			best = candidate;
 	}
@@ -91,7 +82,10 @@ export function planPackUpgrade(input: PackUpgradeInput): PackUpgradeVerdict {
 	const inMajor = highestIn(input.available, installedMajor);
 	let target =
 		inMajor !== undefined &&
-		comparePackVersions(inMajor.packVersion, input.installed.packVersion) > 0
+		compareSemver(
+			semver(inMajor.packVersion),
+			semver(input.installed.packVersion),
+		) > 0
 			? inMajor
 			: undefined;
 	if (target !== undefined) reasons.push("newer-in-major");

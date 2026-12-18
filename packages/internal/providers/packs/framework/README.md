@@ -202,3 +202,7 @@ log, or a receipt.
 Every digest in this package's fixtures and contracts is a synthetic value. No
 real published image digest is asserted here; the concrete pins live in the
 capability packs.
+
+## Ordering
+
+Pack versions order by SemVer precedence with `compareSemver` from `@hobo/core/order`, so a version part beyond the safe integer range is still told apart. The package no longer exports its own `comparePackVersions`.

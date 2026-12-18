@@ -1,7 +1,8 @@
+import { compareSemver, semver } from "@hobo/core/order";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
 import {
-	comparePackVersions,
 	latestSatisfying,
 	type PackUpgradeInput,
 	planPackUpgrade,
@@ -32,34 +33,33 @@ function inputs(overrides: Partial<PackUpgradeInput> = {}): PackUpgradeInput {
 	};
 }
 
-describe("comparePackVersions", () => {
-	it("orders by major, then minor, then patch", () => {
-		expect(comparePackVersions(v("1.0.0"), v("2.0.0"))).toBeLessThan(0);
-		expect(comparePackVersions(v("1.2.0"), v("1.10.0"))).toBeLessThan(0);
-		expect(comparePackVersions(v("1.2.3"), v("1.2.10"))).toBeLessThan(0);
-	});
-
-	it("compares numerically, not lexically", () => {
-		expect(comparePackVersions(v("1.10.0"), v("1.9.0"))).toBeGreaterThan(0);
-	});
-
-	it("reports equality as zero", () => {
-		expect(comparePackVersions(v("3.4.5"), v("3.4.5"))).toBe(0);
-	});
-
-	it("is antisymmetric", () => {
-		const a = v("1.4.2");
-		const b = v("1.4.9");
-		expect(Math.sign(comparePackVersions(a, b))).toBe(
-			-Math.sign(comparePackVersions(b, a)),
+describe("pack versions order by SemVer precedence", () => {
+	it("is a total order on pack versions", () => {
+		const part = fc.constantFrom(0, 1, 2, 9, 10);
+		const packVersion = fc
+			.tuple(part, part, part)
+			.map((numbers) => v(numbers.join(".")));
+		assertTotalOrder(
+			(left, right) => compareSemver(semver(left), semver(right)),
+			packVersion,
 		);
 	});
 
-	it("sorts a list ascending when used directly", () => {
+	it("sorts numerically, not lexically", () => {
 		const versions = ["2.0.0", "1.10.3", "1.2.0", "1.9.9"].map(v);
-		expect([...versions].sort(comparePackVersions)).toEqual(
-			["1.2.0", "1.9.9", "1.10.3", "2.0.0"].map(v),
+		expect(
+			[...versions].sort((left, right) =>
+				compareSemver(semver(left), semver(right)),
+			),
+		).toEqual(["1.2.0", "1.9.9", "1.10.3", "2.0.0"].map(v));
+	});
+
+	it("tells apart parts beyond the safe integer range", () => {
+		const found = latestSatisfying(
+			["1.9007199254740992.0", "1.9007199254740993.0"].map(v),
+			1,
 		);
+		expect(found).toBe(v("1.9007199254740993.0"));
 	});
 });
 
