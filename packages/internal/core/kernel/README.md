@@ -32,6 +32,21 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/source-literals` entrypoint is how generators put names and
+values into TypeScript, Cedar, shell and YAML text. Each quote function
+returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
+`quoteTypeScriptIdent` refuses names that are not ASCII identifiers, that are
+reserved words, that shadow a global such as `Record` or `Promise`, or that
+the caller already uses; `quoteTypeScriptString`, `quoteCedarString`,
+`quoteShellString` and `quoteYamlString` escape every quote, backslash,
+control, format and line-separator character; `cedarEntityUid` checks the
+entity type path. A refusal throws `UnsafeSourceNameError` with its reason.
+`test/source-literals.property.test.ts` parses generated fragments with the
+TypeScript parser, Cedar's own parser, `bash` and `sh`, and `yaml`, and
+checks each is the template with only the expected names in it. The
+`anti-slop-codegen/no-unsafe-source-interpolation` lint rule flags
+interpolated text that reaches a file write or evaluation without these types.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
@@ -218,6 +233,21 @@ Two lease rules keep a participant from leaking:
   participant is a no-op, and a retried `retireParticipant()` that throws
   should be followed by a `status()` read to see whether the participant has
   already gone.
+
+## Freshness windows
+
+`@hobo/core/freshness` is the one freshness check. `isFresh(stampMs, nowMs,
+ttlMs, skewMs)` is true when `nowMs - ttlMs < stampMs <= nowMs + skewMs`: a
+stamp exactly `ttlMs` old has expired, and a stamp dated up to `skewMs` ahead
+of the reader's clock is still fresh. A stamp dated further ahead, any `NaN`,
+infinite or negative argument, and any value past the last `Date`
+(`LATEST_EPOCH_MS`) make it false, so a future-dated record can never stay
+fresh forever. `boundedExpiryMs(nowMs, ttlMs, sourceExpiryMs)` gives a derived
+cache, credential or token an expiry no later than the source it came from,
+and `0` (already expired) for unusable input. `test/freshness.property.test.ts`
+checks both against exact integer arithmetic over generated tuples, including
+`NaN` and far-future values. The `anti-slop-hobo/no-unguarded-freshness` lint
+rule rejects `Date.now() - stamp` window comparisons outside `isFresh`.
 
 ## Commands
 
