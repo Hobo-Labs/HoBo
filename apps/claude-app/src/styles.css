@@ -572,8 +572,10 @@ label {
 
 [data-slot="verb-detail"] {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 1rem;
 	min-width: 0;
+	overflow-wrap: anywhere;
 	padding: 1.25rem;
 	border: 3px solid var(--ui-border);
 	border-radius: var(--ui-radius);

@@ -322,6 +322,33 @@ describe("Commands", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	it.each(["deploy", "cd"])(
+		"sends hobo %s to a terminal, since HoBo refuses it as a tool call",
+		(name) => {
+			const { caller, calls } = recordingCaller(async () => undefined);
+			render(<Commands caller={caller} verbs={VERBS} />);
+			fireEvent.click(
+				screen.getByRole("button", { name: new RegExp(`^${name} `) }),
+			);
+			expect(
+				screen.queryByRole("button", { name: `Run hobo ${name}` }),
+			).toBeNull();
+			expect(
+				document.querySelector('[data-slot="terminal-only"]')?.textContent,
+			).toContain("from a terminal");
+			expect(calls).toHaveLength(0);
+		},
+	);
+
+	it("points HoBo CD setup to a Claude chat", () => {
+		const { caller } = recordingCaller(async () => undefined);
+		render(<Commands caller={caller} verbs={VERBS} />);
+		fireEvent.click(screen.getByRole("button", { name: /^cd / }));
+		expect(
+			document.querySelector('[data-slot="terminal-only"]')?.textContent,
+		).toContain("To set up HoBo CD, ask Claude in a chat");
+	});
+
 	it("stops waiting for a slow command", async () => {
 		const caller: CommandCaller = {
 			callTool: (_server, _tool, _input, options) =>

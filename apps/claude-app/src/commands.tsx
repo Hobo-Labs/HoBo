@@ -160,12 +160,25 @@ function VerbDetail({
 					{paragraph}
 				</p>
 			))}
-			{verb.runsUntilStopped ? (
+			{verb.terminalOnly ? (
 				<div data-slot="terminal-only">
 					<p>
-						<code>hobo {verb.name}</code> runs until you stop it, so a call from
-						here would never finish. Start it in a terminal and stop it with
-						Ctrl+C.
+						{verb.terminalOnly === "runs-until-stopped" ? (
+							<>
+								<code>hobo {verb.name}</code> runs until you stop it, so a call
+								from here would never finish. Start it from a terminal and stop
+								it with Ctrl+C.
+							</>
+						) : (
+							<>
+								<code>hobo {verb.name}</code> releases to your hosting with your
+								own credentials, so HoBo refuses it as a call from here. Run it
+								from a terminal in your project folder.
+								{verb.terminalOnly === "owner-cd"
+									? " To set up HoBo CD, ask Claude in a chat: HoBo asks you there privately."
+									: null}
+							</>
+						)}
 					</p>
 				</div>
 			) : (

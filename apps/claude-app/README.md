@@ -92,7 +92,10 @@ Reads only (read-only, diagnostics and observability roles), Makes changes,
 or Removes resources (`down`, `erase`). A verb that removes resources asks for
 a second press before it runs. `serve` runs until it is stopped, so it has no
 Run button: the view says to start it in a terminal, and `hobo-mcp` refuses it
-with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`).
+with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`). `deploy` and `cd` have
+no Run button either: `hobo-mcp` refuses them (`MCP_SCOPE_DENIED`) unless a
+delegated CD host is configured, so the view says to run them from a terminal,
+and for `cd` to set up HoBo CD by asking Claude in a chat.
 
 A reply that needs the owner (`relay_login`, `choose_secret_store`,
 `capture_secret`, `store_owner_entries` or a `HOBO_OWNER_SIGN_IN` step) shows
