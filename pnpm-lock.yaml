@@ -447,6 +447,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../packages/internal/core/claims
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/aws
