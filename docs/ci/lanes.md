@@ -51,6 +51,12 @@ Workflow tests that exercise one recipe use `lintActionsRepository` on a
 temporary workflow directory. The full `actions:lint` command also checks
 generated paths from the repository root.
 
+`actions:lint` also settles each workflow's `needs` graph with
+`scripts/ci/job-results.mts`. It reports a job that needs a skippable job
+without `!cancelled()` or `always()`, a job that reads `needs.X.outputs`
+without `needs.X.result`, and a required-checks gate that does not run with
+`always()` or misses a `needs` result.
+
 The scheduled and manual Examples E2E workflow simulates the fixture with
 the TypeScript loader and its platform binding. It uses the root lockfile
 through `scripts/ci/locked-tools.mts` and skips publishing a pnpm store.
@@ -124,15 +130,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     skipped, as it is for every pull request into `main`, merge group and push.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. When `validate` passed on its own
-    runner, its last step has already posted the five required check names
-    and set the `reported` output, so this job is skipped instead of waiting
-    for a second hosted runner to do four seconds of work; GitHub counts a
-    job skipped by its `if` as passing. In every other case it runs: for
-    split same-repository PRs whose workers did not record their own
-    evidence, it first checks every `validation-part-*` result against the
-    plan and records the tested tree, and it reports failure whenever
-    validation failed.
+  - `required-checks` is `PR impact gate`. When `validate` passed a focused
+    plan on its own runner for a merge group or a same-repository PR, its
+    last step has already posted the five required check names plus
+    `PR impact gate` itself and set the `reported` output, so this job is
+    skipped instead of waiting for a second hosted runner to do four
+    seconds of work; GitHub counts a job skipped by its `if` as passing.
+    That saves a hosted-runner wait of about 55 seconds at the median and
+    up to 3 minutes, measured on 2026-12-17. The reporting step is
+    `continue-on-error`, so a failed post leaves `reported` unset and this
+    job still runs. In every other case it runs: for split
+    same-repository PRs whose workers did not record their own evidence,
+    it first checks every `validation-part-*` result against the plan and
+    records the tested tree, and it reports failure whenever validation
+    failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -372,8 +383,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
-  concurrency group when a newer push cancels the run.
+  developer cold-loop context. On a pull request its `!cancelled()` guard
+  releases the concurrency group when a newer push cancels the run. A merge
+  group runs it with `always()`, so a cancelled group reports failure instead
+  of leaving the queue waiting for checks that never come.
   A relay that needs another job starts its `if` with `!cancelled()` and
   checks that job's result. Without the guard, a skipped ancestor such as
   `stack-top` on a pull request into `main` skips the relay and its job, so a
@@ -658,7 +671,9 @@ with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
 (the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head. Lower layers are
-validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
+workspace package and the stack as a whole spans several. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull

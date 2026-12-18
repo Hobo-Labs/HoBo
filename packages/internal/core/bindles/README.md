@@ -128,6 +128,9 @@ remediation text because provider selection belongs on a Yard.
 
 `pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
 the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
+`test` and `test:schema` build the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`); under turbo the test task never rewrites `dist/`
+while dependent suites import it.
 
 ## Event architecture
 
