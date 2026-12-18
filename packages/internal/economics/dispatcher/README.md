@@ -270,13 +270,17 @@ returns a `capability` that only this ledger can mint. `start`, `confirm` and
 `release` take `{ reservation: capability, principal, now }` instead of a
 reservation id, and refuse with `not-authorized` and no ledger change unless
 the capability came from this ledger and `authorizeUse` accepts the principal.
-A copied capability, another agent, another tenant or another namespace is
-refused. After a restart the owner gets a fresh capability with
+`createReservationLedger(view, { identity })` takes the `SvidAuthority` that
+issued the principals; a principal it no longer holds as current (revoked or
+rotated away) is refused with `principal-not-current`, and the owner's rotated
+successor keeps access. A copied capability, another agent, another tenant or
+another namespace is refused. After a restart the owner gets a fresh capability with
 `reclaim({ reservationId, principal, now })`; `decideAndReserveDispatch` takes
 `principal` and `now` and reclaims on replay. A restored ledger view must carry
 an `owner` on every reservation. `expire` remains a ledger-time action.
 `test/reservation-authority.property.test.ts` drives reserve, start, confirm,
-release and forged uses through `fc.commands` over four issued principals.
+release and forged uses through `fc.commands` over four issued principals, and
+checks revocation and rotation.
 
 `CreditAccount.reservedCost` holds pending monetary exposure in the account's
 declared currency, using the existing `budgetCap`/`listUnitCost` number units.

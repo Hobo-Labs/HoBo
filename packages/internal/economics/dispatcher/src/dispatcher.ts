@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import {
+	type ActiveSvidRecord,
 	authorizeUse,
 	type Capability,
 	type CapabilityDenial,
 	createCapabilityMint,
-	type Principal,
+	type SvidAuthority,
 } from "@hobo/identity-core";
 import {
 	addAvailable,
@@ -96,9 +97,16 @@ export type ReservationOwner = Readonly<{
 export type ReservationCapability = Capability<"dispatch-reservation"> &
 	Readonly<{ reservationId: string }>;
 
-export type ReservationDenial = CapabilityDenial | "capability-not-minted";
+export type ReservationDenial =
+	| CapabilityDenial
+	| "capability-not-minted"
+	| "principal-not-current";
+
+export type Principal = ActiveSvidRecord;
 
 export type PrincipalAt = Readonly<{ principal: Principal; now: string }>;
+
+export type ReservationLedgerOptions = Readonly<{ identity: SvidAuthority }>;
 
 export type ReservationUse = PrincipalAt &
 	Readonly<{ reservation: ReservationCapability }>;
@@ -375,7 +383,15 @@ function requireReservationOwner(value, label: string): ReservationOwner {
 	};
 }
 
-export function createReservationLedger(initialLedgerView) {
+export function createReservationLedger(
+	initialLedgerView,
+	options: ReservationLedgerOptions,
+) {
+	if (!(options?.identity?.isCurrent instanceof Function))
+		throw new TypeError(
+			"options.identity must say which principals are current",
+		);
+	const identity = options.identity;
 	let current = parseCreditLedgerView(initialLedgerView);
 	const eventLog: DispatchFact[] = [];
 	const reservationMint = createCapabilityMint("dispatch-reservation");
@@ -397,6 +413,7 @@ export function createReservationLedger(initialLedgerView) {
 		principal: Principal,
 		now: string,
 	): "authorized" | ReservationDenial {
+		if (!identity.isCurrent(principal, now)) return "principal-not-current";
 		return authorizeUse(
 			mintCapability(owner, reservationId, principal),
 			principal,
@@ -416,10 +433,13 @@ export function createReservationLedger(initialLedgerView) {
 		const capability: ReservationCapability = request.reservation;
 		const principal = requirePrincipal(request.principal, "request.principal");
 		const now = requireInstant(request.now, "request.now");
-		const reason: "authorized" | ReservationDenial =
+		const reason: "authorized" | ReservationDenial = !(
 			isJsonObject(capability) && reservationMint.owns(capability)
-				? authorizeUse(capability, principal, now)
-				: "capability-not-minted";
+		)
+			? "capability-not-minted"
+			: !identity.isCurrent(principal, now)
+				? "principal-not-current"
+				: authorizeUse(capability, principal, now);
 		if (reason !== "authorized")
 			return {
 				ok: false,

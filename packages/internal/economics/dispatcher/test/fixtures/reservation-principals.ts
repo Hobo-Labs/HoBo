@@ -1,11 +1,11 @@
 import {
 	createFixtureHostAttestor,
 	IdentityService,
-	type Principal,
 } from "@hobo/identity-core";
 import {
 	type ConfirmRequest,
 	createReservationLedger,
+	type Principal,
 	type PrincipalAt,
 	type ReclaimRequest,
 	type ReleaseRequest,
@@ -27,7 +27,11 @@ const DISPATCH_SCOPE = {
 	verbs: ["reserve"],
 };
 
-let service: IdentityService | undefined;
+export const identityService = new IdentityService({
+	issuerUrl: "https://identity.dispatch.example",
+	genesisKeyId: "dispatch-genesis",
+	ttlSeconds: 86_400 * 365,
+});
 const issued = new Map<string, Promise<Principal>>();
 
 export type PrincipalSpec = Readonly<{
@@ -54,11 +58,6 @@ export function issuePrincipal(
 }
 
 async function issue(spec: PrincipalSpec): Promise<Principal> {
-	service ??= new IdentityService({
-		issuerUrl: "https://identity.dispatch.example",
-		genesisKeyId: "dispatch-genesis",
-		ttlSeconds: 86_400 * 365,
-	});
 	const nowMs = Date.parse(PRINCIPAL_NOW);
 	const attestor = createFixtureHostAttestor({ hostId: "host-dispatch-1" });
 	const parentPrincipal = { kind: "user", id: "user:platform-admin" };
@@ -77,7 +76,7 @@ async function issue(spec: PrincipalSpec): Promise<Principal> {
 		},
 		claimed: { tenant: spec.tenant, parentPrincipal },
 	});
-	const result = await service.issueSvidFromAttestation({
+	const result = await identityService.issueSvidFromAttestation({
 		attestationDocument: document,
 		requestedScope: DISPATCH_SCOPE,
 		audience: spec.audience,
@@ -103,7 +102,10 @@ export function ownedLedger(
 	view: Parameters<typeof createReservationLedger>[0],
 	principal: Principal = ownerPrincipal,
 ) {
-	return holderOf(createReservationLedger(view), principal);
+	return holderOf(
+		createReservationLedger(view, { identity: identityService }),
+		principal,
+	);
 }
 
 type ByReservationId<Request extends ReservationUse> = Omit<

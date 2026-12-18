@@ -1,13 +1,14 @@
-import type { Principal } from "@hobo/identity-core";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	createReservationLedger,
 	DISPATCH_EVENTS,
+	type Principal,
 	type ReservationCapability,
 	type ReservationLedger,
 } from "../src/dispatcher.js";
 import {
+	identityService,
 	issuePrincipal,
 	OWNER,
 	PRINCIPAL_NOW,
@@ -180,20 +181,23 @@ const commands = [
 ];
 
 function freshLedger(): ReservationLedger {
-	return createReservationLedger({
-		view: "CreditLedgerView",
-		seq: 0,
-		asOf: PRINCIPAL_NOW,
-		accounts: [
-			{
-				providerId: "p1",
-				dimension: "runner.minutes",
-				currency: "USD",
-				listUnitCost: 0,
-				freeHeadroom: 1000,
-			},
-		],
-	});
+	return createReservationLedger(
+		{
+			view: "CreditLedgerView",
+			seq: 0,
+			asOf: PRINCIPAL_NOW,
+			accounts: [
+				{
+					providerId: "p1",
+					dimension: "runner.minutes",
+					currency: "USD",
+					listUnitCost: 0,
+					freeHeadroom: 1000,
+				},
+			],
+		},
+		{ identity: identityService },
+	);
 }
 
 const expectedDenials = [
@@ -253,5 +257,52 @@ describe("reservation capabilities", () => {
 					: { ok: false, reason: expectedDenials[index] },
 			);
 		}
+	});
+
+	it("refuses a revoked principal and accepts the owner's rotated successor", async () => {
+		const spec = { ...OWNER, agentName: "rotating-agent" };
+		const principal = await issuePrincipal(spec);
+		const ledger = freshLedger();
+		const reserve = (reservationId: string) =>
+			ledger.reserve({
+				principal,
+				now: PRINCIPAL_NOW,
+				providerId: "p1",
+				dimension: "runner.minutes",
+				reservationId,
+				expectedSeq: ledger.snapshot().seq,
+			});
+		const first = reserve("r-rotated");
+		const second = reserve("r-revoked");
+		if (!first.ok || !second.ok) throw new Error("reservation refused");
+		const rotateAt = new Date(
+			Date.parse(principal.expiresAt) - 60_000,
+		).toISOString();
+		const rotated = await identityService.rotateSvid({
+			identityId: principal.identityId,
+			now: rotateAt,
+		});
+		if (rotated.status !== "rotated") throw new Error(rotated.reason);
+		expect(
+			ledger.release({
+				reservation: first.capability,
+				principal: rotated.svid,
+				now: rotateAt,
+			}),
+		).toMatchObject({ ok: true, status: "released" });
+		identityService.revokeSvid({
+			identityId: rotated.svid.identityId,
+			reason: "compromised",
+			now: rotateAt,
+		});
+		const before = ledger.snapshot();
+		expect(
+			ledger.release({
+				reservation: second.capability,
+				principal: rotated.svid,
+				now: rotateAt,
+			}),
+		).toMatchObject({ ok: false, reason: "principal-not-current" });
+		expect(ledger.snapshot()).toEqual(before);
 	});
 });
