@@ -18,8 +18,11 @@ import {
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
+import { activeMergeGroups } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const workflow = workflowDocument(
 	readFileSync(
@@ -279,6 +282,67 @@ describe("Broad verification", () => {
 			keepsSplit(pricingPlan, validationGroups(pricingPlan), false, 120),
 			true,
 		);
+	});
+	it("keeps pull-request validation on one runner while merge groups need runners", () => {
+		assert.equal(yieldsToMergeGroups("pull_request", 1), true);
+		assert.equal(yieldsToMergeGroups("pull_request", undefined), true);
+		assert.equal(yieldsToMergeGroups("pull_request", 0), false);
+		assert.equal(yieldsToMergeGroups("merge_group", 3), false);
+		assert.equal(yieldsToMergeGroups("merge_group", undefined), false);
+		const source = readFileSync(
+			new URL("../ci/workflow.mts", import.meta.url),
+			"utf8",
+		);
+		assert.match(
+			source,
+			/!yields && keepsSplit\(selected\.planned, planned, workerEvidence, queued\)/,
+		);
+	});
+	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
+		const saved = { ...process.env };
+		const realFetch = globalThis.fetch;
+		const requested: string[] = [];
+		const answer = (
+			counts: { queued?: number; in_progress?: number },
+			ok = true,
+		) => {
+			globalThis.fetch = (async (url: string | URL) => {
+				requested.push(String(url));
+				const status = new URL(String(url)).searchParams.get("status");
+				const count = status === "queued" ? counts.queued : counts.in_progress;
+				return new Response(JSON.stringify({ total_count: count }), {
+					status: ok ? 200 : 403,
+				});
+			}) as typeof fetch;
+		};
+		try {
+			Object.assign(process.env, {
+				GH_TOKEN: "token",
+				GITHUB_API_URL: "https://api.example",
+				GITHUB_REPOSITORY: "owner/repo",
+			});
+			answer({ queued: 2, in_progress: 3 });
+			assert.equal(await activeMergeGroups(), 5);
+			assert.deepEqual(requested.sort(), [
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=in_progress&per_page=1",
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=queued&per_page=1",
+			]);
+			answer({ queued: 0, in_progress: 0 });
+			assert.equal(await activeMergeGroups(), 0);
+			answer({ queued: 0 });
+			assert.equal(await activeMergeGroups(), undefined);
+			answer({ queued: 0, in_progress: 0 }, false);
+			assert.equal(await activeMergeGroups(), undefined);
+			globalThis.fetch = (async () => {
+				throw new Error("offline");
+			}) as typeof fetch;
+			assert.equal(await activeMergeGroups(), undefined);
+			process.env.GITHUB_REPOSITORY = "";
+			assert.equal(await activeMergeGroups(), undefined);
+		} finally {
+			globalThis.fetch = realFetch;
+			process.env = saved;
+		}
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
 		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
@@ -632,7 +696,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 	const cli = "apps/cli/package.json";
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), description: "old" }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { description: "old" }),
+			),
 		),
 		false,
 	);
@@ -655,7 +721,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 		assert.equal(pricingPushRequired(changed, before), true);
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), dependencies: {} }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { dependencies: {} }),
+			),
 		),
 		true,
 	);

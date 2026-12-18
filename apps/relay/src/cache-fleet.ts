@@ -173,12 +173,22 @@ export function classifyCacheFailure(error: Error | undefined): Health {
 	if (error === undefined) return Health.UNKNOWN;
 	const text = `${"code" in error ? String(error.code) : ""} ${error.message}`;
 	if (
+		/time(?:d )?out|deadline|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN/iu.test(
+			text,
+		)
+	)
+		return Health.UNREACHABLE;
+	if (
 		/quota|limit (?:has been )?(?:reached|exceeded)|max (?:daily|monthly) request|exceeded/iu.test(
 			text,
 		)
 	)
 		return Health.QUOTA_EXHAUSTED;
-	if (/unauthori[sz]ed|forbidden|WRONGPASS|NOAUTH|\b40[13]\b|auth/iu.test(text))
+	if (
+		/unauthori[sz]ed|forbidden|WRONGPASS|NOAUTH|\b40[13]\b|\bauth(?:enticat\w*|ori[sz]\w*)?\b/iu.test(
+			text,
+		)
+	)
 		return Health.AUTH;
 	return Health.UNREACHABLE;
 }
