@@ -147,7 +147,7 @@ function finishResult(
 }
 
 function requireRecordString(record: JsonObject, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		contractError(`create-db JSON mode is missing the string field \`${key}\``);
 	}
