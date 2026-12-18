@@ -274,6 +274,7 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
 
 The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
 `contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
