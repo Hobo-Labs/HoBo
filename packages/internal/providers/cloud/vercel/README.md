@@ -695,3 +695,7 @@ does not extract or validate the archive and returns 501 for its application
 paths. A test can call `setSyntheticResponses` to supply explicitly synthetic
 responses, such as health endpoints, for a staged archive deployment; those
 responses are test fixtures, not evidence of an extracted or built application.
+
+## Ordering
+
+A stored claim action refuses a deadline that is not after `issuedAt`, compared as instants with `compareInstants` from `@hobo/core/order`.

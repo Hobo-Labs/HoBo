@@ -13,6 +13,7 @@ import type {
 	OneTimeActionRef,
 	OneTimeActionStore,
 } from "@hobo/claims";
+import { compareInstants, instant } from "@hobo/core/order";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef, redactSecretRef } from "@hobo/secrets-locators";
 
@@ -96,7 +97,7 @@ export async function storeClaimAction(
 ): Promise<StoredClaimAction> {
 	const deadline =
 		input.deadline ?? input.issuedAt + PROJECT_TRANSFER_CODE_TTL_MS;
-	if (deadline <= input.issuedAt) {
+	if (compareInstants(instant(deadline), instant(input.issuedAt)) <= 0) {
 		throw new VercelProviderError(
 			"CLAIM_EXPIRED",
 			"claim action deadline is not in the future",
