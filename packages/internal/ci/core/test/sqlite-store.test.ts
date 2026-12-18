@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
@@ -548,30 +551,84 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
-	it("prunes completed tombstones once the store clock is past retention", async () => {
-		const { store } = await configured(configuration(), () =>
-			Date.parse("2027-01-01T00:00:00Z"),
-		);
-		const ack = async (id: string, now: string) => {
-			const claim = await store.claimWebhook(now, 5000);
-			if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);
-			expect(await store.ackWebhook(id, claim.token)).toBe(true);
-		};
-		await store.acceptWebhook(delivery("d1"));
-		await ack("d1", NOW);
-		const week = "2027-01-01T00:00:00Z";
+	it("keeps completed tombstones when a delivery is stamped far behind", async () => {
+		const { store } = await configured();
+		const behind = "2025-10-26T12:00:00Z";
 		await store.acceptWebhook(
-			delivery("d2", '{"id":"d2"}', { receivedAt: week }),
+			delivery("d1", '{"id":"d1"}', { receivedAt: behind }),
 		);
-		await ack("d2", week);
+		const claim = await store.claimWebhook(LATER, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
 		await store.acceptWebhook(
-			delivery("d3", '{"id":"d3"}', { receivedAt: week }),
+			delivery("d2", '{"id":"d2"}', { receivedAt: LATER }),
 		);
 		expect(
 			await store.acceptWebhook(
-				delivery("d1", '{"id":"d1"}', { receivedAt: week }),
+				delivery("d1", '{"id":"d1"}', { receivedAt: behind }),
 			),
-		).toEqual({ duplicate: false });
+		).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once the store clock is past retention", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		clock += 8 * 24 * 60 * 60 * 1000;
+		await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
+		expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
+			duplicate: false,
+		});
+	});
+
+	it("keeps tombstones from an inbox created before the store clock column", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "ci-inbox-"));
+		const path = join(directory, "inbox.sqlite");
+		try {
+			const first = delivery("d1", '{"id":"d1"}');
+			const envelope = parseWebhookEnvelope(first);
+			const legacy = new DatabaseSync(path);
+			legacy.exec(`CREATE TABLE webhook_inbox (
+			  seq INTEGER PRIMARY KEY, delivery_id TEXT NOT NULL UNIQUE,
+			  fingerprint TEXT NOT NULL, event TEXT NOT NULL,
+			  installation_id INTEGER NOT NULL, repository_id INTEGER NOT NULL,
+			  raw_body BLOB NOT NULL, received_at TEXT NOT NULL,
+			  body_hash TEXT NOT NULL, received_ms INTEGER NOT NULL,
+			  completed INTEGER NOT NULL DEFAULT 0,
+			  quarantined INTEGER NOT NULL DEFAULT 0,
+			  attempts INTEGER NOT NULL DEFAULT 0, claim_token TEXT,
+			  claim_until INTEGER NOT NULL DEFAULT 0)`);
+			legacy
+				.prepare(
+					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed,attempts) VALUES(?,?,?,?,?,x'',?,?,?,1,1)",
+				)
+				.run(
+					first.deliveryId,
+					envelope.fingerprint,
+					first.event,
+					first.installationId,
+					first.repositoryId,
+					"2020-01-01T00:00:00Z",
+					envelope.bodyHash,
+					Date.parse("2020-01-01T00:00:00Z"),
+				);
+			legacy.close();
+			const store = new SqliteCiStore(path, {
+				providers: githubCiProviders,
+				now: () => Date.parse(LATER),
+			});
+			stores.push(store);
+			await store.configure(configuration(), 0, NOW);
+			await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
+			expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
+				duplicate: true,
+			});
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 
 	it("claims, acknowledges and releases a delivery under its token", async () => {
