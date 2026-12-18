@@ -8,6 +8,7 @@ import {
 	COVERAGE_VERDICTS,
 	type CoverageVerdict,
 } from "./matrix.js";
+import { capabilityMatrixCellsByKey } from "./parse.js";
 
 export const MATRIX_FINDING_CODES = [
 	"uncovered-cell",
@@ -152,7 +153,7 @@ export function validateCapabilityMatrix(
 	const counts = new Map<CoverageVerdict, number>(
 		COVERAGE_VERDICTS.map((verdict) => [verdict, 0]),
 	);
-	const cellByKey = new Map(matrix.cells.map((cell) => [cell.key, cell]));
+	const cellByKey = capabilityMatrixCellsByKey(matrix);
 
 	for (const coordinate of CAPABILITY_MATRIX_COORDINATES) {
 		const cell = cellByKey.get(coordinate.key);

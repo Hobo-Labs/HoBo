@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	isBindlePrimitive,
 	isBindleRuntime,
@@ -50,6 +51,24 @@ export class CapabilityMatrixError extends Error {
 		this.code = code;
 		this.path = path;
 	}
+}
+
+export function capabilityMatrixCellsByKey(
+	matrix: CapabilityMatrix,
+): ReadonlyMap<string, CapabilityMatrixCell> {
+	const collected = collectUnique(
+		matrix.cells,
+		(cell) => cell.key,
+		() => false,
+	);
+	if (collected.kind === "conflict") {
+		throw new CapabilityMatrixError(
+			"INVALID_CAPABILITY_MATRIX",
+			"matrix.cells",
+			`a matrix carries exactly one cell per primitive/runtime pair, found ${collected.error.key} twice`,
+		);
+	}
+	return collected.entries;
 }
 
 const tagOf = Object.prototype.toString;

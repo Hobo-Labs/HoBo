@@ -12,6 +12,7 @@ import type {
 	CapabilityMatrixCell,
 	MatrixExclusionCode,
 } from "./matrix.js";
+import { capabilityMatrixCellsByKey } from "./parse.js";
 
 const BUCKET_MARKERS: readonly (readonly [CandidateBucket, string])[] = [
 	["native", "n"],
@@ -129,16 +130,10 @@ function tableRow(cells: readonly string[]): string {
 	return `| ${cells.join(" | ")} |`;
 }
 
-function cellsByKey(
-	matrix: CapabilityMatrix,
-): ReadonlyMap<string, CapabilityMatrixCell> {
-	return new Map(matrix.cells.map((cell) => [cell.key, cell]));
-}
-
 export function renderCapabilityMatrixMarkdown(
 	matrix: CapabilityMatrix,
 ): string {
-	const byKey = cellsByKey(matrix);
+	const byKey = capabilityMatrixCellsByKey(matrix);
 	const lines: string[] = [
 		"# HoBo capability matrix",
 		"",
