@@ -256,8 +256,8 @@ export function createReferenceEngine(
 		fenceToken: string | undefined,
 	): void => {
 		for (const scopeTenant of ["", tenant]) {
-			const token = stored.fences.get(scopeTenant);
-			if (token !== undefined && token !== fenceToken) {
+			const storedFence = stored.fences.get(scopeTenant);
+			if (storedFence !== undefined && storedFence !== fenceToken) {
 				throw new FencedWriteError(stored.schema.name, tenant);
 			}
 		}
