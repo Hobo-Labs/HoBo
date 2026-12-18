@@ -217,6 +217,11 @@ pnpm --filter @hobo/core run test:contract:consumer
 pnpm --filter @hobo/core run test:contract:provider
 ```
 
+`test` runs against the built `dist/`: turbo's `build` dependency produces it, and a standalone
+run builds it once through `scripts/dev/ensure-built.mts`. The script does not rebuild `dist/` itself,
+because CI runs several workspace test commands at once and dependents compile against these
+declarations while their own tests run.
+
 ## Parse, don't validate
 
 Untrusted input crosses named parser boundaries and becomes frozen derived types:
