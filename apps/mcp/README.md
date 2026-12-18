@@ -182,8 +182,9 @@ Pin the tenant, workload subject, identity ID, audience, profile, version,
 workspace and Camp. Never copy these from tool arguments or HTTP headers.
 The host must have the active issued SVID record. Use a TLS endpoint,
 keep bearer values out of logs and check the current policy and HoBo
-session in `isCurrent`. Loss of that state denies access. Removing or
-replacing the active identity record invalidates old handles. Rebind
+session in `isCurrent`. Loss of that state denies access. The verifier
+also asks the identity service whether the SVID is still current, so
+`revokeSvid` or a role-change rotation invalidates old handles. Rebind
 on rotation. The verifier grants no owner authority or secret access.
 
 ### Inspect an agent run
