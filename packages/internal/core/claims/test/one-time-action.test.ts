@@ -76,6 +76,21 @@ describe("one-time action store", () => {
 		expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_REPLAYED");
 	});
 
+	it("refuses to redeem when the clock reading is not a finite instant", async () => {
+		const store = createOneTimeActionStore(cipher);
+		await store.put(put({ expiresAt: NOW - 1 }));
+		await expect(
+			store.redeem({
+				id: "action-1",
+				tenantId: "tenant-a",
+				projectId: "project-a",
+				sessionId: "session-a",
+				audience: "cloudflare-account-claim",
+				now: Number.NaN,
+			}),
+		).rejects.toThrow(RangeError);
+	});
+
 	it("rejects an expired action", async () => {
 		const store = createOneTimeActionStore(cipher);
 		await store.put(put());
