@@ -161,7 +161,7 @@ function declaredJson(declared: StringKeyed<Declared>): JsonObject {
 }
 
 function declaredJsonByName(input: StringKeyed<Input>): JsonObject {
-	const json: Record<string, JsonValue> = {};
+	const json: Record<string, JsonValue> = Object.create(null);
 	for (const [name, declared] of Object.entries(input)) {
 		json[name] = declaredJson(declared);
 	}

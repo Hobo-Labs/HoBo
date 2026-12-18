@@ -214,3 +214,15 @@ test("an unrouted boundary fails loudly, and subset matching is PACT-shaped", as
 	assert.equal(isSubsetMatch({ a: 1, b: 2 }, { a: 1 }), false);
 	assert.equal(isSubsetMatch([{ a: 1 }], [{ a: 1, extra: true }]), true);
 });
+
+test("isSubsetMatch reads only own members of the actual record", () => {
+	assert.equal(isSubsetMatch(JSON.parse('{"__proto__":{}}'), {}), false);
+	assert.equal(isSubsetMatch(JSON.parse('{"constructor":{}}'), {}), false);
+	assert.equal(
+		isSubsetMatch(
+			JSON.parse('{"__proto__":{}}'),
+			JSON.parse('{"__proto__":{}}'),
+		),
+		true,
+	);
+});
