@@ -101,7 +101,7 @@ done
 printf '%s\\n' "$url" >> "$HOBO_MISE_TEST_CURL_LOG"
 case "$url" in
   https://mise.jdx.dev/v*/install.sh) cp "$HOBO_MISE_TEST_INSTALLER" "$out" ;;
-  file://*) cat "\${url#file://}" ;;
+  file://*) if [ -n "$out" ]; then cp "\${url#file://}" "$out"; else cat "\${url#file://}"; fi ;;
   *) exit 22 ;;
 esac
 `,

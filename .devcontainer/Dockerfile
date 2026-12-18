@@ -11,5 +11,10 @@ RUN --mount=type=secret,id=proxy_ca \
     libicu72 liblttng-ust1 libkrb5-3 libssl3 zlib1g util-linux \
     && rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-build-proxy-ca
 USER node
-RUN curl -fsSL https://mise.run | sh
+ARG MISE_VERSION=2026.10.25
+ARG MISE_INSTALLER_SHA256=61cb4d61d523a90fc9c479891897f8d0bbf0f622bd909119c06d32cd2202a414
+RUN curl -fsSL --retry 3 --retry-all-errors -o /tmp/mise-install.sh "https://mise.jdx.dev/v${MISE_VERSION}/install.sh" \
+  && printf '%s  %s\n' "${MISE_INSTALLER_SHA256}" /tmp/mise-install.sh | sha256sum -c - \
+  && MISE_VERSION="v${MISE_VERSION}" sh /tmp/mise-install.sh \
+  && rm -f /tmp/mise-install.sh
 ENV PATH="/home/node/.local/bin:${PATH}"

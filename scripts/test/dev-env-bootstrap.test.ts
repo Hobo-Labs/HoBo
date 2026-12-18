@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -15,6 +16,8 @@ import { pathToFileURL } from "node:url";
 import { REPO_ROOT } from "./support/pins-support.ts";
 
 const withoutStartupFiles = ["--noprofile", "--norc"];
+const sha256Of = (path: string) =>
+	createHash("sha256").update(readFileSync(path)).digest("hex");
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
 
 describe("dev-env bootstrap", () => {
@@ -34,7 +37,17 @@ describe("dev-env bootstrap", () => {
 		const installer = join(dir, "installer.sh");
 		mkdirSync(tools);
 		mkdirSync(home);
-		for (const name of ["bash", "sh", "dirname", "mkdir", "cat", "chmod"]) {
+		for (const name of [
+			"bash",
+			"sh",
+			"dirname",
+			"mkdir",
+			"cat",
+			"chmod",
+			"mktemp",
+			"sha256sum",
+			"rm",
+		]) {
 			const command = [`/usr/bin/${name}`, `/bin/${name}`].find(existsSync);
 			assert.ok(command, `missing test command: ${name}`);
 			writeFileSync(join(tools, name), `#!/bin/sh\nexec "${command}" "$@"\n`, {
@@ -43,7 +56,7 @@ describe("dev-env bootstrap", () => {
 		}
 		writeFileSync(
 			join(tools, "curl"),
-			'#!/bin/sh\ncat "$HOBO_MISE_TEST_INSTALLER"\n',
+			'#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\ncat "$HOBO_MISE_TEST_INSTALLER" > "$2"\n',
 			{ mode: 0o755 },
 		);
 		writeFileSync(
@@ -74,6 +87,7 @@ describe("dev-env bootstrap", () => {
 					HOME: home,
 					HOBO_SKIP_DOTFILES: "1",
 					MISE_INSTALL_URL: "https://unused.invalid/mise",
+					MISE_INSTALL_SHA256: sha256Of(installer),
 					HOBO_MISE_TEST_INSTALLER: installer,
 					HOBO_MISE_TEST_LOG: log,
 					HOBO_MISE_TEST_INSTALLS: installs,
@@ -136,6 +150,7 @@ describe("dev-env bootstrap", () => {
 							HOME: dir,
 							MISE_INSTALL_PATH: "relative/mise",
 							MISE_INSTALL_URL: pathToFileURL(installer).href,
+							MISE_INSTALL_SHA256: sha256Of(installer),
 							MISE_INSTALL_ATTEMPTS: "1",
 						},
 					},
@@ -195,6 +210,7 @@ describe("dev-env bootstrap", () => {
 						HOME: dir,
 						MISE_INSTALL_PATH: dir,
 						MISE_INSTALL_URL: pathToFileURL(installer).href,
+						MISE_INSTALL_SHA256: sha256Of(installer),
 						MISE_INSTALL_ATTEMPTS: "1",
 					},
 				},
@@ -229,6 +245,7 @@ describe("dev-env bootstrap", () => {
 						HOME: dir,
 						MISE_INSTALL_PATH: join(dir, "mise"),
 						MISE_INSTALL_URL: pathToFileURL(installer).href,
+						MISE_INSTALL_SHA256: sha256Of(installer),
 						MISE_INSTALL_ATTEMPTS: "1",
 					},
 				},

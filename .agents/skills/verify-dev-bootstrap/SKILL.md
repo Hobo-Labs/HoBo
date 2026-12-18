@@ -5,7 +5,7 @@ description: Verify development bootstrap executable selection and installer ret
 
 # Development bootstrap
 
-**Properties:** Bootstrap refuses a relative install path, uses an explicit executable instead of a different system installation, reuses an existing executable, and does not report readiness after a failed installer or a successful installer that produced no executable.
+**Properties:** Bootstrap refuses a relative install path, runs only an installer whose sha256 digest matches its pin (the versioned installer pinned in `.github/actions/ci-runner-preflight/mise-installer.sha256`, or `MISE_INSTALL_SHA256` for a `MISE_INSTALL_URL` override), uses an explicit executable instead of a different system installation, reuses an existing executable, and does not report readiness after a failed installer or a successful installer that produced no executable.
 
 **Why:** Selecting the wrong executable or accepting a failed installation can leave the development toolchain unavailable or inconsistent.
 
@@ -26,7 +26,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-dev-bootstrap
 node .agents/skills/verify-dev-bootstrap/mutations/full.mts
 ```
 
-The first command runs the real-code tests, generated cases, the pinned TLA+ checker, and Z3 4.15.4. The second runs the full skill against five broken scratch implementations and then reruns the restored skill. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the workspace's TypeScript loader (`scripts/lib/ts-loader.mts`) and `@hobo/runtime-core` fast-check dependency, `curl`, and `sha256sum` are required. Read the TLC result with `/statechart` and the view in `models/`.
+The first command runs the real-code tests, generated cases, the pinned TLA+ checker, and Z3 4.15.4. The second runs the full skill against six broken scratch implementations and then reruns the restored skill. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the workspace's TypeScript loader (`scripts/lib/ts-loader.mts`) and `@hobo/runtime-core` fast-check dependency, `curl`, and `sha256sum` are required. Read the TLC result with `/statechart` and the view in `models/`.
 
 ## Scope and evidence
 
