@@ -251,6 +251,8 @@ function stableStringify(value: JsonValue): string {
 		return `[${value.map(stableStringify).join(",")}]`;
 	}
 	const obj = value as JsonObject;
-	const keys = Object.keys(obj).sort();
-	return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k] ?? null)}`).join(",")}}`;
+	const entries = Object.entries(obj).sort(([left], [right]) =>
+		left < right ? -1 : 1,
+	);
+	return `{${entries.map(([k, entry]) => `${JSON.stringify(k)}:${stableStringify(entry ?? null)}`).join(",")}}`;
 }

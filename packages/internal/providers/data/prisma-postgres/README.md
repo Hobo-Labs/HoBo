@@ -220,7 +220,8 @@ past it works on **derived domain types** that cannot hold the rejected case:
   `PrismaCreateResult` — a `proj_…` project id, a region from the documented
   six, a `deletionDate` instant, and the connection string. A document that is
   merely close is `PROVIDER_CONTRACT_CHANGED`; there is no partially trusted
-  result to pass along.
+  result to pass along. Its fields are read as own properties only, so a key
+  such as `constructor` is missing rather than an `Object.prototype` member.
 - `assertAllowedProviderUrl` / `assertAllowedDatabaseHost` and
   `parsePostgresConnectionUri` are the only places a provider-supplied URL is
   read. Hosts are compared by equality

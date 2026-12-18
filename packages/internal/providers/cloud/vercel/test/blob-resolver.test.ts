@@ -105,11 +105,13 @@ function fixture(seed: Store[] = []) {
 		if (url.pathname === "/v1/storage/stores" && input.method === "GET")
 			return json(200, { stores: [...stores.values()] });
 		if (url.pathname === "/v1/storage/stores/blob" && input.method === "POST") {
-			const body = JSON.parse(input.body ?? "{}");
+			const { name, region, access } = JSON.parse(input.body ?? "{}");
 			const id = `store_${stores.size + 1}`;
 			stores.set(id, {
 				id,
-				...body,
+				name,
+				region,
+				access,
 				type: "blob",
 				ownerId: team,
 				count: 0,

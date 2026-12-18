@@ -1,5 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
+import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -160,7 +162,7 @@ for (const [from, to, index] of [
 		"sat",
 		from,
 	);
-export function verifySubmission(decisions: string) {
+export function verifySubmission(decisions: string, targets: string) {
 	const endpoint = script
 		.slice(script.indexOf("(declare-const"), script.indexOf("(check-sat)"))
 		.replaceAll(/\bincumbent\b/g, "hasRoute");
@@ -200,5 +202,165 @@ export function verifySubmission(decisions: string) {
 		strictEqual(check(joined.replace(from, to)).split("\n")[0], "sat", from);
 	console.log(
 		"Compiled station admission, proposal decision and journal settlement agree across lost acknowledgements",
+	);
+	const prelude = joined.split("(push)")[0];
+	ok(prelude);
+	ok(prelude.includes("(define-fun afterJournal"));
+	const journalDispatch = read(
+		"../../../../../engine/model/JournalDispatch.smt2",
+	).split("(check-sat)")[0];
+	ok(journalDispatch);
+	const actor =
+		dispatchContext
+			.replaceAll(/\bprior\b/g, "solverPrior")
+			.replace("(set-logic ALL)", "") +
+		"\n" +
+		journalDispatch
+			.replaceAll(/\bphase\b/g, "journalPhase")
+			.replaceAll(/\bstamp\b/g, "journalStamp");
+	const names = new Set(
+		Array.from(
+			actor.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
+	const bridge = [
+		prelude,
+		actor.replace(/\b\w+\b/g, (x) => (names.has(x) ? `actor_${x}` : x)),
+		read("ActorSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(bridge), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(+ 1 (position actor_prior))", "(position actor_prior)"],
+		["(= actor_revision revision)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= actor_writer writer)", "true"],
+		["(= actor_until expires)", "true"],
+		["(= actor_observed now)", "true"],
+		["(= actor_returned answered)", "true"],
+		[
+			"actor_matchesRevision actor_matchesEvidence (= actor_result",
+			"true actor_matchesEvidence (= actor_result",
+		],
+		["actor_matchesEvidence (= actor_result", "true (= actor_result"],
+		["(ite submitted 3 2)", "(ite submitted 1 2)"],
+		["(= actor_deliverLast settleDelivered)", "true"],
+		["(= actor_acknowledgeLast settleAck)", "true"],
+		[
+			"(actor_le actor_f actor_rival) (<= (actor_value actor_chosen) (actor_value actor_f))",
+			"true",
+		],
+	] as const)
+		strictEqual(check(bridge.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
+	);
+	const paths =
+		endpointTerms.slice(0, endpointTerms.indexOf("(declare-const pathId")) +
+		endpointTerms
+			.slice(
+				endpointTerms.indexOf("(declare-const paths"),
+				endpointTerms.indexOf(
+					"(check-sat)",
+					endpointTerms.indexOf("(declare-const paths"),
+				),
+			)
+			.replaceAll(/\bcurrent\b/g, "hasExpected")
+			.replaceAll(/\btarget\b/g, "hasDestination")
+			.replaceAll(/\bexpected\b/g, "expectedKey")
+			.replaceAll(/\bnext\b/g, "selectedHop");
+	const command = targets.slice(
+		targets.indexOf("(declare-datatype Target"),
+		targets.indexOf("(define-fun bound "),
+	);
+	const identities = [
+		bridge
+			.slice(
+				0,
+				bridge.indexOf("(push)", bridge.indexOf("(assert actor_dispatch)")),
+			)
+			.replaceAll(/\bcurrent\b/g, "hasExpected")
+			.replaceAll(/\btarget\b/g, "hasDestination"),
+		paths,
+		command,
+		read("EndpointSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(identities), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(= expected (select records expectedKey))", "true"],
+		["(= destination (select records to))", "true"],
+		["(= incumbent (identical current expected))", "true"],
+		["(= same (identical current destination))", "true"],
+		["(select bindings old)", "(select bindings selectedHop)"],
+		["(select bindings selectedHop)", "(select bindings old)"],
+		["(endpoint priorPath)", "(endpoint plannedPath)"],
+		["(endpoint plannedPath)", "(endpoint priorPath)"],
+		["(= hasExpected (distinct expectedKey 0))", "true"],
+		["(= hasDestination (distinct to 0))", "true"],
+		["(= (backend left) (backend right))", "true"],
+		["(= (provider left) (provider right))", "true"],
+	] as const)
+		strictEqual(
+			check(identities.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	console.log(
+		"Actor submission preserves the prior and selected endpoint identities through the station decision",
+	);
+	const { baselineProjection, baselineRank } = verifySimulation();
+	const projection = baselineProjection
+		.slice(0, baselineProjection.indexOf("(check-sat)"))
+		.replace("(set-logic ALL)", "");
+	const registers = new Set(
+		Array.from(
+			projection.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	const baseline = [
+		"(set-logic ALL)",
+		baselineRank,
+		projection.replace(/\b\w+\b/g, (x) =>
+			registers.has(x) ? `route_${x}` : x,
+		),
+		identities
+			.slice(
+				0,
+				identities.indexOf(
+					"(push)",
+					identities.indexOf("(declare-const records"),
+				),
+			)
+			.replace("(set-logic ALL)", "")
+			.replace(
+				"(declare-const paths (Array Int Bool))",
+				`(declare-const otherPaths (Array Int Bool))
+(define-fun paths () (Array Int Bool) (store otherPaths (select route_ids route_pick) true))`,
+			),
+		read("BaselineSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	for (const [from, to] of [
+		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
+		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
+		["(= actor_exact (* route_width stride))", "true"],
+		["(winningSlot actor_bestRank stride)", "0"],
+		["(select route_ids winningIndex)", "(select route_ids 0)"],
+		["(= served route_displayed)", "true"],
+		["(= routes route_routeCount)", "true"],
+		["(= requested route_demandKey)", "true"],
+		["(= assigned route_assigned)", "true"],
+		["(= plannedPath route_plannedPath)", "true"],
+		["(and route_terminal (= count 1)", "(and true (= count 1)"],
+		["(select route_ids route_position)", "(select route_ids 0)"],
+		["(= destination (select records to))", "true"],
+		["(= incumbent (identical current expected))", "true"],
+		["(= same (identical current destination))", "true"],
+	] as const)
+		strictEqual(check(baseline.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"A single demand reaches the station with its exact baseline assignment and endpoint",
 	);
 }

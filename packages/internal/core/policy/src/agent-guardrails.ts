@@ -1,4 +1,11 @@
 import {
+	conjunction,
+	type Decision,
+	denied,
+	isAllowed,
+	requireThat,
+} from "@hobo/core/decision";
+import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
@@ -233,6 +240,31 @@ export function rebuildAgentGuardrailState(eventsInput) {
 	return state;
 }
 
+const APPROVAL_OBLIGATION_KINDS = new Set([
+	"agent.approval.required",
+	"spend.agent-cap-approval",
+]);
+
+function approvalSatisfied(obligation, satisfiedById): Decision {
+	const satisfied = satisfiedById.get(obligation.id);
+	return requireThat(
+		satisfied?.effectRef === obligation.effectRef &&
+			satisfied?.agentId === obligation.agentId &&
+			(obligation.action === undefined ||
+				satisfied?.action === obligation.action),
+		`approval obligation ${obligation.id} unsatisfied`,
+	);
+}
+
+function approvalDecision(obligations, satisfiedById): Decision {
+	return conjunction(
+		obligations
+			.filter((obligation) => APPROVAL_OBLIGATION_KINDS.has(obligation.kind))
+			.map((obligation) => approvalSatisfied(obligation, satisfiedById)),
+		denied("missing approval obligation"),
+	);
+}
+
 export function canAgentProceed(eventsInput) {
 	const rebuilt = rebuildAgentGuardrailState(eventsInput);
 	const decision = rebuilt.policyDecision;
@@ -245,28 +277,15 @@ export function canAgentProceed(eventsInput) {
 	}
 
 	if (decision.effect === "require-approval") {
-		const required = decision.obligations.filter(
-			(obligation) =>
-				obligation.kind === "agent.approval.required" ||
-				obligation.kind === "spend.agent-cap-approval",
+		const approval = approvalDecision(
+			decision.obligations,
+			rebuilt.obligationsSatisfied,
 		);
-		if (required.length === 0) {
-			return { canProceed: false, reason: "missing approval obligation" };
-		}
-		const matches = required.every((obligation) => {
-			const satisfied = rebuilt.obligationsSatisfied.get(obligation.id);
-			return (
-				satisfied?.effectRef === obligation.effectRef &&
-				satisfied?.agentId === obligation.agentId &&
-				(obligation.action === undefined ||
-					satisfied?.action === obligation.action)
-			);
-		});
 		return {
-			canProceed: Boolean(matches),
-			reason: matches
+			canProceed: isAllowed(approval),
+			reason: isAllowed(approval)
 				? "approval satisfied"
-				: "approval obligation unsatisfied",
+				: approval.reasons.join("; "),
 		};
 	}
 

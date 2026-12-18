@@ -275,7 +275,7 @@ export async function serveProjectOnHost(options: {
 	});
 
 	const endpoints: ComponentEndpoint[] = [];
-	const serviceDiscovery: Record<string, string> = {};
+	const discoveryEntries: [string, string][] = [];
 
 	for (const entry of privateEntries) {
 		const url = internalRouterBase(definition.name, entry.name);
@@ -288,7 +288,7 @@ export async function serveProjectOnHost(options: {
 			external: false,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		emit(
 			`hobo dev: private ${entry.kind}:${entry.name} → ${url} (host=${kind}, boundary=${privateServe.isolation.isolateBoundary})`,
@@ -315,7 +315,7 @@ export async function serveProjectOnHost(options: {
 			external: true,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		const publicHandler: FetchHandler = async (request) => {
 			const httpReq = await webRequestToHttp(request);
@@ -343,9 +343,10 @@ export async function serveProjectOnHost(options: {
 		})),
 	});
 	for (const [key, value] of Object.entries(named.serviceDiscovery)) {
-		serviceDiscovery[key] = value;
+		discoveryEntries.push([key, value]);
 		process.env[key] = value;
 	}
+	const serviceDiscovery = Object.fromEntries(discoveryEntries);
 
 	emit(
 		`hobo dev: injected discovery [${Object.keys(serviceDiscovery).join(", ")}] ` +

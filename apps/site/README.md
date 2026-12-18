@@ -190,7 +190,8 @@ validated values at input boundaries.
 `src/lib/examples/compose-review.ts` reads a Compose JSON export in memory.
 It accepts up to 256 KiB of UTF-8 text and 1–64 services. It never reads files,
 runs commands, parses YAML or sends data. Only service names and links between
-declared services survive as free text. Keep secrets out of service names.
+declared services survive as free text. Keep secrets out of service names. Service
+options are read as named fields of the parsed service, never by computed key.
 
 The reader infers roles from common names and images. Port lists group container
 targets by number across protocols. A published port can still be restricted to

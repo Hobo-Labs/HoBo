@@ -203,7 +203,9 @@ export function createRecordingOci(
 			const relayed =
 				recorded.args[2] === STDIN_RELAY && recorded.args[3] === "hobo-stdin";
 			const process: OciProcess = relayed
-				? { ...recorded, args: recorded.args.slice(4) }
+				? Object.assign(Object.create(null), recorded, {
+						args: recorded.args.slice(4),
+					})
 				: recorded;
 			const [program, flag, script, name, path] = process.args;
 			if (program === "env") {

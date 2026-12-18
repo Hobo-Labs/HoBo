@@ -208,19 +208,19 @@ export async function runCiAgent37Connect(
 		}
 		proposal = newProvider(pool);
 		next = `${JSON.stringify(
-			{
-				...document,
-				environments: {
-					...environments,
-					[selected.name]: {
-						...authoredEnvironment,
-						policy: {
-							...authoredPolicy,
-							providers: [...providers, proposal],
+			Object.assign(Object.create(null), document, {
+				environments: Object.assign(Object.create(null), environments, {
+					[selected.name]: Object.assign(
+						Object.create(null),
+						authoredEnvironment,
+						{
+							policy: Object.assign(Object.create(null), authoredPolicy, {
+								providers: [...providers, proposal],
+							}),
 						},
-					},
-				},
-			},
+					),
+				}),
+			}),
 			null,
 			2,
 		)}\n`;
