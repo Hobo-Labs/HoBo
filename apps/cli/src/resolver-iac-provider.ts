@@ -9,6 +9,7 @@ import {
 	type IacProvider,
 	type ResourcePlan,
 } from "@hobo/control-plane";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,
@@ -195,11 +196,6 @@ export function planFromStream(
 	return plan;
 }
 
-/** Code-unit comparison: locale-independent, so ordering is reproducible. */
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 /**
  * `IacOutputs` is `Record<string, string>`, but a resolver's outputs bag is
  * JSON — numbers, booleans, nulls, arrays, nested objects. Dropping the
@@ -217,7 +213,7 @@ function stringifyOutput(value: JsonValue | undefined): string {
 
 function toIacOutputs(outcome: ResolveOutcome, resourceId: string): IacOutputs {
 	const outputs: IacOutputs = {};
-	for (const key of Object.keys(outcome.outputs).sort(compareStrings)) {
+	for (const key of Object.keys(outcome.outputs).sort(compareCodeUnits)) {
 		if (key.startsWith(RESERVED_OUTPUT_PREFIX)) {
 			throw new ResolverIacError(
 				"RESOLVER_IAC_OUTPUT_RESERVED_KEY",
@@ -271,7 +267,7 @@ interface DesiredComparison {
  * parameter: the list only excuses a key there is nothing to compare against,
  * so naming a reported state key as a directive cannot hide its drift.
  */
-function compareDesired(
+function diffDesired(
 	desired: JsonObject,
 	observed: JsonObject,
 	directiveKeys: readonly string[],
@@ -282,7 +278,7 @@ function compareDesired(
 	const isDirective = new Set(directiveKeys);
 	// Keys are already code-unit sorted by the parse boundaries; sorting again
 	// keeps the result stable if that ever stops being true.
-	for (const key of Object.keys(desired).sort(compareStrings)) {
+	for (const key of Object.keys(desired).sort(compareCodeUnits)) {
 		if (!Object.hasOwn(observed, key)) {
 			(isDirective.has(key) ? directives : unobservable).push(key);
 			continue;
@@ -389,7 +385,7 @@ export function createResolverBackedIacProvider(
 			const known = registry
 				.list()
 				.map((entry) => entry.productId)
-				.sort(compareStrings);
+				.sort(compareCodeUnits);
 			throw new ResolverIacError(
 				"RESOLVER_IAC_PRODUCT_UNREGISTERED",
 				program.resourceId,
@@ -464,7 +460,7 @@ export function createResolverBackedIacProvider(
 			}
 			const desiredJson = cloneAsJson(bound.request.desired);
 			const observedJson = cloneAsJson(observed.outputs);
-			const { differing, unobservable, directives } = compareDesired(
+			const { differing, unobservable, directives } = diffDesired(
 				isJsonObject(desiredJson) ? desiredJson : {},
 				isJsonObject(observedJson) ? observedJson : {},
 				bound.directives,
@@ -571,7 +567,7 @@ export function createResolverBackedIacProvider(
 			}
 			const desiredJson = cloneAsJson(bound.request.desired);
 			const observedJson = cloneAsJson(observed.outputs);
-			const { differing, unobservable, directives } = compareDesired(
+			const { differing, unobservable, directives } = diffDesired(
 				isJsonObject(desiredJson) ? desiredJson : {},
 				isJsonObject(observedJson) ? observedJson : {},
 				bound.directives,

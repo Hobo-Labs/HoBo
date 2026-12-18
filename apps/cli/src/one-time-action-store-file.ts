@@ -17,7 +17,6 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-
 import {
 	ClaimError,
 	type OneTimeActionAudit,
@@ -27,6 +26,7 @@ import {
 	type RedeemedOneTimeAction,
 	type RedeemOneTimeActionInput,
 } from "@hobo/claims";
+import { compareInstants, instant } from "@hobo/core/order";
 
 import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-key-vault.js";
 
@@ -258,7 +258,7 @@ export function createFileOneTimeActionStore(
 			// SAFETY: assertion required at this I/O or test boundary.
 			const record = JSON.parse(readFileSync(path, "utf8")) as SealedRecord;
 			if (!boundTo(record)) throw deny();
-			if (record.expiresAt <= input.now) {
+			if (compareInstants(instant(record.expiresAt), instant(input.now)) <= 0) {
 				rmSync(path, { force: true });
 				auditLog.push({ id: input.id, outcome: "expired", at: input.now });
 				throw new ClaimError(
