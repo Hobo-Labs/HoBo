@@ -102,6 +102,34 @@ describe("saved settings", () => {
 });
 
 describe("configureThen", () => {
+	it("refuses two different settings that share a field name", async () => {
+		const otherLogin: CeremonySetting = { field: { ...login.field } };
+		await expect(
+			configureThen({
+				provider: "hobo",
+				title: "Setup",
+				reason: "Configure owner.",
+				settings: [login, otherLogin],
+				missing: [login.field],
+				known: {},
+				proceed: async () => ({ ok: true, flow: onward }),
+			}),
+		).rejects.toThrow("Two different settings share the field name login.");
+	});
+
+	it("accepts the same setting listed twice", async () => {
+		const flow = await configureThen({
+			provider: "hobo",
+			title: "Setup",
+			reason: "Configure owner.",
+			settings: [login, login],
+			missing: [],
+			known: { login: "BAD" },
+			proceed: async () => ({ ok: true, flow: onward }),
+		});
+		expect(flow.initial.kind).toBe("configure");
+	});
+
 	it("retains the approval prompt after a refused submission", async () => {
 		const flow = await configureThen({
 			provider: "hobo",
