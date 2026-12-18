@@ -93,6 +93,7 @@ export class SqliteCiStore {
 		private readonly options: {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
+			now?: () => number;
 		} = { providers: new Map() },
 	) {
 		this.db = openSqlite(path);
@@ -116,9 +117,25 @@ export class SqliteCiStore {
      quarantined INTEGER NOT NULL DEFAULT 0,
      attempts INTEGER NOT NULL DEFAULT 0,
      claim_token TEXT,
-     claim_until INTEGER NOT NULL DEFAULT 0);
+     claim_until INTEGER NOT NULL DEFAULT 0,
+     kept_ms INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS webhook_inbox_replay ON webhook_inbox(installation_id, body_hash, received_ms);
    CREATE INDEX IF NOT EXISTS webhook_inbox_open ON webhook_inbox(completed, quarantined, claim_until);`);
+		const inboxColumns = z
+			.array(z.object({ name: z.string() }))
+			.parse(this.db.prepare("PRAGMA table_info(webhook_inbox)").all());
+		if (!inboxColumns.some((column) => column.name === "kept_ms"))
+			this.db
+				.prepare(
+					"ALTER TABLE webhook_inbox ADD COLUMN kept_ms INTEGER NOT NULL DEFAULT 0",
+				)
+				.run();
+		this.db
+			.prepare("UPDATE webhook_inbox SET kept_ms=? WHERE kept_ms=0")
+			.run(this.storeNow() - WEBHOOK_RATE_WINDOW_MS);
+	}
+	private storeNow(): number {
+		return (this.options.now ?? Date.now)();
 	}
 	close(): void {
 		this.db.close();
@@ -746,21 +763,13 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const newest = z
-				.object({ newest: z.number().int().nullable() })
-				.parse(
-					this.db
-						.prepare("SELECT MAX(received_ms) AS newest FROM webhook_inbox")
-						.get(),
-				).newest;
+			const keptMs = this.storeNow();
+			this.db
+				.prepare("DELETE FROM webhook_inbox WHERE completed=1 AND kept_ms<?")
+				.run(keptMs - INBOX_TOMBSTONE_RETENTION_MS);
 			this.db
 				.prepare(
-					"DELETE FROM webhook_inbox WHERE completed=1 AND received_ms<?",
-				)
-				.run(Math.min(at, newest ?? at) - INBOX_TOMBSTONE_RETENTION_MS);
-			this.db
-				.prepare(
-					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed) VALUES(?,?,?,?,?,?,?,?,?,?)",
+					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed,kept_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
 				)
 				.run(
 					input.deliveryId,
@@ -773,6 +782,7 @@ export class SqliteCiStore {
 					bodyHash,
 					at,
 					ignored ? 1 : 0,
+					keptMs,
 				);
 			return { duplicate: false };
 		});
