@@ -1,4 +1,5 @@
 import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * Deterministic offline fixtures.
  *
@@ -227,7 +228,7 @@ export function catalogDigestOf(
 					.sort(),
 				producesBindingProfiles: [...candidate.producesBindingProfiles].sort(),
 			}))
-			.sort((a, b) => a.definitionId.localeCompare(b.definitionId)),
+			.sort((a, b) => compareCodeUnits(a.definitionId, b.definitionId)),
 	);
 }
 

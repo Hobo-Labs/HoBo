@@ -2908,6 +2908,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../core/claims
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../bindings
