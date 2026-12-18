@@ -3,7 +3,6 @@ import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonBag,
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
@@ -193,18 +192,21 @@ function canonicalizeRecord(
 	seen: Set<JsonObject | JsonValue[]>,
 ): JsonObject {
 	enterCycleGuard(record, path, slot, seen);
-	const out: JsonBag = {};
-	// Code-unit sort: locale-independent so two authorings agree byte for byte.
-	for (const key of Object.keys(record).sort(compare)) {
-		if (CREDENTIAL_KEY_PATTERN.test(key)) {
-			throw new SlotBindingError(
-				"SLOT_BINDING_CREDENTIAL_PROPERTY",
-				`${path}.${key}: slot binding properties must not carry credentials — bind a secretRef slot and let the provider resolve it at deploy time`,
-				slot,
-			);
-		}
-		out[key] = canonicalizeValue(record[key], `${path}.${key}`, slot, seen);
-	}
+	const entries = Object.entries(record).sort(([left], [right]) =>
+		compare(left, right),
+	);
+	const out: JsonObject = Object.fromEntries(
+		entries.map(([key, value]) => {
+			if (CREDENTIAL_KEY_PATTERN.test(key)) {
+				throw new SlotBindingError(
+					"SLOT_BINDING_CREDENTIAL_PROPERTY",
+					`${path}.${key}: slot binding properties must not carry credentials — bind a secretRef slot and let the provider resolve it at deploy time`,
+					slot,
+				);
+			}
+			return [key, canonicalizeValue(value, `${path}.${key}`, slot, seen)];
+		}),
+	);
 	seen.delete(record);
 	return out;
 }

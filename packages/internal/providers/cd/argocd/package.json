@@ -28,5 +28,9 @@
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/cd-gitops": "workspace:*",
 		"@hobo/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	}
 }

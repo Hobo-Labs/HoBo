@@ -135,7 +135,9 @@ Every untrusted value crosses a parse boundary that returns a derived parsed
 type or a typed refusal: `parsePublishedManifest` for the published well-known
 documents, `parseJsonRecord` for an API response body, `resolveToken` for a
 `credentialRef`, and `slotBinding()` in `@hobo/core` for every catalog row.
-Downstream code never re-checks a DTO.
+Downstream code never re-checks a DTO. Fields of a parsed response record
+and app spec components are read as own properties only, so a key such as
+`constructor` is never answered by an inherited member.
 
 ## Event architecture
 

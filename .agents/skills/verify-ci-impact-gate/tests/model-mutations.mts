@@ -95,6 +95,13 @@ try {
 			IsolateJournals: "SharedJournalsSerialize",
 			CheckCapacity: "BoundedFanout",
 		},
+		SkipPropagation: {
+			PartsStatusFunction: "MergeGroupSound",
+			GateStatusFunction: "MergeGroupSound",
+			GateAlways: "GateSound",
+			GateReadsPlan: "GateSound",
+			GateReadsParts: "GateSound",
+		},
 		ReleaseStage: {
 			KeepAffectedCandidate: "AffectedCandidate",
 			KeepHarnessManual: "ManualIsolation",
