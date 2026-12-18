@@ -252,9 +252,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `packages/internal/providers/<name>` (the groups are read from `pnpm-workspace.yaml`; before that, any change
   under a group read as a removed package and ran the whole workspace). Root build inputs (workspace, behavior-changing turbo config, tsconfig, biome, toolchain pins,
   vendored sources) run the whole workspace. A `mise.toml` or `mise.lock` diff that only touches a tool no
-  Main-gate full-history gitleaks uses `scripts/ci/gitleaks-main-scan.mts` with a committed baseline
-  (`docs/ci/gitleaks-main-baseline.sha`) so `workflow_dispatch` scans `baseline..HEAD` without
-  `--refetch`, and raises full-scan timeouts when no baseline applies. Package task runs (`gitleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not. Scripts-only root manifest edits and root `//#` task edits
+  package task runs (`betterleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not.
+  The main-gate secret scan (`scripts/ci/betterleaks-main-scan.mts`) scans a push's landed range, and
+  other events scan `baseline..HEAD` from the committed `.github/betterleaks-main-baseline.sha`; with no
+  usable baseline it refetches every blob and scans full history under longer timeouts. Scripts-only root manifest edits and root `//#` task edits
   stay scoped by comparing root files with the diff base; `globalDependencies` additions and removals
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
