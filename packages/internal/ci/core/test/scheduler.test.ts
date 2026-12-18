@@ -180,6 +180,26 @@ describe("persistent interchangeable pipeline scheduler", () => {
 		expect(h.calls).toHaveLength(1);
 		expect(h.store.all()).toHaveLength(1);
 	});
+	it("never runs a concurrent reservation on an offer this caller cannot use", async () => {
+		const a = account();
+		const h = setup(a);
+		const dagger = h.bindings.get("dag");
+		if (!dagger) throw new Error("fixture");
+		h.bindings.set("dag", { ...dagger, capabilities: ["commands"] });
+		const reserve = h.store.reservePipeline.bind(h.store);
+		let raced = false;
+		h.store.reservePipeline = (owner, work, offerIds, at) => {
+			if (!raced) {
+				raced = true;
+				reserve(owner, work, ["dag"], at);
+			}
+			return reserve(owner, work, offerIds, at);
+		};
+		await expect(h.scheduler.execute(a, pipeline())).rejects.toThrow(
+			"pipeline already executing or awaiting reconciliation",
+		);
+		expect(h.calls).toEqual([]);
+	});
 	it("reopens a durable completed execution and replays without launching", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-ci-restart-"));
 		let store = new LeaseStore(join(directory, "ledger.sqlite"), undefined, {

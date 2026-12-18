@@ -6,7 +6,6 @@ import {
 	KeyPurpose,
 	MemberKind,
 	type MemberRecord,
-	MemberState,
 	type SessionGrant,
 	SessionGrantSchema,
 	type SessionParty,
@@ -18,6 +17,7 @@ import {
 import { SESSION_GRANT_CONTEXT } from "../contexts.js";
 import { type MemberId, parseMemberId } from "../ids.js";
 import { signEnvelope } from "../keys/index.js";
+import { stateRefusal } from "../membership/context.js";
 import type { Outcome, VerifiedToken } from "../ports.js";
 import type { FleetIndex } from "./journal.js";
 import { isSha256 } from "./policy.js";
@@ -45,23 +45,6 @@ const MAX_PORT = 65_535;
 
 function invalid<T>(message: string): Outcome<T> {
 	return refuse("invalid-request", message);
-}
-
-function stateRefusal<T>(record: MemberRecord): Outcome<T> | undefined {
-	switch (record.state) {
-		case MemberState.ACTIVE:
-			return undefined;
-		case MemberState.PENDING:
-			return refuse("approval-pending", `${record.memberId} is pending`);
-		case MemberState.SUSPENDED:
-			return refuse("member-suspended", `${record.memberId} is suspended`);
-		case MemberState.LOCKED:
-			return refuse("member-locked", `${record.memberId} is locked`);
-		case MemberState.REVOKED:
-			return refuse("member-revoked", `${record.memberId} is revoked`);
-		default:
-			return refuse("forbidden", `${record.memberId} is not active`);
-	}
 }
 
 function bundleOf(record: MemberRecord): KeyBundle | undefined {
