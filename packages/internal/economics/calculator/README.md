@@ -1012,3 +1012,5 @@ CommercialWinner derives feasibility from the compiled breach and unit guards. T
 ScoreAdmission supplies the compiled breach and unit guards to the winner, frontier and first receipt proofs. An unscored or rejected leaf cannot replace a valid representative. A cheaper policy above the breach allowance cannot dominate an eligible one. Zero units exclude unit pricing while preserving eligibility under scalar objectives.
 
 DecimalText now includes zero coefficients at every nonnegative scale. A single raw zero digit pads to one integer digit and exactly the requested fractional width. At scale four this proves the six characters used by the routing projection before trimming.
+
+WorkReplay binds the certificate wallet loop and the emitted purchase guards. For each purchase prefix the pending charge can interrupt before selecting a stage, and the reward charge can interrupt before issuing credits. Both implementations agree on the first interruption, stage threshold, remaining work and exact exhaustion at the boundary.

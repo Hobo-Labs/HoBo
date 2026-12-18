@@ -487,13 +487,15 @@ const finished = captured("finished"),
 	deleted = captured("deleted");
 ok(finished === "state === funded" || finished === "state !== funded");
 ok(deleted === "key" || deleted === "state");
+const rowLimit = workGuard("pendingLimit", "(+ work pending)");
+const rewardLimit = workGuard("rewardLimit", "(+ work pending rewards)");
 const purchase = read("Purchase.smt2").replace(
 	"; executable",
 	`
 (define-fun advanceStage () Bool (and successor (<= thresholdNext impl_history)))
 (define-fun replaceWallet () Bool (or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace))
 (define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
-(define-fun stop () Bool (or ${workGuard("pendingLimit", "(+ work pending)")} ${workGuard("rewardLimit", "(+ work pending rewards)")}))`,
+(define-fun stop () Bool (or ${rowLimit} ${rewardLimit}))`,
 );
 function literal(name: string, big: boolean) {
 	const text = captured(name);
@@ -1388,4 +1390,76 @@ ok(bundles && bundlePattern);
 bind(bundlePattern, bundles, new Map());
 console.log(
 	"Progressive purchase receipts preserve discounted cash, active reward balances and reward presence",
+);
+bind(
+	parse(`let left=100000;
+const ids = new Set();
+for(const b of o.bundles ?? []){
+ guard?.("duplicate bundle",ids.has(b.id),String(ids.has(b.id)));
+ ids.add(b.id);
+ guard?.("invalid bundle schedule",b.purchased>b.limit||b.stages[0].after!==0,\`(or (> \${b.purchased} \${b.limit}) (distinct \${b.stages[0].after} 0))\`);
+ guard?.("purchase thresholds must increase", b.stages.some((stage,i)=>stage.after<=(b.stages[i-1]?.after??-1)),any(b.stages.slice(1).map((s,i)=>\`(<= \${s.after} \${b.stages[i]?.after??0})\`)));
+ if(!window(b))continue;
+ let pending=[...frontier.values()].filter(unpaid);
+ let index=0;
+ for(let prior=b.purchased;pending.length&&prior<b.limit;prior++){
+ left-=pending.length;
+ if(left<0)return "incomplete";
+ while((b.stages[index+1]?.after??Infinity)<=prior)index++;
+ const stage=b.stages[index];ok(stage);
+ left-=stage.rewards.length;
+ if(left<0)return "incomplete";
+ const credits=grants(stage.rewards);
+ pending=pending.map((row)=>{
+ const target=reduce(row,credits);
+ frontier.set(identity(target),target);
+ return target;
+ }).filter(unpaid);
+ }
+}
+return [...frontier.values()].some((row)=>!unpaid(row))?"funded":"short";`),
+	parse(
+		fragment
+			.slice(begin + 6)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const advance = purchase
+	.split("\n")
+	.find((line) => line.startsWith("(define-fun advanceStage "));
+ok(advance);
+const workReplay = read("WorkReplay.smt2")
+	.replace("@limit", invoiceTerm("limit"))
+	.replace("@history", invoiceTerm("history"))
+	.replace(
+		"@guards",
+		[
+			advance,
+			stop,
+			`(define-fun rowLimit () Bool ${rowLimit})`,
+			`(define-fun rewardLimit () Bool ${rewardLimit})`,
+		].join("\n"),
+	);
+
+strictEqual(verifyFold(workReplay), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< historyCount cap)", "(<= historyCount cap)"],
+	["(<= thresholdNext historyCount)", "(< thresholdNext historyCount)"],
+	["(- left pending)", "left"],
+	["(- afterRows rewards)", "afterRows"],
+	["(< afterRows 0)", "(<= afterRows 0)"],
+	["(< afterGrants 0)", "(<= afterGrants 0)"],
+	["(ite rowLimit 1", "(ite rowLimit 2"],
+	["(ite rewardLimit 2", "(ite rewardLimit 3"],
+	["(+ bought (- count 1))", "(+ bought count)"],
+] as const)
+	strictEqual(
+		verifyFold(workReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled funding and replay agree on the first work cutoff before stage selection or credit issuance",
 );
