@@ -1234,20 +1234,23 @@ describe("PR batch routing", () => {
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
-		const inline =
+		const gate =
 			validate.split(
 				"      - name: Report the gate under the required check names\n",
 			)[1] ?? "";
+		assert.match(gate, /^ {8}id: gate$/mu);
+		assert.match(gate, /^ {8}continue-on-error: true$/mu);
 		assert.match(
-			inline,
-			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == ''$/mu,
+			gate,
+			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == '' && \(github\.event_name == 'merge_group' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)$/mu,
 		);
-		assert.match(inline, /^ {10}GATE: "true"$/mu);
+		assert.match(gate, /^ {10}GATE: "true"$/mu);
+		assert.match(gate, /^ {10}REPORT_GATE_JOB: PR impact gate$/mu);
 		assert.match(
-			inline,
+			gate,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
-		assert.match(inline, /\[ "\$conclusion" = success \]/u);
+		assert.match(gate, /\[ "\$conclusion" = success \]/u);
 		assert.match(
 			validate,
 			/^ {6}reported: \$\{\{ steps\.gate\.outputs\.reported \}\}$/mu,
@@ -1288,17 +1291,18 @@ describe("PR batch routing", () => {
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
-			for (const [gate, failedReport] of [
-				["true", ""],
-				["false", ""],
-				["failure", ""],
-				["true", "Secret scan"],
+			for (const [gate, failedReport, gateJob] of [
+				["true", "", ""],
+				["false", "", ""],
+				["failure", "", ""],
+				["true", "Secret scan", ""],
+				["true", "", "PR impact gate"],
 			]) {
 				writeFileSync(log, "");
 				writeFileSync(output, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
 					"bash",
-					["-c", shell],
+					["--noprofile", "--norc", "-c", shell],
 					{
 						encoding: "utf8",
 						env: {
@@ -1310,6 +1314,7 @@ describe("PR batch routing", () => {
 							GITHUB_REPOSITORY: "local/fabric",
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
+							REPORT_GATE_JOB: gateJob,
 							GITHUB_OUTPUT: output,
 						},
 					},
@@ -1330,6 +1335,7 @@ describe("PR batch routing", () => {
 				assert.deepEqual(checks.map((check) => check.name).sort(), [
 					"CI fabric contract guard",
 					"CI runner image (mise oci)",
+					...(gateJob ? [gateJob] : []),
 					"Secret scan",
 					"artifact signing and install verification",
 					"hobo dev cold loop (offline <=60s)",
