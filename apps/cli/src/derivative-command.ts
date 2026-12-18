@@ -95,17 +95,17 @@ function parseUpcaster(
 			`derivative.json.upcasters[${index}].fromVersion must be a positive integer`,
 		);
 	}
-	const rename: Record<string, string> = {};
-	if (doc.rename !== undefined) {
-		if (!isJsonObject(doc.rename) || doc.rename === null) {
-			throw new Error(
-				`derivative.json.upcasters[${index}].rename must be an object`,
-			);
-		}
-		for (const [from, to] of Object.entries(doc.rename)) {
-			rename[from] = String(to);
-		}
+	if (
+		doc.rename !== undefined &&
+		(!isJsonObject(doc.rename) || doc.rename === null)
+	) {
+		throw new Error(
+			`derivative.json.upcasters[${index}].rename must be an object`,
+		);
 	}
+	const rename: Record<string, string> = Object.fromEntries(
+		Object.entries(doc.rename ?? {}).map(([from, to]) => [from, String(to)]),
+	);
 	return {
 		name: doc.name,
 		...(isJsonString(doc.event) && doc.event.length > 0

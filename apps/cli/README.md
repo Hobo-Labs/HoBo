@@ -1175,6 +1175,9 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
+Records built from entries, such as injected env, service discovery, metadata
+and outputs, keep keys such as `__proto__` as data.
+
 Bindle dependencies declare the runtime they need:
 
 | Factory | Runtime required | Discovery |

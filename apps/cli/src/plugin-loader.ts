@@ -122,15 +122,16 @@ function parseRegistrableProvider(
 			) {
 				return invalidProvider(packageName, declaration);
 			}
-			const published: Record<string, string> = {};
+			const publishedEntries: [string, string][] = [];
 			for (const [documentPath, document] of Object.entries(
 				manifest.published,
 			)) {
 				if (!isJsonString(document)) {
 					return invalidProvider(packageName, declaration);
 				}
-				published[documentPath] = document;
+				publishedEntries.push([documentPath, document]);
 			}
+			const published = Object.fromEntries(publishedEntries);
 			return {
 				providerId: manifest.providerId,
 				published,
