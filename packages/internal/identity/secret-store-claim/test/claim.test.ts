@@ -1,8 +1,9 @@
 import type { OneTimeActionStore, PutOneTimeActionInput } from "@hobo/claims";
+import { type EpochMs, epochMs } from "@hobo/core/measure";
 import { describe, expect, it } from "vitest";
 import { sealClaimAction } from "../src/index.js";
 
-const NOW = Date.UTC(2026, 11, 17);
+const NOW = epochMs(Date.UTC(2026, 11, 17));
 
 const sealed: PutOneTimeActionInput[] = [];
 const store: OneTimeActionStore = {
@@ -22,7 +23,7 @@ const store: OneTimeActionStore = {
 	audit: () => [],
 };
 
-const seal = (expiresAtMs: number, nowMs: number) =>
+const seal = (expiresAtMs: EpochMs, nowMs: EpochMs) =>
 	sealClaimAction({
 		store,
 		scope: { tenantId: "t", projectId: "p", sessionId: "s" },
@@ -35,18 +36,15 @@ const seal = (expiresAtMs: number, nowMs: number) =>
 
 describe("sealClaimAction", () => {
 	it("seals an action that expires in the future", async () => {
-		await expect(seal(NOW + 60_000, NOW)).resolves.toBe("owner-claim");
+		await expect(seal(epochMs(NOW + 60_000), NOW)).resolves.toBe("owner-claim");
 	});
 
 	it.each([
-		["an unknown expiry", Number.NaN, NOW],
-		["an infinite expiry", Number.POSITIVE_INFINITY, NOW],
-		["a fractional expiry", NOW + 0.5, NOW],
-		["an unknown clock", NOW + 60_000, Number.NaN],
-		["an already passed expiry", NOW, NOW],
-	])("refuses %s", async (_name, expiresAtMs, nowMs) => {
+		["an expiry at the clock", NOW],
+		["an already passed expiry", epochMs(NOW - 1)],
+	])("refuses %s", async (_name, expiresAtMs) => {
 		sealed.length = 0;
-		await expect(seal(expiresAtMs, nowMs)).rejects.toMatchObject({
+		await expect(seal(expiresAtMs, NOW)).rejects.toMatchObject({
 			code: "SECRET_STORE_INVALID",
 		});
 		expect(sealed).toEqual([]);

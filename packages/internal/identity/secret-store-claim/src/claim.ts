@@ -21,6 +21,7 @@ import type {
 	OneTimeActionStore,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
+import type { EpochMs } from "@hobo/core/measure";
 import { secretStoreError } from "./errors.js";
 
 // public-contract: the claim item id `hobo claim open|finalize` takes for the store.
@@ -47,14 +48,14 @@ export function claimScopeFor(
 /** A bundle id `#SecretStoreBinding.claimBundleId` accepts. */
 export function secretStoreBundleId(
 	deploymentRef: string,
-	nowMs: number,
+	nowMs: EpochMs,
 	suffix = "",
 ): string {
 	const ref = deploymentRef
 		.toLowerCase()
 		.replaceAll(/[^a-z0-9._-]/gu, "-")
 		.slice(0, 64);
-	return `secret-store.${ref || "deployment"}.${suffix}${Math.trunc(nowMs)}`;
+	return `secret-store.${ref || "deployment"}.${suffix}${nowMs}`;
 }
 
 // The file-backed store `hobo claim` uses takes ids of this shape.
@@ -68,8 +69,8 @@ export async function sealClaimAction(input: {
 	/** The claim item's provider id: `hobo claim open` redeems with it. */
 	readonly audience: string;
 	readonly value: string;
-	readonly expiresAtMs: number;
-	readonly nowMs: number;
+	readonly expiresAtMs: EpochMs;
+	readonly nowMs: EpochMs;
 	/** Default true. False only for HoBo's own revocation material, revoked after use. */
 	readonly singleUse?: boolean;
 }): Promise<string> {
@@ -77,14 +78,6 @@ export async function sealClaimAction(input: {
 		return secretStoreError(
 			"SECRET_STORE_INVALID",
 			"a claim action needs a plain id and a value",
-		);
-	if (
-		!Number.isSafeInteger(input.expiresAtMs) ||
-		!Number.isSafeInteger(input.nowMs)
-	)
-		return secretStoreError(
-			"SECRET_STORE_INVALID",
-			`the claim action ${input.id} needs whole-millisecond expiry and clock times`,
 		);
 	if (input.expiresAtMs <= input.nowMs)
 		return secretStoreError(
@@ -112,7 +105,7 @@ export function secretStoreClaimItem(input: {
 	readonly strategy: string;
 	readonly mode: OwnershipTransitionMode;
 	readonly oneTimeActionRef: string;
-	readonly deadlineMs: number;
+	readonly deadlineMs: EpochMs;
 	readonly credentials: CredentialContinuity;
 	readonly creatorAuthorityAfterClaim: CreatorAuthorityAfterClaim;
 	readonly verificationRef: string;
