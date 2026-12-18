@@ -237,6 +237,17 @@ describe("Commands", () => {
 		expect(calls).toHaveLength(1);
 	});
 
+	it("sends hobo serve to a terminal instead of a call that never answers", () => {
+		const { caller, calls } = recordingCaller(async () => undefined);
+		render(<Commands caller={caller} verbs={VERBS} />);
+		fireEvent.click(screen.getByRole("button", { name: /^serve / }));
+		expect(screen.queryByRole("button", { name: "Run hobo serve" })).toBeNull();
+		expect(screen.getByText(/runs until you stop it/).textContent).toContain(
+			"terminal",
+		);
+		expect(calls).toHaveLength(0);
+	});
+
 	it("stops waiting for a slow command", async () => {
 		const caller: CommandCaller = {
 			callTool: (_server, _tool, _input, options) =>

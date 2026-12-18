@@ -7,6 +7,7 @@ export type VerbEntry = Readonly<{
 	role: string;
 	summary: string;
 	effect: VerbEffect;
+	runsUntilStopped: boolean;
 	usage: readonly string[];
 	about: readonly string[];
 	examples: readonly (readonly string[])[];
@@ -167,6 +168,7 @@ export function verbEntry(
 		role: verb.role,
 		summary: verb.summary,
 		effect: effectOf(verb.name, verb.role),
+		runsUntilStopped: verb.name === "serve",
 		usage: parsed.usage,
 		about: withoutSummary(parsed.about, verb.summary),
 		examples: parsed.examples,

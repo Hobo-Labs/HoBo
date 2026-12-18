@@ -160,72 +160,85 @@ function VerbDetail({
 					{paragraph}
 				</p>
 			))}
-			<form data-slot="verb-form" onSubmit={submit}>
-				<label htmlFor="verb-args">Arguments</label>
-				<input
-					id="verb-args"
-					name="args"
-					autoComplete="off"
-					spellCheck={false}
-					value={argsText}
-					placeholder={
-						verb.examples[0] === undefined
-							? "Leave empty to use the defaults"
-							: `For example: ${quoteArgs(verb.examples[0])}`
-					}
-					onChange={(event) => {
-						setArgsText(event.target.value);
-						setConfirming(false);
-					}}
-				/>
-				{verb.examples.length > 0 ? (
-					<div data-slot="examples">
-						<span id="examples-label">Examples</span>
-						<ul aria-labelledby="examples-label">
-							{verb.examples.map((example) => {
-								const text = quoteArgs(example);
-								return (
-									<li key={text}>
-										<button
-											type="button"
-											onClick={() => {
-												setArgsText(text);
-												setConfirming(false);
-											}}
-										>
-											<code>{text}</code>
-										</button>
-									</li>
-								);
-							})}
-						</ul>
-					</div>
-				) : null}
-				{confirming ? (
-					<div data-slot="confirm" role="alert">
-						<p>
-							<code>hobo {verb.name}</code>: {verb.summary}. Run it?
-						</p>
-						<button type="submit" data-slot="danger">
-							Run hobo {verb.name}
-						</button>
-						<button type="button" onClick={() => setConfirming(false)}>
-							Cancel
-						</button>
-					</div>
-				) : (
-					<div data-slot="verb-buttons">
-						<button type="submit" data-slot="run-verb" disabled={running}>
-							{running ? "Running…" : `Run hobo ${verb.name}`}
-						</button>
-						{running ? (
-							<button type="button" onClick={() => controller.current?.abort()}>
-								Stop
+			{verb.runsUntilStopped ? (
+				<div data-slot="terminal-only">
+					<p>
+						<code>hobo {verb.name}</code> runs until you stop it, so a call from
+						here would never finish. Start it in a terminal and stop it with
+						Ctrl+C.
+					</p>
+				</div>
+			) : (
+				<form data-slot="verb-form" onSubmit={submit}>
+					<label htmlFor="verb-args">Arguments</label>
+					<input
+						id="verb-args"
+						name="args"
+						autoComplete="off"
+						spellCheck={false}
+						value={argsText}
+						placeholder={
+							verb.examples[0] === undefined
+								? "Leave empty to use the defaults"
+								: `For example: ${quoteArgs(verb.examples[0])}`
+						}
+						onChange={(event) => {
+							setArgsText(event.target.value);
+							setConfirming(false);
+						}}
+					/>
+					{verb.examples.length > 0 ? (
+						<div data-slot="examples">
+							<span id="examples-label">Examples</span>
+							<ul aria-labelledby="examples-label">
+								{verb.examples.map((example) => {
+									const text = quoteArgs(example);
+									return (
+										<li key={text}>
+											<button
+												type="button"
+												onClick={() => {
+													setArgsText(text);
+													setConfirming(false);
+												}}
+											>
+												<code>{text}</code>
+											</button>
+										</li>
+									);
+								})}
+							</ul>
+						</div>
+					) : null}
+					{confirming ? (
+						<div data-slot="confirm" role="alert">
+							<p>
+								<code>hobo {verb.name}</code>: {verb.summary}. Run it?
+							</p>
+							<button type="submit" data-slot="danger">
+								Run hobo {verb.name}
 							</button>
-						) : null}
-					</div>
-				)}
-			</form>
+							<button type="button" onClick={() => setConfirming(false)}>
+								Cancel
+							</button>
+						</div>
+					) : (
+						<div data-slot="verb-buttons">
+							<button type="submit" data-slot="run-verb" disabled={running}>
+								{running ? "Running…" : `Run hobo ${verb.name}`}
+							</button>
+							{running ? (
+								<button
+									type="button"
+									onClick={() => controller.current?.abort()}
+								>
+									Stop
+								</button>
+							) : null}
+						</div>
+					)}
+				</form>
+			)}
 			{verb.usage.length > 0 ? (
 				<details data-slot="usage">
 					<summary>Usage</summary>

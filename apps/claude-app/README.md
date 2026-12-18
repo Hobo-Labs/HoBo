@@ -90,7 +90,9 @@ verb appears without a change here. Verbs are grouped by role. Each one shows
 its summary, its help paragraphs, its usage and its examples, and is marked
 Reads only (read-only, diagnostics and observability roles), Makes changes,
 or Removes resources (`down`, `erase`). A verb that removes resources asks for
-a second press before it runs.
+a second press before it runs. `serve` runs until it is stopped, so it has no
+Run button: the view says to start it in a terminal, and `hobo-mcp` refuses it
+with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`).
 
 Run calls `mcp.callTool("host:hobo", <verb>, {cwd, camp, args})` once, with
 `cache: false`. The project folder and Camp are saved as a `CommandSettings`
