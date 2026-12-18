@@ -97,6 +97,24 @@ describe("a Cloudflare temporary account as the secret store", () => {
 		expect(transport.requests).toHaveLength(0);
 	});
 
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+		"creates nothing on a clock reading of %s",
+		async (reading) => {
+			const transport = stubCloudflare();
+			await expect(
+				provisionCloudflareTemporaryStore({
+					transport,
+					consent,
+					deploymentRef: "ci-vercel",
+					store: createOneTimeActionStore(passthrough),
+					scope: claimScopeFor("ci-vercel", {}),
+					now: new Date(reading),
+				}),
+			).rejects.toMatchObject({ code: "SECRET_STORE_INVALID" });
+			expect(transport.requests).toHaveLength(0);
+		},
+	);
+
 	it("seals Cloudflare's claim URL into the HoBo claim, with Cloudflare's deadline", async () => {
 		const transport = stubCloudflare();
 		const store = createOneTimeActionStore(passthrough);
