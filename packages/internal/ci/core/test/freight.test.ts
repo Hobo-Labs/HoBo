@@ -124,6 +124,38 @@ describe("HoBo's own deliverables as Freight", () => {
 		);
 	});
 
+	it("refuses credential material in a provenance issuer or predicate type", () => {
+		const manifest = ciFreightManifest({
+			deliverable: HOBO_DELIVERABLES.relay,
+			digest: `sha256:${sha("x")}`,
+			sizeBytes: 1,
+			build,
+			provenance: ciProvenanceStatement(build, [
+				{ name: "relay/bundle", digest: `sha256:${sha("x")}` },
+			]),
+		});
+		const leaked = "https://user:hunter2@issuer.example/";
+		for (const field of ["issuer", "predicateType"] as const) {
+			const tampered = {
+				...manifest,
+				provenance: manifest.provenance.map((ref) => ({
+					...ref,
+					[field]: leaked,
+				})),
+			};
+			expect(() => writeCiFreightManifest(tampered), field).toThrow(
+				expect.objectContaining({
+					reasons: [
+						expect.objectContaining({
+							code: CI_FREIGHT_REASON.secretInRecord,
+							subject: `provenance[0].${field}`,
+						}),
+					],
+				}),
+			);
+		}
+	});
+
 	it("records provenance as an in-toto v1 statement with an SLSA v1 predicate over every subject", () => {
 		const subjects = [
 			{ name: "sdk/tarball", digest: `sha256:${sha("b")}` },
