@@ -157,7 +157,7 @@ export function internalRouterBase(
  * Convention: `.with({ provider, option: "env", config: { KEY: "value" } })`.
  */
 export function collectBindleEnvInjections(definition: BindleDefinition) {
-	const env: Record<string, string> = {};
+	const env: [string, string][] = [];
 	for (const record of Object.values(definition.resources)) {
 		for (const annotation of record.annotations) {
 			if (annotation.option !== "env") continue;
@@ -167,12 +167,12 @@ export function collectBindleEnvInjections(definition: BindleDefinition) {
 					isJsonNumber(value) ||
 					isJsonBoolean(value)
 				) {
-					env[key] = String(value);
+					env.push([key, String(value)]);
 				}
 			}
 		}
 	}
-	return env;
+	return Object.fromEntries(env);
 }
 
 export function installInternalRouter(
