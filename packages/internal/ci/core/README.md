@@ -850,7 +850,7 @@ The configuration parser rejects duplicate provider-account offers; this
 check also protects direct calls to the public router with unvalidated data.
 An unknown observation time cannot prove that completed local usage was
 included, so that usage remains counted. See the
-[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/SKILL.md)
+[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/)
 for the model, generated tests, and assumptions.
 The skill also runs weakened models, a weakened proof, and broken scratch
 implementations, then restores and reruns the generated routing properties.
@@ -868,7 +868,7 @@ stateDiagram-v2
   ReadObservations --> Refused: highest exposure exceeds budget
 ```
 
-The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/SKILL.md)
+The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/)
 models the post-claim time check. This projection hides 13 same-label steps
 from 24 modeled steps.
 
