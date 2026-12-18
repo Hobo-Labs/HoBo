@@ -100,6 +100,14 @@
 			"types": "./dist/ports/iac-program.d.ts",
 			"default": "./dist/ports/iac-program.js"
 		},
+		"./order": {
+			"types": "./dist/order.d.ts",
+			"default": "./dist/order.js"
+		},
+		"./order-laws": {
+			"types": "./dist/order-laws.d.ts",
+			"default": "./dist/order-laws.js"
+		},
 		"./provider-mapping": {
 			"types": "./dist/ports/provider-mapping.d.ts",
 			"default": "./dist/ports/provider-mapping.js"
@@ -130,5 +138,13 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0"
+	},
+	"peerDependencies": {
+		"fast-check": "^4.3.0"
+	},
+	"peerDependenciesMeta": {
+		"fast-check": {
+			"optional": true
+		}
 	}
 }

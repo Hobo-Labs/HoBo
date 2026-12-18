@@ -299,7 +299,9 @@ pnpm --filter @hobo/core run test:contract:provider
 
 `test` builds the package first only when run outside turbo
 (`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
-test task never rewrites `dist/` while dependent suites import it.
+test task never rewrites `dist/` while dependent suites import it, because CI
+runs several workspace test commands at once and dependents compile against
+these declarations while their own tests run.
 
 ## Parse, don't validate
 
@@ -335,6 +337,35 @@ protobuf records write `provider_id` as a string at tag 8.
 `parseTrafficRoutingPlanRecord` and `toTrafficRoutingPlanRecord` reconcile the
 generated protobuf record/JSON enums with that frozen domain view; protobuf's
 absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]`.
+
+## Ordered values
+
+`@hobo/core/order` gives each ordered domain type one constructor and one
+comparator, so a raw string never reaches `sort`, `<` or `localeCompare`:
+
+| Type | Constructor | Comparator | Order |
+| --- | --- | --- | --- |
+| `Instant` | `instant(ms)`, `parseInstant(isoText)` | `compareInstants` | milliseconds since the epoch; ISO text needs an offset and is converted, so precision and offset never change the order |
+| `Sequence` | `sequence(n)` | `compareSequences` | numeric, safe integers only |
+| `Semver` | `semver(text)` | `compareSemver` | SemVer 2.0.0 precedence (numeric identifiers compare as numbers, `1.0.0-0` before `1.0.0-alpha`), then build metadata by code unit so only identical text compares equal |
+| `KeyTuple` | `keyTuple(...segments)` | `compareKeyTuples` | segment by segment: numbers and bigints by value, then numbers before bigints, then strings by code unit; a prefix sorts first |
+| `string` | — | `compareCodeUnits` | UTF-16 code units, the order `Array.prototype.sort` uses |
+
+Each comparator returns `-1`, `0` or `1`, returns `0` only for equal values, and
+is reflexive, antisymmetric and transitive. Constructors throw `RangeError` on
+values outside the type: NaN or infinite numbers, ISO text without an offset or
+naming no calendar time, unsafe integers, and text that is not SemVer.
+
+`@hobo/core/order-laws` checks those laws for any comparator.
+`assertTotalOrder(compare, arbitrary, { equals })` runs fast-check over samples
+with repeats and fails on a comparator that is not reflexive, antisymmetric or
+transitive, returns a non-number, or calls two values equal that `equals`
+(deep strict equality by default) separates. It then runs
+`assertSortStableAndIdempotent`, which checks that sorting with the comparator
+keeps equal elements in input order and that sorting the result again changes
+nothing. `fc` is re-exported for arbitraries; the module needs `fast-check`, an
+optional peer dependency, and is meant for tests. The anti-slop Oxlint rule
+`no-partial-order-comparison` flags the code shapes these types replace.
 
 ## Where a user's HoBo state lives (`@hobo/core/hobo-home`)
 
