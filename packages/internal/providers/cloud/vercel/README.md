@@ -425,6 +425,9 @@ Neither the proto nor the CUE is compiled at runtime: this package declares no
 declaration shares a name with a message, the declaration carries a
 bare `parallel-type-allowed:` marker.
 
+Fields of a parsed Vercel response or `desired` record are read as own
+properties only, so an inherited name such as `constructor` reads as missing.
+
 ## Architecture evidence
 
 **Parse, don't validate.** Untrusted provider bytes cross exactly one boundary

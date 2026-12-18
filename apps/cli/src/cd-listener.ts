@@ -128,6 +128,16 @@ function json(status: number, value: CdHttpStatus): FeedResponse {
 	};
 }
 
+export function loopbackHostHeader(
+	header: string | undefined,
+	port: number | undefined,
+): boolean {
+	const match = /^(\[::1\]|[^:[\]]+)(?::(\d+))?$/u.exec(header ?? "");
+	if (match === null || port === undefined) return false;
+	const name = match[1] === "[::1]" ? "::1" : (match[1] ?? "");
+	return loopback(name.toLowerCase()) && match[2] === String(port);
+}
+
 export function sanitizedCdHealth(report: HealthReport): HealthReport {
 	const checks: { name: string; ok: boolean; detail: string }[] = [];
 	let reconcilers: boolean | undefined;
@@ -296,6 +306,14 @@ export async function startCdListener(
 					return await sendCdResponse(
 						res,
 						json(400, { ok: false, code: "invalid-path" }),
+					);
+				if (
+					access.kind === "loopback" &&
+					!loopbackHostHeader(req.headers.host, req.socket.localPort)
+				)
+					return await sendCdResponse(
+						res,
+						json(421, { ok: false, code: "misdirected-host" }),
 					);
 				if (path === "/healthz")
 					return await sendCdResponse(res, json(200, { ok: true }));
