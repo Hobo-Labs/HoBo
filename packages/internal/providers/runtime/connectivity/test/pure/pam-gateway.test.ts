@@ -29,7 +29,7 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(session.protocol).toBe("hobo-svid");
 		const v = gw.verifyLocalSession(session.sessionToken);
 		expect(v.ok).toBe(true);
-		await gw.renewSession(session.sessionId);
+		await gw.renewSession(session.sessionId, { subject: "user:dev" });
 		await gw.endSession(session.sessionId);
 		expect(gw.auditEvents.map((e) => e.type)).toEqual(
 			expect.arrayContaining([
@@ -165,6 +165,71 @@ describe("PAM gateway complete secretless broker", () => {
 			keys,
 		});
 		expect(bad.ok).toBe(false);
+	});
+
+	it("verifies ES256 session tokens it mints and rejects a tampered one", () => {
+		const keys = createSessionBrokerKeys({ useEs256: true });
+		const { token, claims } = mintSessionToken({
+			keys,
+			claims: {
+				sid: "s1",
+				sub: "user:a",
+				tgt: "ssh:t",
+				env: "staging",
+				kind: "teleport",
+				station: "st",
+				ttlSeconds: 60,
+			},
+		});
+		const ok = verifySessionToken({ token, keys, expectedEnv: "staging" });
+		expect(ok).toEqual({ ok: true, claims });
+		const [header, payload, signature] = token.split(".") as [
+			string,
+			string,
+			string,
+		];
+		const flipped = `${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`;
+		expect(
+			verifySessionToken({ token: `${header}.${payload}.${flipped}`, keys }),
+		).toMatchObject({ ok: false, code: "bad-signature" });
+		expect(
+			verifySessionToken({ token, keys: createSessionBrokerKeys() }),
+		).toMatchObject({ ok: false, code: "unsupported-alg" });
+	});
+
+	it("rejects an HS256 signature of a different length", () => {
+		const keys = createSessionBrokerKeys();
+		const { token } = mintSessionToken({
+			keys,
+			claims: {
+				sid: "s1",
+				sub: "user:a",
+				tgt: "ssh:t",
+				env: "staging",
+				kind: "boundary",
+				station: "st",
+				ttlSeconds: 60,
+			},
+		});
+		expect(verifySessionToken({ token: `${token}AA`, keys })).toMatchObject({
+			ok: false,
+			code: "bad-signature",
+		});
+	});
+
+	it("grants cross-env reach only to the explicit grant tag", () => {
+		const acl = renderEnvIsolationTailscaleAcl({
+			crossEnvGrantTags: [
+				{ from: "staging", to: "production", grantTag: "grant-stage-to-prod" },
+			],
+		});
+		const toProduction = acl.acls.filter((rule) =>
+			rule.dst.includes("tag:env-production:*"),
+		);
+		expect(toProduction.map((rule) => rule.src)).toEqual([
+			["tag:env-production"],
+			["tag:grant-stage-to-prod"],
+		]);
 	});
 
 	it("renders fail-closed Tailscale ACL document", () => {
