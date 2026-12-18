@@ -104,6 +104,11 @@ snapshot. The lowest total expected cost wins among complete eligible plans.
 Equal totals retain the first path in local price and definition order.
 The registry and capability checks must be deterministic across replays.
 
+When an intent names a region, Matching drops every capable definition whose
+declared regions exclude it and records the reason. If none is left it returns
+`placement.region-unavailable` instead of writing an unoffered region into the
+plan. A definition that declares no regions is not bound to one.
+
 The search visits at most 128 paths, including rejected branches. If more
 remain, the planner returns `budget.search-incomplete` without a commitment.
 Narrow placement criteria to reduce the search space. This result says
@@ -185,6 +190,12 @@ cross-process races remain the shared authority's responsibility. Provider billi
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
 ## Reviewing charges after a placement
+
+The estimate-versus-actual form of `reconcileCost` compares each charged line
+with its own estimate through `reconcileEntries` from `@hobo/core/decision`.
+The status is `reconciled` only when every line is within tolerance. Lines
+that diverge both ways are `mixed`, never netted against each other, and an
+amount that cannot be compared is `unverifiable`.
 
 Pass the authorized account’s recorded offer, measured usage, dated charges and
 final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
