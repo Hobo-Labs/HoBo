@@ -146,7 +146,9 @@ function providerFactoryFrom(
 	declaration: PluginExtensionDeclaration,
 	moduleExports: JsonObject,
 ) {
-	const candidate = moduleExports[declaration.export];
+	const candidate = Object.hasOwn(moduleExports, declaration.export)
+		? moduleExports[declaration.export]
+		: undefined;
 	if (!(candidate instanceof Function)) {
 		throw new PluginLoadError(
 			"HOBO_PLUGIN_EXPORT_MISSING",

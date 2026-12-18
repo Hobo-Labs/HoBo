@@ -23,7 +23,7 @@ export interface StationCommandDeps {
 
 function flagString(flags: JsonObject, ...names: string[]): string | undefined {
 	for (const n of names) {
-		const v = flags[n];
+		const v = Object.hasOwn(flags, n) ? flags[n] : undefined;
 		if (isJsonString(v) && v.length > 0) return v;
 	}
 	return undefined;
