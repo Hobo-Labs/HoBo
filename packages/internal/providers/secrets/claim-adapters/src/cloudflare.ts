@@ -22,7 +22,7 @@
  * (read 2026-11-12).
  */
 
-import type { ClaimBundle, OneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle } from "@hobo/claims";
 import {
 	type ConsentEvidenceInput,
 	createInMemoryConsentLedger,
@@ -33,14 +33,13 @@ import {
 	type TemporaryAccountTransportPort,
 } from "@hobo/cloud-cloudflare";
 import {
-	type ClaimScope,
 	SECRET_STORE_CLAIM_ITEM,
 	SecretStoreError,
-	sealClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
 } from "@hobo/identity-secret-store-claim";
+import { type ClaimActionCustody, sealCustodyAction } from "./claim-custody.js";
 
 // public-contract: the claim item's provider id; `hobo claim open` redeems with it.
 export const CLOUDFLARE_PROVIDER_ID = "cloudflare-temporary";
@@ -52,18 +51,16 @@ export type CloudflareStoreReceipt = Readonly<{
 	consentEvidenceRef: string;
 }>;
 
-export async function provisionCloudflareTemporaryStore(input: {
-	readonly transport: TemporaryAccountTransportPort;
-	/** The human's acceptance; absent means no account is created. */
-	readonly consent: ConsentEvidenceInput | undefined;
-	readonly deploymentRef: string;
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly now: Date;
-	readonly idempotencyKey?: string;
-}): Promise<
-	Readonly<{ receipt: CloudflareStoreReceipt; bundle: ClaimBundle }>
-> {
+export async function provisionCloudflareTemporaryStore(
+	input: {
+		readonly transport: TemporaryAccountTransportPort;
+		/** The human's acceptance; absent means no account is created. */
+		readonly consent: ConsentEvidenceInput | undefined;
+		readonly deploymentRef: string;
+		readonly now: Date;
+		readonly idempotencyKey?: string;
+	} & ClaimActionCustody,
+): Promise<Readonly<{ receipt: CloudflareStoreReceipt; bundle: ClaimBundle }>> {
 	if (input.consent === undefined)
 		throw new SecretStoreError(
 			"SECRET_STORE_CONSENT_REQUIRED",
@@ -72,7 +69,7 @@ export async function provisionCloudflareTemporaryStore(input: {
 	const nowMs = input.now.getTime();
 	const vault = createInMemoryOneTimeActionVault();
 	const custody = createInMemorySecretCustody();
-	const audienceRef = `hobo-secret-store:${input.scope.sessionId}`;
+	const audienceRef = `hobo-secret-store:${input.deploymentRef}`;
 	try {
 		const receipt = await provisionTemporaryAccountYard({
 			transport: input.transport,
@@ -97,9 +94,7 @@ export async function provisionCloudflareTemporaryStore(input: {
 
 		const deadlineMs = receipt.lease.claimExpiresAtMs;
 		const bundleId = secretStoreBundleId(input.deploymentRef, nowMs);
-		const action = await sealClaimAction({
-			store: input.store,
-			scope: input.scope,
+		const action = await sealCustodyAction(input, {
 			id: `${bundleId}.owner`,
 			audience: CLOUDFLARE_PROVIDER_ID,
 			value: claimUrl,
