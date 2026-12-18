@@ -53,7 +53,7 @@ export function createMonitoringVerifier(
 				!/^Bearer [A-Za-z0-9_.-]+$/i.test(header)
 			)
 				return;
-			const record = identity.activeSvids.get(identityId);
+			const record = identity.currentSvid(identityId);
 			if (
 				!record ||
 				record.subject !== subject ||
@@ -68,7 +68,7 @@ export function createMonitoringVerifier(
 					Number.isSafeInteger(time) &&
 					time >= 0 &&
 					time < expiry &&
-					identity.activeSvids.get(identityId) === record &&
+					identity.isCurrent(record, new Date(time).toISOString()) &&
 					isCurrent() === true
 				);
 			}
