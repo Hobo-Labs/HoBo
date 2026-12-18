@@ -49,6 +49,7 @@ export interface CliFlags {
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
 	readonly token: string | null;
+	readonly tokenFile?: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -118,6 +119,7 @@ export function parseArgv(
 		anonymous: false,
 		temporary: false,
 		token: null,
+		tokenFile: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -408,6 +410,7 @@ type VerbScopedOption =
 			verbs: readonly string[];
 			key: ValueOptionKey;
 			value: true;
+			standardInput?: true;
 			validate?: (value: string) => void;
 	  }>
 	| Readonly<{
@@ -496,6 +499,10 @@ const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
 	["--anonymous", { verbs: ["up"], key: "anonymous", value: false }],
 	["--temporary", { verbs: ["up"], key: "temporary", value: false }],
 	["--token", { verbs: ["claim"], key: "token", value: true }],
+	[
+		"--token-file",
+		{ verbs: ["claim"], key: "tokenFile", value: true, standardInput: true },
+	],
 ]);
 
 function parseVerbScopedOption(
@@ -509,7 +516,10 @@ function parseVerbScopedOption(
 	if (option === undefined || verb === null || !option.verbs.includes(verb))
 		throw unknownOption(token, verb);
 	if (option.value) {
-		const value = takeValue(argv, index, token);
+		const value =
+			option.standardInput && argv[index + 1] === "-"
+				? "-"
+				: takeValue(argv, index, token);
 		option.validate?.(value);
 		flags[option.key] = value;
 		return index + 1;

@@ -112,7 +112,7 @@ jobs:
   candidate:
     name: Build and verify the Pages candidate
     needs: [relay-candidate, freshness]
-    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
+    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
     runs-on: ${{ needs.relay-candidate.outputs.runner }}
     timeout-minutes: 40
     permissions:
