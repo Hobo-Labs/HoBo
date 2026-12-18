@@ -12,6 +12,7 @@ import {
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { MIGRATION_LABEL } from "@hobo/cd-core/promotion";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	APPLICATION_PORT,
 	type ApplicationBundle,
@@ -164,7 +165,14 @@ export async function readApplication(
 ): Promise<ApplicationBundle> {
 	if (manifest.declarationHash !== declarationHash)
 		throw new Error("Application declaration mismatch.");
-	const members = new Map(manifest.artifacts.map((a) => [a.name, a]));
+	const collected = collectUnique(
+		manifest.artifacts,
+		(artifact) => artifact.name,
+		() => false,
+	);
+	if (collected.kind !== "ok")
+		throw new Error("Duplicate application artifact.");
+	const members = collected.entries;
 	async function load(name: string, limit: number) {
 		const ref = members.get(name);
 		const digest = ref && parseDigest(ref.digest);

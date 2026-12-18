@@ -8,6 +8,8 @@ import {
 	parseReadRequest,
 	type ReleaseActionPorts,
 } from "@hobo/cd-core/service";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import type { CdOperatorGrant } from "./_generated/cue/hobo/types.js";
 import type { CdOperatorRequest } from "./cd-listener.js";
 import type { CdReleaseOperators } from "./cd-operators.js";
@@ -365,6 +367,11 @@ export async function serveProductionCd(
 	input: ServeInput & { proposalInventory?: ProductionProposalInventory },
 ) {
 	if (input.simulate || input.topologyFiles?.length) return unavailable();
+	const tenant = inputOrDefault(
+		"HOBO_TENANT",
+		readEnvironment(input.env, "HOBO_TENANT", checkInputText),
+		"local",
+	);
 	const sessions = createCdOwnerSessions(input);
 	try {
 		const { cwd, env, hoboHome } = input;
@@ -378,7 +385,6 @@ export async function serveProductionCd(
 			if (!value || Buffer.byteLength(value) > 1048576) return unavailable();
 			return value;
 		};
-		const tenant = env.HOBO_TENANT?.trim() || "local";
 		const prepare = async () => {
 			const access = await productionAccess(read, tenant);
 			const { openProductionInputs } = await import(

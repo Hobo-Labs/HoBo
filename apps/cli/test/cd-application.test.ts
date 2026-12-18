@@ -57,6 +57,15 @@ it("records portable application bytes through the authorized CLI and refuses in
 		await expect(
 			readApplication(manifest, { get: async () => Buffer.from("corrupt") }),
 		).rejects.toThrow();
+		await expect(
+			readApplication(
+				{
+					...manifest,
+					artifacts: [...manifest.artifacts, ...manifest.artifacts.slice(0, 1)],
+				},
+				host.cd.artifacts,
+			),
+		).rejects.toThrow("Duplicate application artifact.");
 		await writeFile(join(home, "index.html"), "next");
 		expect((await record()).ok).toBe(true);
 		expect(await host.cd.freight.list({})).toHaveLength(2);

@@ -226,11 +226,12 @@ export function createAgentVaultBroker(
 
 	async function open(
 		project: Discovered,
-		services: readonly string[],
+		services: ReadonlySet<string>,
 	): Promise<Opened> {
+		const serviceNames = [...services];
 		const session = await api.createSession({
 			projectId: project.projectId,
-			services,
+			services: serviceNames,
 			ttl: SESSION_TTL,
 			label: SESSION_LABEL,
 		});
@@ -238,7 +239,10 @@ export function createAgentVaultBroker(
 		try {
 			const described = await api.sessionServices(session.token);
 			const credentials = new Map(
-				services.map((service) => [service, credentialOf(described, service)]),
+				serviceNames.map((service) => [
+					service,
+					credentialOf(described, service),
+				]),
 			);
 			const proxies = await api.listProxies(project.projectId);
 			const existing = proxies.find(
@@ -283,7 +287,7 @@ export function createAgentVaultBroker(
 					? Number.NaN
 					: Date.parse(session.expiresAt);
 			return Object.freeze({
-				services,
+				services: serviceNames,
 				sessionId: session.id,
 				credentials,
 				proxy,
@@ -307,9 +311,7 @@ export function createAgentVaultBroker(
 			if (current?.services.includes(service) && now() < current.renewAtMs)
 				return current;
 			if (closed) refuse("HOBO_AGENT_VAULT_UNAVAILABLE", CLOSED);
-			const services = [
-				...new Set([...(current?.services ?? []), service]),
-			].sort();
+			const services = new Set([...(current?.services ?? []), service].sort());
 			opened = undefined;
 			await shut(current);
 			const fresh = await open(project, services);
