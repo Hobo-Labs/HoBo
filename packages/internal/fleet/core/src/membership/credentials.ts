@@ -15,6 +15,7 @@ import {
 	SessionTicketSchema,
 	type SignedEnvelope,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import { ROTATION_CONTEXT, SESSION_TICKET_CONTEXT } from "../contexts.js";
 import { parseMemberId } from "../ids.js";
 import {
@@ -32,7 +33,6 @@ import {
 	type Ctx,
 	type Device,
 	refuse,
-	sha256Hex,
 	stateRefusal,
 	withRetry,
 } from "./context.js";
