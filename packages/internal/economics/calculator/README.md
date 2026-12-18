@@ -1018,3 +1018,5 @@ WorkReplay binds the certificate wallet loop and the emitted purchase guards. Fo
 GrantReplay compares the compiled funding guards with wallet replay over arbitrary stage prefixes. It checks duplicate, schedule, order and window error priority, including the initial stage omitted from the pairwise certificate. Active grants preserve the amount and the existence of a zero balance even at the last uint32 time.
 
 DemandReplay joins the emitted adjustment and credit operations with the invoice terms and concrete demand replay. For any settlement asset, the three folds retain the same signed balance and key presence. The final negative balance scan preserves refund rejection across assets, including offsetting lines and cash-only charges.
+
+RecordReplay binds the certificate record matcher and checks the union of value, presence and report keys for an arbitrary probe. An explicit presence flag overrides a default value entry. The comparison rejects missing, extra and unequal fields while preserving earlier failures and accepting present zero amounts.
