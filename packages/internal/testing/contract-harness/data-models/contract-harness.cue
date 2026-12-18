@@ -7,7 +7,7 @@ package contract_harness
 }
 
 #PactRequest: {
-	method:   "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+	method:   "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
 	path:     =~"^/"
 	headers?: {[string]: string}
 	body?:    _

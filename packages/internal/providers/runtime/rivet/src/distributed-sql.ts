@@ -169,7 +169,7 @@ async function acquire(
 		return denied("INVALID_INPUT");
 	return transaction(database, authorizedUntil, async (tx, state, now) => {
 		const existing = await tx.execute<Row>(
-			"SELECT holder, token, expires FROM hobo_journal_grants WHERE request=?",
+			"SELECT holder, token AS fence_token, expires FROM hobo_journal_grants WHERE request=?",
 			input.requestId,
 		);
 		if (existing.length > 1) throw new Error("duplicate grant");
@@ -177,16 +177,16 @@ async function acquire(
 		if (prior !== undefined) {
 			if (prior.holder !== input.holderId) return denied("REQUEST_ID_CONFLICT");
 			if (
-				!integer(prior.token) ||
+				!integer(prior.fence_token) ||
 				!integer(prior.expires) ||
 				state.request !== input.requestId ||
-				state.epoch !== prior.token ||
+				state.epoch !== prior.fence_token ||
 				now >= prior.expires
 			)
 				return denied("LEASE_EXPIRED");
 			return {
 				status: "acquired",
-				fenceToken: prior.token,
+				fenceToken: prior.fence_token,
 				expiresAtMs: prior.expires,
 				duplicate: true,
 			};

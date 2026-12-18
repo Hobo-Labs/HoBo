@@ -82,11 +82,8 @@ describe("createMemoryCredentialIssuer", () => {
 			ttlMs: 60_000,
 		});
 		expect(b.verify(token, AUDIENCE, NOW).ok).toBe(false);
-		const [h, p, s] = token.split(".");
-		const claims = JSON.parse(
-			Buffer.from(p ?? "", "base64url").toString("utf8"),
-		);
-		const forged = `${h}.${Buffer.from(JSON.stringify({ ...claims, sub: "dev_ffffffffffffffffffffffffffffffff" })).toString("base64url")}.${s}`;
+		const [h, , s] = token.split(".");
+		const forged = `${h}.${Buffer.from(JSON.stringify({ ...decodeCompactJws(token)?.payload, sub: "dev_ffffffffffffffffffffffffffffffff" })).toString("base64url")}.${s}`;
 		expect(a.verify(forged, AUDIENCE, NOW).ok).toBe(false);
 		expect(a.verify("garbage", AUDIENCE, NOW).ok).toBe(false);
 	});

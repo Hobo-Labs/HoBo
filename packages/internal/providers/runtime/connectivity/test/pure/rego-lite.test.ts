@@ -108,6 +108,26 @@ describe("parseRegoLiteDocument", () => {
 		expect(() => parseRegoLiteDocument({ rules: [{}] })).toThrow(/effect/u);
 	});
 
+	it("refuses an action list holding a non-string", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", actions: ["a", 7, null, "b"] }],
+			}),
+		).toThrow("rego-lite.rules[0].actions[1] must be a string");
+	});
+
+	it("refuses actions that are not an array", () => {
+		expect(() =>
+			parseRegoLiteDocument({ rules: [{ effect: "allow", actions: "a" }] }),
+		).toThrow("rego-lite.rules[0].actions must be a non-empty array");
+	});
+
+	it("refuses an empty action list instead of widening the rule", () => {
+		expect(() =>
+			parseRegoLiteDocument({ rules: [{ effect: "allow", actions: [] }] }),
+		).toThrow("rego-lite.rules[0].actions must be a non-empty array");
+	});
+
 	it("rejects an action list with a non-string entry", () => {
 		expect(() =>
 			parseRegoLiteDocument({
@@ -129,6 +149,37 @@ describe("parseRegoLiteDocument", () => {
 			rules: [{ effect: "allow", when: { sameTenant: true } }],
 		});
 		expect(parsed.rules[0]?.when).toEqual({ sameTenant: true });
+	});
+
+	it("refuses a non-object when clause", () => {
+		expect(() =>
+			parseRegoLiteDocument({ rules: [{ effect: "allow", when: "always" }] }),
+		).toThrow("rego-lite.rules[0].when must be an object");
+	});
+
+	it("refuses a malformed predicate instead of dropping it", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", when: { subjectTagsAny: "role:admin" } }],
+			}),
+		).toThrow(
+			"rego-lite.rules[0].when.subjectTagsAny must be a non-empty array",
+		);
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", when: { sameTenant: "yes" } }],
+			}),
+		).toThrow("rego-lite.rules[0].when.sameTenant must be a boolean");
+	});
+
+	it("refuses an unknown predicate", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", when: { sameTenantt: true } }],
+			}),
+		).toThrow(
+			"rego-lite.rules[0].when.sameTenantt is not a rego-lite predicate",
+		);
 	});
 
 	it("rejects a non-object when clause instead of making the rule unconditional", () => {
@@ -181,13 +232,13 @@ describe("parseRegoLiteDocument", () => {
 		).not.toHaveProperty("reason");
 	});
 
-	it("keeps a valid default and drops an invalid one", () => {
+	it("keeps a valid default and refuses an invalid one", () => {
 		expect(parseRegoLiteDocument({ rules: [], default: "allow" }).default).toBe(
 			"allow",
 		);
-		expect(
+		expect(() =>
 			parseRegoLiteDocument({ rules: [], default: "sometimes" }),
-		).not.toHaveProperty("default");
+		).toThrow("rego-lite.default must be allow|deny");
 	});
 
 	it("accepts an empty rule list", () => {
@@ -244,9 +295,9 @@ describe("action matching", () => {
 		expect(effectOf(doc([{ effect: "allow" }]), request())).toBe("allow");
 	});
 
-	it("treats an empty action list as matching everything", () => {
+	it("treats an empty action list as matching nothing", () => {
 		expect(effectOf(doc([{ effect: "allow", actions: [] }]), request())).toBe(
-			"allow",
+			"deny",
 		);
 	});
 
@@ -276,9 +327,30 @@ describe("action matching", () => {
 });
 
 describe("rule ordering", () => {
-	it("takes the first matching rule", () => {
+	it("lets a matching deny override a matching allow in any order", () => {
 		expect(
 			effectOf(doc([{ effect: "deny" }, { effect: "allow" }]), request()),
+		).toBe("deny");
+		expect(
+			effectOf(doc([{ effect: "allow" }, { effect: "deny" }]), request()),
+		).toBe("deny");
+	});
+
+	it("does not let an unknown environment satisfy a cross-env rule", () => {
+		expect(
+			effectOf(
+				doc([{ effect: "allow", when: { sameEnv: false } }]),
+				request({ subjectTags: [], resourceTags: [] }),
+			),
+		).toBe("deny");
+	});
+
+	it("denies when a deny rule cannot be ruled out", () => {
+		expect(
+			effectOf(
+				doc([{ effect: "deny", when: { sameEnv: true } }, { effect: "allow" }]),
+				request({ subjectTags: [], resourceTags: [] }),
+			),
 		).toBe("deny");
 	});
 
@@ -472,13 +544,13 @@ describe("resourceKinds", () => {
 		).toBe("deny");
 	});
 
-	it("ignores an empty kind list rather than matching nothing", () => {
+	it("treats an empty kind list as matching nothing", () => {
 		expect(
 			effectOf(
 				doc([{ effect: "allow", when: { resourceKinds: [] } }]),
 				request(),
 			),
-		).toBe("allow");
+		).toBe("deny");
 	});
 });
 
@@ -523,13 +595,13 @@ describe("subject tags", () => {
 		).toBe("allow");
 	});
 
-	it("ignores an empty tag list", () => {
+	it("treats an empty any-of tag list as matching nothing", () => {
 		expect(
 			effectOf(
 				doc([{ effect: "allow", when: { subjectTagsAny: [] } }]),
 				request(),
 			),
-		).toBe("allow");
+		).toBe("deny");
 	});
 
 	it("requires every predicate in a when clause, not just one", () => {

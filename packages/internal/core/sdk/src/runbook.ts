@@ -108,7 +108,7 @@ function parseFixStep(step: RunbookFixSpec, index: number): RunbookFixStep {
 			'must be "auto" or "require-approval"',
 		);
 	}
-	const args: Record<string, JsonValue> = {};
+	const args: Record<string, JsonValue> = Object.create(null);
 	for (const [key, value] of Object.entries(record)) {
 		if (key === "when" || key === "do" || key === "gate") continue;
 		args[key] = parseArgument(value, `fix[${index}].${key}`, new Set());

@@ -314,10 +314,18 @@ export function parserSource(
 	return `${lines.join("\n")}\n`;
 }
 
+export function jsonSchemaSource(
+	pkg: CuePackageSchema,
+	header: string,
+): string {
+	return `${header}export const definitions = ${JSON.stringify(pkg.schema, null, "\t")};\n`;
+}
+
 export async function emitCuePackage(
 	dataModels: string,
 	definitions: readonly CueDefinition[],
 	runtimeImport: string,
+	options: Readonly<{ jsonSchema?: boolean }> = {},
 ): Promise<Map<string, string>> {
 	const files = new Map<string, string>([
 		["coverage.json", coverageSource(definitions)],
@@ -334,6 +342,8 @@ export async function emitCuePackage(
 		files.set(`${folder}/types.ts`, await typesSource(pkg, header));
 		files.set(`${folder}/validate.ts`, validatorSource(pkg, header));
 		files.set(`${folder}/parse.ts`, parserSource(pkg, runtimeImport, header));
+		if (options.jsonSchema)
+			files.set(`${folder}/schema.ts`, jsonSchemaSource(pkg, header));
 	}
 	return files;
 }

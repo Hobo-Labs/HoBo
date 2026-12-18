@@ -57,6 +57,10 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
   `dependencies` do not list `@hobo/core`, such as the separately published
   `@hobo/economics-pricing`, gets a generated copy of that runtime at
   `src/_generated/cue/cue.ts` and imports it instead;
+- `schema.ts`: only when the package's `package.json` sets
+  `"hobo": { "cueJsonSchema": true }`, the package's JSON Schema as
+  `definitions`, for consumers such as a form or a generative UI library that
+  read JSON Schema rather than TypeScript;
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 
