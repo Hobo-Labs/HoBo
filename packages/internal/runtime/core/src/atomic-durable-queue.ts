@@ -389,7 +389,7 @@ export function createAtomicDurableQueue(
 					before === undefined ||
 					after === undefined ||
 					before.messageId !== after.messageId ||
-					before.signature !== after.signature ||
+					before.contentKey !== after.contentKey ||
 					before.idempotencyKey !== after.idempotencyKey ||
 					before.availableAtMs !== after.availableAtMs ||
 					before.requestedAvailableAtMs !== after.requestedAvailableAtMs ||

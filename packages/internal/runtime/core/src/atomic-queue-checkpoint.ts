@@ -17,7 +17,7 @@ import {
 	type AtomicQueueRequest,
 	type AtomicQueueState,
 	fingerprint,
-	messageSignature,
+	messageContentKey,
 	type QueueResult,
 } from "./atomic-queue-transition.js";
 import {
@@ -79,7 +79,7 @@ function decodeAttrs(
 function messageVector(message: AtomicQueueMessage): unknown[] {
 	return vector([
 		message.messageId,
-		message.signature,
+		message.contentKey,
 		message.idempotencyKey,
 		base64(message.body),
 		attrs(message.attributes),
@@ -289,7 +289,7 @@ function validateReceipt(
 		const message = matchMessage(value.messageId, messages);
 		if (
 			value.idempotencyKey !== message.idempotencyKey ||
-			messageSignature(request.input.message) !== message.signature
+			messageContentKey(request.input.message) !== message.contentKey
 		)
 			invalid();
 		return;
@@ -394,11 +394,11 @@ export function decodeAtomicQueueCheckpoint(
 		).message;
 		if (apply(setHas, keys, [parsed.idempotencyKey])) return invalid();
 		apply(setAdd, keys, [parsed.idempotencyKey]);
-		const signature = text(
+		const contentKey = text(
 			item[1],
 			2 * limits.payloadBytes + 2 * limits.attributeBytes + 200,
 		);
-		if (signature !== messageSignature(parsed)) return invalid();
+		if (contentKey !== messageContentKey(parsed)) return invalid();
 		const availableAtMs = integer(item[5]);
 		const deliveryAttempt = integer(item[7], 0, limits.deliveryAttempts);
 		const leaseId = item[8] === null ? null : text(item[8], limits.nameBytes);
@@ -420,7 +420,7 @@ export function decodeAtomicQueueCheckpoint(
 		}
 		messages[index] = {
 			messageId,
-			signature,
+			contentKey,
 			idempotencyKey: parsed.idempotencyKey,
 			body: parsed.body,
 			attributes: parsed.attributes,
