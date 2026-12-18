@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	InfisicalOidcLoginRequestSchema,
 	InfisicalSecretWriteRequestSchema,
@@ -236,7 +237,7 @@ export function createFakeInfisical(): FakeInfisical {
 			(candidate) =>
 				candidate.kind === "universal-auth" &&
 				candidate.clientId === presented?.clientId &&
-				candidate.clientSecret === presented?.clientSecret,
+				constantTimeEqual(candidate.clientSecret, presented?.clientSecret),
 		);
 		if (identity?.kind !== "universal-auth")
 			return error(401, "Invalid credentials");
@@ -388,24 +389,28 @@ export function createFakeInfisical(): FakeInfisical {
 			if (request.method === "GET" && memberships) {
 				if (access === undefined) return error(401, "Token expired or invalid");
 				const projectId = decodeURIComponent(memberships[1] ?? "");
+				const offset = Number(url.searchParams.get("offset") ?? "0");
+				const limit = Number(url.searchParams.get("limit") ?? "100");
 				return json({
-					identityMemberships: identities.flatMap((identity) =>
-						identity.kind !== "oidc" ||
-						identity.identityId !== access.identityId ||
-						identity.projects?.[projectId] === undefined
-							? []
-							: [
-									{
-										identityId: identity.identityId,
-										roles: [{ role: identity.projects[projectId] }],
-										identity: {
-											id: identity.identityId,
-											name: identity.identityId,
-											projectId,
+					identityMemberships: identities
+						.flatMap((identity) =>
+							identity.kind !== "oidc" ||
+							identity.identityId !== access.identityId ||
+							identity.projects?.[projectId] === undefined
+								? []
+								: [
+										{
+											identityId: identity.identityId,
+											roles: [{ role: identity.projects[projectId] }],
+											identity: {
+												id: identity.identityId,
+												name: identity.identityId,
+												projectId,
+											},
 										},
-									},
-								],
-					),
+									],
+						)
+						.slice(offset, offset + limit),
 				});
 			}
 			if (!url.pathname.startsWith("/api/v4/secrets"))

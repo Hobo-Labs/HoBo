@@ -73,6 +73,7 @@ function keyOf(parts: {
 function usable(observation: PriceObservation): boolean {
 	if (observation.sku.length === 0) return false;
 	if (observation.providerId.length === 0) return false;
+	if (!Number.isFinite(observation.observedAtMs)) return false;
 	const price = observation.minorUnits;
 	return Number.isInteger(price) && price >= 0;
 }

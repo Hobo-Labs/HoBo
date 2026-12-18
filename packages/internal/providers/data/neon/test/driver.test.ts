@@ -190,10 +190,11 @@ describe("observation and ownership", () => {
 
 	it("rejects an observation whose project identity moved", async () => {
 		const { record } = await provisionFixture();
-		const body = {
-			...parseJsonObject(fixture("get-database.claiming.json")),
-			neon_project_id: "fake-project-99999999",
-		};
+		const body = Object.assign(
+			Object.create(null),
+			parseJsonObject(fixture("get-database.claiming.json")),
+			{ neon_project_id: "fake-project-99999999" },
+		);
 		const { driver } = buildDriver([
 			{ status: 200, body: JSON.stringify(body) },
 		]);

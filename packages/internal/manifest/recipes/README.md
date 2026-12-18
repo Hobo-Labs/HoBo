@@ -53,7 +53,8 @@ the catalog snapshot and its digest, the evidence snapshot, and the policy are
 explicit inputs. Equivalent inputs produce byte-identical output regardless of
 declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
-value of the offer.
+value of the offer. That test rebuilds inputs with reversed keys into
+null-prototype records, so every key it reorders stays data.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
@@ -71,6 +72,10 @@ budget, or claim-window limits (`TOO_MANY_CLAIM_ACTIONS`,
 `BOOTSTRAP_POLICY_DENIED`), rests on a product whose evidence is stale, failed,
 or unsigned (`EVIDENCE_STALE`), or weakens a required profile
 (`PROFILE_INCOMPATIBLE`, `REALIZATION_DENIED`).
+
+The operator's `EvidenceVerifier` decides whether a product signature is valid.
+A verifier compares signatures with `constantTimeEqual` from
+`@hobo/core/constant-time`, as the test trust root in `test/fixtures.ts` does.
 
 Preference runs only over recipes that already passed. Fewer trustworthy
 provider and claim boundaries wins: the three-provider polyglot recipe never

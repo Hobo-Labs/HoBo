@@ -222,7 +222,7 @@ that a supplied plan is authorized or that its other fields are correct.
 Earlier invalid requests may already have triggered generation; reconcile any
 associated provider resources and budget holds before retrying.
 
-The [Yard residency validation skill](../../../../.agents/skills/verify-yard-residency-validation/SKILL.md)
+The [Yard residency validation skill](../../../../.agents/skills/verify-yard-residency-validation/)
 checks this bounded decision; its projection hides eight same-state steps.
 
 ```mermaid
@@ -235,7 +235,7 @@ stateDiagram-v2
   s0 --> s1: accept valid residency evidence
 ```
 
-The [Yard JSON constraint skill](../../../../.agents/skills/verify-yard-json-constraints/SKILL.md)
+The [Yard JSON constraint skill](../../../../.agents/skills/verify-yard-json-constraints/)
 checks a bounded property-matching model. This projection hides three same-state
 steps and retains the existing rule that an undeclared Yard property is unconstrained.
 
@@ -251,7 +251,7 @@ stateDiagram-v2
   s1 --> s3: accept equal or unconstrained properties
 ```
 
-The [Yard request validation skill](../../../../.agents/skills/verify-yard-request-validation/SKILL.md)
+The [Yard request validation skill](../../../../.agents/skills/verify-yard-request-validation/)
 checks a bounded model of parsing before host authorization. The projection
 hides 11 same-state steps and abstracts matching and policy decisions.
 
@@ -287,7 +287,7 @@ Because the request digest now includes Camp fields that were previously
 discarded, a quote created by an older parser may no longer match the request.
 Obtain a new quote and reconcile any existing reservation before retrying.
 
-The [Camp constraint skill](../../../../.agents/skills/verify-yard-camp-constraints/SKILL.md)
+The [Camp constraint skill](../../../../.agents/skills/verify-yard-camp-constraints/)
 checks this boundary. Its bounded projection hides eight same-state steps. It
 treats other authorization and budget decisions as successful and does not
 establish that an accepted Camp exists or meets unmodeled preferences.
@@ -315,7 +315,7 @@ stateDiagram-v2
   s7 --> s8: call the provider
 ```
 
-The [Camp verification skill](../../../../.agents/skills/verify-yard-camp-binding/SKILL.md)
+The [Camp verification skill](../../../../.agents/skills/verify-yard-camp-binding/)
 models exact selection across quote and deployment paths. This projection hides
 eight same-state steps and assumes the other admission checks succeed.
 
@@ -407,7 +407,7 @@ covered by that unknown-field check. These functions are a public codec, not a
 deployed transport or a guarantee that an older receiver enforces the marker.
 The protobuf receipt still omits execution-unit details.
 
-The [Yard request wire skill](../../../../.agents/skills/verify-yard-request-wire/SKILL.md)
+The [Yard request wire skill](../../../../.agents/skills/verify-yard-request-wire/)
 checks a bounded model of the codec. This projection hides 96 same-state steps;
 acceptance means the request can proceed to authorization, not that its sender
 or its claimed digest has been authenticated.
@@ -431,7 +431,7 @@ stateDiagram-v2
   s4 --> s5: accept the request for authorization
 ```
 
-The [Yard Camp binding skill](../../../../.agents/skills/verify-yard-camp-binding/SKILL.md)
+The [Yard Camp binding skill](../../../../.agents/skills/verify-yard-camp-binding/)
 checks a bounded placement flow. This projection hides 60 same-state steps and
 114 caller-edit steps; it assumes a ready Yard and abstracts host authorization.
 
@@ -474,7 +474,7 @@ stateDiagram-v2
   s4 --> s5: issue placement
 ```
 
-The [Yard residual placement skill](../../../../.agents/skills/verify-yard-residual-placement/SKILL.md)
+The [Yard residual placement skill](../../../../.agents/skills/verify-yard-residual-placement/)
 checks a one-resource abstraction of capability and evidence. This view hides 24
 same-label steps; it assumes the host's catalog evidence is truthful.
 
@@ -491,7 +491,7 @@ stateDiagram-v2
   s2 --> s3: evidence remains current
 ```
 
-The [Yard resource binding skill](../../../../.agents/skills/verify-yard-resource-binding/SKILL.md)
+The [Yard resource binding skill](../../../../.agents/skills/verify-yard-resource-binding/)
 checks a two-resource abstraction. This projection hides 32 same-label steps;
 the separate request-snapshot model also checks a caller mutation.
 
@@ -768,7 +768,7 @@ what a remote provider actually does.
 
 The bounded generation identity projection hides 32 same-state steps and assumes
 the other policy, quote and readiness checks succeed. The [Yard generation
-identity and readiness skill](../../../../.agents/skills/verify-yard-generation-state/SKILL.md)
+identity and readiness skill](../../../../.agents/skills/verify-yard-generation-state/)
 checks these boundaries and the provider signal batch separately.
 
 ```mermaid
@@ -791,7 +791,7 @@ stateDiagram-v2
   s4 --> s7: mark the hold uncertain
 ```
 
-The [funded Yard admission skill](../../../../.agents/skills/verify-yard-funded-admission/SKILL.md)
+The [funded Yard admission skill](../../../../.agents/skills/verify-yard-funded-admission/)
 checks finite abstractions of quote approval, the reservation handoff and
 generation recovery.
 
@@ -882,7 +882,7 @@ stateDiagram-v2
   s3 --> s5: match with current evidence
 ```
 
-The [Yard generation authority skill](../../../../.agents/skills/verify-yard-generation-authority/SKILL.md)
+The [Yard generation authority skill](../../../../.agents/skills/verify-yard-generation-authority/)
 checks a finite abstraction of authority changes around a provider effect. This
 projection hides 64 same-label steps and assumes truthful host evidence.
 
@@ -903,7 +903,7 @@ stateDiagram-v2
   s3 --> s4: admit current generation
 ```
 
-The standalone [generation saga skill](../../../../.agents/skills/verify-yard-generation-saga/SKILL.md)
+The standalone [generation saga skill](../../../../.agents/skills/verify-yard-generation-saga/)
 checks that a trusted host approves the plan before dispatch and before a cached
 retry. The host must enforce its own policy, funding and quota requirements.
 This projection hides 47 same-label steps; it abstracts the host decision and
@@ -990,7 +990,7 @@ Its local catalog now records a zero service fee instead of a synthetic positive
 price used for preference. Generic hosts must supply their own local authority
 or a durable hosting budget; caller-supplied zero estimates alone are refused.
 
-The [local-hosting skill](../../../../.agents/skills/verify-yard-local-hosting/SKILL.md)
+The [local-hosting skill](../../../../.agents/skills/verify-yard-local-hosting/)
 checks a finite abstraction of the policy and liability evidence. This view
 hides 64 same-label steps and assumes the host's assertion is truthful.
 
@@ -1133,7 +1133,7 @@ signals may disagree with the corrected calculation and must be reconciled befor
 replay; coordinate the Broker and CI upgrade because CI now validates the exact
 decimal threshold projection.
 
-The [budget signal replay skill](../../../../.agents/skills/verify-budget-signal-replay/SKILL.md)
+The [budget signal replay skill](../../../../.agents/skills/verify-budget-signal-replay/)
 checks 60 model states. This projection hides 27 transitions between states
 with the same label. It assumes the target stream does not change between
 replay and append.
@@ -1162,7 +1162,7 @@ stateDiagram-v2
   s7 --> s8: append signal
 ```
 
-The [budget signal arithmetic skill](../../../../.agents/skills/verify-budget-signal-arithmetic/SKILL.md)
+The [budget signal arithmetic skill](../../../../.agents/skills/verify-budget-signal-arithmetic/)
 checks 75 threshold states and 12 wire-projection states. The threshold chart
 hides 155 transitions between states with the same label.
 
@@ -1205,7 +1205,7 @@ loses them; multiple instances do not coordinate. It cannot detect facts that
 were already missing on the first read. It is not the durable financial authority
 for funded cloud hosting.
 
-The [metered billing skill](../../../../.agents/skills/verify-broker-metered-billing/SKILL.md)
+The [metered billing skill](../../../../.agents/skills/verify-broker-metered-billing/)
 checks the implementation against generated histories, a bounded TLA+ model,
 and an exact-real proof. The following projection covers 48 model states and
 hides 140 same-state steps, including replay refusals and evidence changes.
@@ -1318,7 +1318,7 @@ reissued by that instance without reconciliation. This process-local registry
 is lost on restart; it does not authenticate the caller, provide cross-process
 coordination, or verify that a remote receiver honors the quote at execution.
 
-The [whole-quote routing skill](../../../../.agents/skills/verify-broker-whole-quote-routing/SKILL.md)
+The [whole-quote routing skill](../../../../.agents/skills/verify-broker-whole-quote-routing/)
 checks a two-plan abstraction of quote search and billing fallback. The following
 views hide 144 and 16 same-label steps respectively; they assume complete,
 truthful quotes and honest billing results.
@@ -1353,7 +1353,7 @@ stateDiagram-v2
   s4 --> s3: authorize next candidate
 ```
 
-The [catalog ordering skill](../../../../.agents/skills/verify-broker-catalog-ordering/SKILL.md)
+The [catalog ordering skill](../../../../.agents/skills/verify-broker-catalog-ordering/)
 checks 256 abstract two-candidate states for caller estimate ordering. This
 view hides 128 same-label steps; it does not compare complete plan quotes or
 establish currency completeness.
@@ -1376,7 +1376,7 @@ stateDiagram-v2
   s3 --> s5: compare exact prices
 ```
 
-The [resolution signature skill](../../../../.agents/skills/verify-broker-resolution-signature/SKILL.md)
+The [resolution signature skill](../../../../.agents/skills/verify-broker-resolution-signature/)
 checks 256 abstract evidence states. This view hides 128 same-label steps and
 assumes the host has enrolled the correct broker key.
 
@@ -1405,7 +1405,7 @@ stateDiagram-v2
   s5 --> s8: accept valid evidence
 ```
 
-The [delivery claim skill](../../../../.agents/skills/verify-broker-delivery-claim/SKILL.md)
+The [delivery claim skill](../../../../.agents/skills/verify-broker-delivery-claim/)
 checks 23 delivery states and 12 resolution-identity states. This delivery view
 hides 30 same-label steps and covers a single broker instance; it does not model
 a restart or the remote receiver's execution.
@@ -1425,7 +1425,7 @@ stateDiagram-v2
   s1 --> s0: refuse stale evidence
 ```
 
-The [quote-backed admission skill](../../../../.agents/skills/verify-broker-quote-admission/SKILL.md)
+The [quote-backed admission skill](../../../../.agents/skills/verify-broker-quote-admission/)
 checks 108 states. This view hides 140 same-label steps, including evidence
 changes; it does not model delivery or guarantee freshness after the final check.
 
@@ -1450,7 +1450,7 @@ stateDiagram-v2
   s4 --> s3: refuse stale or unfunded work
 ```
 
-The [quote provenance skill](../../../../.agents/skills/verify-broker-quote-provenance/SKILL.md)
+The [quote provenance skill](../../../../.agents/skills/verify-broker-quote-provenance/)
 checks 64 evidence states and 162 liability states. This projection hides 32
 same-label steps and treats the host attestation as a trusted predicate.
 
@@ -1487,7 +1487,7 @@ deployments require `--request` with an explicit estimate and a host pricing
 authority. An explicit estimate is still a caller assertion and does not
 establish quote provenance.
 
-The [request-estimate skill](../../../../.agents/skills/verify-broker-request-estimate/SKILL.md)
+The [request-estimate skill](../../../../.agents/skills/verify-broker-request-estimate/)
 checks those boundaries. Its model explores 14 states and hides seven
 same-state steps in this projection.
 
@@ -1512,7 +1512,7 @@ stateDiagram-v2
   s4 --> s6: accept the estimate
 ```
 
-The [broker budget skill](../../../../.agents/skills/verify-broker-budget-authority/SKILL.md)
+The [broker budget skill](../../../../.agents/skills/verify-broker-budget-authority/)
 checks this authorization boundary alongside budget holds and settlement. Its
 quote model explores 2,304 states; this constrained projection explores 96
 states and hides 48 same-state transitions. Quote validity is abstracted and
@@ -1619,6 +1619,9 @@ and `data-models/broker.cue` and return refined **parsed domain types**
 (`src/types.ts`, including the branded `PolicyHash` derived type), so invalid
 values are unrepresentable past the boundary — core functions never re-check
 raw DTOs.
+Parsed connector settings, Yard label maps and normalized provider signal
+data are read by own property only, so keys such as `__proto__` or
+`constructor` stay data and never resolve to inherited members.
 
 ## Policy semantics
 
@@ -1675,7 +1678,7 @@ requiring reservation identity when matching entitlement buckets.
 The journal commit path clones events before invoking the host callback so local
 schema failures do not fence the authority.
 
-The [budget-authority verification skill](../../../../.agents/skills/verify-broker-budget-authority/SKILL.md)
+The [budget-authority verification skill](../../../../.agents/skills/verify-broker-budget-authority/)
 checks admission, held liabilities, replay, and receiver- and finance-signed
 settlement. Generated histories exercise the TypeScript authority; the finite
 TLA+ models and unbounded arithmetic abstraction state their assumptions and do

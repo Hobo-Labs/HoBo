@@ -74,12 +74,20 @@ the bad case:
 - `parseHostFault` reads the origin's own error envelope, so a `GUEST_NOT_FOUND`
   is distinguishable from a transport failure.
 
+The capability and manifest parsers read each named field as an own property of
+the decoded JSON, so an inherited `Object.prototype` member never stands in for
+a missing field.
+
 `data-models/provider_browser_wasm.proto` is the design-time wire view of these
 shapes and `data-models/provider_browser_wasm.cue` carries the invariants the
 parsers enforce (page-aligned memory limits, digest form, a receipt whose
 artifact digest equals its manifest digest, shared memory implying a
 cross-origin-isolated host, `released` requiring both halves of the teardown).
 The parsed types above are the executable view of that pair.
+`test/guest-resolver.test.ts` vets parsed records against that CUE file with
+the pinned `cue` v0.18.0: `HOBO_CUE_BIN` when set, else `.tools/cue/v0.18.0`
+above the package, else the `cue` on `PATH` when it reports v0.18.0 (as
+`mise install` provides).
 
 ## Why the asset guard is this package's own
 

@@ -52,7 +52,7 @@ function refuse(message: string): never {
 	throw new ResolverError("RESOLVER_PRODUCT_UNSUPPORTED", message);
 }
 function field(record: JsonObject, name: string): string {
-	const value = record[name];
+	const value = Object.hasOwn(record, name) ? record[name] : undefined;
 	if (!isJsonString(value) || value.length === 0)
 		refuse(`netlify requires ${name}`);
 	return value;

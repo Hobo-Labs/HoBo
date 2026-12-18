@@ -288,7 +288,9 @@ different suffix — is refused rather than interpolated into a hostname.
   "true"`), never read as "not declared". A member of AWS's JSON answer with
   the wrong type (a `TableStatus` of `5`, say) is the provider's fault. It is
   refused as `RESOLVER_OUTPUT_UNPARSEABLE`, like any answer that cannot be
-  read; an absent or `null` member is absent.
+  read; an absent or `null` member is absent. Both `desired` settings and
+  AWS answers are read as own properties only, so a name such as `toString`
+  or `constructor` is never read from the object prototype.
 - A Secrets Manager secret **scheduled for deletion** (DescribeSecret answers
   `DeletedDate`) still holds its name for its recovery window, and AWS refuses
   CreateSecret, UpdateSecret and a second unforced DeleteSecret for it.
