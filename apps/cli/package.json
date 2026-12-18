@@ -73,6 +73,7 @@
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/claims": "workspace:*",
+		"@hobo/cli-shell": "workspace:*",
 		"@hobo/commands": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",

@@ -442,7 +442,7 @@ describe("hobo ci serve multi-engine", () => {
 			home,
 			appId: "123",
 			keyFile: join(home, "source.pem"),
-			webhookSecretFile: join(home, "source-secret"),
+			webhookSecret: { file: join(home, "source-secret") },
 			fetch: async () => Response.json({ id: 123 }),
 		});
 		const port = String(
@@ -560,7 +560,7 @@ describe("hobo ci serve with a CI agent", () => {
 			home,
 			appId: "123",
 			keyFile: join(home, "source.pem"),
-			webhookSecretFile: join(home, "source-secret"),
+			webhookSecret: { file: join(home, "source-secret") },
 			fetch: async () => Response.json({ id: 123 }),
 		});
 		const { createServer } = await import("node:net");

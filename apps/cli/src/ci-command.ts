@@ -23,6 +23,12 @@ import {
 	CiRelayClientError,
 	createCiRelayClient,
 } from "@hobo/ci-gh-actions/client";
+import {
+	parseSecretSource,
+	readSecretSource,
+	STANDARD_INPUT_SECRET_SOURCE,
+	secretOption,
+} from "@hobo/cli-shell";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import type { Outcome } from "@hobo/fleet-core";
@@ -297,7 +303,7 @@ export function parseCiArgs(args: readonly string[]) {
 			"installation-id": { type: "string" },
 			"app-id": { type: "string" },
 			"key-file": { type: "string" },
-			"webhook-secret-file": { type: "string" },
+			"webhook-secret-file": secretOption(),
 			yes: { type: "boolean", short: "y" },
 			"non-interactive": { type: "boolean" },
 			"accept-all-matching-jobs": { type: "boolean" },
@@ -967,14 +973,25 @@ export function createCiCommand(
 						return usage(
 							"Import requires --app-id, --key-file, and --webhook-secret-file; supply file paths, never secret values.",
 						);
+					const webhookSource = parseSecretSource(
+						"--webhook-secret-file",
+						String(values["webhook-secret-file"]),
+					);
+					const webhookSecret =
+						webhookSource === STANDARD_INPUT_SECRET_SOURCE
+							? {
+									text: await readSecretSource(
+										"--webhook-secret-file",
+										webhookSource,
+										{ cwd: flags.cwd, stdin: process.stdin },
+									),
+								}
+							: { file: resolve(flags.cwd, webhookSource) };
 					await importGithubKey({
 						home,
 						appId: String(values["app-id"]),
 						keyFile: resolve(flags.cwd, String(values["key-file"])),
-						webhookSecretFile: resolve(
-							flags.cwd,
-							String(values["webhook-secret-file"]),
-						),
+						webhookSecret,
 						fetch: deps.fetch,
 					});
 					return {

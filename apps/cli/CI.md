@@ -185,6 +185,10 @@ hobo ci github import-key --app-id 12345 \
 hobo ci github key-status
 ```
 
+`--webhook-secret-file -` reads the webhook secret from standard input instead
+of a file; the secret is never accepted as an argument. `hobo ci activity` and
+`hobo ci usage` read `--token-file` the same way.
+
 The CLI verifies the RSA key against GitHub's App identity before changing the
 active version. It stores files with owner-only permissions under
 `HOBO_HOME/ci/github-credentials/`, refuses a HoBo home inside a Git
