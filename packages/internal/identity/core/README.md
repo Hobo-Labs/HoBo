@@ -237,7 +237,9 @@ svc.start({
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
-  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks`.
+  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
+  through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
+  `kid`, `alg` and `use`).
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through
