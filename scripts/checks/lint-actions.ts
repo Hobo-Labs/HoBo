@@ -530,7 +530,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true'))",
+		"!cancelled() && needs.validate.outputs.reported != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true'))",
 	],
 	[
 		"hobo-ci.yml:stack-top",
