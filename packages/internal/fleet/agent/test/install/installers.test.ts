@@ -65,6 +65,17 @@ describe("the rendered definitions", () => {
 		expect(unit).not.toContain("Environment=");
 	});
 
+	it("refuses a line break the unit or plist would read as structure", () => {
+		expect(() =>
+			renderSystemdUnit(POSIX_ARGV, {
+				HOBO_FLEET_TENANT: "t\nExecStartPre=/x",
+			}),
+		).toThrow(RangeError);
+		expect(() =>
+			renderLaunchdPlist(POSIX_ARGV, { HOBO_FLEET_TENANT: "t\u0001" }),
+		).toThrow(RangeError);
+	});
+
 	it("launchd: escapes XML", () => {
 		const plist = renderLaunchdPlist(["/bin/run", "<a&b>"], {});
 		expect(plist).toContain("<string>&lt;a&amp;b&gt;</string>");
@@ -200,6 +211,21 @@ describe("installService", () => {
 		}
 		const windows = await installService("win32", ["/usr/bin/node"]);
 		expect(windows.ok).toBe(false);
+	});
+
+	it("refuses an agent variable that would break the unit file", async () => {
+		for (const value of ["t\nExecStartPre=/bin/sh", "t\u0085x", "t\u2028x"]) {
+			setEnv("HOBO_FLEET_TENANT", value);
+			const refused = await installService("linux", POSIX_ARGV);
+			expect(refused.ok, JSON.stringify(value)).toBe(false);
+			if (!refused.ok)
+				expect(refused.error.message).toBe(
+					"HOBO_FLEET_TENANT holds a control character",
+				);
+		}
+		await expect(
+			stat(join(home, ".config", "systemd", "user", "hobo-fleet.service")),
+		).rejects.toThrow();
 	});
 
 	it("refuses a bootstrap token on the command line, and never writes it", async () => {

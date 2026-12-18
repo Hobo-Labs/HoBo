@@ -29,7 +29,8 @@ function refused(message: string): Outcome<string> {
 function hasControlCharacter(value: string): boolean {
 	for (let index = 0; index < value.length; index += 1) {
 		const code = value.charCodeAt(index);
-		if (code < 0x20 || code === 0x7f) return true;
+		if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
+		if (code === 0x2028 || code === 0x2029) return true;
 	}
 	return false;
 }
@@ -49,6 +50,16 @@ function argvProblem(
 			return `argument ${index} holds a control character`;
 		if (arg.includes("hft_"))
 			return `argument ${index} looks like a bootstrap token; pass it with --token-file or on standard input`;
+	}
+	return undefined;
+}
+
+function environmentProblem(
+	environment: ReturnType<typeof serviceEnvironment>,
+): string | undefined {
+	for (const [name, value] of Object.entries(environment)) {
+		if (value !== undefined && hasControlCharacter(value))
+			return `${name} holds a control character`;
 	}
 	return undefined;
 }
@@ -106,7 +117,9 @@ export async function installService(
 	platform: NodeJS.Platform,
 	argv: readonly string[],
 ): Promise<Outcome<string>> {
-	const problem = argvProblem(platform, argv);
+	const problem =
+		argvProblem(platform, argv) ??
+		environmentProblem(serviceEnvironment(process.env));
 	if (problem !== undefined) return refused(problem);
 	const definition = definitionFor(platform, argv);
 	if (definition === undefined)

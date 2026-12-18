@@ -16,7 +16,9 @@ The installer refuses (`invalid-request`):
 
 - an empty command line;
 - a program path that is not absolute (a drive-letter or UNC path on Windows);
-- an argument that contains a control character;
+- an argument or a recorded `HOBO_FLEET_*` value that contains a control
+  character (C0, DEL, C1, U+2028 or U+2029), which would end a unit-file line
+  or make the plist invalid XML;
 - an argument that looks like a bootstrap token (`hft_…`), under rule 11.
 
 Each definition is checked against a fixture in `test/install/fixtures/`.
