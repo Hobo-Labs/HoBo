@@ -340,6 +340,20 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 		expect(lines.join("")).toMatch(/unknown HoBo deliverable docs/);
 	});
 
+	it("exits 2 before writing when --out would add a CI output line", async () => {
+		const { sdk, out } = workspace();
+		const lines: string[] = [];
+		const outputFile = join(out, "..", "github-output");
+		writeFileSync(outputFile, "");
+		const code = await runCiFreightCli(
+			[...args(`${out}\nci-result=/tmp/forged`), "--deliverable", `sdk=${sdk}`],
+			{ write: (text) => lines.push(text), outputFile },
+		);
+		expect(code).toBe(2);
+		expect(lines.join("")).toMatch(/--out cannot hold a line break/u);
+		expect(readFileSync(outputFile, "utf8")).toBe("");
+	});
+
 	it("exits 2 and writes nothing when no deliverable was built", async () => {
 		const { out } = workspace();
 		const lines: string[] = [];
