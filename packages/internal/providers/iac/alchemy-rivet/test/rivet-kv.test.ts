@@ -3596,7 +3596,9 @@ describe("Rivet actor-local async byte storage", () => {
 				const response = await f.fetch(path, init);
 				const body = await response.json();
 				return Response.json(
-					{ ...body, fingerprint: `sha256:${"f".repeat(64)}` },
+					Object.assign(Object.create(null), body, {
+						fingerprint: `sha256:${"f".repeat(64)}`,
+					}),
 					{ status: response.status },
 				);
 			},
