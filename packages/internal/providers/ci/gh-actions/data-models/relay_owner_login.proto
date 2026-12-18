@@ -28,6 +28,15 @@ message RelayOwnerCredential {
   uint32 expires_in = 2 [json_name = "expires_in"];
 }
 
+message RelayOwnerSignOutRequest {
+  string writer_client_id = 1 [json_name = "writer_client_id"];
+  string writer_client_secret = 2 [json_name = "writer_client_secret"];
+}
+
+message RelayOwnerSignOut {
+  double sessions_issued_before_ms = 1 [json_name = "sessions_issued_before_ms"];
+}
+
 message RelayOwnerLoginError {
   string error = 1 [json_name = "error"];
   optional uint32 interval = 2 [json_name = "interval"];

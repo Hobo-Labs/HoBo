@@ -1,5 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import {
+	createMemoryRedisExecutor,
+	createRedisEphemeralState,
+} from "@hobo/data-kv";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -12,6 +17,10 @@ import {
 	relayMcpOauthResourceMetadataUrl,
 } from "../src/index.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
+import {
+	CacheRelaySessionFamilies,
+	parseRelaySessionKey,
+} from "../src/relay-cache/index.js";
 import { SECRET } from "./fixtures.js";
 
 const ORIGIN = "https://relay.example";
@@ -25,6 +34,7 @@ const account: RelayOwnerAccount = {
 	accountId: "hobo-labs",
 	installationIds: [10],
 	scopes: ["policy:read", "operations:write"],
+	sessionsIssuedBeforeMs: 0,
 };
 
 type Github = {
@@ -74,6 +84,15 @@ afterEach(async () => {
 
 function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 	let now = 1_800_000_000_000;
+	let owner = "account" in options ? options.account : account;
+	const families = new CacheRelaySessionFamilies({
+		state: createRedisEphemeralState({
+			executor: createMemoryRedisExecutor({ now: () => now }),
+		}),
+		environment: "test",
+		sessionKey: parseRelaySessionKey(randomBytes(32)),
+		now: () => now,
+	});
 	const github: Github = {
 		user: { id: 42, login: "owner" },
 		orgRole: "admin",
@@ -134,7 +153,8 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 		},
 		installationToken: async (id) =>
 			id === 10 ? INSTALLATION_TOKEN : Promise.reject(new Error("no")),
-		account: async () => ("account" in options ? options.account : account),
+		account: async () => owner,
+		families,
 		fetch,
 		now: () => now,
 	});
@@ -310,7 +330,39 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 		advance: (ms: number) => {
 			now += ms;
 		},
+		signOutEverywhere: () => {
+			if (owner !== undefined)
+				owner = { ...owner, sessionsIssuedBeforeMs: now + 1 };
+		},
 	};
+}
+
+function redeem(
+	relay: ReturnType<typeof stand>,
+	client: { client_id: string },
+	code: string,
+	verifier: string,
+) {
+	return relay.token({
+		grant_type: "authorization_code",
+		code,
+		redirect_uri: LOOPBACK,
+		client_id: client.client_id,
+		code_verifier: verifier,
+		resource: RESOURCE,
+	});
+}
+
+function refreshWith(
+	relay: ReturnType<typeof stand>,
+	client: { client_id: string },
+	refreshToken: string,
+) {
+	return relay.token({
+		grant_type: "refresh_token",
+		refresh_token: refreshToken,
+		client_id: client.client_id,
+	});
 }
 
 async function signedIn(relay: ReturnType<typeof stand>) {
@@ -862,29 +914,75 @@ describe("relay MCP OAuth refresh", () => {
 		}
 	});
 
-	it("keeps a rotated-out refresh token usable until its own expiry and no longer", async () => {
+	it("refuses a replayed refresh token and revokes every token of its sign-in", async () => {
 		const relay = stand();
 		const { client, tokens } = await signedIn(relay);
-		const first = await relay.token({
-			grant_type: "refresh_token",
-			refresh_token: tokens.refresh_token,
-			client_id: client.client_id,
-		});
+		const first = await refreshWith(relay, client, tokens.refresh_token);
 		expect(first.status).toBe(200);
-		const again = await relay.token({
-			grant_type: "refresh_token",
-			refresh_token: tokens.refresh_token,
-			client_id: client.client_id,
-		});
-		expect(again.status).toBe(200);
-		relay.advance(RELAY_MCP_OAUTH_REFRESH_TOKEN_SECONDS * 1000);
-		const expired = await relay.token({
-			grant_type: "refresh_token",
-			refresh_token: tokens.refresh_token,
-			client_id: client.client_id,
-		});
-		expect(expired.status).toBe(400);
-		expect(OauthError.parse(expired.body).error).toBe("invalid_grant");
+		const rotated = Tokens.parse(first.body);
+		const replayed = await refreshWith(relay, client, tokens.refresh_token);
+		expect(replayed.status).toBe(400);
+		expect(OauthError.parse(replayed.body).error).toBe("invalid_grant");
+		expect((await relay.ping(rotated.access_token)).status).toBe(401);
+		expect((await relay.ping(tokens.access_token)).status).toBe(401);
+		const after = await refreshWith(relay, client, rotated.refresh_token);
+		expect(OauthError.parse(after.body).error).toBe("invalid_grant");
+	});
+
+	it("redeems an authorization code once and revokes its tokens on a replay", async () => {
+		const relay = stand();
+		const client = await relay.register();
+		const { verifier, challenge } = pkce();
+		const redirect = await relay.authorize(client.client_id, challenge);
+		const code = redirect.searchParams.get("code") ?? "";
+		const first = await redeem(relay, client, code, verifier);
+		expect(first.status).toBe(200);
+		const tokens = Tokens.parse(first.body);
+		expect((await relay.ping(tokens.access_token)).status).toBe(200);
+		const replayed = await redeem(relay, client, code, verifier);
+		expect(replayed.status).toBe(400);
+		expect(OauthError.parse(replayed.body).error).toBe("invalid_grant");
+		expect((await relay.ping(tokens.access_token)).status).toBe(401);
+		const refreshed = await refreshWith(relay, client, tokens.refresh_token);
+		expect(OauthError.parse(refreshed.body).error).toBe("invalid_grant");
+	});
+
+	it("keeps other sign-ins when one is revoked", async () => {
+		const relay = stand();
+		const one = await signedIn(relay);
+		const two = await signedIn(relay);
+		await refreshWith(relay, one.client, one.tokens.refresh_token);
+		await refreshWith(relay, one.client, one.tokens.refresh_token);
+		expect((await relay.ping(two.tokens.access_token)).status).toBe(200);
+		const refreshed = await refreshWith(
+			relay,
+			two.client,
+			two.tokens.refresh_token,
+		);
+		expect(refreshed.status).toBe(200);
+	});
+
+	it("signs every earlier sign-in out when the owner signs out everywhere", async () => {
+		const relay = stand();
+		const { client, tokens } = await signedIn(relay);
+		const pending = await relay.register();
+		const { verifier, challenge } = pkce();
+		const redirect = await relay.authorize(pending.client_id, challenge);
+		relay.advance(1000);
+		relay.signOutEverywhere();
+		expect((await relay.ping(tokens.access_token)).status).toBe(401);
+		const refreshed = await refreshWith(relay, client, tokens.refresh_token);
+		expect(OauthError.parse(refreshed.body).error).toBe("invalid_grant");
+		const late = await redeem(
+			relay,
+			pending,
+			redirect.searchParams.get("code") ?? "",
+			verifier,
+		);
+		expect(OauthError.parse(late.body).error).toBe("invalid_grant");
+		relay.advance(1000);
+		const fresh = await signedIn(relay);
+		expect((await relay.ping(fresh.tokens.access_token)).status).toBe(200);
 	});
 
 	it("ends the session when the GitHub user is no longer an owner", async () => {
@@ -925,5 +1023,166 @@ describe("relay MCP OAuth refresh", () => {
 		const { tokens } = await signedIn(relay);
 		expect((await relay.ping(tokens.refresh_token)).status).toBe(401);
 		expect((await relay.ping(tamper(tokens.access_token))).status).toBe(401);
+	});
+});
+
+type FamilyModel = { signedInAt: number; revoked: boolean; redeemed: boolean };
+type GrantModel = {
+	now: number;
+	epoch: number;
+	families: FamilyModel[];
+	refresh: { family: number; used: boolean }[];
+	access: { family: number }[];
+};
+type GrantReal = {
+	relay: ReturnType<typeof stand>;
+	client: { client_id: string };
+	codes: { code: string; verifier: string }[];
+	refresh: string[];
+	access: string[];
+};
+type GrantCommand = fc.AsyncCommand<GrantModel, GrantReal>;
+
+function admitted(model: GrantModel, family: number): boolean {
+	const entry = model.families[family];
+	return (
+		entry !== undefined && !entry.revoked && entry.signedInAt >= model.epoch
+	);
+}
+
+function issued(
+	model: GrantModel,
+	real: GrantReal,
+	family: number,
+	tokens: z.infer<typeof Tokens>,
+) {
+	model.refresh.push({ family, used: false });
+	model.access.push({ family });
+	real.refresh.push(tokens.refresh_token);
+	real.access.push(tokens.access_token);
+}
+
+const grantCommands: fc.Arbitrary<GrantCommand>[] = [
+	fc.constant<GrantCommand>({
+		check: (model) => model.families.length < 4,
+		async run(model, real) {
+			const { verifier, challenge } = pkce();
+			const redirect = await real.relay.authorize(
+				real.client.client_id,
+				challenge,
+			);
+			real.codes.push({
+				code: redirect.searchParams.get("code") ?? "",
+				verifier,
+			});
+			model.families.push({
+				signedInAt: model.now,
+				revoked: false,
+				redeemed: false,
+			});
+		},
+		toString: () => "signIn",
+	}),
+	fc.nat().map<GrantCommand>((pick) => ({
+		check: (model) => model.families.length > 0,
+		async run(model, real) {
+			const index = pick % model.families.length;
+			const code = real.codes[index];
+			const family = model.families[index];
+			if (code === undefined || family === undefined)
+				throw new Error("no code");
+			const answer = await redeem(
+				real.relay,
+				real.client,
+				code.code,
+				code.verifier,
+			);
+			const ok = admitted(model, index) && !family.redeemed;
+			if (admitted(model, index) && family.redeemed) family.revoked = true;
+			expect(answer.status).toBe(ok ? 200 : 400);
+			if (!ok) return;
+			family.redeemed = true;
+			issued(model, real, index, Tokens.parse(answer.body));
+		},
+		toString: () => `redeem(${pick})`,
+	})),
+	fc.nat().map<GrantCommand>((pick) => ({
+		check: (model) => model.refresh.length > 0,
+		async run(model, real) {
+			const index = pick % model.refresh.length;
+			const token = model.refresh[index];
+			const sealed = real.refresh[index];
+			if (token === undefined || sealed === undefined)
+				throw new Error("no token");
+			const answer = await refreshWith(real.relay, real.client, sealed);
+			const ok = admitted(model, token.family) && !token.used;
+			const family = model.families[token.family];
+			if (admitted(model, token.family) && token.used && family !== undefined)
+				family.revoked = true;
+			expect(answer.status).toBe(ok ? 200 : 400);
+			if (!ok) return;
+			token.used = true;
+			issued(model, real, token.family, Tokens.parse(answer.body));
+		},
+		toString: () => `refresh(${pick})`,
+	})),
+	fc.nat().map<GrantCommand>((pick) => ({
+		check: (model) => model.access.length > 0,
+		async run(model, real) {
+			const index = pick % model.access.length;
+			const token = model.access[index];
+			const sealed = real.access[index];
+			if (token === undefined || sealed === undefined)
+				throw new Error("no token");
+			expect((await real.relay.ping(sealed)).status).toBe(
+				admitted(model, token.family) ? 200 : 401,
+			);
+		},
+		toString: () => `ping(${pick})`,
+	})),
+	fc.constant<GrantCommand>({
+		check: () => true,
+		async run(model, real) {
+			real.relay.signOutEverywhere();
+			model.epoch = model.now + 1;
+		},
+		toString: () => "signOutEverywhere",
+	}),
+	fc.constant<GrantCommand>({
+		check: () => true,
+		async run(model, real) {
+			real.relay.advance(1000);
+			model.now += 1000;
+		},
+		toString: () => "advance",
+	}),
+];
+
+describe("relay MCP OAuth session families", () => {
+	it("match the model under any order of sign-ins, redemptions, refreshes, uses and sign-outs", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.commands(grantCommands, { maxCommands: 30 }),
+				async (commands) => {
+					const relay = stand();
+					const client = await relay.register();
+					await fc.asyncModelRun(
+						() => ({
+							model: {
+								now: 1_800_000_000_000,
+								epoch: 0,
+								families: [],
+								refresh: [],
+								access: [],
+							},
+							real: { relay, client, codes: [], refresh: [], access: [] },
+						}),
+						commands,
+					);
+					for (const close of closers.splice(0).reverse()) await close();
+				},
+			),
+			{ numRuns: 300 },
+		);
 	});
 });

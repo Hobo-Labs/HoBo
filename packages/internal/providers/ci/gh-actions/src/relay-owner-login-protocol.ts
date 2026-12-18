@@ -9,6 +9,10 @@ export {
 	RelayOwnerLoginErrorSchema,
 	type RelayOwnerSession,
 	RelayOwnerSessionSchema,
+	type RelayOwnerSignOut,
+	type RelayOwnerSignOutRequest,
+	RelayOwnerSignOutRequestSchema,
+	RelayOwnerSignOutSchema,
 	type RelayOwnerTokenRequest,
 	RelayOwnerTokenRequestSchema,
 } from "./_generated/relay_owner_login_pb.js";
@@ -21,6 +25,8 @@ export const RELAY_OWNER_DEVICE_PATH = "/owner-login/device";
 export const RELAY_OWNER_TOKEN_PATH = "/owner-login/token";
 // public-contract: the relay route that resolves one credential locator for a signed-in session.
 export const RELAY_OWNER_CREDENTIALS_PATH = "/owner-login/credentials";
+export const RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH =
+	"/owner-login/sign-out-everywhere";
 // public-contract: the owner-store entry a relay session resolves to a short-lived account credential.
 export const RELAY_OWNER_ACCOUNT_CREDENTIAL = "owner://HOBO_CI_ACCOUNT_TOKEN";
 // public-contract: how long a relay owner session lasts, in seconds.
@@ -42,4 +48,6 @@ export type RelayOwnerRefusal =
 	| "session_required"
 	| "not_resolvable"
 	| "not_bound"
-	| "github_refused";
+	| "github_refused"
+	| "writer_refused"
+	| "store_unavailable";

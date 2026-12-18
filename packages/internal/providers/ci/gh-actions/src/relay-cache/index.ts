@@ -56,6 +56,7 @@ export {
 	CacheAppRegistrationStates,
 	CacheGithubOAuthSessionStore,
 	CacheOwnerBootstrap,
+	CacheRelaySessionFamilies,
 	CacheVerifiedInstallations,
 	parseRelaySessionKey,
 	type RelaySessionKey,

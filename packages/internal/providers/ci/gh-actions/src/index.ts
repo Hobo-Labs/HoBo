@@ -604,9 +604,16 @@ export { checkRelayMcp, diagnoseRelaySetup } from "./relay-mcp-readiness.js";
 export {
 	createRelayOwnerLogin,
 	type RelayOwnerAccount,
+	type RelayOwnerGrant,
 	type RelayOwnerIdentity,
 	type RelayOwnerLogin,
 	type RelayOwnerSignIn,
+	RelayOwnerSignOutError,
+	type RelayOwnerSignOutEverywhere,
+	type RelayOwnerSignOutRefusal,
+	type RelayOwnerWriter,
+	type RelaySessionFamilies,
+	type RelaySessionGrantKind,
 } from "./relay-owner-login.js";
 export * from "./relay-owner-login-protocol.js";
 export {

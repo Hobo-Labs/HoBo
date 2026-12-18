@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file relay_owner_login.proto.
  */
 export const file_relay_owner_login: GenFile = /*@__PURE__*/
-  fileDesc("ChdyZWxheV9vd25lcl9sb2dpbi5wcm90bxISaG9iby5jaS5naF9hY3Rpb25zIr0BCh1SZWxheU93bmVyRGV2aWNlQXV0aG9yaXphdGlvbhIgCgtkZXZpY2VfY29kZRgBIAEoCVILZGV2aWNlX2NvZGUSHAoJdXNlcl9jb2RlGAIgASgJUgl1c2VyX2NvZGUSKgoQdmVyaWZpY2F0aW9uX3VyaRgDIAEoCVIQdmVyaWZpY2F0aW9uX3VyaRIeCgpleHBpcmVzX2luGAQgASgNUgpleHBpcmVzX2luEhAKCGludGVydmFsGAUgASgNIjoKFlJlbGF5T3duZXJUb2tlblJlcXVlc3QSIAoLZGV2aWNlX2NvZGUYASABKAlSC2RldmljZV9jb2RlIlkKEVJlbGF5T3duZXJTZXNzaW9uEiQKDXNlc3Npb25fdG9rZW4YASABKAlSDXNlc3Npb25fdG9rZW4SHgoKZXhwaXJlc19pbhgCIAEoDVIKZXhwaXJlc19pbiI5ChtSZWxheU93bmVyQ3JlZGVudGlhbFJlcXVlc3QSCwoDcmVmGAEgASgJEg0KBXNjb3BlGAIgASgJIkUKFFJlbGF5T3duZXJDcmVkZW50aWFsEg0KBXRva2VuGAEgASgJEh4KCmV4cGlyZXNfaW4YAiABKA1SCmV4cGlyZXNfaW4iSQoUUmVsYXlPd25lckxvZ2luRXJyb3ISDQoFZXJyb3IYASABKAkSFQoIaW50ZXJ2YWwYAiABKA1IAIgBAUILCglfaW50ZXJ2YWxiBnByb3RvMw");
+  fileDesc("ChdyZWxheV9vd25lcl9sb2dpbi5wcm90bxISaG9iby5jaS5naF9hY3Rpb25zIr0BCh1SZWxheU93bmVyRGV2aWNlQXV0aG9yaXphdGlvbhIgCgtkZXZpY2VfY29kZRgBIAEoCVILZGV2aWNlX2NvZGUSHAoJdXNlcl9jb2RlGAIgASgJUgl1c2VyX2NvZGUSKgoQdmVyaWZpY2F0aW9uX3VyaRgDIAEoCVIQdmVyaWZpY2F0aW9uX3VyaRIeCgpleHBpcmVzX2luGAQgASgNUgpleHBpcmVzX2luEhAKCGludGVydmFsGAUgASgNIjoKFlJlbGF5T3duZXJUb2tlblJlcXVlc3QSIAoLZGV2aWNlX2NvZGUYASABKAlSC2RldmljZV9jb2RlIlkKEVJlbGF5T3duZXJTZXNzaW9uEiQKDXNlc3Npb25fdG9rZW4YASABKAlSDXNlc3Npb25fdG9rZW4SHgoKZXhwaXJlc19pbhgCIAEoDVIKZXhwaXJlc19pbiI5ChtSZWxheU93bmVyQ3JlZGVudGlhbFJlcXVlc3QSCwoDcmVmGAEgASgJEg0KBXNjb3BlGAIgASgJIkUKFFJlbGF5T3duZXJDcmVkZW50aWFsEg0KBXRva2VuGAEgASgJEh4KCmV4cGlyZXNfaW4YAiABKA1SCmV4cGlyZXNfaW4iegoYUmVsYXlPd25lclNpZ25PdXRSZXF1ZXN0EioKEHdyaXRlcl9jbGllbnRfaWQYASABKAlSEHdyaXRlcl9jbGllbnRfaWQSMgoUd3JpdGVyX2NsaWVudF9zZWNyZXQYAiABKAlSFHdyaXRlcl9jbGllbnRfc2VjcmV0IlEKEVJlbGF5T3duZXJTaWduT3V0EjwKGXNlc3Npb25zX2lzc3VlZF9iZWZvcmVfbXMYASABKAFSGXNlc3Npb25zX2lzc3VlZF9iZWZvcmVfbXMiSQoUUmVsYXlPd25lckxvZ2luRXJyb3ISDQoFZXJyb3IYASABKAkSFQoIaW50ZXJ2YWwYAiABKA1IAIgBAUILCglfaW50ZXJ2YWxiBnByb3RvMw");
 
 /**
  * @generated from message hobo.ci.gh_actions.RelayOwnerDeviceAuthorization
@@ -133,6 +133,45 @@ export const RelayOwnerCredentialSchema: GenMessage<RelayOwnerCredential> = /*@_
   messageDesc(file_relay_owner_login, 4);
 
 /**
+ * @generated from message hobo.ci.gh_actions.RelayOwnerSignOutRequest
+ */
+export type RelayOwnerSignOutRequest = Message<"hobo.ci.gh_actions.RelayOwnerSignOutRequest"> & {
+  /**
+   * @generated from field: string writer_client_id = 1 [json_name = "writer_client_id"];
+   */
+  writerClientId: string;
+
+  /**
+   * @generated from field: string writer_client_secret = 2 [json_name = "writer_client_secret"];
+   */
+  writerClientSecret: string;
+};
+
+/**
+ * Describes the message hobo.ci.gh_actions.RelayOwnerSignOutRequest.
+ * Use `create(RelayOwnerSignOutRequestSchema)` to create a new message.
+ */
+export const RelayOwnerSignOutRequestSchema: GenMessage<RelayOwnerSignOutRequest> = /*@__PURE__*/
+  messageDesc(file_relay_owner_login, 5);
+
+/**
+ * @generated from message hobo.ci.gh_actions.RelayOwnerSignOut
+ */
+export type RelayOwnerSignOut = Message<"hobo.ci.gh_actions.RelayOwnerSignOut"> & {
+  /**
+   * @generated from field: double sessions_issued_before_ms = 1 [json_name = "sessions_issued_before_ms"];
+   */
+  sessionsIssuedBeforeMs: number;
+};
+
+/**
+ * Describes the message hobo.ci.gh_actions.RelayOwnerSignOut.
+ * Use `create(RelayOwnerSignOutSchema)` to create a new message.
+ */
+export const RelayOwnerSignOutSchema: GenMessage<RelayOwnerSignOut> = /*@__PURE__*/
+  messageDesc(file_relay_owner_login, 6);
+
+/**
  * @generated from message hobo.ci.gh_actions.RelayOwnerLoginError
  */
 export type RelayOwnerLoginError = Message<"hobo.ci.gh_actions.RelayOwnerLoginError"> & {
@@ -152,5 +191,5 @@ export type RelayOwnerLoginError = Message<"hobo.ci.gh_actions.RelayOwnerLoginEr
  * Use `create(RelayOwnerLoginErrorSchema)` to create a new message.
  */
 export const RelayOwnerLoginErrorSchema: GenMessage<RelayOwnerLoginError> = /*@__PURE__*/
-  messageDesc(file_relay_owner_login, 5);
+  messageDesc(file_relay_owner_login, 7);
 
