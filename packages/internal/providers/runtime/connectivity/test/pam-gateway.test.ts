@@ -165,7 +165,9 @@ describe("lifecycle", () => {
 
 	test("renewing before start is refused", () => {
 		return expect(
-			codeOfAsync(() => gateway().renewSession("pam_native_x")),
+			codeOfAsync(() =>
+				gateway().renewSession("pam_native_x", { subject: "user:alice" }),
+			),
 		).resolves.toBe("pam-not-running");
 	});
 
@@ -201,6 +203,7 @@ describe("lifecycle", () => {
 		const ended = gw.auditEvents.filter((e) => e.type === "pam.SessionEnded");
 		expect(ended).toHaveLength(2);
 		expect(ended.every((e) => e.reason === "gateway-stop")).toBe(true);
+		expect(ended.every((e) => e.subject === "user:alice")).toBe(true);
 	});
 
 	test("stopping records a gateway-stopped event", async () => {
@@ -553,47 +556,92 @@ describe("a brokered session", () => {
 	});
 });
 
+const ALICE = { subject: "user:alice" } as const;
+
 describe("renewal", () => {
-	test("renewing issues a fresh token and extends the expiry", async () => {
-		// The point of a short TTL is that renewal is cheap; a renewal that
-		// returned the same token would leave the original expiry standing.
+	test("renewing issues a fresh token for the granted lifetime", async () => {
 		const gw = await started();
-		const handle = await gw.brokerSession(sessionRequest({ ttlSeconds: 60 }));
-		const renewed = await gw.renewSession(handle.sessionId, 300);
+		const handle = await gw.brokerSession(sessionRequest({ ttlSeconds: 300 }));
+		const renewed = await gw.renewSession(handle.sessionId, ALICE);
 		expect(renewed.sessionToken).not.toBe(handle.sessionToken);
 		expect(Date.parse(renewed.expiresAt) - Date.parse(T0)).toBe(300_000);
+	});
+
+	test("renewal never widens the lifetime the session was granted", async () => {
+		const gw = await started();
+		const handle = await gw.brokerSession(sessionRequest({ ttlSeconds: 60 }));
+		const longer = await gw.renewSession(handle.sessionId, {
+			...ALICE,
+			ttlSeconds: 86_400,
+		});
+		const shorter = await gw.renewSession(handle.sessionId, {
+			...ALICE,
+			ttlSeconds: 30,
+		});
+		expect(
+			[longer, shorter].map((h) => Date.parse(h.expiresAt) - Date.parse(T0)),
+		).toEqual([60_000, 30_000]);
 	});
 
 	test("the renewed session keeps its id and target", async () => {
 		const gw = await started();
 		const handle = await gw.brokerSession(sessionRequest());
-		const renewed = await gw.renewSession(handle.sessionId);
+		const renewed = await gw.renewSession(handle.sessionId, ALICE);
 		expect(renewed.sessionId).toBe(handle.sessionId);
 		expect(renewed.targetId).toBe(handle.targetId);
 	});
 
-	test("renewal defaults to fifteen minutes", async () => {
+	test("renewing an unknown session is refused", async () => {
 		const gw = await started();
-		const handle = await gw.brokerSession(sessionRequest({ ttlSeconds: 60 }));
-		const renewed = await gw.renewSession(handle.sessionId);
-		expect(Date.parse(renewed.expiresAt) - Date.parse(T0)).toBe(900_000);
+		expect(
+			await codeOfAsync(() => gw.renewSession("pam_native_ghost", ALICE)),
+		).toBe("session-missing");
 	});
 
-	test("renewing an unknown session is refused", async () => {
-		// A renewal that created a session would be a way to obtain one without
-		// ever passing the elevated-capability check.
+	test("another subject cannot renew the session", async () => {
 		const gw = await started();
-		expect(await codeOfAsync(() => gw.renewSession("pam_native_ghost"))).toBe(
-			"session-missing",
+		const handle = await gw.brokerSession(sessionRequest());
+		expect(
+			await codeOfAsync(() =>
+				gw.renewSession(handle.sessionId, { subject: "user:mallory" }),
+			),
+		).toBe("session-subject-mismatch");
+		expect(gw.auditEvents.some((e) => e.type === "pam.SessionRenewed")).toBe(
+			false,
 		);
 	});
 
+	test("production renewal rechecks the elevated capability", async () => {
+		const gw = await started("production");
+		const handle = await gw.brokerSession(
+			sessionRequest({
+				target: { id: "ssh:prod-1", kind: "ssh", isolationClass: "production" },
+				elevatedToken: await elevatedToken("production"),
+			}),
+		);
+		const staging = await elevatedToken("staging");
+		expect(
+			await Promise.all([
+				codeOfAsync(() => gw.renewSession(handle.sessionId, ALICE)),
+				codeOfAsync(() =>
+					gw.renewSession(handle.sessionId, {
+						...ALICE,
+						elevatedToken: staging,
+					}),
+				),
+			]),
+		).toEqual(["elevated-required", "elevated-invalid"]);
+		const renewed = await gw.renewSession(handle.sessionId, {
+			...ALICE,
+			elevatedToken: await elevatedToken("production"),
+		});
+		expect(renewed.sessionId).toBe(handle.sessionId);
+	});
+
 	test("renewing records an audit event naming the original subject", async () => {
-		// The subject is read back out of the verified token rather than trusted
-		// from the caller, so the record cannot be reattributed.
 		const gw = await started();
 		const handle = await gw.brokerSession(sessionRequest());
-		await gw.renewSession(handle.sessionId);
+		await gw.renewSession(handle.sessionId, ALICE);
 		const event = gw.auditEvents.find((e) => e.type === "pam.SessionRenewed");
 		expect(event?.subject).toBe("user:alice");
 		expect(event?.sessionId).toBe(handle.sessionId);
@@ -602,7 +650,7 @@ describe("renewal", () => {
 	test("a renewed session is still listed once, not twice", async () => {
 		const gw = await started();
 		const handle = await gw.brokerSession(sessionRequest());
-		await gw.renewSession(handle.sessionId);
+		await gw.renewSession(handle.sessionId, ALICE);
 		expect(gw.listSessions()).toHaveLength(1);
 	});
 });
