@@ -14,7 +14,7 @@ import {
 import {
 	decodeCompactJws,
 	thumbprintOfMembers,
-	verifyCompactJws,
+	verifyRaw,
 } from "../../src/keys/jose.js";
 
 const RFC8037_X = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
@@ -129,25 +129,17 @@ describe("compact JWS verification", () => {
 		expect(decodeCompactJws(RFC8037_JWS)).toBeUndefined();
 		const [h, p, s] = RFC8037_JWS.split(".");
 		expect(
-			verifyCompactJws(
-				{
-					header: { alg: "EdDSA" },
-					payload: {},
-					signingInput: `${h}.${p}`,
-					signature: Buffer.from(s ?? "", "base64url"),
-				},
+			verifyRaw(
 				jwk,
+				Buffer.from(`${h}.${p}`),
+				Buffer.from(s ?? "", "base64url"),
 			),
 		).toBe(true);
 		expect(
-			verifyCompactJws(
-				{
-					header: { alg: "EdDSA" },
-					payload: {},
-					signingInput: `${h}.${p}x`,
-					signature: Buffer.from(s ?? "", "base64url"),
-				},
+			verifyRaw(
 				jwk,
+				Buffer.from(`${h}.${p}x`),
+				Buffer.from(s ?? "", "base64url"),
 			),
 		).toBe(false);
 	});

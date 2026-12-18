@@ -183,7 +183,3 @@ export function decodeCompactJws(token: string): DecodedJws | undefined {
 		signature: Buffer.from(s, "base64url"),
 	};
 }
-
-export function verifyCompactJws(decoded: DecodedJws, jwk: PublicJwk): boolean {
-	return verifyRaw(jwk, Buffer.from(decoded.signingInput), decoded.signature);
-}
