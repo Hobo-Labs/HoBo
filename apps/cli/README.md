@@ -1057,6 +1057,14 @@ read the store passphrase from. Without it, it starts nothing and exits 1 with o
 relaunch; outside a proxied run they throw the typed `OpenSesameCredentialsError`
 when the runtime is composed.
 
+`test/mcp-cold-start.test.ts` starts `hobo-mcp` through the launcher registered in
+`.cursor/mcp.json`, unchanged, from a fresh top-level Git checkout in a temporary
+directory whose entries link to this repository. The launcher refuses a checkout
+nested under another one ("HoBo MCP cannot select a nested Git checkout."), so the
+test runs the same way from a top-level clone and from a worktree nested in
+another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
+covers that refusal.
+
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
 `.env` in the run, and `--require`, any `--import` but hobo's own TypeScript loader,
