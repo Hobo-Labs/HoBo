@@ -69,7 +69,7 @@ export function renderEnvIsolationTailscaleAcl(input?: {
 		tagOwners[grantTag] = Object.freeze([owner]);
 		acls.push(
 			Object.freeze({
-				src: Object.freeze([grantTag, `tag:env-${g.from}`]),
+				src: Object.freeze([grantTag]),
 				dst: Object.freeze([`tag:env-${g.to}:*`]),
 				ip: Object.freeze(["*"]),
 			}),

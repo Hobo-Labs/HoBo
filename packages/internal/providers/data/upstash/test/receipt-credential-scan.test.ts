@@ -168,6 +168,16 @@ describe("the credential scan", () => {
 	});
 });
 
+describe("scanForCredentialMaterial under a __proto__ key", () => {
+	it("finds credential material nested under a parsed __proto__ key", () => {
+		expect(
+			scanForCredentialMaterial(
+				JSON.parse('{"__proto__":{"uri":"redis://db/0"}}'),
+			).map((hit) => hit.rule),
+		).toContain("redis-uri");
+	});
+});
+
 describe("assertNoCredentialMaterial", () => {
 	it("passes a clean value silently", () => {
 		expect(() =>

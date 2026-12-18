@@ -18,7 +18,8 @@ import {
 	parseJsonValue,
 } from "@hobo/core/json";
 import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { tryParseSecretRef } from "@hobo/secrets-locators";
+import { assertCredentialRef } from "./credential-ref.js";
 import {
 	type VercelBillingPlan,
 	type VercelDeploymentComponent,
@@ -112,11 +113,8 @@ function desired(request: ResolveRequest, product: ComponentProduct) {
 	if (gitSourceAuthRef !== undefined) {
 		if (!isJsonString(gitSourceAuthRef))
 			return refuse("Git credential must be a secret reference");
-		try {
-			parseSecretRef(gitSourceAuthRef);
-		} catch {
+		if (tryParseSecretRef(gitSourceAuthRef) === undefined)
 			return refuse("Git credential must be a secret reference");
-		}
 	}
 	let component: VercelDeploymentComponent;
 	if (product === VERCEL_QUEUE_PRODUCT_ID) {
@@ -237,14 +235,10 @@ export function createVercelDeploymentComponentResolver(
 			readonly revision: string;
 		},
 	) => {
-		try {
-			parseSecretRef(request.credentialRef);
-		} catch {
-			throw new ResolverError(
-				"RESOLVER_CREDENTIAL_NOT_A_REF",
-				"Vercel credential must be a scoped custody locator",
-			);
-		}
+		assertCredentialRef(
+			request.credentialRef,
+			"Vercel credential must be a scoped custody locator",
+		);
 		let token: string;
 		try {
 			token = await options.resolveCredential(request.credentialRef);

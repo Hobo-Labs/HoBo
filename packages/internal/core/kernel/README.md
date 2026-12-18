@@ -32,6 +32,21 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/source-literals` entrypoint is how generators put names and
+values into TypeScript, Cedar, shell and YAML text. Each quote function
+returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
+`quoteTypeScriptIdent` refuses names that are not ASCII identifiers, that are
+reserved words, that shadow a global such as `Record` or `Promise`, or that
+the caller already uses; `quoteTypeScriptString`, `quoteCedarString`,
+`quoteShellString` and `quoteYamlString` escape every quote, backslash,
+control, format and line-separator character; `cedarEntityUid` checks the
+entity type path. A refusal throws `UnsafeSourceNameError` with its reason.
+`test/source-literals.property.test.ts` parses generated fragments with the
+TypeScript parser, Cedar's own parser, `bash` and `sh`, and `yaml`, and
+checks each is the template with only the expected names in it. The
+`anti-slop-codegen/no-unsafe-source-interpolation` lint rule flags
+interpolated text that reaches a file write or evaluation without these types.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
@@ -46,6 +61,19 @@ locally, OCI reads the kubectl version and Crossplane parses the cluster
 claim. Their package tests cover those boundaries.
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
+
+The `@hobo/core/untrusted-record` entrypoint is the one parser for records
+read from JSON, YAML, CUE or protobuf input. `parseUntrustedJson`,
+`parseUntrustedValue` and `parseUntrustedRecord` copy own data properties only
+into `ReadonlyMap` records and frozen lists, so keys such as `__proto__`,
+`constructor` and `toString` stay data. They throw `UntrustedRecordError`
+with the offending path for accessors, symbol keys, sparse arrays, class
+instances, cycles, non-finite numbers and nesting deeper than 256 levels.
+`screenKeys` and `findScreenedKey` apply a key screen at every depth, and
+`toNullPrototypeJson` returns frozen null-prototype JSON for code that needs
+`JsonObject`. A fast-check property compares every lookup and screen with a
+`Map` reference model over nested input that uses those keys at any depth.
+The anti-slop rule `no-untrusted-record-member-access` points here.
 
 The `@hobo/core/cue` entrypoint is the runtime behind the parsers that
 `hobo-codegen` generates from CUE (`src/_generated/cue/parse.ts`). `cueParser`
@@ -107,6 +135,19 @@ Pass its map to `evaluateResidency({ constraint, region, catalog })` for a
 single decision. Wrap a CLI, placement or migration operation in
 `withRegionJurisdictions(catalog, run)` to share the same attestations across
 its nested calls. An unknown region produces a `region-unmapped` refusal.
+
+## Decisions
+
+`@hobo/core/decision` is the three-valued verdict policy evaluators and gates
+share: `allow`, `deny` or `unknown`. Combine obligations with
+`conjunction(outcomes, whenEmpty)`: any deny is a deny, any unknown or `Error`
+is unknown, and only a set where every obligation allows is an allow. The
+caller states what an empty set means. `evaluateObligation` turns a thrown
+evaluation into unknown. `reconcileEntries` compares each entry's absolute
+difference with its own tolerance and never sums signed values, so opposite
+variances cannot cancel out. Reasons are sorted and deduplicated, so the
+result does not depend on order or duplicates; `test/decision.property.test.ts`
+checks this and the lattice laws with fast-check.
 
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
 contract refuses a pair of blank identifiers. Core schema tests use CUE on
@@ -206,6 +247,21 @@ Two lease rules keep a participant from leaking:
   should be followed by a `status()` read to see whether the participant has
   already gone.
 
+## Freshness windows
+
+`@hobo/core/freshness` is the one freshness check. `isFresh(stampMs, nowMs,
+ttlMs, skewMs)` is true when `nowMs - ttlMs < stampMs <= nowMs + skewMs`: a
+stamp exactly `ttlMs` old has expired, and a stamp dated up to `skewMs` ahead
+of the reader's clock is still fresh. A stamp dated further ahead, any `NaN`,
+infinite or negative argument, and any value past the last `Date`
+(`LATEST_EPOCH_MS`) make it false, so a future-dated record can never stay
+fresh forever. `boundedExpiryMs(nowMs, ttlMs, sourceExpiryMs)` gives a derived
+cache, credential or token an expiry no later than the source it came from,
+and `0` (already expired) for unusable input. `test/freshness.property.test.ts`
+checks both against exact integer arithmetic over generated tuples, including
+`NaN` and far-future values. The `anti-slop-hobo/no-unguarded-freshness` lint
+rule rejects `Date.now() - stamp` window comparisons outside `isFresh`.
+
 ## Commands
 
 ```bash
@@ -216,6 +272,10 @@ pnpm --filter @hobo/core run test
 pnpm --filter @hobo/core run test:contract:consumer
 pnpm --filter @hobo/core run test:contract:provider
 ```
+
+`test` builds the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
+test task never rewrites `dist/` while dependent suites import it.
 
 ## Parse, don't validate
 
@@ -246,6 +306,34 @@ protobuf records write `provider_id` as a string at tag 8.
 `parseTrafficRoutingPlanRecord` and `toTrafficRoutingPlanRecord` reconcile the
 generated protobuf record/JSON enums with that frozen domain view; protobuf's
 absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]`.
+
+## Where a user's HoBo state lives (`@hobo/core/hobo-home`)
+
+`resolveHoboHome(env)` is the one rule for the user-level state directory
+(keys, stations, journals, downloaded tools): `HOBO_HOME` when it is set and
+not blank, else `.hobo` under the user's home. A set `HOBO_HOME` is trimmed, a
+leading `~` or `~/` stands for the user's home, and what is left must be an
+absolute path: a relative one is refused with `HoboHomeUnavailable`
+(`code: "HOBO_HOME_UNAVAILABLE"`) instead of putting state wherever a command
+happens to run. The user's home is the variable `os.homedir()` reads (`HOME`,
+or `USERPROFILE` on Windows) taken from the given environment, else
+`os.homedir()`. There is no temp-directory fallback: `/tmp` is world-writable,
+so another local user could create the directory first and receive what HoBo
+writes there. When neither the environment nor the account names a home (a uid
+with no passwd entry), it throws `HoboHomeUnavailable` saying to set
+`HOBO_HOME` or `HOME`. The answer is always absolute: a user's home that is not
+(`HOME=.`, `HOME=relhome`) is refused by name too, whether it was needed for the
+default or for a `~`, and a `~` with no home to stand for says so. On Windows a
+rooted path with no drive (`\foo`) is accepted as `path.isAbsolute` accepts it.
+It is a Node-only subpath and touches no file.
+
+`ensureHoboHome(home)` is the one way a HoBo home is created: owner-only (mode
+0700) when it is missing, left as it is when it exists, and
+`HoboHomeUnavailable` naming the path when it cannot be made. Only the home
+itself is owner-only: a missing parent (`/srv/hobo` for `/srv/hobo/alice`) is
+created with the default mode, so a shared parent stays usable by others.
+`prepareHoboHome(env)` resolves and creates it; an entry point calls it before
+its first write.
 
 ## Position in the event architecture
 
@@ -283,7 +371,7 @@ and projected integer costs for CI and hosting. Strict admission requires a
 native-bound label supplied by the caller; the caller must authenticate that
 evidence. Omitted constraints mean none; an explicit non-array constraints
 value, including `null`, is refused. The
-[verification skill](../../../../.agents/skills/verify-shared-budget-policy/SKILL.md)
+[verification skill](../../../../.agents/skills/verify-shared-budget-policy/)
 records generated implementation tests, the bounded state model, the
 unbounded arithmetic obligations, and their assumptions.
 

@@ -4,14 +4,14 @@ export type ObservationCursor = string
 export type ObservationSource = ("governance-policies" | "governance-evaluate" | "governance-denials" | "governance-approvals" | "governance-violations" | "governance-health" | "governance-drift" | "governance-budget" | "governance-audit" | "monitoring-health" | "monitoring-incidents" | "monitoring-releases" | "monitoring-application" | "monitoring-provider" | "monitoring-slo" | "monitoring-metrics" | "monitoring-compare" | "monitoring-alerts" | "monitoring-traces" | "monitoring-trace-detail" | "monitoring-logs" | "monitoring-dependencies" | "agent-activity" | "agent-usage" | "agent-deliveries")
 
 export interface CueDefinitions {
-Observation?: Observation
+ObservationRow?: ObservationRow
 ObservationBatch?: ObservationBatch
 ObservationCursor?: ObservationCursor
 ObservationQuery?: ObservationQuery
 ObservationSource?: ObservationSource
 ObservationPage?: ObservationPage
 }
-export interface Observation {
+export interface ObservationRow {
 agentPhase?: ("queued" | "authorizing" | "waiting" | "ready" | "running" | "proposed" | "executing" | "verifying" | "completed" | "denied" | "suspended" | "cancelled" | "expired" | "failed" | "superseded")
 amount?: number
 baseline?: number
@@ -34,7 +34,7 @@ more: boolean
 /**
  * @maxItems 25
  */
-rows?: Observation[]
+rows?: ObservationRow[]
 }
 export interface ObservationQuery {
 /**
@@ -48,7 +48,7 @@ cursor?: ObservationCursor
 /**
  * @maxItems 25
  */
-rows?: Observation[]
+rows?: ObservationRow[]
 schemaVersion?: "hobo.observations/v1"
 source: ObservationSource
 }
