@@ -8,7 +8,8 @@ import {
 	type TolerationRecord,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, FAILOVER_UNSAFE } from "../events.js";
-import { msOf, reason } from "../fanout/journal.js";
+import { reason } from "../fanout/journal.js";
+import { parseTime } from "../inventory/support.js";
 
 export const FAILOVER_REASON = Object.freeze({
 	unsafe: FAILOVER_UNSAFE,
@@ -101,7 +102,8 @@ export function noRunDue(
 					...matching.map((toleration) => Number(toleration.tolerationMs)),
 				)
 			: CD_DEFAULTS.noRunTolerationMs;
-	return nowMs >= msOf(taint.addedAt) + graceMs;
+	const addedMs = parseTime(taint.addedAt);
+	return addedMs !== undefined && nowMs >= addedMs + graceMs;
 }
 
 export function failoverUnsafe(

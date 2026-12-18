@@ -126,8 +126,14 @@ unrepresentable past the builder seam.
 Nameless Bindles compile as `app`. Provider pins fail with the exported stable error code and
 remediation text because provider selection belongs on a Yard.
 
+The agent config view reads supplied values by own property only, so a field named
+`constructor` with no value renders its default rather than an inherited member.
+
 `pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
 the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
+`test` and `test:schema` build the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`); under turbo the test task never rewrites `dist/`
+while dependent suites import it.
 
 ## Event architecture
 
