@@ -427,4 +427,13 @@ const session = await gw.brokerSession({
   elevatedToken: elev.token,
 });
 // session.sessionToken is short-lived and verifiable; audit drained to Yard sink
+const renewed = await gw.renewSession(session.sessionId, {
+  subject: "user:alice",
+  elevatedToken: elev.token,
+});
 ```
+
+Only the subject that brokered a session can renew it. A production or
+capability-required renewal presents a valid elevated token again. A renewal
+never grants a longer lifetime than the session was brokered with, and a
+remotely authorized session keeps its remote binding in the renewed token.
