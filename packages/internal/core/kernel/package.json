@@ -16,6 +16,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./constant-time": {
+			"types": "./dist/constant-time.d.ts",
+			"default": "./dist/constant-time.js"
+		},
 		"./cue": {
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
@@ -60,9 +64,17 @@
 			"types": "./dist/contained-path.d.ts",
 			"default": "./dist/contained-path.js"
 		},
+		"./untrusted-record": {
+			"types": "./dist/untrusted-record.d.ts",
+			"default": "./dist/untrusted-record.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
+		},
+		"./hobo-home": {
+			"types": "./dist/hobo-home.d.ts",
+			"default": "./dist/hobo-home.js"
 		},
 		"./delivery-coverage": {
 			"types": "./dist/ports/delivery-coverage.d.ts",
