@@ -1,5 +1,3 @@
-export const PRICE_DATE = "2026-12-14";
-
 export const SANDBOX_PROVIDERS = [
 	{
 		id: "agent37",

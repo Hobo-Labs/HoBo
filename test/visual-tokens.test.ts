@@ -48,6 +48,7 @@ test("repository discovery checks the real site and every registered UI palette"
 	assert.deepEqual(
 		listWebUiProjects().map((project) => project.rel),
 		[
+			"apps/claude-app",
 			"apps/mcp",
 			"apps/site",
 			"packages/internal/observability/status-page",
@@ -280,6 +281,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 		"test/visual-tokens.test.ts",
 		"packages/internal/ui/connect/src/client/styles.css",
 		"packages/internal/ui/connect/test/connect-ui-design-lint.test.ts",
+		"apps/claude-app/src/styles.css",
 		"apps/mcp/src/secret-capture/html.ts",
 		"apps/mcp/test/secret-capture-design-lint.test.ts",
 		"packages/internal/observability/status-page/src/tokens.ts",

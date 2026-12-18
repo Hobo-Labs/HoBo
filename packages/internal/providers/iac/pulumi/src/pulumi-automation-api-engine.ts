@@ -197,7 +197,7 @@ export function createPulumiAutomationApiEngine(
 	return {
 		pulumiVersion: PINNED_PULUMI_AUTOMATION_VERSION,
 		snapshot(): Readonly<JsonObject> {
-			const stacks: JsonBag = {};
+			const stacks: JsonBag = Object.create(null);
 			const checkpointRoot = join(stateDir, ".pulumi", "stacks");
 			if (!existsSync(checkpointRoot) || !existsSync(programsDir)) {
 				return Object.freeze(stacks);
@@ -256,7 +256,7 @@ export function createPulumiAutomationApiEngine(
 			});
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
-			const resources: JsonBag = {};
+			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { stack, stackKey } = await stackFor(program, resource);
 				await stack.up();
@@ -311,7 +311,7 @@ export function createPulumiAutomationApiEngine(
 			});
 		},
 		async destroy(program: IacProgramLike) {
-			const destroyed: JsonBag = {};
+			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
 				const { stack, stackKey } = await stackFor(program, resource);
 				await stack.destroy();

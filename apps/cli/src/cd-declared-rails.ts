@@ -78,16 +78,17 @@ function parseRail(
 	const delivery = value.delivery;
 	if (delivery !== undefined && !isJsonObject(delivery))
 		throw new TypeError(`${at}.delivery must be an object`);
-	const metadata: Record<string, string> = {};
+	const metadataEntries: [string, string][] = [];
 	if (value.metadata !== undefined) {
 		if (!isJsonObject(value.metadata))
 			throw new TypeError(`${at}.metadata must be an object of strings`);
 		for (const [key, item] of Object.entries(value.metadata)) {
 			if (!isJsonString(item))
 				throw new TypeError(`${at}.metadata.${key} must be a string`);
-			metadata[key] = item;
+			metadataEntries.push([key, item]);
 		}
 	}
+	const metadata = Object.fromEntries(metadataEntries);
 	const rail = createRail({
 		id: text(value.id, `${at}.id`),
 		name: text(value.name, `${at}.name`),

@@ -28,9 +28,11 @@ import {
 	queuedRunsPath,
 	type RepositoryVisibility,
 	type RunnerAsset,
+	type RunnerConfigEnvironment,
 	registrationTokenPath,
 	repositoryPath,
 	runnerConfigArgs,
+	runnerConfigEnvironment,
 	runnerDownloadsPath,
 	shouldServeAnotherJob,
 } from "../host-runner.js";
@@ -147,6 +149,7 @@ function run(
 	command: string,
 	commandArgs: readonly string[],
 	cwd: string,
+	extraEnvironment?: RunnerConfigEnvironment,
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(command, [...commandArgs], {
@@ -157,6 +160,7 @@ function run(
 				// Agent sandboxes and CI containers often run as root; the
 				// runner refuses root without this opt-in.
 				RUNNER_ALLOW_RUNASROOT: "1",
+				...extraEnvironment,
 			},
 		});
 		child.on("error", reject);
@@ -292,11 +296,11 @@ async function main(): Promise<void> {
 			"./config.sh",
 			runnerConfigArgs({
 				repoUrl: `https://github.com/${owner}/${repo}`,
-				token: registration.token,
 				name,
 				labels: args.labels,
 			}),
 			args.dir,
+			runnerConfigEnvironment(registration.token),
 		);
 		// Ephemeral: serves exactly one job, then deregisters and exits.
 		await run("./run.sh", [], args.dir);

@@ -31,6 +31,7 @@ import {
 	UNREAD_RUNS_REASON,
 } from "../ci/pr-fabric-reuse.mts";
 import { type JsonValue, readRunnerRouting } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 type CompareAnswer = Readonly<{
 	merge_base_commit?: Readonly<{ sha?: string }>;
@@ -140,10 +141,11 @@ describe("the merge-queue entry branch name", () => {
 describe("the committed reuse policy", () => {
 	const policyText = (mergeGroup: JsonValue | undefined) => {
 		const committed = JSON.parse(readFileSync(".hobo/ci.json", "utf8"));
-		return JSON.stringify({
-			...committed,
-			runnerRouting: { ...committed.runnerRouting, mergeGroup },
-		});
+		return JSON.stringify(
+			withFields(committed, {
+				runnerRouting: { ...committed.runnerRouting, mergeGroup },
+			}),
+		);
 	};
 
 	it("is off for an unreadable policy or a policy without the required block", () => {

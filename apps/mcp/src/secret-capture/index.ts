@@ -34,6 +34,7 @@ export {
 export {
 	renderSecretCaptureHtml,
 	SECRET_CAPTURE_TOKEN_VALUES,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCapturePageOptions,
 	type SecretCapturePageTicket,
 } from "./html.js";

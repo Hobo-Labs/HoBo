@@ -19,6 +19,7 @@
 		"webUi": true
 	},
 	"dependencies": {
+		"@hobo/core": "workspace:*",
 		"zod": "4.3.6"
 	},
 	"devDependencies": {

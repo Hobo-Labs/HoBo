@@ -94,11 +94,13 @@ describe("provision", () => {
 	});
 
 	it("refuses a connection string pointing away from the official database host", async () => {
-		const body = {
-			...parseJsonObject(fixture("create.success.json")),
-			connectionString:
+		const body = Object.fromEntries([
+			...Object.entries(parseJsonObject(fixture("create.success.json"))),
+			[
+				"connectionString",
 				"postgresql://fake_user_000000:REDACTED@db.prisma.io.attacker.example:5432/postgres",
-		};
+			],
+		]);
 		const { driver } = harness({ steps: [stdout(JSON.stringify(body))] });
 
 		try {

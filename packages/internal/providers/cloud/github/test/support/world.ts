@@ -797,7 +797,6 @@ export function request(
 	physicalId?: string,
 	observed?: Record<string, JsonValue>,
 ): ResolveRequest {
-	const desired: Record<string, JsonValue> = {};
 	const merged = {
 		owner: OWNER,
 		repo: REPO,
@@ -807,8 +806,11 @@ export function request(
 		artifactDigest: SITE_V1.digest,
 		...overrides,
 	};
-	for (const [key, value] of Object.entries(merged))
-		if (value !== undefined) desired[key] = value;
+	const desired: Record<string, JsonValue> = Object.fromEntries(
+		Object.entries(merged).flatMap(([key, value]) =>
+			value === undefined ? [] : [[key, value] as const],
+		),
+	);
 	return {
 		ref: {
 			slot: "web",

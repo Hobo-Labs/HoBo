@@ -102,7 +102,10 @@ function parameters(
 			const name = ref.startsWith("#/components/parameters/")
 				? ref.slice("#/components/parameters/".length)
 				: "";
-			parameter = name === "" ? undefined : components[name];
+			parameter =
+				name !== "" && Object.hasOwn(components, name)
+					? components[name]
+					: undefined;
 			if (parameter === undefined) {
 				issues.push({
 					path: `${path}.parameters[${index}]`,
