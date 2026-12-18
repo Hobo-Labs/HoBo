@@ -55,7 +55,7 @@ export interface CelldRuntimeConfig {
 }
 
 function requiredString(record: JsonObject, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new CelldConfigError("PARSE", `${key} is required`);
 	}

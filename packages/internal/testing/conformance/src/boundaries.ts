@@ -246,6 +246,8 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"apps/mcp",
 	"packages/internal/training/pipeline",
 	"packages/internal/ui/control-api",
+	"packages/internal/ui/widgets",
+	"apps/claude-app",
 	"packages/internal/core/management",
 	"packages/internal/observability/replay",
 	"packages/internal/core/stations",
@@ -662,11 +664,16 @@ function isPackTierBaseEdge(from: string, to: string): boolean {
  * keeps failing.
  */
 function isDevOnlyTestHarnessEdge(edge: WorkspaceEdge): boolean {
-	return edge.dev === true && TEST_HARNESS_PATHS.has(edge.to);
+	return edge.dev === true && DEV_ONLY_TEST_HARNESS_PATHS.has(edge.to);
 }
 
 const TEST_HARNESS_PATHS: ReadonlySet<string> = new Set([
 	"packages/internal/testing/contract-harness",
+]);
+
+const DEV_ONLY_TEST_HARNESS_PATHS: ReadonlySet<string> = new Set([
+	...TEST_HARNESS_PATHS,
+	"packages/internal/testing/core",
 ]);
 
 function isDevOnlyToolingEdge(edge: WorkspaceEdge): boolean {
@@ -1003,6 +1010,7 @@ export function validateBoundaryImports(
 			to.layer > from.layer &&
 			to.kind !== "tooling" &&
 			edge.to !== "packages/internal/testing/conformance" &&
+			!isDevOnlyTestHarnessEdge(edge) &&
 			!isAcceptedAdapterPackageEdge(edge.from, edge.to)
 		) {
 			refuseEdge(

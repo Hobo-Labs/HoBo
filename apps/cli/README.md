@@ -198,6 +198,12 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
+
 ## Command session enforcement
 
 Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
@@ -606,6 +612,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting
@@ -868,7 +879,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
@@ -1042,6 +1056,14 @@ read the store passphrase from. Without it, it starts nothing and exits 1 with o
 (`createComposedHoboCli`, `createDefaultYardRuntime`, `openBareMetalYard`) never
 relaunch; outside a proxied run they throw the typed `OpenSesameCredentialsError`
 when the runtime is composed.
+
+`test/mcp-cold-start.test.ts` starts `hobo-mcp` through the launcher registered in
+`.cursor/mcp.json`, unchanged, from a fresh top-level Git checkout in a temporary
+directory whose entries link to this repository. The launcher refuses a checkout
+nested under another one ("HoBo MCP cannot select a nested Git checkout."), so the
+test runs the same way from a top-level clone and from a worktree nested in
+another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
+covers that refusal.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1644,6 +1666,11 @@ state version, revision, exposure and promotion digests. Health counts
 alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
+
+`test/cd-production-graph.test.ts` drives this controller review end to
+end: it prepares the review, dispatches and replays the first target, then
+advances the graph. The case alone takes about 10 s, the default limit, so the review setup
+and the case each allow 30 s, as the replay step already did.
 
 ## Monitoring transports and operator control
 

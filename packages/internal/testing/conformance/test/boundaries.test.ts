@@ -1220,3 +1220,19 @@ describe("claims binds one-time actions to identity owner principals", () => {
 		).not.toEqual([]);
 	});
 });
+
+describe("provider adapters reach the pact chaos harness from tests only", () => {
+	it.each([
+		"packages/internal/providers/secrets/infisical",
+		"packages/internal/providers/data/neon",
+	])("%s may depend on @hobo/testing-core only as a dev dependency", (from) => {
+		const to = "packages/internal/testing/core";
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to, dev: true })])
+				.errors,
+		).toEqual([]);
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
+		).not.toEqual([]);
+	});
+});
