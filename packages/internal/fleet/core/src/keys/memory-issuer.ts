@@ -14,13 +14,7 @@ import type {
 	Outcome,
 	VerifiedToken,
 } from "../ports.js";
-import {
-	decodeCompactJws,
-	publicJwkJson,
-	signCompactJws,
-	thumbprintOf,
-	verifyCompactJws,
-} from "./jose.js";
+import { publicJwkJson, signCompactJws, thumbprintOf } from "./jose.js";
 import {
 	isJsonArray,
 	isJsonNumber,
@@ -28,6 +22,7 @@ import {
 	isJsonString,
 } from "./json.js";
 import { generateSigningKey, memorySigner } from "./signers.js";
+import { verifyJws } from "./token-verifier.js";
 
 const ISSUER = "urn:hobo:fleet:memory-issuer";
 const MEMBER_KIND = "member";
@@ -70,6 +65,9 @@ function tenantOf(value: JsonObject[string] | undefined): TenantId | undefined {
 export function memoryCredentialIssuer(now: Clock): CredentialIssuer {
 	const { privateKey, publicJwk } = generateSigningKey(KeyAlgorithm.ES256);
 	const kid = thumbprintOf(publicJwk);
+	const jwks = {
+		keys: [{ ...publicJwkJson(publicJwk), kid, alg: "ES256", use: "sig" }],
+	};
 	const signer = memorySigner(parseKeyId("authority#0"), privateKey);
 	const header: JsonObject = { alg: "ES256", typ: "JWT", kid };
 
@@ -123,14 +121,9 @@ export function memoryCredentialIssuer(now: Clock): CredentialIssuer {
 			);
 		},
 		verify(token: string, audience: string, nowMs: number) {
-			const decoded = decodeCompactJws(token);
-			if (decoded === undefined)
-				return denied("the token is not a compact JWS");
-			if (decoded.header.alg !== "ES256" || decoded.header.kid !== kid)
-				return denied("the token is not signed by this issuer");
-			if (!verifyCompactJws(decoded, publicJwk))
-				return denied("the token signature does not verify");
-			const claims = decoded.payload;
+			const verified = verifyJws(token, jwks, { algorithms: ["ES256"] });
+			if (!verified.ok) return verified;
+			const claims = verified.value.payload;
 			if (claims.iss !== ISSUER) return denied("the token has another issuer");
 			const { exp, iat, cnf } = claims;
 			if (!isJsonNumber(exp) || !isJsonNumber(iat))
@@ -190,9 +183,7 @@ export function memoryCredentialIssuer(now: Clock): CredentialIssuer {
 			return denied("the token is neither a member nor a person token");
 		},
 		jwks() {
-			return JSON.stringify({
-				keys: [{ ...publicJwkJson(publicJwk), kid, alg: "ES256", use: "sig" }],
-			});
+			return JSON.stringify(jwks);
 		},
 	} satisfies CredentialIssuer);
 }
