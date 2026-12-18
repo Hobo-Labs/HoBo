@@ -166,6 +166,14 @@ for real ones. Known pins:
   https://relayrunner.dev/docs/get-started/overview before changing a relay.
 - An ordinary job runs with
   `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
+- A job that needs a job with an `if` (directly or through others) uses
+  `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
+  false when any job up its `needs` chain was skipped, so a skipped
+  `stack-top` would skip it too. Read `needs.X.result` wherever you read
+  `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
+  runs with `always()` for merge groups and reads every `needs.*.result`.
+  `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
+  model in `verify-ci-impact-gate` checks the gate against them.
 - Recovery and gate jobs have no relay, so they still run when the relay
   providers are stuck. `pnpm run actions:lint` holds each one to its exact
   `needs` list and runner: `required-checks`, `validation-probe`,

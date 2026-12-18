@@ -51,6 +51,12 @@ Workflow tests that exercise one recipe use `lintActionsRepository` on a
 temporary workflow directory. The full `actions:lint` command also checks
 generated paths from the repository root.
 
+`actions:lint` also settles each workflow's `needs` graph with
+`scripts/ci/job-results.mts`. It reports a job that needs a skippable job
+without `!cancelled()` or `always()`, a job that reads `needs.X.outputs`
+without `needs.X.result`, and a required-checks gate that does not run with
+`always()` or misses a `needs` result.
+
 The scheduled and manual Examples E2E workflow simulates the fixture with
 the TypeScript loader and its platform binding. It uses the root lockfile
 through `scripts/ci/locked-tools.mts` and skips publishing a pnpm store.
@@ -377,8 +383,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
-  concurrency group when a newer push cancels the run.
+  developer cold-loop context. On a pull request its `!cancelled()` guard
+  releases the concurrency group when a newer push cancels the run. A merge
+  group runs it with `always()`, so a cancelled group reports failure instead
+  of leaving the queue waiting for checks that never come.
   A relay that needs another job starts its `if` with `!cancelled()` and
   checks that job's result. Without the guard, a skipped ancestor such as
   `stack-top` on a pull request into `main` skips the relay and its job, so a
