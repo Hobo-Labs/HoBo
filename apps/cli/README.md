@@ -1136,7 +1136,10 @@ snapshot folding, and answers the CLI's queries. `hobo down` replays the same lo
 to tear resources down in reverse dependency order. Boundary payloads are parsed
 by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
-messages.
+messages. Flags, profile fields, plugin exports and other parsed records are read by
+own property only, and records rebuilt from parsed input (CD wire output, the
+Agent37 CI proposal) use null prototypes, so keys such as `__proto__` and
+`constructor` stay data.
 
 ### Local hosting
 
@@ -1196,6 +1199,9 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
+
+Records built from entries, such as injected env, service discovery, metadata
+and outputs, keep keys such as `__proto__` as data.
 
 Bindle dependencies declare the runtime they need:
 
