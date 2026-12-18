@@ -1,5 +1,10 @@
 import { parseResourceId } from "@hobo/core";
 import { isJsonObject, isJsonString, type JsonObject } from "@hobo/core/json";
+import {
+	isTypeScriptBindingName,
+	quoteTypeScriptIdent,
+	quoteTypeScriptPropertyName,
+} from "@hobo/core/source-literals";
 
 import {
 	BindReferenceError,
@@ -229,6 +234,12 @@ export function normalizeBindMap(
 				"must reference a declared resource handle",
 			);
 		}
+		if (!isTypeScriptBindingName(target.clientType)) {
+			throw new BindReferenceError(
+				`bind.${alias}.clientType`,
+				"must be a TypeScript type name",
+			);
+		}
 	}
 
 	return bind;
@@ -282,7 +293,10 @@ function renderCtxBindings(
 	bind: Readonly<Record<string, ResourceHandle>>,
 ): string {
 	return Object.entries(bind)
-		.map(([alias, target]) => `readonly ${alias}: ${target.clientType};`)
+		.map(
+			([alias, target]) =>
+				`readonly ${quoteTypeScriptPropertyName(alias)}: ${quoteTypeScriptIdent(target.clientType)};`,
+		)
 		.join("\n");
 }
 
