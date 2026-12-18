@@ -72,6 +72,10 @@ budget, or claim-window limits (`TOO_MANY_CLAIM_ACTIONS`,
 or unsigned (`EVIDENCE_STALE`), or weakens a required profile
 (`PROFILE_INCOMPATIBLE`, `REALIZATION_DENIED`).
 
+The operator's `EvidenceVerifier` decides whether a product signature is valid.
+A verifier compares signatures with `constantTimeEqual` from
+`@hobo/core/constant-time`, as the test trust root in `test/fixtures.ts` does.
+
 Preference runs only over recipes that already passed. Fewer trustworthy
 provider and claim boundaries wins: the three-provider polyglot recipe never
 outranks a single-provider recipe that delivers the same semantics.
