@@ -29,7 +29,7 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(session.protocol).toBe("hobo-svid");
 		const v = gw.verifyLocalSession(session.sessionToken);
 		expect(v.ok).toBe(true);
-		await gw.renewSession(session.sessionId);
+		await gw.renewSession(session.sessionId, { subject: "user:dev" });
 		await gw.endSession(session.sessionId);
 		expect(gw.auditEvents.map((e) => e.type)).toEqual(
 			expect.arrayContaining([
@@ -245,6 +245,19 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(acl.schemaVersion).toContain("tailscale-acl");
 		expect(acl.acls.length).toBeGreaterThan(5);
 		expect(acl.tagOwners["tag:env-production"]).toBeDefined();
+		const grants = acl.acls.filter((entry) =>
+			entry.src.includes("tag:grant-dev-to-stage"),
+		);
+		expect(grants.map((entry) => entry.src)).toEqual([
+			["tag:grant-dev-to-stage"],
+		]);
+		expect(
+			acl.acls.filter(
+				(entry) =>
+					entry.src.includes("tag:env-development") &&
+					entry.dst.includes("tag:env-staging:*"),
+			),
+		).toEqual([]);
 		expect(acl.notes.some((n) => n.includes("ElevatedAccessCapability"))).toBe(
 			true,
 		);

@@ -8,6 +8,7 @@ import {
 	type RoutingStatus,
 	type TrafficRoutingOfferingId,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	type ArtifactStoreHarness,
 	type ArtifactVerifierHarness,
@@ -739,7 +740,7 @@ export function refProvenanceHarness(
 				.update(input.statement)
 				.update(signed.signer)
 				.digest("hex");
-			if (expected !== signed.signature)
+			if (!constantTimeEqual(expected, signed.signature))
 				return refuse(
 					"provenance-bad-signature",
 					"the bundle does not verify",

@@ -47,7 +47,7 @@ import { defineStation, registerProviderYard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { packageApplication, readApplication } from "../src/cd-application.js";
-import * as modules from "../src/cd-delivery-module.js";
+import type { ModuleImporter } from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import type {
@@ -675,15 +675,11 @@ it.each(["finalize", "rollback"] as const)(
 				};
 			},
 		}));
-		const load = vi.spyOn(modules, "defaultModuleImporter");
-		load.mockImplementation(async () => ({
+		const importModule: ModuleImporter = async () => ({
 			station: defineStation(station, { yards, isolation: { tenant } }),
 			junctions: [linkYards(junction, { yards })],
 			deliveries,
 			migrations: [move],
-		}));
-		onTestFinished(() => {
-			load.mockRestore();
 		});
 		let time = Date.parse(now);
 		const open = async () => {
@@ -696,6 +692,7 @@ it.each(["finalize", "rollback"] as const)(
 				home: dir,
 				cwd: dir,
 				topologyFiles: ["station.ts"],
+				importModule,
 				simulate: false,
 				now: () => time,
 			});

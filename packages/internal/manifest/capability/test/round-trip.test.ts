@@ -43,10 +43,9 @@ function projectRequirement(
 ): CapabilityRequirementInput | undefined {
 	if (!Array.isArray(body.requiredProfiles)) return undefined;
 	const projected = Object.fromEntries(
-		REQUIREMENT_KEYS.filter((key) => key in body).map((key) => [
-			key,
-			body[key],
-		]),
+		REQUIREMENT_KEYS.flatMap((key) =>
+			Object.hasOwn(body, key) ? [[key, body[key]]] : [],
+		),
 	);
 	// SAFETY: requiredProfiles is present and the projection retains only input keys.
 	return projected as CapabilityRequirementInput;

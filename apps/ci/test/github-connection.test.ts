@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createHoboCli, createLifecycleFamilyCommand } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	type ConnectPage,
@@ -440,7 +441,7 @@ function signedIn(store: OpenedSecretStore, token = "session-token") {
 		_coordinates: Readonly<Record<string, string | undefined>>,
 		signIn: { reveal(name: string): string | undefined },
 	) =>
-		signIn.reveal("INFISICAL_TOKEN") === token
+		constantTimeEqual(signIn.reveal("INFISICAL_TOKEN") ?? "", token)
 			? ({ ok: true, store } as const)
 			: ({
 					ok: false,

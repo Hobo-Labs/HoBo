@@ -20,6 +20,7 @@ import {
 } from "../ci/route-runner.mts";
 
 import { directValidationRunner } from "../ci/validation-fallback.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const NOW = Date.parse("2026-11-10T18:00:00Z");
 const LIMITS = { maxWaitSeconds: 120, maxQueued: 4 };
@@ -814,13 +815,14 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 			}),
 			undefined,
 		);
-		const permissive = JSON.stringify({
-			...JSON.parse(config),
-			runnerRouting: {
-				...JSON.parse(config).runnerRouting,
-				mergeGroup: { reusePrFabric: true, minPoolHealth: "unproven" },
-			},
-		});
+		const permissive = JSON.stringify(
+			withFields(JSON.parse(config), {
+				runnerRouting: {
+					...JSON.parse(config).runnerRouting,
+					mergeGroup: { reusePrFabric: true, minPoolHealth: "unproven" },
+				},
+			}),
+		);
 		assert.equal(
 			await directValidationRunner(permissive, failure("relayrunner"), {
 				...mergeGroup,

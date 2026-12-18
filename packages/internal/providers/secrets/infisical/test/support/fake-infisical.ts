@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	InfisicalOidcLoginRequestSchema,
 	InfisicalSecretWriteRequestSchema,
@@ -236,7 +237,7 @@ export function createFakeInfisical(): FakeInfisical {
 			(candidate) =>
 				candidate.kind === "universal-auth" &&
 				candidate.clientId === presented?.clientId &&
-				candidate.clientSecret === presented?.clientSecret,
+				constantTimeEqual(candidate.clientSecret, presented?.clientSecret),
 		);
 		if (identity?.kind !== "universal-auth")
 			return error(401, "Invalid credentials");
