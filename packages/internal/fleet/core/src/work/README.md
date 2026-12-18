@@ -14,13 +14,13 @@
 | `checkAssignment(order, observed, self, policy, tier)` | The start fence of many-active fleets step 7 |
 | `createDispatcher(deps)` | The dispatcher loop |
 | `createExecutor(deps)` | The executor loop |
-| `createOciCommandSource(bus)`, `createOciCommandRunner()` | The `oci-command` kind |
+| `createOciCommandSource(bus)`, `createOciCommandRunner()` | The `oci-command` kind. The source remembers a taken submission only until its `expires_at`, after which a redelivery is dropped as expired anyway |
 
 ## The claim rules
 
 1. **Discard**, attributing nothing: wrong context, a signer the registry does not know, a signature that does not verify against the signer's `SIGN` key, a payload whose member, fleet, digest, dispatcher or offer expiry differs from the subject it arrived on or the offer it answers, or a fleet the registry does not know. Forged, replayed and cross-fleet claims land here, so a victim they name is never reported.
 2. **Not entitled**, reported with the signed claim as evidence: the signer is not an `ACTIVE` `DEVICE`, is not an `EXECUTOR` in that fleet, is on a platform the work does not run on, is outside the fleet's or the offer's residency rule, or claims a tier below what sandbox tiers requires for the class it would derive. Capacity is advice (observations, capacity and reliability) and is never grounds for a report.
-3. **Early**, deleted and counted: more than one rank (20 s) ahead of the claimant's turn. The turn comes from L03's `claimTurn` over the dispatcher's own ranking. With no ranking (the authority re-checking a report calls with `ranked: []`) or when the ranking leaves the claimant out, the rank the claimant signed into its claim is its turn. The time is the claim's own `claimed_at`, unless it lies in the reader's future. Three early claims from one device on one offer inside an hour are reported together, because a `ViolationReport` names one offer.
+3. **Early**, deleted and counted: more than one rank (20 s) ahead of the claimant's turn. The turn comes from L03's `claimTurn` over the dispatcher's own ranking. With no ranking (the authority re-checking a report calls with `ranked: []`) or when the ranking leaves the claimant out, the rank the claimant signed into its claim is its turn. The time is the claim's own `claimed_at`, unless it lies in the reader's future. Three early claims from one device on one offer inside an hour are reported together, because a `ViolationReport` names one offer. Each dispatcher beat forgets early claims older than the hour and `not-entitled` reports older than an hour, and each of those memories holds at most 4,096 entries, dropping the oldest.
 4. Otherwise **valid**: the dispatcher asks `stillWanted`, prepares the order for that claimant, seals the secret to the claimant's `SEAL` key with associated data `order_id ‖ 0x00 ‖ member_id`, signs and delivers.
 
 ## Policy
