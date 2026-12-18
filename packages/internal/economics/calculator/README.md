@@ -1006,3 +1006,5 @@ PrecisionReplay checks arbitrary normalized coefficients against the emitted ove
 BalanceReplay combines compiled lot expiry and accrual with the independent account total, presence and receipt checks. The prefix invariant distinguishes an exhausted active lot from an absent account. A skipped credit adds neither value nor presence. Starting generated credits at zero in the replay window is safe because subsequent reads cannot predate issuance.
 
 EligibilityReplay compares the compiled journal with the replay window, repeating phase and usage ceiling. For every admitted time and count a condition error reaches the solver exactly when execution reaches that error. Disabled repeats, closed windows and exhausted limits cannot force a predicate read. An accepted execution stays within its limit.
+
+CommercialWinner derives feasibility from the compiled breach and unit guards. The new leaf can have zero units, exceed the breach limit or finish without a score. Only an existing winner and previously admitted rivals carry the eligibility invariant. Every replacement preserves that invariant and the earliest minimum across all six objectives.

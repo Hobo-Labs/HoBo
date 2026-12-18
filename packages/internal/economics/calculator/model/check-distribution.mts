@@ -1198,8 +1198,15 @@ const advanceScan = successor.slice(
 	successor.indexOf("(define-fun done"),
 );
 ok(advanceScan.includes("(define-fun latest"));
+const acceptsScore = riskDomain.match(
+	/^\(define-fun admitted \(\) Bool (.*)\)$/m,
+)?.[1];
+ok(acceptsScore);
+const assumedAdmission = order.indexOf("(assert (and (admitted a)");
+ok(assumedAdmission > 0);
 const winner = [
-	order.slice(0, order.indexOf("(check-sat)")),
+	order.slice(0, assumedAdmission),
+	"(assert (<= 0 objective 5))",
 	successor
 		.split("(check-sat)")[0]
 		?.replace("(set-logic QF_LIA)", "")
@@ -1208,13 +1215,20 @@ const winner = [
 	advanceScan,
 	"(assert (= earlierPending (> pending 0)))",
 	read("CommercialWinner.smt2")
+		.replace(
+			"@admission",
+			acceptsScore
+				.replaceAll(/\bviolations\b/g, "(breach s)")
+				.replaceAll(/\bunit\b/g, "(= objective 5)")
+				.replaceAll(/\bunits\b/g, "(units s)"),
+		)
 		.replace("@replace", traversal("replace"))
 		.replace("@continue", traversal("continue"))
 		.replace("@done", traversal("done")),
 ].join("\n");
 strictEqual(
 	check(winner),
-	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
 	["(< probe planEnd)", "(<= probe planEnd)"],
@@ -1225,6 +1239,10 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
+	["(and scored (accepts a))", "(accepts a)"],
+	["(= (units s) 0)", "false"],
+	["(> (breach s) bound)", "false"],
+	["(=> seen (eligibleScore b))", "true"],
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
 	["(ite replaceWinner position incumbent)", "position"],
