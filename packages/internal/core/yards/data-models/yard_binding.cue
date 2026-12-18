@@ -21,6 +21,8 @@ package data_models
 // Anything that reads as a secret value rather than a locator.
 #CredentialKeyPattern: "(?i)(secret|password|token|credential|private[_-]?key|api[_-]?key)"
 
+#PrototypeBearingKeyPattern: "^(__proto__|constructor|prototype)$"
+
 #SeedProvenance: "default" | "discovered" | "declared"
 
 #SeedFidelity: "real" | "simulated" | "mocked" | "camp-only"
@@ -31,7 +33,7 @@ package data_models
 	product_id?:      string & !=""
 	connectivity_id?: string & !=""
 	require:          [...string & !=""]
-	properties?:      {[!~#CredentialKeyPattern]: string}
+	properties?:      {[!~#CredentialKeyPattern & !~#PrototypeBearingKeyPattern]: string}
 	// A row that constrains neither offering is meaningless, so the catalog
 	// refuses to describe one.
 	_constrainsSomething: true & ((product_id != _|_) | (connectivity_id != _|_))

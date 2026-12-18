@@ -312,7 +312,7 @@ function ownedByCurrentUser(uid: number): boolean {
 	return current === undefined || uid === current;
 }
 
-function noFollow(): number {
+export function noFollow(): number {
 	const flag = z.number().int().positive().safeParse(constants.O_NOFOLLOW);
 	if (!flag.success) throw new OwnerSignInCacheUnavailableError();
 	return flag.data;
@@ -423,7 +423,7 @@ function assertSafeDirectoryChain(directory: string): void {
 	}
 }
 
-function syncDirectory(directory: string): void {
+export function syncDirectory(directory: string): void {
 	const handle = openSync(directory, constants.O_RDONLY | noFollow());
 	try {
 		fsyncSync(handle);
@@ -482,7 +482,7 @@ function assertReplaceable(file: string): void {
 	}
 }
 
-function writeAll(handle: number, body: Buffer): void {
+export function writeAll(handle: number, body: Buffer): void {
 	let offset = 0;
 	while (offset < body.length) {
 		const wrote = writeSync(handle, body, offset, body.length - offset);
@@ -491,7 +491,7 @@ function writeAll(handle: number, body: Buffer): void {
 	}
 }
 
-function removeQuiet(file: string): void {
+export function removeQuiet(file: string): void {
 	try {
 		unlinkSync(file);
 	} catch (error) {
