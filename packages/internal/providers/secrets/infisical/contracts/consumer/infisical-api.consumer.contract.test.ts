@@ -111,15 +111,18 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
 function expectRecorded() {
 	for (const { request, matched } of seen) {
 		expect(matched, `${request.method} ${request.path}`).toBe(true);
-		const interaction = pact.interactions.find(
+		const recorded = pact.interactions.some(
 			(candidate) =>
 				candidate.request.method === request.method &&
-				candidate.request.path === request.path,
+				candidate.request.path === request.path &&
+				Object.entries(candidate.request.headers ?? {}).every(
+					([name, value]) => request.headers?.[name] === value,
+				),
 		);
-		for (const [name, value] of Object.entries(
-			interaction?.request.headers ?? {},
-		))
-			expect(request.headers?.[name], `${request.path} ${name}`).toBe(value);
+		expect(
+			recorded,
+			`${request.method} ${request.path} ${JSON.stringify(request.headers)}`,
+		).toBe(true);
 	}
 	seen.length = 0;
 }
@@ -198,8 +201,7 @@ describe("the Infisical API (consumer contract)", () => {
 		expect(seen[1]?.request.headers?.authorization).toBe(
 			"Bearer fixture-owner-token",
 		);
-		expect(seen.every((entry) => entry.matched)).toBe(true);
-		seen.length = 0;
+		expectRecorded();
 	});
 
 	it("signs in, then revokes the token it obtained, in the body and without a bearer header", async () => {

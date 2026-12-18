@@ -30,7 +30,7 @@ export function jsonOf(text: string): JsonValue | undefined {
 
 export function parsePublicJwkObject(json: JsonObject): Outcome<PublicJwk> {
 	for (const member of PRIVATE_MEMBERS)
-		if (json[member] !== undefined)
+		if (Object.hasOwn(json, member) && json[member] !== undefined)
 			return refuse("invalid-request", "the JWK carries private key material");
 	const x = json.x;
 	if (!isJsonString(x) || !B64URL.test(x))
@@ -182,8 +182,4 @@ export function decodeCompactJws(token: string): DecodedJws | undefined {
 		signingInput: `${h}.${p}`,
 		signature: Buffer.from(s, "base64url"),
 	};
-}
-
-export function verifyCompactJws(decoded: DecodedJws, jwk: PublicJwk): boolean {
-	return verifyRaw(jwk, Buffer.from(decoded.signingInput), decoded.signature);
 }

@@ -3,7 +3,7 @@
  * (local | wasm | oci | cloud-native).
  */
 
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { loadBindleDefinition, NoBindleError } from "@hobo/commands";
 import {
 	attachNamedEndpoints,
@@ -54,6 +54,7 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { webRequestToHttp } from "./local-yard-serve.js";
+import { listenOnLoopback } from "./loopback-server.js";
 
 interface ResolvedDependency {
 	httpUrl?: string;
@@ -129,45 +130,6 @@ function componentDescriptor(
 			},
 		},
 	};
-}
-
-async function listen(handler: FetchHandler, port: number): Promise<Server> {
-	const server = createServer(async (req, res) => {
-		try {
-			const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-			const chunks: Buffer[] = [];
-			for await (const chunk of req) {
-				chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-			}
-			const body = Buffer.concat(chunks);
-			const headers = new Headers();
-			for (const [key, value] of Object.entries(req.headers)) {
-				if (isJsonString(value)) headers.set(key, value);
-				else if (Array.isArray(value)) headers.set(key, value.join(", "));
-			}
-			const init: RequestInit = {
-				method: req.method ?? "GET",
-				headers,
-			};
-			if (req.method !== "GET" && req.method !== "HEAD") {
-				init.body = body;
-			}
-			const response = await handler(new Request(url, init));
-			res.statusCode = response.status;
-			response.headers.forEach((value, key) => {
-				res.setHeader(key, value);
-			});
-			res.end(Buffer.from(await response.arrayBuffer()));
-		} catch (error) {
-			res.statusCode = 500;
-			res.end(String(error));
-		}
-	});
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(port, "127.0.0.1", () => resolve());
-	});
-	return server;
 }
 
 export type MultiHostServeResult = BareMetalServeResult & {
@@ -313,7 +275,7 @@ export async function serveProjectOnHost(options: {
 	});
 
 	const endpoints: ComponentEndpoint[] = [];
-	const serviceDiscovery: Record<string, string> = {};
+	const discoveryEntries: [string, string][] = [];
 
 	for (const entry of privateEntries) {
 		const url = internalRouterBase(definition.name, entry.name);
@@ -326,7 +288,7 @@ export async function serveProjectOnHost(options: {
 			external: false,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		emit(
 			`hobo dev: private ${entry.kind}:${entry.name} → ${url} (host=${kind}, boundary=${privateServe.isolation.isolateBoundary})`,
@@ -353,14 +315,14 @@ export async function serveProjectOnHost(options: {
 			external: true,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		const publicHandler: FetchHandler = async (request) => {
 			const httpReq = await webRequestToHttp(request);
 			const httpRes = await host.handleHttp(entry.name, httpReq);
 			return httpResponseToWeb(httpRes);
 		};
-		servers.push(await listen(publicHandler, port));
+		servers.push(await listenOnLoopback(publicHandler, port));
 		emit(`hobo dev: exposed ${entry.kind}:${entry.name} at ${url}`);
 	}
 
@@ -381,9 +343,10 @@ export async function serveProjectOnHost(options: {
 		})),
 	});
 	for (const [key, value] of Object.entries(named.serviceDiscovery)) {
-		serviceDiscovery[key] = value;
+		discoveryEntries.push([key, value]);
 		process.env[key] = value;
 	}
+	const serviceDiscovery = Object.fromEntries(discoveryEntries);
 
 	emit(
 		`hobo dev: injected discovery [${Object.keys(serviceDiscovery).join(", ")}] ` +

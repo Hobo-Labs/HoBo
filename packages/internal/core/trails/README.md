@@ -96,6 +96,7 @@ hobo trails inspect <id>
 2. App Trails = versioned schema/data/junction steps composed with platform recipes.
 3. Progressive ramp via existing Harness `FeatureFlagStore`.
 4. Fail-closed dual oracles + compensation; history is durable and idempotent.
+5. A step already in history is skipped only while its checksum matches. A changed step fails the run with `trail history checksum mismatch for <trail>/<step>`; `TrailHistoryStore.repair()` is the approved way past it.
 
 ## Data migrations (ADR-0177)
 

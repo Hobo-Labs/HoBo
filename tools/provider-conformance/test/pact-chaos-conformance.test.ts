@@ -61,25 +61,28 @@ const TENANT = parseTenantId("acme");
  * Both directions are wrong, and the second is the one that makes a convergence
  * assertion meaningless.
  */
-const DNS_LIFECYCLE: PactLifecycle = {
-	initial: "absent",
-	created: "present",
-	creates: ["POST /v4/zones/zone-1/dns_records"],
-	answers: {
-		absent: {
-			"GET /v4/zones/zone-1/dns_records?per_page=100": "list dns records empty",
+function dnsLifecycle(): PactLifecycle {
+	return {
+		initial: "absent",
+		created: "present",
+		creates: [`POST ${DNS_API}/zones/zone-1/dns_records`],
+		answers: {
+			absent: {
+				[`GET ${DNS_API}/zones/zone-1/dns_records?per_page=100`]:
+					"list dns records empty",
+			},
+			present: {
+				[`GET ${DNS_API}/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`]:
+					"list all zone records",
+			},
 		},
-		present: {
-			[`GET /v4/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`]:
-				"list all zone records",
+		transitions: {
+			[`POST ${DNS_API}/zones/zone-1/dns_records`]: "present",
+			[`PUT ${DNS_API}/zones/zone-1/dns_records/rec1`]: "present",
+			[`DELETE ${DNS_API}/zones/zone-1/dns_records/rec1`]: "absent",
 		},
-	},
-	transitions: {
-		"POST /v4/zones/zone-1/dns_records": "present",
-		"PUT /v4/zones/zone-1/dns_records/rec1": "present",
-		"DELETE /v4/zones/zone-1/dns_records/rec1": "absent",
-	},
-};
+	};
+}
 
 /** The transport envelope every direct call in this file repeats. */
 function call(
@@ -99,6 +102,7 @@ function call(
 }
 
 let dnsPact: PactDocument;
+let DNS_API = "";
 let lbPact: PactDocument;
 
 beforeAll(async () => {
@@ -110,19 +114,24 @@ beforeAll(async () => {
 	if (!dns) throw new Error("CloudflareDnsApi pact not found");
 	if (!lb) throw new Error("CloudflareLoadBalancingApi pact not found");
 	dnsPact = dns;
+	const listPath =
+		dns.interactions.find(
+			(interaction) => interaction.description === "list dns records empty",
+		)?.request.path ?? "";
+	DNS_API = listPath.slice(0, listPath.indexOf("/zones/"));
 	lbPact = lb;
 });
 
 function subject(): PactChaosSubject {
 	return {
 		label: "cloudflare-dns/createCloudflareDnsProvider",
-		lifecycle: DNS_LIFECYCLE,
+		lifecycle: dnsLifecycle(),
 		world: (lifecycle) => pactBackedTransport(dnsPact, { lifecycle }),
 		bind: ({ fetchImpl }) => {
 			const provider = createCloudflareDnsProvider({
 				apiToken: "test-token",
 				zoneId: "zone-1",
-				apiBase: "https://api.cloudflare.com/v4",
+				apiBase: `https://api.cloudflare.com${DNS_API}`,
 				fetchImpl,
 			});
 			return {
@@ -150,7 +159,7 @@ describe("the pact-backed world sequences states without inventing responses", (
 		// semantics, not a second matcher that drifts from it. Every recorded
 		// request gets the same answer from both, before any transition fires.
 		for (const interaction of dnsPact.interactions) {
-			const world = pactBackedTransport(dnsPact, { lifecycle: DNS_LIFECYCLE });
+			const world = pactBackedTransport(dnsPact, { lifecycle: dnsLifecycle() });
 			const stateless = await statelessPactAnswer(dnsPact, interaction.request);
 			const stateful = await call(
 				world,
@@ -162,7 +171,7 @@ describe("the pact-backed world sequences states without inventing responses", (
 			);
 			// The two state-dependent reads are exactly the ones expected to differ.
 			const overridden =
-				DNS_LIFECYCLE.answers.absent?.[
+				dnsLifecycle().answers.absent?.[
 					`${interaction.request.method} ${interaction.request.path}`
 				] !== undefined;
 			if (overridden) continue;
@@ -171,7 +180,7 @@ describe("the pact-backed world sequences states without inventing responses", (
 	});
 
 	it("reports absent before the create and present after it", async () => {
-		const world = pactBackedTransport(dnsPact, { lifecycle: DNS_LIFECYCLE });
+		const world = pactBackedTransport(dnsPact, { lifecycle: dnsLifecycle() });
 		const run = subject().bind({
 			transport: world.transport,
 			fetchImpl: world.fetchImpl,
@@ -189,10 +198,11 @@ describe("the pact-backed world sequences states without inventing responses", (
 		expect(() =>
 			pactBackedTransport(dnsPact, {
 				lifecycle: {
-					...DNS_LIFECYCLE,
+					...dnsLifecycle(),
 					answers: {
 						absent: {
-							"GET /v4/zones/zone-1/dns_records?per_page=100": "no such thing",
+							[`GET ${DNS_API}/zones/zone-1/dns_records?per_page=100`]:
+								"no such thing",
 						},
 					},
 				},
@@ -212,7 +222,7 @@ describe("the pact-backed world sequences states without inventing responses", (
 					description: "list a records empty",
 					request: {
 						method: "GET",
-						path: `/v4/zones/zone-1/dns_records?type=A&name=${RECORD}`,
+						path: `${DNS_API}/zones/zone-1/dns_records?type=A&name=${RECORD}`,
 					},
 					response: { status: 200, body: { success: true, result: [] } },
 				},
@@ -221,11 +231,11 @@ describe("the pact-backed world sequences states without inventing responses", (
 		expect(() =>
 			pactBackedTransport(widened, {
 				lifecycle: {
-					...DNS_LIFECYCLE,
+					...dnsLifecycle(),
 					answers: {
-						...DNS_LIFECYCLE.answers,
+						...dnsLifecycle().answers,
 						present: {
-							[`GET /v4/zones/zone-1/dns_records?type=A&name=${RECORD}`]:
+							[`GET ${DNS_API}/zones/zone-1/dns_records?type=A&name=${RECORD}`]:
 								"list all zone records",
 						},
 					},
@@ -235,11 +245,11 @@ describe("the pact-backed world sequences states without inventing responses", (
 	});
 
 	it("catches a request body the contract does not declare", async () => {
-		const world = pactBackedTransport(dnsPact, { lifecycle: DNS_LIFECYCLE });
+		const world = pactBackedTransport(dnsPact, { lifecycle: dnsLifecycle() });
 		await call(
 			world,
 			"POST",
-			"https://api.cloudflare.com/v4/zones/zone-1/dns_records",
+			`https://api.cloudflare.com${DNS_API}/zones/zone-1/dns_records`,
 			{
 				body: JSON.stringify({ type: "CNAME", name: RECORD, content: "wrong" }),
 			},
@@ -262,7 +272,7 @@ describe("the contract covers the branch a second deploy takes", () => {
 		const update = dnsPact.interactions.find(
 			(i) =>
 				i.request.method === "PUT" &&
-				i.request.path === "/v4/zones/zone-1/dns_records/rec1",
+				i.request.path === `${DNS_API}/zones/zone-1/dns_records/rec1`,
 		);
 		expect(update).toBeDefined();
 		// SAFETY: assertion required at this I/O or test boundary.
@@ -297,7 +307,7 @@ describe("the contract covers the branch a second deploy takes", () => {
 		expect(
 			stub.handle({
 				method: "GET",
-				path: `/v4/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`,
+				path: `${DNS_API}/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`,
 			}).status,
 		).toBe(200);
 	});
@@ -564,7 +574,7 @@ describe("what only the DNS subject can show", () => {
 	});
 
 	it("adopts rather than re-creating once the record exists", async () => {
-		const world = pactBackedTransport(dnsPact, { lifecycle: DNS_LIFECYCLE });
+		const world = pactBackedTransport(dnsPact, { lifecycle: dnsLifecycle() });
 		const run = subject().bind({
 			transport: world.transport,
 			fetchImpl: world.fetchImpl,
@@ -593,7 +603,7 @@ describe("the matrix can go red", () => {
 	function blindWriter(): PactChaosSubject {
 		return {
 			label: "negative-control/blind-post",
-			lifecycle: DNS_LIFECYCLE,
+			lifecycle: dnsLifecycle(),
 			world: (lifecycle) => pactBackedTransport(dnsPact, { lifecycle }),
 			bind: ({ transport }) => {
 				const base = {
@@ -605,7 +615,7 @@ describe("the matrix can go red", () => {
 					converge: async () => {
 						await transport({
 							method: "POST",
-							url: "https://api.cloudflare.com/v4/zones/zone-1/dns_records",
+							url: `https://api.cloudflare.com${DNS_API}/zones/zone-1/dns_records`,
 							...base,
 							body: JSON.stringify({
 								type: "CNAME",
@@ -617,7 +627,7 @@ describe("the matrix can go red", () => {
 					observe: async () => {
 						const res = await transport({
 							method: "GET",
-							url: "https://api.cloudflare.com/v4/zones/zone-1/dns_records?per_page=100",
+							url: `https://api.cloudflare.com${DNS_API}/zones/zone-1/dns_records?per_page=100`,
 							...base,
 						});
 						// SAFETY: assertion required at this I/O or test boundary.
@@ -646,7 +656,7 @@ describe("the matrix can go red", () => {
 		// the test above, this pins the gate in both directions.
 		const relabelled: PactChaosSubject = {
 			...blindWriter(),
-			lifecycle: { ...DNS_LIFECYCLE, identity: "client-supplied" },
+			lifecycle: { ...dnsLifecycle(), identity: "client-supplied" },
 			world: (lifecycle) => pactBackedTransport(dnsPact, { lifecycle }),
 		};
 		const violations = pactChaosViolations(

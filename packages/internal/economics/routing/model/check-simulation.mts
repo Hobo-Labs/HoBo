@@ -1,15 +1,19 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import type ts from "typescript";
+import ts from "typescript";
+import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
 import { verifyCompiler } from "./compiler.mts";
+import { verifyInstructions } from "./instructions.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
-let verified = false;
+let verified:
+	| Readonly<{ baselineRank: string; baselineProjection: string }>
+	| undefined;
 export function verifySimulation() {
-	if (verified) return;
+	if (verified) return verified;
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
@@ -246,7 +250,7 @@ export function project(model, choices) {
 	console.log(
 		"Simulation dwell, percentile crossing and plan projection obligations passed",
 	);
-	const { terms } = verifyCompiler();
+	const { terms, baselineGuard } = verifyCompiler();
 	function compile(key: string) {
 		const expression = terms.get(key);
 		ok(expression);
@@ -284,6 +288,80 @@ export function project(model, choices) {
 	console.log(
 		"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
 	);
+	const certificate = ts.createSourceFile(
+		"certify.mts",
+		read("certify.mts"),
+		ts.ScriptTarget.ES2022,
+		true,
+		ts.ScriptKind.TS,
+	);
+	const certificateHoles = new Map<string, ts.Node>();
+	function inspect(node: ts.Node) {
+		if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
+			ok(ts.isBlock(node.parent));
+			const start = node.parent.statements.indexOf(node);
+			const point = node.parent.statements[start + 1];
+			ok(point);
+			bind(
+				parse(String.raw`function numeric(value: string) {
+ match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
+ const [whole, part = ""] = value.split(".");
+ return BigInt(whole ?? "") * $multiplier + BigInt(part.padEnd(4, "0"));
+ }
+ function point(plan: RoutePlan) {
+ ok(Number.isSafeInteger(plan.unavailableBps));
+ return {
+ cost: numeric(plan.expectedMicros),
+ latency: numeric(plan.worstLatencyMs),
+ risk: BigInt(plan.unavailableBps),
+ };
+ }`),
+				parse(`${node.getText()}\n${point.getText()}`),
+				certificateHoles,
+			);
+		}
+		ts.forEachChild(node, inspect);
+	}
+	inspect(certificate);
+	const multiplier = certificateHoles.get("$multiplier")?.getText();
+	ok(multiplier && /^[0-9]+n$/.test(multiplier));
+	const trimming = plan
+		.slice(
+			plan.indexOf("(define-fun keep "),
+			plan.indexOf("(define-fun trimmed "),
+		)
+		.replaceAll("amount", "c")
+		.replace("factor", "trimFactor");
+	const projectionText =
+		decimalTextContext.replace("(= joint (* factor power))", "true") +
+		read("ProjectionText.smt2")
+			.replace("@exponent", exponent)
+			.replace("@trimming", trimming)
+			.replace("@multiplier", multiplier.slice(0, -1));
+	strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
+	for (const [from, to] of [
+		["(distinct e 0)", "false"],
+		["(* consumed 10)", "(* consumed 11)"],
+		["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
+		["(< (+ split i) end)", "(< (+ split i 1) end)"],
+		["(* parsedNext 10000)", "(* parsedNext 1000)"],
+		["(select reader 0) 0", "(select reader 0) 1"],
+		[
+			"(- (printed position) 48)",
+			"(ite lastWhole (- (printed position) 48) 0)",
+		],
+		["(=> (< k 4) (= e 0))", "true"],
+		["(keep 10000)", "false"],
+		["(+ split i)) 48", "(+ split i)) 49"],
+	] as const)
+		strictEqual(
+			run(projectionText.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Canonical route text restores the exact cost and latency coefficients",
+	);
 	const history =
 		proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
 		read("DwellHistory.smt2").replace(
@@ -320,5 +398,139 @@ export function project(model, choices) {
 	] as const)
 		strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
 
-	verified = true;
+	const rankSource = read("BaselineRank.smt2");
+	const rankProof = rankSource.replace(
+		"@operations",
+		verifyInstructions().join("\n"),
+	);
+	strictEqual(run(rankProof), "sat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(appendDigit 0 paths firstDigit)", "0"],
+		["(appendDigit prefixRank nextWidth nextDigit)", "prefixRank"],
+		["(* suffixSize nextWidth)", "suffixSize"],
+		["(appendDigit tailRank nextWidth nextDigit)", "tailRank"],
+		["(< rank (* (+ choice 1) stride))", "(<= rank (* (+ choice 1) stride))"],
+		["(div rank stride)", "(mod rank stride)"],
+		["(+ (* digit stride) rest)", "(* digit stride)"],
+	] as const)
+		strictEqual(run(rankProof.replace(from, to)).split("\n")[1], "sat", from);
+	const baselineRank = rankSource.slice(
+		rankSource.indexOf("(define-fun encodeFirst"),
+		rankSource.indexOf("(define-fun initial"),
+	);
+	ok(baselineRank.includes("(define-fun winningSlot"));
+	console.log(
+		"Winning rank recovers the first baseline choice through arbitrary suffix digits",
+	);
+	const baselineProjection = read("BaselineProjection.smt2")
+		.replace("@baseline", baselineGuard)
+		.replace("@chosen", compile("select"))
+		.replace("@includeRoute", project("selected"))
+		.replace("@includeEvent", project("served"));
+	strictEqual(run(baselineProjection), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[baselineGuard, "false"],
+		["(ite required 1 optional)", "optional"],
+		[compile("select"), "1"],
+		[project("selected"), "false"],
+		[project("served"), "false"],
+		["(select ids position)", "(select ids 0)"],
+		["(ite appendFirst demandKey priorDemand)", "priorDemand"],
+		["(ite appendFirst pathKey priorPath)", "pathKey"],
+		["(= priorPath picked)", "true"],
+		["(= priorDemand demandKey)", "true"],
+	] as const)
+		strictEqual(
+			run(baselineProjection.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Every admitted baseline projects one demand and its exact selected path per allocation group",
+	);
+	const traceSource = parse(
+		ts.transpileModule(read("prove.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	);
+	const verifyTrace = traceSource.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyTrace",
+	);
+	ok(verifyTrace);
+	bind(
+		parse(`function verifyTrace(snapshots,dwell){
+const trace=simulate(snapshots,dwell);
+strictEqual(trace.length,snapshots.length);
+let checks=0;
+for(const [i,s] of snapshots.entries()){
+ const output=trace[i];ok(output);strictEqual(output.at,s.now);
+ const replay=structuredClone(s);
+ for(const d of replay.demands){
+ if(d.writer)continue;
+ let last;
+ let since=0;
+ for(let j=i-1;j>=0;j--){
+ const past=snapshots[j]?.demands.find((x)=>x.id===d.id);
+ if(!past||past.writer)break;
+ const step=trace[j];ok(step);
+ if(step.decision.status!=="optimal")continue;
+ const path=step.decision.plan.scenarios[0]?.routes.find((r)=>r.demand===d.id)?.path;
+ ok(path);
+ if(last!==undefined&&path!==last)break;
+ last=path;
+ since=step.at;
+ }
+ if(last!==undefined&&d.paths.some((p)=>p.id===last)){
+ d.incumbent=last;
+ d.lockedUntil=Math.max(d.lockedUntil??0,since+dwell);
+ }
+ }
+ checks+=verify(replay,output.decision);
+}
+return checks;
+}`),
+		parse(verifyTrace.getText()),
+		new Map(),
+	);
+	const allocation = baselineProjection
+		.slice(0, baselineProjection.indexOf("(check-sat)"))
+		.replace("(set-logic ALL)", "");
+	const names = new Set(
+		Array.from(
+			allocation.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	const dwellReplay = [
+		history
+			.slice(0, history.indexOf("(check-sat)"))
+			.replace("QF_AUFLIA", "ALL"),
+		allocation.replace(/\b\w+\b/g, (x) => (names.has(x) ? `base_${x}` : x)),
+		read("DwellReplay.smt2"),
+	].join("\n");
+	strictEqual(run(dwellReplay), `sat\nunsat${"\nsat".repeat(7)}`);
+	for (const [from, to] of [
+		["(or (not existsNow) writer)", "writer"],
+		["(or (not existsNow) writer)", "(not existsNow)"],
+		["(and optimal foundLater", "(and foundLater"],
+		["(distinct target laterPath)", "false"],
+		["(ite take now laterSince)", "laterSince"],
+		["(ite keepScanning heldSince earliest)", "earliest"],
+		[
+			"(and existsNow (not writer) known listed)",
+			"(and existsNow known listed)",
+		],
+		["(ite (> requested replayExpiry) requested replayExpiry)", "replayExpiry"],
+		["(= assigned (= base_routeCount 1))", "true"],
+		["(= target base_plannedPath)", "true"],
+	] as const)
+		strictEqual(run(dwellReplay.replace(from, to)).split("\n")[1], "sat", from);
+	console.log(
+		"Backward certificate scans recover forward dwell state and locks for every snapshot prefix",
+	);
+	verified = Object.freeze({ baselineRank, baselineProjection });
+	return verified;
 }

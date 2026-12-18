@@ -238,22 +238,19 @@ export class CacheGithubOAuthSessionStore
 	}
 
 	async consumeState(stateDigest: string, browserDigest: string, now: number) {
-		const stored = await take(
-			this.options.state,
-			this.key("oauth-state", stateDigest),
-		);
-		if (!stored) return undefined;
+		const key = this.key("oauth-state", stateDigest);
+		const entry = await this.options.state.get(key);
+		if (!entry) return undefined;
 		const record = this.crypto.open(
 			RelayCacheOAuthStateSchema,
-			stored,
+			entry.value,
 			"oauth-state",
 		);
-		if (
-			!record ||
-			record.expiresAtMs <= now ||
-			!sameText(record.browserDigest, digest(browserDigest))
-		)
+		if (!record || !sameText(record.browserDigest, digest(browserDigest)))
 			return undefined;
+		if (!(await this.options.state.delete(key, entry.version)))
+			return undefined;
+		if (record.expiresAtMs <= now) return undefined;
 		return {
 			accountId: record.accountId,
 			verifier: record.verifier,

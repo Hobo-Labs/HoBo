@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { digest, relay } from "../worker.js";
-import { customEndpoint, providers } from "./catalog.js";
+import {
+	customEndpoint,
+	offerLifetime,
+	offersFresh,
+	providers,
+} from "./catalog.js";
 import {
 	loadOffers,
 	priceQuestion,
 	runGateway,
 	runLocalGateway,
 } from "./index.js";
-import { offerLifetime } from "./offers.js";
 
 const input = {
 	prompt: "Name a fruit.",
@@ -382,6 +386,31 @@ describe("HoBo model and provider routing", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+	it("fetches a model list again once the clock moves back past its fetch", async () => {
+		vi.useFakeTimers();
+		try {
+			let gets = 0;
+			const fetcher = async () => {
+				gets++;
+				return Response.json({ data: [catalog(router.initial, true)] });
+			};
+			vi.setSystemTime(Date.UTC(2026, 0, 1, 12));
+			await loadOffers(fetcher, ["openrouter"]);
+			vi.setSystemTime(Date.UTC(2026, 0, 1, 11));
+			await loadOffers(fetcher, ["openrouter"]);
+			expect(gets).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("holds a model list fresh for less than its lifetime and never from the future", () => {
+		const now = Date.UTC(2026, 0, 1);
+		expect(offersFresh(now, now)).toBe(true);
+		expect(offersFresh(now - offerLifetime + 1, now)).toBe(true);
+		expect(offersFresh(now - offerLifetime, now)).toBe(false);
+		expect(offersFresh(now + 1, now)).toBe(false);
+		expect(offersFresh(0, now)).toBe(false);
 	});
 	it("prices a sent question from a fresh model list, not a reused one", async () => {
 		const api = service(

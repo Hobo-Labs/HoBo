@@ -1,4 +1,5 @@
 import {
+	ClockParseError,
 	type CronSchedule,
 	type FiredTimer,
 	type IntervalCronSpec,
@@ -27,6 +28,17 @@ import {
 	type SleepTimerRecord,
 } from "./queue-clock-store.js";
 
+export class TimerConflictError extends Error {
+	readonly code = "TIMER_CONFLICT" as const;
+
+	constructor(idempotencyKey: string) {
+		super(
+			`Timer idempotency key ${JSON.stringify(idempotencyKey)} already has a different run, delay or label`,
+		);
+		this.name = "TimerConflictError";
+	}
+}
+
 export function createLocalClock(store: QueueClockStore): VirtualClock {
 	return Object.freeze({
 		now() {
@@ -46,21 +58,32 @@ export function createLocalClock(store: QueueClockStore): VirtualClock {
 				options.idempotencyKey,
 				"options.idempotencyKey",
 			);
+			const delay = parseDelayMs(delayMs);
 			const previous = store.timers.find(
 				(timer) => timer.idempotencyKey === idempotencyKey,
 			);
 			if (previous) {
+				if (
+					previous.runId !== runId ||
+					previous.fireAtMs - previous.scheduledAtMs !== delay ||
+					previous.label !== options.label
+				) {
+					throw new TimerConflictError(idempotencyKey);
+				}
 				return publicSleepTimer(previous, true);
 			}
 
-			const delay = parseDelayMs(delayMs);
+			const fireAtMs = requireRepresentableInstant(
+				store.nowMs + delay,
+				"fireAtMs",
+			);
 			const timer: SleepTimerRecord = {
 				timerId: `timer-${store.nextTimerSeq++}`,
 				kind: "sleep",
 				runId,
 				idempotencyKey,
 				scheduledAtMs: store.nowMs,
-				fireAtMs: store.nowMs + delay,
+				fireAtMs,
 				firedAtMs: null,
 				firedOrder: null,
 				...(options.label !== undefined ? { label: options.label } : undefined),
@@ -101,8 +124,11 @@ export function createLocalClock(store: QueueClockStore): VirtualClock {
 				return publicCronSchedule(previous, true);
 			}
 
-			const startAtMs = normalizeNonNegativeInteger(
-				requestedStart ?? store.nowMs + everyMs,
+			const startAtMs = requireRepresentableInstant(
+				normalizeNonNegativeInteger(
+					requestedStart ?? store.nowMs + everyMs,
+					"spec.startAtMs",
+				),
 				"spec.startAtMs",
 			);
 			const schedule: CronScheduleRecord = {
@@ -126,7 +152,7 @@ export function createLocalClock(store: QueueClockStore): VirtualClock {
 		advance(deltaMs: number): readonly FiredTimer[] {
 			const delta = parseDelayMs(deltaMs);
 			const fromMs = store.nowMs;
-			store.nowMs += delta;
+			store.nowMs = requireRepresentableInstant(fromMs + delta, "nowMs");
 			appendTrace(store, {
 				type: "clock.advanced",
 				deltaMs: delta,
@@ -151,22 +177,37 @@ export function createLocalClock(store: QueueClockStore): VirtualClock {
 	});
 }
 
+function requireRepresentableInstant(timestampMs: number, field: string) {
+	if (Number.isNaN(new Date(timestampMs).getTime())) {
+		throw new ClockParseError(
+			field,
+			"millisecond timestamp within the ISO-8601 instant range",
+			timestampMs,
+		);
+	}
+	return timestampMs;
+}
+
 type DueFire =
-	| { kind: "sleep"; key: string; fireAtMs: number; timer: SleepTimerRecord }
+	| {
+			kind: "sleep";
+			creationOrder: number;
+			fireAtMs: number;
+			timer: SleepTimerRecord;
+	  }
 	| {
 			kind: "cron";
-			key: string;
 			fireAtMs: number;
 			schedule: CronScheduleRecord;
 	  };
 
 function nextDueFire(store: QueueClockStore): DueFire | undefined {
 	const candidates: DueFire[] = [];
-	for (const timer of store.timers) {
+	for (const [creationOrder, timer] of store.timers.entries()) {
 		if (timer.firedAtMs === null && timer.fireAtMs <= store.nowMs) {
 			candidates.push({
 				kind: "sleep",
-				key: timer.timerId,
+				creationOrder,
 				fireAtMs: timer.fireAtMs,
 				timer,
 			});
@@ -176,7 +217,6 @@ function nextDueFire(store: QueueClockStore): DueFire | undefined {
 		if (schedule.nextFireAtMs <= store.nowMs) {
 			candidates.push({
 				kind: "cron",
-				key: schedule.scheduleId,
 				fireAtMs: schedule.nextFireAtMs,
 				schedule,
 			});
@@ -187,9 +227,19 @@ function nextDueFire(store: QueueClockStore): DueFire | undefined {
 		(left, right) =>
 			left.fireAtMs - right.fireAtMs ||
 			left.kind.localeCompare(right.kind) ||
-			left.key.localeCompare(right.key),
+			compareSameKind(left, right),
 	);
 	return candidates[0];
+}
+
+function compareSameKind(left: DueFire, right: DueFire): number {
+	if (left.kind === "sleep" && right.kind === "sleep") {
+		return left.creationOrder - right.creationOrder;
+	}
+	if (left.kind === "cron" && right.kind === "cron") {
+		return left.schedule.scheduleId.localeCompare(right.schedule.scheduleId);
+	}
+	return 0;
 }
 
 function fireDue(store: QueueClockStore, due: DueFire): FiredTimer {

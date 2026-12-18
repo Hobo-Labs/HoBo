@@ -114,12 +114,12 @@ type Sub = Readonly<{ usage: string; summary: string; run: Run }>;
 // ── Flag parsing (parse, don't validate) ─────────────────────────────────
 
 function text(flags: JsonObject, name: string): string | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return isJsonString(v) && v.trim() !== "" ? v.trim() : undefined;
 }
 
 function list(flags: JsonObject, name: string): readonly string[] {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (Array.isArray(v)) return v.filter(isJsonString).flatMap(splitList);
 	return isJsonString(v) ? splitList(v) : [];
 }
@@ -132,14 +132,14 @@ function splitList(v: string): string[] {
 }
 
 function num(flags: JsonObject, name: string): number | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (isJsonNumber(v)) return v;
 	if (isJsonString(v) && /^\d+$/.test(v.trim())) return Number(v.trim());
 	return undefined;
 }
 
 function bool(flags: JsonObject, name: string): boolean {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return v === true || v === "true";
 }
 
@@ -1276,7 +1276,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll (enrolls as hobo fleet enroll does; refuses --token and --jwk-file)",
+				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> [--jwk-file <path>]",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {

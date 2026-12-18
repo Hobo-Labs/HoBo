@@ -79,6 +79,8 @@ surrogate for it may reach. It is a `CredentialBindings` document
 - `env_name` may not be a variable the run depends on (`reserved_env_name`): the proxy and CA variables, `PATH`, `HOME`,
   `SHELL`, `IFS`, and the `NODE_*`, `OPENSESAME_*`, `LD_*`, `DYLD_*` and `HOBO_OPENSESAME_CHILD` names. The parser and the
   CUE share one list.
+- The parser reads each binding field as an own property, so an inherited member such as `constructor` never
+  answers for a missing field.
 
 ## Use
 

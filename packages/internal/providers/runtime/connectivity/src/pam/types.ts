@@ -44,6 +44,12 @@ export type SessionRequest = Readonly<{
 	subjectTags?: readonly string[];
 }>;
 
+export type SessionRenewal = Readonly<{
+	subject: string;
+	elevatedToken?: string;
+	ttlSeconds?: number;
+}>;
+
 export type SessionHandle = Readonly<{
 	sessionId: string;
 	expiresAt: string;
@@ -93,7 +99,10 @@ export interface PrivilegedAccessGateway {
 	start(ctx: StationContext): Promise<void>;
 	stop(): Promise<void>;
 	brokerSession(req: SessionRequest): Promise<SessionHandle>;
-	renewSession(sessionId: string, ttlSeconds?: number): Promise<SessionHandle>;
+	renewSession(
+		sessionId: string,
+		renewal: SessionRenewal,
+	): Promise<SessionHandle>;
 	endSession(sessionId: string, reason?: string): Promise<void>;
 	listSessions(): readonly SessionHandle[];
 	registerTarget(target: SessionTarget): void;
