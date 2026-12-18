@@ -91,8 +91,8 @@ function sortKeys(value: JsonValue): JsonValue {
 		return value;
 	}
 	return Object.fromEntries(
-		Object.keys(value as JsonObject)
-			.sort()
-			.map((key) => [key, sortKeys((value as JsonObject)[key] ?? null)]),
+		Object.entries(value as JsonObject)
+			.sort(([left], [right]) => (left < right ? -1 : 1))
+			.map(([key, entry]) => [key, sortKeys(entry ?? null)]),
 	);
 }
