@@ -19,12 +19,14 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
+		"fast-check": "^4.9.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
