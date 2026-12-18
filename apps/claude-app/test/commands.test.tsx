@@ -9,10 +9,15 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandSettings } from "../src/_generated/cue/claude_app/types.js";
-import type { CommandCaller, CommandInput } from "../src/command-run.js";
+import {
+	type CommandCaller,
+	type CommandInput,
+	outcomeOf,
+} from "../src/command-run.js";
 import { type SettingsStore, settingsPath } from "../src/command-settings.js";
 import { Commands } from "../src/commands.js";
 import { replyData } from "../src/reply-data.js";
+import { ReplyView } from "../src/reply-view.js";
 import {
 	parseHelp,
 	quoteArgs,
@@ -120,6 +125,36 @@ describe("verb catalog", () => {
 		const args = tokenize(`list --name "two words" 'it''s'`);
 		expect(args).toEqual(["list", "--name", "two words", "its"]);
 		expect(tokenize(quoteArgs(["a b", "c"]))).toEqual(["a b", "c"]);
+	});
+});
+
+describe("reply envelope", () => {
+	it("reads a long multi-line message such as hobo ci's usage", () => {
+		const message = `HoBo CI\n\nUsage:\n${"  hobo ci list|ls   List runs\n".repeat(200)}`;
+		const outcome = outcomeOf(
+			{
+				content: [
+					{
+						type: "text",
+						text: JSON.stringify({
+							ok: true,
+							status: "ok",
+							code: "HOBO_OK",
+							message,
+							remediation: [],
+							data: {},
+						}),
+					},
+				],
+			},
+			true,
+		);
+		expect(outcome.state).toBe("done");
+		if (outcome.state !== "done") return;
+		render(<ReplyView reply={outcome.reply} />);
+		expect(
+			document.querySelector('[data-slot="reply-text"]')?.textContent,
+		).toBe(message.trim());
 	});
 });
 

@@ -691,6 +691,7 @@ label {
 
 [data-slot="usage"] pre,
 [data-slot="reply-json"] pre,
+[data-slot="reply-text"],
 [data-slot="run-text"] {
 	margin: 0.5rem 0 0;
 	padding: 0.75rem;

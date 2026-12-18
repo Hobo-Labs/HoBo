@@ -6,7 +6,7 @@ import "strings"
 	ok:          bool
 	status:      string & strings.MinRunes(1) & strings.MaxRunes(64)
 	code:        string & strings.MinRunes(1) & strings.MaxRunes(96)
-	message:     string & strings.MaxRunes(4000)
+	message:     string & strings.MaxRunes(65536)
 	remediation: [...string & strings.MaxRunes(1000)]
 	data?: {...}
 	...

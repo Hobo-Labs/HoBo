@@ -125,7 +125,11 @@ export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 				<span data-slot="reply-state">{reply.ok ? "Done" : "Failed"}</span>
 				<code>{reply.code}</code>
 			</header>
-			{reply.message ? <p data-slot="reply-message">{reply.message}</p> : null}
+			{reply.message.includes("\n") ? (
+				<pre data-slot="reply-text">{reply.message.trim()}</pre>
+			) : reply.message ? (
+				<p data-slot="reply-message">{reply.message}</p>
+			) : null}
 			{steps.length > 0 ? (
 				<section data-slot="reply-steps">
 					<h3>{reply.ok ? "Suggestions" : "How to fix it"}</h3>
