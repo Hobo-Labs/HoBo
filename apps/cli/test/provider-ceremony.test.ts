@@ -157,6 +157,30 @@ describe("hobo up's provider ceremony", () => {
 		}
 	});
 
+	it("names the hobo add for a resource whose requested region no provider offers", async () => {
+		const { add } = fakeAdd();
+		const outOfRegion = {
+			...rejected,
+			data: {
+				command: "up",
+				remediations: [
+					{
+						...rejected.data.remediations[0],
+						code: "placement.region-unavailable",
+					},
+				],
+			},
+		};
+		const result = await createProviderCeremonyUp(fakeUp([outOfRegion]), {
+			add,
+			candidates,
+			interactive: false,
+		}).run(input());
+		expect(result.remediation).toContain(
+			"db (port sql): hobo add neon | supabase",
+		);
+	});
+
 	it("says so when no installable provider offers the port", async () => {
 		const { add } = fakeAdd();
 		const result = await createProviderCeremonyUp(fakeUp([rejected]), {

@@ -14,6 +14,7 @@ const PROVIDER_GAPS: ReadonlySet<string> = new Set([
 	"capability.port-unavailable",
 	"capability.provider-not-approved",
 	"placement.providers-unavailable",
+	"placement.region-unavailable",
 ]);
 
 interface Gap {
