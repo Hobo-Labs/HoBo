@@ -128,6 +128,7 @@ const registered = new Set([
 	"ValuationRefinement",
 	"ValuationAdmission",
 	"RateLookup",
+	"BalanceReplay",
 	"PostingOrder",
 	"OperandResolution",
 	"RuleEligibility",
