@@ -58,6 +58,7 @@ const registered = new Set([
 	"FundingTransfer",
 	"FundingWork",
 	"WorkReplay",
+	"GrantReplay",
 	"SettlementMap",
 	"CommercialOrder",
 	"CommercialFrontier",

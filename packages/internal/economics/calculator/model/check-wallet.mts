@@ -631,6 +631,8 @@ console.log(
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
+const grantTerms = new Map(admissionTerms);
+grantTerms.set("credit", invoiceTerm("credit"));
 for (const [name, witnesses] of [
 	["ComparisonAdmission", 5],
 	["TariffAdmission", 3],
@@ -1462,4 +1464,77 @@ for (const [from, to] of [
 	);
 console.log(
 	"Compiled funding and replay agree on the first work cutoff before stage selection or credit issuance",
+);
+bind(
+	parse(`function window(w){
+guard?.("empty pricing window",(w.starts??0)>=(w.expires??4294967296),\`(<= \${w.expires??4294967296} \${w.starts??0})\`);
+return windowAt(w,r.at);
+}
+function grants(list=[],out=new Map()){
+for(const g of list){
+guard?.("cash cannot be issued as a grant",g.asset==="cash",String(g.asset==="cash"));
+if(window(g))out.set(g.asset,add(out.get(g.asset)??zero,amount(g.amount)));
+}
+return out;
+}
+const balances=grants(o.balances);
+grants(o.reserves,needs);`),
+	parse(
+		fragment
+			.slice(0, begin)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const helpers = parse(
+	ts.transpileModule(read("terms.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+for (const [name, pattern] of [
+	[
+		"windowAt",
+		"export function windowAt(w,time){return time >= (w.starts ?? 0) && time < (w.expires ?? Infinity);}",
+	],
+	[
+		"any",
+		`export function any(conditions){return \`(or false \${conditions.join(" ")})\`;}`,
+	],
+] as const) {
+	const source = helpers.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+	);
+	ok(source);
+	bind(parse(pattern), parse(source.getText()), new Map());
+}
+const grantReplay = read("GrantReplay.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	},
+);
+strictEqual(verifyFold(grantReplay), `sat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(>= start end)", "(> start end)"],
+	["(< at end)", "(<= at end)"],
+	["(or badPrefix (and", "(or false (and"],
+	["(<= current previous)", "(< current previous)"],
+	["(ite seen 1", "(ite seen 2"],
+	["(ite cashAsset 1", "(ite cashAsset 2"],
+	["(or present (= grant 3))", "(or present (> value 0))"],
+	["(+ wallet value)", "wallet"],
+] as const)
+	strictEqual(
+		verifyFold(grantReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled wallet and replay agree on bundle errors, grant windows and zero-value presence",
 );
