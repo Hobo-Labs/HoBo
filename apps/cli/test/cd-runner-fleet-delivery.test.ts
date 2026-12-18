@@ -412,8 +412,11 @@ function runAgentFor(
 		child.on("close", () => {
 			clearTimeout(timer);
 			try {
-				// SAFETY: --json prints one envelope; the fields read here are its own.
-				resolve({ ...(JSON.parse(stdout) as Envelope), exitedEarly });
+				resolve(
+					Object.assign(Object.create(null), JSON.parse(stdout), {
+						exitedEarly,
+					}),
+				);
 			} catch {
 				reject(new Error(`no JSON envelope: ${stdout}\n${stderr}`));
 			}

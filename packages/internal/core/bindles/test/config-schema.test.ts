@@ -97,6 +97,23 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		);
 	});
 
+	it("reads agent config values by own property and keeps inherited names as data", () => {
+		const schema = config({
+			constructor: env.string().default("fallback"),
+			toString: env.string(),
+			["__proto__"]: env.string(),
+		});
+		const view = materializeAgentConfigView(
+			schema,
+			JSON.parse('{"__proto__":"kept","toString":"own"}'),
+		);
+		expect(Object.entries(view)).toEqual([
+			["constructor", "fallback"],
+			["toString", "own"],
+			["__proto__", "kept"],
+		]);
+	});
+
 	it.each([
 		{},
 		{ sensitive: true },
