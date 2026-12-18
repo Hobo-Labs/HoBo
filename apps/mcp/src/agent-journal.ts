@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonNumber } from "@hobo-labs/core/json-value";
-import { parseObservation } from "./_generated/cue/mcp_observations/parse.js";
-import type { Observation } from "./_generated/cue/mcp_observations/types.js";
+import { parseObservationRow } from "./_generated/cue/mcp_observations/parse.js";
+import type { ObservationRow } from "./_generated/cue/mcp_observations/types.js";
 import type { AuthContext } from "./auth.js";
 import type { ObservationProjections } from "./observations.js";
 
@@ -89,7 +89,7 @@ function bounded<T>(rows: readonly T[]) {
 	ensure(rows.length <= 100);
 	return rows;
 }
-function status(state: string): Observation["state"] {
+function status(state: string): ObservationRow["state"] {
 	switch (state) {
 		case "queued":
 		case "waiting":
@@ -150,7 +150,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 	const projections: ObservationProjections = {};
 	function bind(
 		source: Source,
-		read: (signal: AbortSignal, check: () => void) => Promise<Observation[]>,
+		read: (signal: AbortSignal, check: () => void) => Promise<ObservationRow[]>,
 	) {
 		if (!grant.permits(auth, source)) return;
 		let fingerprint: string | undefined;
@@ -190,7 +190,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 		const rows = [initial, ...checkpoints].map((value, i) => {
 			const cp = runtime.parseAgentCheckpoint(value);
 			ensure(cp.taskDigest === traceRef && cp.sequence === i + 1);
-			const row = parseObservation({
+			const row = parseObservationRow({
 				seq: cp.sequence,
 				state: status(cp.state),
 				agentPhase: cp.state,
@@ -223,7 +223,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 						(op.state === "confirmed") === (op.receiptDigest !== undefined),
 				);
 				rows.push(
-					parseObservation({
+					parseObservationRow({
 						seq: rows.length + 1,
 						state: op.state === "confirmed" ? "resolved" : "pending",
 						observedAtMs,
@@ -257,7 +257,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 				ensure(a.taskDigest === traceRef && !seen.has(spanRef));
 				seen.add(spanRef);
 				const serviceRef = digest(traceRef, a.adapter, a.model);
-				return parseObservation({
+				return parseObservationRow({
 					seq: i + 1,
 					observedAtMs,
 					state: "unknown",
@@ -291,7 +291,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 				const state = deliveryStatus(record.type);
 				const serviceRef = digest(traceRef, d.worker);
 				const spanRef = digest(traceRef, d.epoch, d.leaseUntil, serviceRef);
-				return parseObservation({
+				return parseObservationRow({
 					seq: i + 1,
 					observedAtMs: at,
 					state,
@@ -304,7 +304,7 @@ export function createAgentProjections<T extends Task, C extends Checkpoint>(
 		});
 	return projections;
 }
-function deliveryStatus(type: string): Observation["state"] {
+function deliveryStatus(type: string): ObservationRow["state"] {
 	switch (type) {
 		case "agent.WorkLeased":
 			return "running";

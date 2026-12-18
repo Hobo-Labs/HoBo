@@ -103,7 +103,7 @@ export function inspectRivetWebSocketDurableObject(
 		return undefined;
 	return identity;
 }
-function own(value: unknown, key: string): unknown {
+export function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
 		return undefined;
 	const field = Object.getOwnPropertyDescriptor(value, key);

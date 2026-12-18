@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import { describe, expect, it } from "vitest";
 
 import { evaluateReplayAccess } from "../src/access.js";
@@ -15,6 +17,7 @@ import {
 } from "../src/player.js";
 import { defaultPrivacyPolicy } from "../src/privacy.js";
 import { applyRetention } from "../src/retention.js";
+import { createReplayService } from "../src/service.js";
 import { createMemoryDualFixtures } from "../src/storage.js";
 import {
 	parseSessionCorrelation,
@@ -99,6 +102,79 @@ describe("access + player + retention", () => {
 		expect(fed.allowed).toBe(true);
 	});
 
+	it("federation grants only their own action and never bypass elevation", () => {
+		const grant = {
+			fromStationId: "station:a",
+			toStationId: "station:b",
+			scope: "replay.view" as const,
+		};
+		const exported = evaluateReplayAccess({
+			session: sampleSession({ stationId: "station:a" }),
+			viewerStationId: "station:b",
+			action: "replay.export",
+			federationGrant: grant,
+		});
+		expect(exported.allowed).toBe(false);
+
+		const production = evaluateReplayAccess({
+			session: sampleSession({
+				stationId: "station:a",
+				isolationClass: "production",
+			}),
+			viewerStationId: "station:b",
+			federationGrant: grant,
+		});
+		expect(production.reason).toBe("production-requires-elevation");
+
+		const elevated = evaluateReplayAccess({
+			session: sampleSession({
+				stationId: "station:a",
+				isolationClass: "production",
+			}),
+			viewerStationId: "station:b",
+			federationGrant: grant,
+			elevatedCapability: {
+				scope: "replay.view",
+				stationId: "station:b",
+				expiresAt: "2099-01-01T00:00:00.000Z",
+			},
+		});
+		expect(elevated.reason).toBe("elevated-capability");
+	});
+
+	it("compares capability expiry as instants and fails closed on unparseable times", () => {
+		const withExpiry = (expiresAt: string) =>
+			evaluateReplayAccess({
+				session: sampleSession({ isolationClass: "production" }),
+				viewerStationId: "station:local",
+				elevatedCapability: {
+					scope: "replay.view",
+					stationId: "station:local",
+					expiresAt,
+					now: "2026-12-17T05:00:00.000Z",
+				},
+			}).allowed;
+		expect(withExpiry("2026-12-17T10:00:00+14:00")).toBe(false);
+		expect(withExpiry("never")).toBe(false);
+		expect(withExpiry("2026-12-17T10:00:00-02:00")).toBe(true);
+	});
+
+	it("open reads only chunks the opened session recorded", async () => {
+		const service = createReplayService({ memory: true });
+		await service.store.index.upsert({ ...sampleSession(), id: "dev" });
+		await service.store.index.upsert({
+			...sampleSession({ isolationClass: "production" }),
+			id: "prod",
+		});
+		const secret = await service.store.blobs.put("prod", 0, [
+			{ type: 3, timestamp: 1, data: { text: "prod-only" } },
+		]);
+		expect((await service.open("prod")).ok).toBe(false);
+		const opened = await service.open("dev", [secret.blobRef]);
+		assert(opened.ok);
+		expect(opened.payload.events).toEqual([]);
+	});
+
 	it("player reconstructs fixture events and OpenUI descriptor", async () => {
 		const fixtures = createMemoryDualFixtures();
 		const session = sampleSession();
@@ -124,6 +200,20 @@ describe("access + player + retention", () => {
 		expect(recon.ok).toBe(true);
 		expect(recon.durationMs).toBe(49);
 		expect(summarizeSession(session)).toContain("err-1");
+	});
+
+	it("fixture engine measures duration across arrays beyond the spread argument limit", () => {
+		const events = Array.from({ length: 200_000 }, (_, index) => ({
+			type: 3,
+			data: {},
+			timestamp: 1_000 + index,
+		}));
+		const recon = createFixtureReplayEngine().reconstruct(events);
+		expect(recon).toEqual({
+			ok: true,
+			eventCount: 200_000,
+			durationMs: 199_999,
+		});
 	});
 
 	it("player refuses foreign station", async () => {

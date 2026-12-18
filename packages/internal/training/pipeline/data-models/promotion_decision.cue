@@ -5,10 +5,11 @@ package data_models
 	"PROMOTION_OUTCOME_REFUSE"
 
 #EvalResult: {
-	rubric_ref:   string & !=""
-	scores:       {[string]: number & >=0 & <=1}
-	sample_count: int & >=0
-	source:       string & !=""
+	rubric_ref:            string & !=""
+	scores:                {[string]: number & >=0 & <=1}
+	sample_count:          int & >=0
+	source:                string & !=""
+	metric_sample_counts?: {[string]: int & >=0}
 }
 
 #PromotionThresholds: {

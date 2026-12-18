@@ -10,6 +10,7 @@ import {
 } from "../src/_generated/promotion_decision_pb.js";
 
 import {
+	aggregateEvalResults,
 	evaluatePromotionGate,
 	PromotionGateParseError,
 	PromotionOutcome,
@@ -132,6 +133,29 @@ test.each(["accuracy", "constructor", "toString"])(
 	},
 );
 
+test("refuses a floor metric scored on fewer than the minimum samples", () => {
+	const samples = Array.from({ length: 200 }, (_, index) => ({
+		scores: index === 0 ? { accuracy: 0.9, safety: 1 } : { accuracy: 0.9 },
+	}));
+	const decision = evaluatePromotionGate({
+		candidateId: "candidate-8",
+		conformance: true,
+		policy: true,
+		evalResult: aggregateEvalResults(samples, {
+			rubricRef: "rubric://support/classification@1.0.0",
+			source: "live-eval",
+		}),
+		thresholds: parsePromotionThresholds({
+			metricFloors: { accuracy: 0.85, safety: 0.95 },
+			minSamples: 100,
+		}),
+	});
+	assert.equal(decision.outcome, PromotionOutcome.REFUSE);
+	assert.deepEqual(decision.failures, [
+		"eval: metric safety scored on 1 samples below min 100",
+	]);
+});
+
 test("refuses a floor metric whose unparsed score is not finite", () => {
 	const decision = evaluatePromotionGate({
 		candidateId: "candidate-7",
@@ -161,6 +185,26 @@ test("rejects an eval score outside the unit interval at the parse boundary", ()
 		PromotionGateParseError,
 	);
 });
+
+test.each([
+	[{ latency: 10 }, "evalResult.metricSampleCounts.latency"],
+	[{ accuracy: 11 }, "evalResult.metricSampleCounts.accuracy"],
+])(
+	"rejects metric sample counts %o at the parse boundary",
+	(metricSampleCounts, path) => {
+		assert.throws(
+			() =>
+				parseEvalResult({
+					rubricRef: "rubric://x@1.0.0",
+					scores: { accuracy: 0.9 },
+					sampleCount: 10,
+					source: "live-eval",
+					metricSampleCounts,
+				}),
+			{ name: "PromotionGateParseError", path },
+		);
+	},
+);
 
 test.each(pact.interactions)("$description", ({ request, response }) => {
 	const input = request.body;
