@@ -305,7 +305,10 @@ async function verify(page: Page, origin: string) {
 			const manifest = await response.json();
 			await route.fulfill({
 				response,
-				json: { ...manifest, sourceDigest: `sha256:${"0".repeat(64)}` },
+				json: Object.fromEntries([
+					...Object.entries(manifest),
+					["sourceDigest", `sha256:${"0".repeat(64)}`],
+				]),
 			});
 		},
 		{ times: 1 },
