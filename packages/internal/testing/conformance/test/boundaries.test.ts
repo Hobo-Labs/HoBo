@@ -1194,3 +1194,19 @@ describe("portable packages delegate provider SDKs", () => {
 		expect(providerSdkOf("@vercel/sdk-extra")).toBeUndefined();
 	});
 });
+
+describe("provider adapters reach the pact chaos harness from tests only", () => {
+	it.each([
+		"packages/internal/providers/secrets/infisical",
+		"packages/internal/providers/data/neon",
+	])("%s may depend on @hobo/testing-core only as a dev dependency", (from) => {
+		const to = "packages/internal/testing/core";
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to, dev: true })])
+				.errors,
+		).toEqual([]);
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
+		).not.toEqual([]);
+	});
+});

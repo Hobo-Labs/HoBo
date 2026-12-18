@@ -63,7 +63,7 @@ ratio under `SCREEN_ESCALATE_RATIO` (6) passes; anything else runs
 escapes, the other case under `i`), so a class that holds `ſ` and `K` puts runs
 of them in the sweep without anyone listing them. Each input's call on 2 Ki
 characters is screened against the fastest of 32 reference scans of as many
-characters (`referenceFloor`, cached per process): under 32 times that, the
+characters (`referenceFloor`, cached per scan function while that function lives): under 32 times that, the
 better of three calls, and growing less than 8 times when called on four times
 the length (`screenGrowth`, the better of up to three calls each), it is linear.
 Linear patterns cost up to about 23, quadratic ones 160 or more where the ratio
