@@ -1,6 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
+import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -307,5 +308,59 @@ export function verifySubmission(decisions: string, targets: string) {
 		);
 	console.log(
 		"Actor submission preserves the prior and selected endpoint identities through the station decision",
+	);
+	const { baselineProjection, baselineRank } = verifySimulation();
+	const projection = baselineProjection
+		.slice(0, baselineProjection.indexOf("(check-sat)"))
+		.replace("(set-logic ALL)", "");
+	const registers = new Set(
+		Array.from(
+			projection.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	const baseline = [
+		"(set-logic ALL)",
+		baselineRank,
+		projection.replace(/\b\w+\b/g, (x) =>
+			registers.has(x) ? `route_${x}` : x,
+		),
+		identities
+			.slice(
+				0,
+				identities.indexOf(
+					"(push)",
+					identities.indexOf("(declare-const records"),
+				),
+			)
+			.replace("(set-logic ALL)", "")
+			.replace(
+				"(declare-const paths (Array Int Bool))",
+				`(declare-const otherPaths (Array Int Bool))
+(define-fun paths () (Array Int Bool) (store otherPaths (select route_ids route_pick) true))`,
+			),
+		read("BaselineSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	for (const [from, to] of [
+		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
+		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
+		["(= actor_exact (* route_width stride))", "true"],
+		["(winningSlot actor_bestRank stride)", "0"],
+		["(select route_ids winningIndex)", "(select route_ids 0)"],
+		["(= served route_displayed)", "true"],
+		["(= routes route_routeCount)", "true"],
+		["(= requested route_demandKey)", "true"],
+		["(= assigned route_assigned)", "true"],
+		["(= plannedPath route_plannedPath)", "true"],
+		["(and route_terminal (= count 1)", "(and true (= count 1)"],
+		["(select route_ids route_position)", "(select route_ids 0)"],
+		["(= destination (select records to))", "true"],
+		["(= incumbent (identical current expected))", "true"],
+		["(= same (identical current destination))", "true"],
+	] as const)
+		strictEqual(check(baseline.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"A single demand reaches the station with its exact baseline assignment and endpoint",
 	);
 }
