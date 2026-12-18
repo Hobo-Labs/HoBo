@@ -41,10 +41,21 @@ export const INDICATOR_DESCRIPTIONS = {
 	unknown: "Status delayed / unknown",
 } as const;
 
+function byInstantAscending(a: string, b: string): number {
+	return Date.parse(a) - Date.parse(b);
+}
+
+function nonnegativeSafeInteger(value: number, name: string): number {
+	if (!Number.isSafeInteger(value) || value < 0) {
+		throw new RangeError(`${name} must be a nonnegative safe integer`);
+	}
+	return value;
+}
+
 function activeIncidentsFor(row: StatusPageRow): readonly IncidentRecord[] {
 	return Object.values(row.incidents)
 		.filter((incident) => incident.state !== "resolved")
-		.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+		.sort((a, b) => byInstantAscending(b.openedAt, a.openedAt));
 }
 
 function maintenanceActiveAt(
@@ -122,14 +133,14 @@ export function toStatusPageModel(
 			"toStatusPageModel requires an ISO evaluatedAt timestamp",
 		);
 	}
-	const budgetMs = options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS;
-	if (!Number.isSafeInteger(budgetMs) || budgetMs < 0) {
-		throw new RangeError(
-			"freshnessBudgetMs must be a nonnegative safe integer",
-		);
-	}
-	const recentWindowMs =
-		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS;
+	const budgetMs = nonnegativeSafeInteger(
+		options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS,
+		"freshnessBudgetMs",
+	);
+	const recentWindowMs = nonnegativeSafeInteger(
+		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS,
+		"recentIncidentWindowMs",
+	);
 	const declared = new Map<string, ComponentSpec>(
 		(options.declaredComponents ?? []).map((spec) => [spec.id, spec]),
 	);
@@ -149,7 +160,7 @@ export function toStatusPageModel(
 	}
 
 	const maintenances = Object.values(row?.maintenances ?? {}).sort((a, b) =>
-		a.windowStart.localeCompare(b.windowStart),
+		byInstantAscending(a.windowStart, b.windowStart),
 	);
 	const maintenanceOverlay = new Set<string>();
 	for (const maintenance of maintenances) {
@@ -222,7 +233,10 @@ export function toStatusPageModel(
 				evaluatedAtMs - Date.parse(incident.resolvedAt) <= recentWindowMs,
 		)
 		.sort((a, b) =>
-			(b.resolvedAt ?? b.updatedAt).localeCompare(a.resolvedAt ?? a.updatedAt),
+			byInstantAscending(
+				b.resolvedAt ?? b.updatedAt,
+				a.resolvedAt ?? a.updatedAt,
+			),
 		);
 
 	const indicator = overallIndicatorFor(
