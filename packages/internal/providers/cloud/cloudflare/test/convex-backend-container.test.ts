@@ -31,12 +31,14 @@
  * placeholder — reachable, apparently healthy, and handing clients an address
  * that resolves to nothing.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	bootstrapDigest,
 	CONVEX_API_PORT,
 	CONVEX_BACKEND_OCI_IMAGE,
 	CONVEX_HTTP_ACTIONS_PORT,
@@ -239,12 +241,53 @@ describe("materializeConvexCloudflareBackendScaffold", () => {
 		expect(module).toContain("https://origin.example.workers.dev/http");
 	});
 
-	it("carries the bootstrap token into the wrangler config", async () => {
-		// The token is what authorises the one admin-key mint. Without it in the
-		// deployed config the bridge would reject the provisioner's own call.
+	it("binds only the bootstrap token's digest into the wrangler config", async () => {
+		const config = readFileSync(
+			path.join(await scaffold(), "wrangler.jsonc"),
+			"utf8",
+		);
+		expect(config).toContain(bootstrapDigest("boot-token"));
+		expect(config).not.toContain("boot-token");
+	});
+
+	it("mints an admin key only for the token whose digest the config binds", async () => {
 		const dir = await scaffold();
-		expect(readFileSync(path.join(dir, "wrangler.jsonc"), "utf8")).toContain(
-			"boot-token",
+		const module = readFileSync(path.join(dir, "src", "index.ts"), "utf8");
+		const helper = /async function matchesBootstrapDigest[\s\S]*?\n\}\n/u.exec(
+			module,
+		)?.[0];
+		expect(helper).toBeDefined();
+		const harness = path.join(dir, "bootstrap-digest.mjs");
+		writeFileSync(
+			harness,
+			[
+				'import { timingSafeEqual } from "node:crypto";',
+				"const crypto = {",
+				"  subtle: {",
+				"    digest: (...args) => globalThis.crypto.subtle.digest(...args),",
+				"    timingSafeEqual: (a, b) =>",
+				"      a.byteLength === b.byteLength &&",
+				"      timingSafeEqual(new Uint8Array(a), new Uint8Array(b)),",
+				"  },",
+				"};",
+				`export ${helper}`,
+			].join("\n"),
+		);
+		const { matchesBootstrapDigest } = await import(
+			pathToFileURL(harness).href
+		);
+		const digest = bootstrapDigest("boot-token");
+		expect(await matchesBootstrapDigest("boot-token", digest)).toBe(true);
+		for (const [presented, expected] of [
+			["boot-tokem", digest],
+			["", digest],
+			["boot-token", undefined],
+			["boot-token", "boot-token"],
+			["boot-token", digest.toUpperCase()],
+		])
+			expect(await matchesBootstrapDigest(presented, expected)).toBe(false);
+		expect(module).toContain(
+			"matchesBootstrapDigest(token, env.HOBO_BOOTSTRAP_DIGEST)",
 		);
 	});
 

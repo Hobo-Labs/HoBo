@@ -160,6 +160,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
   group waited 2–863 seconds, and this forecast missed by a median of 126
   seconds. If the planner cannot read its wait, it keeps the split.
+  A pull-request planner first counts queued and running merge-group runs
+  (`actions/runs?event=merge_group`). While any exist, or the count cannot be
+  read, it runs the plan itself and leaves `validate-parts` empty, so a pull
+  request holds one runner and merge groups do not queue behind its groups.
+  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  every Fabric validation job ran on `ubuntu-latest`, capped at 20
+  concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
+  `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
+  than five pull-request jobs ran and 197 seconds (maximum 1,129) once 15 or
+  more did.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. For expensive CLI suites
@@ -624,6 +634,18 @@ owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
+
+Pull request CI runs once per stack, on its top layer. For a ready pull request
+into a branch other than `main`, the `stack-top` job looks for an open pull
+request based on its head branch. When one exists, validation and the PR impact
+gate skip that layer. The top layer plans, scans and checks from its merge base
+with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+gate reports the required check names on the top layer's head. Lower layers are
+validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+`hobo-ci.yml` names its status condition (`!cancelled()` or another status
+function): GitHub skips a job whose implicit `success()` sees a skipped
+ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
+requests based on `main`, so a stack top's evidence is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

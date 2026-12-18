@@ -18,7 +18,7 @@ import {
 	parseJsonValue,
 } from "@hobo/core/json";
 import { isJsonArray, isJsonNumber, isJsonObject } from "@hobo/core/json-value";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { assertCredentialRef } from "./credential-ref.js";
 import type { VercelResolverOptions } from "./resolvers.js";
 
 export const VERCEL_STATIC_DEPLOY_PRODUCT_ID = "vercel.static-deploy/v1";
@@ -143,14 +143,10 @@ export function createVercelStaticDeploymentResolver(
 	};
 	const caller = async (request: ResolveRequest, transport: HttpTransport) => {
 		let token: string;
-		try {
-			parseSecretRef(request.credentialRef);
-		} catch {
-			throw new ResolverError(
-				"RESOLVER_CREDENTIAL_NOT_A_REF",
-				"vercel credential must be a scoped custody locator",
-			);
-		}
+		assertCredentialRef(
+			request.credentialRef,
+			"vercel credential must be a scoped custody locator",
+		);
 		try {
 			token = await options.resolveCredential(request.credentialRef);
 		} catch {
