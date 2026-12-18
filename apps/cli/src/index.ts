@@ -487,7 +487,10 @@ export {
 	runDeviceCodeGrant,
 } from "./oidc-device-grant.js";
 export {
+	type ClaimOwnerScope,
+	claimOwnerScope,
 	createFileOneTimeActionStore,
+	type FileOneTimeActionStore,
 	type FileOneTimeActionStoreOptions,
 } from "./one-time-action-store-file.js";
 export {

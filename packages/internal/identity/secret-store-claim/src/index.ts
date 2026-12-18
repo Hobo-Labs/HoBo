@@ -9,10 +9,8 @@ export {
 	SecretStoreSelectionSchema,
 } from "./_generated/secret_store_claim_pb.js";
 export {
-	type ClaimScope,
-	claimScopeFor,
 	SECRET_STORE_CLAIM_ITEM,
-	sealClaimAction,
+	sealOwnedClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,

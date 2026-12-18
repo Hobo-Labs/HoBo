@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { type ActionCipher, createOneTimeActionStore } from "@hobo/claims";
+import { type ActionCipher, createOwnedOneTimeActionStore } from "@hobo/claims";
+import { createOwnerAuthority } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	attachInfisicalCloud,
-	claimScopeFor,
 	formatSecretStoreBinding,
 	provisionSelfHostedInfisical,
 	readSecretStoreBinding,
@@ -17,6 +17,7 @@ import {
 	RELAY_DEPLOY_SUBJECT,
 	RELAY_GITHUB_SUBJECT,
 } from "./support/github-subject.js";
+import { ownedCustody } from "./support/owned-custody.js";
 import {
 	type StubInfisical,
 	startStubInfisical,
@@ -59,7 +60,6 @@ const layout = relayStoreLayout({
 	vercelProjectId: "prj_fixture",
 	github: RELAY_GITHUB_SUBJECT,
 });
-const scope = claimScopeFor("ci-vercel", {});
 
 let stub: StubInfisical;
 beforeEach(async () => {
@@ -71,7 +71,7 @@ afterEach(async () => {
 
 describe("a self-hosted Infisical, bootstrapped and handed over by claim", () => {
 	it("bootstraps, makes the relay's layout, and seals the owner's sign-in", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		const { binding, bundle } = await provisionSelfHostedInfisical({
 			siteUrl: stub.url,
 			ownerEmail: "owner@hobo.invalid",
@@ -79,7 +79,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			layout,
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 			generatePassword: () => PASSWORD,
 			allowLoopback: true,
@@ -160,7 +160,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		// `hobo claim open secret-store` redeems the sign-in, once.
 		const opened = await store.redeem({
 			id: item?.oneTimeActionRef ?? "",
-			...scope,
+			principal: owner,
 			audience: item?.providerId ?? "",
 			now: NOW.getTime() + 1000,
 		});
@@ -172,7 +172,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		await expect(
 			store.redeem({
 				id: item?.oneTimeActionRef ?? "",
-				...scope,
+				principal: owner,
 				audience: item?.providerId ?? "",
 				now: NOW.getTime() + 2000,
 			}),
@@ -181,7 +181,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		await expect(
 			store.redeem({
 				id: item?.oneTimeActionRef ?? "",
-				...scope,
+				principal: owner,
 				audience: "cloudflare-temporary",
 				now: NOW.getTime() + 2000,
 			}),
@@ -189,7 +189,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 	});
 
 	it("finalize revokes HoBo's bootstrap identity and sees its token refused", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		const { bundle } = await provisionSelfHostedInfisical({
 			siteUrl: stub.url,
 			ownerEmail: "owner@hobo.invalid",
@@ -197,7 +197,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			layout,
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 			generatePassword: () => PASSWORD,
 			allowLoopback: true,
@@ -208,7 +208,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		const result = await verifySelfHostedInfisicalClaim({
 			item,
 			store,
-			scope,
+			owner,
 			nowMs: NOW.getTime() + 60_000,
 		});
 		expect(result.verified).toBe(true);
@@ -222,7 +222,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			await verifySelfHostedInfisicalClaim({
 				item,
 				store,
-				scope,
+				owner,
 				nowMs: NOW.getTime() + 120_000,
 			}),
 		).toEqual({
@@ -231,8 +231,56 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		});
 	});
 
+	it("finalizes only for the owner principal that provisioned the store", async () => {
+		const owners = createOwnerAuthority();
+		const ownerNamed = (subject: string) =>
+			owners.issue({
+				subject,
+				tenant: "default",
+				namespace: "ci-vercel",
+				scope: [],
+				expiresAt: new Date(NOW.getTime() + 3_600_000).toISOString(),
+			});
+		const owner = ownerNamed("owner:ada");
+		const store = createOwnedOneTimeActionStore(testCipher(), {
+			identity: owners,
+		});
+		const { bundle } = await provisionSelfHostedInfisical({
+			siteUrl: stub.url,
+			ownerEmail: "owner@hobo.invalid",
+			organization: "hobo",
+			layout,
+			deploymentRef: "ci-vercel",
+			store,
+			owner,
+			now: NOW,
+			generatePassword: () => PASSWORD,
+			allowLoopback: true,
+		});
+		const [item] = bundle.items;
+		if (!item) throw new Error("no claim item");
+		expect(
+			await verifySelfHostedInfisicalClaim({
+				item,
+				store,
+				owner: ownerNamed("owner:bob"),
+				nowMs: NOW.getTime() + 60_000,
+			}),
+		).toEqual({
+			verified: false,
+			evidenceRef: "revocation-material-unavailable",
+		});
+		const result = await verifySelfHostedInfisicalClaim({
+			item,
+			store,
+			owner,
+			nowMs: NOW.getTime() + 60_000,
+		});
+		expect(result.verified).toBe(true);
+	});
+
 	it("refuses an instance that was already bootstrapped, naming no secret", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		const run = () =>
 			provisionSelfHostedInfisical({
 				siteUrl: stub.url,
@@ -241,7 +289,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 				layout,
 				deploymentRef: "ci-vercel",
 				store,
-				scope,
+				owner,
 				now: NOW,
 				generatePassword: () => PASSWORD,
 				allowLoopback: true,
@@ -254,7 +302,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 	});
 
 	it("refuses a site URL that carries credentials", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		await expect(
 			provisionSelfHostedInfisical({
 				siteUrl: "https://admin:fixture@secrets.example.invalid",
@@ -263,7 +311,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 				layout,
 				deploymentRef: "ci-vercel",
 				store,
-				scope,
+				owner,
 				now: NOW,
 			}),
 		).rejects.toMatchObject({ code: "SECRET_STORE_INVALID" });
@@ -305,7 +353,7 @@ describe("an Infisical Cloud organization the owner already has", () => {
 
 describe("re-running connect against an existing store", () => {
 	it("replaces the deploy identity's OIDC trust in place, creating nothing", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		const stale = relayStoreLayout({
 			vercelTeamSlug: "hobo-team",
 			vercelTeamId: "team_fixture",
@@ -320,7 +368,7 @@ describe("re-running connect against an existing store", () => {
 			layout: stale,
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 			generatePassword: () => PASSWORD,
 			allowLoopback: true,
@@ -347,7 +395,7 @@ describe("re-running connect against an existing store", () => {
 	});
 
 	it("fails typed, naming no token, when the identity has no OIDC Auth to update", async () => {
-		const store = createOneTimeActionStore(testCipher());
+		const { store, owner } = ownedCustody(testCipher());
 		await provisionSelfHostedInfisical({
 			siteUrl: stub.url,
 			ownerEmail: "owner@hobo.invalid",
@@ -355,7 +403,7 @@ describe("re-running connect against an existing store", () => {
 			layout,
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 			generatePassword: () => PASSWORD,
 			allowLoopback: true,

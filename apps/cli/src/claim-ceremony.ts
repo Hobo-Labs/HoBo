@@ -14,7 +14,10 @@ import {
 	requireItem,
 } from "./claim-plane.js";
 import { isJsonString, type JsonObject } from "./json.js";
-import { createFileOneTimeActionStore } from "./one-time-action-store-file.js";
+import {
+	claimOwnerScope,
+	createFileOneTimeActionStore,
+} from "./one-time-action-store-file.js";
 
 // The ownership ceremony verbs.
 //
@@ -197,9 +200,7 @@ export async function runClaimCeremony(
 			const store = createFileOneTimeActionStore({ home });
 			const redeemed = await store.redeem({
 				id: item.oneTimeActionRef,
-				tenantId: env.HOBO_TENANT ?? "default",
-				projectId: env.HOBO_PROJECT ?? deploymentRef,
-				sessionId: deploymentRef,
+				principal: store.owner(claimOwnerScope(deploymentRef, env, nowMs)),
 				audience: item.providerId,
 				now: nowMs,
 			});
