@@ -40,13 +40,13 @@ describe("secretless mediation proof (ADR-0027)", () => {
 		expect(JSON.stringify(workloadView)).not.toContain(credentialMaterial);
 		expect(JSON.stringify(lease)).not.toContain(credentialMaterial);
 
-		const mediated = connector.mediate(lease.leaseId);
+		const mediated = connector.mediate(lease.leaseId, {});
 		expect(mediated.ok).toBe(true);
 		expect(mediated.credentialExposedToWorkload).toBe(false);
 		expect(JSON.stringify(mediated)).not.toContain(credentialMaterial);
 
 		// Renewal keeps mediation invariant (partition-grace style).
-		const renewed = connector.renewLease(lease.leaseId);
+		const renewed = connector.renewLease(lease.leaseId, {});
 		expect(renewed?.leaseId).toBe(lease.leaseId);
 		expect(JSON.stringify(renewed)).not.toContain(credentialMaterial);
 
@@ -55,8 +55,8 @@ describe("secretless mediation proof (ADR-0027)", () => {
 			expect(JSON.stringify(listed)).not.toContain(credentialMaterial);
 		}
 
-		connector.closeLease(lease.leaseId);
-		expect(connector.mediate(lease.leaseId).ok).toBe(false);
+		connector.closeLease(lease.leaseId, {});
+		expect(connector.mediate(lease.leaseId, {}).ok).toBe(false);
 	});
 
 	it("generic TCP proxy mediation isolates credential", () => {
@@ -68,7 +68,7 @@ describe("secretless mediation proof (ADR-0027)", () => {
 			credentialMaterial: secret,
 			namedHost: "legacy.app.local.hobo.localhost",
 		});
-		const mediated = connector.mediate(lease.leaseId);
+		const mediated = connector.mediate(lease.leaseId, {});
 		expect(mediated.ok).toBe(true);
 		expect(mediated.protocol).toBe("tcp");
 		expect(mediated.credentialExposedToWorkload).toBe(false);
@@ -89,7 +89,13 @@ describe("secretless mediation proof (ADR-0027)", () => {
 		});
 		expect(mysql.isolation).toBe("per-tenant");
 		expect(mysql.tenantId).toBe("t-acme");
-		expect(connector.mediate(mysql.leaseId).ok).toBe(true);
+		expect(connector.mediate(mysql.leaseId, { tenantId: "t-acme" }).ok).toBe(
+			true,
+		);
+		expect(connector.mediate(mysql.leaseId, { tenantId: "t-other" }).ok).toBe(
+			false,
+		);
+		expect(connector.mediate(mysql.leaseId, {}).ok).toBe(false);
 		expect(JSON.stringify(mysql)).not.toContain(secret);
 
 		const redis = openRedisSecretlessLease(connector, {
@@ -97,7 +103,9 @@ describe("secretless mediation proof (ADR-0027)", () => {
 			credentialMaterial: secret,
 			tenantId: "t-acme",
 		});
-		expect(connector.mediate(redis.leaseId).protocol).toBe("redis");
+		expect(
+			connector.mediate(redis.leaseId, { tenantId: "t-acme" }).protocol,
+		).toBe("redis");
 		expect(connector.listLeases({ tenantId: "t-acme" })).toHaveLength(2);
 		expect(connector.listPlugins().map((p) => p.id)).toEqual(
 			expect.arrayContaining(["postgres", "tcp", "mysql", "redis"]),

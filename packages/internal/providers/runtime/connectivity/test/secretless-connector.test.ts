@@ -22,7 +22,7 @@ describe("secretless connector mediation", () => {
 			true,
 		);
 
-		const mediated = connector.mediate(lease.leaseId);
+		const mediated = connector.mediate(lease.leaseId, {});
 		expect(mediated.ok).toBe(true);
 		expect(mediated.credentialExposedToWorkload).toBe(false);
 		expect(JSON.stringify(mediated)).not.toContain("super-secret-db-password");
@@ -35,9 +35,9 @@ describe("secretless connector mediation", () => {
 			targetRef: "tcp://service:9000",
 			credentialMaterial: "service-token",
 		});
-		const renewed = connector.renewLease(lease.leaseId);
+		const renewed = connector.renewLease(lease.leaseId, {});
 		expect(renewed?.leaseId).toBe(lease.leaseId);
-		expect(connector.closeLease(lease.leaseId)).toBe(true);
+		expect(connector.closeLease(lease.leaseId, {})).toBe(true);
 		expect(connector.getLease(lease.leaseId)).toBeUndefined();
 	});
 });
