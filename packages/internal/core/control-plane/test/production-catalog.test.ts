@@ -111,6 +111,68 @@ describe("production catalog price provenance", () => {
 			}),
 		).toBe("priced");
 	});
+	it("refuses a requested region that no candidate provider offers", () => {
+		const result = matchResource(
+			{
+				name: "api",
+				port: "compute",
+				require: ["http"],
+				prefer: [],
+				negotiation: "require",
+				objective: "min-cost",
+				region: "eu-west",
+			},
+			createRegistryFromProviders([provider("a", { region: "us-east" })]),
+		);
+		expect(result.ok).toBe(false);
+		if (result.ok) throw new Error("matched outside the requested region");
+		expect(result.remediation.code).toBe("placement.region-unavailable");
+	});
+	it("keeps only candidates that offer the requested region, with or without placement criteria", () => {
+		const registry = createRegistryFromProviders([
+			provider("a", { region: "us-east" }),
+			provider("b", { region: "eu-west" }),
+		]);
+		const base = {
+			name: "api",
+			port: "compute",
+			require: ["http"],
+			prefer: [],
+			negotiation: "require" as const,
+			objective: "min-cost",
+			region: "eu-west",
+		};
+		for (const intent of [
+			base,
+			{ ...base, placement: { selectors: [], affinities: [] } },
+		]) {
+			const result = matchResource(intent, registry);
+			expect(result.ok).toBe(true);
+			if (!result.ok) throw new Error("no candidate in the requested region");
+			expect(result.definition.providerId).toBe("b");
+			expect(result.region).toBe("eu-west");
+			expect(result.decision.rejectedCandidates).toContainEqual({
+				definitionId: "a:compute",
+				reason: "region eu-west is not offered",
+			});
+		}
+	});
+	it("does not bind a provider that advertises no regions to the requested one", () => {
+		const regionless = { ...provider("store"), regions: [] };
+		const result = matchResource(
+			{
+				name: "config",
+				port: "compute",
+				require: ["http"],
+				prefer: [],
+				negotiation: "require",
+				objective: "min-cost",
+				region: "iad1",
+			},
+			createRegistryFromProviders([regionless]),
+		);
+		expect(result.ok).toBe(true);
+	});
 	it("keeps unknown-price ordering deterministic in both registry orders", () => {
 		const intent = {
 			name: "api",

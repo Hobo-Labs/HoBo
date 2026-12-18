@@ -3,6 +3,7 @@ import type {
 	TransportMethod,
 	TransportResponse,
 } from "@hobo/core";
+import { CD_DEFAULTS } from "../events.js";
 import type { CredentialResolver, Outcome } from "../ports.js";
 import { latin1Bytes } from "./json.js";
 import { rateLimited, refuse, SOURCE_REASON } from "./reasons.js";
@@ -32,6 +33,16 @@ export function header(
 }
 
 export function retryAfter(response: TransportResponse, nowMs: number): number {
+	return Math.min(
+		CD_DEFAULTS.sourceBackoffMaxMs,
+		requestedRetryAfter(response, nowMs),
+	);
+}
+
+function requestedRetryAfter(
+	response: TransportResponse,
+	nowMs: number,
+): number {
 	const value = header(response, "retry-after");
 	if (value !== undefined) {
 		if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1000;

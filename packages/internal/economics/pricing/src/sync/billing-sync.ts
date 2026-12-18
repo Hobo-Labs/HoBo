@@ -19,12 +19,11 @@ import {
 } from "../decimal.js";
 import { type JsonValue, stableHash } from "../json.js";
 import { type FocusImportRejection, importFocusRow } from "./focus-import.js";
-import {
-	type FocusBillingRow,
-	focusBillingRowsToJson,
-	type ProviderBillingFetchRequest,
-	type ProviderBillingPort,
-	type SyntheticProviderCredentials,
+import type {
+	FocusBillingRow,
+	ProviderBillingFetchRequest,
+	ProviderBillingPort,
+	SyntheticProviderCredentials,
 } from "./provider-port.js";
 
 export type BillingSyncRejectionCode =
@@ -211,6 +210,18 @@ function varianceFacts(
 	return facts;
 }
 
+function billedChargeHash(row: FocusBillingRow): string {
+	return stableHash({
+		agreementId: row.agreementId,
+		chargeId: row.chargeId,
+		chargePeriodStart: row.chargePeriodStart,
+		chargePeriodEnd: row.chargePeriodEnd,
+		category: row.category,
+		billedCostDecimal: row.billedCostDecimal,
+		currency: row.currency,
+	});
+}
+
 export async function runBillingSync(
 	input: BillingSyncInput,
 ): Promise<BillingSyncResult> {
@@ -242,6 +253,7 @@ export async function runBillingSync(
 	const imported: ActualCharge[] = [];
 	const variances: VarianceFact[] = [];
 	const seen = new Set(input.knownActualIds ?? []);
+	const fetched = new Map<string, string>();
 	let snapshotCompleteness: "complete" | "partial" = "complete";
 	let missingPriorCharges = false;
 
@@ -254,6 +266,14 @@ export async function runBillingSync(
 		}
 		if (row.completeness === "partial") {
 			snapshotCompleteness = "partial";
+		}
+		const rowHash = billedChargeHash(row);
+		const earlier = fetched.get(row.providerChargeId);
+		if (earlier !== undefined && earlier !== rowHash) {
+			return reject(
+				"DUPLICATE_PROVIDER_CHARGE",
+				`provider charge ${row.providerChargeId} appears twice with different contents`,
+			);
 		}
 		if (seen.has(row.providerChargeId)) {
 			missingPriorCharges ||=
@@ -268,6 +288,7 @@ export async function runBillingSync(
 		const mapped = importFocusRow(row, input.syncAt);
 		if ("code" in mapped) return mapped;
 		seen.add(mapped.id);
+		fetched.set(row.providerChargeId, rowHash);
 		imported.push(mapped);
 	}
 
@@ -349,27 +370,5 @@ export function fixtureProviderPort(
 		async fetchFocusRows() {
 			return rows;
 		},
-	};
-}
-
-export function billingSyncJsonBody(input: {
-	syncAt: string;
-	periodStart: string;
-	periodEnd: string;
-	reservationId: string;
-	quotedIncrementalDecimal: string;
-	currency: string;
-	rows: readonly FocusBillingRow[];
-}): JsonValue {
-	return {
-		syncAt: input.syncAt,
-		periodStart: input.periodStart,
-		periodEnd: input.periodEnd,
-		reservationId: input.reservationId,
-		quotedIncrementalBilled: {
-			decimal: input.quotedIncrementalDecimal,
-			currency: input.currency,
-		},
-		rows: focusBillingRowsToJson(input.rows),
 	};
 }

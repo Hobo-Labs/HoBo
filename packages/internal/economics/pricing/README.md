@@ -308,7 +308,7 @@ rating path.
 
 ## Credit-order verification
 
-The [pricing financial-source skill](../../../../.agents/skills/verify-pricing-credit-order/SKILL.md)
+The [pricing financial-source skill](../../../../.agents/skills/verify-pricing-credit-order/)
 checks source admission and the equal-priority credit flow against real code,
 bounded TLA+ models, and abstract balance proofs. The credit model explores 72 states and hides eighteen
 same-state transitions.
@@ -360,7 +360,7 @@ stateDiagram-v2
 
 ## UTC verification
 
-The [pricing time skill](../../../../.agents/skills/verify-pricing-time/SKILL.md)
+The [pricing time skill](../../../../.agents/skills/verify-pricing-time/)
 checks UTC validity, evidence coverage and time ordering. Its model explores
 256 states and hides 64 same-state transitions. Timestamps are limited to
 millisecond precision, so `parseUtc` milliseconds order instants exactly.
@@ -393,7 +393,7 @@ stateDiagram-v2
 
 ## Workload selector verification
 
-The [pricing selector skill](../../../../.agents/skills/verify-pricing-selectors/SKILL.md)
+The [pricing selector skill](../../../../.agents/skills/verify-pricing-selectors/)
 checks per-workload selection, grouped rating and meter binding. Its selector
 model checks 608 states; this constrained projection checks 152 and hides 64
 same-state transitions. A separate binding model checks 64 states.
@@ -428,7 +428,7 @@ stateDiagram-v2
 
 ## Financial completeness verification
 
-The [pricing eligibility skill](../../../../.agents/skills/verify-pricing-eligibility/SKILL.md)
+The [pricing eligibility skill](../../../../.agents/skills/verify-pricing-eligibility/)
 checks the quote and dispatcher gates. Its model explores 62 states and hides
 24 same-state transitions; it assumes the reported completeness is truthful.
 
@@ -529,7 +529,10 @@ Billing sync compares the billed total with the supplied quote for the
 same billing window and currency. The comparison reports unknown when the
 window is partial, no bill arrived, or previously imported charges are
 missing from the comparison. Duplicate and adjustment facts remain
-available separately. Configure `varianceThresholdBps` to set the
+available separately. A provider charge id repeated within one fetch is
+suppressed only when it bills the same agreement, charge, period, category,
+amount and currency; a repeat that differs refuses the sync with
+`DUPLICATE_PROVIDER_CHARGE` rather than keeping whichever row came first. Configure `varianceThresholdBps` to set the
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
