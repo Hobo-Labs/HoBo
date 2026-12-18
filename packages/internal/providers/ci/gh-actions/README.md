@@ -966,12 +966,12 @@ pnpm --filter @hobo/ci-gh-actions project check-secrets \
   --environment local --phase deployment --secret-dir /path/to/local-secrets \
   --trusted-origin http://127.0.0.1:8787 --trusted-account local-ci \
   --trusted-secrets-sha256 "$REVIEWED_SECRETS_SHA256" \
-  --allow-secret HOBO_CI_ACCOUNT_TOKEN
+  --allow-secret-name HOBO_CI_ACCOUNT_TOKEN
 ```
 
 Run the corresponding `execution` preflight before starting the relay.
 Inspection prints the secret declaration digest; review and record that digest
-independently of untrusted repository changes. Supply a separate `--allow-secret`
+independently of untrusted repository changes. Supply a separate `--allow-secret-name`
 for every name the chosen phase is authorized to resolve. Trust the target,
 digest, directory and allowlist from operator-controlled sources.
 The example demonstrates two requirements; add every secret required by your
