@@ -448,6 +448,89 @@ export function project(model, choices) {
 	console.log(
 		"Every admitted baseline projects one demand and its exact selected path per allocation group",
 	);
+	const traceSource = parse(
+		ts.transpileModule(read("prove.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	);
+	const verifyTrace = traceSource.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyTrace",
+	);
+	ok(verifyTrace);
+	bind(
+		parse(`function verifyTrace(snapshots,dwell){
+const trace=simulate(snapshots,dwell);
+strictEqual(trace.length,snapshots.length);
+let checks=0;
+for(const [i,s] of snapshots.entries()){
+ const output=trace[i];ok(output);strictEqual(output.at,s.now);
+ const replay=structuredClone(s);
+ for(const d of replay.demands){
+ if(d.writer)continue;
+ let last;
+ let since=0;
+ for(let j=i-1;j>=0;j--){
+ const past=snapshots[j]?.demands.find((x)=>x.id===d.id);
+ if(!past||past.writer)break;
+ const step=trace[j];ok(step);
+ if(step.decision.status!=="optimal")continue;
+ const path=step.decision.plan.scenarios[0]?.routes.find((r)=>r.demand===d.id)?.path;
+ ok(path);
+ if(last!==undefined&&path!==last)break;
+ last=path;
+ since=step.at;
+ }
+ if(last!==undefined&&d.paths.some((p)=>p.id===last)){
+ d.incumbent=last;
+ d.lockedUntil=Math.max(d.lockedUntil??0,since+dwell);
+ }
+ }
+ checks+=verify(replay,output.decision);
+}
+return checks;
+}`),
+		parse(verifyTrace.getText()),
+		new Map(),
+	);
+	const allocation = baselineProjection
+		.slice(0, baselineProjection.indexOf("(check-sat)"))
+		.replace("(set-logic ALL)", "");
+	const names = new Set(
+		Array.from(
+			allocation.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	const dwellReplay = [
+		history
+			.slice(0, history.indexOf("(check-sat)"))
+			.replace("QF_AUFLIA", "ALL"),
+		allocation.replace(/\b\w+\b/g, (x) => (names.has(x) ? `base_${x}` : x)),
+		read("DwellReplay.smt2"),
+	].join("\n");
+	strictEqual(run(dwellReplay), `sat\nunsat${"\nsat".repeat(7)}`);
+	for (const [from, to] of [
+		["(or (not existsNow) writer)", "writer"],
+		["(or (not existsNow) writer)", "(not existsNow)"],
+		["(and optimal foundLater", "(and foundLater"],
+		["(distinct target laterPath)", "false"],
+		["(ite take now laterSince)", "laterSince"],
+		["(ite keepScanning heldSince earliest)", "earliest"],
+		[
+			"(and existsNow (not writer) known listed)",
+			"(and existsNow known listed)",
+		],
+		["(ite (> requested replayExpiry) requested replayExpiry)", "replayExpiry"],
+		["(= assigned (= base_routeCount 1))", "true"],
+		["(= target base_plannedPath)", "true"],
+	] as const)
+		strictEqual(run(dwellReplay.replace(from, to)).split("\n")[1], "sat", from);
+	console.log(
+		"Backward certificate scans recover forward dwell state and locks for every snapshot prefix",
+	);
 	verified = Object.freeze({ baselineRank, baselineProjection });
 	return verified;
 }

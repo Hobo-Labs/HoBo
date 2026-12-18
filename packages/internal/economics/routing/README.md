@@ -417,3 +417,5 @@ ProjectionText connects the calculator decimal formatter and the route projectio
 BaselineRank follows the first choice through every appended mixed-radix digit. In an admitted network the first event is required, so its first demand supplies the first choice slot. Dividing the winning rank by the product of the remaining widths recovers the selected path index, including an omitted zero digit.
 
 BaselineProjection uses the emitted baseline rejection guard, path choice and projection predicates. Across every prefix of an admitted demand group it proves the first retained demand and path match the selected index and the completed group contains exactly one assignment. Witnesses include the first and last possible pick at maximum array length.
+
+DwellReplay binds the trace verifier and instantiates the emitted baseline choice at the last path of an arbitrary demand group. For any later scan state, reading one more snapshot and then its prefix recovers the same path and start time as the forward update. Empty histories, reset boundaries, skipped decisions, repeated assignments and external locks are covered.
