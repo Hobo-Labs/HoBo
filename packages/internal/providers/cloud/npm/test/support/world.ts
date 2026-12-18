@@ -269,7 +269,9 @@ export function registryWorld(options: WorldOptions = {}) {
 			}
 			if (!packument || doc._rev !== packument._rev)
 				return respond(409, { error: "revision conflict" });
-			packument = { ...doc, _rev: `${++rev}-fixture` };
+			packument = Object.assign(Object.create(null), doc, {
+				_rev: `${++rev}-fixture`,
+			});
 			return respond(200, { ok: true }, { "npm-notice": NPM_NOTICE });
 		}
 		return respond(405, { error: "not modelled" });
@@ -409,7 +411,7 @@ export function request(
 	overrides: DesiredOverrides = {},
 	physicalId?: string,
 ): ResolveRequest {
-	const desired: Record<string, JsonValue> = {};
+	const desired: Record<string, JsonValue> = Object.create(null);
 	const merged = {
 		registry: "https://registry.npmjs.org",
 		packageName: NAME,

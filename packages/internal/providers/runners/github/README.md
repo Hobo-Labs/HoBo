@@ -6,8 +6,10 @@ REST API.
 
 - **RunnerProvider** (`hobo:runner`) — `run(job)` fires a
   `workflow_dispatch` on the configured workflow (default
-  `hobo-runner.yml`), tracks the run to completion and returns a
-  `RunnerResult` with past-tense `runner.*` facts.
+  `hobo-runner.yml`) with `return_run_details`, tracks the exact run
+  GitHub reports for that dispatch to completion and returns a
+  `RunnerResult` with past-tense `runner.*` facts. A dispatch answered
+  without a `workflow_run_id` fails instead of guessing a run.
 - **BuildMachineProvider** (`hobo:build-machine`) — `execute(build)` runs
   the build workflow (default `hobo-build.yml`) on a GitHub-hosted machine
   and resolves the published GHCR image digest into a pullable `ImageRef`.
@@ -17,7 +19,8 @@ REST API.
 ## Dispatcher routing
 
 `createExecutionHostRegistry` + `selectExecutionHost` rank registered hosts by
-effective marginal cost against the `CreditLedgerView` and record the pick
+the job's total cost against the `CreditLedgerView` (paid units beyond free
+headroom times the unit price), then by effective marginal cost, and record the pick
 as a `dispatch.Decided` fact. GitHub declares its real list price
 ($0.006/min hosted Linux runner) and free tier (2,000 min/month), so it
 wins while free headroom remains and loses to the cheapest remaining

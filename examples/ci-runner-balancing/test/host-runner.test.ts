@@ -4,6 +4,7 @@ import {
 	pickRunnerAsset,
 	registrationTokenPath,
 	runnerConfigArgs,
+	runnerConfigEnvironment,
 	shouldServeAnotherJob,
 } from "../src/host-runner.js";
 
@@ -47,7 +48,6 @@ describe("runnerConfigArgs", () => {
 	it("registers ephemeral, unattended, update-disabled with the last-resort label", () => {
 		const args = runnerConfigArgs({
 			repoUrl: "https://github.com/o/r",
-			token: "t",
 			name: "n",
 			labels: ["hobo-last-resort"],
 		});
@@ -55,6 +55,13 @@ describe("runnerConfigArgs", () => {
 		expect(args).toContain("--unattended");
 		expect(args).toContain("--disableupdate");
 		expect(args[args.indexOf("--labels") + 1]).toBe("hobo-last-resort");
+		expect(args).not.toContain("--token");
+	});
+
+	it("hands the registration token to config.sh through its environment", () => {
+		expect(runnerConfigEnvironment("registration-token")).toEqual({
+			ACTIONS_RUNNER_INPUT_TOKEN: "registration-token",
+		});
 	});
 });
 

@@ -111,6 +111,12 @@ describe("fillTemplate", () => {
 		);
 	});
 
+	it("refuses a token named after an inherited member that was not supplied", () => {
+		expect(() => fillTemplate("{{ constructor }}", {})).toThrow(
+			/missing parameter constructor/u,
+		);
+	});
+
 	it("substitutes an empty string without treating it as missing", () => {
 		// `value === undefined`, not falsiness. An empty parameter is a real
 		// value and must render as nothing rather than throwing.
@@ -152,6 +158,20 @@ describe("parseParams", () => {
 		});
 		expect(parseParams(pattern, undefined)).toEqual({ a: "fallback" });
 		expect(parseParams(pattern, {})).toEqual({ a: "fallback" });
+	});
+
+	it("reads supplied values by own property and keeps inherited names as data", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "constructor", defaultWire: "fallback" }),
+				param({ name: "__proto__", defaultWire: "unused" }),
+			],
+		});
+		const parsed = parseParams(pattern, JSON.parse('{"__proto__":"given"}'));
+		expect(Object.entries(parsed)).toEqual([
+			["constructor", "fallback"],
+			["__proto__", "given"],
+		]);
 	});
 
 	it("refuses a required parameter that is absent or empty", () => {
