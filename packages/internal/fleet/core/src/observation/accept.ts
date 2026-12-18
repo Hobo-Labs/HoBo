@@ -37,6 +37,7 @@ export type ObservationRejection =
 	| "time-invalid"
 	| "replayed"
 	| "too-far-ahead"
+	| "issued-in-future"
 	| "expired";
 
 function refused(
@@ -155,6 +156,8 @@ export async function accept(
 	const validUntilMs = Date.parse(observation.validUntil);
 	if (!Number.isFinite(issuedAtMs) || !Number.isFinite(validUntilMs))
 		return refused("invalid-request", "time-invalid");
+	if (issuedAtMs > nowMs + MAX_CLOCK_SKEW_MS)
+		return refused("invalid-request", "issued-in-future");
 	if (lastIssuedAtMs !== undefined && issuedAtMs <= lastIssuedAtMs)
 		return refused("invalid-request", "replayed");
 	if (validUntilMs > nowMs + MAX_OBSERVATION_TTL_MS + MAX_CLOCK_SKEW_MS)
