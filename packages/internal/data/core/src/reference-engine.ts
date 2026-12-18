@@ -28,6 +28,7 @@ import {
 	FencedWriteError,
 	StaleApplyError,
 } from "./errors.js";
+import { fenceTokenMatches } from "./facts.js";
 import { isJsonString, type JsonObject } from "./json.js";
 import {
 	type CaptureOrdering,
@@ -257,7 +258,10 @@ export function createReferenceEngine(
 	): void => {
 		for (const scopeTenant of ["", tenant]) {
 			const storedFence = stored.fences.get(scopeTenant);
-			if (storedFence !== undefined && storedFence !== fenceToken) {
+			if (
+				storedFence !== undefined &&
+				!fenceTokenMatches(storedFence, fenceToken)
+			) {
 				throw new FencedWriteError(stored.schema.name, tenant);
 			}
 		}
@@ -724,7 +728,7 @@ export function createReferenceEngine(
 							const stored = dataset(request.scope.dataset);
 							const existing = stored.fences.get(request.scope.tenant);
 							if (existing === undefined) return;
-							if (existing !== request.fenceToken) {
+							if (!fenceTokenMatches(existing, request.fenceToken)) {
 								throw new DataCoreError(
 									"FENCE_TOKEN_MISMATCH",
 									"only the fence token holder may release a fence",
@@ -747,7 +751,10 @@ export function createReferenceEngine(
 						retire(request) {
 							const stored = dataset(request.scope.dataset);
 							if (
-								stored.fences.get(request.scope.tenant) !== request.fenceToken
+								!fenceTokenMatches(
+									stored.fences.get(request.scope.tenant),
+									request.fenceToken,
+								)
 							) {
 								throw new DataCoreError(
 									"RETIRE_REFUSED",

@@ -23,11 +23,13 @@
  * answered. That digest is how a later run proves a fence it finds standing is
  * this migration's own before it writes through it, adopts it or releases it.
  */
+
 import {
 	type EventStore,
 	isEventStoreOptimisticConflict,
 	type PrincipalRef,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	assertFactFields,
 	journalFactVersion,
@@ -105,6 +107,13 @@ export function migrationFactVersion(type: string): number {
  */
 export function fenceTokenDigest(fenceToken: string): string {
 	return `sha256:${sha256Hex(fenceToken)}`;
+}
+
+export function fenceTokenMatches(
+	held: string | undefined,
+	presented: string | undefined,
+): boolean {
+	return constantTimeEqual(held, presented);
 }
 
 function assertMigrationFact(migrationId: string, fact: MigrationFact): void {
