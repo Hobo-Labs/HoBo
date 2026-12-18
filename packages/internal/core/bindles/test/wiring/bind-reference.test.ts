@@ -52,6 +52,25 @@ describe("bind reference wiring", () => {
 		);
 	});
 
+	it("quotes binding aliases that are not TypeScript identifiers", () => {
+		const api = service("api", { bind: { "orders-db": data("orders") } });
+
+		expect(api.typescript.ctxBindings).toBe(
+			'readonly "orders-db": DataClient;',
+		);
+	});
+
+	it("refuses a client type that is not a TypeScript type name", () => {
+		const db = {
+			...data("db"),
+			clientType: "DataClient; declare const x: any",
+		};
+
+		expect(() => service("api", { bind: { db } })).toThrow(
+			/bind\.db\.clientType: must be a TypeScript type name/,
+		);
+	});
+
 	it("fails undeclared binds and unresolved lazy references closed", () => {
 		const db = data("db");
 		const api = service("api", { bind: { db } });

@@ -110,7 +110,7 @@ export function createRelayService(options: RelayServiceOptions) {
 	let stoppingResult: Promise<{ drained: boolean }> | undefined;
 	let worker: Promise<void> | undefined;
 	let probe: Promise<boolean> | undefined;
-	let lastProbeAt = Number.NEGATIVE_INFINITY;
+	let nextProbeAt = Number.NEGATIVE_INFINITY;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const requests = new Set<Promise<void>>();
 	const responses = new Set<ServerResponse>();
@@ -126,7 +126,7 @@ export function createRelayService(options: RelayServiceOptions) {
 		response.writeHead(503).end('{"error":"service unavailable"}');
 	}
 	function ready(): boolean {
-		return !stopping && isReady && Date.now() - lastProbeAt < probeIntervalMs;
+		return !stopping && isReady && Date.now() < nextProbeAt;
 	}
 	const handle = options.handle(ready);
 	const handler = createNodeRelayHandler({
@@ -199,7 +199,7 @@ export function createRelayService(options: RelayServiceOptions) {
 				isReady = false;
 			} finally {
 				clearTimeout(timeout);
-				lastProbeAt = Date.now();
+				nextProbeAt = Date.now() + probeIntervalMs;
 			}
 			if (!isReady && !stopping)
 				log({ level: "error", event: "readiness.failed" });
@@ -212,7 +212,7 @@ export function createRelayService(options: RelayServiceOptions) {
 	function tick(): void {
 		if (stopping || worker) return;
 		worker = (async () => {
-			if (Date.now() - lastProbeAt >= probeIntervalMs) await checkReadiness();
+			if (Date.now() >= nextProbeAt) await checkReadiness();
 			if (!ready()) return;
 			await options.tick();
 		})()
