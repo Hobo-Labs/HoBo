@@ -14,11 +14,8 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-	applyHoboMeshEnvHeaders,
 	defaultHoboHome,
 	ensureWasmtimeBinary,
-	HOBO_BINDLE_ENV_HEADER,
-	HOBO_ENV_HEADER_PREFIX,
 	PINNED_WASMTIME_VERSION,
 	WASMTIME_ARCHIVES,
 	type WasmtimeArchives,
@@ -205,32 +202,6 @@ describe("defaultHoboHome", () => {
 		expect(home).toEqual(expect.any(String));
 		expect(home.length).toBeGreaterThan(0);
 		expect(defaultHoboHome({})).toBe(home);
-	});
-});
-
-describe("applyHoboMeshEnvHeaders", () => {
-	it("adds one lowercased header per key plus a JSON map", () => {
-		const headers = applyHoboMeshEnvHeaders(new Headers(), {
-			LOG_LEVEL: "debug",
-		});
-		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}log_level`)).toBe("debug");
-		expect(JSON.parse(headers.get(HOBO_BINDLE_ENV_HEADER) ?? "{}")).toEqual({
-			LOG_LEVEL: "debug",
-		});
-	});
-
-	it("preserves the caller's existing headers", () => {
-		const headers = applyHoboMeshEnvHeaders(
-			new Headers({ "content-type": "application/json" }),
-			{ A: "1" },
-		);
-		expect(headers.get("content-type")).toBe("application/json");
-	});
-
-	it("returns a new Headers rather than mutating the caller's", () => {
-		const original = new Headers();
-		expect(applyHoboMeshEnvHeaders(original, { A: "1" })).not.toBe(original);
-		expect(original.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBeNull();
 	});
 });
 

@@ -97,7 +97,7 @@ journaled with every event.
 source scheduled by `schedule` or `nudge`. Failures back off exponentially
 from `sourceBackoffBaseMs` to `sourceBackoffMaxMs`, jittered into [50%, 100%]
 by `sha256(source, attempt)` — deterministic and replayable (I8). A
-rate-limit's `Retry-After` is a floor. Pending schedules and backoff state
+rate-limit's `Retry-After` is a floor, capped at `sourceBackoffMaxMs`. Pending schedules and backoff state
 are in-process only: a restart drops a nudge already answered `202` and
 resets backoff. That is safe (nudges are hints; polling is the source of
 truth), but a manual (`automatic: false`) source waits for the next nudge.

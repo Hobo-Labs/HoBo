@@ -34,9 +34,12 @@ Packages with multiple independent CUE schemas can place a schema's corpus under
 `fixtures/composition/invalid/`; these records are checked only against
 `#Composition`. Flat `fixtures/{valid,invalid}/` corpora keep their package-wide
 meaning and are still checked against every schema, even when scoped corpora
-exist. Every valid record must pass and every invalid record must fail. Real-CUE
-regressions in `test/cue-schema-scoped-fixtures.test.ts` pin both directions,
-cross-schema mismatches and legacy compatibility.
+exist. Every valid record must pass and every invalid record must fail. An
+invalid record counts as rejected only when CUE reports a constraint violation:
+if the schema lacks the definition derived from its filename, or the record is
+not valid JSON, the record is reported as unchecked. Real-CUE regressions in
+`test/cue-schema-scoped-fixtures.test.ts` pin both directions, cross-schema
+mismatches, unchecked negative controls and legacy compatibility.
 
 ## Parsers generated from CUE
 
