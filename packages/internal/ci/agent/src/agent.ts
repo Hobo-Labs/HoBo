@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import {
 	AgentEventSchema,
 	type PairVerdict,
@@ -213,7 +214,10 @@ export function createCiAgent(options: {
 		});
 		if (result.outcome !== "resolved" && result.reason === "daily-budget") {
 			const last = await journal.latest(repository, "ci.agent.BudgetExhausted");
-			if (!last || last.at < day)
+			if (
+				!last ||
+				compareInstants(parseInstant(last.at), parseInstant(day)) < 0
+			)
 				await record(repository, "ci.agent.BudgetExhausted", {});
 			return undefined;
 		}
@@ -429,7 +433,10 @@ export function createCiAgent(options: {
 				mode = "suggest";
 				report.applyWithheld = true;
 				const last = await journal.latest(repository, "ci.agent.ApplyWithheld");
-				if (!last || last.at < startOfDay())
+				if (
+					!last ||
+					compareInstants(parseInstant(last.at), parseInstant(startOfDay())) < 0
+				)
 					await record(repository, "ci.agent.ApplyWithheld", {});
 			}
 

@@ -1,3 +1,4 @@
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import type { AgentEvent, Resolution } from "./_generated/agent_pb.js";
 
 export const AGENT_EVENT_TYPES = [
@@ -65,6 +66,10 @@ export const ejectedKey = (
 ) => `ejected:${repository}#${number}@${headSha}`;
 export const checkedKey = (resolutionKey: string) => `checked:${resolutionKey}`;
 
+function atOrAfter(eventAt: string, since: string): boolean {
+	return compareInstants(parseInstant(eventAt), parseInstant(since)) >= 0;
+}
+
 export function eventTokens(event: AgentEvent): number {
 	if (event.type !== "ci.agent.ResolutionSettled") return 0;
 	const usage = event.resolution?.usage;
@@ -90,7 +95,7 @@ export function createMemoryJournal(): AgentJournal {
 		},
 		async tokensSince(since) {
 			return events
-				.filter((event) => event.at >= since)
+				.filter((event) => atOrAfter(event.at, since))
 				.reduce((total, event) => total + eventTokens(event), 0);
 		},
 		async latest(repository, type) {
@@ -109,7 +114,7 @@ export function createMemoryJournal(): AgentJournal {
 				(event) =>
 					event.repository === repository &&
 					event.type === type &&
-					event.at >= since,
+					atOrAfter(event.at, since),
 			);
 		},
 		async events() {
