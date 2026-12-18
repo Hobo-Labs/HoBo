@@ -328,11 +328,14 @@ export function driftedFields(
 	excluded: ReadonlySet<string>,
 ): readonly string[] {
 	const fields: string[] = [];
-	for (const key of Object.keys(desired).sort(compare)) {
-		if (excluded.has(key) || !Object.hasOwn(observed, key)) continue;
+	const entries = Object.entries(desired).sort(([left], [right]) =>
+		compare(left, right),
+	);
+	const reported = new Map(Object.entries(observed));
+	for (const [key, wanted] of entries) {
+		if (excluded.has(key) || !reported.has(key)) continue;
 		if (
-			canonicalJson(desired[key] ?? null) !==
-			canonicalJson(observed[key] ?? null)
+			canonicalJson(wanted ?? null) !== canonicalJson(reported.get(key) ?? null)
 		)
 			fields.push(key);
 	}

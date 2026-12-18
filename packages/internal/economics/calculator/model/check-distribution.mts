@@ -11,6 +11,7 @@ import {
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { firstFailure } from "./commercial-admission.mts";
+import { precisionPredicate, removeBlock } from "./precision.mts";
 import {
 	atRank,
 	chosenIteration,
@@ -36,7 +37,12 @@ import {
 	sum,
 } from "./terms.mts";
 import { traversal } from "./traversal.mts";
-import { tailInterval } from "./verify-commercial.mts";
+import {
+	tailInterval,
+	tailPortion,
+	tailThreshold,
+	tailTotal,
+} from "./verify-commercial.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -1192,8 +1198,23 @@ const advanceScan = successor.slice(
 	successor.indexOf("(define-fun done"),
 );
 ok(advanceScan.includes("(define-fun latest"));
+const acceptsScore = riskDomain.match(
+	/^\(define-fun admitted \(\) Bool (.*)\)$/m,
+)?.[1];
+ok(acceptsScore);
+const assumedAdmission = order.indexOf("(assert (and (admitted a)");
+ok(assumedAdmission > 0);
+const scoredOrder =
+	order.slice(0, assumedAdmission) +
+	read("ScoreAdmission.smt2").replace(
+		"@admission",
+		acceptsScore
+			.replaceAll(/\bviolations\b/g, "(breach s)")
+			.replaceAll(/\bunit\b/g, "(= objective 5)")
+			.replaceAll(/\bunits\b/g, "(units s)"),
+	);
 const winner = [
-	order.slice(0, order.indexOf("(check-sat)")),
+	scoredOrder,
 	successor
 		.split("(check-sat)")[0]
 		?.replace("(set-logic QF_LIA)", "")
@@ -1208,7 +1229,7 @@ const winner = [
 ].join("\n");
 strictEqual(
 	check(winner),
-	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
 	["(< probe planEnd)", "(<= probe planEnd)"],
@@ -1219,6 +1240,10 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
+	["(and scored (accepts a))", "(accepts a)"],
+	["(= (units s) 0)", "false"],
+	["(> (breach s) bound)", "false"],
+	["(=> seen (eligibleScore b))", "true"],
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
 	["(ite replaceWinner position incumbent)", "position"],
@@ -1736,14 +1761,14 @@ for (const [from, to] of [
 console.log(
 	"Signal-first history agrees with the parent-first verifier on every edge",
 );
-const commercialFrontier =
-	order.slice(0, order.indexOf("(check-sat)")) +
-	read("CommercialFrontier.smt2");
+const commercialFrontier = scoredOrder + read("CommercialFrontier.smt2");
 strictEqual(
 	check(commercialFrontier),
-	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
+	["(and scored (accepts a))", "scored"],
+	["(eligibleScore b) (eligibleScore c)", "true (eligibleScore c)"],
 	["(and feasible (not blocked))", "feasible"],
 	["(and feasible (not blocked))", "(not blocked)"],
 	["(not (covers a b))", "(not (covers b a))"],
@@ -2498,10 +2523,12 @@ for (const [id, name] of [
 		atoms.set(`${id}.${field}`, `(${field} ${name})`);
 }
 const replayChoice =
-	order.slice(0, order.indexOf("(check-sat)")) +
+	scoredOrder +
 	read("ReplaySelection.smt2").replace("@better", emit(improvement));
-strictEqual(check(replayChoice), "unsat\nsat\nsat\nsat\nsat");
+strictEqual(check(replayChoice), "unsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	["admittedChoice () Bool feasible", "admittedChoice () Bool scored"],
+	["(=> priorWinner (eligibleScore b))", "true"],
 	["better () Bool (<", "better () Bool (<="],
 	["(weight b)", "(weight a)"],
 	["(and same admittedChoice (or (not priorWinner) better))", "better"],
@@ -2693,3 +2720,127 @@ for (const [from, to] of [
 	["(store coverage entryCount true)", "coverage"],
 ] as const)
 	strictEqual(check(traceProof.replace(from, to)).split("\n")[0], "sat", from);
+const replayScores = parse(read("verify-commercial.mts")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "scores",
+);
+const scoreGrammar =
+	parse(`function scores(p:Solver,r:CommercialRequest,d:Distribution){
+ const mass=decimal(10000-(r.confidenceBps??9500));
+ const weighted=(key:"cash"|"units")=>p.term(sum(d.map((o)=>\`(* \${o[key]} \${o.weight})\`)));
+ const expected=weighted("cash"),units=weighted("units");
+ const breach=p.term(sum(d.map((o)=>r.budget===undefined?"0":choose(\`(> \${o.exposure} \${decimal(r.budget)})\`,o.weight),),),);
+ const percentile=p.fresh("Real");
+ const portions=d.map((o)=>tailPortion(o.cash,o.weight,percentile));
+ const strict=p.term(sum(portions.map((x)=>x.high)));
+ const inclusive=p.term(sum(portions.map((x)=>x.covered)));
+ p.requireTerm(tailThreshold(strict,inclusive,mass));
+ const tail=p.term(tailTotal(percentile,mass,sum(portions.map((x)=>x.difference))),);
+ const worst=d.map((o)=>o.cash).reduce((a,b)=>p.term(\`(larger \${a} \${b})\`));
+ return {worst,expected,breach,units,mass,tail,percentile,unit:p.term(choose(\`(> \${units} 0)\`,\`(/ \${expected} \${units})\`)),};
+}`).statements[0];
+ok(replayScores && scoreGrammar);
+bind(scoreGrammar, replayScores, new Map());
+const portions = tailPortion("x", "prob", "pivot");
+const riskPrefix = risk.split("(assert (and (<= 1 confidence")[0];
+ok(riskPrefix?.includes("(define-fun competitor"));
+const scoreReplay =
+	riskPrefix +
+	read("ScoreReplay.smt2")
+		.replace("@boundary", tailThreshold("high", "covered", "mass"))
+		.replace("@high", portions.high)
+		.replace("@covered", portions.covered)
+		.replace("@difference", portions.difference)
+		.replace("@total", tailTotal("pivot", "taken", "premium"))
+		.replace("@mean", sum(["mean", "(* x prob)"]))
+		.replace("@units", sum(["units", "(* value prob)"]))
+		.replace(
+			"@breach",
+			sum([
+				"violations",
+				choose("budgeted", choose("(> exposure budget)", "prob")),
+			]),
+		);
+strictEqual(check(scoreReplay), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[share, "0"],
+	["replace () Bool " + riskTerm("percentile"), "replace () Bool false"],
+	[portions.difference, "0.0"],
+	["(* value prob)", "value"],
+	["(* x prob)", "x"],
+	["(> exposure budget)", "false"],
+	["(larger worst x)", "x"],
+	["(= threshold pivot)", "true"],
+	["(<= high mass)", "true"],
+] as const)
+	strictEqual(check(scoreReplay.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Compiled risk accumulation and certificate scores agree at every normalized distribution boundary",
+);
+const unitPower = 10n ** 512n;
+let stripped = "(to_int scaled)";
+const stages: string[] = [];
+for (let width = 256; width >= 1; width /= 2) {
+	const factor = 10n ** BigInt(width);
+	const name = "z" + width;
+	stages.push(`(let ((${name} ${removeBlock(stripped, String(factor))})) `);
+	stripped = name;
+}
+for (let scale = 1; scale <= 512; scale++) {
+	let zeros = 512 - scale;
+	let padding = 10n ** BigInt(zeros);
+	for (let width = 256; width >= 1; width /= 2) {
+		ok(zeros >= 0 && zeros < 2 * width);
+		const block = 10n ** BigInt(width);
+		if (zeros >= width) {
+			zeros -= width;
+			strictEqual(padding % block, 0n);
+			padding /= block;
+		} else strictEqual(block % (10n * padding), 0n);
+	}
+	strictEqual(zeros, 0);
+	strictEqual(padding, 1n);
+}
+const reduction = stages.join("") + stripped + ")".repeat(stages.length);
+const matchPrecision =
+	/^\s*\(define-fun commercialPrecision \(\(x Real\)\) Bool\s+\(let \(\(m (.+)\)\)\n([\s\S]*)$/.exec(
+		precisionPredicate,
+	);
+const predicateBody = matchPrecision?.[2];
+const magnitude = matchPrecision?.[1];
+ok(magnitude);
+ok(predicateBody);
+ok(predicateBody.includes(reduction));
+const predicate = predicateBody
+	.trim()
+	.slice(0, -2)
+	.replace(reduction, "normalized");
+const replay = read("PrecisionReplay.smt2")
+	.replace("@guard", emit(overflow))
+	.replace("@limit", String(bound))
+	.replaceAll("@unit", String(unitPower))
+	.replace("@magnitude", magnitude)
+	.replace("@predicate", predicate);
+strictEqual(
+	check(replay),
+	"unsat\nunsat\nunsat\nunsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to, slot] of [
+	["(is_int scaled)", "true", 3],
+	["(is_int m)", "false", 1],
+	["(< normalized", "(< 0", 2],
+	["(= normalized absolute)", "true", 2],
+	["(distinct (mod absolute 10) 0)", "true", 0],
+] as const) {
+	const mutant =
+		slot < 1 || from.startsWith("(=")
+			? replay.replace(from, to)
+			: replay.replace(predicate, predicate.replace(from, to));
+	strictEqual(
+		check(mutant).split("\n")[slot === 0 ? 0 : slot + 1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Normalized signed decimal admission agrees with the certificate across integer, fractional and overprecision values",
+);

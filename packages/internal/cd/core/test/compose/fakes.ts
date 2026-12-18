@@ -151,9 +151,9 @@ export type FactoryCall = Readonly<{
 }>;
 
 export function fakeFactories(log: CallLog, calls: FactoryCall[]): CdFactories {
-	const out: Record<string, unknown> = {};
-	for (const [factory, name] of Object.entries(MODULE_OF)) {
-		out[factory] = (...args: unknown[]) => {
+	const entries = Object.entries(MODULE_OF).map(([factory, name]) => [
+		factory,
+		(...args: unknown[]) => {
 			calls.push({ factory: factory as keyof CdFactories, args });
 			if (
 				factory === "createSubscriptionDrivers" ||
@@ -170,9 +170,9 @@ export function fakeFactories(log: CallLog, calls: FactoryCall[]): CdFactories {
 				};
 			}
 			return recordingModule(name, log);
-		};
-	}
-	return out as unknown as CdFactories;
+		},
+	]);
+	return Object.fromEntries(entries) as unknown as CdFactories;
 }
 
 export const bindings = new Map<string, { enforcedRailDigest: string }>();

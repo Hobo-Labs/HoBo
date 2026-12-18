@@ -30,7 +30,7 @@ function fixture(): ReservedLists {
 	if (!isJsonObject(document)) throw new Error("the fixture is not an object");
 	const out: Record<string, string[]> = {};
 	for (const list of LISTS) {
-		const names = document[list];
+		const names = Object.hasOwn(document, list) ? document[list] : undefined;
 		if (!isJsonArray(names) || !names.every(isJsonString)) {
 			throw new Error(`${list} is not a list of strings`);
 		}

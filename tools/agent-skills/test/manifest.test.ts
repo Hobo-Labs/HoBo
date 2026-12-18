@@ -328,13 +328,13 @@ describe("checkSkillsConformance", () => {
 		scratches.push(scratchRepo);
 		await writeFile(
 			path.join(scratchRepo, "skills-lock.json"),
-			`${JSON.stringify({ version: 1, skills: { caveman: { source: "JuliusBrussee/caveman" } } }, null, 2)}\n`,
+			`${JSON.stringify({ version: 1, skills: { impeccable: { source: "pbakaus/impeccable" } } }, null, 2)}\n`,
 		);
 		const root = await scratchTree({
 			"hobo-setup":
 				"---\nname: hobo-setup\ndescription: d\nlicense: MIT\nmetadata:\n  plugin: hobo\n---\n",
-			caveman:
-				"---\nname: caveman\ndescription: d\nupstream-field: kept\n---\n",
+			impeccable:
+				"---\nname: impeccable\ndescription: d\nupstream-field: kept\n---\n",
 		});
 		const strict = await discoverHoboOwnedSkillNames(root, scratchRepo);
 		expect(strict).toEqual(["hobo-setup"]);
@@ -527,7 +527,7 @@ description: d
 			REPO_SKILLS_ROOT,
 			REPO_ROOT,
 		);
-		for (const vendored of ["caveman", "impeccable", "spriterrific-api"]) {
+		for (const vendored of ["impeccable", "spriterrific-api"]) {
 			expect(owned.includes(vendored)).toBe(false);
 		}
 		expect(owned).toContain("hobo-setup");

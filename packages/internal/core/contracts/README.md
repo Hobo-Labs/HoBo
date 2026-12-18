@@ -54,3 +54,7 @@ const decision = evaluateGatekeeper({
 Composes [`@hobo/policy`](../policy) and reuses the port vocabulary from
 [`@hobo/core`](../kernel); the `DeploymentPlan` a deploy gates over is mirrored
 structurally so this package stays inward of `@hobo/control-plane`.
+
+`createBoundaryContract` takes a wire-shaped `requiredShape` only when the
+input carries it as an own property, so an inherited member never becomes the
+contract layout.

@@ -91,7 +91,7 @@ export const KEYSTORE_ASSERTIONS: readonly ConformanceAssertion<KeyStoreMake>[] 
 				);
 				for (const member of ["d", "p", "q", "dp", "dq", "qi", "k"])
 					ensure(
-						!(member in jwk),
+						!Object.hasOwn(jwk, member),
 						`the identity JWK carries the private member ${member}`,
 					);
 			},

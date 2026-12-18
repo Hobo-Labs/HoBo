@@ -56,7 +56,9 @@ export function turn(input: ClaimTurnInput): ClaimTurnAnswer {
 	if (position < 0) return { rank: -1, waitMs: Number.POSITIVE_INFINITY };
 	const rankAt = Math.min(position, Math.max(0, input.maxRank));
 	if (rankAt === 0) return { rank: 0, waitMs: 0 };
-	const queuedAtMs = Math.min(input.queuedAtMs, input.nowMs);
+	const queuedAtMs = Number.isFinite(input.queuedAtMs)
+		? Math.min(input.queuedAtMs, input.nowMs)
+		: input.nowMs;
 	const waitMs = queuedAtMs + rankAt * input.stepMs - input.nowMs;
 	return { rank: rankAt, waitMs: Math.max(0, waitMs) };
 }
