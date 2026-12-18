@@ -536,7 +536,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
+		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
 	],
 	[
 		"hobo-ci.yml:stack-top",
@@ -1062,6 +1062,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			)
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
+				);
+			if (
+				dependencies.length > 0 &&
+				!/!cancelled\(\)|\balways\(\)/.test(asText(job.if) ?? "")
+			)
+				errors.push(
+					`${file}: ${id} needs [${dependencies.join(", ")}], so its if must start with !cancelled(); without it a skipped ancestor skips ${id} and ${targetId}`,
 				);
 			continue;
 		}

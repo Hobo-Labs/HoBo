@@ -1,7 +1,7 @@
 --------------------------- MODULE SkipPropagation ---------------------------
 CONSTANTS PartsStatusFunction, GateStatusFunction, GateAlways, GateReadsPlan, GateReadsParts
-VARIABLES event, below, groups, runCancelled, out
-vars == <<event, below, groups, runCancelled, out>>
+VARIABLES event, below, groups, report, runCancelled, out
+vars == <<event, below, groups, report, runCancelled, out>>
 
 Jobs == {"top", "relayPlan", "plan", "relayParts", "parts", "gate"}
 Lanes == Jobs \ {"top", "gate"}
@@ -29,6 +29,7 @@ Init ==
   /\ event \in {"stackPr", "mainPr", "mergeGroup", "push"}
   /\ below \in BOOLEAN
   /\ groups \in BOOLEAN
+  /\ report \in BOOLEAN
   /\ runCancelled \in BOOLEAN
   /\ out \in [Jobs -> {"success", "failure", "cancelled"}]
 
@@ -50,10 +51,11 @@ R3 == [R2 EXCEPT !["plan"] = Settle("plan", R2, R2["relayPlan"] = "success")]
 SplitPlan == R3["plan"] = "success" /\ groups
 R4 == [R3 EXCEPT !["relayParts"] = Settle("relayParts", R3, SplitPlan)]
 R5 == [R4 EXCEPT !["parts"] = Settle("parts", R4, R4["relayParts"] = "success")]
+PlanReported == R3["plan"] = "success" /\ ~groups /\ report
 GatePasses ==
   /\ ~GateReadsPlan \/ R5["plan"] = "success"
   /\ IF SplitPlan THEN ~GateReadsParts \/ R5["parts"] = "success" ELSE TRUE
-GateRuns == StatusAllows("gate", R5) /\ (event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled /\ ~StackBelow))
+GateRuns == StatusAllows("gate", R5) /\ ~PlanReported /\ (event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled /\ ~StackBelow))
 Result ==
   [R5 EXCEPT !["gate"] =
     IF ~GateRuns THEN "skipped"
@@ -66,7 +68,10 @@ SelectedWorkPassed == ~runCancelled /\ \A lane \in Selected : out[lane] = "succe
 Spec == Init /\ [][UNCHANGED vars]_vars
 
 TypeOK == Result \in [Jobs -> Results]
-GateSound == GateRequired => Result["gate"] \in {"success", "failure"} /\ (Result["gate"] = "success" <=> SelectedWorkPassed)
+GateSound ==
+  GateRequired =>
+    IF PlanReported THEN SelectedWorkPassed
+    ELSE Result["gate"] \in {"success", "failure"} /\ (Result["gate"] = "success" <=> SelectedWorkPassed)
 MergeGroupSound == event = "mergeGroup" => GateSound
 SupersededPullRequestQuiet == event \in {"stackPr", "mainPr"} /\ (StackBelow \/ runCancelled) => Result["gate"] = "skipped"
 =============================================================================

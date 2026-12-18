@@ -52,6 +52,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   pull request into a branch other than `main`. It reports `below=true` when
   an open pull request uses this one's head branch as its base; validation and
   the gate then skip, so a stack runs CI once, on its top layer.
+  It is skipped on every other run, so every job with `needs` must start its
+  `if` with `!cancelled()`; an implicit `success()` skips it.
 
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
