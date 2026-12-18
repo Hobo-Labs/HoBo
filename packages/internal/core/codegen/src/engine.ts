@@ -251,14 +251,15 @@ function normalizeSourceModel(
 		),
 	);
 	const allSchemas = new Map([...definitions, ...schemas]);
-	const typeNames = new Set([
-		"ResourceName",
-		"HoboApiTree",
-		"StepSignatures",
-		"WorkflowSignatures",
-	]);
+	const typeNames = new Set<string>();
 	for (const [name, schema] of [...definitions, ...schemas]) {
 		const typeName = pascalCase(name);
+		if (GENERATED_SCOPE_NAMES.has(typeName))
+			throw new CodegenError(
+				"HOBO_CODEGEN_SOURCE_PARSE",
+				`Schema ${JSON.stringify(name)} generates type name ${JSON.stringify(typeName)}, which generated code already uses; rename the schema`,
+				{ file: layout.zod },
+			);
 		if (!isPlainIdentifier(typeName) || typeNames.has(typeName))
 			throw new CodegenError(
 				"HOBO_CODEGEN_SOURCE_PARSE",
@@ -328,6 +329,67 @@ function normalizeSourceModel(
 
 	return { rawSources, resources, scopes, bindles, definitions };
 }
+
+const GENERATED_SCOPE_NAMES: ReadonlySet<string> = new Set([
+	"DurableEventStore",
+	"EventStore",
+	"EventStoreWriter",
+	"FieldSchema",
+	"GeneratedHandler",
+	"GeneratedJson",
+	"GeneratedRuntime",
+	"GeneratedRuntimeOptions",
+	"GeneratedStepName",
+	"GeneratedWorkflowName",
+	"HoboApiTree",
+	"PrincipalRef",
+	"ProviderWithOptions",
+	"ResourceClient",
+	"ResourceName",
+	"ResourceRecords",
+	"StepSignatures",
+	"WorkflowSignatures",
+	"Array",
+	"ArrayLike",
+	"Awaited",
+	"BigInt",
+	"Boolean",
+	"Date",
+	"Error",
+	"Exclude",
+	"Extract",
+	"Function",
+	"Infinity",
+	"Iterable",
+	"JSON",
+	"Map",
+	"NaN",
+	"NonNullable",
+	"Number",
+	"Object",
+	"Omit",
+	"Parameters",
+	"Partial",
+	"Pick",
+	"Promise",
+	"PromiseLike",
+	"Readonly",
+	"ReadonlyArray",
+	"ReadonlyMap",
+	"ReadonlySet",
+	"Record",
+	"RegExp",
+	"Required",
+	"ReturnType",
+	"Set",
+	"String",
+	"Symbol",
+	"TypeError",
+	"Uint8Array",
+	"URL",
+	"WeakMap",
+	"WeakSet",
+]);
 
 function assertValidWitSource(source: string, witPath: string): void {
 	if (!/^package\s+hobo:sdk@0\.1\.0;/m.test(source)) {
