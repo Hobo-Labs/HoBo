@@ -750,6 +750,10 @@ output across minor versions. For example, zod 4.6 emits the provider union unde
 A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
 entries such as `vercel>esbuild` move those pins onto a version already in the
 tree, reducing the number of native esbuild binaries in an install.
+The `miniflare>workerd`, `wrangler>workerd` and
+`@alchemy.run/cloudflare-runtime>workerd` overrides name the same workerd
+version; bump all three together, since each extra version adds a workerd
+binary of over 100 MB to every install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
