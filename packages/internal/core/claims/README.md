@@ -97,7 +97,9 @@ namespace; `redeem` takes `{ id, principal, audience, now }` and refuses, as an
 unavailable action, unless the store's owner authority holds the principal as
 current and `authorizeUse` matches it to the recorded owner. A copied, ended or
 expired principal, another owner, another tenant or another namespace is
-refused. `test/owned-one-time-action.property.test.ts` drives put, redeem and
+refused. `authorizeOwnedAction` is that check on its own, for a durable store
+that keeps the recorded owner and expiry itself (the CLI's file store).
+`test/owned-one-time-action.property.test.ts` drives put, redeem and
 end through `fc.commands` (200 runs, seed 1225). The value never enters an event payload, a log, a
 trace, or a public read model; only the reference does.
 

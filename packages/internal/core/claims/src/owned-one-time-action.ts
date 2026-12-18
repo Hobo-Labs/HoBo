@@ -77,6 +77,35 @@ function isoAt(instant: Instant): string {
 	return new Date(instant).toISOString();
 }
 
+export type OwnedActionVerdict = "authorized" | "expired" | "denied";
+
+export type OwnedActionUse = Readonly<{
+	owner: OneTimeActionOwner;
+	expiresAt: Instant;
+	principal: OwnerPrincipal;
+	now: Instant;
+}>;
+
+const actionMint = createCapabilityMint("one-time-action");
+
+export function authorizeOwnedAction(
+	identity: PrincipalAuthority<OwnerPrincipal>,
+	use: OwnedActionUse,
+): OwnedActionVerdict {
+	const now = isoAt(use.now);
+	if (!identity.isCurrent(use.principal, now)) return "denied";
+	const verdict = authorizeUse(
+		actionMint.mint(
+			{ ...use.owner, scope: [], expiresAt: isoAt(use.expiresAt) },
+			{},
+		),
+		use.principal,
+		now,
+	);
+	if (verdict === "authorized") return "authorized";
+	return verdict === "capability-expired" ? "expired" : "denied";
+}
+
 function unavailable(): never {
 	throw new ClaimError(
 		"ONE_TIME_ACTION_EXPIRED",
@@ -93,7 +122,6 @@ export function createOwnedOneTimeActionStore(
 			"an owned one-time action store needs the owner authority that issues its principals",
 		);
 	const { identity } = options;
-	const mint = createCapabilityMint("one-time-action");
 	const actions = new Map<string, StoredAction>();
 	const auditLog: OneTimeActionAudit[] = [];
 
@@ -129,31 +157,24 @@ export function createOwnedOneTimeActionStore(
 
 		async redeem(input) {
 			const stored = actions.get(input.id);
-			const now = isoAt(input.now);
 			const verdict =
-				stored === undefined || !identity.isCurrent(input.principal, now)
-					? "not-current"
-					: authorizeUse(
-							mint.mint(
-								{
-									...stored.owner,
-									scope: [],
-									expiresAt: isoAt(stored.expiresAt),
-								},
-								{},
-							),
-							input.principal,
-							now,
-						);
+				stored === undefined
+					? "denied"
+					: authorizeOwnedAction(identity, {
+							owner: stored.owner,
+							expiresAt: stored.expiresAt,
+							principal: input.principal,
+							now: input.now,
+						});
 			if (
 				stored === undefined ||
-				(verdict !== "authorized" && verdict !== "capability-expired") ||
+				verdict === "denied" ||
 				!constantTimeEquals(stored.audience, input.audience)
 			) {
 				auditLog.push({ id: input.id, outcome: "denied", at: input.now });
 				return unavailable();
 			}
-			if (verdict === "capability-expired") {
+			if (verdict === "expired") {
 				actions.delete(input.id);
 				auditLog.push({ id: input.id, outcome: "expired", at: input.now });
 				throw new ClaimError(
