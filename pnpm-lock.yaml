@@ -8,6 +8,7 @@ overrides:
   '@agentv/core>@github/copilot-sdk': '-'
   '@agentv/core>@openai/codex-sdk': '-'
   '@alchemy.run/cloudflare-runtime>workerd': 1.20261208.1
+  '@bufbuild/protoplugin>typescript': 5.9.3
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   '@types/node': 24.19.5
   '@vercel/gatsby-plugin-vercel-builder>esbuild': 0.27.7
@@ -18555,11 +18556,6 @@ packages:
   typescript-event-target@1.1.2:
     resolution: {integrity: sha512-TvkrTUpv7gCPlcnSoEwUVUBwsdheKm+HF5u2tPAKubkIGMfovdSizCTaZRY/NhR8+Ijy8iZZUapbVQAsNrkFrw==}
 
-  typescript@5.4.5:
-    resolution: {integrity: sha512-vcI4UpRgg81oIRUFwR0WSIHKt11nJ7SAVlYNIu+QpqeyXP+gpQJy/Z4+F0aGxSE4MqwjyXvW/TzgkLAx2AGHwQ==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
     engines: {node: '>=14.17'}
@@ -21069,8 +21065,8 @@ snapshots:
   '@bufbuild/protoplugin@2.17.0':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
-      '@typescript/vfs': 1.6.4(typescript@5.4.5)
-      typescript: 5.4.5
+      '@typescript/vfs': 1.6.4(typescript@5.9.3)
+      typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
 
@@ -25891,10 +25887,10 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@typescript/vfs@1.6.4(typescript@5.4.5)':
+  '@typescript/vfs@1.6.4(typescript@5.9.3)':
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
-      typescript: 5.4.5
+      typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
 
@@ -32401,8 +32397,6 @@ snapshots:
       semver: 7.8.5
 
   typescript-event-target@1.1.2: {}
-
-  typescript@5.4.5: {}
 
   typescript@5.9.3: {}
 
