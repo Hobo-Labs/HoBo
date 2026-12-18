@@ -16,6 +16,7 @@
 // Desired state: remotePath (absolute), content (text), digest (sha256:<hex>),
 // mode (optional octal string, e.g. "0644").
 import {
+	contentDigest,
 	defineResolverGuest,
 	header,
 	ok,
@@ -137,6 +138,8 @@ export function sftpStaticGuest(
 		): Promise<WitResult<WitResolveOutcome>> => {
 			const desired = desiredOf(request);
 			if (isJsonString(desired)) return rejected(desired);
+			if ((await contentDigest(desired.content)) !== desired.digest)
+				return rejected("digest does not match content");
 			const current = await stat(desired, request.credentialRef);
 			if ("err" in current)
 				return rejected(`bridge denied: ${current.err.val}`);

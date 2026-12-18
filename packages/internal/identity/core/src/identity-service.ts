@@ -4,7 +4,15 @@ import {
 	verifyWorkloadAttestation,
 } from "./attestation.js";
 import {
+	type Authority,
+	type Capability,
+	createCapabilityMint,
+	type ScopeEntry,
+	scopeCovers,
+} from "./capability.js";
+import {
 	createIdentityIssuedEvent,
+	createIdentityRevokedEvent,
 	createIdentityRotatedEvent,
 	type IdentityEvent,
 	validateIdentityEvent,
@@ -19,26 +27,33 @@ import {
 
 export const IDENTITY_BOUNDARY_SCHEMA = "hobo.identity-boundary/v1";
 
-export type ScopeEntry = Readonly<{
-	port: string;
-	resource: string;
-	verbs: readonly string[];
-}>;
+export type { ScopeEntry };
 
 export interface RotateSvidInput {
 	identityId: string;
 	now?: string;
 }
 
-export type ActiveSvidRecord = Readonly<{
-	identityId: string;
-	subject: string;
-	token: string;
-	audience: string;
-	scope: readonly ScopeEntry[];
-	expiresAt: string;
-	signerKid: string;
-}>;
+export type ActiveSvidRecord = Capability<"svid"> &
+	Readonly<{
+		identityId: string;
+		subject: string;
+		token: string;
+		audience: string;
+		scope: readonly ScopeEntry[];
+		expiresAt: string;
+		signerKid: string;
+	}>;
+
+type SvidStanding = "live" | "renewed" | "retired";
+
+export type RevokeSvidResult =
+	| Readonly<{ status: "revoked"; events: readonly IdentityEvent[] }>
+	| Readonly<{
+			status: "denied";
+			reason: string;
+			events: readonly IdentityEvent[];
+	  }>;
 
 export type IssueSvidResult =
 	| Readonly<{
@@ -73,6 +88,7 @@ export type GatewayAuthResult =
 			subject: string;
 			tenant: string;
 			scope: readonly ScopeEntry[];
+			principal: ActiveSvidRecord;
 	  }>
 	| Readonly<{ status: "denied"; reason: string }>;
 
@@ -82,6 +98,12 @@ export class IdentityService {
 	readonly renewalGraceSeconds: number;
 	private issuer: JwtSvidIssuer;
 	readonly events: IdentityEvent[] = [];
+	private readonly svids = createCapabilityMint("svid");
+	private readonly standing = new Map<
+		string,
+		{ record: ActiveSvidRecord; standing: SvidStanding }
+	>();
+	private readonly byToken = new Map<string, string>();
 	readonly activeSvids = new Map<string, ActiveSvidRecord>();
 	private seq = 0;
 
@@ -109,6 +131,25 @@ export class IdentityService {
 
 	discovery() {
 		return this.issuer.discovery();
+	}
+
+	currentSvid(identityId: string): ActiveSvidRecord | undefined {
+		const entry = this.standing.get(identityId);
+		return entry &&
+			entry.standing !== "retired" &&
+			this.activeSvids.get(identityId) === entry.record
+			? entry.record
+			: undefined;
+	}
+
+	isCurrent(principal: ActiveSvidRecord, now: string): boolean {
+		if (!this.svids.owns(principal)) return false;
+		const nowMs = Date.parse(now);
+		if (!Number.isFinite(nowMs)) return false;
+		return (
+			this.currentSvid(principal.identityId) === principal &&
+			nowMs < Date.parse(principal.authority.expiresAt)
+		);
 	}
 
 	jwks() {
@@ -151,6 +192,13 @@ export class IdentityService {
 		const tenant = verdict.binding.tenant;
 		const subject = `spiffe://yard/${tenant}/agent/${input.agentName}`;
 		const identityId = `svid-${input.agentName}-${verdict.binding.runId}`;
+		if (this.standing.has(identityId)) {
+			return {
+				status: "denied",
+				reason: "identity-already-issued",
+				events: [],
+			};
+		}
 		const svidRef = `tokenref://identity/svid/${identityId}`;
 		const expiresAt = new Date(
 			Date.parse(nowIso) + this.ttlSeconds * 1000,
@@ -163,22 +211,26 @@ export class IdentityService {
 			parentPrincipal: verdict.binding.parentPrincipal,
 			codeVersion: verdict.binding.codeVersion,
 			scope: [input.requestedScope],
+			jti: identityId,
 			iat: nowSeconds,
 			nbf: nowSeconds,
 			exp: nowSeconds + this.ttlSeconds,
 		};
 
 		const token = await this.issuer.signJwtSvid(claims);
-		const record: ActiveSvidRecord = {
-			identityId,
-			subject,
-			token,
-			audience: input.audience,
-			scope: [input.requestedScope],
-			expiresAt,
-			signerKid: this.issuer.activeKeyId,
-		};
+		const record = this.mintSvid(
+			{
+				subject,
+				tenant,
+				namespace: input.audience,
+				scope: [input.requestedScope],
+				expiresAt,
+			},
+			{ identityId, token, signerKid: this.issuer.activeKeyId },
+		);
+		this.standing.set(identityId, { record, standing: "live" });
 		this.activeSvids.set(identityId, record);
+		this.byToken.set(token, identityId);
 
 		const event = createIdentityIssuedEvent({
 			identityId,
@@ -201,11 +253,70 @@ export class IdentityService {
 		now?: string;
 		nextKeyId?: string;
 	}): Promise<RotateSvidResult> {
-		const current = this.activeSvids.get(input.identityId);
-		if (!current) {
+		const rotatable = this.rotatable(input.identityId);
+		if (rotatable.ok === false) {
+			return { status: "denied", reason: rotatable.reason, events: [] };
+		}
+		const current = rotatable.record;
+		return this.rotateRecord(current, input, current.scope);
+	}
+
+	revokeSvid(input: {
+		identityId: string;
+		reason: string;
+		now?: string;
+	}): RevokeSvidResult {
+		const entry = this.standing.get(input.identityId);
+		if (!entry) {
 			return { status: "denied", reason: "unknown-identity", events: [] };
 		}
-		return this.rotateRecord(current, input, current.scope);
+		const nowIso = input.now ?? new Date().toISOString();
+		if (!Number.isFinite(Date.parse(nowIso))) {
+			return { status: "denied", reason: "invalid-time", events: [] };
+		}
+		entry.standing = "retired";
+		this.activeSvids.delete(input.identityId);
+		const event = createIdentityRevokedEvent({
+			identityId: input.identityId,
+			subject: entry.record.subject,
+			reason: input.reason,
+			tenant: entry.record.authority.tenant,
+			seq: this.nextSeq(),
+			time: nowIso,
+		});
+		validateIdentityEvent(event);
+		this.events.push(event);
+		return { status: "revoked", events: [event] };
+	}
+
+	private rotatable(
+		identityId: string,
+	): { ok: true; record: ActiveSvidRecord } | { ok: false; reason: string } {
+		const entry = this.standing.get(identityId);
+		if (!entry) return { ok: false, reason: "unknown-identity" };
+		if (entry.standing === "renewed") {
+			return { ok: false, reason: "identity-already-rotated" };
+		}
+		if (
+			entry.standing === "retired" ||
+			this.activeSvids.get(identityId) !== entry.record
+		) {
+			return { ok: false, reason: "identity-retired" };
+		}
+		return { ok: true, record: entry.record };
+	}
+
+	private mintSvid(
+		authority: Authority,
+		fields: { identityId: string; token: string; signerKid: string },
+	): ActiveSvidRecord {
+		return this.svids.mint(authority, {
+			...fields,
+			subject: authority.subject,
+			audience: authority.namespace,
+			scope: authority.scope,
+			expiresAt: authority.expiresAt,
+		});
 	}
 
 	private async rotateRecord(
@@ -228,10 +339,16 @@ export class IdentityService {
 			};
 		}
 
-		const nextKeyId = input.nextKeyId ?? `${current.signerKid}-successor`;
+		const rotation =
+			this.events.filter((e) => e.type === "identity.Rotated").length + 1;
+		const nextKeyId =
+			input.nextKeyId ?? `${this.issuer.activeKeyId}-r${rotation}`;
+		if (this.issuer.kms.hasKey(nextKeyId)) {
+			return { status: "denied", reason: "signing-key-exists", events: [] };
+		}
 		this.issuer = this.issuer.rotateSigningKey(nextKeyId);
 
-		const newIdentityId = `${current.identityId}-r${this.events.filter((e) => e.type === "identity.Rotated").length + 1}`;
+		const newIdentityId = `${current.identityId}-r${rotation}`;
 		const svidRef = `tokenref://identity/svid/${newIdentityId}`;
 		const expiresAt = new Date(
 			Date.parse(nowIso) + this.ttlSeconds * 1000,
@@ -240,7 +357,7 @@ export class IdentityService {
 		const claims: JwtSvidClaims = {
 			sub: current.subject,
 			aud: current.audience,
-			tenant: current.subject.split("/")[3] ?? "unknown",
+			tenant: current.authority.tenant,
 			parentPrincipal: { kind: "agent", id: current.identityId },
 			codeVersion: {
 				digest:
@@ -248,22 +365,39 @@ export class IdentityService {
 				version: "rotation",
 			},
 			scope,
+			jti: newIdentityId,
 			iat: nowSeconds,
 			nbf: nowSeconds,
 			exp: nowSeconds + this.ttlSeconds,
 		};
 
 		const token = await this.issuer.signJwtSvid(claims);
-		const record: ActiveSvidRecord = {
-			identityId: newIdentityId,
-			subject: current.subject,
-			token,
-			audience: current.audience,
-			scope,
-			expiresAt,
-			signerKid: this.issuer.activeKeyId,
-		};
+		const record = this.mintSvid(
+			{
+				subject: current.subject,
+				tenant: current.authority.tenant,
+				namespace: current.authority.namespace,
+				scope,
+				expiresAt,
+			},
+			{
+				identityId: newIdentityId,
+				token,
+				signerKid: this.issuer.activeKeyId,
+			},
+		);
+		const predecessor = this.standing.get(current.identityId);
+		if (predecessor) {
+			predecessor.standing = scopeCovers(scope, current.scope)
+				? "renewed"
+				: "retired";
+			if (predecessor.standing === "retired") {
+				this.activeSvids.delete(current.identityId);
+			}
+		}
+		this.standing.set(newIdentityId, { record, standing: "live" });
 		this.activeSvids.set(newIdentityId, record);
+		this.byToken.set(token, newIdentityId);
 
 		const event = createIdentityRotatedEvent({
 			identityId: newIdentityId,
@@ -292,11 +426,12 @@ export class IdentityService {
 		requestedScope: ScopeEntry;
 		now?: string;
 	}): Promise<RotateSvidResult> {
-		const current = this.activeSvids.get(input.identityId);
-		if (!current) {
-			return { status: "denied", reason: "unknown-identity", events: [] };
+		const rotatable = this.rotatable(input.identityId);
+		if (rotatable.ok === false) {
+			return { status: "denied", reason: rotatable.reason, events: [] };
 		}
-		if (scopeWidens(current.scope[0], input.requestedScope)) {
+		const current = rotatable.record;
+		if (!scopeCovers(current.scope, [input.requestedScope])) {
 			return {
 				status: "denied",
 				reason: "scope-widening-requires-live-identity",
@@ -333,17 +468,24 @@ export class IdentityService {
 				audience: input.audience,
 				now: nowSeconds,
 			});
-			const scope = verified.claims.scope;
-			if (!Array.isArray(scope)) {
-				return { status: "denied", reason: "scope-claim-missing" };
+			const identityId = this.byToken.get(input.token);
+			const principal =
+				identityId === undefined ? undefined : this.currentSvid(identityId);
+			if (!principal) {
+				return { status: "denied", reason: "identity-not-current" };
 			}
-			// SAFETY: JWT scope claim is ScopeEntry[] at this auth boundary.
-			const parsedScope: ScopeEntry[] = scope as never;
+			if (
+				verified.claims.sub !== principal.subject ||
+				verified.claims.tenant !== principal.authority.tenant
+			) {
+				return { status: "denied", reason: "identity-claims-mismatch" };
+			}
 			return {
 				status: "authenticated",
-				subject: String(verified.claims.sub),
-				tenant: String(verified.claims.tenant),
-				scope: parsedScope,
+				subject: principal.subject,
+				tenant: principal.authority.tenant,
+				scope: principal.scope,
+				principal,
 			};
 		} catch (error) {
 			return {
@@ -362,28 +504,6 @@ export class IdentityService {
 		this.seq += 1;
 		return this.seq;
 	}
-}
-
-function scopeWidens(
-	current: ScopeEntry | undefined,
-	requested: ScopeEntry,
-): boolean {
-	if (!current) {
-		return true;
-	}
-	if (
-		current.port !== requested.port ||
-		current.resource !== requested.resource
-	) {
-		return true;
-	}
-	const currentVerbs = new Set(current.verbs);
-	for (const verb of requested.verbs) {
-		if (!currentVerbs.has(verb)) {
-			return true;
-		}
-	}
-	return requested.verbs.length > current.verbs.length;
 }
 
 export {
