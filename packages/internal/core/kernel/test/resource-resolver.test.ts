@@ -144,6 +144,20 @@ describe("parseResolveRequest", () => {
 		expect(left).toEqual(right);
 	});
 
+	it("keeps property keys named like Object.prototype members as data", () => {
+		const parsed = parseResolveRequest(
+			requestInput({
+				desired: JSON.parse('{"__proto__":{"tier":"gold"},"constructor":"pg"}'),
+			}),
+		);
+
+		expect(Object.getPrototypeOf(parsed.desired)).toBe(Object.prototype);
+		expect(Object.entries(parsed.desired)).toEqual([
+			["__proto__", { tier: "gold" }],
+			["constructor", "pg"],
+		]);
+	});
+
 	it("keeps an optional observed bag absent rather than undefined", () => {
 		const parsed: ResolveRequest = parseResolveRequest(requestInput());
 

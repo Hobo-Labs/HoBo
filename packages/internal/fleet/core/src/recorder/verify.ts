@@ -1,17 +1,15 @@
 import { fromBinary, type Message } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import {
-	type KeyBundle,
-	KeyBundleSchema,
 	KeyPurpose,
 	type MemberRecord,
 	Role,
 	type SignedEnvelope,
 } from "../_generated/fleet_pb.js";
-import { KEY_BUNDLE_CONTEXT } from "../contexts.js";
 import { type MemberId, parseMemberId } from "../ids.js";
-import { parsePublicJwk, verifyEnvelope } from "../keys/index.js";
+import { verifyEnvelope } from "../keys/index.js";
 import type { FleetContext, RegistryView } from "../ports.js";
+import { bundleOf } from "../work/signed.js";
 
 /** domain-view: why an envelope was not recorded; logged with the count. */
 export type Unverifiable =
@@ -36,23 +34,6 @@ function signerOf(keyId: string): MemberId | undefined {
 		return undefined;
 	try {
 		return parseMemberId(id);
-	} catch {
-		return undefined;
-	}
-}
-
-function bundleOf(record: MemberRecord): KeyBundle | undefined {
-	const envelope = record.keyBundle;
-	if (envelope === undefined) return undefined;
-	const identity = parsePublicJwk(record.identityJwk);
-	if (
-		!identity.ok ||
-		!verifyEnvelope(envelope, KEY_BUNDLE_CONTEXT, identity.value)
-	)
-		return undefined;
-	try {
-		const bundle = fromBinary(KeyBundleSchema, envelope.payload);
-		return bundle.memberId === record.memberId ? bundle : undefined;
 	} catch {
 		return undefined;
 	}

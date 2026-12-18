@@ -112,9 +112,13 @@ function healthcheck(value: JsonValue | undefined) {
 
 export function supportedServiceOptions(service: JsonObject) {
 	return (
-		["restart", "container_name", "hostname", "working_dir", "user"].every(
-			(name) => service[name] === undefined || text(service[name]),
-		) &&
+		[
+			service.restart,
+			service.container_name,
+			service.hostname,
+			service.working_dir,
+			service.user,
+		].every((value) => value === undefined || text(value)) &&
 		[service.command, service.entrypoint].every(
 			(value) =>
 				value === undefined ||

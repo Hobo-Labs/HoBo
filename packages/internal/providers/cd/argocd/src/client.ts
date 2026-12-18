@@ -30,11 +30,10 @@ export type ArgoCdClientConfig = Readonly<{
 	tokenRef: string;
 }>;
 
-function applicationUrl(
+function applicationPath(
 	base: string,
 	name: string,
 	appNamespace: string,
-	suffix: string,
 ): string {
 	if (!isArgocdResourceName(name) || !isArgocdResourceName(appNamespace)) {
 		throw new ArgocdError(
@@ -43,7 +42,23 @@ function applicationUrl(
 		);
 	}
 	const root = base.replace(/\/$/, "");
-	return `${root}/api/v1/applications/${encodeURIComponent(name)}${suffix}?appNamespace=${encodeURIComponent(appNamespace)}`;
+	return `${root}/api/v1/applications/${encodeURIComponent(name)}`;
+}
+
+function applicationReadUrl(
+	base: string,
+	name: string,
+	appNamespace: string,
+): string {
+	return `${applicationPath(base, name, appNamespace)}?appNamespace=${encodeURIComponent(appNamespace)}`;
+}
+
+function applicationSyncUrl(
+	base: string,
+	name: string,
+	appNamespace: string,
+): string {
+	return `${applicationPath(base, name, appNamespace)}/sync`;
 }
 
 function mapVerdict(
@@ -103,11 +118,10 @@ export function createArgoCdControlClient(
 			const refused = foreignTarget(input.name, input.namespace);
 			if (refused) return refused;
 			try {
-				const url = applicationUrl(
+				const url = applicationReadUrl(
 					config.apiBaseUrl,
 					input.name,
 					input.namespace,
-					"",
 				);
 				const response = await send(http, {
 					method: "GET",
@@ -184,11 +198,10 @@ export function createArgoCdControlClient(
 						input.name,
 					);
 				}
-				const url = applicationUrl(
+				const url = applicationSyncUrl(
 					config.apiBaseUrl,
 					input.name,
 					input.namespace,
-					"/sync",
 				);
 				const response = await send(http, {
 					method: "POST",
@@ -203,12 +216,14 @@ export function createArgoCdControlClient(
 									revision: input.revision,
 									prune: false,
 									dryRun: false,
-									syncStrategy: { hook: {} },
+									appNamespace: input.namespace,
+									strategy: { hook: {} },
 								}
 							: {
 									revision: input.revision,
 									prune: false,
 									dryRun: false,
+									appNamespace: input.namespace,
 								},
 					),
 				});

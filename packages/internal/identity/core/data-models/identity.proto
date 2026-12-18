@@ -54,6 +54,12 @@ message IdentityRotatedEventData {
   string expires_at = 5;
 }
 
+message IdentityRevokedEventData {
+  string identity_id = 1;
+  string subject = 2;
+  string reason = 3;
+}
+
 message IdentityServiceEvidence {
   string issue = 1;
   string summary = 2;

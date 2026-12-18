@@ -1,4 +1,10 @@
 import {
+	allowed,
+	type Decision,
+	isAllowed,
+	requireThat,
+} from "@hobo/core/decision";
+import {
 	isCloudPlanObjective,
 	type MatchDecided,
 	type PlanRemediation,
@@ -40,6 +46,17 @@ function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
 	return compareCatalogPrices(a.cost, b.cost) || a.id.localeCompare(b.id);
+}
+
+function regionOffered(
+	candidate: ResourceDefinition,
+	region: string | undefined,
+): Decision {
+	if (!region || candidate.regions.length === 0) return allowed();
+	return requireThat(
+		candidate.regions.includes(region),
+		`region ${region} is not offered`,
+	);
 }
 
 function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
@@ -138,23 +155,18 @@ export function matchResource(
 			},
 		};
 	}
-	const requestedRegion = intent.region;
 	const capable = accepted.length;
-	if (requestedRegion) {
-		const offered = accepted.filter(
-			(candidate) =>
-				candidate.regions.length === 0 ||
-				candidate.regions.includes(requestedRegion),
-		);
-		for (const candidate of accepted) {
-			if (offered.includes(candidate)) continue;
-			rejectedCandidates.push({
-				definitionId: candidate.id,
-				reason: `region ${requestedRegion} is not offered`,
-			});
-		}
-		accepted.splice(0, accepted.length, ...offered);
-	}
+	const requestedRegion = intent.region;
+	const offered = accepted.filter((candidate) => {
+		const decision = regionOffered(candidate, requestedRegion);
+		if (isAllowed(decision)) return true;
+		rejectedCandidates.push({
+			definitionId: candidate.id,
+			reason: decision.reasons.join("; "),
+		});
+		return false;
+	});
+	accepted.splice(0, accepted.length, ...offered);
 	if (capable > 0 && accepted.length === 0) {
 		return {
 			ok: false,

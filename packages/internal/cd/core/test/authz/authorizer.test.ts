@@ -366,6 +366,38 @@ describe("createCdAuthorizer", () => {
 		);
 	});
 
+	it.each(["constructor", "__proto__", "toString"])(
+		"decides for a principal named %s without reading inherited grants",
+		async (id) => {
+			const { c, authz } = setup({
+				agentGrants: { "agent-7": ["drift.remediate"] },
+			});
+			expect(
+				await authz.authorize(
+					"drift.remediate",
+					{ campId: "c-1" },
+					context(c.now, { kind: "agent", id }),
+				),
+			).toMatchObject({ ok: true, value: { proposalOnly: true } });
+		},
+	);
+
+	it("records a __proto__ subject member as data", async () => {
+		const { c, store, authz } = setup();
+		await authz.authorize(
+			"promote",
+			JSON.parse('{"__proto__":{"freightId":"sha256:inherited"}}'),
+			context(c.now),
+		);
+		const [decision] = decisionsIn(store);
+		const subject = decision?.subject ?? {};
+		expect(Object.hasOwn(subject, "__proto__")).toBe(true);
+		expect(Object.entries(subject)).toEqual([
+			["__proto__", { freightId: "sha256:inherited" }],
+		]);
+		expect(decision?.resource.id).not.toBe("sha256:inherited");
+	});
+
 	it("refuses an action outside the CdAction vocabulary", async () => {
 		const { c, store, authz } = setup();
 		const result = await authz.authorize(

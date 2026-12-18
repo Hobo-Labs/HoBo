@@ -96,7 +96,7 @@ function stringField(
 	keys: readonly string[],
 ): string | undefined {
 	for (const key of keys) {
-		const value = body[key];
+		const value = Object.hasOwn(body, key) ? body[key] : undefined;
 		if (isJsonString(value) && value.length > 0) return value;
 	}
 	return undefined;

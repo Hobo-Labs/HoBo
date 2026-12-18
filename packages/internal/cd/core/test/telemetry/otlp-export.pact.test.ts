@@ -90,7 +90,7 @@ describe(`PACT ${pact.consumer.name} → ${pact.provider.name}`, () => {
 				expect(first?.headers[k]).toBe(v);
 			const body = JSON.parse(first?.body ?? "{}");
 			for (const key of interaction.request.bodyKeys)
-				expect(body[key]).toBeDefined();
+				expect(Object.hasOwn(body, key)).toBe(true);
 			if (interaction.outcome === "retried") {
 				expect(seen).toHaveLength(2);
 				expect(sleeps).toEqual([2_000]);
