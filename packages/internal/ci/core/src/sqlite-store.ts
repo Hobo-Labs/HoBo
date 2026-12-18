@@ -128,6 +128,7 @@ export class SqliteCiStore {
 		private readonly options: {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
+			now?: () => number;
 		} = { providers: new Map() },
 	) {
 		this.db = openSqlite(path);
@@ -786,7 +787,11 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const clock = advanceTombstoneClock(this.tombstoneClock(at), at);
+			const observed = Math.min(at, (this.options.now ?? Date.now)());
+			const clock = advanceTombstoneClock(
+				this.tombstoneClock(observed),
+				observed,
+			);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_tombstone_clock(id,anchor_ms,candidate_from_ms,candidate_to_ms) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET anchor_ms=excluded.anchor_ms,candidate_from_ms=excluded.candidate_from_ms,candidate_to_ms=excluded.candidate_to_ms",

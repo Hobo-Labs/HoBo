@@ -143,15 +143,16 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
-Completed delivery IDs stay as tombstones for seven days. The store has no
-clock of its own, so it measures that age against a persisted prune clock fed by
-delivery stamps. A stamp moves the prune clock only when it is at most a day
-ahead of it. A stamp further ahead starts a candidate clock, which replaces the
-prune clock only after it has itself run for seven days with no gap longer than a
-day. A receiver clock that jumps forward, once or several times, therefore cannot
-age a tombstone out before seven real days have passed, and the duplicate check
-still holds when the clock comes back. While deliveries arrive less than once a
-day, tombstones are kept rather than pruned.
+Completed delivery IDs stay as tombstones for seven days. Their age is measured
+against a persisted prune clock fed by the earlier of each delivery's stamp and
+the store's own clock (the `now` option, `Date.now` by default). In production
+both read the same host clock, so the prune clock moves only when that time is at
+most a day ahead of it. Time further ahead starts a candidate clock, which
+replaces the prune clock only after it has itself run for seven days with no gap
+longer than a day. A clock that jumps forward, once or several times, therefore
+cannot age a tombstone out before seven real days have passed, and the duplicate
+check still holds when the clock comes back. While deliveries arrive less than
+once a day, tombstones are kept rather than pruned.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not

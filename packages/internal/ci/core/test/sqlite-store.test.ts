@@ -116,8 +116,14 @@ function job(
 	});
 }
 
-async function configured(config = configuration()) {
-	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
+async function configured(
+	config = configuration(),
+	now: () => number = () => Date.parse(LATER),
+) {
+	const store = new SqliteCiStore(":memory:", {
+		providers: githubCiProviders,
+		now,
+	});
 	stores.push(store);
 	await store.configure(config, 0, NOW);
 	const account = (await store.configuration())?.configuration?.accounts[0];
@@ -141,27 +147,47 @@ function delivery(
 	};
 }
 
+type SharedClockStore = { store: SqliteCiStore; now: string };
+
+async function sharedClockStore(): Promise<SharedClockStore> {
+	const host = { now: NOW };
+	const { store } = await configured(configuration(), () =>
+		Date.parse(host.now),
+	);
+	return Object.assign(host, { store });
+}
+
+function acceptAt(
+	host: SharedClockStore,
+	id: string,
+	receivedAt: string,
+): Promise<{ duplicate: boolean }> {
+	host.now = receivedAt;
+	return host.store.acceptWebhook(
+		delivery(id, `{"id":"${id}"}`, { receivedAt }),
+	);
+}
+
 async function acceptAndAck(
-	store: SqliteCiStore,
+	host: SharedClockStore,
 	id: string,
 	receivedAt: string,
 ): Promise<void> {
-	await store.acceptWebhook(delivery(id, `{"id":"${id}"}`, { receivedAt }));
-	const claim = await store.claimWebhook(receivedAt, 5000);
+	await acceptAt(host, id, receivedAt);
+	const claim = await host.store.claimWebhook(receivedAt, 5000);
 	if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);
-	expect(await store.ackWebhook(id, claim.token)).toBe(true);
+	expect(await host.store.ackWebhook(id, claim.token)).toBe(true);
 }
 
 async function steadyTraffic(
-	store: SqliteCiStore,
-	prefix: string,
+	host: SharedClockStore,
 	from: string,
 	count: number,
 ): Promise<string> {
 	let at = from;
 	for (let index = 0; index < count; index += 1) {
 		at = new Date(Date.parse(from) + index * HALF_DAY_MS).toISOString();
-		await acceptAndAck(store, `${prefix}-${index}`, at);
+		await acceptAndAck(host, `tick-${index}`, at);
 	}
 	return at;
 }
@@ -547,12 +573,21 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
-	it("keeps completed tombstones when a delivery stamped far ahead is acknowledged", async () => {
+	it("keeps completed tombstones when acknowledged deliveries are stamped far ahead", async () => {
 		const { store } = await configured();
-		await acceptAndAck(store, "d1", NOW);
-		await acceptAndAck(store, "d2", FAR_AHEAD);
+		const ahead = "2027-12-01T00:00:00Z";
+		await store.acceptWebhook(delivery("d1"));
+		const first = await store.claimWebhook(NOW, 5000);
+		if (!first) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", first.token)).toBe(true);
 		await store.acceptWebhook(
-			delivery("d3", '{"id":"d3"}', { receivedAt: FAR_AHEAD }),
+			delivery("d2", '{"id":"d2"}', { receivedAt: ahead }),
+		);
+		const second = await store.claimWebhook(ahead, 5000);
+		if (second?.deliveryId !== "d2") throw new Error("no claim for d2");
+		expect(await store.ackWebhook("d2", second.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d3", '{"id":"d3"}', { receivedAt: ahead }),
 		);
 		expect(
 			await store.acceptWebhook(
@@ -561,41 +596,35 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
-	it("keeps completed tombstones across successive forward clock jumps", async () => {
-		const { store } = await configured();
-		await acceptAndAck(store, "d1", NOW);
-		await acceptAndAck(store, "d2", FAR_AHEAD);
-		await acceptAndAck(store, "d3", FARTHER_AHEAD);
-		await store.acceptWebhook(
-			delivery("d4", '{"id":"d4"}', { receivedAt: FARTHER_AHEAD }),
-		);
-		expect(
-			await store.acceptWebhook(
-				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
-			),
-		).toEqual({ duplicate: true });
+	it("keeps completed tombstones when the shared host clock jumps ahead and the worker acknowledges", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAt(host, "d3", FAR_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones across successive forward jumps of the shared host clock", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAndAck(host, "d3", FARTHER_AHEAD);
+		await acceptAt(host, "d4", FARTHER_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
 	});
 
 	it("prunes completed tombstones once time has run past retention", async () => {
-		const { store } = await configured();
-		await acceptAndAck(store, "d1", NOW);
-		const last = await steadyTraffic(store, "tick", NOW, 17);
-		expect(
-			await store.acceptWebhook(
-				delivery("d1", '{"id":"d1"}', { receivedAt: last }),
-			),
-		).toEqual({ duplicate: false });
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, NOW, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
 	});
 
 	it("prunes again once a jumped clock has kept running for the retention period", async () => {
-		const { store } = await configured();
-		await acceptAndAck(store, "d1", NOW);
-		const last = await steadyTraffic(store, "tick", FAR_AHEAD, 17);
-		expect(
-			await store.acceptWebhook(
-				delivery("d1", '{"id":"d1"}', { receivedAt: last }),
-			),
-		).toEqual({ duplicate: false });
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, FAR_AHEAD, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
 	});
 
 	it("claims, acknowledges and releases a delivery under its token", async () => {
