@@ -202,6 +202,22 @@ describe("createCdAuthorizer", () => {
 		).toMatchObject({ ok: true, value: { proposalOnly: false } });
 	});
 
+	it("an agent whose id names an Object prototype member holds no grants", async () => {
+		const { c, authz } = setup({
+			agentGrants: { "agent-7": ["drift.remediate"] },
+		});
+		for (const id of ["constructor", "__proto__", "toString"]) {
+			expect(
+				await authz.authorize(
+					"drift.remediate",
+					{ campId: "c-1" },
+					context(c.now, { kind: "agent", id }),
+				),
+				id,
+			).toMatchObject({ ok: true, value: { proposalOnly: true } });
+		}
+	});
+
 	it("an agent may propose a failover without a grant", async () => {
 		const { c, authz } = setup();
 		expect(
