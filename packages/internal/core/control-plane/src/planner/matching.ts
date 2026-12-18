@@ -138,6 +138,36 @@ export function matchResource(
 			},
 		};
 	}
+	const requestedRegion = intent.region;
+	const capable = accepted.length;
+	if (requestedRegion) {
+		const offered = accepted.filter(
+			(candidate) =>
+				candidate.regions.length === 0 ||
+				candidate.regions.includes(requestedRegion),
+		);
+		for (const candidate of accepted) {
+			if (offered.includes(candidate)) continue;
+			rejectedCandidates.push({
+				definitionId: candidate.id,
+				reason: `region ${requestedRegion} is not offered`,
+			});
+		}
+		accepted.splice(0, accepted.length, ...offered);
+	}
+	if (capable > 0 && accepted.length === 0) {
+		return {
+			ok: false,
+			remediation: {
+				resource: intent.name,
+				code: "placement.region-unavailable",
+				requiredPort: intent.port,
+				requiredFeatures: intent.require,
+				missing: [],
+				remediation: `no registered provider that satisfies port ${intent.port} offers region ${requestedRegion} for resource ${intent.name}; register a provider in that region or request a region one of them offers`,
+			},
+		};
+	}
 	if (accepted.length === 0) {
 		const heldMatch = registry
 			.held?.()
