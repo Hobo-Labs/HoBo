@@ -19,6 +19,7 @@ import {
 	isWebhookDeliveryId,
 	MAX_WEBHOOK_ATTEMPTS,
 	MAX_WEBHOOK_BYTES,
+	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,
 	parseWebhookEnvelope,
 	WEBHOOK_RATE_WINDOW_MS,
 	type WebhookInput,
@@ -27,6 +28,9 @@ import {
 
 const NOW = "2026-10-26T12:00:00Z";
 const LATER = "2026-10-26T12:05:00Z";
+const FAR_AHEAD = "2027-12-01T00:00:00Z";
+const FARTHER_AHEAD = "2028-12-01T00:00:00Z";
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 const stores: SqliteCiStore[] = [];
 afterEach(() => {
 	for (const store of stores.splice(0)) store.close();
@@ -146,6 +150,51 @@ function delivery(
 		receivedAt: NOW,
 		...extra,
 	};
+}
+
+type SharedClockStore = { store: SqliteCiStore; now: string };
+
+async function sharedClockStore(): Promise<SharedClockStore> {
+	const host = { now: NOW };
+	const { store } = await configured(configuration(), () =>
+		Date.parse(host.now),
+	);
+	return Object.assign(host, { store });
+}
+
+function acceptAt(
+	host: SharedClockStore,
+	id: string,
+	receivedAt: string,
+): Promise<{ duplicate: boolean }> {
+	host.now = receivedAt;
+	return host.store.acceptWebhook(
+		delivery(id, `{"id":"${id}"}`, { receivedAt }),
+	);
+}
+
+async function acceptAndAck(
+	host: SharedClockStore,
+	id: string,
+	receivedAt: string,
+): Promise<void> {
+	await acceptAt(host, id, receivedAt);
+	const claim = await host.store.claimWebhook(receivedAt, 5000);
+	if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);
+	expect(await host.store.ackWebhook(id, claim.token)).toBe(true);
+}
+
+async function steadyTraffic(
+	host: SharedClockStore,
+	from: string,
+	count: number,
+): Promise<string> {
+	let at = from;
+	for (let index = 0; index < count; index += 1) {
+		at = new Date(Date.parse(from) + index * HALF_DAY_MS).toISOString();
+		await acceptAndAck(host, `tick-${index}`, at);
+	}
+	return at;
 }
 
 describe("SqliteCiStore lease journal", () => {
@@ -552,6 +601,46 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
+	it("keeps completed tombstones when the shared host clock jumps ahead and the worker acknowledges", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAt(host, "d3", FAR_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones across successive forward jumps of the shared host clock", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAndAck(host, "d3", FARTHER_AHEAD);
+		await acceptAt(host, "d4", FARTHER_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones when the shared host clock jumps back", async () => {
+		const host = await sharedClockStore();
+		const behind = "2025-10-26T12:00:00Z";
+		await acceptAndAck(host, "d0", NOW);
+		await acceptAndAck(host, "d1", behind);
+		await acceptAt(host, "d2", behind);
+		expect(await acceptAt(host, "d1", behind)).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once time has run past retention", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, NOW, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
+	});
+
+	it("prunes again once a jumped clock has kept running for the retention period", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, FAR_AHEAD, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
+	});
+
 	it("keeps completed tombstones when a delivery is stamped far behind", async () => {
 		const { store } = await configured();
 		const behind = "2025-10-26T12:00:00Z";
@@ -578,7 +667,10 @@ describe("SqliteCiStore webhook inbox", () => {
 		const claim = await store.claimWebhook(NOW, 5000);
 		if (!claim) throw new Error("no claim");
 		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
-		clock += 8 * 24 * 60 * 60 * 1000;
+		for (let index = 0; index < 17; index += 1) {
+			clock += HALF_DAY_MS;
+			await store.acceptWebhook(delivery(`tick-${index}`));
+		}
 		await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
 		expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
 			duplicate: false,
@@ -637,6 +729,38 @@ describe("SqliteCiStore webhook inbox", () => {
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
+	});
+
+	it("refuses a same-body replay of a delivery stamped far behind", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(
+			delivery("d1", '{"id":"d1"}', { receivedAt: "2025-10-26T12:00:00Z" }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d9", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+		expect(await store.hasWebhook("d9")).toBe(false);
+	});
+
+	it("measures the admission rate window on the store clock", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		const ahead = "2027-12-01T00:00:00Z";
+		for (let index = 0; index < MAX_WEBHOOKS_PER_INSTALLATION_WINDOW; index++)
+			await store.acceptIgnoredWebhook(
+				delivery(`w${index}`, `{"id":"w${index}"}`, { receivedAt: ahead }),
+			);
+		await expect(
+			store.acceptWebhook(delivery("d1", '{"id":"d1"}', { receivedAt: NOW })),
+		).rejects.toThrow("webhook admission limit reached");
+		clock += WEBHOOK_RATE_WINDOW_MS + 1;
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: NOW }),
+			),
+		).toEqual({ duplicate: false });
 	});
 
 	it("claims, acknowledges and releases a delivery under its token", async () => {
