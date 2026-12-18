@@ -1,4 +1,4 @@
-import { Script } from "node:vm";
+import { compileFunction } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
@@ -298,6 +298,9 @@ type RuntimeSchemaParser = (
 	path: string,
 	definitions: Record<string, JsonValue>,
 ) => JsonValue;
+interface SchemaRuntimeExports {
+	parseValue?: RuntimeSchemaParser;
+}
 let exampleParser: RuntimeSchemaParser | undefined;
 function parserForExamples(): RuntimeSchemaParser {
 	if (exampleParser) return exampleParser;
@@ -307,9 +310,11 @@ function parserForExamples(): RuntimeSchemaParser {
 			target: typescript.ScriptTarget.ES2022,
 		},
 	}).outputText;
-	exampleParser = new Script(
-		`(function(exports) { ${compiled}; return exports.parseValue; })({})`,
-	).runInThisContext() as RuntimeSchemaParser;
+	const runtimeExports: SchemaRuntimeExports = {};
+	compileFunction(compiled, ["exports"])(runtimeExports);
+	if (runtimeExports.parseValue === undefined)
+		throw new Error("the schema runtime did not export parseValue");
+	exampleParser = runtimeExports.parseValue;
 	return exampleParser;
 }
 function exampleVariantValue(
