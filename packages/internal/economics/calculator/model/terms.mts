@@ -70,6 +70,41 @@ export function tariffDomain(rate: MeterRate) {
 		}),
 	);
 }
+export function adjustedInvoice(
+	value: string,
+	applies: string,
+	factor: string,
+	deduction: string,
+	low: string,
+	high?: string,
+) {
+	const reduced = `(larger ${low} (- (* ${value} ${factor}) ${deduction}))`;
+	return choose(
+		applies,
+		high === undefined ? reduced : `(smaller ${high} ${reduced})`,
+		value,
+	);
+}
+export function packageInvoice(q: string, price: string, size: string) {
+	return `(* ${price} (ceil (/ ${q} ${size})))`;
+}
+export function invoiceBand(
+	mode: "volume" | "graduated",
+	q: string,
+	start: string,
+	end: string | undefined,
+	flat: string,
+	price: string,
+	size: string,
+) {
+	const covered =
+		mode === "volume" ? q : `(- ${end ? `(smaller ${q} ${end})` : q} ${start})`;
+	const active =
+		mode === "volume"
+			? all(`(>= ${q} ${start})`, end ? `(< ${q} ${end})` : "true")
+			: `(> ${covered} 0)`;
+	return choose(active, `(+ ${flat} (* ${covered} (/ ${price} ${size})))`);
+}
 export function tariff(
 	rate: MeterRate,
 	quantity: string,
@@ -78,23 +113,21 @@ export function tariff(
 	const size = decimal(rate.per);
 	function invoice(q: string) {
 		if (rate.mode === "package")
-			return `(* ${decimal(rate.bands[0].price)} (ceil (/ ${q} ${size})))`;
+			return packageInvoice(q, decimal(rate.bands[0].price), size);
+		const mode = rate.mode;
 		return sum(
 			rate.bands.map((band, index) => {
 				const start = decimal(band.from);
 				const next = rate.bands[index + 1];
 				const end = next ? decimal(next.from) : undefined;
-				const covered =
-					rate.mode === "volume"
-						? q
-						: `(- ${end ? `(smaller ${q} ${end})` : q} ${start})`;
-				const active =
-					rate.mode === "volume"
-						? all(`(>= ${q} ${start})`, end ? `(< ${q} ${end})` : "true")
-						: `(> ${covered} 0)`;
-				return choose(
-					active,
-					`(+ ${decimal(band.flat)} (* ${covered} (/ ${decimal(band.price)} ${size})))`,
+				return invoiceBand(
+					mode,
+					q,
+					start,
+					end,
+					decimal(band.flat),
+					decimal(band.price),
+					size,
 				);
 			}),
 		);

@@ -530,7 +530,11 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true'))",
+	],
+	[
+		"hobo-ci.yml:stack-top",
+		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -940,7 +944,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
-	"release-hobo.yml:relay-release-attest",
+	"release-hobo.yml:relay-release-publish-cli",
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
@@ -955,11 +959,7 @@ function allowedRelayRequest(
 	const inputs = asObject(job.with);
 	if (
 		file === "hobo-ci.yml" &&
-		[
-			"relay-validate",
-			"relay-validation-evidence",
-			"relay-validate-parts",
-		].includes(id)
+		["relay-validate", "relay-validate-parts"].includes(id)
 	) {
 		const heavy = id === "relay-validate-parts";
 		return (
@@ -986,7 +986,9 @@ function allowedRelayRequest(
 
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
+	["ci-health.yml:merge-flow", []],
 	["merge-queue-reaper.yml:recovery", []],
+	["hobo-ci.yml:stack-top", []],
 	[
 		"hobo-ci.yml:required-checks",
 		[
@@ -994,19 +996,12 @@ const recoveryJobs = new Map<string, string[]>([
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"validation-evidence",
+			"stack-top",
 		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
-		[
-			"validate",
-			"validate-parts",
-			"validation-evidence",
-			"relay-validate",
-			"relay-validate-parts",
-			"relay-validation-evidence",
-		],
+		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
@@ -1018,6 +1013,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"stack-top",
 		],
 	],
 ]);
@@ -1048,13 +1044,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const dependencies = needsList(target?.needs).filter(
-				(need) =>
-					need !== id &&
-					!(
-						file === "hobo-ci.yml" &&
-						targetId === "validation-evidence" &&
-						need === "validate-parts"
-					),
+				(need) => need !== id,
 			);
 			if (
 				target === undefined ||

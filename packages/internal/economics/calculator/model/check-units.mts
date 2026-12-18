@@ -123,8 +123,7 @@ export function difference(candidate, baseline, clamp = false) {
     return clamp ? maxDecimal(delta, zero) : delta;
 }
 export function prorate(consumed, acquisition, face) {
-    const ratio = divideDecimal(acquisition, face);
-    return ratio && multiplyDecimal(consumed, ratio);
+    return divideDecimal(multiplyDecimal(consumed, acquisition), face);
 }
 export function settle(line, available, basis = zero) {
     const consumed = $consumed;
@@ -136,7 +135,7 @@ export function settle(line, available, basis = zero) {
         dueNow: $due,
     };
 }
-const EXPLICIT_CONVERSIONS = new Map($conversions);
+const EXPLICIT_CONVERSIONS = $conversions;
 export function convertUnits(value, source, target) {
     const quantity = parseDecimal(value);
     if (!quantity ||
@@ -147,7 +146,7 @@ export function convertUnits(value, source, target) {
         return undefined;
     if (source === target)
         return formatDecimal(quantity);
-    const factor = parseDecimal(EXPLICIT_CONVERSIONS.get(\`\${source}->\${target}\`) ?? "");
+    const factor = parseDecimal(EXPLICIT_CONVERSIONS.find(([from,to])=>from===source&&to===target)?.[2] ?? "");
     return factor && formatDecimal(multiplyDecimal(quantity, factor));
 }
 `),
@@ -177,13 +176,34 @@ const keys = new Set(
 	),
 );
 const laws: string[] = [];
+const names = Array.from(factors.keys());
+function pairTest(source: string, target: string) {
+	const a = names.indexOf(source) + 1,
+		b = names.indexOf(target) + 1;
+	ok(a && b);
+	return `(and (= source ${a}) (= target ${b}))`;
+}
+const runtimeRows: string[] = [];
+const supported = Array.from(keys, (k) => {
+	const [a, b] = k.split("->");
+	ok(a && b);
+	return pairTest(a, b);
+});
 for (const pair of conversions.elements) {
-	ok(ts.isArrayLiteralExpression(pair) && pair.elements.length === 2);
-	const [key, decimal] = pair.elements;
-	ok(key && decimal && ts.isStringLiteral(key) && ts.isStringLiteral(decimal));
-	ok(keys.delete(key.text) && /^\d+(\.\d+)?$/.test(decimal.text));
-	const [source, target] = key.text.split("->");
-	ok(source && target);
+	ok(ts.isArrayLiteralExpression(pair) && pair.elements.length === 3);
+	const [src, dst, decimal] = pair.elements;
+	ok(
+		src &&
+			dst &&
+			decimal &&
+			ts.isStringLiteral(src) &&
+			ts.isStringLiteral(dst) &&
+			ts.isStringLiteral(decimal),
+	);
+	const source = src.text,
+		target = dst.text;
+	ok(keys.delete(`${source}->${target}`) && /^\d+(\.\d+)?$/.test(decimal.text));
+	runtimeRows.push(`(ite ${pairTest(source, target)} (* x ${decimal.text}) `);
 	const a = factors.get(source),
 		b = factors.get(target);
 	ok(a && b);
@@ -272,3 +292,76 @@ console.log(
 	laws.length,
 	"unit conversions, reservation and settlement laws passed",
 );
+const comparison = parse(
+	ts.transpileModule(read("verify-comparison.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const verifier = comparison.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "convert",
+);
+const pattern = parse(`function convert(item,target){
+const source=item.unit;
+if([source,target].some((u)=>u.includes("->")))return;
+if(source===target)return decimal(item.quantity);
+const ratios=$rows;
+for(const [from,to,numerator,denominator] of ratios)
+if(source===from&&target===to)return \`(/ (* \${decimal(item.quantity)} \${decimal(numerator)}) \${decimal(denominator)})\`;
+return;
+}`).statements[0];
+ok(verifier && pattern);
+const entries = new Map<string, ts.Node>();
+bind(pattern, verifier, entries);
+const rows = entries.get("$rows");
+ok(rows && ts.isArrayLiteralExpression(rows));
+const replayRows: string[] = [];
+for (const row of rows.elements) {
+	ok(ts.isArrayLiteralExpression(row) && row.elements.length === 4);
+	const [src, dst, num, den] = row.elements;
+	ok(
+		src &&
+			dst &&
+			num &&
+			den &&
+			ts.isStringLiteral(src) &&
+			ts.isStringLiteral(dst) &&
+			ts.isNumericLiteral(num) &&
+			ts.isNumericLiteral(den),
+	);
+	for (const n of [num, den])
+		ok(Number.isSafeInteger(Number(n.text)) && Number(n.text) > 0);
+	replayRows.push(
+		`(ite ${pairTest(src.text, dst.text)} (/ (* x ${num.text}.0) ${den.text}.0) `,
+	);
+}
+function lookup(table: string[]) {
+	return table.join("") + "(- 1.0)" + ")".repeat(table.length);
+}
+function unitsProof(runtime: string[], replay: string[]) {
+	return read("UnitLookup.smt2")
+		.replace("@size", String(names.length))
+		.replace("@runtime", lookup(runtime))
+		.replace("@replay", lookup(replay))
+		.replace("@supported", `(or ${supported.join(" ")})`);
+}
+const lookupProof = unitsProof(runtimeRows, replayRows);
+strictEqual(check(lookupProof), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [i] of replayRows.entries())
+	strictEqual(
+		check(
+			unitsProof(
+				runtimeRows,
+				replayRows.filter((_, j) => i !== j),
+			),
+		).split("\n")[0],
+		"sat",
+	);
+for (const [from, to] of [
+	["(ite refused", "(ite false"],
+	["(ite (= source target) x", "(ite (= source target) 0.0"],
+	["(= target 1)", "true"],
+] as const)
+	strictEqual(check(lookupProof.replace(from, to)).split("\n")[0], "sat", from);

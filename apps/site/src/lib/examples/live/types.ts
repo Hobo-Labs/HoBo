@@ -12,7 +12,28 @@ export function hasList(kind: string) {
 export function staticSite(kind: Workload) {
 	return isApp(kind) && kind !== "workerd";
 }
-export type Provider = "cloudflare" | "netlify";
+export const providers = ["cloudflare", "netlify"] as const;
+export type Provider = (typeof providers)[number];
+export const PROVIDERS = {
+	cloudflare: {
+		label: "Cloudflare",
+		claimHost: "dash.cloudflare.com",
+		siteSuffix: ".workers.dev",
+		claimPhrase: "Claim before",
+	},
+	netlify: {
+		label: "Netlify",
+		claimHost: "app.netlify.com",
+		siteSuffix: ".netlify.app",
+		claimPhrase: "Claim by about",
+	},
+} as const satisfies Record<
+	Provider,
+	{ label: string; claimHost: string; siteSuffix: string; claimPhrase: string }
+>;
+export function isProvider(value: JsonValue | undefined): value is Provider {
+	return providers.some((provider) => provider === value);
+}
 
 export interface Copy {
 	id: string;
@@ -28,11 +49,8 @@ export interface Copy {
 export function trustedURL(raw: string, provider: Provider, claim: boolean) {
 	const url = new URL(raw);
 	const valid = claim
-		? url.hostname ===
-			(provider === "cloudflare" ? "dash.cloudflare.com" : "app.netlify.com")
-		: url.hostname.endsWith(
-				provider === "cloudflare" ? ".workers.dev" : ".netlify.app",
-			);
+		? url.hostname === PROVIDERS[provider].claimHost
+		: url.hostname.endsWith(PROVIDERS[provider].siteSuffix);
 	if (
 		!valid ||
 		url.protocol !== "https:" ||

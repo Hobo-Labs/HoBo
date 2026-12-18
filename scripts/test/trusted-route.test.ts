@@ -60,6 +60,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.name === "Restore hosted pnpm store",
 	);
 	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
+	assert.equal(asObject(store?.with)?.compact, "true");
 	assert.match(asText(store?.if) ?? "", /github\.event_name != 'push'/u);
 	assert.match(
 		asText(store?.if) ?? "",
@@ -559,7 +560,7 @@ describe("base-controlled attestation verification", () => {
 					...policy,
 					runnerRouting: {
 						...policy.runnerRouting,
-						mergeGroup: { reusePrFabric: enabled },
+						mergeGroup: { reusePrFabric: enabled, minPoolHealth: "healthy" },
 					},
 				});
 			writeFileSync(

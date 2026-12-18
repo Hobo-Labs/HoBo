@@ -1,6 +1,6 @@
 //
 //   approveKey  grant 1, governed `reconciler.approve-key`.
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
 	create,
 	fromBinary,
@@ -73,6 +73,7 @@ import type {
 	Refusal,
 	TelemetrySink,
 } from "../ports.js";
+import { sha256Hex } from "../sources/json.js";
 import { type AgentFailureCode, agentRefusal } from "./errors.js";
 import { AGENT_EVENT_SCHEMA, AGENT_EVENTS, AGENT_STREAMS } from "./events.js";
 import { createMeter } from "./metrics.js";
@@ -116,10 +117,6 @@ function principalKey(principal: PrincipalRef): string {
 
 function iso(ms: number): string {
 	return new Date(ms).toISOString();
-}
-
-function sha256Hex(value: string): string {
-	return createHash("sha256").update(value).digest("hex");
 }
 
 function recordJson(record: ReconcilerRecord): JsonObject {

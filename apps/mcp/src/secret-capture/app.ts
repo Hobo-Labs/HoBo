@@ -271,6 +271,7 @@ type Ticket = {
 	tokenDigest: Buffer | undefined;
 	url: string | undefined;
 	attempts: number;
+	delivering: boolean;
 };
 
 const TICKET_ID = /^cap_[A-Za-z0-9_-]{22}$/u;
@@ -772,6 +773,7 @@ export function createSecretCaptureApp(
 			tokenDigest: undefined,
 			url: undefined,
 			attempts: 0,
+			delivering: false,
 		};
 		if (channel === "form-elicitation") {
 			tickets.set(ticket.id, ticket);
@@ -915,6 +917,28 @@ export function createSecretCaptureApp(
 		ticket: Ticket,
 		secret: CapturedSecret,
 	): Promise<SecretCaptureToolResult> {
+		const closed = () =>
+			refusalResult(
+				new SecretCaptureError(
+					"SECRET_CAPTURE_CLOSED",
+					`${ticket.spec.name}'s capture is closed.`,
+				),
+				ticket.spec.name,
+			);
+		if (ticket.delivering || ticket.state !== "awaiting-owner") return closed();
+		ticket.delivering = true;
+		try {
+			return await deliverOnce(ticket, secret, closed);
+		} finally {
+			ticket.delivering = false;
+		}
+	}
+
+	async function deliverOnce(
+		ticket: Ticket,
+		secret: CapturedSecret,
+		closed: () => SecretCaptureToolResult,
+	): Promise<SecretCaptureToolResult> {
 		let state: "stored" | "authorized";
 		try {
 			if (ticket.spec.target === "writer") {
@@ -922,20 +946,18 @@ export function createSecretCaptureApp(
 					clientId: ticket.writerClientId ?? "",
 					secret,
 				});
+				sweep();
+				if (ticket.state !== "awaiting-owner") {
+					await options.connector.endWriterSession().catch(() => "none");
+					return closed();
+				}
 				state = "authorized";
 			} else {
 				const refusal = await refuseIfNotWritable(ticket.spec);
 				if (refusal !== undefined)
 					return failed(ticket, refusal, "secret.CaptureRefused", refusal.code);
 				sweep();
-				if (ticket.state !== "awaiting-owner")
-					return refusalResult(
-						new SecretCaptureError(
-							"SECRET_CAPTURE_CLOSED",
-							`${ticket.spec.name}'s capture is closed.`,
-						),
-						ticket.spec.name,
-					);
+				if (ticket.state !== "awaiting-owner") return closed();
 				if (ticket.spec.target === "handoff") {
 					// To the waiting ceremony, in memory; no store, no file.
 					if (ticket.handoff) await ticket.handoff.receive(secret);

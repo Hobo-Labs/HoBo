@@ -1,4 +1,4 @@
-import type { Lease, Offer } from "@hobo/ci-core";
+import type { Offer } from "@hobo/ci-core";
 import { isIsolatedProvider } from "./runner-tiers.js";
 
 export function isSandboxOffer(
@@ -17,24 +17,4 @@ export function isIsolatedHostOffer(
 	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
 ): boolean {
 	return isSandboxOffer(offer) || isIsolatedContainerOffer(offer);
-}
-
-export function isIsolatedHostLease(
-	lease: Pick<Lease, "provider"> & {
-		backend?: string;
-		runsOn?: string;
-	},
-): boolean {
-	if (lease.provider === "vercel" || lease.provider === "hobo-box-worker")
-		return true;
-	if (lease.provider !== "kubernetes" || lease.backend === undefined)
-		return false;
-	return isIsolatedProvider(lease.provider, lease.backend, lease.runsOn ?? "");
-}
-
-export function isolatedJobRequiresHost(
-	job: { isolatedRequired?: boolean },
-	lease: Pick<Lease, "provider">,
-): boolean {
-	return !!job.isolatedRequired || lease.provider === "vercel";
 }

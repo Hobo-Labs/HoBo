@@ -51,7 +51,24 @@ describe("doctor agent-tooling (AX)", () => {
 
 	it("allows slow local MCP servers to initialize", () => {
 		const config = readFileSync(path.join(root, ".codex/config.toml"), "utf8");
-		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(4);
+		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(2);
+	});
+
+	it("loads the whole AGENTS.md in Codex and Gemini", () => {
+		const codex = readFileSync(path.join(root, ".codex/config.toml"), "utf8");
+		const budget = Number(
+			/^project_doc_max_bytes = (\d+)$/mu.exec(codex)?.[1] ?? 0,
+		);
+		const agents = readFileSync(path.join(root, "AGENTS.md"));
+		expect(budget).toBeGreaterThanOrEqual(agents.byteLength);
+		const gemini = z
+			.object({ context: z.object({ fileName: z.array(z.string()) }) })
+			.parse(
+				JSON.parse(
+					readFileSync(path.join(root, ".gemini/settings.json"), "utf8"),
+				),
+			);
+		expect(gemini.context.fileName).toContain("AGENTS.md");
 	});
 
 	it("registers the HoBo server for each supported agent", () => {
