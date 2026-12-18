@@ -363,3 +363,7 @@ With `offlineCache` enabled, a rejected list fetch returns the tenant and
 zone's local records. Signing and response read failures propagate. A non-OK
 HTTP response rejects with code `ROUTE53_HTTP_FAILURE` and numeric `status`
 for list, upsert and delete. Response text never determines recovery.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.
