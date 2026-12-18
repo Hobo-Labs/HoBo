@@ -1,10 +1,10 @@
-import { create, toJsonString } from "@bufbuild/protobuf";
+import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { ConfigurationSchema, LeaseSchema } from "../src/_generated/ci_pb.js";
 import { DesiredCiPolicySchema } from "../src/_generated/policy_pb.js";
 import { parseConfiguration } from "../src/config.js";
-import { defineCiPolicy } from "../src/policy.js";
+import { defineCiPolicy, parseCiPolicy } from "../src/policy.js";
 import { route } from "../src/routing.js";
 
 const now = "2026-10-29T12:00:00Z";
@@ -150,19 +150,24 @@ describe("local workstation offers", () => {
 			githubCiProviders,
 		);
 		expect(policy.providers[0]?.kind).toBe("local");
-		const authored = JSON.parse(toJsonString(DesiredCiPolicySchema, policy));
+		const armPool = clone(DesiredCiPolicySchema, policy);
+		if (!armPool.pool) throw new Error("missing pool");
+		armPool.pool.architecture = "arm64";
 		expect(() =>
-			defineCiPolicy(
-				{
-					...authored,
-					pool: { ...authored.pool, architecture: "arm64" },
-				},
+			parseCiPolicy(
+				toJsonString(DesiredCiPolicySchema, armPool),
 				githubCiProviders,
 			),
 		).toThrow("unsupported CI runner pool");
-		authored.providers[0].runsOn = "ubuntu-24.04";
-		expect(() => defineCiPolicy(authored, githubCiProviders)).toThrow(
-			"invalid CI provider declaration",
-		);
+		const hostedLabel = clone(DesiredCiPolicySchema, policy);
+		const provider = hostedLabel.providers[0];
+		if (!provider) throw new Error("missing provider");
+		provider.runsOn = "ubuntu-24.04";
+		expect(() =>
+			parseCiPolicy(
+				toJsonString(DesiredCiPolicySchema, hostedLabel),
+				githubCiProviders,
+			),
+		).toThrow("invalid CI provider declaration");
 	});
 });
