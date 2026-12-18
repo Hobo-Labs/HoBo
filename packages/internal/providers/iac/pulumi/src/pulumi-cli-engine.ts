@@ -331,7 +331,7 @@ export function createPulumiCliAutomationEngine(
 		pulumiVersion: PINNED_PULUMI_AUTOMATION_VERSION,
 		snapshot() {
 			ensureAvailable();
-			const stacks: JsonBag = {};
+			const stacks: JsonBag = Object.create(null);
 			if (!existsSync(programsDir)) {
 				return Object.freeze(stacks);
 			}
@@ -385,7 +385,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
 			ensureAvailable();
-			const resources: JsonBag = {};
+			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { dir, stackKey } = ensureStack(program, resource);
 				run(["up", "--yes", "--skip-preview"], dir);
@@ -437,7 +437,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async destroy(program: IacProgramLike) {
 			ensureAvailable();
-			const destroyed: JsonBag = {};
+			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
 				const { dir, stackKey } = ensureStack(program, resource);
 				run(["destroy", "--yes"], dir);
