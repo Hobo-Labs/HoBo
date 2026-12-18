@@ -457,10 +457,10 @@ describe("response framing and deadline edges", () => {
 			"cancellation still pending",
 			"cancellation still pending",
 		]);
-		await expect(f.run({ pollMilliseconds: 10000 })).rejects.toThrow(
-			/cancellation could not be confirmed/,
-		);
-	}, 20000);
+		await expect(
+			f.run({ pollMilliseconds: 1000, cancelMilliseconds: 1500 }),
+		).rejects.toThrow(/cancellation could not be confirmed/);
+	});
 });
 
 it("does not leak a rejected HTTP error-body cleanup promise", async () => {

@@ -9,14 +9,18 @@ import {
 import {
 	distributionCost,
 	independentPricingGroups,
+	keepsSplit,
 	packByMeasuredTime,
+	partQueueSeconds,
 	passedWorkspaceSuites,
 	validateReceipt,
 	validateWorker,
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
+import { activeMergeGroups } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const workflow = workflowDocument(
@@ -63,6 +67,7 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
+			"stack-top",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
@@ -222,7 +227,7 @@ describe("Broad verification", () => {
 		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
 		const checks = ["pr-gate-validation", "release-integration:0/1"];
 		assert.deepEqual(validationGroups(pricing), []);
-		assert.deepEqual(validationGroups(six), []);
+		assert.equal(validationGroups(six).length, 3);
 		for (const planned of [
 			[...pricing, "aws-emulator", "data-live", ...checks],
 			[...six, ...checks],
@@ -242,6 +247,100 @@ describe("Broad verification", () => {
 					group,
 				);
 			});
+		}
+	});
+	it("keeps a split only while the measured planner queue wait leaves it faster", () => {
+		assert.equal(partQueueSeconds(0), 120);
+		assert.equal(partQueueSeconds(90), 480);
+		assert.equal(partQueueSeconds(600), 900);
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const eight = Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`);
+		const pricing = [
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const tail = ["pr-affected", "data-live", "pr-gate-validation"];
+		for (const planned of [
+			[...six, ...tail],
+			[...eight, ...tail],
+			[...eight, ...pricing, ...tail],
+		]) {
+			const groups = validationGroups(planned);
+			assert.ok(groups.length > 1);
+			assert.equal(keepsSplit(planned, groups, false, undefined), true);
+			assert.equal(keepsSplit(planned, groups, false, 0), true);
+			assert.equal(keepsSplit(planned, groups, false, 600), false);
+		}
+		const sixGroups = validationGroups([...six, ...tail]);
+		assert.equal(keepsSplit([...six, ...tail], sixGroups, false, 120), false);
+		const pricingPlan = [...eight, ...pricing, ...tail];
+		assert.equal(
+			keepsSplit(pricingPlan, validationGroups(pricingPlan), false, 120),
+			true,
+		);
+	});
+	it("keeps pull-request validation on one runner while merge groups need runners", () => {
+		assert.equal(yieldsToMergeGroups("pull_request", 1), true);
+		assert.equal(yieldsToMergeGroups("pull_request", undefined), true);
+		assert.equal(yieldsToMergeGroups("pull_request", 0), false);
+		assert.equal(yieldsToMergeGroups("merge_group", 3), false);
+		assert.equal(yieldsToMergeGroups("merge_group", undefined), false);
+		const source = readFileSync(
+			new URL("../ci/workflow.mts", import.meta.url),
+			"utf8",
+		);
+		assert.match(
+			source,
+			/!yields && keepsSplit\(selected\.planned, planned, workerEvidence, queued\)/,
+		);
+	});
+	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
+		const saved = { ...process.env };
+		const realFetch = globalThis.fetch;
+		const requested: string[] = [];
+		const answer = (
+			counts: { queued?: number; in_progress?: number },
+			ok = true,
+		) => {
+			globalThis.fetch = (async (url: string | URL) => {
+				requested.push(String(url));
+				const status = new URL(String(url)).searchParams.get("status");
+				const count = status === "queued" ? counts.queued : counts.in_progress;
+				return new Response(JSON.stringify({ total_count: count }), {
+					status: ok ? 200 : 403,
+				});
+			}) as typeof fetch;
+		};
+		try {
+			Object.assign(process.env, {
+				GH_TOKEN: "token",
+				GITHUB_API_URL: "https://api.example",
+				GITHUB_REPOSITORY: "owner/repo",
+			});
+			answer({ queued: 2, in_progress: 3 });
+			assert.equal(await activeMergeGroups(), 5);
+			assert.deepEqual(requested.sort(), [
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=in_progress&per_page=1",
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=queued&per_page=1",
+			]);
+			answer({ queued: 0, in_progress: 0 });
+			assert.equal(await activeMergeGroups(), 0);
+			answer({ queued: 0 });
+			assert.equal(await activeMergeGroups(), undefined);
+			answer({ queued: 0, in_progress: 0 }, false);
+			assert.equal(await activeMergeGroups(), undefined);
+			globalThis.fetch = (async () => {
+				throw new Error("offline");
+			}) as typeof fetch;
+			assert.equal(await activeMergeGroups(), undefined);
+			process.env.GITHUB_REPOSITORY = "";
+			assert.equal(await activeMergeGroups(), undefined);
+		} finally {
+			globalThis.fetch = realFetch;
+			process.env = saved;
 		}
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {

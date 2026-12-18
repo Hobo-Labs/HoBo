@@ -146,12 +146,30 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
   For pricing plans without workspace tests and plans with six workspace
-  shards, compare the local and distributed estimates with four test workers
-  per runner. Budget 75 seconds for local setup and reporting and 156 seconds for
-  distributed execution. Keep this conservative threshold for dispatch. For
-  independent workers the forecast deducts 34 seconds for the avoided join
-  based on runs 49323167688 and 49329518428. Require at least 20 seconds of projected savings. Plans
-  without workspace tests claim no shared workspace coverage.
+  shards, compare the local and distributed estimates. The estimate runs two
+  workspace shards at a time at 115 seconds each. On 2026-12-17 one runner
+  took 102 seconds for two shards and 356–529 seconds for five to seven.
+  Budget 75 seconds for local setup and reporting and 156 seconds for
+  distributed execution. For independent workers the forecast deducts 34
+  seconds for the avoided join based on runs 49323167688 and 49329518428.
+  Require at least 20 seconds of projected savings. Plans without workspace
+  tests claim no shared workspace coverage.
+  Before it splits any plan, the planner reads its own queue wait from the
+  run's jobs API. It adds 120 seconds plus four times that wait, up to 900
+  seconds, to the distributed estimate. It runs the plan itself unless the
+  split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
+  group waited 2–863 seconds, and this forecast missed by a median of 126
+  seconds. If the planner cannot read its wait, it keeps the split.
+  A pull-request planner first counts queued and running merge-group runs
+  (`actions/runs?event=merge_group`). While any exist, or the count cannot be
+  read, it runs the plan itself and leaves `validate-parts` empty, so a pull
+  request holds one runner and merge groups do not queue behind its groups.
+  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  every Fabric validation job ran on `ubuntu-latest`, capped at 20
+  concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
+  `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
+  than five pull-request jobs ran and 197 seconds (maximum 1,129) once 15 or
+  more did.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. For expensive CLI suites
@@ -207,8 +225,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install. The registered MCP launcher
+  preparation hook can finish without a second install. A group of
+  workspace test shards installs the packages for its own shards. If any of
+  those shards needs the complete lockfile, the group installs everything. The
+  data-live group installs its seven data and broker packages and their
+  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  40–48 seconds; the 64-project pricing install took 20–26 seconds.
+  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
@@ -327,9 +350,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker can trigger a complete replay. A failed check prevents that replay.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
-  machine sizes. Fork PRs skip this direct attempt. If capacity is unknown,
-  no provider qualifies or the direct worker fails to start, GitHub runs the
-  same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  machine sizes. Fork PRs skip this direct attempt. A merge group's direct
+  attempt has a reliability tier: it takes only a provider whose health,
+  measured from the live job queue, reaches `runnerRouting.mergeGroup.minPoolHealth`
+  in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
+  ledger-vouched provider is skipped). Pull requests keep every provider. If
+  capacity is unknown, no provider qualifies or the direct worker fails to
+  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
@@ -607,6 +634,18 @@ owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
+
+Pull request CI runs once per stack, on its top layer. For a ready pull request
+into a branch other than `main`, the `stack-top` job looks for an open pull
+request based on its head branch. When one exists, validation and the PR impact
+gate skip that layer. The top layer plans, scans and checks from its merge base
+with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+gate reports the required check names on the top layer's head. Lower layers are
+validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+`hobo-ci.yml` names its status condition (`!cancelled()` or another status
+function): GitHub skips a job whose implicit `success()` sees a skipped
+ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
+requests based on `main`, so a stack top's evidence is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

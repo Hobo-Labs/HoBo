@@ -45,7 +45,7 @@ function loadMigrationEvents(hoboHome: string): IdentityMigrationEvent[] {
 	return lines.map((line) => JSON.parse(line) as IdentityMigrationEvent);
 }
 
-function resolveTenant(
+export function resolveTenant(
 	hoboHome: string,
 	flags: JsonObject,
 	env: NodeJS.ProcessEnv,

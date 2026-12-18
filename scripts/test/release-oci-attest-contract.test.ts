@@ -113,9 +113,9 @@ const RELEASE_PUBLISH_CHAIN_JOBS = [
 	"release-toolchain-image",
 	"release-oci-build-tag",
 	"release-oci-build-cli",
-	"release-oci-build-mcp",
+	"release-qualify",
 	"release-publish",
-	"release-attest",
+	"release-publish-cli",
 	"release-npm",
 ] as const;
 
@@ -150,28 +150,45 @@ describe("release attest workflow jobs", () => {
 		});
 	}
 
-	it("release-publish waits for every OCI image build", () => {
-		const block = parseReleaseJobBlock(hoboWorkflow, "release-publish");
-		const relay = parseReleaseJobBlock(hoboWorkflow, "relay-release-publish");
-		const cond = jobIfBlock(relay);
-		for (const id of [
-			"release-oci-build-tag",
-			"release-oci-build-cli",
-			"release-oci-build-mcp",
-		]) {
-			expect(cond).toContain(`needs.${id}.result == 'success'`);
-			expect(relay).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${id}\\b`));
-			expect(block).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${id}\\b`));
-		}
-	});
+	for (const [jobId, build, images] of [
+		["release-publish", "release-oci-build-tag", "images_first"],
+		["release-publish-cli", "release-oci-build-cli", "images_after"],
+	] as const) {
+		it(`${jobId} waits for its images' build and the qualification`, () => {
+			const block = parseReleaseJobBlock(hoboWorkflow, jobId);
+			const relay = parseReleaseJobBlock(hoboWorkflow, `relay-${jobId}`);
+			const cond = jobIfBlock(relay);
+			expect(cond).toContain(`needs.${build}.result == 'success'`);
+			expect(cond).toContain(
+				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+			);
+			expect(cond).toContain(
+				`needs.release-main-train-gate.outputs.${images} != '[]'`,
+			);
+			for (const id of [build, "release-qualify"]) {
+				expect(relay).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${id}\\b`));
+				expect(block).toMatch(new RegExp(`needs: \\[[^\\]]*\\b${id}\\b`));
+			}
+			expect(block).toContain(
+				`image_id: \${{ fromJSON(needs.release-main-train-gate.outputs.${images}) }}`,
+			);
+		});
 
-	it("release-attest grants packages:write for push-to-registry attestations", () => {
-		const block = parseReleaseJobBlock(hoboWorkflow, "release-attest");
-		expect(block).toMatch(/packages:\s*write/u);
-		expect(block).toMatch(
-			/ghcr-token:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/u,
-		);
-	});
+		it(`${jobId} attests the digest it pushed, with packages:write`, () => {
+			const block = parseReleaseJobBlock(hoboWorkflow, jobId);
+			expect(block).toMatch(/packages:\s*write/u);
+			expect(block).toMatch(/attestations:\s*write/u);
+			const push = block.indexOf("push-release-ghcr-images.mts");
+			const attest = block.indexOf(
+				"uses: $/.github/actions/release-oci-attest",
+			);
+			expect(push).toBeGreaterThan(0);
+			expect(attest).toBeGreaterThan(push);
+			expect(block).toMatch(
+				/ghcr-token:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/u,
+			);
+		});
+	}
 });
 
 describe("digest list selection for attestation", () => {
