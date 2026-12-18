@@ -120,6 +120,10 @@ function lintAction(text: string): Promise<number> {
 const routeSteps =
 	"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
 const routeJob = relayed({ id: "route", steps: routeSteps });
+const routedBuild = relayed({
+	needs: ["route"],
+	condition: "${{ !cancelled() && needs.route.result == 'success' }}",
+});
 
 describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", async () => {
@@ -196,7 +200,7 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const withRoute = `${routeJob}${relayed({ needs: ["route"] })}`;
+		const withRoute = `${routeJob}${routedBuild}`;
 		assert.notEqual(
 			await lintJobs(
 				withRoute.replace(
@@ -257,7 +261,8 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const withRoute = `${routeJob}${relayed({ needs: ["route"] })}`;
+		const withRoute = `${routeJob}${routedBuild}`;
+		assert.equal(await lintJobs(withRoute), 0);
 		assert.notEqual(
 			await lintJobs(withRoute.replace("    needs: [route]\n", "")),
 			0,
@@ -268,6 +273,19 @@ describe("Actions runner policy", () => {
 					"    needs: [relay-build, route]\n",
 					"    needs: [relay-build]\n",
 				),
+			),
+			0,
+		);
+	});
+
+	it("rejects a relay after other jobs that a skipped ancestor would skip", async () => {
+		const after = (condition: string | undefined) =>
+			lintJobs(`${routeJob}${relayed({ needs: ["route"], condition })}`);
+		assert.notEqual(await after(undefined), 0);
+		assert.notEqual(await after("needs.route.outputs.groups != ''"), 0);
+		assert.equal(
+			await after(
+				"${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.groups != '' }}",
 			),
 			0,
 		);
@@ -525,7 +543,7 @@ describe("Actions runner policy", () => {
 		relayed({
 			id,
 			needs,
-			condition: `\${{ github.event_name == 'pull_request' && ${condition} }}`,
+			condition: `\${{ !cancelled() && github.event_name == 'pull_request' && ${condition} }}`,
 		});
 
 	it("lets a signed local run skip a covered job through its relay, by its own id", async () => {

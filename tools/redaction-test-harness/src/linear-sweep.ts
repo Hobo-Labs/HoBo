@@ -544,15 +544,6 @@ export function assertSweepLinear(
 }
 
 /**
- * The literal words a pattern's source spells out (`console`, `Token`,
- * `postgres`), each run of three or more letters: what a sweep builds its
- * word inputs from when nobody lists them.
- */
-export function patternWords(pattern: RegExp): readonly string[] {
-	return [...new Set(pattern.source.match(/[A-Za-z]{3,}/gu) ?? [])];
-}
-
-/**
  * The escape at `source[at]` (a backslash): the character it stands for
  * (`\\n`, `\\u017F`, `\\x41`, `\\-`), or a representative of the class it
  * names (`\\d` is `0`, `\\s` a space), and where it ends. `literal` says

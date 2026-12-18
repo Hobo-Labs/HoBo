@@ -486,6 +486,22 @@ describe("SqliteCiStore webhook inbox", () => {
 		});
 	});
 
+	it("keeps completed tombstones when one delivery is stamped far ahead", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: "2027-12-01T00:00:00Z" }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
 	it("claims, acknowledges and releases a delivery under its token", async () => {
 		const { store } = await configured();
 		await store.acceptWebhook(delivery("d1"));

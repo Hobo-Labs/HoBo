@@ -44,7 +44,7 @@ export type RenderedPublication = Readonly<{
 function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (isJsonObject(value)) {
-		const out: Record<string, JsonValue> = {};
+		const out: Record<string, JsonValue> = Object.create(null);
 		for (const key of Object.keys(value).sort()) {
 			const item = value[key];
 			if (item !== undefined) out[key] = sortKeys(item);

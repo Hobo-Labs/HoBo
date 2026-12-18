@@ -105,7 +105,8 @@ export class PipelineScheduler {
 			);
 			if (!lease) break;
 			if (lease.state === "completed" && lease.result) return lease.result;
-			if (lease.state !== "reserved")
+			const offerIndex = eligible.indexOf(lease.offerId);
+			if (lease.state !== "reserved" || offerIndex < 0)
 				throw new Error(
 					"pipeline already executing or awaiting reconciliation",
 				);
@@ -248,7 +249,7 @@ export class PipelineScheduler {
 					"ci.BackendRefused",
 					this.now(),
 				);
-				eligible.splice(eligible.indexOf(lease.offerId), 1);
+				eligible.splice(offerIndex, 1);
 			}
 		}
 		return create(PipelineResultSchema, {
