@@ -53,7 +53,7 @@ function pickNumber(
 	keys: readonly string[],
 ): number | undefined {
 	for (const key of keys) {
-		const value = Number(record[key]);
+		const value = Object.hasOwn(record, key) ? Number(record[key]) : Number.NaN;
 		if (Number.isFinite(value) && value >= 0) return value;
 	}
 	return undefined;
