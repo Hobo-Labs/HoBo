@@ -25,7 +25,9 @@ bindings.
   download — a genuinely offline-capable real lane when a binary is present);
   cloudflare tokens pin `cloudflare/cloudflare ~> 4.0`. A missing binary or an
   unmapped resource class fails closed with a typed
-  `TerraformEngineUnavailableError`.
+  `TerraformEngineUnavailableError`. Output, resource and workspace maps are
+  null-prototype records, so an output or resource named `__proto__` or
+  `constructor` stays data.
 
 `parsePlanChanges` (pure, fixture-tested) parses `show -json` plan documents
 into the typed change summary and fails dirty on malformed input.
