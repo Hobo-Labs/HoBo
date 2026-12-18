@@ -211,6 +211,55 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 		expect(afterRevoke.status).toBe("denied");
 		if (afterRevoke.status === "denied")
 			expect(afterRevoke.reason).toBe("grant-revoked");
+
+		const regrant = broker.grantForDeploy({
+			svid,
+			scope: { port: "database", resource: "shop.db", action: "read" },
+			deployId: "deploy-7",
+			now: NOW,
+		});
+		expect(regrant).toMatchObject({
+			status: "denied",
+			reason: "grant-revoked",
+		});
+	});
+
+	it("keeps the authorized scope and refuses an unparseable clock", async () => {
+		const { svid } = await issuedSvid();
+		const broker = new TokenBroker({
+			vault: createInMemoryVault({
+				reference: "tokenref://vault/root-1",
+				rootSecret: FIXTURE_ROOT_SECRET,
+			}),
+			audience: "provider-sts",
+			ttlSeconds: 60,
+		});
+		const scope = { port: "database", resource: "shop.db", action: "read" };
+		const granted = broker.grantForDeploy({
+			svid,
+			scope,
+			deployId: "deploy-8",
+			now: NOW,
+		});
+		if (granted.status !== "granted") throw new Error("expected granted");
+		scope.resource = "billing.db";
+		scope.action = "delete";
+		expect(broker.getGrant(granted.grant.grantId)?.scope).toEqual({
+			port: "database",
+			resource: "shop.db",
+			action: "read",
+		});
+		expect(
+			broker.useToken({ grantId: granted.grant.grantId, now: "garbage" }),
+		).toMatchObject({ status: "denied", reason: "invalid-time" });
+		expect(
+			broker.grantForDeploy({
+				svid,
+				scope: { port: "database", resource: "shop.db", action: "read" },
+				deployId: "deploy-9",
+				now: "garbage",
+			}),
+		).toMatchObject({ status: "denied", reason: "invalid-time" });
 	});
 });
 
@@ -366,6 +415,25 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 		expect(result.status).toBe("rejected");
 		if (result.status === "rejected")
 			expect(result.reason).toBe("oidc-assertion-expired");
+
+		const [tag, , signature] = assertion.token.split(".");
+		const neverExpires = Buffer.from(
+			JSON.stringify({
+				iss: "https://identity.yard.example",
+				sub: subject,
+				aud: "object-host",
+				exp: "never",
+			}),
+		).toString("base64url");
+		expect(
+			sts.exchange({
+				oidcToken: `${tag}.${neverExpires}.${signature}`,
+				audience: "object-host",
+				subject,
+				scope,
+				now: NOW,
+			}),
+		).toMatchObject({ status: "rejected", reason: "oidc-assertion-expired" });
 	});
 
 	it("falls back to the bounded static key only when federation is unavailable", async () => {
@@ -426,5 +494,30 @@ describe("rotation narrows scope (accepts an equal-or-narrower scope)", () => {
 			now: "2026-06-25T15:14:30.000Z",
 		});
 		expect(narrowed.status).toBe("rotated");
+		if (narrowed.status !== "rotated") return;
+		expect(narrowed.svid.scope).toEqual([
+			{ port: "database", resource: "shop.db", verbs: ["read"] },
+		]);
+		expect(narrowed.events[0]?.tenant).toBe("tenant-a");
+		const auth = await service.authenticateAtGateway({
+			token: narrowed.token,
+			audience: "hobo-gateway",
+			now: "2026-06-25T15:14:30.000Z",
+		});
+		expect(auth).toMatchObject({
+			status: "authenticated",
+			tenant: "tenant-a",
+			scope: [{ port: "database", resource: "shop.db", verbs: ["read"] }],
+		});
+		for (const now of ["not-a-date", "2027-01-01T00:00:00.000Z"])
+			expect(
+				(
+					await service.authenticateAtGateway({
+						token: issued.token,
+						audience: "hobo-gateway",
+						now,
+					})
+				).status,
+			).toBe("denied");
 	});
 });

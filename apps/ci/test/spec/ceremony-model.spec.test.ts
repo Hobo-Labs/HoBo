@@ -274,6 +274,19 @@ describe("SPEC ceremony model: the derived properties catch the real failures", 
 		});
 	});
 
+	it("treats a link the owner cannot open as a dead end, never a crash", () => {
+		for (const line of [
+			"HOBO_OWNER_CAPTURE name=X guide=docs/page",
+			"HOBO_OWNER_CAPTURE name=X guide=https://0.0.0.0/guide",
+			"HOBO_OWNER_CAPTURE name=X guide=https://[::]/guide",
+			"HOBO_OWNER_CAPTURE name=X guide=https://app.localhost/guide",
+			"HOBO_OWNER_SIGN_IN url=sign-in capture=X",
+		])
+			expect(readOwnerTurn(false, [line])).toMatchObject({
+				kind: "dead-end",
+			});
+	});
+
 	it("does not treat a failed payload with a success code as completion", () => {
 		const cd = call("cd");
 		const result = verdicts([

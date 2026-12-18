@@ -171,6 +171,17 @@ export function globToRegExp(glob: string): RegExp {
 	return new RegExp(`^${source}$`);
 }
 
+const compiledGlobs = new Map<string, RegExp>();
+
+function compiledGlob(glob: string): RegExp {
+	let pattern = compiledGlobs.get(glob);
+	if (!pattern) {
+		pattern = globToRegExp(glob);
+		compiledGlobs.set(glob, pattern);
+	}
+	return pattern;
+}
+
 export function isBuildInput(
 	file: string,
 	inputs: readonly string[] | undefined,
@@ -179,13 +190,13 @@ export function isBuildInput(
 	const included = inputs.some(
 		(input) =>
 			input === "$TURBO_DEFAULT$" ||
-			(!input.startsWith("!") && globToRegExp(input).test(file)),
+			(!input.startsWith("!") && compiledGlob(input).test(file)),
 	);
 	return (
 		included &&
 		!inputs.some(
 			(input) =>
-				input.startsWith("!") && globToRegExp(input.slice(1)).test(file),
+				input.startsWith("!") && compiledGlob(input.slice(1)).test(file),
 		)
 	);
 }

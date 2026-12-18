@@ -63,6 +63,9 @@ describe("the 1password SecretsPort", () => {
 					put: async () => {
 						throw new Error("unused");
 					},
+					delete: async () => {
+						throw new Error("unused");
+					},
 				},
 			},
 		});
@@ -88,5 +91,69 @@ describe("the 1password SecretsPort", () => {
 				authMode: "desktop-app",
 			}),
 		).toThrow(OnePasswordError);
+	});
+
+	it("offers no create-only claim through a client that cannot delete", () => {
+		const fake = createFake1Password(binding.vaultId);
+		const { delete: _unused, ...items } = fake.client.items;
+		const port = createOnePasswordSecretsPort({ client: { items }, binding });
+		expect(port.createOnly).toBeUndefined();
+	});
+
+	it("creates a key only once: a second create-only sees the first", async () => {
+		const fake = createFake1Password(binding.vaultId);
+		const port = createOnePasswordSecretsPort({ client: fake.client, binding });
+		const first = await port.createOnly?.("HOBO_CD_CLAIM_1", "first");
+		const second = await port.createOnly?.("HOBO_CD_CLAIM_1", "second");
+		expect(first).toMatchObject({ created: true });
+		expect(second).toEqual({ created: false });
+		expect(await port.access("HOBO_CD_CLAIM_1")).toMatchObject({
+			material: "first",
+		});
+	});
+
+	it("lets exactly one of two racing create-only calls win, and keeps one item", async () => {
+		const fake = createFake1Password(binding.vaultId);
+		const one = createOnePasswordSecretsPort({ client: fake.client, binding });
+		const two = createOnePasswordSecretsPort({ client: fake.client, binding });
+		const results = await Promise.all([
+			one.createOnly?.("HOBO_CD_CLAIM_1", "one"),
+			two.createOnly?.("HOBO_CD_CLAIM_1", "two"),
+		]);
+		expect(results.filter((result) => result?.created)).toHaveLength(1);
+		expect(
+			[...fake.items.values()].filter(
+				(item) => item.title === "HOBO_CD_CLAIM_1",
+			),
+		).toHaveLength(1);
+		const winner = results[0]?.created ? "one" : "two";
+		expect(await one.access("HOBO_CD_CLAIM_1")).toMatchObject({
+			material: winner,
+		});
+	});
+
+	it("reads the earliest created item when a title repeats, and refuses to order items without a creation time", async () => {
+		const fake = createFake1Password(binding.vaultId);
+		const item = (id: string, value: string) => ({
+			id,
+			title: "HOBO_CI_VALKEY_URL",
+			category: "Password",
+			vaultId: binding.vaultId,
+			version: 1,
+			fields: [
+				{ id: "password", title: "password", fieldType: "Concealed", value },
+			],
+		});
+		fake.seed(item("itemlater", "later"), "2026-11-12T00:00:05.000Z");
+		fake.seed(item("itemearlier", "earlier"), "2026-11-12T00:00:01.000Z");
+		const port = createOnePasswordSecretsPort({ client: fake.client, binding });
+		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
+			material: "earlier",
+		});
+		fake.seed(item("itemundated", "undated"));
+		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
+			status: "denied",
+			code: "1password-invalid-response",
+		});
 	});
 });
