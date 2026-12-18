@@ -1,4 +1,5 @@
 import type { DurableEventStore, JsonValue, PrincipalRef } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	isJsonObject,
 	isNumber,
@@ -260,7 +261,7 @@ export function createIncidentDispatcher(
 						return "refused";
 					if (stop.aborted || head(retirement)) return "stopped";
 					if (
-						seq >= event.seq ||
+						compareSequences(sequence(seq), sequence(event.seq)) >= 0 ||
 						transition === "verify-recovery" ||
 						(transition === event.transition && event.seq - seq < 5)
 					)

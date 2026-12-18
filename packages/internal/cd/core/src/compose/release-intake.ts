@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
@@ -354,7 +355,7 @@ async function record(
 		);
 		if (!normalized.ok) return normalized;
 		if (
-			ctx.now() >= expiresAt ||
+			compareInstants(instant(ctx.now()), instant(expiresAt)) >= 0 ||
 			deps.policy.version !== policy.version ||
 			!(await authorized())
 		)
@@ -378,7 +379,10 @@ async function record(
 		);
 	}
 	if (
-		prepared.some((item) => ctx.now() >= item.expiresAt) ||
+		prepared.some(
+			(item) =>
+				compareInstants(instant(ctx.now()), instant(item.expiresAt)) >= 0,
+		) ||
 		deps.policy.version !== policy.version ||
 		!(await authorized())
 	)

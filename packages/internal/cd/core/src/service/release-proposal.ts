@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import type { ReleaseAuthorityDeps } from "../authz/release.js";
 import type { CdContext, Digest } from "../ports.js";
@@ -59,7 +60,7 @@ export async function readProposal(
 		promotions.length > 16 ||
 		promotions.some((item) => !isText(item) || !parseDigest(item)) ||
 		!Number.isSafeInteger(observed.observedAt) ||
-		observed.observedAt > ctx.now() ||
+		compareInstants(instant(observed.observedAt), instant(ctx.now())) > 0 ||
 		ctx.now() - observed.observedAt > 60000
 	)
 		return refuseProposal("INSUFFICIENT_EVIDENCE");
@@ -104,9 +105,9 @@ export async function readProposal(
 	if (
 		!Number.isSafeInteger(now) ||
 		!Number.isSafeInteger(proof.expiresAt) ||
-		proof.expiresAt <= now ||
-		now >= plan.expiresAt ||
-		now < observed.observedAt ||
+		compareInstants(instant(proof.expiresAt), instant(now)) <= 0 ||
+		compareInstants(instant(now), instant(plan.expiresAt)) >= 0 ||
+		compareInstants(instant(now), instant(observed.observedAt)) < 0 ||
 		now - observed.observedAt > 60000
 	)
 		return refuseProposal("STALE_PLAN");

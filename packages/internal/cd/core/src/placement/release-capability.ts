@@ -1,4 +1,5 @@
 import { toJson } from "@bufbuild/protobuf";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	type ReleaseMemberRecord,
 	ReleaseMemberRecordSchema,
@@ -223,8 +224,8 @@ export function evaluateReleaseCapability(
 	if (
 		!probe.revision?.trim() ||
 		![now, probe.observedAt, probe.expiresAt].every(Number.isSafeInteger) ||
-		probe.observedAt > now ||
-		now >= probe.expiresAt ||
+		compareInstants(instant(probe.observedAt), instant(now)) > 0 ||
+		compareInstants(instant(now), instant(probe.expiresAt)) >= 0 ||
 		!probe.actions
 	)
 		return insufficient;

@@ -1,4 +1,5 @@
 import { toJsonString } from "@bufbuild/protobuf";
+import { compareInstants, instant } from "@hobo/core/order";
 import { ReleaseRecordSchema } from "../../_generated/cd_pb.js";
 import { parseDigest } from "../../artifacts/digest.js";
 import type { CdContext } from "../../ports.js";
@@ -37,8 +38,8 @@ export function cutover(
 			cohort.app !== input.target.app ||
 			cohort.targetId !== step.targetId ||
 			cohort.capability !== step.operation ||
-			g.expiresAt <= ctx.now() ||
-			g.approvedAt > ctx.now()
+			compareInstants(instant(g.expiresAt), instant(ctx.now())) <= 0 ||
+			compareInstants(instant(g.approvedAt), instant(ctx.now())) > 0
 		)
 			return unavailable();
 		return g;

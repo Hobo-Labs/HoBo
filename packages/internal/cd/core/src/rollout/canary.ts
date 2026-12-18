@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	type RolloutPlanRecord,
 	RolloutStrategy,
@@ -255,7 +256,10 @@ export function createCanaryRehearsal(binding: Binding) {
 			return "escalate";
 		}
 		if (restoring !== undefined) return "awaiting-confirmation";
-		if (halted || now >= pending.deadline) {
+		if (
+			halted ||
+			compareInstants(instant(now), instant(pending.deadline)) >= 0
+		) {
 			restoring = now;
 			return "restore";
 		}

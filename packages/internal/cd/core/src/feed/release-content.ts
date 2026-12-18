@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { compareInstants, instant } from "@hobo/core/order";
 import { EnrollmentState, type ReconcilerRecord } from "../_generated/cd_pb.js";
 import { checkEntry } from "../_generated/cue/release/parse.js";
 import { encodeBase64, parseDigest } from "../artifacts/digest.js";
@@ -137,7 +138,7 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 				!parseDigest(grant.decision.decisionId) ||
 				!Number.isSafeInteger(host.now()) ||
 				!Number.isSafeInteger(grant.expiresAt) ||
-				host.now() >= grant.expiresAt ||
+				compareInstants(instant(host.now()), instant(grant.expiresAt)) >= 0 ||
 				!grant.retention.digests.includes(scope.digest) ||
 				!grant.files.some(
 					(file) =>
@@ -167,8 +168,8 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 		if (
 			!isNumber(expiresAt) ||
 			!Number.isSafeInteger(expiresAt) ||
-			expiresAt > grant.expiresAt ||
-			host.now() >= expiresAt
+			compareInstants(instant(expiresAt), instant(grant.expiresAt)) > 0 ||
+			compareInstants(instant(host.now()), instant(expiresAt)) >= 0
 		)
 			return;
 		const code = createHmac("sha256", key)
@@ -204,8 +205,8 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 		if (
 			!live ||
 			live.planDigest !== grant.planDigest ||
-			host.now() >= live.expiresAt ||
-			host.now() >= expiresAt
+			compareInstants(instant(host.now()), instant(live.expiresAt)) >= 0 ||
+			compareInstants(instant(host.now()), instant(expiresAt)) >= 0
 		)
 			return;
 		return { offset: scope.offset, content: encodeBase64(bytes) };

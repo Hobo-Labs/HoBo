@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { parseDigest } from "../../artifacts/digest.js";
 import {
 	isJsonArray,
@@ -69,7 +70,7 @@ export async function precedingAssignments(
 	const lane = [];
 	let seq = 0;
 	for await (const event of host.store.read(stream)) {
-		if (event.seq > generation) break;
+		if (compareSequences(sequence(event.seq), sequence(generation)) > 0) break;
 		const data = event.data;
 		if (
 			event.tenant !== tenant ||

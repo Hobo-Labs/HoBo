@@ -3,6 +3,7 @@ import {
 	type PrincipalRef,
 	parseFenceToken,
 } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	PromotionState,
 	ReconcileStatus,
@@ -497,7 +498,10 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				app.healthy !== true ||
 				![observed, app.observedAtMs].every(
 					(at) =>
-						positive(at) && at > last.atMs && at <= now && now - at < 60000,
+						positive(at) &&
+						compareInstants(instant(at), instant(last.atMs)) > 0 &&
+						compareInstants(instant(at), instant(now)) <= 0 &&
+						now - at < 60000,
 				)
 			)
 				return "accepted";

@@ -33,9 +33,9 @@ import type {
 } from "../ports.js";
 import {
 	acceptReport,
+	canonicalInstantMs,
 	type InstallationProjection,
 	type InstallationView,
-	instant,
 	project,
 	replay,
 	validReport,
@@ -126,8 +126,8 @@ function scopeFor(
 		return;
 	const wire = body(InstallationWindowRecordSchema, window);
 	if (!checkInstallationWindowRecord(wire).ok) return;
-	const start = instant(window.windowStart);
-	const end = instant(window.windowEnd);
+	const start = canonicalInstantMs(window.windowStart);
+	const end = canonicalInstantMs(window.windowEnd);
 	const retention = deps.retentionMs ?? 86400000;
 	const expires = end + retention;
 	const now = deps.now();

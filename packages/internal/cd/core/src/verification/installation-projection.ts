@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { stableDigest } from "@hobo/core";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import {
 	checkInstallationClosedRecord,
 	checkInstallationObservedRecord,
@@ -38,7 +39,7 @@ export type InstallationView = Readonly<{
 	health: ReleaseHealthObservation | undefined;
 }>;
 
-export function instant(text: string) {
+export function canonicalInstantMs(text: string) {
 	const ms = Date.parse(text);
 	return Number.isSafeInteger(ms) && new Date(ms).toISOString() === text
 		? ms
@@ -50,13 +51,13 @@ export function validReport(
 	window: InstallationWindowRecord,
 	now: number,
 ) {
-	const at = instant(report.observedAt);
+	const at = canonicalInstantMs(report.observedAt);
 	if (
 		report.revision !== window.revision ||
 		report.consent !== "granted" ||
 		!Number.isSafeInteger(at) ||
 		at > now ||
-		at < instant(window.windowEnd) ||
+		at < canonicalInstantMs(window.windowEnd) ||
 		report.denominator < 1 ||
 		report.numerator > report.denominator ||
 		report.contributors < 1 ||
@@ -84,7 +85,13 @@ export function acceptReport(
 		new Map<string, InstallationReportRecord>();
 	const previous = series.get(id);
 	if (previous) {
-		if (previous.observedAt > report.observedAt) return "replay";
+		if (
+			compareInstants(
+				parseInstant(previous.observedAt),
+				parseInstant(report.observedAt),
+			) > 0
+		)
+			return "replay";
 		if (previous.observedAt === report.observedAt)
 			return stableDigest(body(InstallationReportRecordSchema, previous)) ===
 				stableDigest(body(InstallationReportRecordSchema, report))
@@ -110,7 +117,14 @@ function total(series: Series | undefined, threshold: number) {
 		denominator = 0,
 		latest: InstallationReportRecord | undefined;
 	for (const report of series.values()) {
-		if (!latest || latest.observedAt < report.observedAt) latest = report;
+		if (
+			!latest ||
+			compareInstants(
+				parseInstant(latest.observedAt),
+				parseInstant(report.observedAt),
+			) < 0
+		)
+			latest = report;
 		contributors += report.contributors;
 		denominator += report.denominator;
 		numerator += report.numerator;
@@ -143,7 +157,7 @@ export function project(
 	threshold: number,
 	now: number,
 ): InstallationView {
-	const end = instant(window.windowEnd);
+	const end = canonicalInstantMs(window.windowEnd);
 	const state =
 		projection.closed?.reason === "deleted"
 			? "deleted"
@@ -174,8 +188,8 @@ export function project(
 					targetId: window.targetId,
 					stepId: window.stepId,
 					source: healthy.source,
-					observedAt: instant(healthy.observedAt),
-					windowStart: instant(window.windowStart),
+					observedAt: canonicalInstantMs(healthy.observedAt),
+					windowStart: canonicalInstantMs(window.windowStart),
 					windowEnd: end,
 					numerator: healthy.numerator,
 					denominator: healthy.denominator,
@@ -222,7 +236,7 @@ export async function replay(
 			if (
 				!record ||
 				record.windowRef !== windowRef ||
-				!Number.isSafeInteger(instant(record.closedAt))
+				!Number.isSafeInteger(canonicalInstantMs(record.closedAt))
 			)
 				return;
 			state.closed = record;

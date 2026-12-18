@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { ArtifactKind, ArtifactRefSchema } from "../../_generated/cd_pb.js";
 import { canonicalJson } from "../../freight/canonical.js";
 import type { CdContext, Digest, Outcome } from "../../ports.js";
@@ -466,7 +467,10 @@ export async function resolveOciSelection(
 			input.signal.aborted ||
 			ctx.signal?.aborted ||
 			!(await bound.authorize(input, ctx)) ||
-			signed.value.assurance.expiresAt <= ctx.now() ||
+			compareInstants(
+				instant(signed.value.assurance.expiresAt),
+				instant(ctx.now()),
+			) <= 0 ||
 			signed.value.assurance.policyVersion !== bound.publisher.policy.version
 		)
 			return invalid("OCI access or proof expired");

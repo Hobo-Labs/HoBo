@@ -1,5 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
 import type { EventPosition } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -338,7 +339,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 				]);
 				await store
 					.append(
-						"cd-release-duplicate-" + key,
+						`cd-release-duplicate-${key}`,
 						[
 							{
 								type: "telemetry.ReleaseDuplicateSuppressed",
@@ -401,7 +402,10 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 									selectionKind: selection.kind,
 									...(Number.isSafeInteger(intakeStartedAt) &&
 									intakeStartedAt >= 0 &&
-									intakeStartedAt <= deps.now()
+									compareInstants(
+										instant(intakeStartedAt),
+										instant(deps.now()),
+									) <= 0
 										? { intakeStartedAt }
 										: undefined),
 									selectionRef: selection.ref,

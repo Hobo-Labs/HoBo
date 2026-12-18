@@ -1,4 +1,5 @@
 import type { DurableEventStore } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../freight/canonical.js";
@@ -304,7 +305,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		if (
 			!order ||
 			plan.projectedMinor > plan.ceilingMinor ||
-			plan.expiresAt <= ctx.now()
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
 		)
 			return invalid();
 		try {
@@ -315,7 +316,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 			const active = async () => {
 				if (
 					ctx.signal?.aborted ||
-					ctx.now() >= plan.expiresAt ||
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 					!(await d.current(plan, ctx))
 				)
 					return false;

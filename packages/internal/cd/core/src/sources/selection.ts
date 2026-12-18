@@ -1,77 +1,62 @@
 import {
+	compareCodeUnits,
+	compareSemver,
+	type Semver,
+	semver,
+} from "@hobo/core/order";
+import {
 	SelectionStrategy,
 	type SubscriptionRecord,
 } from "../_generated/cd_pb.js";
 import type { Outcome } from "../ports.js";
 import { refuse, SOURCE_REASON } from "./reasons.js";
 
-export type Semver = Readonly<{
+export type SemverVersion = Readonly<{
 	major: number;
 	minor: number;
 	patch: number;
-	prerelease: readonly (string | number)[];
+	prerelease: readonly string[];
+	precedence: Semver;
 }>;
 
 const SEMVER =
 	/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const PRERELEASE =
+	/^(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*$/;
 const MAX_VERSION_LENGTH = 256;
 
-export function parseSemver(version: string): Semver | undefined {
+function prereleaseIdentifiers(text: string): string[] {
+	return text.split(".");
+}
+
+function semverVersion(
+	major: number,
+	minor: number,
+	patch: number,
+	prerelease: readonly string[],
+): SemverVersion {
+	const suffix = prerelease.length === 0 ? "" : `-${prerelease.join(".")}`;
+	return {
+		major,
+		minor,
+		patch,
+		prerelease,
+		precedence: semver(`${major}.${minor}.${patch}${suffix}`),
+	};
+}
+
+export function parseSemver(version: string): SemverVersion | undefined {
 	if (version.length > MAX_VERSION_LENGTH) return undefined;
 	const match = SEMVER.exec(version);
 	if (!match) return undefined;
 	const numbers = [match[1], match[2], match[3]].map(Number);
 	if (numbers.some((item) => !Number.isSafeInteger(item))) return undefined;
-	return {
-		major: numbers[0] ?? 0,
-		minor: numbers[1] ?? 0,
-		patch: numbers[2] ?? 0,
-		prerelease: match[4]
-			? match[4]
-					.split(".")
-					.map((part) => (/^\d+$/.test(part) ? Number(part) : part))
-			: [],
-	};
-}
-
-function compareIdentifier(
-	left: string | number,
-	right: string | number,
-): number {
-	const leftNumeric = Number.isInteger(left);
-	const rightNumeric = Number.isInteger(right);
-	if (leftNumeric && rightNumeric) return Number(left) - Number(right);
-	if (leftNumeric) return -1;
-	if (rightNumeric) return 1;
-	return String(left) < String(right)
-		? -1
-		: String(left) > String(right)
-			? 1
-			: 0;
-}
-
-export function compareSemver(left: Semver, right: Semver): number {
-	const core =
-		left.major - right.major ||
-		left.minor - right.minor ||
-		left.patch - right.patch;
-	if (core !== 0) return Math.sign(core);
-	if (left.prerelease.length === 0 || right.prerelease.length === 0)
-		return Math.sign(right.prerelease.length - left.prerelease.length);
-	const length = Math.max(left.prerelease.length, right.prerelease.length);
-	for (let index = 0; index < length; index += 1) {
-		const a = left.prerelease[index];
-		const b = right.prerelease[index];
-		if (a === undefined) return -1;
-		if (b === undefined) return 1;
-		const order = compareIdentifier(a, b);
-		if (order !== 0) return Math.sign(order);
-	}
-	return 0;
-}
-
-function lexical(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
+	return semverVersion(
+		numbers[0] ?? 0,
+		numbers[1] ?? 0,
+		numbers[2] ?? 0,
+		match[4] ? prereleaseIdentifiers(match[4]) : [],
+	);
 }
 
 export function compareVersions(
@@ -82,15 +67,19 @@ export function compareVersions(
 	if (strategy === SelectionStrategy.SEMVER) {
 		const a = parseSemver(left);
 		const b = parseSemver(right);
-		if (a && b) return compareSemver(a, b) || lexical(left, right);
+		if (a && b)
+			return (
+				compareSemver(a.precedence, b.precedence) ||
+				compareCodeUnits(left, right)
+			);
 		if (a) return 1;
 		if (b) return -1;
 	}
-	return lexical(left, right);
+	return compareCodeUnits(left, right);
 }
 
 type Operator = "<" | "<=" | ">" | ">=" | "=";
-type Comparator = Readonly<{ operator: Operator; version: Semver }>;
+type Comparator = Readonly<{ operator: Operator; version: SemverVersion }>;
 
 export type SemverRange = Readonly<{
 	source: string;
@@ -104,14 +93,14 @@ type MutablePartial = {
 	major?: number;
 	minor?: number;
 	patch?: number;
-	prerelease: (string | number)[];
+	prerelease: string[];
 };
 
 type Partial = Readonly<{
 	major?: number;
 	minor?: number;
 	patch?: number;
-	prerelease: readonly (string | number)[];
+	prerelease: readonly string[];
 }>;
 
 function wildcard(part: string | undefined): boolean {
@@ -122,16 +111,18 @@ function parsePartial(text: string): Partial | undefined {
 	const match = PARTIAL.exec(text);
 	if (!match) return undefined;
 	const [, major, minor, patch, pre] = match;
+	if (pre !== undefined && !PRERELEASE.test(pre)) return undefined;
 	const result: MutablePartial = {
-		prerelease: pre
-			? pre.split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part))
-			: [],
+		prerelease: pre ? prereleaseIdentifiers(pre) : [],
 	};
 	if (!wildcard(major)) result.major = Number(major);
 	if (result.major !== undefined && !wildcard(minor))
 		result.minor = Number(minor);
 	if (result.minor !== undefined && !wildcard(patch))
 		result.patch = Number(patch);
+	const parts = [result.major, result.minor, result.patch];
+	if (parts.some((part) => part !== undefined && !Number.isSafeInteger(part)))
+		return undefined;
 	return result;
 }
 
@@ -139,14 +130,14 @@ function sv(
 	major: number,
 	minor: number,
 	patch: number,
-	prerelease: readonly (string | number)[] = [],
-): Semver {
-	return { major, minor, patch, prerelease };
+	prerelease: readonly string[] = [],
+): SemverVersion {
+	return semverVersion(major, minor, patch, prerelease);
 }
 
 const ZERO_PRE = Object.freeze(["0"]);
 
-function lowerOf(partial: Partial): Semver {
+function lowerOf(partial: Partial): SemverVersion {
 	return sv(
 		partial.major ?? 0,
 		partial.minor ?? 0,
@@ -236,8 +227,11 @@ function expand(token: string): readonly Comparator[] | undefined {
 	}
 }
 
-function satisfies(version: Semver, comparator: Comparator): boolean {
-	const order = compareSemver(version, comparator.version);
+function satisfies(version: SemverVersion, comparator: Comparator): boolean {
+	const order = compareSemver(
+		version.precedence,
+		comparator.version.precedence,
+	);
 	switch (comparator.operator) {
 		case "<":
 			return order < 0;
@@ -252,7 +246,7 @@ function satisfies(version: Semver, comparator: Comparator): boolean {
 	}
 }
 
-function sameTuple(left: Semver, right: Semver): boolean {
+function sameTuple(left: SemverVersion, right: SemverVersion): boolean {
 	return (
 		left.major === right.major &&
 		left.minor === right.minor &&
@@ -260,7 +254,7 @@ function sameTuple(left: Semver, right: Semver): boolean {
 	);
 }
 
-function testSet(set: readonly Comparator[], version: Semver): boolean {
+function testSet(set: readonly Comparator[], version: SemverVersion): boolean {
 	if (!set.every((comparator) => satisfies(version, comparator))) return false;
 	if (version.prerelease.length === 0) return true;
 	return set.some(

@@ -1,4 +1,5 @@
 import type { DurableEventStore } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseRetention } from "../artifacts/release-retention.js";
 import type { ReleaseDispatch } from "../authz/release.js";
@@ -177,7 +178,7 @@ export async function recoverRelease(
 		recovery.app !== original.app ||
 		recovery.planDigest === original.planDigest ||
 		recovery.generation <= original.generation ||
-		recovery.expiresAt <= ctx.now() ||
+		compareInstants(instant(recovery.expiresAt), instant(ctx.now())) <= 0 ||
 		step.policyVersion !== releaseStepPolicyDigest(policy) ||
 		!triggerId ||
 		failed.recovery === "unavailable" ||
@@ -269,7 +270,7 @@ export async function recoverRelease(
 		if (before.targetId !== step.targetId) return drift();
 		if (!recheckReleaseCompatibility(step, before.compatibility, ctx).ok)
 			return unavailable();
-		const stream = "cd-recovery-" + operationId;
+		const stream = `cd-recovery-${operationId}`;
 		const link = async () => {
 			for await (const event of d.store.read(stream)) {
 				if (

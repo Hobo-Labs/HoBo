@@ -5,6 +5,7 @@ import type {
 	JsonValue,
 	PrincipalRef,
 } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import { isConflict, leaseRunner } from "../fanout/journal.js";
 import { refuse } from "../freight/reasons.js";
@@ -247,7 +248,10 @@ export function createReleaseContinuation({
 				"Unscoped release submission",
 				"Renew the original grant",
 			);
-		if (subject.state !== "ready" || subject.expiresAt <= ctx.now())
+		if (
+			subject.state !== "ready" ||
+			compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0
+		)
 			return refuse(
 				"STALE_PLAN",
 				"Release plan unavailable",
@@ -292,7 +296,10 @@ export function createReleaseContinuation({
 				"Controller returned an invalid operation receipt",
 				"Review the operation bindings",
 			);
-		if (ctx.signal?.aborted || subject.expiresAt <= ctx.now())
+		if (
+			ctx.signal?.aborted ||
+			compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0
+		)
 			return conflict();
 		const data = toJsonValue({
 			...submitted,
@@ -387,7 +394,7 @@ export function createReleaseContinuation({
 				subject.app !== app ||
 				subject.subjectId !== request.subjectId ||
 				subject.planDigest !== request.params.planDigest ||
-				subject.expiresAt <= ctx.now() ||
+				compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0 ||
 				digestOf(subject) !== d.subject
 			)
 				return stop(last.seq, d, service.principal, "STALE_PLAN");
@@ -397,7 +404,7 @@ export function createReleaseContinuation({
 			if (signal.aborted) return;
 			if (!decision?.allowed || decision.reason !== "AUTHORIZED")
 				return stop(last.seq, d, service.principal, "REVOKED");
-			if (subject.expiresAt <= ctx.now())
+			if (compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0)
 				return stop(last.seq, d, service.principal, "STALE_PLAN");
 			if (
 				!(await append(
@@ -408,7 +415,10 @@ export function createReleaseContinuation({
 				))
 			)
 				return;
-			if (signal.aborted || subject.expiresAt <= ctx.now())
+			if (
+				signal.aborted ||
+				compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0
+			)
 				return stop(last.seq + 1, d, service.principal, "STALE_PLAN");
 			const result = await ports.controller
 				.dispatch({ request, subject, operationId, requestDigest }, ctx)
