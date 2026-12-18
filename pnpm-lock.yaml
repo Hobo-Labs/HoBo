@@ -2985,6 +2985,9 @@ importers:
       '@hobo/cloud-defaults':
         specifier: workspace:*
         version: link:../../providers/cloud/defaults
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex
