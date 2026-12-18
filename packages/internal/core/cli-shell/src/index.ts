@@ -10,5 +10,6 @@ export type {
 export * from "./parse.js";
 export * from "./render.js";
 export * from "./request.js";
+export * from "./secret-source.js";
 export * from "./subcommands.js";
 export * from "./verbs.js";
