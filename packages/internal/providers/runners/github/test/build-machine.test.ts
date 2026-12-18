@@ -34,9 +34,17 @@ function mockTransport() {
 		if (url.includes("/dispatches")) {
 			return {
 				ok: true,
+				status: 204,
+				text: async () => "",
+				json: async () => ({}),
+			};
+		}
+		if (url.includes("/runs?event=workflow_dispatch")) {
+			return {
+				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_run_id: runBody.id }),
+				json: async () => ({ workflow_runs: [runBody] }),
 			};
 		}
 		if (url.includes("/packages/container/")) {
@@ -134,14 +142,19 @@ describe("GitHub BuildMachineProvider (hobo:build-machine, replay lane)", () => 
 			html_url: "",
 		};
 		const transport: GithubFetch = async (url) => {
+			if (url.includes("/dispatches")) {
+				return {
+					ok: true,
+					status: 204,
+					text: async () => "",
+					json: async () => ({}),
+				};
+			}
 			return {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () =>
-					url.includes("/dispatches")
-						? { workflow_run_id: failedRun.id }
-						: failedRun,
+				json: async () => ({ workflow_runs: [failedRun] }),
 			};
 		};
 		const provider = machine(transport);

@@ -19,10 +19,6 @@ function fakeActionsClient() {
 		async dispatchWorkflow() {
 			calls.push("dispatchWorkflow");
 		},
-		async dispatchWorkflowRun() {
-			calls.push("dispatchWorkflowRun");
-			throw new Error("no run is dispatched in these tests");
-		},
 		async findDispatchedRun() {
 			calls.push("findDispatchedRun");
 			return undefined;
