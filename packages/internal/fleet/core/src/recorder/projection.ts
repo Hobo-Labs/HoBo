@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { create, fromJson, toBinary } from "@bufbuild/protobuf";
 import {
 	createUsageEvent,
@@ -17,6 +16,7 @@ import {
 	type ReliabilitySamples,
 	type SignedEnvelope,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import {
 	FLEET_RECORD_CONTEXT,
 	FLEET_VIEW_CONTEXT,
@@ -71,10 +71,6 @@ type Accepted = Readonly<{
 	observation: Observation | undefined;
 	issuedAtMs: number | undefined;
 }>;
-
-function sha256Hex(bytes: Uint8Array | string): string {
-	return createHash("sha256").update(bytes).digest("hex");
-}
 
 function positive(value: JsonObject[string] | undefined): number {
 	return isJsonNumber(value) && Number.isSafeInteger(value) && value > 0

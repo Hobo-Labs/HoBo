@@ -144,6 +144,7 @@ export function digestBytes(
 }
 
 const OCI_TOKEN_MAX_TTL_MS = 3_600_000;
+const OCI_TOKEN_CACHE_LIMIT = 256;
 
 type TokenEntry = Readonly<{ token: string; expiresAtMs: number }>;
 
@@ -186,6 +187,19 @@ export class Registry {
 			challenge.service,
 			challenge.scope,
 		]);
+	}
+
+	private remember(key: string, entry: TokenEntry): void {
+		const now = this.ctx.now();
+		for (const [held, cached] of this.tokens)
+			if (cached.expiresAtMs <= now) this.tokens.delete(held);
+		this.tokens.delete(key);
+		while (this.tokens.size >= OCI_TOKEN_CACHE_LIMIT) {
+			const oldest = this.tokens.keys().next().value;
+			if (oldest === undefined) break;
+			this.tokens.delete(oldest);
+		}
+		this.tokens.set(key, entry);
 	}
 
 	private async authorize(challenge: Challenge): Promise<Outcome<string>> {
@@ -256,7 +270,7 @@ export class Registry {
 			Number.isFinite(Number(expires)) && Number(expires) > 0
 				? Math.min(Number(expires) * 1000, OCI_TOKEN_MAX_TTL_MS)
 				: 60_000;
-		this.tokens.set(this.tokenKey(challenge), {
+		this.remember(this.tokenKey(challenge), {
 			token,
 			expiresAtMs: this.ctx.now() + ttlMs - 5_000,
 		});
@@ -323,7 +337,7 @@ export class Registry {
 		if (second.ok && challenge.scheme === "bearer") {
 			const token = this.tokens.get(this.tokenKey(challenge));
 			if (token)
-				this.tokens.set(this.sessionKey(), {
+				this.remember(this.sessionKey(), {
 					token: authorization.value,
 					expiresAtMs: token.expiresAtMs,
 				});

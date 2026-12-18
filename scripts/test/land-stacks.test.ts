@@ -170,6 +170,85 @@ describe("arguments", () => {
 		});
 		assert.throws(() => parseArgs(["--force"]));
 	});
+
+	it("ignores the separator pnpm passes through from `pnpm run stack:land -- …`", () => {
+		assert.deepEqual(parseArgs(["--", "--pr=5", "--apply"]), {
+			apply: true,
+			only: 5,
+			maxLayers: undefined,
+			repo: "Hobo-Labs/HoBo",
+		});
+	});
+});
+
+describe("layer merge commits under a squash-only main", () => {
+	const layered = (
+		pulls: Pull[],
+		allowsMergeCommits: boolean,
+		refuse: number[] = [],
+	) => {
+		let open = [...pulls];
+		const calls: string[] = [];
+		const gh: Gh = {
+			pulls: () => open,
+			mergeMethod: () => "squash",
+			allowsMergeCommits: () => allowsMergeCommits,
+			mergeLayer(layer) {
+				calls.push(`merge #${layer.number} at ${layer.head.slice(-2)}`);
+				if (refuse.includes(layer.number))
+					return { status: "failed", message: "Head branch was modified" };
+				open = open
+					.filter((candidate) => candidate !== layer)
+					.map((candidate) =>
+						candidate.branch === layer.base
+							? { ...candidate, head: `${layer.number}`.padStart(40, "m") }
+							: candidate,
+					);
+				return {
+					status: "merged",
+					message: "Pull Request successfully merged",
+				};
+			},
+			landStack(top, how) {
+				calls.push(
+					`land #${top.number} ${how ?? "queue"} at ${top.head.slice(-2)}`,
+				);
+				return { status: "enqueued", message: "queued" };
+			},
+			settle: () => ({ status: "failed", message: "unused" }),
+		};
+		return { gh, calls };
+	};
+
+	it("merges each layer into the one below with a merge commit, top down, then queues only the bottom", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true);
+		const report = land(gh, { apply: true });
+		assert.deepEqual(calls, [
+			"merge #3 at a3",
+			"merge #2 at m3",
+			"land #1 squash at m2",
+		]);
+		assert.match(report.join("\n"), /#1: enqueued/u);
+	});
+
+	it("keeps GitHub's stacked merge when the repository forbids merge commits", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), false);
+		land(gh, { apply: true });
+		assert.deepEqual(calls, ["land #3 squash at a3"]);
+	});
+
+	it("stops before queueing when a layer merge is refused", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true, [2]);
+		const report = land(gh, { apply: true });
+		assert.deepEqual(calls, ["merge #3 at a3", "merge #2 at m3"]);
+		assert.match(report.join("\n"), /#2: failed Head branch was modified/u);
+	});
+
+	it("previews without merging any layer", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true);
+		land(gh, { apply: false });
+		assert.deepEqual(calls, []);
+	});
 });
 
 describe("GitHub refusals", () => {

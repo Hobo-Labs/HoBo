@@ -413,7 +413,7 @@ export type StartRedisMetrics = {
 };
 
 function optionalCount(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (value === undefined || value === null) return undefined;
 	if (!isJsonNumber(value) || !Number.isFinite(value) || value < 0) {
 		contractError(

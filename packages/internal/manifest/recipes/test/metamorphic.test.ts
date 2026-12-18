@@ -60,9 +60,9 @@ function reverseKeyOrder(value: JsonValue): JsonValue {
 	if (isProviderYard(value)) return value;
 	if (Array.isArray(value)) return value.map(reverseKeyOrder);
 	if (isJsonObject(value)) {
-		const rebuilt: { [key: string]: JsonValue } = {};
-		for (const key of Object.keys(value).reverse()) {
-			rebuilt[key] = reverseKeyOrder(value[key] ?? null);
+		const rebuilt: { [key: string]: JsonValue } = Object.create(null);
+		for (const [key, member] of Object.entries(value).reverse()) {
+			rebuilt[key] = reverseKeyOrder(member);
 		}
 		return rebuilt;
 	}

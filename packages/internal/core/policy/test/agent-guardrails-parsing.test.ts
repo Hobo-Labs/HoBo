@@ -1006,9 +1006,11 @@ describe("canAgentProceed", () => {
 	});
 
 	it("refuses a require-approval decision with no satisfaction event", () => {
-		expect(canAgentProceed(blockedRun().events)).toEqual({
+		const run = blockedRun();
+		const [obligation] = run.decision.obligations;
+		expect(canAgentProceed(run.events)).toEqual({
 			canProceed: false,
-			reason: "approval obligation unsatisfied",
+			reason: `approval obligation ${obligation.id} unsatisfied`,
 		});
 	});
 

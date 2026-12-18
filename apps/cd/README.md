@@ -194,9 +194,11 @@ that keeps what the data is for:
 standbys and a witness, each a Neon Claimable Postgres database by default.
 Creating a missing Neon member requires a durable, owner-scoped store with an
 atomic create-if-absent operation; Neon cannot deduplicate a create across
-processes or after a crash. The Infisical and Bitwarden vault adapters do not
-advertise that operation, so they refuse creation of missing members. Existing
-complete fleets can still be opened. Provisioning re-reads the roster, existing
+processes or after a crash. Every owner store offers one: Infisical through its
+unique index on a shared secret's key, and Bitwarden (Secrets Manager or a
+vault) and 1Password by creating, listing again and keeping the earliest
+created entry. A store without it, such as a read-only port, refuses creation
+of missing members. Existing complete fleets can still be opened. Provisioning re-reads the roster, existing
 connection entries and other settings after acquiring the store write lock, so a
 waiting run cannot recreate a member or overwrite settings changed by its predecessor.
 Each connection string goes straight into the

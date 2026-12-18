@@ -77,12 +77,13 @@ describe("parseJitConfig", () => {
 		"accepts only safely representable %s values",
 		(field) => {
 			const withId = (id: string | number) =>
-				edit(".runner", (text) => {
-					const runner: { AgentId: string | number; PoolId: string | number } =
-						JSON.parse(text);
-					runner[field] = id;
-					return JSON.stringify(runner);
-				});
+				edit(".runner", (text) =>
+					JSON.stringify(
+						Object.assign(Object.create(null), JSON.parse(text), {
+							[field]: id,
+						}),
+					),
+				);
 			const name = field === "AgentId" ? "agentId" : "poolId";
 			expect(
 				parseJitConfig(withId("9007199254740991"), {
@@ -225,8 +226,11 @@ describe("parseJitConfig", () => {
 		});
 		expect(refusal(collision)).not.toContain(marker);
 
-		const outer = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
-		outer[marker] = 123;
+		const outer = Object.assign(
+			Object.create(null),
+			JSON.parse(Buffer.from(encoded, "base64").toString("utf8")),
+			{ [marker]: 123 },
+		);
 		expect(
 			refusal(Buffer.from(JSON.stringify(outer)).toString("base64")),
 		).not.toContain(marker);

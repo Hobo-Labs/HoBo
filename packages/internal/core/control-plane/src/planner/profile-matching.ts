@@ -280,7 +280,7 @@ function mergeRealizationParameters(rows: readonly YardBindingRow[]):
 	if (merged.size === 0) {
 		return undefined;
 	}
-	const parameters: JsonBag = {};
+	const parameters: JsonBag = Object.create(null);
 	for (const name of [...merged.keys()].sort()) {
 		const entry = merged.get(name);
 		if (entry !== undefined) {

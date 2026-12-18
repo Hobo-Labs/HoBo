@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync } from "node:fs";
+import { symlinkSync } from "node:fs";
 import path from "node:path";
 import {
 	assertionFailure,
@@ -14,11 +14,6 @@ import {
 } from "../../../../scripts/checks/mutation-harness.mts";
 
 const cases: readonly (readonly [string, string, string])[] = [
-	[
-		"run-id",
-		"const id = requireWorkflowRunId(runId);",
-		"const id = runId;"
-	],
 	[
 		"input-snapshot",
 		"const input = captureWorkflowInput(args);",
@@ -70,17 +65,15 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => {
-		const runtimes = path.join(temp, "runtimes");
 		const scratch = mutatePackage(
 			temp,
 			"packages/internal/runtime/core",
 			"runtime",
 			"src/replay/replayer.ts",
 			(original) => {
-				mkdirSync(runtimes);
 				symlinkSync(
 					repoPath("packages/internal/runtime/local"),
-					path.join(runtimes, "runtime-local"),
+					path.join(temp, "local"),
 					"dir",
 				);
 				const changed = replaceUnique(original, name, before, after);

@@ -1,3 +1,4 @@
+import { firstHeaderMismatch } from "./headers.js";
 import { isJsonObject, type JsonObject } from "./json.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
 import { matchesPactBody } from "./subset.js";
@@ -45,22 +46,16 @@ export async function verifyPact(
 			continue;
 		}
 
-		if (expected.headers) {
-			let headerFailure: string | undefined;
-			for (const [key, value] of Object.entries(expected.headers)) {
-				const actualValue = actual.headers?.[key];
-				if (actualValue !== value) {
-					headerFailure = `header ${key} expected ${JSON.stringify(value)} but got ${JSON.stringify(actualValue)}`;
-					break;
-				}
-			}
-			if (headerFailure) {
-				failures.push({
-					description: interaction.description,
-					reason: headerFailure,
-				});
-				continue;
-			}
+		const headerMismatch = firstHeaderMismatch(
+			expected.headers,
+			actual.headers,
+		);
+		if (headerMismatch) {
+			failures.push({
+				description: interaction.description,
+				reason: `header ${headerMismatch.name} expected ${JSON.stringify(headerMismatch.expected)} but got ${JSON.stringify(headerMismatch.actual)}`,
+			});
+			continue;
 		}
 
 		if (expected.body !== undefined) {

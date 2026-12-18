@@ -359,7 +359,7 @@ function optionalString(
 	key: string,
 ): string | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
@@ -368,7 +368,7 @@ function optionalBoolean(
 	key: string,
 ): boolean | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
@@ -377,7 +377,7 @@ function optionalNumber(
 	key: string,
 ): number | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isFinite(value) ? value : undefined;
 }
 
@@ -391,7 +391,7 @@ function optionalInteger(
 
 function nestedRecord(record: JsonObject | undefined, key: string): JsonObject {
 	if (record === undefined) return {};
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonObject(value) ? value : {};
 }
 
@@ -1543,11 +1543,11 @@ function withoutReadOnly(
 	properties: JsonObject,
 	readOnly: readonly string[],
 ): JsonObject {
-	const out = {};
-	for (const key of Object.keys(properties).sort(compareStrings)) {
-		if (readOnly.includes(key)) continue;
-		const value = properties[key];
-		if (value !== undefined) Object.assign(out, { [key]: value });
+	const out: Record<string, JsonValue> = Object.create(null);
+	for (const [key, value] of Object.entries(properties).sort(([a], [b]) =>
+		compareStrings(a, b),
+	)) {
+		if (!readOnly.includes(key)) out[key] = value;
 	}
 	return out;
 }
