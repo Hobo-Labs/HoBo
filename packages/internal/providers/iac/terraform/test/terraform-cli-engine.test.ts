@@ -56,6 +56,22 @@ describe("renderTerraformJsonProgram (deterministic, golden)", () => {
 		});
 	});
 
+	it("keeps outputs named __proto__ and constructor as data", () => {
+		const document = renderTerraformJsonProgram(
+			{
+				name: "hello",
+				type: "hobo:trivial/greeting",
+				outputs: ["__proto__", "constructor"],
+			},
+			{ accountId: "unset-account" },
+		);
+		expect(JSON.parse(JSON.stringify(document.output))).toEqual(
+			JSON.parse(
+				'{"__proto__":{"value":"hello"},"constructor":{"value":"hello"}}',
+			),
+		);
+	});
+
 	it("maps cloudflare tokens with the pinned provider requirement", () => {
 		// SAFETY: `const document = renderTerraformJsonProgram(` is required at this I/O or test boundary.
 		const document = renderTerraformJsonProgram(
