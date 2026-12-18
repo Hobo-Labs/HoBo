@@ -746,11 +746,18 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
+			const newest = z
+				.object({ newest: z.number().int().nullable() })
+				.parse(
+					this.db
+						.prepare("SELECT MAX(received_ms) AS newest FROM webhook_inbox")
+						.get(),
+				).newest;
 			this.db
 				.prepare(
 					"DELETE FROM webhook_inbox WHERE completed=1 AND received_ms<?",
 				)
-				.run(at - INBOX_TOMBSTONE_RETENTION_MS);
+				.run(Math.min(at, newest ?? at) - INBOX_TOMBSTONE_RETENTION_MS);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed) VALUES(?,?,?,?,?,?,?,?,?,?)",

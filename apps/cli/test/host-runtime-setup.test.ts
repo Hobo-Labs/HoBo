@@ -16,6 +16,7 @@ import {
 	normalizeComponentHostKind,
 	serveProjectOnHost,
 } from "../src/index.js";
+import { rawRequest } from "./support/raw-http.js";
 
 const helloBindleDir = fileURLToPath(
 	new URL("../../../examples/hello-bindle", import.meta.url),
@@ -108,6 +109,16 @@ describe("host runtime packages setup", () => {
 			GREETING_PREFIX: "howdy",
 			APP_TITLE: "howdy",
 		});
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, { host: "evil.example" }),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: new URL(serve.primaryUrl).host,
+				method: "POST",
+				body: Buffer.alloc(17 * 1024 * 1024),
+			}),
+		).toBe(413);
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Host`)).text();
 		expect(html).toContain("howdy, Host");
 		expect(serve.isolation?.isolateBoundary).toMatch(/cloud_native/);
