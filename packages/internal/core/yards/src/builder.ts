@@ -9,6 +9,7 @@ import {
 	isEnvType,
 	type SlotBinding,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type DefineYardConfig,
 	defineStation,
@@ -434,14 +435,13 @@ function sortedRecord(
 ): Readonly<StringBag> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of [...entries.entries()].sort(([a], [b]) =>
-		a === b ? 0 : a < b ? -1 : 1,
+		compareCodeUnits(a, b),
 	)) {
 		out[key] = value;
 	}
 	return out;
 }
 
-function compareCampIds(a: Camp, b: Camp): number {
-	if (a.id === b.id) return 0;
-	return a.id < b.id ? -1 : 1;
+export function compareCampIds(a: Camp, b: Camp): number {
+	return compareCodeUnits(a.id, b.id);
 }

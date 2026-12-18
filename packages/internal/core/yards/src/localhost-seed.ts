@@ -24,6 +24,7 @@
  */
 
 import { capability } from "@hobo/core";
+import { compareCodeUnits, compareKeyTuples, keyTuple } from "@hobo/core/order";
 
 import type { YardBindingInput } from "./binding.js";
 import { deepFreeze, isPlainObject } from "./canonical.js";
@@ -288,19 +289,19 @@ function presentCapabilities(
 	return present;
 }
 
-function compareRows(
+export function compareRows(
 	a: { readonly profile: string; readonly productId: string },
 	b: { readonly profile: string; readonly productId: string },
 ): number {
-	if (a.profile !== b.profile) return a.profile < b.profile ? -1 : 1;
-	if (a.productId !== b.productId) return a.productId < b.productId ? -1 : 1;
-	return 0;
+	return compareKeyTuples(
+		keyTuple(a.profile, a.productId),
+		keyTuple(b.profile, b.productId),
+	);
 }
 
-function compareUnavailable(
+export function compareUnavailable(
 	a: { readonly profile: string },
 	b: { readonly profile: string },
 ): number {
-	if (a.profile !== b.profile) return a.profile < b.profile ? -1 : 1;
-	return 0;
+	return compareCodeUnits(a.profile, b.profile);
 }
