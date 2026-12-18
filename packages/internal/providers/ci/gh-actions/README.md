@@ -1823,7 +1823,8 @@ the same port, each record short-lived:
   token, the PKCE verifier) are sealed with AES-256-GCM under a second derived
   key, the record kind as associated data; a rotated session key reads them as
   absent. `state` is single-use: a read, then a delete conditional on the
-  version read. The browser still carries only an opaque cookie: the session
+  version read, made only once the browser digest matches, so a callback from
+  another browser cannot spend the real sign-in. The browser still carries only an opaque cookie: the session
   holds a GitHub user token, which stays out of the browser.
 - **Onboarding** (`stateless-app-onboarding.ts`):
   `createStatelessAppOnboarding` composes the OAuth session flow and the
