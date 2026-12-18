@@ -16,6 +16,10 @@ The first-level verbs of the `hobo` binary. `npm run docs:cli-lint` reads both
 tables: fenced command examples may use only canonical verbs, and package
 summaries may not list a retired or rejected one.
 
+An option that takes a value accepts both `--name value` and `--name=value`
+(`hobo dev --port=8080`). An empty inline value is refused, and so is an
+inline value on a switch such as `--once=true`.
+
 ## Canonical CLI Verbs
 
 | Verb | Role | Semantics | Implementation issues |
@@ -65,6 +69,20 @@ summaries may not list a retired or rejected one.
 | `replay` | observability | **Session Replay** (DOM/session reconstruction on every **App Kit**) — subcommands `list`, `get`, `open`, `summarize`, `retention`, `doctor`. Distinct from control-plane event-log replay and auth `session.*`. Local dual fixtures default-on for all App Kits (not only `web`); production flag/sample gated; `HOBO_REPLAY=0` kill switch. MCP parity via CANONICAL_VERBS. | ADR-0137 |
 | `derivative` | extensibility | Manage derived HoBo implementations; `derivative upgrade` checks descriptors, runs upcasters, and reruns conformance. | HOBO-36, HOBO-336, HOBO-386 |
 | `runbook` | SRE | Execute or replay declarative incident runbooks; write actions still pass through policy obligations. | HOBO-260, HOBO-285 |
+
+## Secret options
+
+An option that carries a secret (a token, password, API key or credential)
+never takes the secret itself. `@hobo/cli-shell` declares it with the
+`secret` option kind, whose value is a file path or `-` for standard input:
+`hobo deploy agent enroll --token-file agent.token`, or
+`hobo deploy agent enroll --token-file -` and paste the token. The parser
+returns a branded `SecretSource` (constrained in
+`packages/internal/core/cli-shell/data-models/secret_source.cue`), the only
+value `readSecretSource` reads. Passing the secret itself (`--token <value>`)
+is refused without repeating it, because shell history and process listings
+keep command lines. Commands that parse their own options declare a secret
+option with `secretOption()` and parse its value with `parseSecretSource`.
 
 ## Retired or Rejected Commands
 
