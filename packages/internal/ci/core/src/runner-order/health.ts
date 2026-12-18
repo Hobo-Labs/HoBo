@@ -1,3 +1,6 @@
+import { isFresh } from "@hobo/core/freshness";
+import { MACHINE_DISCONNECT_SLACK_MS } from "./retries.js";
+
 export type ProviderOutcome = Readonly<{
 	atMs: number;
 	started: boolean;
@@ -103,7 +106,7 @@ export function providerHealthState(
 	if (health.trippedAtMs === undefined) return "healthy";
 	const trialOut =
 		health.trialStartedAtMs !== undefined &&
-		nowMs - health.trialStartedAtMs < options.trialTimeoutMs;
+		isFresh(health.trialStartedAtMs, nowMs, options.trialTimeoutMs, 0);
 	if (trialOut) return "unhealthy";
 	return health.nextTrialAtMs !== undefined && nowMs >= health.nextTrialAtMs
 		? "trial"
@@ -122,5 +125,10 @@ export function isProviderMiss(
 	nowMs: number,
 	options: ProviderHealthOptions = PROVIDER_HEALTH_DEFAULTS,
 ): boolean {
-	return nowMs - queuedAtMs >= options.missedAfterMs;
+	return !isFresh(
+		queuedAtMs,
+		nowMs,
+		options.missedAfterMs,
+		MACHINE_DISCONNECT_SLACK_MS,
+	);
 }

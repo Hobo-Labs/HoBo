@@ -12,6 +12,7 @@ import {
 	workflowTimes,
 } from "../src/insights/job-times.js";
 import type { InsightJob, InsightRun } from "../src/insights/types.js";
+import { MACHINE_DISCONNECT_SLACK_MS } from "../src/runner-order/retries.js";
 
 const MIN = 60_000;
 function jobTimes(
@@ -185,19 +186,29 @@ describe("runnerTimes", () => {
 		const jobsAt = (nowMs: number): number | undefined =>
 			runnerTimes(stillQueued, { nowMs })[0]?.jobs;
 		expect(jobsAt(DEFAULT_MISSED_AFTER_MS - 1)).toBe(1);
-		expect(jobsAt(DEFAULT_MISSED_AFTER_MS)).toBe(1);
-		expect(jobsAt(DEFAULT_MISSED_AFTER_MS + 1)).toBe(2);
+		expect(jobsAt(DEFAULT_MISSED_AFTER_MS)).toBe(2);
 		expect(DEFAULT_MISSED_AFTER_MS).toBe(600_000);
 	});
 
 	it("honours a different waiting limit", () => {
 		const stillQueued = [run({ jobs: [queued("b", { queuedAtMs: 1_000 })] })];
 		expect(
-			runnerTimes(stillQueued, { nowMs: 6_000, missedAfterMs: 5_000 }),
+			runnerTimes(stillQueued, { nowMs: 5_999, missedAfterMs: 5_000 }),
 		).toEqual([]);
 		expect(
-			runnerTimes(stillQueued, { nowMs: 6_001, missedAfterMs: 5_000 }),
+			runnerTimes(stillQueued, { nowMs: 6_000, missedAfterMs: 5_000 }),
 		).toMatchObject([{ jobs: 1, started: 0, startedShare: 0 }]);
+	});
+
+	it("counts a queued job dated past the clock skew ahead of the report as missed", () => {
+		const queuedAtMs = 1_000 + MACHINE_DISCONNECT_SLACK_MS;
+		const stillQueued = (at: number) => [
+			run({ jobs: [queued("b", { queuedAtMs: at })] }),
+		];
+		expect(runnerTimes(stillQueued(queuedAtMs), { nowMs: 1_000 })).toEqual([]);
+		expect(
+			runnerTimes(stillQueued(queuedAtMs + 1), { nowMs: 1_000 }),
+		).toMatchObject([{ jobs: 1, started: 0 }]);
 	});
 
 	it("never counts a queued job as missed without the time of the report", () => {
