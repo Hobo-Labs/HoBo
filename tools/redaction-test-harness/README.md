@@ -80,7 +80,9 @@ reads 0 on the CPU clock; load only ever slows a run, so it cannot lift the
 fastest of many scans, and a slowed call only costs a growth measurement, in
 CPU time (`judgeInput`), and offends only if it grows past the limit when
 measured again with longer runs: a heavily loaded machine can lift one reading
-past it, and quadratic work grows about 16 both times. `assertPatternSweepLinear(pattern, search)` sweeps a
+past it, and quadratic work grows about 16 both times. An input passes when
+either measurement meets every cap (`steadierGrowth`), so one noisy doubling
+step in one reading does not fail it. `assertPatternSweepLinear(pattern, search)` sweeps a
 pattern through a caller's own search, screened against that search with a
 pattern that never matches; `assertInputLinear` screens one fixed input, for a
 fast tier; `ownPatterns(patterns, shared)` and `profilePatterns` pick what a

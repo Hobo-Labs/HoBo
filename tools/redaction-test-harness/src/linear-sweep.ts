@@ -479,8 +479,14 @@ export function judgeInput(
 		input: input.name,
 		ratio,
 		...screened,
-		growth: again.ratio < growth.ratio ? again : growth,
+		growth: steadierGrowth(growth, again),
 	};
+}
+
+export function steadierGrowth(first: Growth, second: Growth): Growth {
+	if (grewLinearly(second, SWEEP_GROWTH_MIN_MS)) return second;
+	if (grewLinearly(first, SWEEP_GROWTH_MIN_MS)) return first;
+	return second.ratio < first.ratio ? second : first;
 }
 
 export class SweepGrowthError extends Error {
