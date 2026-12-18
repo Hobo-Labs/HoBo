@@ -3,8 +3,8 @@ type State = {
 	readonly processed: Readonly<Record<string, number>>;
 	readonly stamp: Readonly<Record<string, number>>;
 };
-type Action = "Tick" | "Done" | "Duplicate" | "Accept" | "Process";
-const NEVER = 5;
+type Action = "Tick" | "Jump" | "Done" | "Stuck" | "Duplicate" | "Accept" | "Process";
+const NEVER = 7;
 export const title = "Deduplicate a webhook delivery";
 export const state = (v: State) => {
 	if (Object.values(v.processed).some((count) => count > 1)) return "Delivery processed twice";
@@ -14,8 +14,10 @@ export const state = (v: State) => {
 };
 export const step = (action: Action) =>
 	({
-		Tick: "trusted clock advances",
+		Tick: "real and host clocks advance",
+		Jump: "host clock jumps",
 		Done: "finish",
+		Stuck: "host clock at its bound",
 		Duplicate: "refuse a redelivery",
 		Accept: "accept and prune",
 		Process: "process and acknowledge",
