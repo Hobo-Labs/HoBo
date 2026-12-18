@@ -278,15 +278,16 @@ const DESCRIPTIONS: [RegExp, string, string][] = [
 
 function redact(body: JsonValue | undefined): JsonValue | undefined {
 	if (!isJsonObject(body)) return body;
-	const out: Record<string, JsonValue> = {};
-	for (const [key, value] of Object.entries(body))
-		out[key] =
+	return Object.fromEntries(
+		Object.entries(body).map(([key, value]) => [
+			key,
 			key === "content" && isJsonString(value)
 				? "<base64 file bytes>"
 				: key === "oidc_token"
 					? "<actions-oidc-token>"
-					: value;
-	return out;
+					: value,
+		]),
+	);
 }
 
 function interactionOf(exchange: Exchange): Interaction {

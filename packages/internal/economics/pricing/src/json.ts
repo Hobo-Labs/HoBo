@@ -11,8 +11,6 @@ import {
 } from "@bufbuild/protobuf";
 /* oxlint-enable anti-slop/no-shape-in-symbol-names */
 import {
-	type PricingRejected,
-	PricingRejectedSchema,
 	type QuoteScenario,
 	QuoteScenarioSchema,
 	type QuoteVector,
@@ -355,27 +353,4 @@ export function quoteVectorToJson(vector: QuoteVector): JsonValue {
 	if (!isSupportedPricingRealm())
 		throw new TypeError("unsupported pricing prototype environment");
 	return toJson(QuoteVectorSchema, vector, { alwaysEmitImplicit: true });
-}
-
-export function pricingRejectedToJson(rejection: PricingRejected): JsonValue {
-	if (!isSupportedPricingRealm())
-		throw new TypeError("unsupported pricing prototype environment");
-	return toJson(PricingRejectedSchema, rejection, {
-		alwaysEmitImplicit: true,
-	});
-}
-
-export function quoteResultFromJson(
-	value: JsonValue,
-): QuoteVector | PricingRejected | undefined {
-	if (!isSupportedPricingRealm()) return undefined;
-	try {
-		return fromJson(QuoteVectorSchema, value);
-	} catch {
-		try {
-			return fromJson(PricingRejectedSchema, value);
-		} catch {
-			return undefined;
-		}
-	}
 }
