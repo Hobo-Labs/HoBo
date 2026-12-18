@@ -113,8 +113,14 @@ function job(
 	});
 }
 
-async function configured(config = configuration()) {
-	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
+async function configured(
+	config = configuration(),
+	now: () => number = () => Date.parse(LATER),
+) {
+	const store = new SqliteCiStore(":memory:", {
+		providers: githubCiProviders,
+		now,
+	});
 	stores.push(store);
 	await store.configure(config, 0, NOW);
 	const account = (await store.configuration())?.configuration?.accounts[0];
@@ -519,8 +525,33 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
-	it("prunes completed tombstones once acknowledged work is past retention", async () => {
+	it("keeps completed tombstones when acknowledged deliveries are stamped far ahead", async () => {
 		const { store } = await configured();
+		const ahead = "2027-12-01T00:00:00Z";
+		await store.acceptWebhook(delivery("d1"));
+		const first = await store.claimWebhook(NOW, 5000);
+		if (!first) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", first.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: ahead }),
+		);
+		const second = await store.claimWebhook(ahead, 5000);
+		if (second?.deliveryId !== "d2") throw new Error("no claim for d2");
+		expect(await store.ackWebhook("d2", second.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d3", '{"id":"d3"}', { receivedAt: ahead }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once the store clock is past retention", async () => {
+		const { store } = await configured(configuration(), () =>
+			Date.parse("2027-01-01T00:00:00Z"),
+		);
 		const ack = async (id: string, now: string) => {
 			const claim = await store.claimWebhook(now, 5000);
 			if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);

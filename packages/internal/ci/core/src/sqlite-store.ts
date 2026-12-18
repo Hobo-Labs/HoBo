@@ -93,6 +93,7 @@ export class SqliteCiStore {
 		private readonly options: {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
+			now?: () => number;
 		} = { providers: new Map() },
 	) {
 		this.db = openSqlite(path);
@@ -746,28 +747,12 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const tombstoneClock = z
-				.object({
-					acknowledged: z.number().int().nullable(),
-					newest: z.number().int().nullable(),
-				})
-				.parse(
-					this.db
-						.prepare(
-							"SELECT MAX(CASE WHEN completed=1 AND attempts>0 THEN received_ms END) AS acknowledged, MAX(received_ms) AS newest FROM webhook_inbox",
-						)
-						.get(),
-				);
+			const storeNow = (this.options.now ?? Date.now)();
 			this.db
 				.prepare(
 					"DELETE FROM webhook_inbox WHERE completed=1 AND received_ms<?",
 				)
-				.run(
-					Math.min(
-						at,
-						tombstoneClock.acknowledged ?? tombstoneClock.newest ?? at,
-					) - INBOX_TOMBSTONE_RETENTION_MS,
-				);
+				.run(Math.min(at, storeNow) - INBOX_TOMBSTONE_RETENTION_MS);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed) VALUES(?,?,?,?,?,?,?,?,?,?)",
