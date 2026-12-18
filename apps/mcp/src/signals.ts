@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { isJsonString } from "@hobo-labs/core/json-value";
 import {
 	parseObservationBatch,
@@ -172,7 +173,7 @@ function investigate(
 			const { seq, atMs, durationMs, parent } = event;
 			ensure(
 				Number.isSafeInteger(seq) &&
-					seq > after &&
+					compareSequences(sequence(seq), sequence(after)) > 0 &&
 					Number.isSafeInteger(atMs) &&
 					atMs >= fromMs &&
 					atMs <= toMs,
@@ -263,7 +264,7 @@ export function createSignalProjections(
 			let after = request.after;
 			for (const row of rows) {
 				ensure(
-					row.seq > after &&
+					compareSequences(sequence(row.seq), sequence(after)) > 0 &&
 						row.observedAtMs >= fromMs &&
 						row.observedAtMs <= toMs,
 				);
@@ -399,6 +400,11 @@ export function releaseComparisonReader(options: {
 				),
 			});
 		});
-		return { rows: rows.filter((row) => row.seq > after), more: false };
+		return {
+			rows: rows.filter(
+				(row) => compareSequences(sequence(row.seq), sequence(after)) > 0,
+			),
+			more: false,
+		};
 	};
 }
