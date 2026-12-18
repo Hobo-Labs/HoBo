@@ -1,11 +1,8 @@
-export function compareText(left: string, right: string): number {
-	if (left < right) return -1;
-	return left > right ? 1 : 0;
-}
+import { compareCodeUnits, type Ordering } from "@hobo/core/order";
 
-export function compareTextIgnoringCase(left: string, right: string): number {
+export function compareTextIgnoringCase(left: string, right: string): Ordering {
 	return (
-		compareText(left.toLowerCase(), right.toLowerCase()) ||
-		compareText(left, right)
+		compareCodeUnits(left.toLowerCase(), right.toLowerCase()) ||
+		compareCodeUnits(left, right)
 	);
 }

@@ -1,4 +1,4 @@
-import { compareText } from "./order.js";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type InsightJob,
 	type InsightRun,
@@ -382,7 +382,7 @@ function offenderRows(
 		.filter((row) => row.minutes >= thresholds.minRowMinutes)
 		.sort(
 			(left, right) =>
-				right.minutes - left.minutes || compareText(left.key, right.key),
+				right.minutes - left.minutes || compareCodeUnits(left.key, right.key),
 		)
 		.slice(0, Math.max(0, thresholds.maxRows));
 }

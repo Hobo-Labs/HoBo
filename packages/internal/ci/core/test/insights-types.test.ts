@@ -1,5 +1,6 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
-import { compareText, compareTextIgnoringCase } from "../src/insights/order.js";
+import { compareTextIgnoringCase } from "../src/insights/order.js";
 import {
 	type InsightJob,
 	type InsightRun,
@@ -205,11 +206,22 @@ describe("jobKey and runJobMinutes", () => {
 });
 
 describe("text order", () => {
-	it("orders by code unit", () => {
-		expect(compareText("a", "b")).toBeLessThan(0);
-		expect(compareText("b", "a")).toBeGreaterThan(0);
-		expect(compareText("a", "a")).toBe(0);
-		expect(compareText("B", "a")).toBeLessThan(0);
+	it("compareTextIgnoringCase is a total order", () => {
+		assertTotalOrder(
+			compareTextIgnoringCase,
+			fc.constantFrom(
+				"",
+				"a",
+				"A",
+				"b",
+				"B",
+				"ab",
+				"aB",
+				"Ab",
+				"\u00e9",
+				"\u00c9",
+			),
+		);
 	});
 
 	it("can ignore case, and still orders texts that differ only in case", () => {

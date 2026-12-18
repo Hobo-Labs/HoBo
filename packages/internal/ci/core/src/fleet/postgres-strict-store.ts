@@ -2,6 +2,12 @@
 
 import { randomUUID } from "node:crypto";
 import { clone, create } from "@bufbuild/protobuf";
+import {
+	compareInstants,
+	compareSequences,
+	parseInstant,
+	sequence,
+} from "@hobo/core/order";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
@@ -974,7 +980,9 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					WorkerDeliverySchema,
 					body(activeResult.rows[0]),
 				);
-				if (active.expiresAt > now) {
+				if (
+					compareInstants(parseInstant(active.expiresAt), parseInstant(now)) > 0
+				) {
 					if (
 						active.workerId === input.workerId &&
 						active.ownerEpoch === input.ownerEpoch
@@ -1084,7 +1092,12 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			WorkerDeliverySchema,
 			body(result.rows[0]),
 		);
-		if (delivery.expiresAt <= (await this.now(client)))
+		if (
+			compareInstants(
+				parseInstant(delivery.expiresAt),
+				parseInstant(await this.now(client)),
+			) <= 0
+		)
 			rejectFleet(
 				AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
 				"delivery lease expired",
@@ -1466,7 +1479,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					.parse(result.rows[0]);
 				if (
 					current.account_id !== observation.accountId ||
-					observation.sequence <= current.sequence
+					compareSequences(
+						sequence(observation.sequence),
+						sequence(current.sequence),
+					) <= 0
 				)
 					rejectFleet(
 						AssignmentRejectionCode.FLEET_REJECTION_CODE_OBSERVATION_SEQUENCE_REGRESSED,

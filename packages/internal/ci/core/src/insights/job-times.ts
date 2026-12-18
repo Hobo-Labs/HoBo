@@ -1,4 +1,4 @@
-import { compareText } from "./order.js";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type InsightConclusion,
 	type InsightJob,
@@ -117,7 +117,7 @@ export function runnerTimes(
 		)
 		.sort(
 			(left, right) =>
-				right.jobs - left.jobs || compareText(left.key, right.key),
+				right.jobs - left.jobs || compareCodeUnits(left.key, right.key),
 		);
 }
 
@@ -254,7 +254,7 @@ export function jobTimes(
 			runners.sort(
 				(left, right) =>
 					left.medianRunMs - right.medianRunMs ||
-					compareText(left.key, right.key),
+					compareCodeUnits(left.key, right.key),
 			);
 			return {
 				job: entry.job,
@@ -266,8 +266,8 @@ export function jobTimes(
 		})
 		.sort(
 			(left, right) =>
-				compareText(left.workflow, right.workflow) ||
-				compareText(left.job, right.job),
+				compareCodeUnits(left.workflow, right.workflow) ||
+				compareCodeUnits(left.job, right.job),
 		);
 }
 
@@ -299,7 +299,8 @@ function slowestJobOf(
 		const slower =
 			slowest === undefined ||
 			medianMs > slowest.medianMs ||
-			(medianMs === slowest.medianMs && compareText(name, slowest.name) < 0);
+			(medianMs === slowest.medianMs &&
+				compareCodeUnits(name, slowest.name) < 0);
 		if (slower) slowest = { name, medianMs };
 	}
 	return slowest?.name;
@@ -348,6 +349,7 @@ export function workflowTimes(
 		)
 		.sort(
 			(left, right) =>
-				right.runs - left.runs || compareText(left.workflow, right.workflow),
+				right.runs - left.runs ||
+				compareCodeUnits(left.workflow, right.workflow),
 		);
 }
