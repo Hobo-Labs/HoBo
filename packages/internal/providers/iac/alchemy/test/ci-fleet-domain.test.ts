@@ -1,4 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -52,6 +53,10 @@ import {
 	StationFleet,
 	StationId,
 } from "../src/domain/ci/index.js";
+import {
+	compareCandidates,
+	type PoolCandidate,
+} from "../src/domain/ci/StationFleet.aggregate.js";
 
 const story = Story.make(CiFleet, {
 	layer: CiFleetHandlers,
@@ -1184,5 +1189,50 @@ describe("CiFleet Alchemy Domain model", () => {
 		);
 
 		expect(Exit.isFailure(exit)).toBe(true);
+	});
+});
+
+describe("StationFleet candidate order", () => {
+	const candidate: fc.Arbitrary<PoolCandidate> = fc
+		.record({
+			role: fc.constantFrom("primary", "overflow", "last-resort"),
+			concurrency: fc.integer({ min: 1, max: 4 }),
+			activeJobs: fc.integer({ min: 0, max: 4 }),
+			costMicros: fc.integer({ min: 0, max: 2 }),
+			priority: fc.option(fc.integer({ min: -1, max: 1 }), { nil: undefined }),
+			poolId: fc.constantFrom("a", "b", "B", "ä"),
+			payer: fc.constantFrom("local", "cloud"),
+		})
+		.map((fields) => {
+			const { priority: _localPriority, ...unprioritized } = LOCAL_POOL;
+			const pool = {
+				...unprioritized,
+				role: fields.role,
+				poolId: RunnerPoolId.make(fields.poolId),
+				concurrency: PositiveConcurrency.make(fields.concurrency),
+				activeJobs: NonNegativeCount.make(fields.activeJobs),
+				payer: PayerId.make(fields.payer),
+				health: "healthy" as const,
+				enabled: true,
+			};
+			return {
+				pool:
+					fields.priority === undefined
+						? pool
+						: { ...pool, priority: fields.priority },
+				costMicros: NonNegativeMicros.make(fields.costMicros),
+			};
+		});
+
+	it("is a total order on role, utilization, cost, priority and pool id", () => {
+		assertTotalOrder(compareCandidates, candidate, {
+			equals: (left, right) =>
+				left.pool.role === right.pool.role &&
+				left.pool.activeJobs * right.pool.concurrency ===
+					right.pool.activeJobs * left.pool.concurrency &&
+				left.costMicros === right.costMicros &&
+				(left.pool.priority ?? 0) === (right.pool.priority ?? 0) &&
+				left.pool.poolId === right.pool.poolId,
+		});
 	});
 });

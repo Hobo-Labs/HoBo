@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import { compareInstants, instant } from "@hobo/core/order";
 import * as Schema from "effect/Schema";
 import {
 	AutoPromotionPolicy,
@@ -592,7 +593,10 @@ function evaluateEligibility(
 		if (!allowed.has(entry.stageId)) continue;
 		const readyAt = entry.qualifiedAtMs + slot.requiredSoakMs;
 		const existing = earliestByUpstream.get(entry.stageId);
-		if (existing === undefined || readyAt < existing) {
+		if (
+			existing === undefined ||
+			compareInstants(instant(readyAt), instant(existing)) < 0
+		) {
 			earliestByUpstream.set(entry.stageId, readyAt);
 		}
 	}

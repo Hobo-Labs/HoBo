@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { types as utilTypes } from "node:util";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	acceptSynchronousTrue,
 	observeUnexpectedSynchronousResult,
@@ -12,7 +13,6 @@ import {
 	type DeclaredBindingCoverage,
 	type ObservedFinancialBinding,
 } from "./binding-financial-inventory.js";
-import { compareCodeUnits } from "./code-unit-order.js";
 import { AlchemyIacError } from "./errors.js";
 import { captureMutableResourceTypes } from "./lifecycle-capabilities.js";
 import {

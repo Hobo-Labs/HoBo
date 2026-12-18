@@ -1,5 +1,5 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import * as Schema from "effect/Schema";
-import { compareCodeUnits } from "../../code-unit-order.js";
 import {
 	DispatchCategory,
 	decodeNonNegativeMicros,

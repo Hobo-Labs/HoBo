@@ -1,7 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
+import { compareCodeUnits as coreOrder } from "@hobo/core/order";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { compareCodeUnits as runtimeOrder } from "../../../../economics/dispatcher/src/order.js";
 import { compareCodeUnits as modelOrder } from "../src/code-unit-order.js";
 import {
 	AccountHasActiveReservations,
@@ -49,11 +50,16 @@ import {
 	UsageEvidenceRequired,
 } from "../src/domain/dispatcher/index.js";
 
-it("keeps model ordering aligned with dispatcher ordering", () => {
-	const ids = ["", "A", "a", "z", "ä", "💡", "𐀀"];
-	for (const left of ids)
-		for (const right of ids)
-			expect(modelOrder(left, right)).toBe(runtimeOrder(left, right));
+it("keeps the worker code-unit order a total order equal to the core order", () => {
+	const text = fc.string({ unit: "binary", maxLength: 3 });
+	assertTotalOrder(modelOrder, text);
+	fc.assert(
+		fc.property(
+			text,
+			text,
+			(left, right) => modelOrder(left, right) === coreOrder(left, right),
+		),
+	);
 });
 
 const story = Story.make(DispatchRouting);

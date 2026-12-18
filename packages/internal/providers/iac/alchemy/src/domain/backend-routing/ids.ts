@@ -89,11 +89,15 @@ export const RoutingHysteresisMarks = Schema.Struct({
 	failoverAfterMs: NonNegativeMs,
 })
 	.check(
-		Schema.makeFilter((marks) => marks.switchBackBelow < marks.switchAt, {
-			title: "RoutingHysteresisMarks",
-			description:
-				"switchBackBelow must be strictly lower than switchAt to prevent flapping.",
-		}),
+		Schema.makeFilter(
+			({ switchAt: switchUtilization, switchBackBelow }) =>
+				switchBackBelow < switchUtilization,
+			{
+				title: "RoutingHysteresisMarks",
+				description:
+					"switchBackBelow must be strictly lower than switchAt to prevent flapping.",
+			},
+		),
 	)
 	.pipe(Schema.brand("RoutingHysteresisMarks"));
 export type RoutingHysteresisMarks = typeof RoutingHysteresisMarks.Type;

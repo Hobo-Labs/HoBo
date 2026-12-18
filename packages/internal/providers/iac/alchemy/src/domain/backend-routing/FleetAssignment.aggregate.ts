@@ -338,9 +338,10 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (cmd.cause === "exhaustion") {
+				const switchUtilization = state.marks.switchAt;
 				if (
 					cmd.observedUtilization === null ||
-					cmd.observedUtilization < state.marks.switchAt
+					cmd.observedUtilization < switchUtilization
 				) {
 					return new SwitchUtilizationThresholdNotReached({
 						observedUtilization: cmd.observedUtilization,

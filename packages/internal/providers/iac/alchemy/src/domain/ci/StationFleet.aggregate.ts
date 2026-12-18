@@ -1,4 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
+import {
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 import * as Schema from "effect/Schema";
 import {
 	JobDispatchId,
@@ -292,20 +298,28 @@ function utilizationRatio(pool: PoolEntry): number {
 	return pool.activeJobs / pool.concurrency;
 }
 
-function compareCandidates(
-	left: { readonly pool: PoolEntry; readonly costMicros: NonNegativeMicros },
-	right: { readonly pool: PoolEntry; readonly costMicros: NonNegativeMicros },
-): number {
-	const roleDiff =
-		ROLE_PRIORITY[left.pool.role] - ROLE_PRIORITY[right.pool.role];
-	if (roleDiff !== 0) return roleDiff;
-	const utilDiff = utilizationRatio(left.pool) - utilizationRatio(right.pool);
-	if (utilDiff !== 0) return utilDiff;
-	const costDiff = left.costMicros - right.costMicros;
-	if (costDiff !== 0) return costDiff;
-	const tierDiff = (left.pool.priority ?? 0) - (right.pool.priority ?? 0);
-	if (tierDiff !== 0) return tierDiff;
-	return left.pool.poolId.localeCompare(right.pool.poolId);
+type FleetPool = StationFleetState["pools"][number];
+
+export interface PoolCandidate {
+	readonly pool: FleetPool;
+	readonly costMicros: NonNegativeMicros;
+}
+
+function candidateKey(candidate: PoolCandidate): KeyTuple {
+	return keyTuple(
+		ROLE_PRIORITY[candidate.pool.role],
+		utilizationRatio(candidate.pool),
+		candidate.costMicros,
+		candidate.pool.priority ?? 0,
+		candidate.pool.poolId,
+	);
+}
+
+export function compareCandidates(
+	left: PoolCandidate,
+	right: PoolCandidate,
+): Ordering {
+	return compareKeyTuples(candidateKey(left), candidateKey(right));
 }
 
 export class StationFleet extends Domain.Aggregate("StationFleet", {
