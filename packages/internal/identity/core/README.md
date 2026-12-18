@@ -105,7 +105,8 @@ Gateway-weighted rollouts emit `domain.RoutingChanged` via
 `concludeExperiment` use the built-in baseline analysis/export. The baseline
 counts assignments and exposures but returns `inconclusive`: allocation counts
 are not outcome evidence. Supply an `analysis` adapter to make an evidence-based
-release decision.
+release decision. The baseline refuses an experiment that declares one variant
+twice with a `TypeError` instead of merging the two counts.
 
 `assign` and `getAssignment` report the subject's sticky allocation, while
 `expose` and `evaluateAndExpose` evaluate the current flag and record that
@@ -134,6 +135,9 @@ existing fractional flag with a percentage below 100 is refused before any
 mutation because fractional flags previously ignored that percentage. Set it to
 100 before attaching, then change the experiment's ramp explicitly. Unrelated
 fractional flags retain their existing behavior.
+Each fractional weight must be a non-negative integer: `define` and
+`pickFractionalVariant` refuse a `NaN`, negative, fractional or infinite weight
+with a `TypeError` rather than counting it as zero.
 An attached allocation, its sticky key, and its fractional key and weights are
 immutable; use a new experiment and flag to change them. Assignment is deterministic across restarts only while its
 definition and subject key remain unchanged. This allocation algorithm changes
