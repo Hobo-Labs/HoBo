@@ -3,6 +3,7 @@
  * Scope never widens. Fail-closed on critical claim divergence.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 
 import { applyClaimTransform, type MappingSpec } from "./mapping-spec.js";
 
@@ -166,7 +167,7 @@ export function verifyDualAudienceGrant(input: {
 			`${input.grant.grantId}:${input.grant.principalRef}:${input.grant.audiences.join(",")}`,
 		)
 		.digest("base64url");
-	if (expected !== input.grant.material) {
+	if (!constantTimeEqual(expected, input.grant.material)) {
 		return { ok: false, code: "dual-grant-invalid" };
 	}
 	return { ok: true };

@@ -451,6 +451,8 @@ history. Its `mocked` fidelity is compatible with HoBo's test-harness
 convention. A session aborts pending work and waits for it to settle before close
 completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
+Tests that alter a parsed policy or relay message change a typed protobuf
+clone or a null-prototype copy, never a spread of `JSON.parse` output.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test
@@ -866,7 +868,7 @@ The configuration parser rejects duplicate provider-account offers; this
 check also protects direct calls to the public router with unvalidated data.
 An unknown observation time cannot prove that completed local usage was
 included, so that usage remains counted. See the
-[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/SKILL.md)
+[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/)
 for the model, generated tests, and assumptions.
 The skill also runs weakened models, a weakened proof, and broken scratch
 implementations, then restores and reruns the generated routing properties.
@@ -884,7 +886,7 @@ stateDiagram-v2
   ReadObservations --> Refused: highest exposure exceeds budget
 ```
 
-The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/SKILL.md)
+The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/)
 models the post-claim time check. This projection hides 13 same-label steps
 from 24 modeled steps.
 

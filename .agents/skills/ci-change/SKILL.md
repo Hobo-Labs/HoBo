@@ -52,11 +52,14 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   pull request into a branch other than `main`. It reports `below=true` when
   an open pull request uses this one's head branch as its base; validation and
   the gate then skip, so a stack runs CI once, on its top layer.
+  It is skipped on every other run, so every job with `needs` must start its
+  `if` with `!cancelled()`; an implicit `success()` skips it.
 
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
-  `indexes` and runs nothing else.
+  `indexes` and runs nothing else. A pull request never splits while a
+  merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
@@ -82,6 +85,14 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   passes when `validate-retry` or `validate-direct` succeeded, or `validate`
   did, together with every group and that evidence check. It posts that
   result under the five legacy required check names.
+- When `validate` runs the whole plan itself and passes, its last step
+  (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
+  the five legacy names for merge groups and same-repository PRs, then sets
+  the `reported` output. `required-checks` then skips
+  (`needs.validate.outputs.reported != 'true'`), so a passing focused run
+  needs no second runner; a failed post leaves `reported` unset and the gate
+  job still runs. Both jobs share the `&report-gate` script. Only `validate`
+  has `checks: write`; the other validation jobs use `&validation-permissions`.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
 step list (`&validation-steps`), so a step change reaches all four.
@@ -155,6 +166,14 @@ for real ones. Known pins:
   https://relayrunner.dev/docs/get-started/overview before changing a relay.
 - An ordinary job runs with
   `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
+- A job that needs a job with an `if` (directly or through others) uses
+  `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
+  false when any job up its `needs` chain was skipped, so a skipped
+  `stack-top` would skip it too. Read `needs.X.result` wherever you read
+  `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
+  runs with `always()` for merge groups and reads every `needs.*.result`.
+  `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
+  model in `verify-ci-impact-gate` checks the gate against them.
 - Recovery and gate jobs have no relay, so they still run when the relay
   providers are stuck. `pnpm run actions:lint` holds each one to its exact
   `needs` list and runner: `required-checks`, `validation-probe`,
