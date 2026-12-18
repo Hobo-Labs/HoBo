@@ -15,9 +15,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	createOwnedOneTimeActionStore,
+	createOwnerAuthority,
 	type OwnedOneTimeActionStore,
 } from "@hobo/claims";
-import { createOwnerAuthority } from "@hobo/identity-core";
 import type { SecretRef } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";

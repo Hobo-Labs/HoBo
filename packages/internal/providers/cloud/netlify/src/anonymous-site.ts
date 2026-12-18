@@ -22,9 +22,9 @@ import type {
 	ClaimCommand,
 	ClaimCoordinatorState,
 	Instant,
+	OwnerPrincipal,
 } from "@hobo/claims";
 import { ClaimError, type OwnedOneTimeActionStore } from "@hobo/claims";
-import type { OwnerPrincipal } from "@hobo/identity-core";
 import type { SecretRef } from "@hobo/manifest-bindings";
 
 import {
