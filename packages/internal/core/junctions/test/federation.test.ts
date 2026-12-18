@@ -1,3 +1,4 @@
+import { compareSequences, type Sequence, sequence } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,14 +11,14 @@ import {
 } from "../src/index.js";
 import { makeYard } from "./helpers.js";
 
-type WitnessedTrust = Readonly<{ authority: string; sequence: number }>;
-type PinnedTrust = Readonly<{ authority: string; sequence: number }>;
+type WitnessedTrust = Readonly<{ authority: string; sequence: Sequence }>;
+type PinnedTrust = Readonly<{ authority: string; sequence: Sequence }>;
 
 let issued = 0;
 
 function trustOf(): WitnessedTrust {
 	issued += 1;
-	return { authority: `authority-${issued}`, sequence: 1 };
+	return { authority: `authority-${issued}`, sequence: sequence(1) };
 }
 
 const acceptBySequence: AcceptTrust<WitnessedTrust, PinnedTrust> = (
@@ -29,7 +30,10 @@ const acceptBySequence: AcceptTrust<WitnessedTrust, PinnedTrust> = (
 			ok: false,
 			error: { code: "proof-invalid", message: "another authority" },
 		};
-	if (pinned !== undefined && next.sequence <= pinned.sequence)
+	if (
+		pinned !== undefined &&
+		compareSequences(next.sequence, pinned.sequence) <= 0
+	)
 		return {
 			ok: false,
 			error: { code: "proof-invalid", message: "sequence not above pinned" },
