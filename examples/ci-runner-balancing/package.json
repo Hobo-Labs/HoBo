@@ -13,7 +13,8 @@
 		"local-gate": "node --import ../../scripts/lib/ts-loader.mts src/bin/local-gate.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.17.0"
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2"

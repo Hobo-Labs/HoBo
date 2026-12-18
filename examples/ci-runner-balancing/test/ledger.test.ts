@@ -79,6 +79,33 @@ describe("buildCreditLedgerView", () => {
 		expect(view.entries[0]?.effectiveMarginalCostUsd).toBe(0);
 	});
 
+	it("accepts a repeated identical snapshot and refuses conflicting ones", () => {
+		const input = {
+			providers: [provider("gh", { freeUnitsPerMonth: 2000 })],
+			envelopes: envelopes(["gh", 25, 50]),
+			seq: "s",
+		};
+		const view = buildCreditLedgerView({
+			...input,
+			snapshots: [
+				snapshot("gh", { unitsUsed: 150 }),
+				snapshot("gh", { unitsUsed: 150 }),
+			],
+		});
+		expect(view.entries[0]?.freeHeadroomUnits).toBe(1850);
+		expect(() =>
+			buildCreditLedgerView({
+				...input,
+				snapshots: [
+					snapshot("gh", { unitsUsed: 150 }),
+					snapshot("gh", { unitsUsed: 1900 }),
+				],
+			}),
+		).toThrow(
+			expect.objectContaining({ name: "DuplicateKeyConflict", key: "gh" }),
+		);
+	});
+
 	it("charges the list price once free headroom is exhausted", () => {
 		const view = buildCreditLedgerView({
 			providers: [
