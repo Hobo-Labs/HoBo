@@ -221,4 +221,7 @@ export function admissionProof(
 	console.log(
 		"Compiled path eligibility, incumbent locks and writer promotion compose with admission",
 	);
+	const baseline = guards[cases.findIndex(([name]) => name === "baseline")];
+	ok(baseline);
+	return baseline;
 }

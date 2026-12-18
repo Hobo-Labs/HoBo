@@ -4,13 +4,16 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
 import { verifyCompiler } from "./compiler.mts";
+import { verifyInstructions } from "./instructions.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
-let verified = false;
+let verified:
+	| Readonly<{ baselineRank: string; baselineProjection: string }>
+	| undefined;
 export function verifySimulation() {
-	if (verified) return;
+	if (verified) return verified;
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
@@ -247,7 +250,7 @@ export function project(model, choices) {
 	console.log(
 		"Simulation dwell, percentile crossing and plan projection obligations passed",
 	);
-	const { terms } = verifyCompiler();
+	const { terms, baselineGuard } = verifyCompiler();
 	function compile(key: string) {
 		const expression = terms.get(key);
 		ok(expression);
@@ -395,5 +398,56 @@ export function project(model, choices) {
 	] as const)
 		strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
 
-	verified = true;
+	const rankSource = read("BaselineRank.smt2");
+	const rankProof = rankSource.replace(
+		"@operations",
+		verifyInstructions().join("\n"),
+	);
+	strictEqual(run(rankProof), "sat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(appendDigit 0 paths firstDigit)", "0"],
+		["(appendDigit prefixRank nextWidth nextDigit)", "prefixRank"],
+		["(* suffixSize nextWidth)", "suffixSize"],
+		["(appendDigit tailRank nextWidth nextDigit)", "tailRank"],
+		["(< rank (* (+ choice 1) stride))", "(<= rank (* (+ choice 1) stride))"],
+		["(div rank stride)", "(mod rank stride)"],
+		["(+ (* digit stride) rest)", "(* digit stride)"],
+	] as const)
+		strictEqual(run(rankProof.replace(from, to)).split("\n")[1], "sat", from);
+	const baselineRank = rankSource.slice(
+		rankSource.indexOf("(define-fun encodeFirst"),
+		rankSource.indexOf("(define-fun initial"),
+	);
+	ok(baselineRank.includes("(define-fun winningSlot"));
+	console.log(
+		"Winning rank recovers the first baseline choice through arbitrary suffix digits",
+	);
+	const baselineProjection = read("BaselineProjection.smt2")
+		.replace("@baseline", baselineGuard)
+		.replace("@chosen", compile("select"))
+		.replace("@includeRoute", project("selected"))
+		.replace("@includeEvent", project("served"));
+	strictEqual(run(baselineProjection), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[baselineGuard, "false"],
+		["(ite required 1 optional)", "optional"],
+		[compile("select"), "1"],
+		[project("selected"), "false"],
+		[project("served"), "false"],
+		["(select ids position)", "(select ids 0)"],
+		["(ite appendFirst demandKey priorDemand)", "priorDemand"],
+		["(ite appendFirst pathKey priorPath)", "pathKey"],
+		["(= priorPath picked)", "true"],
+		["(= priorDemand demandKey)", "true"],
+	] as const)
+		strictEqual(
+			run(baselineProjection.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Every admitted baseline projects one demand and its exact selected path per allocation group",
+	);
+	verified = Object.freeze({ baselineRank, baselineProjection });
+	return verified;
 }
