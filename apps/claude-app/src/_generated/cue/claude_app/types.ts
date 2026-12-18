@@ -3,6 +3,8 @@
 export interface CueDefinitions {
 ActionOutcome?: ActionOutcome
 CallFailure?: CallFailure
+CommandReply?: CommandReply
+CommandSettings?: CommandSettings
 PinnedDashboard?: PinnedDashboard
 SampleFailure?: SampleFailure
 SourceStatus?: SourceStatus
@@ -18,8 +20,32 @@ tool: string
 export interface CallFailure {
 code: string
 message?: string
+result?: {
+content?: {
+text?: string
+type: string
+[k: string]: unknown | undefined
+}[]
+payload?: unknown
+[k: string]: unknown | undefined
+}
 retryable?: boolean
 [k: string]: unknown | undefined
+}
+export interface CommandReply {
+code: string
+data?: {
+[k: string]: unknown | undefined
+}
+message: string
+ok: boolean
+remediation?: string[]
+status: string
+[k: string]: unknown | undefined
+}
+export interface CommandSettings {
+camp: string
+project: string
 }
 export interface PinnedDashboard {
 id: string

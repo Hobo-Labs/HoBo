@@ -27,7 +27,7 @@ type Tracked = Readonly<{
 
 type Updates = ReadonlyMap<string, Tracked>;
 
-const SERVER_CONFIG = `{
+const MONITOR_CONFIG = `{
   "mcpServers": {
     "hobo-monitor": {
       "command": "hobo-mcp",
@@ -35,6 +35,31 @@ const SERVER_CONFIG = `{
     }
   }
 }`;
+
+const HOBO_CONFIG = `{
+  "mcpServers": {
+    "hobo": {
+      "command": "hobo-mcp"
+    }
+  }
+}`;
+
+export type SetupReason = "no-mcp" | "offline" | "commands";
+
+const SETUP_COPY = {
+	offline: {
+		title: "Connect HoBo Monitor",
+		lead: "The overview reads one project through the hobo-monitor server on your computer. It only reads, and needs no credentials.",
+		extension: "HoBo Monitor",
+		config: MONITOR_CONFIG,
+	},
+	commands: {
+		title: "Connect HoBo",
+		lead: "Commands run through the hobo server on your computer, with the credentials of your own secret store.",
+		extension: "HoBo",
+		config: HOBO_CONFIG,
+	},
+} as const;
 
 const NOTICES = {
 	invalid:
@@ -56,36 +81,35 @@ function noticeOf(
 export function Setup({
 	reason,
 	onRetry,
-}: Readonly<{ reason: "no-mcp" | "offline"; onRetry?: () => void }>) {
-	return (
-		<section data-slot="setup" aria-labelledby="setup-title">
-			<h2 id="setup-title">Connect HoBo</h2>
-			{reason === "no-mcp" ? (
+}: Readonly<{ reason: SetupReason; onRetry?: () => void }>) {
+	if (reason === "no-mcp")
+		return (
+			<section data-slot="setup" aria-labelledby="setup-title">
+				<h2 id="setup-title">Open HoBo in Claude Desktop</h2>
 				<p>
 					This page reads HoBo running on your computer, which only the Claude
 					desktop app can reach. Open it there.
 				</p>
-			) : (
-				<>
-					<p>
-						This page reads one project through the <code>hobo-monitor</code>{" "}
-						server on your computer. It only reads, and needs no credentials.
-					</p>
-					<ol>
-						<li>
-							In the Claude desktop app, open Settings, then Developer, then
-							Edit Config, and add:
-							<pre>{SERVER_CONFIG}</pre>
-						</li>
-						<li>Restart Claude.</li>
-					</ol>
-					{onRetry ? (
-						<button type="button" onClick={onRetry}>
-							Check again
-						</button>
-					) : null}
-				</>
-			)}
+			</section>
+		);
+	const copy = SETUP_COPY[reason];
+	return (
+		<section data-slot="setup" aria-labelledby="setup-title">
+			<h2 id="setup-title">{copy.title}</h2>
+			<p>{copy.lead}</p>
+			<ol>
+				<li>
+					In Claude Desktop, install the {copy.extension} extension. Or open
+					Settings, then Developer, then Edit Config, and add:
+					<pre>{copy.config}</pre>
+				</li>
+				<li>Restart Claude.</li>
+			</ol>
+			{onRetry ? (
+				<button type="button" onClick={onRetry}>
+					Check again
+				</button>
+			) : null}
 		</section>
 	);
 }

@@ -15,5 +15,14 @@ import "strings"
 	code:       string & strings.MinRunes(1) & strings.MaxRunes(64)
 	message?:   string
 	retryable?: bool
+	result?: {
+		content?: [...{
+			type:  string
+			text?: string
+			...
+		}]
+		payload?: _
+		...
+	}
 	...
 }
