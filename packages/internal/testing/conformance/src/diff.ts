@@ -58,9 +58,20 @@ function firstDiffJson(
 	if (isJsonObject(expected) && isJsonObject(actual)) {
 		const keys = unique([...Object.keys(expected), ...Object.keys(actual)]);
 		for (const key of keys) {
+			const expectedValue = expected[key];
+			const actualValue = actual[key];
+			if (
+				!Object.hasOwn(expected, key) ||
+				!Object.hasOwn(actual, key) ||
+				expectedValue === undefined ||
+				actualValue === undefined
+			) {
+				return { path, expected, actual };
+			}
+
 			const diff = firstDiffJson(
-				expected[key] ?? null,
-				actual[key] ?? null,
+				expectedValue,
+				actualValue,
 				joinPath(path, key),
 			);
 			if (diff) {

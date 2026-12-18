@@ -47,6 +47,19 @@ claim. Their package tests cover those boundaries.
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
 
+The `@hobo/core/untrusted-record` entrypoint is the one parser for records
+read from JSON, YAML, CUE or protobuf input. `parseUntrustedJson`,
+`parseUntrustedValue` and `parseUntrustedRecord` copy own data properties only
+into `ReadonlyMap` records and frozen lists, so keys such as `__proto__`,
+`constructor` and `toString` stay data. They throw `UntrustedRecordError`
+with the offending path for accessors, symbol keys, sparse arrays, class
+instances, cycles, non-finite numbers and nesting deeper than 256 levels.
+`screenKeys` and `findScreenedKey` apply a key screen at every depth, and
+`toNullPrototypeJson` returns frozen null-prototype JSON for code that needs
+`JsonObject`. A fast-check property compares every lookup and screen with a
+`Map` reference model over nested input that uses those keys at any depth.
+The anti-slop rule `no-untrusted-record-member-access` points here.
+
 The `@hobo/core/cue` entrypoint is the runtime behind the parsers that
 `hobo-codegen` generates from CUE (`src/_generated/cue/parse.ts`). `cueParser`
 wraps a generated validator: `check` returns the deep-frozen copy branded as
@@ -311,7 +324,7 @@ and projected integer costs for CI and hosting. Strict admission requires a
 native-bound label supplied by the caller; the caller must authenticate that
 evidence. Omitted constraints mean none; an explicit non-array constraints
 value, including `null`, is refused. The
-[verification skill](../../../../.agents/skills/verify-shared-budget-policy/SKILL.md)
+[verification skill](../../../../.agents/skills/verify-shared-budget-policy/)
 records generated implementation tests, the bounded state model, the
 unbounded arithmetic obligations, and their assumptions.
 
