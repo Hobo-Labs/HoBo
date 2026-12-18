@@ -13,18 +13,14 @@ import * as Effect from "effect/Effect";
 import { isRivetAsyncResult } from "./rivet-synchronous-authority.js";
 import {
 	createNativeWebSocketMapper,
+	disabledReplay,
 	type RivetWebSocketMapperOptions,
 } from "./rivet-websocket-bindle-mapper.js";
-import { inspectRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
+import {
+	inspectRivetWebSocketDurableObject,
+	own,
+} from "./rivet-websocket-durable-object.js";
 
-function own(value: unknown, key: string): unknown {
-	if (typeof value !== "object" || value === null || types.isProxy(value))
-		return undefined;
-	const field = Object.getOwnPropertyDescriptor(value, key);
-	return field && Object.hasOwn(field, "value") && field.enumerable
-		? field.value
-		: undefined;
-}
 function list(value: unknown): readonly string[] | undefined {
 	if (
 		!Array.isArray(value) ||
@@ -41,22 +37,6 @@ function list(value: unknown): readonly string[] | undefined {
 		result.push(item);
 	}
 	return result;
-}
-function replayDisabled(value: unknown): boolean {
-	if (
-		!Array.isArray(value) ||
-		types.isProxy(value) ||
-		Object.getPrototypeOf(value) !== Array.prototype ||
-		value.length !== 1 ||
-		Reflect.ownKeys(value).length !== 2
-	)
-		return false;
-	const annotation = own(value, "0");
-	return (
-		own(annotation, "provider") === "hobo" &&
-		own(annotation, "option") === "session-replay" &&
-		own(own(annotation, "config"), "enabled") === false
-	);
 }
 function recordKeys(value: unknown): readonly string[] | undefined {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
@@ -215,7 +195,7 @@ export function createRivetWebSocketKvBindleMappers<
 			own(declaration, "stableId") !==
 				`websocket:${identity.applicationName}` ||
 			!same(own(declaration, "declaredAllow"), identity.allow) ||
-			!replayDisabled(own(declaration, "annotations")) ||
+			!disabledReplay(own(declaration, "annotations")) ||
 			!same(own(declaration, "dependsOn"), ["kv"]) ||
 			!same(recordKeys(declarations), [grant.resourceName]) ||
 			!dependency ||
