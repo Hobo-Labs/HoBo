@@ -33,6 +33,7 @@ import {
 	readRunnerRouting,
 	routingLabels,
 } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -96,40 +97,38 @@ describe("the dependency-free routing reader", () => {
 
 	it("refuses a policy the zod parser refuses", () => {
 		const base = JSON.parse(fixture("valid", "runner-routing.json"));
+		assert.ok(parseRunnerRouting(withFields(base, {})));
+		assert.ok(parseWithZod(withFields(base, {})));
 		const variants = [
-			{ ...base, extra: true },
-			{ ...base, localRunner: "false" },
-			{ ...base, queue: { ...base.queue, maxQueued: 0 } },
-			{ ...base, queue: { ...base.queue, maxQueued: 1001 } },
-			{ ...base, queue: { ...base.queue, maxWaitSeconds: 1.5 } },
-			{ ...base, labels: { ...base.labels, github: "Ubuntu-24.04" } },
-			{ ...base, box: { ...base.box, trunkLend: true } },
-			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
-			{ ...base, box: { ...base.box, slots: 65 } },
-			{ ...base, mainWorkspaceParallelCap: 33 },
-			{
-				...base,
+			withFields(base, { extra: true }),
+			withFields(base, { localRunner: "false" }),
+			withFields(base, { queue: { ...base.queue, maxQueued: 0 } }),
+			withFields(base, { queue: { ...base.queue, maxQueued: 1001 } }),
+			withFields(base, { queue: { ...base.queue, maxWaitSeconds: 1.5 } }),
+			withFields(base, { labels: { ...base.labels, github: "Ubuntu-24.04" } }),
+			withFields(base, { box: { ...base.box, trunkLend: true } }),
+			withFields(base, { box: { ...base.box, jobAdmission: "poll" } }),
+			withFields(base, { box: { ...base.box, slots: 65 } }),
+			withFields(base, { mainWorkspaceParallelCap: 33 }),
+			withFields(base, {
 				mergeGroup: { reusePrFabric: "false", minPoolHealth: "healthy" },
-			},
-			{ ...base, mergeGroup: { reusePrFabric: false } },
-			{
-				...base,
+			}),
+			withFields(base, { mergeGroup: { reusePrFabric: false } }),
+			withFields(base, {
 				mergeGroup: { reusePrFabric: false, minPoolHealth: "down" },
-			},
-			{ ...base, mergeGroup: null },
-			{
-				...base,
+			}),
+			withFields(base, { mergeGroup: null }),
+			withFields(base, {
 				mergeGroup: {
 					reusePrFabric: true,
 					minPoolHealth: "healthy",
 					extra: true,
 				},
-			},
-			{
-				...base,
+			}),
+			withFields(base, {
 				externalPools: [{ labels: [], runnerNamePrefix: "a", maxRunners: 1 }],
-			},
-			{ ...base, verdict: { ...base.verdict, stallMs: 1000 } },
+			}),
+			withFields(base, { verdict: { ...base.verdict, stallMs: 1000 } }),
 			null,
 			[],
 		];
@@ -156,10 +155,11 @@ describe("the dependency-free routing reader", () => {
 		const { mergeGroup: _omitted, ...absent } = fixturePolicy;
 		assert.equal(parseRunnerRouting(absent), undefined);
 		assert.deepEqual(
-			parseRunnerRouting({
-				...fixturePolicy,
-				mergeGroup: { reusePrFabric: false, minPoolHealth: "degraded" },
-			})?.mergeGroup,
+			parseRunnerRouting(
+				withFields(fixturePolicy, {
+					mergeGroup: { reusePrFabric: false, minPoolHealth: "degraded" },
+				}),
+			)?.mergeGroup,
 			{ reusePrFabric: false, minPoolHealth: "degraded" },
 		);
 	});
@@ -245,26 +245,34 @@ describe("the routing slip, read without dependencies (M4)", () => {
 			"[]",
 			"{",
 			"1",
-			JSON.stringify({ ...slip, version: "1" }),
-			JSON.stringify({ ...slip, version: 1.5 }),
-			JSON.stringify({ ...slip, relay: null }),
-			JSON.stringify({ ...slip, relay: {} }),
-			JSON.stringify({ ...withoutIssuedAt, issued_at: issuedAt }),
+			JSON.stringify(withFields(slip, { version: "1" })),
+			JSON.stringify(withFields(slip, { version: 1.5 })),
+			JSON.stringify(withFields(slip, { relay: null })),
+			JSON.stringify(withFields(slip, { relay: {} })),
+			JSON.stringify(withFields(withoutIssuedAt, { issued_at: issuedAt })),
 			JSON.stringify(withoutIssuedAt),
-			JSON.stringify({ ...slip, issuedAt: "2026-11-13T16:00:00Z" }),
-			JSON.stringify({ ...slip, issuedAt: "2026-02-30T16:00:00.000Z" }),
-			JSON.stringify({ ...slip, expiresAt: "2026-11-13T16:10:00.001Z" }),
-			JSON.stringify({ ...slip, classes: [] }),
-			JSON.stringify({ ...slip, classes: { ...slip.classes, pr: null } }),
-			JSON.stringify({
-				...slip,
-				classes: { ...slip.classes, pr: { ...slip.classes.pr, tier: "" } },
-			}),
-			JSON.stringify({
-				...slip,
-				relay: { ...slip.relay, commit: "C7EC8D449" },
-			}),
-			JSON.stringify({ ...slip, repository: "hobo-labs/hobo/extra" }),
+			JSON.stringify(withFields(slip, { issuedAt: "2026-11-13T16:00:00Z" })),
+			JSON.stringify(
+				withFields(slip, { issuedAt: "2026-02-30T16:00:00.000Z" }),
+			),
+			JSON.stringify(
+				withFields(slip, { expiresAt: "2026-11-13T16:10:00.001Z" }),
+			),
+			JSON.stringify(withFields(slip, { classes: [] })),
+			JSON.stringify(
+				withFields(slip, { classes: { ...slip.classes, pr: null } }),
+			),
+			JSON.stringify(
+				withFields(slip, {
+					classes: { ...slip.classes, pr: { ...slip.classes.pr, tier: "" } },
+				}),
+			),
+			JSON.stringify(
+				withFields(slip, {
+					relay: { ...slip.relay, commit: "C7EC8D449" },
+				}),
+			),
+			JSON.stringify(withFields(slip, { repository: "hobo-labs/hobo/extra" })),
 		];
 		for (const text of texts) {
 			const contextFor = { ...context };

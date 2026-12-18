@@ -353,6 +353,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Projections** (`src/projections/`) — built on `@hobo/data-cqrs`'s `defineProjection`.
   The **DeploymentView** read store rebuilds from zero; a **snapshot** is only a
   cache, never a source of truth. Emits `projection.*`.
+  The **credential-audit** projection folds `identity.Issued`, `identity.Rotated`
+  and `identity.Revoked` with the token, session and connection families; an SVID
+  revocation lands on the correlation timeline and counts toward `revokeCount`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
   the Planner consults. Manifest installs append `resource.DefinitionRegistered`

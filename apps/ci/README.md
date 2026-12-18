@@ -198,6 +198,8 @@ construction. Proxy selection uses the first nonempty `HTTPS_PROXY`,
 `https_proxy`, `ALL_PROXY`, or `all_proxy`;
 the bypass list uses `NO_PROXY` then `no_proxy`. The extra CA bundle uses
 `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, then `REQUESTS_CA_BUNDLE`.
+The process keeps the TLS contexts built for at most 16 distinct trust bundles
+and drops the least recently used one beyond that.
 Oversized responses and cancellation after dispatch fail with an uncertain
 outcome. `PrivateOwnerRequestError` indicates the request could not be prepared;
 cancellation before dispatch raises `AbortError`. `PrivateOwnerDispatchError`

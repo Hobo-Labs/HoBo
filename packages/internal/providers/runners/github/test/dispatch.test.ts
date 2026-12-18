@@ -189,6 +189,31 @@ describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", (
 		assert.equal(github?.effectiveMarginalCost, 0.006);
 	});
 
+	it("ranks by the whole job's cost, so partial free headroom still counts", () => {
+		const registry = createExecutionHostRegistry([
+			fixtureSibling("mostly-free", "1.0000"),
+			fixtureSibling("cheap-paid", "0.5000"),
+		]);
+		const decision = selectExecutionHost(
+			{
+				category: "runner",
+				dispatchId: "d-partial",
+				units: 10,
+				ledgerView: ledger({
+					"mostly-free": { [SKU]: { freeHeadroom: 9 } },
+					"cheap-paid": { [SKU]: { freeHeadroom: 0 } },
+				}),
+			},
+			registry,
+		);
+
+		assert.equal(decision.selectedProvider, "mostly-free");
+		assert.deepEqual(
+			decision.candidates.map((candidate) => candidate.totalCost),
+			[1, 5],
+		);
+	});
+
 	it("pinning a provider opts out of routing and says so in the fact", () => {
 		const registry = createExecutionHostRegistry([
 			githubRunner(),

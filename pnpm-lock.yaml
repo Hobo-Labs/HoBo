@@ -675,6 +675,9 @@ importers:
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/internal/providers/runners/agent37
+      '@hobo/secrets-1password':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/1password
       '@hobo/secrets-bitwarden':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/bitwarden
@@ -3226,6 +3229,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/gitops:
     dependencies:

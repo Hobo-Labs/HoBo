@@ -435,6 +435,8 @@ history. Its `mocked` fidelity is compatible with HoBo's test-harness
 convention. A session aborts pending work and waits for it to settle before close
 completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
+Tests that alter a parsed policy or relay message change a typed protobuf
+clone or a null-prototype copy, never a spread of `JSON.parse` output.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test

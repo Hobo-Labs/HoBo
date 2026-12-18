@@ -658,7 +658,9 @@ with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
 (the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head. Lower layers are
-validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
+workspace package and the stack as a whole spans several. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull

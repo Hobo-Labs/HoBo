@@ -16,6 +16,10 @@ The first-level verbs of the `hobo` binary. `npm run docs:cli-lint` reads both
 tables: fenced command examples may use only canonical verbs, and package
 summaries may not list a retired or rejected one.
 
+An option that takes a value accepts both `--name value` and `--name=value`
+(`hobo dev --port=8080`). An empty inline value is refused, and so is an
+inline value on a switch such as `--once=true`.
+
 ## Canonical CLI Verbs
 
 | Verb | Role | Semantics | Implementation issues |

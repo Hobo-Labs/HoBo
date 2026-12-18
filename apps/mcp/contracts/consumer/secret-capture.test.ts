@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	type CapturePublicKey,
 	createSecretCaptureApp,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
 } from "../../src/index.js";
@@ -71,7 +72,12 @@ function body(outcome: SecretCaptureOutcome) {
 	return outcome.kind === "result" ? outcome.result : outcome.error;
 }
 
-type Ticket = { ticketId: string; name: string; key: CapturePublicKey };
+type Ticket = {
+	ticketId: string;
+	name: string;
+	key: CapturePublicKey;
+	formToken: string;
+};
 
 describe("secret-capture-mcp-app pact", () => {
 	it("names the MCP Apps host as consumer and the capture app as provider", () => {
@@ -109,9 +115,15 @@ describe("secret-capture-mcp-app pact", () => {
 		expect(opened).toMatchObject(
 			interaction("capture_secret opens").response.body,
 		);
-		const ticket = roundTrip<{ structuredContent: Ticket }>(
-			JSON.stringify(opened),
-		).structuredContent;
+		const shown = roundTrip<{
+			structuredContent: Omit<Ticket, "key" | "formToken">;
+			_meta: Record<string, Pick<Ticket, "key" | "formToken">>;
+		}>(JSON.stringify(opened));
+		const ticket: Ticket = {
+			...shown.structuredContent,
+			...shown._meta[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY],
+		};
+		const value = synthetic("SYNTHETIC-webhook", 24);
 		const submitted = roundTrip<{ structuredContent: JsonObject }>(
 			JSON.stringify(
 				body(
@@ -119,10 +131,8 @@ describe("secret-capture-mcp-app pact", () => {
 						"submit_secret_value",
 						{
 							ticketId: ticket.ticketId,
-							sealed: await sealAsTheFormDoes(
-								ticket,
-								synthetic("SYNTHETIC-webhook", 24),
-							),
+							formToken: ticket.formToken,
+							sealed: await sealAsTheFormDoes(ticket, value),
 						},
 						APPS,
 					),
