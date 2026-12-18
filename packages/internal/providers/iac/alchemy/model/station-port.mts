@@ -161,7 +161,7 @@ for (const [from, to, index] of [
 		"sat",
 		from,
 	);
-export function verifySubmission(decisions: string) {
+export function verifySubmission(decisions: string, targets: string) {
 	const endpoint = script
 		.slice(script.indexOf("(declare-const"), script.indexOf("(check-sat)"))
 		.replaceAll(/\bincumbent\b/g, "hasRoute");
@@ -254,5 +254,58 @@ export function verifySubmission(decisions: string) {
 		strictEqual(check(bridge.replace(from, to)).split("\n")[0], "sat", from);
 	console.log(
 		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
+	);
+	const paths =
+		endpointTerms.slice(0, endpointTerms.indexOf("(declare-const pathId")) +
+		endpointTerms
+			.slice(
+				endpointTerms.indexOf("(declare-const paths"),
+				endpointTerms.indexOf(
+					"(check-sat)",
+					endpointTerms.indexOf("(declare-const paths"),
+				),
+			)
+			.replaceAll(/\bcurrent\b/g, "hasExpected")
+			.replaceAll(/\btarget\b/g, "hasDestination")
+			.replaceAll(/\bexpected\b/g, "expectedKey")
+			.replaceAll(/\bnext\b/g, "selectedHop");
+	const command = targets.slice(
+		targets.indexOf("(declare-datatype Target"),
+		targets.indexOf("(define-fun bound "),
+	);
+	const identities = [
+		bridge
+			.slice(
+				0,
+				bridge.indexOf("(push)", bridge.indexOf("(assert actor_dispatch)")),
+			)
+			.replaceAll(/\bcurrent\b/g, "hasExpected")
+			.replaceAll(/\btarget\b/g, "hasDestination"),
+		paths,
+		command,
+		read("EndpointSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(identities), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(= expected (select records expectedKey))", "true"],
+		["(= destination (select records to))", "true"],
+		["(= incumbent (identical current expected))", "true"],
+		["(= same (identical current destination))", "true"],
+		["(select bindings old)", "(select bindings selectedHop)"],
+		["(select bindings selectedHop)", "(select bindings old)"],
+		["(endpoint priorPath)", "(endpoint plannedPath)"],
+		["(endpoint plannedPath)", "(endpoint priorPath)"],
+		["(= hasExpected (distinct expectedKey 0))", "true"],
+		["(= hasDestination (distinct to 0))", "true"],
+		["(= (backend left) (backend right))", "true"],
+		["(= (provider left) (provider right))", "true"],
+	] as const)
+		strictEqual(
+			check(identities.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	console.log(
+		"Actor submission preserves the prior and selected endpoint identities through the station decision",
 	);
 }
