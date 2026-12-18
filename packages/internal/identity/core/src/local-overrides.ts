@@ -101,5 +101,5 @@ export function decryptLocalOverrides(
 			);
 		}
 	}
-	return Object.freeze({ ...parsed });
+	return Object.freeze(Object.assign(Object.create(null), parsed));
 }

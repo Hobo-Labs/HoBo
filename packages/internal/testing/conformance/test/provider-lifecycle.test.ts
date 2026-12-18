@@ -311,6 +311,16 @@ describe("scratch stack reconcile semantics", () => {
 		expect(stack.state.list()).toHaveLength(1);
 	});
 
+	it("treats a stable field named __proto__ as data when comparing", async () => {
+		const stack = createScratchStack();
+		const before = await stack.deploy({
+			...DESIRED,
+			stables: JSON.parse('{"region":"scratch-east","__proto__":{"zone":"a"}}'),
+		});
+		const after = await stack.deploy(DESIRED);
+		expect(after.instanceId).not.toBe(before.instanceId);
+	});
+
 	it("mints a new instance id when a declared-stable field changes", async () => {
 		const stack = createScratchStack();
 		const before = await stack.deploy(DESIRED);
