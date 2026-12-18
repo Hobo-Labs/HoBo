@@ -230,7 +230,7 @@ The explicit `maximize-credits` objective prioritizes usable free allocation.
 The highest active configured threshold wins. Recovery restores the lower or
 normal profile, and an empty offer list pauses new admissions.
 
-[The Station example](../../../core/stations/README.md#ci-budget-routing) shows the wiring.
+[The Station example](../../../core/stations/README.md#budget-driven-routing-transitions) shows the wiring.
 Signal cycles and crossed state persist with account policy. Each crossing or
 recovery advances its scoped cycle once, so a later publication that skips an
 even number of edges preserves the state. Delayed facts and replay cannot undo
@@ -257,7 +257,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -1295,7 +1295,7 @@ These names chose where work ran before routing was committed in
 `scripts/test/routing-name-guard.test.ts` fails on any read. Exhaustively:
 `HOBO_CI_ROUTE`, `HOBO_CI_ROUTE_MAX_WAIT_SECONDS`,
 `HOBO_CI_ROUTE_MAX_QUEUED`, `HOBO_CI_TRUNK_RUNNER`, `HOBO_CI_LOCAL_RUNNER`
-(the repository variable; not `scripts/local-runner.ts`'s switch),
+(the repository variable),
 `HOBO_CI_INCLUDE_OWN_RUN`, `HOBO_CI_ATTESTED`, `HOBO_CI_FLEET_ROUTES`,
 `HOBO_CI_FLEET_VERDICT_*`, `HOBO_CI_FLEET_REPORTER_ID`,
 `HOBO_CI_FLEET_EXTERNAL_POOLS_JSON`, `HOBO_CI_FLEET_REPORTERS_JSON`,
@@ -1556,18 +1556,15 @@ refused `runner-host-config-unsupported`.
 <dir> --version <image release tag> --base-url https://<host>/<path>/`
 (`scripts/build-controller-release.mts`) bundles the box worker daemon
 (`scripts/isolated-worker-daemon-main.mts`, artifact
-`hobo-ci-worker-release`) and the local runner (`scripts/local-runner.ts`,
-`hobo-ci-local-runner-release`) with esbuild into one self-contained
-`<hex>.mjs` each (only `node:` imports remain; the entry guards of the
-other modules it inlines are dead), and adds each to
+`hobo-ci-worker-release`) with esbuild into one self-contained
+`<hex>.mjs` (only `node:` imports remain; the entry guards of the
+other modules it inlines are dead), and adds it to
 `index.<artifact>.json`, the `{version, url, digest}` list an HTTP_INDEX
 Freight subscription reads. A release has no checkout around it, so what an
 entry would derive from its own place must be given
-(`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker and
-`HOBO_CI_LOCAL_STATE_DIRECTORY` for a local runner, else it refuses to
-start. `test/controller-release.test.ts` builds the real entries, stages the
-local runner's release by digest and has the supervisor start it until it
-advertises that digest.
+(`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker, else it
+refuses to start. `test/controller-release.test.ts` builds the real entry and
+checks that a release file never guesses a path from its own place.
 
 **Release identity.** A release's digest is the sha256 of its bytes; the
 worker image's is its OCI manifest digest, and the two never match. So a
@@ -1584,8 +1581,7 @@ reports `runner-host-release-unresolved`.
 
 Start the supervisor in place of the daemon: `HOBO_CI_WORKER_DB=<journal>
 HOBO_CI_CONTROLLER_RELEASE=<first release file> node
-scripts/controller-supervisor.mts` (`HOBO_CI_CONTROLLER_ARGS='["daemon"]'`
-for a local runner's release). The first release is hashed, staged and
+scripts/controller-supervisor.mts`. The first release is hashed, staged and
 requested once; after that the agent's requests decide.
 
 #### Runbook
