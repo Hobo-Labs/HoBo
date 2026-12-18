@@ -88,6 +88,16 @@ export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
 				isJsonString(portRaw) || isJsonNumber(portRaw)
 					? Number(portRaw)
 					: undefined;
+			if (
+				port !== undefined &&
+				(!/^\d{1,5}$/u.test(String(portRaw)) || port > 65535)
+			)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_CLI_USAGE",
+					message: "--port takes a whole number from 0 to 65535.",
+				};
 
 			if (deps.serveProject) {
 				const startedAt = Date.now();
