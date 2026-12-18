@@ -5,7 +5,11 @@ import {
 	scanDeclaredTrainables,
 } from "ts-autocode-grounding";
 import type ts from "typescript";
-import { isPlainIdentifier, isReservedWord } from "./identifiers.js";
+import {
+	isPlainIdentifier,
+	isReservedWord,
+	shadowsGlobal,
+} from "./identifiers.js";
 import { typescript } from "./lazy-typescript.js";
 import { MARKERS, mayHoldMarkedClass } from "./marker-prefilter.js";
 import { projectPath, scannedSources } from "./source-files.js";
@@ -202,9 +206,11 @@ function scanAmbient(
 	for (const { method } of declared.operations) {
 		const why = isReservedWord(method)
 			? "a reserved word"
-			: method === "defineGrounding"
-				? "the name it imports defineGrounding by"
-				: undefined;
+			: shadowsGlobal(method)
+				? "a global it would shadow"
+				: method === "defineGrounding"
+					? "the name it imports defineGrounding by"
+					: undefined;
 		if (why !== undefined) {
 			throw new CodegenError(
 				"HOBO_CODEGEN_SOURCE_PARSE",
