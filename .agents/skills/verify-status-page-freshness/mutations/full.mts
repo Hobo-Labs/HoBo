@@ -9,7 +9,7 @@ import {
 const cases: readonly (readonly [string, string, string])[] = [
 	[
 		"budget-validation",
-		"!Number.isSafeInteger(budgetMs) || budgetMs < 0",
+		"!Number.isSafeInteger(value) || value < 0",
 		"false"
 	],
 	[

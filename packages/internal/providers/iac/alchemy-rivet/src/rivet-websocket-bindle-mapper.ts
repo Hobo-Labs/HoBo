@@ -30,6 +30,7 @@ import {
 } from "./rivet-synchronous-authority.js";
 import {
 	inspectRivetWebSocketDurableObject,
+	own,
 	type RivetWebSocketKvBinding,
 } from "./rivet-websocket-durable-object.js";
 import type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
@@ -73,14 +74,6 @@ function captureResourceTypes(input: readonly string[]): readonly string[] {
 	return Object.freeze(result);
 }
 
-function own(value: unknown, key: string): unknown {
-	if (typeof value !== "object" || value === null || types.isProxy(value))
-		return undefined;
-	const field = Object.getOwnPropertyDescriptor(value, key);
-	return field && Object.hasOwn(field, "value") && field.enumerable
-		? field.value
-		: undefined;
-}
 function strings(value: unknown): readonly string[] | undefined {
 	if (
 		!Array.isArray(value) ||
@@ -98,7 +91,7 @@ function strings(value: unknown): readonly string[] | undefined {
 	}
 	return captured;
 }
-function disabledReplay(value: unknown): boolean {
+export function disabledReplay(value: unknown): boolean {
 	if (
 		!Array.isArray(value) ||
 		types.isProxy(value) ||
