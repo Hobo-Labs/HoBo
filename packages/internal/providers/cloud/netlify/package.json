@@ -34,6 +34,7 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/secrets-locators": "workspace:*"
 	},
