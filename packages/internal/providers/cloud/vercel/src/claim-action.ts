@@ -12,8 +12,8 @@ import type {
 	Instant,
 	OneTimeActionRef,
 	OwnedOneTimeActionStore,
+	OwnerPrincipal,
 } from "@hobo/claims";
-import type { OwnerPrincipal } from "@hobo/identity-core";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef, redactSecretRef } from "@hobo/secrets-locators";
 
