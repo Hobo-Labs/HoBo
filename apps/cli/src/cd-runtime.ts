@@ -148,7 +148,10 @@ import {
 	loadDeclaredRails,
 	memoizedImporter,
 } from "./cd-declared-rails.js";
-import { defaultModuleImporter } from "./cd-delivery-module.js";
+import {
+	defaultModuleImporter,
+	type ModuleImporter,
+} from "./cd-delivery-module.js";
 import type { CdDeployHost } from "./cd-deploy.js";
 import {
 	bindAppleObservation,
@@ -251,6 +254,7 @@ export type CdRuntimeOptions = Readonly<{
 	 * modules exporting `yards`/`camps`, parsed once (cd-topology.ts).
 	 */
 	topologyFiles?: readonly string[];
+	importModule?: ModuleImporter;
 	/** Extra topology sources (e.g. an imported ClusterProfile inventory). */
 	topology?: readonly TopologyReader[];
 	http?: HttpTransport;
@@ -488,6 +492,7 @@ async function openComposedCdRuntime(
 		(options.simulate ||
 			options.topologyFiles?.length ||
 			options.topology?.length ||
+			options.importModule ||
 			options.yards?.length ||
 			options.env.HOBO_CD_APPLICATION_TARGETS ||
 			options.env.HOBO_CD_TOPOLOGY ||
@@ -500,7 +505,7 @@ async function openComposedCdRuntime(
 	const files = enrollment ? [enrollment.path] : (options.topologyFiles ?? []);
 	// One evaluation per module: Camps and Rails are read from the same files.
 	const importModule = memoizedImporter(
-		enrollment?.importModule ?? defaultModuleImporter,
+		enrollment?.importModule ?? options.importModule ?? defaultModuleImporter,
 	);
 	const declared = await loadTopologyFiles(files, {
 		cwd: options.cwd,
