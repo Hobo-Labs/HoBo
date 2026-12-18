@@ -1,5 +1,6 @@
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
+import { fetchFromTransport } from "../src/index.js";
 import { pactBackedTransport } from "../src/pact-chaos.js";
 
 const pact = parsePactDocument({
@@ -24,6 +25,11 @@ const pact = parsePactDocument({
 			description: "read a json record",
 			request: { method: "GET", path: "/records/1" },
 			response: { status: 200, body: { id: "1" } },
+		},
+		{
+			description: "delete a record",
+			request: { method: "DELETE", path: "/records/1" },
+			response: { status: 204 },
 		},
 		{
 			description: "check a missing object",
@@ -73,5 +79,16 @@ describe("pactBackedTransport response bodies", () => {
 			headers: {},
 			body: "",
 		});
+	});
+
+	it("lets a fetch-based driver receive a recorded null-body status", async () => {
+		const world = pactBackedTransport(pact);
+		const response = await fetchFromTransport(world.transport)(
+			"https://provider.example.test/records/1",
+			{ method: "DELETE" },
+		);
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe("");
+		expect(world.countUnmatched()).toBe(0);
 	});
 });
