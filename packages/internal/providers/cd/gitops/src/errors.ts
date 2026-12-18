@@ -47,6 +47,10 @@ export const GITOPS_FAILURES = Object.freeze({
 		remediation:
 			"The engine synced the revision but reports it degraded or failed. Read the engine's conditions for the failing resource; roll back through HoBo, not the engine.",
 	},
+	"gitops-publisher-duplicate": {
+		remediation:
+			"Two different publishers are configured under one target name. Give each cd-gitops publisher a distinct name (argo-cd or flux).",
+	},
 	"gitops-publisher-unknown": {
 		remediation:
 			"The delivery policy names a publisher target with no configured publisher. Configure a cd-gitops publisher with that name (argo-cd or flux).",
