@@ -325,6 +325,40 @@ describe("hobo ci signals", () => {
 	});
 });
 
+describe("hobo ci signals on malformed GitHub timestamps", () => {
+	const valid = job(start, {
+		id: 11,
+		name: "test",
+		labels: ["hobo"],
+		runner: "hobo-a",
+		conclusion: "success",
+		waitMs: 10_000,
+		runMs: 10 * minute,
+	});
+	it.each([
+		["a job", { ...run(1, start) }, { ...valid, created_at: "garbage" }],
+		["a run", { ...run(1, start), created_at: "garbage" }, valid],
+	])(
+		"refuses %s created at an unreadable time instead of reading it as 1970",
+		async (_, listed, listedJob) => {
+			const result = await insights(
+				"signals",
+				github(
+					new Map([
+						["repos/acme/app", repository],
+						[
+							"repos/acme/app/actions/runs?per_page=50",
+							JSON.stringify({ workflow_runs: [listed] }),
+						],
+						[jobsPath(1), JSON.stringify({ jobs: [listedJob] })],
+					]),
+				),
+			);
+			expect(result.code).toBe("HOBO_CI_GITHUB_FAILED");
+		},
+	);
+});
+
 describe("hobo ci diagnose", () => {
 	const failedRun = run(7, start, { conclusion: "failure" });
 	const log = [

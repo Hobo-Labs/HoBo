@@ -89,6 +89,15 @@ export function parseEvalResult(value: JsonValue | undefined): EvalResult {
 	for (const [metric, score] of Object.entries(result.scores)) {
 		unitInterval(score, `evalResult.scores.${metric}`);
 	}
+	for (const [metric, count] of Object.entries(result.metricSampleCounts)) {
+		const path = `evalResult.metricSampleCounts.${metric}`;
+		if (!Object.hasOwn(result.scores, metric)) {
+			fail(path, "count for a scored metric", count);
+		}
+		if (count > result.sampleCount) {
+			fail(path, `count at most sampleCount ${result.sampleCount}`, count);
+		}
+	}
 	return freeze(result);
 }
 
@@ -148,6 +157,19 @@ export function evaluatePromotionGate(
 			failures.push(`eval: metric ${metric} score ${score} is not finite`);
 		} else if (score < floor) {
 			failures.push(`eval: ${metric} ${score} below floor ${floor}`);
+		}
+		const counts = input.evalResult.metricSampleCounts;
+		const coverage =
+			(Object.hasOwn(counts, metric) ? counts[metric] : undefined) ??
+			input.evalResult.sampleCount;
+		if (
+			score !== undefined &&
+			coverage < input.evalResult.sampleCount &&
+			coverage < input.thresholds.minSamples
+		) {
+			failures.push(
+				`eval: metric ${metric} scored on ${coverage} samples below min ${input.thresholds.minSamples}`,
+			);
 		}
 	}
 

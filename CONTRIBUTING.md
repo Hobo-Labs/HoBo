@@ -133,6 +133,11 @@ Separate commits on one branch still count together. For an upper layer, set
 `HOBO_ARCHITECTURE_BASE=<parent-branch>` when committing and run
 `pnpm agent:check -- --base=<parent-branch>` before review.
 
+A stack lands as one PR: merge each layer into its parent from the top down,
+then queue the bottom PR. CI then checks each folded layer on its own. The
+commits a layer adds, and any change made while merging it, must stay within
+one package.
+
 ## Pull request expectations
 
 Use offline checks and fixtures to validate drafts. Advance the draft after
