@@ -73,6 +73,9 @@ the catalog.
   type. A string, number or boolean is coerced with `String()`, as
   `parseApplicationRequest` does; anything else is refused with
   `param <name> must be a scalar`.
+- `parseParams` and `fillTemplate` read supplied values by own property only,
+  so a parameter or token named `constructor` or `__proto__` resolves to its
+  supplied value or default, never an inherited member.
 
 This workspace is internal to HoBo.
 
