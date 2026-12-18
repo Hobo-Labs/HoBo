@@ -6,6 +6,7 @@ import {
 	parseSolutionRecipe,
 	type RecipeCompilation,
 	type RecipeCompilationAccepted,
+	RecipeCompileError,
 	type SolutionRecipe,
 } from "../src/index.js";
 import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
@@ -316,6 +317,29 @@ describe("compileRecipe", () => {
 		);
 		const result = accepted(compileRecipe(compileInputFor(report)));
 		expect(result.claims.earliestDeadlineMs).toBe(NOW + 60 * 60 * 1000);
+	});
+
+	it("refuses two different evidence records for one product", () => {
+		const [record] = EVIDENCE;
+		if (record === undefined) throw new Error("missing fixture evidence");
+		const conflicting = { ...record, adapterVersion: "2.0.0" };
+		expect(() =>
+			compileRecipe(
+				compileInputFor(inbox, { evidence: [...EVIDENCE, conflicting] }),
+			),
+		).toThrow(RecipeCompileError);
+	});
+
+	it("accepts the same evidence record handed over twice", () => {
+		const [record] = EVIDENCE;
+		if (record === undefined) throw new Error("missing fixture evidence");
+		const once = accepted(compileRecipe(compileInputFor(inbox)));
+		const twice = accepted(
+			compileRecipe(
+				compileInputFor(inbox, { evidence: [...EVIDENCE, { ...record }] }),
+			),
+		);
+		expect(twice.trustEvidenceRefs).toEqual(once.trustEvidenceRefs);
 	});
 
 	it("fails closed on stale evidence rather than ranking it lower", () => {

@@ -55,6 +55,11 @@ declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
 value of the offer.
 
+The evidence snapshot holds at most one record per product. The same record
+handed over twice counts once; two different records for one product raise
+`RecipeCompileError` (`INVALID_COMPILE_INPUT`), so the compiler never trusts
+whichever was listed last.
+
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
 planner, or claim reducer.
