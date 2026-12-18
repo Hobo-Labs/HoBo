@@ -326,7 +326,7 @@ function requireProfileString(
 	key: string,
 	pattern?: RegExp,
 ): string {
-	const value = obj[key];
+	const value = Object.hasOwn(obj, key) ? obj[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new TypeError(`hobo profile.alchemyAuth.${key} required`);
 	}
