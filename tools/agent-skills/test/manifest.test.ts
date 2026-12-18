@@ -289,6 +289,22 @@ describe("checkSkillsConformance", () => {
 		}
 	});
 
+	it("treats a folder holding only VERIFY.md as a formal check, not a skill", async () => {
+		const root = await scratchTree({
+			ok: "---\nname: ok\ndescription: fine\n---\n",
+			"verify-thing": null,
+			stray: null,
+		});
+		await writeFile(path.join(root, "verify-thing", "VERIFY.md"), "# check\n");
+		const issues = await checkSkillsConformance(root, {
+			strictSkillNames: [],
+		});
+		expect(issues.map((issue) => issue.skill)).toEqual(["stray"]);
+		await rm(path.join(root, "stray"), { recursive: true });
+		const manifest = await loadSkillsManifest(root);
+		expect(manifest.skills.map((s) => s.name)).toEqual(["ok"]);
+	});
+
 	it("reports missing SKILL.md, duplicates, and unparseable frontmatter", async () => {
 		const root = await scratchTree({
 			ok: "---\nname: ok\ndescription: fine\n---\n",
