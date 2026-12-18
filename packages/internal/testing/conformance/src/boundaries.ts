@@ -608,6 +608,7 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/internal/providers/packs/better-auth->packages/internal/identity/core",
 	"packages/internal/providers/iac/alchemy->packages/internal/providers/packs/better-auth",
 	"packages/internal/providers/iac/alchemy->packages/internal/identity/core",
+	"packages/internal/core/claims->packages/internal/identity/core",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the

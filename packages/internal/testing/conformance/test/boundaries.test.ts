@@ -1194,3 +1194,29 @@ describe("portable packages delegate provider SDKs", () => {
 		expect(providerSdkOf("@vercel/sdk-extra")).toBeUndefined();
 	});
 });
+
+describe("claims binds one-time actions to identity owner principals", () => {
+	const CLAIMS = "packages/internal/core/claims";
+
+	it("@hobo/claims -> @hobo/identity-core is permitted", () => {
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({
+					from: CLAIMS,
+					to: "packages/internal/identity/core",
+				}),
+			]).errors,
+		).toEqual([]);
+	});
+
+	it.each([
+		"packages/internal/identity/secret-store-claim",
+		"packages/internal/economics/dispatcher",
+		"apps/cli",
+	])("@hobo/claims -> %s is still refused", (to) => {
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from: CLAIMS, to })])
+				.errors,
+		).not.toEqual([]);
+	});
+});
