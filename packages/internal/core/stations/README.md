@@ -170,7 +170,11 @@ offering", and nothing stronger.
 
 `applyRoutingObservations` merges provider `observe.health` / `observe.location`
 signals into a topology before synthesis. Missing signals stay best-effort
-(degraded notes); confirmed health/location can yield a non-degraded plan.
+(degraded notes); confirmed health/location can yield a non-degraded plan. Two identical
+readings of one backend are accepted; two different readings throw
+`DuplicateKeyConflict`, and the routing control loop denies such a health signal
+with `health-observations-invalid`. `createRoutingControlLoop` throws when its
+cost model gives one backend two different costs.
 
 `synthesizeRoutingPlan` is the pure Station-side bridge from a portable topology
 snapshot plus an existing `PolicyDecision` to a parsed `RoutingPlan`. Missing
