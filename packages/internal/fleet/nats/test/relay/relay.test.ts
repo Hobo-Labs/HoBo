@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	type DeviceKeys,
 	type FleetBus,
@@ -177,7 +178,10 @@ describe("the bus-relay transport", () => {
 			if (!outcome.ok) return;
 			await outcome.value.write(secret);
 			expect(
-				(await readBytes(outcome.value, secret.length)).equals(secret),
+				constantTimeEqual(
+					await readBytes(outcome.value, secret.length),
+					secret,
+				),
 			).toBe(true);
 			await outcome.value.close();
 		}
