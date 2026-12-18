@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import type {
 	BillingPeriod,
 	Commitment,
@@ -128,7 +129,10 @@ export function commitmentBucket(
 				"STALE_OBSERVATION",
 				`commitment ${commitment.id} balance predates the current bucket`,
 			);
-		if (at >= current.end || horizon > current.end)
+		if (
+			compareInstants(instant(at), instant(current.end)) >= 0 ||
+			compareInstants(instant(horizon), instant(current.end)) > 0
+		)
 			throw new PricingFault(
 				"PRICING_MODEL_UNSUPPORTED",
 				`commitment ${commitment.id} ${commitment.bucketGranularity} bucket does not cover the action window`,
