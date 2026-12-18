@@ -90,7 +90,7 @@ function decodeObject(body: string, what: string): JsonObject {
 }
 
 function child(record: JsonObject, key: string, what: string): JsonObject {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonObject(value) || value === null || Array.isArray(value)) {
 		contractChanged(`${what} is missing its ${key} object`);
 	}
@@ -98,7 +98,7 @@ function child(record: JsonObject, key: string, what: string): JsonObject {
 }
 
 function optionalChild(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonObject(value) || value === null || Array.isArray(value)) {
 		return {};
 	}
@@ -120,7 +120,7 @@ function requireCount(
 	what: string,
 	fallback?: number,
 ): number {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (value === undefined && fallback !== undefined) return fallback;
 	if (!isJsonNumber(value) || !Number.isInteger(value) || value < 0) {
 		contractChanged(`${what} field ${key} is not a whole non-negative number`);
