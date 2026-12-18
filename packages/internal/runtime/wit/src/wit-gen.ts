@@ -354,9 +354,9 @@ async function normalizeGeneratedTree(root: string) {
 			.replace(/\r\n/g, "\n")
 			.replace(/[ \t]+$/gm, "")
 			.replace(/\s+$/u, "");
-		const moduleText = /\b(export|import)\b/.test(normalized)
-			? normalized
-			: `${normalized}\nexport {};`;
-		await writeFile(path, `${moduleText}\n`);
+		const lines = /\b(export|import)\b/.test(normalized)
+			? [normalized]
+			: [normalized, "export {};"];
+		await writeFile(path, [...lines, ""].join("\n"));
 	}
 }
