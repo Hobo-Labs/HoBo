@@ -98,5 +98,17 @@ export default defineConfig({
 				"anti-slop-effect/no-service-constructor-imports": "error",
 			},
 		},
+		{
+			files: ["packages/**/src/**", "apps/**/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-codegen",
+					specifier: "./tools/oxlint/anti-slop/codegen/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-codegen/no-unsafe-source-interpolation": "error",
+			},
+		},
 	],
 });
