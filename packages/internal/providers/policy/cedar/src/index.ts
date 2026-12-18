@@ -96,9 +96,18 @@ export interface CedarGatePlaneOptions {
 	tokenProvider?: () => Promise<string> | string;
 }
 
+function cedarStringLiteral(value: string): string {
+	const escaped = value.replace(/[\\"\p{Cc}]/gu, (char) =>
+		char === "\\" || char === '"'
+			? `\\${char}`
+			: `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`,
+	);
+	return `"${escaped}"`;
+}
+
 function cedarEntity(kind: string, id: string): string {
 	const type = kind.length > 0 ? kind[0]?.toUpperCase() + kind.slice(1) : "Any";
-	return `${type}::"${id}"`;
+	return `${type}::${cedarStringLiteral(id)}`;
 }
 
 function jsonObjectFromContext(
@@ -122,7 +131,7 @@ export function buildCedarRequest(input: {
 			input.request.subject.kind,
 			input.request.subject.id,
 		),
-		action: `Action::"${input.request.action}"`,
+		action: `Action::${cedarStringLiteral(input.request.action)}`,
 		resource: cedarEntity(
 			input.request.resource.kind,
 			input.request.resource.id,

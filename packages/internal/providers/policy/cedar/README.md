@@ -9,7 +9,10 @@ dependency points provider->contracts only (no cycle).
 
 - **Authorization request**: POST `/v1/is_authorized` on a cedar-agent with
   `principal` / `action` / `resource` entity literals derived from the Policy
-  IR request plus a `context` carrying phase + costQuota.
+  IR request plus a `context` carrying phase + costQuota. Ids and actions are
+  written as escaped Cedar strings (`\\`, `\"` and `\u{..}` for control
+  characters), so an id such as `adm\u{69}n` stays that literal id and never
+  becomes `admin`, and a quote cannot end the literal.
 - **Fail-closed**: only an explicit `"Allow"` decision allows; transport
   errors and non-200s DENY with `policy-engine-unavailable` — an unreachable
   policy engine never allows.

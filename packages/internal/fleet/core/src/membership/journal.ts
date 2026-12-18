@@ -35,27 +35,6 @@ export function memberSubject(id: MemberId): string {
 	return `member.${id}`;
 }
 
-const RECORD_EVENTS: ReadonlySet<FleetEventType> = new Set<FleetEventType>([
-	"fleet.EnrollmentRequested",
-	"fleet.MemberDeclared",
-	"fleet.KeyApproved",
-	"fleet.EnrollmentAccepted",
-	"fleet.EnrollmentRejected",
-	"fleet.MemberActivated",
-	"fleet.MembershipAssigned",
-	"fleet.KeysRotated",
-	"fleet.IdentityKeyRotated",
-	"fleet.MemberSuspended",
-	"fleet.MemberResumed",
-	"fleet.MemberLocked",
-	"fleet.MemberUnlocked",
-	"fleet.MemberRevoked",
-]);
-
-export function changesRecord(type: FleetEventType): boolean {
-	return RECORD_EVENTS.has(type);
-}
-
 function journalled(record: MemberRecord): MemberRecord {
 	return create(MemberRecordSchema, {
 		...record,
