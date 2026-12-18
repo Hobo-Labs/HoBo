@@ -49,7 +49,7 @@ function documentOf(text: string): JsonObject {
 }
 
 function named(document: JsonObject, list: string, name: string): JsonObject {
-	const entries = document[list];
+	const entries = Object.hasOwn(document, list) ? document[list] : undefined;
 	const entry = isJsonArray(entries)
 		? entries.find(
 				(candidate) => isJsonObject(candidate) && candidate.name === name,
@@ -64,7 +64,7 @@ function named(document: JsonObject, list: string, name: string): JsonObject {
 }
 
 function text(body: JsonObject, field: string): string | undefined {
-	const value = body[field];
+	const value = Object.hasOwn(body, field) ? body[field] : undefined;
 	return isJsonString(value) && value !== "" ? value : undefined;
 }
 

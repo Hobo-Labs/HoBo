@@ -65,7 +65,8 @@ through the JSON guards in `src/json.ts`.
   Kubernetes form (`realizationParameters.manifest`, or a known `productId`
   with `realizationParameters.spec`) refuses the whole Set
   (`kube-object-unrenderable`): a partial apply would converge a Camp to
-  something nobody declared.
+  something nobody declared. Manifest metadata is copied into a
+  null-prototype record, so a key named `__proto__` stays data.
 - **Secrets never travel** (`kube-secret-refused`, I9).
 - **Make before break (OCM).** A new Set is a new ManifestWork; the previous
   work is deleted only after the new one is observed Applied and Available and every workload's WellKnownStatus feedback says ready (fail closed: an omitted ready count is zero, no feedback is `ocm-feedback-missing`).
