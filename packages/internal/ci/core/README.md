@@ -143,6 +143,12 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
+Completed delivery IDs stay as tombstones for seven days by the store's own
+clock (the `now` option, `Date.now` by default), recorded when each delivery is
+accepted. The receiver's `receivedAt` stamp still drives the rate window and
+body replay check, but a delivery stamped ahead or behind cannot age
+tombstones out. Inboxes created before this column start their retention one
+rate window before the store opens, so backfilled rows never count as recent.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not
