@@ -4220,9 +4220,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
-      '@hobo/identity-core':
-        specifier: workspace:*
-        version: link:../../../identity/core
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
