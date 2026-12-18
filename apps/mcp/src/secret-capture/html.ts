@@ -1,5 +1,7 @@
 import { SECRET_CAPTURE_SEAL_SOURCE } from "./seal.js";
 
+export const SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY = "hobo/secretCaptureForm";
+
 export const SECRET_CAPTURE_TOKEN_VALUES: ReadonlySet<string> = new Set([
 	"#ffffff",
 	"#101010",
@@ -253,7 +255,7 @@ const SCRIPT = `(function () {
         referrerPolicy: "no-referrer"
       }).then(function (response) { return response.json(); });
     }
-    return request("tools/call", { name: "submit_secret_value", arguments: { ticketId: ticket.ticketId, sealed: sealed } })
+    return request("tools/call", { name: "submit_secret_value", arguments: { ticketId: ticket.ticketId, formToken: ticket.formToken, sealed: sealed } })
       .then(function (result) { return (result && result.structuredContent) || {}; });
   }
 
@@ -302,7 +304,10 @@ const SCRIPT = `(function () {
     }
     if (message.method === "ui/notifications/tool-result") {
       var content = message.params && message.params.structuredContent;
-      if (content && content.ticketId && content.key) show(content);
+      var meta = message.params && message.params._meta;
+      var form = meta && meta[${JSON.stringify(SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY)}];
+      if (content && content.ticketId && form && form.key && form.formToken)
+        show(Object.assign({}, content, { key: form.key, formToken: form.formToken }));
       else if (content && content.message) say(content.message);
       return;
     }
