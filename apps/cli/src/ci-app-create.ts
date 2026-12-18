@@ -37,6 +37,7 @@ import {
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
 import type { CommandResult } from "@hobo/commands";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
@@ -335,7 +336,10 @@ async function proveTunnel(
 		}).catch(() => undefined);
 		if (
 			answer?.status === 204 &&
-			answer.headers.get("x-hobo-receiver") === token
+			constantTimeEqual(
+				answer.headers.get("x-hobo-receiver") ?? undefined,
+				token,
+			)
 		)
 			return;
 		await delay(2_000);

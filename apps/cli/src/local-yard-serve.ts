@@ -1,6 +1,5 @@
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { loadBindleDefinition, NoBindleError } from "@hobo/commands";
-import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	attachNamedEndpoints,
 	createInMemoryMeteringSink,
@@ -35,7 +34,8 @@ import {
 	DEFAULT_DEV_PORT,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
-import { isJsonObject, isJsonString } from "./json.js";
+import { isJsonString } from "./json.js";
+import { listenOnLoopback } from "./loopback-server.js";
 
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */
@@ -121,55 +121,6 @@ function componentDescriptor(
 			},
 		},
 	};
-}
-
-async function listen(handler: FetchHandler, port: number): Promise<Server> {
-	const server = createServer(
-		guardLoopbackRequests((req, res) => {
-			const chunks: Buffer[] = [];
-			req.on("data", (chunk: Buffer) => {
-				chunks.push(chunk);
-			});
-			req.on("end", () => {
-				void (async () => {
-					try {
-						const bound = server.address();
-						const boundPort =
-							bound !== null && isJsonObject(bound) ? bound.port : port;
-						const authority =
-							isJsonString(req.headers.host) && req.headers.host.length > 0
-								? req.headers.host
-								: `127.0.0.1:${boundPort}`;
-						const url = new URL(req.url ?? "/", `http://${authority}`);
-						const body = Buffer.concat(chunks);
-						const method = req.method ?? "GET";
-						const init: RequestInit = {
-							method,
-							// SAFETY: assertion required at this I/O or test boundary.
-							headers: req.headers as HeadersInit,
-						};
-						if (!["GET", "HEAD"].includes(method) && body.length > 0) {
-							init.body = body;
-						}
-						const response = await handler(new Request(url, init));
-						res.writeHead(
-							response.status,
-							Object.fromEntries(response.headers.entries()),
-						);
-						res.end(Buffer.from(await response.arrayBuffer()));
-					} catch (error) {
-						res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-						res.end(String(error));
-					}
-				})();
-			});
-		}),
-	);
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(port, "127.0.0.1", () => resolve());
-	});
-	return server;
 }
 
 /**
@@ -267,7 +218,7 @@ export async function serveBindleOnLocalYard(options: {
 	});
 
 	const endpoints: ComponentEndpoint[] = [];
-	const serviceDiscovery: Record<string, string> = {};
+	const discoveryEntries: [string, string][] = [];
 
 	for (const entry of privateEntries) {
 		const url = internalRouterBase(definition.name, entry.name);
@@ -280,7 +231,7 @@ export async function serveBindleOnLocalYard(options: {
 			external: false,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		emit(`hobo dev: private ${entry.kind}:${entry.name} → ${url} (no TCP)`);
 	}
@@ -296,7 +247,7 @@ export async function serveBindleOnLocalYard(options: {
 			const httpRes = await componentHost.handleHttp(componentId, httpReq);
 			return httpResponseToWeb(httpRes);
 		};
-		const server = await listen(publicHandler, requestedPort);
+		const server = await listenOnLoopback(publicHandler, requestedPort);
 		const address = server.address();
 		if (address === null || isJsonString(address)) {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -313,7 +264,7 @@ export async function serveBindleOnLocalYard(options: {
 			external: true,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		servers.push(server);
 		emit(`hobo dev: Yard exposed ${entry.kind}:${entry.name} at ${url}`);
@@ -342,9 +293,10 @@ export async function serveBindleOnLocalYard(options: {
 	});
 	// Overlay named discovery keys onto services__* (prefer named when portless).
 	for (const [key, value] of Object.entries(named.serviceDiscovery)) {
-		serviceDiscovery[key] = value;
+		discoveryEntries.push([key, value]);
 		process.env[key] = value;
 	}
+	const serviceDiscovery = Object.fromEntries(discoveryEntries);
 
 	emit(
 		`hobo dev: Camp injected discovery [${Object.keys(serviceDiscovery).join(", ")}] ` +
