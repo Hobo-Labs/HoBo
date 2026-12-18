@@ -48,6 +48,10 @@
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
 		},
+		"./loopback": {
+			"types": "./dist/loopback.d.ts",
+			"default": "./dist/loopback.js"
+		},
 		"./job": {
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"
