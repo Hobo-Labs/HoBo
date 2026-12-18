@@ -11,6 +11,7 @@ import {
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { firstFailure } from "./commercial-admission.mts";
+import { precisionPredicate, removeBlock } from "./precision.mts";
 import {
 	atRank,
 	chosenIteration,
@@ -2753,4 +2754,72 @@ for (const [from, to] of [
 	strictEqual(check(scoreReplay.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Compiled risk accumulation and certificate scores agree at every normalized distribution boundary",
+);
+const unitPower = 10n ** 512n;
+let stripped = "(to_int scaled)";
+const stages: string[] = [];
+for (let width = 256; width >= 1; width /= 2) {
+	const factor = 10n ** BigInt(width);
+	const name = "z" + width;
+	stages.push(`(let ((${name} ${removeBlock(stripped, String(factor))})) `);
+	stripped = name;
+}
+for (let scale = 1; scale <= 512; scale++) {
+	let zeros = 512 - scale;
+	let padding = 10n ** BigInt(zeros);
+	for (let width = 256; width >= 1; width /= 2) {
+		ok(zeros >= 0 && zeros < 2 * width);
+		const block = 10n ** BigInt(width);
+		if (zeros >= width) {
+			zeros -= width;
+			strictEqual(padding % block, 0n);
+			padding /= block;
+		} else strictEqual(block % (10n * padding), 0n);
+	}
+	strictEqual(zeros, 0);
+	strictEqual(padding, 1n);
+}
+const reduction = stages.join("") + stripped + ")".repeat(stages.length);
+const matchPrecision =
+	/^\s*\(define-fun commercialPrecision \(\(x Real\)\) Bool\s+\(let \(\(m (.+)\)\)\n([\s\S]*)$/.exec(
+		precisionPredicate,
+	);
+const predicateBody = matchPrecision?.[2];
+const magnitude = matchPrecision?.[1];
+ok(magnitude);
+ok(predicateBody);
+ok(predicateBody.includes(reduction));
+const predicate = predicateBody
+	.trim()
+	.slice(0, -2)
+	.replace(reduction, "normalized");
+const replay = read("PrecisionReplay.smt2")
+	.replace("@guard", emit(overflow))
+	.replace("@limit", String(bound))
+	.replaceAll("@unit", String(unitPower))
+	.replace("@magnitude", magnitude)
+	.replace("@predicate", predicate);
+strictEqual(
+	check(replay),
+	"unsat\nunsat\nunsat\nunsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to, slot] of [
+	["(is_int scaled)", "true", 3],
+	["(is_int m)", "false", 1],
+	["(< normalized", "(< 0", 2],
+	["(= normalized absolute)", "true", 2],
+	["(distinct (mod absolute 10) 0)", "true", 0],
+] as const) {
+	const mutant =
+		slot < 1 || from.startsWith("(=")
+			? replay.replace(from, to)
+			: replay.replace(predicate, predicate.replace(from, to));
+	strictEqual(
+		check(mutant).split("\n")[slot === 0 ? 0 : slot + 1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Normalized signed decimal admission agrees with the certificate across integer, fractional and overprecision values",
 );

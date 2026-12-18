@@ -113,6 +113,7 @@ const registered = new Set([
 	"SampleWindow",
 	"RiskFold",
 	"ScoreReplay",
+	"PrecisionReplay",
 	"Provider",
 	"ProviderOrder",
 	"InvoiceFold",
