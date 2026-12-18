@@ -119,12 +119,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
-    group on a 4-CPU relay. Each worker uploads `validation-part-N`.
+    group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
+    runs whenever `validate` succeeds with groups, even when `stack-top` was
+    skipped, as it is for every pull request into `main`, merge group and push.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. For split same-repository PRs
-    whose workers did not record their own evidence, it first checks every
-    `validation-part-*` result against the plan and records the tested tree.
+  - `required-checks` is `PR impact gate`. When `validate` passed on its own
+    runner, its last step has already posted the five required check names
+    and set the `reported` output, so this job is skipped instead of waiting
+    for a second hosted runner to do four seconds of work; GitHub counts a
+    job skipped by its `if` as passing. In every other case it runs: for
+    split same-repository PRs whose workers did not record their own
+    evidence, it first checks every `validation-part-*` result against the
+    plan and records the tested tree, and it reports failure whenever
+    validation failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -230,8 +238,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   those shards needs the complete lockfile, the group installs everything. The
   data-live group installs its seven data and broker packages and their
   dependencies: 47 of 226 projects on 2026-12-17. A full install there took
-  40–48 seconds; the 64-project pricing install took 20–26 seconds.
-  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
+  40–48 seconds; the 64-project pricing install took 20–26 seconds. The
+  pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs;
+  a whole-workspace affected plan keeps the full install. Unrecognized install
+  requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
@@ -300,10 +311,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
-  the current Fabric workflow alongside the standalone workflows. A second job
-  publishes the required check names from validation. The job itself is
-  `PR impact gate`; it also posts the five alias contexts the `main` ruleset
-  still requires.
+  the current Fabric workflow alongside the standalone workflows. A single-runner
+  validation posts the required check names itself; otherwise a second job,
+  `PR impact gate`, publishes them from the validation results. Either way the
+  five alias contexts the `main` ruleset still requires are posted.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
@@ -363,6 +374,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   `Secret scan`, `artifact signing and install verification` and the legacy
   developer cold-loop context. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
+  A relay that needs another job starts its `if` with `!cancelled()` and
+  checks that job's result. Without the guard, a skipped ancestor such as
+  `stack-top` on a pull request into `main` skips the relay and its job, so a
+  split validation never runs its groups. `actions:lint` enforces this.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
@@ -640,12 +655,18 @@ into a branch other than `main`, the `stack-top` job looks for an open pull
 request based on its head branch. When one exists, validation and the PR impact
 gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+`release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
+(the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head. Lower layers are
 validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
 requests based on `main`, so a stack top's evidence is never reused.
+
+On every other run `stack-top` is skipped. GitHub skips a job whose `needs`
+chain holds a skipped job unless its `if` uses a status function, so each job
+that depends on another in `hobo-ci.yml` starts its `if` with `!cancelled()`.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

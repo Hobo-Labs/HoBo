@@ -1,7 +1,7 @@
 import { firstHeaderMismatch } from "./headers.js";
 import { isJsonObject, type JsonObject } from "./json.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
-import { isRecursiveSubset } from "./subset.js";
+import { matchesPactBody } from "./subset.js";
 
 export interface ProviderStub {
 	readonly name: string;
@@ -59,7 +59,7 @@ export async function verifyPact(
 		}
 
 		if (expected.body !== undefined) {
-			if (!isRecursiveSubset(expected.body, actual.body)) {
+			if (!matchesPactBody(expected.body, actual.body)) {
 				const mismatch = findBodyMismatch(expected.body, actual.body);
 				failures.push({
 					description: interaction.description,
@@ -83,7 +83,7 @@ function findBodyMismatch<Expected, Actual>(
 	actual: Actual,
 	path = "$",
 ): string | undefined {
-	if (isRecursiveSubset(expected, actual, path)) {
+	if (matchesPactBody(expected, actual, path)) {
 		return undefined;
 	}
 
@@ -100,7 +100,7 @@ function findBodyMismatch<Expected, Actual>(
 
 	for (const key of Object.keys(expectedRecord)) {
 		const childPath = `${path}.${key}`;
-		if (!(key in actualRecord)) {
+		if (!Object.hasOwn(actualRecord, key)) {
 			return `body field ${childPath} is missing`;
 		}
 		const nested = findBodyMismatch(
