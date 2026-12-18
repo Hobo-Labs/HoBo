@@ -579,7 +579,7 @@ function principalFrom(value: JsonValue | undefined): PrincipalRef | null {
 }
 
 function requireField(obj: JsonObject, field: string): string {
-	const value = obj[field];
+	const value = Object.hasOwn(obj, field) ? obj[field] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new RemoteBrokerClientError(
 			`missing field ${field}`,

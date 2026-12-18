@@ -1136,7 +1136,10 @@ snapshot folding, and answers the CLI's queries. `hobo down` replays the same lo
 to tear resources down in reverse dependency order. Boundary payloads are parsed
 by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
-messages.
+messages. Flags, profile fields, plugin exports and other parsed records are read by
+own property only, and records rebuilt from parsed input (CD wire output, the
+Agent37 CI proposal) use null prototypes, so keys such as `__proto__` and
+`constructor` stay data.
 
 ### Local hosting
 

@@ -188,14 +188,9 @@ function canonicalJson(value: JsonValue | undefined): string {
 		return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
 	}
 	if (value && isJsonObject(value)) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		return `{${Object.keys(value as JsonObject)
-			.sort()
-			.map(
-				(key) =>
-					// SAFETY: assertion required at this I/O or test boundary.
-					`${JSON.stringify(key)}:${canonicalJson((value as JsonObject)[key])}`,
-			)
+		return `{${Object.entries(value)
+			.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+			.map(([key, member]) => `${JSON.stringify(key)}:${canonicalJson(member)}`)
 			.join(",")}}`;
 	}
 	return JSON.stringify(value);
