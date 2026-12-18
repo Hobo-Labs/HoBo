@@ -20,7 +20,9 @@ function validateOrigins(
 	definition: BrokerConnectorDefinition,
 ): void {
 	for (const [setting, host] of Object.entries(definition.httpsOrigins ?? {})) {
-		const value = settings[setting];
+		const value = Object.hasOwn(settings, setting)
+			? settings[setting]
+			: undefined;
 		if (value === undefined) continue;
 		try {
 			const origin = isJsonString(value) ? new URL(value) : undefined;

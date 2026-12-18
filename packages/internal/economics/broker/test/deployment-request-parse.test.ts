@@ -336,7 +336,7 @@ describe("buildDeploymentRequestFromParts", () => {
 			'{"yard":"legacy"}',
 			'{"yard":{"providerId":"legacy"}}',
 		]) {
-			const supplied = JSON.parse(document);
+			const supplied = Object.assign(Object.create(null), JSON.parse(document));
 			expect(() =>
 				buildDeploymentRequestFromParts({
 					bindleName: "shop",
