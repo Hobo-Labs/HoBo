@@ -218,6 +218,8 @@ export function serve(deps: ServeDeps): Subscription {
 	const authorised = new Map<string, SessionGrant>();
 	const running = new Set<AbortController>();
 	let stopped = false;
+	const live = (grant: SessionGrant, nowMs: number) =>
+		Date.parse(grant.expiresAt) > nowMs;
 
 	const handle = async (
 		kind: TransportKind,
@@ -229,6 +231,7 @@ export function serve(deps: ServeDeps): Subscription {
 		if (
 			stopped ||
 			grant === undefined ||
+			!live(grant, deps.now()) ||
 			grant.initiator?.transportIdentity !== stream.peer
 		) {
 			await stream.close().catch(() => undefined);
@@ -263,10 +266,13 @@ export function serve(deps: ServeDeps): Subscription {
 		transport.accept(
 			async (peer, envelope) => {
 				if (stopped) return false;
+				const nowMs = deps.now();
+				for (const [sessionId, held] of authorised)
+					if (!live(held, nowMs)) authorised.delete(sessionId);
 				const outcome = await authorise(peer, envelope, {
 					self: deps.self.memberId,
 					registry: deps.registry,
-					nowMs: deps.now(),
+					nowMs,
 				});
 				if (!outcome.ok) return false;
 				authorised.set(outcome.value.sessionId, outcome.value);

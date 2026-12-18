@@ -323,6 +323,19 @@ describe("acceptObservation", () => {
 		).toBe("too-far-ahead");
 	});
 
+	it("refuses an issued_at more than one minute of skew ahead", async () => {
+		const keys = await deviceKeys();
+		const view = registry([await deviceRecord(keys)]);
+		const at = (issuedAtMs: number) =>
+			signed(keys, observation(keys.memberId, { issuedAt: iso(issuedAtMs) }));
+		expect((await accept(view, await at(NOW + 60_000), keys.memberId)).ok).toBe(
+			true,
+		);
+		expect(
+			reason(await accept(view, await at(NOW + 60_000 + 1), keys.memberId)),
+		).toBe("issued-in-future");
+	});
+
 	it("refuses an observation that has already expired or whose times do not parse", async () => {
 		const keys = await deviceKeys();
 		const view = registry([await deviceRecord(keys)]);
@@ -338,6 +351,27 @@ describe("acceptObservation", () => {
 		expect(reason(await accept(view, garbled, keys.memberId))).toBe(
 			"time-invalid",
 		);
+	});
+
+	it("refuses an issued_at more than one minute of skew ahead or older than the longest lifetime", async () => {
+		const keys = await deviceKeys();
+		const view = registry([await deviceRecord(keys)]);
+		const issued = async (issuedAtMs: number) =>
+			accept(
+				view,
+				await signed(
+					keys,
+					observation(keys.memberId, { issuedAt: iso(issuedAtMs) }),
+				),
+				keys.memberId,
+				keys.memberId,
+				NOW - 10 * 60_000,
+			);
+		expect((await issued(NOW + 60_000)).ok).toBe(true);
+		expect(reason(await issued(NOW + 60_001))).toBe("issued-in-future");
+		expect(reason(await issued(NOW + 86_400_000))).toBe("issued-in-future");
+		expect((await issued(NOW - 6 * 60_000 + 1)).ok).toBe(true);
+		expect(reason(await issued(NOW - 6 * 60_000))).toBe("issued-not-fresh");
 	});
 
 	it("refuses a payload that is not an observation", async () => {

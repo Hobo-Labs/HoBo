@@ -230,18 +230,22 @@ function compareStrings(left: string, right: string): number {
 	return left < right ? -1 : left > right ? 1 : 0;
 }
 
+function ownField(record: JsonObject, key: string): JsonValue | undefined {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function optionalInteger(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonObject(value) ? value : {};
 }
 

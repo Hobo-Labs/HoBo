@@ -249,7 +249,7 @@ function requireString(
 	stage: string,
 	bounds: { readonly min: number; readonly max: number },
 ): string {
-	const value = source[key];
+	const value = Object.hasOwn(source, key) ? source[key] : undefined;
 	if (!isJsonString(value)) {
 		throw new TemporaryAccountError(
 			"PROVIDER_CONTRACT_CHANGED",
@@ -272,7 +272,7 @@ function requireObject(
 	key: string,
 	stage: string,
 ): JsonObject {
-	const value = source[key];
+	const value = Object.hasOwn(source, key) ? source[key] : undefined;
 	if (!isJsonObject(value)) {
 		throw new TemporaryAccountError(
 			"PROVIDER_CONTRACT_CHANGED",

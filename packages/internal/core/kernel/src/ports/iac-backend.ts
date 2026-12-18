@@ -1,4 +1,4 @@
-import { isJsonObject, type JsonBag, type JsonObject } from "../json.js";
+import { isJsonObject, type JsonObject } from "../json.js";
 
 interface ResourceOutcome {
 	readonly status?: string;
@@ -21,21 +21,21 @@ export function outputsToBindings(outputs: {
 	resources?: Record<string, ResourceOutcome>;
 	stackOutputs?: JsonObject;
 }) {
-	const bindings: JsonBag = {};
-
-	for (const [resourceName, resource] of Object.entries<ResourceOutcome>(
+	const resourceBindings = Object.entries<ResourceOutcome>(
 		outputs.resources ?? {},
-	)) {
-		for (const [outputName, value] of Object.entries(resource.outputs ?? {})) {
-			bindings[`${resourceName}.${outputName}`] = value;
-			bindings[`\${resources.${resourceName}.outputs.${outputName}}`] = value;
-		}
-	}
-
-	for (const [key, value] of Object.entries(outputs.stackOutputs ?? {})) {
-		bindings[`stack.${key}`] = value;
-	}
-
+	).flatMap(([resourceName, resource]) =>
+		Object.entries(resource.outputs ?? {}).flatMap(([outputName, value]) => [
+			[`${resourceName}.${outputName}`, value] as const,
+			[`\${resources.${resourceName}.outputs.${outputName}}`, value] as const,
+		]),
+	);
+	const stackBindings = Object.entries(outputs.stackOutputs ?? {}).map(
+		([key, value]) => [`stack.${key}`, value] as const,
+	);
+	const bindings: JsonObject = Object.fromEntries([
+		...resourceBindings,
+		...stackBindings,
+	]);
 	return deepFreeze(bindings);
 }
 export function backendConformance(

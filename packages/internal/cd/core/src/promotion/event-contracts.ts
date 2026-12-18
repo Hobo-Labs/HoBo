@@ -203,22 +203,22 @@ const REPEATED_MESSAGES: ReadonlySet<string> = new Set([
 export function toPromotionCorpusBody<T>(data: T): EventBody {
 	const document = toJsonValue(data);
 	if (!isJsonObject(document)) return {};
-	const body: Record<string, EventBody[string]> = {};
+	const entries: [string, EventBody[string]][] = [];
 	for (const [key, value] of Object.entries(document)) {
 		if (REPEATED_MESSAGES.has(key) && Array.isArray(value)) {
-			body[key] = value.map((item) => canonicalJson(item));
+			entries.push([key, value.map((item) => canonicalJson(item))]);
 		} else if (Array.isArray(value) && value.every((item) => isText(item))) {
-			body[key] = value.map(String);
+			entries.push([key, value.map(String)]);
 		} else if (
 			isText(value) ||
 			isNumber(value) ||
 			value === true ||
 			value === false
 		) {
-			body[key] = value;
+			entries.push([key, value]);
 		} else {
-			body[key] = canonicalJson(value);
+			entries.push([key, canonicalJson(value)]);
 		}
 	}
-	return body;
+	return Object.fromEntries(entries);
 }

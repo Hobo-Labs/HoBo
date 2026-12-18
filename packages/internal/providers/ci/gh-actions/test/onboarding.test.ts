@@ -556,9 +556,13 @@ describe("repository onboarding authorization and failure boundaries", () => {
 		if (!file) throw new Error("missing file");
 		expect(() => parsed.files.push(file)).toThrow();
 		expect(() => parsed.trustedRefs.push("refs/heads/untrusted")).toThrow();
-		const raw = JSON.parse(toJsonString(OnboardingPlanSchema, parsed));
+		const withUnknownField = Object.assign(
+			Object.create(null),
+			JSON.parse(toJsonString(OnboardingPlanSchema, parsed)),
+			{ force: true },
+		);
 		expect(() =>
-			parseOnboardingPlan(JSON.stringify({ ...raw, force: true })),
+			parseOnboardingPlan(JSON.stringify(withUnknownField)),
 		).toThrow();
 	});
 	it("rejects a deterministic installation branch with a different source parent", async () => {

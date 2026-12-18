@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 
+import { deepFreeze } from "./capability-coverage.js";
 import { stationRoot } from "./station-client.js";
 
 // public-contract: wire schema of a declared Station capability.
@@ -58,25 +60,6 @@ const CAPABILITY_KINDS: readonly StationCapabilityKind[] = [
 ];
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9.-]*$/;
-
-function deepFreeze<T>(value: T): T {
-	if (value === null || value === undefined || Object.isFrozen(value)) {
-		return value;
-	}
-	if (Array.isArray(value)) {
-		for (const child of value) {
-			deepFreeze(child);
-		}
-		return Object.freeze(value);
-	}
-	if (!isJsonObject(value)) {
-		return value;
-	}
-	for (const child of Object.values(value)) {
-		deepFreeze(child);
-	}
-	return Object.freeze(value);
-}
 
 export function stationCapability(
 	spec: StationCapabilitySpec,
@@ -204,7 +187,9 @@ export function persistStationCapabilityManifest(
 	manifest: StationCapabilityManifest,
 ): string {
 	const path = stationCapabilitiesPath(hoboHome, stationId);
-	mkdirSync(stationRoot(hoboHome, stationId), { recursive: true });
+	mkdirSync(stationRoot(ensureHoboHome(hoboHome), stationId), {
+		recursive: true,
+	});
 	writeFileSync(path, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8");
 	return path;
 }

@@ -278,3 +278,46 @@ for (const [scale, script] of invoiceScripts.entries()) {
 console.log(
 	"Issued invoices meet the event budget and minimize the selected objective over all feasible rivals",
 );
+const quoteInvariant = binding.split("(push)")[0];
+ok(quoteInvariant?.includes("(define-fun agrees"));
+const dual = readFileSync(
+	new URL("SharedQuote.smt2", import.meta.url),
+	"utf8",
+).replace(
+	"@rent",
+	compile("fixed", "(reserved (ite uses 1 0))(rent (effective probe))"),
+);
+const compareQuotes = [
+	dispatchContext,
+	rows,
+	table.replace("(set-logic QF_AUFLIA)", ""),
+	quoteInvariant,
+	dual,
+]
+	.join("\n")
+	.replaceAll(
+		"(check-sat)",
+		"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+	);
+strictEqual(check(compareQuotes), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(rent (effective probe))", "(rent fallback)"],
+	["(= count size)", "true"],
+	["(agrees seen amounts probe)", "true"],
+	["(rent rivalUses)", "(rent winnerUses)"],
+	["(rent winnerUses)", "(rent rivalUses)"],
+	["(= selected_budget rival_budget)", "true"],
+	[
+		"(/ (to_real variableCost) 10000000000.0)",
+		"(/ (to_real variableCost) 1000000.0)",
+	],
+	["(= answer successCode)", "found"],
+] as const)
+	strictEqual(
+		check(compareQuotes.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Shared quote selection preserves the exact currency objective and both event budgets for arbitrary resource subsets",
+);

@@ -276,8 +276,10 @@ const totals = {
 	relaySavedUsd: z.number(),
 };
 
+export const relaySinceMs = z.number().int().min(0).max(8_640_000_000_000_000);
+
 export const UsageReportJson = z.object({
-	sinceMs: z.number(),
+	sinceMs: relaySinceMs,
 	runs: count,
 	...totals,
 	rate: z.object({
