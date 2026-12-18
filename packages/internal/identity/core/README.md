@@ -32,7 +32,7 @@ append-only credential-audit event stream, and a per-deploy token broker.
   by issuing, rotating or revoking.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend.
+  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. Development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
 - Every identity and token event carries the never-compact
   `CREDENTIAL_AUDIT_RETENTION` descriptor.
 - **Continuous Identity Migration Plane**
