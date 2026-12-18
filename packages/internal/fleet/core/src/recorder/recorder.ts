@@ -118,7 +118,7 @@ function json<T extends Message>(schema: GenMessage<T>, message: T) {
 }
 
 function partyOf(data: JsonObject, field: string): string {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	if (isJsonObject(value)) return textOf(value, "memberId");
 	const flat = textOf(data, field);
 	if (flat.length > 0) return flat;
