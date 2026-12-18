@@ -7,6 +7,7 @@ import {
 	runFanoutControllerConformance,
 	runPlacementEngineConformance,
 	runPostureEvaluatorConformance,
+	type ScenarioCamp,
 } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
@@ -43,6 +44,33 @@ describe("PlacementEngine conformance", () => {
 			).toContain(assertion);
 		},
 	);
+});
+
+describe("reference placement input", () => {
+	const camp = (provider: string): ScenarioCamp => ({
+		campId: "camp-a",
+		yard: "yard-a",
+		provider,
+		regions: ["eu-west"],
+		labels: {},
+	});
+	const decide = (camps: readonly ScenarioCamp[]) =>
+		refPlacementHarness().decide(
+			{ camps, scores: [], placement: { count: 0 }, nowMs: 0 },
+			["camp-a"],
+		);
+
+	it("refuses one Camp id declared with two topologies and accepts a repeated identical Camp", async () => {
+		expect(
+			await decide([camp("provider-a"), camp("provider-b")]),
+		).toMatchObject({
+			ok: false,
+			reasons: [{ code: "placement-unsatisfiable" }],
+		});
+		expect(await decide([camp("provider-a"), camp("provider-a")])).toEqual(
+			await decide([camp("provider-a")]),
+		);
+	});
 });
 
 describe("FanoutController conformance", () => {

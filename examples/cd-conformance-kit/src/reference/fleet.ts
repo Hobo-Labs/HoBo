@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type CampInventoryHarness,
 	type CampStatusLike,
@@ -42,7 +43,18 @@ export function referenceDecide(
 	order: readonly string[],
 	mutant?: PlacementMutant,
 ): CdOutcomeLike<PlacementDecisionLike> {
-	const byId = new Map(scenario.camps.map((camp) => [camp.campId, camp]));
+	const camps = collectUnique(
+		scenario.camps,
+		(camp) => camp.campId,
+		(first, second) => cdCanonicalText(first) === cdCanonicalText(second),
+	);
+	if (camps.kind === "conflict")
+		return refuse(
+			CD_REFUSAL.placementUnsatisfiable,
+			`Camp ${camps.error.key} is declared twice with different topology`,
+			"declare each Camp once",
+		);
+	const byId = camps.entries;
 	const registered = order
 		.map((id) => byId.get(id))
 		.filter((camp): camp is ScenarioCamp => camp !== undefined);
