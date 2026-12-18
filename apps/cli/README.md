@@ -198,6 +198,12 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
+
 ## Command session enforcement
 
 Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
@@ -1499,6 +1505,15 @@ stay in one visible state and suppresses 15 repeated edit steps. A separate
 mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
+
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy.
 
 ```mermaid
 stateDiagram-v2
