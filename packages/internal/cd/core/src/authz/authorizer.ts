@@ -120,7 +120,7 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 		if (Array.isArray(value))
 			return value.map((v, i) => walk(v, `${path}[${i}]`));
 		if (!isJsonObject(value)) return value;
-		const out: Record<string, JsonValue> = Object.create(null);
+		const entries: [string, JsonValue][] = [];
 		for (const key of Object.keys(value).sort()) {
 			const member = Object.hasOwn(value, key) ? value[key] : undefined;
 			if (member === undefined) continue;
@@ -129,9 +129,9 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 				redacted.push(at);
 				continue;
 			}
-			out[key] = walk(member, at);
+			entries.push([key, walk(member, at)]);
 		}
-		return out;
+		return Object.fromEntries(entries);
 	};
 	const clean = walk(subject, "");
 	return { clean: isJsonObject(clean) ? clean : {}, redacted };
