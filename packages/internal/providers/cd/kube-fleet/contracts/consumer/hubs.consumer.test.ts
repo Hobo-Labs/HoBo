@@ -5,7 +5,8 @@
 // work.karmada.io/v1alpha2) and SIG-Multicluster ClusterProfile
 // (multicluster.x-k8s.io/v1alpha1).
 import { CampManagement, ReconcileStatus } from "@hobo/cd-core";
-import { describe, expect, it } from "vitest";
+import type { HttpTransport } from "@hobo/core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	clusterProfileInventory,
 	karmadaRealizer,
@@ -22,7 +23,12 @@ import {
 	ocmConfig,
 	realizeInput,
 } from "../../test/fixtures.js";
-import { loadPact, pactTransport, state } from "./pact-transport.js";
+import {
+	loadKubeFleetPact,
+	pactReplays,
+	recordedOrder,
+	requestLine,
+} from "../../test/support/pact-world.js";
 
 const web = [
 	deployment(
@@ -32,10 +38,21 @@ const web = [
 	),
 ];
 const input = () => realizeInput("store-paris", web);
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+function replay(name: Parameters<typeof loadKubeFleetPact>[0], state: string) {
+	const pact = loadKubeFleetPact(name, [state]);
+	const { world, http } = replays.open(pact);
+	return {
+		http,
+		sent: () => world.calls.map(requestLine),
+		recorded: recordedOrder(pact),
+	};
+}
 
 describe("OpenClusterManagementHub (consumer side of the pact)", () => {
-	const pact = loadPact("cd_kube_fleet_ocm");
-	const realizer = (http: ReturnType<typeof pactTransport>) =>
+	const realizer = (http: HttpTransport) =>
 		ocmRealizer({
 			config: ocmConfig({ "store-paris": "edge-paris-01" }),
 			http,
@@ -44,10 +61,13 @@ describe("OpenClusterManagementHub (consumer side of the pact)", () => {
 		});
 
 	it("a first converge lists, then creates one single-cluster ManifestWork, and reports CONVERGING", async () => {
-		const http = pactTransport(state(pact, "first-converge"));
+		const { http, sent, recorded } = replay(
+			"cd_kube_fleet_ocm",
+			"first-converge",
+		);
 		const record = await realizer(http).converge(input(), ctx);
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
-		expect(http.served()).toBe(2);
+		expect(sent()).toEqual(recorded);
 	});
 
 	it.each([
@@ -57,11 +77,14 @@ describe("OpenClusterManagementHub (consumer side of the pact)", () => {
 	])(
 		"interprets the recorded %s work status",
 		async (providerState, status, code) => {
-			const http = pactTransport(state(pact, providerState));
+			const { http, sent, recorded } = replay(
+				"cd_kube_fleet_ocm",
+				providerState,
+			);
 			const record = await realizer(http).observe(input(), ctx);
 			expect(record.status).toBe(status);
 			expect(record.reasons[0]?.code).toBe(code);
-			expect(http.served()).toBe(1);
+			expect(sent()).toEqual(recorded);
 			if (status === ReconcileStatus.CONVERGED)
 				expect(record.resources[0]?.attributes).toEqual({
 					"status.availableReplicas": "3",
@@ -71,8 +94,7 @@ describe("OpenClusterManagementHub (consumer side of the pact)", () => {
 });
 
 describe("KarmadaControlPlane (consumer side of the pact)", () => {
-	const pact = loadPact("cd_kube_fleet_karmada");
-	const realizer = (http: ReturnType<typeof pactTransport>) =>
+	const realizer = (http: HttpTransport) =>
 		karmadaRealizer({
 			config: karmadaConfig({ "store-paris": "edge-paris-01" }),
 			http,
@@ -80,32 +102,44 @@ describe("KarmadaControlPlane (consumer side of the pact)", () => {
 		});
 
 	it("a first converge writes the pinned policy before the template, and reports CONVERGING", async () => {
-		const http = pactTransport(state(pact, "first-converge"));
+		const { http, sent, recorded } = replay(
+			"cd_kube_fleet_karmada",
+			"first-converge",
+		);
 		const record = await realizer(http).converge(input(), ctx);
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
 		expect(record.reasons[0]?.code).toBe("karmada-binding-pending");
-		expect(http.served()).toBe(5);
+		expect(sent()).toEqual(recorded);
 	});
 
 	it("a recorded binding applied and Healthy on the one member is CONVERGED", async () => {
-		const http = pactTransport(state(pact, "converged"));
+		const { http, sent, recorded } = replay(
+			"cd_kube_fleet_karmada",
+			"converged",
+		);
 		const record = await realizer(http).observe(input(), ctx);
 		expect(record.status).toBe(ReconcileStatus.CONVERGED);
-		expect(http.served()).toBe(3);
+		expect(sent()).toEqual(recorded);
 	});
 
 	it("a recorded binding reaching a second member is a pinning violation", async () => {
-		const http = pactTransport(state(pact, "pinning-violated"));
+		const { http, sent, recorded } = replay(
+			"cd_kube_fleet_karmada",
+			"pinning-violated",
+		);
 		const record = await realizer(http).observe(input(), ctx);
 		expect(record.status).toBe(ReconcileStatus.BLOCKED);
 		expect(record.reasons[0]?.code).toBe("karmada-pinning-violated");
+		expect(sent()).toEqual(recorded);
 	});
 });
 
 describe("ClusterInventoryApiServer (consumer side of the pact)", () => {
 	it("imports the recorded ClusterProfiles as OBSERVE_ONLY Camps and skips the invalid one", async () => {
-		const pact = loadPact("cd_kube_fleet_cluster_profiles");
-		const http = pactTransport(pact.interactions);
+		const { http, sent, recorded } = replay(
+			"cd_kube_fleet_cluster_profiles",
+			"two-valid-one-invalid",
+		);
 		const inventory = clusterProfileInventory({
 			config: parseClusterProfileImport({
 				schemaVersion: "hobo.cd-kube-fleet.cluster-profiles/v1",
@@ -130,6 +164,6 @@ describe("ClusterInventoryApiServer (consumer side of the pact)", () => {
 			["fleet-system-edge-paris-01", CampManagement.OBSERVE_ONLY],
 		]);
 		expect(snapshot.skipped).toHaveLength(1);
-		expect(http.served()).toBe(1);
+		expect(sent()).toEqual(recorded);
 	});
 });

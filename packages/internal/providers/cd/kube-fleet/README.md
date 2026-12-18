@@ -30,7 +30,8 @@ observation), [`src/ocm/`](src/ocm/README.md),
 [`src/cluster-profile/`](src/cluster-profile/README.md),
 [`src/kube/`](src/kube/README.md); records in
 [`data-models/`](data-models/README.md); hub boundaries in
-[`contracts/`](contracts/README.md).
+[`contracts/`](contracts/README.md), whose pacts also answer the
+ClusterProfile inventory and API client unit tests.
 
 ## How it fits HoBo's event architecture
 

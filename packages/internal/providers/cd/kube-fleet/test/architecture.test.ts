@@ -48,7 +48,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 		expect(KUBE_TYPES.test(proto)).toBe(false);
 	});
 
-	it("@hobo/cd-core does not depend on this adapter; this adapter depends on @hobo/cd-core, @hobo/core and @hobo/fleet-core (TARGET declaration) only", () => {
+	it("@hobo/cd-core does not depend on this adapter; this adapter depends on @hobo/cd-core, @hobo/core and @hobo/fleet-core (TARGET declaration) only, and its tests on the pact replay harness only", () => {
 		const cd = JSON.parse(
 			readFileSync(join(cdRoot, "package.json"), "utf8"),
 		) as { dependencies?: Record<string, string> };
@@ -67,7 +67,10 @@ describe("I11 neutral core and D26 transport-only", () => {
 			"@hobo/core",
 			"@hobo/fleet-core",
 		]);
-		expect(own.devDependencies).toBeUndefined();
+		expect(Object.keys(own.devDependencies ?? {}).sort()).toEqual([
+			"@hobo/testing-contract-harness",
+			"@hobo/testing-core",
+		]);
 	});
 
 	it("speaks the Kubernetes API over HttpTransport only: no client library, no fetch, no kubeconfig", () => {

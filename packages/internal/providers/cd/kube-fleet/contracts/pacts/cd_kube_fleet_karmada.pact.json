@@ -8,11 +8,14 @@
 	"interactions": [
 		{
 			"description": "lists the Camp's PropagationPolicies before the first apply",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -31,7 +34,11 @@
 		},
 		{
 			"description": "reads the resource template (absent)",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
@@ -53,7 +60,11 @@
 		},
 		{
 			"description": "creates a PropagationPolicy pinned to exactly one member",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
@@ -133,7 +144,11 @@
 		},
 		{
 			"description": "creates the resource template",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/apis/apps/v1/namespaces/shop/deployments",
@@ -208,7 +223,11 @@
 		},
 		{
 			"description": "no ResourceBinding yet",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
@@ -230,11 +249,14 @@
 		},
 		{
 			"description": "lists the Camp's PropagationPolicies",
-			"providerState": "converged",
+			"providerStates": [
+				{
+					"name": "converged"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -298,7 +320,11 @@
 		},
 		{
 			"description": "reads the resource template",
-			"providerState": "converged",
+			"providerStates": [
+				{
+					"name": "converged"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
@@ -363,7 +389,11 @@
 		},
 		{
 			"description": "the binding is applied and Healthy on the one member",
-			"providerState": "converged",
+			"providerStates": [
+				{
+					"name": "converged"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
@@ -452,11 +482,14 @@
 		},
 		{
 			"description": "lists the Camp's PropagationPolicies",
-			"providerState": "pinning-violated",
+			"providerStates": [
+				{
+					"name": "pinning-violated"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -520,7 +553,11 @@
 		},
 		{
 			"description": "reads the resource template",
-			"providerState": "pinning-violated",
+			"providerStates": [
+				{
+					"name": "pinning-violated"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
@@ -585,7 +622,11 @@
 		},
 		{
 			"description": "the binding reaches a second member",
-			"providerState": "pinning-violated",
+			"providerStates": [
+				{
+					"name": "pinning-violated"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
@@ -689,11 +730,56 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "refuses to create a resource template that already exists",
+			"providerStates": [
+				{
+					"name": "template-exists"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				},
+				"body": {
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"hobo.dev/camp": "store-paris"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" already exists",
+					"reason": "AlreadyExists",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 409
+				}
+			}
 		}
 	],
 	"metadata": {
 		"pactSpecification": {
-			"version": "2.0.0"
+			"version": "3.0.0"
 		}
 	}
 }

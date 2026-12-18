@@ -3,18 +3,43 @@
 | Pact | Consumer → provider | Pins |
 |---|---|---|
 | `pacts/cd_kube_fleet_ocm.pact.json` | `HoboCdKubeFleetOcmRealizer` → `OpenClusterManagementHub` | First converge (list, create one single-cluster ManifestWork with feedback rules and deleteOption); recorded work statuses for converged, apply-failed and not-yet-reported. |
-| `pacts/cd_kube_fleet_karmada.pact.json` | `HoboCdKubeFleetKarmadaRealizer` → `KarmadaControlPlane` | First converge (policy pinned to one member before the template); recorded ResourceBindings applied and Healthy on the member, and bound to a second member (pinning violation). |
-| `pacts/cd_kube_fleet_cluster_profiles.pact.json` | `HoboCdKubeFleetClusterProfileInventory` → `ClusterInventoryApiServer` | A recorded ClusterProfile list (two valid, one invalid). |
+| `pacts/cd_kube_fleet_karmada.pact.json` | `HoboCdKubeFleetKarmadaRealizer` → `KarmadaControlPlane` | First converge (policy pinned to one member before the template); recorded ResourceBindings applied and Healthy on the member, and bound to a second member (pinning violation); a template create refused with 409 AlreadyExists. |
+| `pacts/cd_kube_fleet_cluster_profiles.pact.json` | `HoboCdKubeFleetClusterProfileInventory` → `ClusterInventoryApiServer` | A recorded ClusterProfile list (two valid, one invalid); a cluster-wide list whose two profiles map to one Camp id; two pages joined by a `continue` token under a label selector; a watch with an ADDED, a BOOKMARK and a DELETED event, then an `Expired` (410) error event; a list refused with 401 and with 403. |
 
-`consumer/hubs.consumer.test.ts` replays each pact strictly in order through
-`consumer/pact-transport.ts` and asserts method, path, query, header subset
-and body subset of every request the package sends, then checks how the
-recorded responses are interpreted. Response bodies follow the upstream API
-references (OCM `work/v1`, Karmada `policy/v1alpha1` + `work/v1alpha2`,
-`multicluster.x-k8s.io/v1alpha1`), including server-populated fields
-(`uid`, `resourceVersion`, defaulted template fields) the realizers must
-tolerate. The live `kind` lane (`test/kind-lane.test.ts`) is the provider
-verification against real hubs.
+The pacts use Pact specification 3.0.0: each interaction names its
+`providerStates`, and the query is part of `path`, sorted as the client
+sends it.
+
+`consumer/hubs.consumer.test.ts`, `test/cluster-profile.test.ts` and
+`test/kube.test.ts` replay one or more provider states of a pact in process
+through `test/support/pact-world.ts`, which serves recorded responses with
+`pactBackedTransport` and injects transport faults with `chaosTransport`
+(`@hobo/testing-core`). After each test it asserts that every request matched
+a recorded interaction by method, path and query, recorded headers and
+recorded body subset, and that every scheduled fault fired. The consumer
+test also checks the calls were sent in the recorded order, then checks how
+the recorded responses are interpreted. Response bodies follow the upstream
+API references (OCM `work/v1`, Karmada `policy/v1alpha1` + `work/v1alpha2`,
+`multicluster.x-k8s.io/v1alpha1`, Kubernetes `meta/v1` `Status` and watch
+events), including server-populated fields (`uid`, `resourceVersion`,
+defaulted template fields) the realizers must tolerate. No interaction
+carries a real token or cluster: the values are fixtures. The live `kind`
+lane (`test/kind-lane.test.ts`) is the provider verification against real
+hubs.
+
+Still served without a pact:
+
+- `test/ocm.test.ts`, `test/karmada.test.ts` and the shared Realizer suite in
+  `test/realizer-conformance.ts` run against `test/fake-hub.ts`, a stateful
+  API server that simulates the OCM work agent and the Karmada binding
+  controller across many Camps, Sets, departures and drift. A replay would
+  need a recorded state for every step of every scenario; the pacts record
+  the first converge and the statuses the realizers interpret.
+- The Deployment image realizer tests in `test/realizer-conformance.test.ts`
+  talk to a member cluster's core API (Namespace, Deployment JSON patch,
+  ReplicaSets, Pods); no pact covers that boundary yet.
+- `test/kube.test.ts` keeps two scripted answers no request of this package
+  draws from a hub: a 422 Invalid and a watch event of an unknown type.
 
 ## Runbook
 

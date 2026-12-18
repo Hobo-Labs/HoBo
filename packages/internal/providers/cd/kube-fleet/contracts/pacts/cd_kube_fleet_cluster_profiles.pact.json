@@ -8,11 +8,14 @@
 	"interactions": [
 		{
 			"description": "lists ClusterProfiles in the fleet namespace",
-			"providerState": "two-valid-one-invalid",
+			"providerStates": [
+				{
+					"name": "two-valid-one-invalid"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles",
-				"query": "limit=500",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?limit=500",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -129,11 +132,322 @@
 					]
 				}
 			}
+		},
+		{
+			"description": "lists ClusterProfiles across every namespace",
+			"providerStates": [
+				{
+					"name": "two-namespaces-one-camp-id"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/clusterprofiles?limit=500",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+					"kind": "ClusterProfileList",
+					"metadata": {
+						"resourceVersion": "48300"
+					},
+					"items": [
+						{
+							"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+							"kind": "ClusterProfile",
+							"metadata": {
+								"name": "b-c",
+								"namespace": "fleet-system",
+								"resourceVersion": "48290"
+							},
+							"spec": {
+								"displayName": "b-c",
+								"clusterManager": {
+									"name": "open-cluster-management"
+								}
+							},
+							"status": {}
+						},
+						{
+							"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+							"kind": "ClusterProfile",
+							"metadata": {
+								"name": "c",
+								"namespace": "fleet-system-b",
+								"resourceVersion": "48295"
+							},
+							"spec": {
+								"displayName": "c",
+								"clusterManager": {
+									"name": "open-cluster-management"
+								}
+							},
+							"status": {}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "lists the first page of ClusterProfiles matching a label selector",
+			"providerStates": [
+				{
+					"name": "two-pages"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?labelSelector=env%3Dprod&limit=500",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+					"kind": "ClusterProfileList",
+					"metadata": {
+						"resourceVersion": "48211",
+						"continue": "eyJ2IjoibWV0YS5rOHMuaW8vdjEiLCJydiI6NDgyMTEsInN0YXJ0IjoiZWRnZS1wYXJpcy0wMVx1MDAwMCJ9"
+					},
+					"items": [
+						{
+							"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+							"kind": "ClusterProfile",
+							"metadata": {
+								"name": "edge-paris-01",
+								"namespace": "fleet-system",
+								"resourceVersion": "48190",
+								"labels": {
+									"x-k8s.io/cluster-manager": "ocm",
+									"topology.kubernetes.io/region": "eu-west-3",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"displayName": "edge-paris-01",
+								"clusterManager": {
+									"name": "open-cluster-management"
+								}
+							},
+							"status": {
+								"version": {
+									"kubernetes": "1.31.4"
+								},
+								"properties": [
+									{
+										"name": "clusterset.k8s.io",
+										"value": "retail-eu",
+										"lastObservedTime": "2026-11-12T09:58:00Z"
+									},
+									{
+										"name": "cpu",
+										"value": "64"
+									}
+								],
+								"conditions": [
+									{
+										"type": "ControlPlaneHealthy",
+										"status": "True",
+										"reason": "Healthy",
+										"lastTransitionTime": "2026-11-10T12:00:00Z"
+									},
+									{
+										"type": "Joined",
+										"status": "True",
+										"reason": "Joined",
+										"lastTransitionTime": "2026-11-01T08:00:00Z"
+									}
+								],
+								"accessProviders": [
+									{
+										"name": "ocm-token-provider",
+										"cluster": {
+											"server": "https://edge-paris-01.example:6443",
+											"certificate-authority-data": "LS0tLS1CRUdJTi1QRU0tLS0tCg=="
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "lists the next page of ClusterProfiles with the continue token",
+			"providerStates": [
+				{
+					"name": "two-pages"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?continue=eyJ2IjoibWV0YS5rOHMuaW8vdjEiLCJydiI6NDgyMTEsInN0YXJ0IjoiZWRnZS1wYXJpcy0wMVx1MDAwMCJ9&labelSelector=env%3Dprod&limit=500",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+					"kind": "ClusterProfileList",
+					"metadata": {
+						"resourceVersion": "48211"
+					},
+					"items": [
+						{
+							"apiVersion": "multicluster.x-k8s.io/v1alpha1",
+							"kind": "ClusterProfile",
+							"metadata": {
+								"name": "edge-marseille-04",
+								"namespace": "fleet-system",
+								"resourceVersion": "48205",
+								"labels": {
+									"x-k8s.io/cluster-manager": "ocm",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"displayName": "edge-marseille-04",
+								"clusterManager": {
+									"name": "open-cluster-management"
+								}
+							},
+							"status": {
+								"version": {
+									"kubernetes": "1.31.4"
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "watches from the list resourceVersion with bookmarks",
+			"providerStates": [
+				{
+					"name": "watch-then-expire"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?allowWatchBookmarks=true&resourceVersion=48211&timeoutSeconds=50&watch=1",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": "{\"type\":\"ADDED\",\"object\":{\"apiVersion\":\"multicluster.x-k8s.io/v1alpha1\",\"kind\":\"ClusterProfile\",\"metadata\":{\"name\":\"edge-nice-03\",\"namespace\":\"fleet-system\",\"resourceVersion\":\"50001\",\"labels\":{\"x-k8s.io/cluster-manager\":\"ocm\"}},\"spec\":{\"displayName\":\"edge-nice-03\",\"clusterManager\":{\"name\":\"open-cluster-management\"}},\"status\":{}}}\n{\"type\":\"BOOKMARK\",\"object\":{\"apiVersion\":\"multicluster.x-k8s.io/v1alpha1\",\"kind\":\"ClusterProfile\",\"metadata\":{\"resourceVersion\":\"50002\"}}}\n{\"type\":\"DELETED\",\"object\":{\"apiVersion\":\"multicluster.x-k8s.io/v1alpha1\",\"kind\":\"ClusterProfile\",\"metadata\":{\"name\":\"edge-paris-01\",\"namespace\":\"fleet-system\",\"resourceVersion\":\"50003\",\"labels\":{\"x-k8s.io/cluster-manager\":\"ocm\",\"topology.kubernetes.io/region\":\"eu-west-3\",\"env\":\"prod\"}},\"spec\":{\"displayName\":\"edge-paris-01\",\"clusterManager\":{\"name\":\"open-cluster-management\"}},\"status\":{\"version\":{\"kubernetes\":\"1.31.4\"},\"properties\":[{\"name\":\"clusterset.k8s.io\",\"value\":\"retail-eu\",\"lastObservedTime\":\"2026-11-12T09:58:00Z\"},{\"name\":\"cpu\",\"value\":\"64\"}],\"conditions\":[{\"type\":\"ControlPlaneHealthy\",\"status\":\"True\",\"reason\":\"Healthy\",\"lastTransitionTime\":\"2026-11-10T12:00:00Z\"},{\"type\":\"Joined\",\"status\":\"True\",\"reason\":\"Joined\",\"lastTransitionTime\":\"2026-11-01T08:00:00Z\"}],\"accessProviders\":[{\"name\":\"ocm-token-provider\",\"cluster\":{\"server\":\"https://edge-paris-01.example:6443\",\"certificate-authority-data\":\"LS0tLS1CRUdJTi1QRU0tLS0tCg==\"}}]}}}\n"
+			}
+		},
+		{
+			"description": "a watch from a compacted resourceVersion ends with an Expired error event",
+			"providerStates": [
+				{
+					"name": "watch-then-expire"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?allowWatchBookmarks=true&resourceVersion=50003&timeoutSeconds=50&watch=1",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": "{\"type\":\"ERROR\",\"object\":{\"kind\":\"Status\",\"apiVersion\":\"v1\",\"metadata\":{},\"status\":\"Failure\",\"message\":\"too old resource version: 50003 (50120)\",\"reason\":\"Expired\",\"code\":410}}\n"
+			}
+		},
+		{
+			"description": "refuses an unauthenticated list",
+			"providerStates": [
+				{
+					"name": "token-refused"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?limit=500"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "Unauthorized",
+					"reason": "Unauthorized",
+					"code": 401
+				}
+			}
+		},
+		{
+			"description": "refuses a list the identity may not read",
+			"providerStates": [
+				{
+					"name": "list-forbidden"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles?limit=500",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "clusterprofiles.multicluster.x-k8s.io is forbidden: User \"system:serviceaccount:hobo:inventory\" cannot list resource \"clusterprofiles\" in API group \"multicluster.x-k8s.io\" in the namespace \"fleet-system\"",
+					"reason": "Forbidden",
+					"details": {
+						"group": "multicluster.x-k8s.io",
+						"kind": "clusterprofiles"
+					},
+					"code": 403
+				}
+			}
 		}
 	],
 	"metadata": {
 		"pactSpecification": {
-			"version": "2.0.0"
+			"version": "3.0.0"
 		}
 	}
 }
