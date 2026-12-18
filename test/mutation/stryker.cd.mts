@@ -59,8 +59,7 @@ const typecheck = process.env.HOBO_MUTATION_TYPECHECK ?? "";
 if (!["", "0", "1", "typescript"].includes(typecheck))
 	throw new Error("HOBO_MUTATION_TYPECHECK must be 0, 1 (tsrs) or typescript");
 
-export default {
-	...base,
+export default Object.assign(Object.create(null), base, {
 	...(typecheck === "1" && {
 		checkers: ["tsrs"],
 		plugins: [...base.plugins, "./test/mutation/tsrs-checker.mts"],
@@ -75,4 +74,4 @@ export default {
 		mutate: shard.mutate,
 		incrementalFile: `reports/mutation/cd-${name}-incremental.json`,
 	}),
-};
+});

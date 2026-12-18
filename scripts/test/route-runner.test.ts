@@ -91,6 +91,7 @@ import {
 	type RunnerRouting,
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
 const NOW = Date.parse("2026-11-10T18:00:00Z");
@@ -2021,16 +2022,17 @@ describe("the script reading the slip", () => {
 			: undefined;
 	const untieredPolicy = (() => {
 		const committed = JSON.parse(COMMITTED);
-		return JSON.stringify({
-			...committed,
-			runnerRouting: {
-				...committed.runnerRouting,
-				mergeGroup: {
-					...committed.runnerRouting.mergeGroup,
-					minPoolHealth: "unproven",
+		return JSON.stringify(
+			withFields(committed, {
+				runnerRouting: {
+					...committed.runnerRouting,
+					mergeGroup: {
+						...committed.runnerRouting.mergeGroup,
+						minPoolHealth: "unproven",
+					},
 				},
-			},
-		});
+			}),
+		);
 	})();
 	const mergeGroupRoute = (
 		answer: (path: string) => JsonValue,
