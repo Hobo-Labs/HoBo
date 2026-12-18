@@ -136,7 +136,9 @@ describe("feed backend failures", () => {
 			Buffer.from(head ?? "", "base64url").toString("utf8"),
 		);
 		const invalidAlg = Buffer.from(
-			JSON.stringify({ ...header, alg: marker }),
+			JSON.stringify(
+				Object.assign(Object.create(null), header, { alg: marker }),
+			),
 		).toString("base64url");
 		const proofs = [
 			{

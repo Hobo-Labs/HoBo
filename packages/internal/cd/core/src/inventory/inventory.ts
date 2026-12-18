@@ -145,7 +145,7 @@ const CONTACT_FIELDS = [
 ] as const;
 
 function contactMeta(contact: ContactState): JsonObject {
-	const out: JsonObject = {};
+	const out: JsonObject = Object.create(null);
 	for (const field of CONTACT_FIELDS) {
 		const value = contact[field];
 		if (value !== undefined) out[field.replace(/Ms$/u, "At")] = iso(value);
@@ -194,9 +194,11 @@ export function mergeContact(
 }
 
 function topologyJson(topology: CampTopology): JsonValue {
-	const labels: JsonObject = {};
-	for (const key of Object.keys(topology.labels).sort())
-		labels[key] = topology.labels[key] ?? "";
+	const labels: JsonObject = Object.create(null);
+	for (const [key, value] of Object.entries(topology.labels).sort(([a], [b]) =>
+		a < b ? -1 : a > b ? 1 : 0,
+	))
+		labels[key] = value ?? "";
 	const result: JsonObject = {
 		campId: topology.campId,
 		yardId: topology.yardId,

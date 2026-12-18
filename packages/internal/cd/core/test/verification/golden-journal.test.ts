@@ -123,10 +123,12 @@ describe("verification golden journal corpus", async () => {
 		writeFileSync(corpusPath, `${JSON.stringify(corpus, null, "\t")}\n`);
 	}
 	const corpus: Corpus = JSON.parse(readFileSync(corpusPath, "utf8"));
+	const recorded = (name: string): readonly GoldenEvent[] =>
+		(Object.hasOwn(corpus, name) ? corpus[name] : undefined) ?? [];
 
 	for (const name of SCENARIOS) {
 		it(`${name}: recorded bodies fold and replay to the recorded verdict`, () => {
-			const events = envelopes(corpus[name] ?? []);
+			const events = envelopes(recorded(name));
 			expect(foldVerification(events)?.result?.verdict).toBe(EXPECTED[name]);
 			expect(replayVerification(events)).toMatchObject({
 				matches: true,
@@ -135,7 +137,7 @@ describe("verification golden journal corpus", async () => {
 		});
 
 		it(`${name}: the engine still writes byte-identical bodies`, async () => {
-			expect(await record(name)).toEqual(corpus[name]);
+			expect(await record(name)).toEqual(recorded(name));
 		});
 	}
 });

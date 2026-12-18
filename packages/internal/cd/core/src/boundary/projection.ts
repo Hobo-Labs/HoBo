@@ -62,7 +62,7 @@ type CustomRule = Readonly<{
 }>;
 
 const text = (record: JsonObject, key: string): string => {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) ? value : "";
 };
 

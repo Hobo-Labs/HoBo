@@ -49,7 +49,7 @@ export function errorCodeOf<E>(error: E): string {
 }
 
 export function stringAt(object: JsonObject, key: string): string | undefined {
-	const value = object[key];
+	const value = Object.hasOwn(object, key) ? object[key] : undefined;
 	return isJsonString(value) ? value : undefined;
 }
 
@@ -57,6 +57,6 @@ export function objectAt(
 	object: JsonObject,
 	key: string,
 ): JsonObject | undefined {
-	const value = object[key];
+	const value = Object.hasOwn(object, key) ? object[key] : undefined;
 	return isJsonObject(value) ? value : undefined;
 }

@@ -45,7 +45,7 @@ describe("upcaster corpus for policy/posture events", () => {
 		"%s replays clean through the can-deploy gate",
 		(_type, contract) => {
 			const baselineCorpus = {
-				...pinned,
+				schema: pinned.schema,
 				entries: pinned.entries.filter((entry: { key: string }) =>
 					entry.key.startsWith(`${contract.type}@`),
 				),
