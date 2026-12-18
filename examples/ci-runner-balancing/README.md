@@ -51,6 +51,8 @@ apply mode: patch Actions variables → exec.Succeeded events
   `usage_known: false`; routing continues but no decision pretends to be
   spend-verified. Misdeclared cost facts degrade to declared min-cost ranking
   — declared facts are untrusted ranking input, never billing input.
+  Declared usage reports are read by own property only, so a field named
+  `constructor` or `__proto__` never counts as spend.
 - **The requesting machine is the final backup.** Every track's last rung is
   `hobo-last-resort` — the machine that requested CI, registered on demand as
   an ephemeral self-hosted runner. It ranks after every normal rung
