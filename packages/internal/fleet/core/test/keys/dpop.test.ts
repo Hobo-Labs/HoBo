@@ -278,6 +278,22 @@ describe("verifyDpopProof replay", () => {
 		expect(calls[0]?.[2]).toBe(NOW + 60_000);
 	});
 
+	it("refuses a replay at the instant its replay claim expires", async () => {
+		let clock = NOW;
+		const store = createMemoryReplayStore(() => clock);
+		const { signer, publicJwk } = generateDpopKey();
+		const proof = await mintDpopProof(signer, publicJwk, {
+			htm: "POST",
+			htu: URL_,
+			nowMs: NOW,
+		});
+		const input = { proof, htm: "POST", htu: URL_, replay: store };
+		expect((await verifyDpopProof({ ...input, nowMs: NOW })).ok).toBe(true);
+		clock = NOW + 60_000;
+		const again = await verifyDpopProof({ ...input, nowMs: clock });
+		expect(again.ok).toBe(false);
+	});
+
 	it("reports an unavailable replay store as unavailable, not as a pass", async () => {
 		const { signer, publicJwk } = generateDpopKey();
 		const proof = await mintDpopProof(signer, publicJwk, {
