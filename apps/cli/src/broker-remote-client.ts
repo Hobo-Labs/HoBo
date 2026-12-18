@@ -554,12 +554,12 @@ function parseClaimResult(raw: JsonValue | undefined): RemoteClaimResult {
 }
 
 function stringBagFrom(value: JsonValue | undefined): StringBag {
-	const bag: StringBag = {};
-	if (!isJsonObject(value)) return bag;
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) bag[key] = entry;
-	}
-	return bag;
+	if (!isJsonObject(value)) return {};
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 function principalFrom(value: JsonValue | undefined): PrincipalRef | null {
