@@ -25,82 +25,6 @@ const BoundAddressSchema = Schema.Struct({
 });
 const decodeBoundAddress = Schema.decodeUnknownOption(BoundAddressSchema);
 
-const maxEngineStartAttempts = 5;
-
-class RivetEngineStartError extends Error {
-	readonly addressInUse: boolean;
-
-	constructor(message: string, addressInUse: boolean) {
-		super(message);
-		this.name = "RivetEngineStartError";
-		this.addressInUse = addressInUse;
-	}
-}
-
-function isAddressInUseLog(log: string): boolean {
-	return (
-		log.includes("Address in use") ||
-		log.includes("AddrInUse") ||
-		log.includes("EADDRINUSE") ||
-		log.includes("os error 98")
-	);
-}
-
-function engineStartError(log: string): RivetEngineStartError {
-	const addressInUse = isAddressInUseLog(log);
-	return new RivetEngineStartError(
-		addressInUse
-			? `Rivet engine could not bind a loopback port (EADDRINUSE):\n${log}`
-			: `Rivet engine did not become ready:\n${log}`,
-		addressInUse,
-	);
-}
-
-async function engineOutputFlushed(child: ChildProcess): Promise<void> {
-	await Promise.allSettled([
-		child.stdout ? once(child.stdout, "end") : Promise.resolve(),
-		child.stderr ? once(child.stderr, "end") : Promise.resolve(),
-	]);
-}
-
-async function awaitEngineReady(
-	endpoint: string,
-	child: ChildProcess,
-	exited: Promise<unknown[]>,
-	flushed: Promise<void>,
-	readLog: () => string,
-): Promise<void> {
-	const deadline = performance.now() + 30_000;
-	let ready = false;
-	while (!ready && performance.now() < deadline) {
-		if (child.exitCode !== null || child.signalCode !== null) break;
-		try {
-			const response = await fetch(endpoint, {
-				signal: AbortSignal.timeout(
-					Math.max(1, Math.min(500, Math.ceil(deadline - performance.now()))),
-				),
-			});
-			await response.arrayBuffer();
-			ready = true;
-		} catch {
-			ready = false;
-		}
-		if (child.exitCode !== null || child.signalCode !== null) break;
-		const remaining = deadline - performance.now();
-		if (!ready && remaining > 0)
-			await new Promise((resolve) =>
-				setTimeout(resolve, Math.min(100, remaining)),
-			);
-	}
-	if (ready && child.exitCode === null && child.signalCode === null) return;
-	await stopFixtureProcess(child, exited);
-	await Promise.race([
-		flushed,
-		new Promise((resolve) => setTimeout(resolve, 1_000)),
-	]);
-	throw engineStartError(readLog());
-}
-
 function reserveLoopbackPort(): Promise<{
 	readonly port: number;
 	readonly server: Server;
@@ -118,19 +42,6 @@ function reserveLoopbackPort(): Promise<{
 			resolve({ port: parsed.value.port, server });
 		});
 	});
-}
-
-async function releaseReservedPorts(
-	reservations: { readonly server: Server }[],
-): Promise<void> {
-	await Promise.all(
-		reservations.map(
-			({ server }) =>
-				new Promise<void>((resolve) => {
-					server.close(() => resolve());
-				}),
-		),
-	);
 }
 
 function engineConfig(
@@ -190,114 +101,101 @@ export interface LocalRivetTestEngine {
 	readonly stop: () => Promise<void>;
 }
 
-async function startLocalRivetTestEngineOnce(
-	prefix: string,
-): Promise<LocalRivetTestEngine> {
-	const dir = await mkdtemp(join(tmpdir(), prefix));
-	try {
-		const reservations = await Promise.all([
-			reserveLoopbackPort(),
-			reserveLoopbackPort(),
-			reserveLoopbackPort(),
-			reserveLoopbackPort(),
-		]);
-		const [engineRes, peerRes, metricsRes, httpRes] = reservations;
-		if (!engineRes || !peerRes || !metricsRes || !httpRes) {
-			await releaseReservedPorts(reservations);
-			throw new Error("failed to reserve local Rivet engine ports");
-		}
-
-		const logDirectory = join(dir, "engine-log");
-		const objectsDirectory = join(dir, "engine-objects");
-		await mkdir(logDirectory, { recursive: true });
-		await mkdir(objectsDirectory, { recursive: true });
-
-		const endpoint = `http://127.0.0.1:${engineRes.port}`;
-		const loopbackAuth = "ephemeral-loopback-harness";
-		const configFile = join(dir, "engine.json");
-		await writeFile(
-			configFile,
-			JSON.stringify(
-				engineConfig(
-					loopbackAuth,
-					engineRes.port,
-					peerRes.port,
-					metricsRes.port,
-					logDirectory,
-					objectsDirectory,
-				),
-			),
-		);
-		await releaseReservedPorts(reservations);
-		const engineBin = getEnginePath();
-		const useTaskset =
-			process.platform === "linux" && existsSync("/usr/bin/taskset");
-		const child = useTaskset
-			? spawn(
-					"/usr/bin/taskset",
-					["-c", "0", engineBin, "--config", configFile],
-					{
-						stdio: ["ignore", "pipe", "pipe"],
-					},
-				)
-			: spawn(engineBin, ["--config", configFile], {
-					stdio: ["ignore", "pipe", "pipe"],
-				});
-		let engineLog = "";
-		for (const stream of [child.stdout, child.stderr]) {
-			stream.on("data", (chunk) => {
-				engineLog = (engineLog + chunk).slice(-12000);
-			});
-		}
-		const exited = once(child, "exit");
-		await awaitEngineReady(
-			endpoint,
-			child,
-			exited,
-			engineOutputFlushed(child),
-			() => engineLog,
-		);
-
-		return {
-			endpoint,
-			token: loopbackAuth,
-			httpHost: "127.0.0.1",
-			httpPort: httpRes.port,
-			stop: async () => {
-				if (child.exitCode === null && child.signalCode === null) {
-					child.kill("SIGTERM");
-				}
-				const killer = setTimeout(() => {
-					if (child.exitCode === null && child.signalCode === null) {
-						child.kill("SIGKILL");
-					}
-				}, 3_000);
-				await exited;
-				clearTimeout(killer);
-				await rm(dir, { recursive: true, force: true });
-			},
-		};
-	} catch (error) {
-		await rm(dir, { recursive: true, force: true });
-		throw error;
-	}
-}
-
 export async function startLocalRivetTestEngine(
 	prefix = "hobo-identity-rivet-engine-",
 ): Promise<LocalRivetTestEngine> {
-	for (let attempt = 1; ; attempt++) {
-		try {
-			return await startLocalRivetTestEngineOnce(prefix);
-		} catch (error) {
-			if (
-				!(error instanceof RivetEngineStartError) ||
-				!error.addressInUse ||
-				attempt >= maxEngineStartAttempts
+	const dir = await mkdtemp(join(tmpdir(), prefix));
+	const reservations = await Promise.all([
+		reserveLoopbackPort(),
+		reserveLoopbackPort(),
+		reserveLoopbackPort(),
+		reserveLoopbackPort(),
+	]);
+	const [engineRes, peerRes, metricsRes, httpRes] = reservations;
+	if (!engineRes || !peerRes || !metricsRes || !httpRes) {
+		throw new Error("failed to reserve local Rivet engine ports");
+	}
+	await Promise.all(
+		reservations.map(
+			({ server }) =>
+				new Promise<void>((resolve) => {
+					server.close(() => resolve());
+				}),
+		),
+	);
+
+	const logDirectory = join(dir, "engine-log");
+	const objectsDirectory = join(dir, "engine-objects");
+	await mkdir(logDirectory, { recursive: true });
+	await mkdir(objectsDirectory, { recursive: true });
+
+	const endpoint = `http://127.0.0.1:${engineRes.port}`;
+	const loopbackAuth = "ephemeral-loopback-harness";
+	const configFile = join(dir, "engine.json");
+	await writeFile(
+		configFile,
+		JSON.stringify(
+			engineConfig(
+				loopbackAuth,
+				engineRes.port,
+				peerRes.port,
+				metricsRes.port,
+				logDirectory,
+				objectsDirectory,
+			),
+		),
+	);
+	const engineBin = getEnginePath();
+	const useTaskset =
+		process.platform === "linux" && existsSync("/usr/bin/taskset");
+	const child = useTaskset
+		? spawn(
+				"/usr/bin/taskset",
+				["-c", "0", engineBin, "--config", configFile],
+				{
+					stdio: ["ignore", "pipe", "pipe"],
+				},
 			)
+		: spawn(engineBin, ["--config", configFile], {
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+	const exited = once(child, "exit");
+
+	const deadline = Date.now() + 10_000;
+	for (;;) {
+		try {
+			await fetch(endpoint);
+			break;
+		} catch (error) {
+			if (Date.now() >= deadline) {
+				child.kill("SIGKILL");
+				await exited;
+				await rm(dir, { recursive: true, force: true });
 				throw error;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
 	}
+
+	return {
+		endpoint,
+		token: loopbackAuth,
+		httpHost: "127.0.0.1",
+		httpPort: httpRes.port,
+		stop: async () => {
+			if (child.exitCode === null && child.signalCode === null) {
+				child.kill("SIGTERM");
+			}
+			const killer = setTimeout(() => {
+				if (child.exitCode === null && child.signalCode === null) {
+					child.kill("SIGKILL");
+				}
+			}, 3_000);
+			await exited;
+			clearTimeout(killer);
+			await rm(dir, { recursive: true, force: true });
+		},
+	};
 }
 
 async function stopFixtureProcess(
@@ -313,30 +211,10 @@ async function stopFixtureProcess(
 		clearTimeout(timer);
 	}
 }
-
-function fixtureDirectory(
-	kind: "log" | "objects",
-	attempt: number | undefined,
-	retry: number,
-) {
-	if (attempt === undefined)
-		return join(
-			process.cwd(),
-			retry === 0 ? kind : `engine-${kind}-retry-${retry}`,
-		);
-	return join(
-		process.cwd(),
-		retry === 0
-			? `engine-${kind}-${attempt}`
-			: `engine-${kind}-${attempt}-retry-${retry}`,
-	);
-}
-
-async function startFixtureEngineOnce(
+export async function startFixtureEngine(
 	token: string,
 	httpPorts: 0 | 1 | 2,
-	attempt: number | undefined,
-	retry: number,
+	attempt?: number,
 ) {
 	const reservations = await Promise.allSettled(
 		Array.from({ length: 3 + httpPorts }, reserveLoopbackPort),
@@ -345,7 +223,14 @@ async function startFixtureEngineOnce(
 		entry.status === "fulfilled" ? [entry.value] : [],
 	);
 	async function releasePorts() {
-		await releaseReservedPorts(bound.splice(0));
+		await Promise.all(
+			bound
+				.splice(0)
+				.map(
+					({ server }) =>
+						new Promise<void>((resolve) => server.close(() => resolve())),
+				),
+		);
 	}
 	try {
 		const ports = bound.map(({ port }) => port);
@@ -358,8 +243,14 @@ async function startFixtureEngineOnce(
 			metricsPort === undefined
 		)
 			throw new Error("Missing local Rivet engine ports");
-		const logDirectory = fixtureDirectory("log", attempt, retry);
-		const objects = fixtureDirectory("objects", attempt, retry);
+		const logDirectory = join(
+			process.cwd(),
+			attempt === undefined ? "log" : `engine-log-${attempt}`,
+		);
+		const objects = join(
+			process.cwd(),
+			attempt === undefined ? "objects" : `engine-objects-${attempt}`,
+		);
 		await mkdir(logDirectory);
 		await mkdir(objects);
 		const publicUrl = `http://127.0.0.1:${enginePort}`;
@@ -385,13 +276,6 @@ async function startFixtureEngineOnce(
 		}
 
 		const done = once(engine, "exit");
-		await awaitEngineReady(
-			publicUrl,
-			engine,
-			done,
-			engineOutputFlushed(engine),
-			() => engineLog,
-		);
 		return {
 			child: engine,
 			endpoint: publicUrl,
@@ -414,24 +298,5 @@ async function startFixtureEngineOnce(
 		};
 	} finally {
 		await releasePorts();
-	}
-}
-
-export async function startFixtureEngine(
-	token: string,
-	httpPorts: 0 | 1 | 2,
-	attempt?: number,
-) {
-	for (let retry = 0; ; retry++) {
-		try {
-			return await startFixtureEngineOnce(token, httpPorts, attempt, retry);
-		} catch (error) {
-			if (
-				!(error instanceof RivetEngineStartError) ||
-				!error.addressInUse ||
-				retry + 1 >= maxEngineStartAttempts
-			)
-				throw error;
-		}
 	}
 }
