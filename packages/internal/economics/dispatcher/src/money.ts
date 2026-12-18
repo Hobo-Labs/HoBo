@@ -133,33 +133,6 @@ export function moneySumExceeds(
 	return compareDecimal(sum, decimal(limit)) > 0;
 }
 
-export function chargeWithinBudget(
-	units: number,
-	freeUnits: number,
-	unitCost: number,
-	switchingCost: number,
-	budgetCap: number,
-	spendToDate: number,
-	reservedCost: number,
-): boolean {
-	const paid = maxDecimal(
-		subtractDecimal(decimal(units), decimal(freeUnits)),
-		DECIMAL_ZERO,
-	);
-	const charge = addDecimal(
-		multiplyDecimal(paid, decimal(unitCost)),
-		decimal(switchingCost),
-	);
-	const remaining = maxDecimal(
-		subtractDecimal(
-			subtractDecimal(decimal(budgetCap), decimal(spendToDate)),
-			decimal(reservedCost),
-		),
-		DECIMAL_ZERO,
-	);
-	return compareDecimal(charge, remaining) <= 0;
-}
-
 export function exposureWithinBudget(
 	units: number,
 	freeUnits: number,

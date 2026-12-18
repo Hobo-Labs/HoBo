@@ -106,6 +106,11 @@ shows the report is new. ai-bdd writes the latest report to
 it cannot read a `.ts`/`.mjs` ai-bdd config without running project code. A
 project that moves `runsDir` must set it; one that does not fails on freshness.
 
+The record status is the conjunction of its checks (`gateDecision`, built on
+`@hobo/core/decision`): any `failed` check fails the record, a `skipped` or
+`not_run` check leaves it `not_run`, and a gate with no checks fails. Artifact,
+signature and `passed` evidence are taken only from checks that passed.
+
 Each check `requires` the one before it; if that did not pass it is recorded
 `skipped` (exit code -1) and never started; when it passed, the runner hands its
 evidence to the next check in `HOBO_STAGE_GATE_REQUIRED_EVIDENCE`. That is how

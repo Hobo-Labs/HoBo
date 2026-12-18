@@ -23,9 +23,9 @@ import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
 import { defineStation, registerProviderYard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
 import { empty } from "effect/Layer";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { packageApplication } from "../src/cd-application.js";
-import * as modules from "../src/cd-delivery-module.js";
+import type { ModuleImporter } from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
@@ -252,8 +252,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 			};
 		},
 	};
-	const importer = vi.spyOn(modules, "defaultModuleImporter");
-	importer.mockResolvedValue({
+	const importModule: ModuleImporter = async () => ({
 		station: defineStation(stationId, {
 			yards,
 			isolation: { tenant: tenantId },
@@ -281,6 +280,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 				}),
 			},
 			topologyFiles: ["station.ts"],
+			importModule,
 			now: () => now,
 		});
 		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
@@ -301,7 +301,6 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 		return set;
 	}
 	onTestFinished(async () => {
-		importer.mockRestore();
 		await runtime.close();
 		await rm(home, { recursive: true, force: true });
 	});

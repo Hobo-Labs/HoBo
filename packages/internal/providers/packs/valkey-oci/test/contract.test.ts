@@ -54,7 +54,11 @@ const PACT: Pact = JSON.parse(
 	),
 ) as Pact;
 
-function matches(expected: Json, actual: JsonValue, path: string): void {
+function matches(
+	expected: Json,
+	actual: JsonValue | undefined,
+	path: string,
+): void {
 	if (isJsonString(expected) && expected.endsWith("*")) {
 		expect(String(actual), path).toMatch(
 			new RegExp(
@@ -77,12 +81,11 @@ function matches(expected: Json, actual: JsonValue, path: string): void {
 	if (expected !== null && isJsonObject(expected)) {
 		// SAFETY: `const record = expected as { readonly [key: string]: Json };` is required at this I/O or test boundary.
 		const record = expected as { readonly [key: string]: Json };
-		for (const key of Object.keys(record)) {
+		const observed = actual as { readonly [key: string]: JsonValue };
+		for (const [key, value] of Object.entries(record)) {
 			matches(
-				// SAFETY: `record[key] as Json,` is required at this I/O or test boundary.
-				record[key] as Json,
-				// SAFETY: `(actual as { readonly [key: string]: JsonValue })[key],` is required at this I/O or test boundary.
-				(actual as { readonly [key: string]: JsonValue })[key],
+				value,
+				Object.hasOwn(observed, key) ? observed[key] : undefined,
 				`${path}.${key}`,
 			);
 		}

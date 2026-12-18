@@ -75,13 +75,19 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 	assert.deepEqual(references, []);
 });
 
-type Manifest = {
-	name: string;
-	directory?: string;
-	dependencies?: Record<string, string>;
-	optionalDependencies?: Record<string, string>;
-	peerDependencies?: Record<string, string>;
-};
+const dependencySection = z.record(z.string(), z.string()).optional();
+const PackageManifest = z.object({
+	name: z.string(),
+	dependencies: dependencySection,
+	optionalDependencies: dependencySection,
+	peerDependencies: dependencySection,
+});
+type Manifest = z.infer<typeof PackageManifest> & { directory?: string };
+function readManifest(directory: string): Manifest {
+	return PackageManifest.parse(
+		JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
+	);
+}
 function children(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
@@ -119,19 +125,14 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 	const candidates = workspaceDirectories(patterns.data);
 	const manifests = new Map<string, Manifest>();
 	for (const directory of candidates) {
-		const manifest = JSON.parse(
-			readFileSync(join(directory, "package.json"), "utf8"),
-		) as Manifest;
+		const manifest = readManifest(directory);
 		if (manifests.has(manifest.name))
 			throw new Error(`duplicate workspace package: ${manifest.name}`);
 		manifests.set(manifest.name, { ...manifest, directory });
 	}
-	const roots = neutralDirectories().map((directory) => {
-		const manifest = JSON.parse(
-			readFileSync(join(directory, "package.json"), "utf8"),
-		) as Manifest;
-		return manifest.name;
-	});
+	const roots = neutralDirectories().map(
+		(directory) => readManifest(directory).name,
+	);
 	assert.deepEqual(alchemyPaths(manifests, roots), []);
 });
 

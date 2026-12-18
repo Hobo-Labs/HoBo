@@ -1426,11 +1426,11 @@ function versionFixture() {
 			}
 			const body = parseJsonValue(call.body ?? "");
 			if (!isJsonObject(body)) return missing();
-			const next = {
-				...body,
-				id: cloudflareId(++seq),
-				created_on: `2026-01-01T00:00:${seq}Z`,
-			};
+			const next = Object.fromEntries([
+				...Object.entries(body),
+				["id", cloudflareId(++seq)],
+				["created_on", `2026-01-01T00:00:${seq}Z`],
+			]);
 			if (state.pending) delayed = next;
 			else current = next;
 			if (state.lost) throw new Error(LEAKED_TOKEN);
