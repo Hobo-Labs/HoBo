@@ -211,6 +211,131 @@
 		},
 		{
 			"type": "Synchronous/Messages",
+			"description": "Show help text that HoBo wraps as raw",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "down",
+						"args": [
+							"--help"
+						],
+						"settings": {
+							"project": "",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"isError": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "{\"raw\": \"HoBo down\\n\\nUsage:\\n  hobo down [global flags] [--force]\\n\"}"
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "down",
+									"input": {
+										"args": [
+											"--help"
+										]
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "text",
+								"ok": true,
+								"text": "HoBo down\n\nUsage:\n  hobo down [global flags] [--force]"
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Read a scope refusal that carries only a code and message",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "deploy",
+						"args": [],
+						"settings": {
+							"project": "",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"isError": true,
+									"content": [
+										{
+											"type": "text",
+											"text": "{\"code\": \"MCP_SCOPE_DENIED\", \"message\": \"Use an authorized read or request review of a current, compatible release.\"}"
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "deploy",
+									"input": {
+										"args": []
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "done",
+								"reply": {
+									"ok": false,
+									"status": "error",
+									"code": "MCP_SCOPE_DENIED",
+									"message": "Use an authorized read or request review of a current, compatible release.",
+									"remediation": []
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
 			"description": "Report a declined call without running it again",
 			"request": {
 				"contents": {

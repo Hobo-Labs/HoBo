@@ -98,7 +98,9 @@ record (`data-models/command_reply.cue`) at `data/users/<id>/commands`, which
 is private to the viewer. HoBo's reply envelope is parsed as a `CommandReply`
 and shown as its state, code, message, steps and details; arrays of records
 become tables and nested records fold away. A `tool_error` rejection carries
-the same envelope in its `result`. Stop aborts the call. A declined call, a
+the same envelope in its `result`, and a result marked `isError` counts as a
+failure. Help comes back as `{"raw": …}` and shows as plain text; a refusal
+with only `code` and `message` shows as a failed reply. Stop aborts the call. A declined call, a
 stopped call and a missing server each show their own notice. Explain with
 Claude asks `sample` for a plain reading of the reply.
 
@@ -195,4 +197,5 @@ rejections turn into a dashboard, a hidden box or a note.
 `contracts/pins.pact.json` records the `db` paths and records for listing,
 pinning and unpinning. `contracts/commands.pact.json` records the verb calls:
 the input sent, reading the envelope from a reply or a `tool_error`, plain
-text, a declined call and a missing server.
+text, help wrapped as `{"raw": …}`, a refusal that carries only a code and
+message (such as `MCP_SCOPE_DENIED`), a declined call and a missing server.

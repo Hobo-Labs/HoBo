@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
 	checkCallFailure,
 	checkCommandReply,
@@ -17,13 +18,15 @@ export type CommandInput = Readonly<CommandFields>;
 
 type CallOptions = { cache: false; signal?: AbortSignal };
 
+export type CommandResult = CalledResult & Readonly<{ isError?: boolean }>;
+
 export type CommandCaller = Readonly<{
 	callTool(
 		server: string,
 		tool: string,
 		input: CommandInput,
 		options?: Readonly<CallOptions>,
-	): Promise<CalledResult>;
+	): Promise<CommandResult>;
 }>;
 
 export type CommandOutcome =
@@ -47,20 +50,50 @@ function textOf(result: CalledResult): string {
 		.trim();
 }
 
-function replyIn(text: string): ParsedCommandReply | undefined {
+const RawText = z.object({ raw: z.string() });
+
+const BareCode = z.object({
+	code: z.string().min(1),
+	message: z.string().optional(),
+	remediation: z.array(z.string()).optional(),
+});
+
+function jsonIn(text: string): ReturnType<typeof JSON.parse> {
 	try {
-		const reply = checkCommandReply(JSON.parse(text));
-		return reply.ok ? reply.value : undefined;
+		return JSON.parse(text);
 	} catch {
 		return undefined;
 	}
 }
 
+function bareReply(
+	json: ReturnType<typeof JSON.parse>,
+	ok: boolean,
+): ParsedCommandReply | undefined {
+	const bare = BareCode.safeParse(json);
+	if (!bare.success) return undefined;
+	const reply = checkCommandReply({
+		ok,
+		status: ok ? "ok" : "error",
+		code: bare.data.code,
+		message: bare.data.message ?? "",
+		remediation: bare.data.remediation ?? [],
+	});
+	return reply.ok ? reply.value : undefined;
+}
+
 export function outcomeOf(result: CalledResult, ok: boolean): CommandOutcome {
 	const text = textOf(result);
 	const payload = checkCommandReply(result.payload);
-	const reply = payload.ok ? payload.value : replyIn(text);
-	if (reply) return { state: "done", reply };
+	if (payload.ok) return { state: "done", reply: payload.value };
+	const json = jsonIn(text);
+	const envelope = checkCommandReply(json);
+	if (envelope.ok) return { state: "done", reply: envelope.value };
+	const raw = RawText.safeParse(json);
+	if (raw.success)
+		return { state: "text", ok, text: clip(raw.data.raw.trim()) };
+	const bare = bareReply(json, ok);
+	if (bare) return { state: "done", reply: bare };
 	return {
 		state: "text",
 		ok,
@@ -93,7 +126,7 @@ export async function runCommand(
 		const options: CallOptions = { cache: false };
 		if (signal) options.signal = signal;
 		const result = await caller.callTool(server, verb, input, options);
-		return outcomeOf(result, true);
+		return outcomeOf(result, result.isError !== true);
 	} catch (error) {
 		const failure = checkCallFailure(error);
 		const code = failure.ok ? failure.value.code : "upstream_error";
