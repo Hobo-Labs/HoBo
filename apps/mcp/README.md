@@ -96,7 +96,9 @@ using `createHoboMcpServer({cli, projections})`. A projection must enforce
 tenant, subject, workspace and Camp in its query before pagination. It must
 honor the abort signal and return strictly increasing, immutable sequence
 numbers after the exclusive cursor, a SHA-256 evidence digest, a state and
-an observation timestamp. Expose only read-only, side-effect-free projections.
+an observation timestamp. Sequence numbers must be safe integers; the server
+compares them as sequences against the cursor and refuses any other value.
+Expose only read-only, side-effect-free projections.
 An absent projection is hidden. The domain catalog is separate from CLI verbs.
 
 Pass no arguments initially and then one returned cursor in `args`.
