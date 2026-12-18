@@ -67,7 +67,7 @@ export async function runCiProjectCli(
 			"trusted-policy-sha256": { type: "string" },
 			phase: { type: "string" },
 			"secret-dir": { type: "string" },
-			"allow-secret": { type: "string", multiple: true },
+			"allow-secret-name": { type: "string", multiple: true },
 			"trusted-secrets-sha256": { type: "string" },
 		},
 	});
@@ -108,7 +108,7 @@ export async function runCiProjectCli(
 			values["trusted-policy-sha256"] ||
 			values.phase ||
 			values["secret-dir"] ||
-			values["allow-secret"] ||
+			values["allow-secret-name"] ||
 			values["trusted-secrets-sha256"]
 		)
 			throw new Error("inspect does not accept credentials or trusted origins");
@@ -153,7 +153,7 @@ export async function runCiProjectCli(
 		const names = requiredCiSecrets(config, values.environment, values.phase);
 		await resolveCiSecrets(
 			names,
-			values["allow-secret"] ?? [],
+			values["allow-secret-name"] ?? [],
 			createCiSecretDirectoryResolver(values["secret-dir"]),
 		);
 		write(
@@ -164,7 +164,7 @@ export async function runCiProjectCli(
 	if (
 		values.phase ||
 		values["secret-dir"] ||
-		values["allow-secret"] ||
+		values["allow-secret-name"] ||
 		values["trusted-secrets-sha256"]
 	)
 		throw new Error("apply does not accept secret preflight options");
