@@ -143,6 +143,8 @@ export function digestBytes(
 	return `sha256:${sha256Hex(text8)}` === digest ? text8 : undefined;
 }
 
+const OCI_TOKEN_MAX_TTL_MS = 3_600_000;
+
 type TokenEntry = Readonly<{ token: string; expiresAtMs: number }>;
 
 /** One registry session: auth challenge handling and an in-memory token cache. */
@@ -252,7 +254,7 @@ export class Registry {
 		const expires = field(document, "expires_in");
 		const ttlMs =
 			Number.isFinite(Number(expires)) && Number(expires) > 0
-				? Number(expires) * 1000
+				? Math.min(Number(expires) * 1000, OCI_TOKEN_MAX_TTL_MS)
 				: 60_000;
 		this.tokens.set(this.tokenKey(challenge), {
 			token,

@@ -810,13 +810,13 @@ describe("Rivet durable topic HTTP client", () => {
 			authorize: () => ({ "x-hobo-proof": "signed" }),
 			revalidate: () => true,
 			fetch: async () => new Response(stream),
-			timeoutMs: 10,
+			timeoutMs: 300_000,
 			maxInFlight: 1,
 		});
 		try {
 			const pending = client.ensureTopic({ operation, topic: "orders" });
 			await reading;
-			await vi.advanceTimersByTimeAsync(10);
+			await vi.advanceTimersByTimeAsync(300_000);
 			expect(await pending).toEqual({ status: "unknown", operation });
 			await vi.runAllTimersAsync();
 			expect(cancellations).toBe(1);

@@ -59,6 +59,10 @@ export type PrivilegedAccessGatewayHandle = PrivilegedAccessGateway & {
 	handoffSession(sessionId: string): SessionHandle;
 };
 
+function elevatedSubjectSpiffeId(subject: string): string {
+	return subject.startsWith("spiffe://") ? subject : `spiffe://yard/${subject}`;
+}
+
 function parseTarget(
 	target: string | SessionTarget,
 	gatewayClass: IsolationClass,
@@ -160,6 +164,12 @@ export function createPrivilegedAccessGateway(
 			throw Object.assign(
 				new Error(`elevated capability invalid: ${verified.reason}`),
 				{ code: verified.code },
+			);
+		}
+		if (verified.tokenClaims.sub !== elevatedSubjectSpiffeId(req.subject)) {
+			throw Object.assign(
+				new Error("elevated capability was granted to another subject"),
+				{ code: "elevated-subject-mismatch" },
 			);
 		}
 	}
