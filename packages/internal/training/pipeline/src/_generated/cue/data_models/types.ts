@@ -11,6 +11,9 @@ ChampionChallenger?: ChampionChallenger
 PromotionDecision?: PromotionDecision
 }
 export interface EvalResult {
+metric_sample_counts?: {
+[k: string]: number | undefined
+}
 rubric_ref: string
 sample_count: number
 scores?: {
