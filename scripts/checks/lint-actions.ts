@@ -15,6 +15,7 @@ import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { secretArgumentFindings } from "./secret-arguments.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -1083,6 +1084,38 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	}
 }
 
+function lintSecretArguments(
+	errors: string[],
+	file: string,
+	text: string,
+	kind: "workflow" | "shell",
+): void {
+	for (const finding of secretArgumentFindings(text, kind))
+		errors.push(`${file}:${finding.line}: ${finding.message}`);
+}
+
+function lintRepositoryShellScripts(errors: string[], repoRoot: string): void {
+	const walk = (directory: string): void => {
+		if (!existsSync(directory)) return;
+		for (const name of readdirSync(directory)) {
+			if (name === "node_modules" || name === "fixtures") continue;
+			const path = join(directory, name);
+			if (statSync(path).isDirectory()) {
+				walk(path);
+				continue;
+			}
+			if (!name.endsWith(".sh")) continue;
+			lintSecretArguments(
+				errors,
+				relative(repoRoot, path).replaceAll("\\", "/"),
+				readFileSync(path, "utf8"),
+				"shell",
+			);
+		}
+	};
+	walk(join(repoRoot, "scripts"));
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1090,6 +1123,7 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	lintSecretArguments(errors, file, text, "workflow");
 	if (!requireDisabledJobs && file !== acceptanceFile)
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
@@ -1313,6 +1347,7 @@ function lintCompositeActions(errors: string[], githubRoot: string): void {
 			lintPinnedActionRefs(errors, rel, text);
 			lintRouting(errors, rel, text);
 			lintCompositeStepFields(errors, rel, text);
+			lintSecretArguments(errors, rel, text, "workflow");
 		}
 	};
 	walk(actionsRoot);
@@ -1380,6 +1415,7 @@ export async function lintActionsRepository(
 
 	lintCompositeActions(errors, githubRoot);
 	lintTemplates(errors, repoRoot);
+	lintRepositoryShellScripts(errors, repoRoot);
 
 	const verifyTargets: { file: string; text: string }[] = [];
 	for (const file of recognizedFiles) {
