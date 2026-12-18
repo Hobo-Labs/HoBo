@@ -28,6 +28,7 @@ export {
 export {
 	type BrokeredTokenProvider,
 	createGithubActionsClient,
+	type DispatchedWorkflowRun,
 	GITHUB_API_ERROR,
 	GITHUB_API_VERSION,
 	GITHUB_CREDENTIALS_MISSING,
@@ -72,6 +73,7 @@ export {
 	RUNNER_WORKFLOW_DEFAULT,
 	type RunTrackingOptions,
 	trackDispatchedRun,
+	trackWorkflowRun,
 } from "./runner-provider.js";
 export {
 	BUILD_MACHINE_CATEGORY,

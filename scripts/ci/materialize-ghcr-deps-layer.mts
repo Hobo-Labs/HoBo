@@ -870,7 +870,7 @@ function readDescriptors(
 	document: JsonObject,
 	key: "manifests" | "layers",
 ): Descriptor[] {
-	const list = document[key];
+	const list = Object.hasOwn(document, key) ? document[key] : undefined;
 	if (!isArray(list)) return [];
 	const descriptors: Descriptor[] = [];
 	for (const entry of list) {
