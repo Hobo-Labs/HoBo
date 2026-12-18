@@ -1,6 +1,12 @@
-import type { OneTimeActionStore, PutOneTimeActionInput } from "@hobo/claims";
+import {
+	createOwnedOneTimeActionStore,
+	type OneTimeActionStore,
+	type OwnedOneTimeActionStore,
+	type PutOneTimeActionInput,
+} from "@hobo/claims";
+import { createOwnerAuthority } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
-import { sealClaimAction } from "../src/index.js";
+import { sealClaimAction, sealOwnedClaimAction } from "../src/index.js";
 
 const NOW = Date.UTC(2026, 11, 17);
 
@@ -50,5 +56,61 @@ describe("sealClaimAction", () => {
 			code: "SECRET_STORE_INVALID",
 		});
 		expect(sealed).toEqual([]);
+	});
+});
+
+describe("sealOwnedClaimAction", () => {
+	const cipher = {
+		seal: (plaintext: string) => `sealed:${plaintext}`,
+		open: (sealedValue: string) => sealedValue.slice("sealed:".length),
+	};
+	const owners = createOwnerAuthority();
+	const principal = (subject: string) =>
+		owners.issue({
+			subject,
+			tenant: "tenant-a",
+			namespace: "project-a",
+			scope: [],
+			expiresAt: new Date(NOW + 3_600_000).toISOString(),
+		});
+	const owner = principal("owner:ada");
+	const sealOwned = (
+		store: OwnedOneTimeActionStore,
+		expiresAtMs: number,
+		nowMs: number,
+	) =>
+		sealOwnedClaimAction({
+			store,
+			owner,
+			id: "owner-claim",
+			audience: "infisical",
+			value: "bearer",
+			expiresAtMs,
+			nowMs,
+		});
+
+	it("seals an action only its owner redeems", async () => {
+		const store = createOwnedOneTimeActionStore(cipher, { identity: owners });
+		await expect(sealOwned(store, NOW + 60_000, NOW)).resolves.toBe(
+			"owner-claim",
+		);
+		const redeem = (by: ReturnType<typeof principal>) =>
+			store.redeem({
+				id: "owner-claim",
+				principal: by,
+				audience: "infisical",
+				now: NOW,
+			});
+		await expect(redeem(principal("owner:bob"))).rejects.toThrow(
+			"not available",
+		);
+		await expect(redeem(owner)).resolves.toMatchObject({ value: "bearer" });
+	});
+
+	it("refuses an action that would already be expired", async () => {
+		const store = createOwnedOneTimeActionStore(cipher, { identity: owners });
+		await expect(sealOwned(store, NOW, NOW)).rejects.toMatchObject({
+			code: "SECRET_STORE_INVALID",
+		});
 	});
 });

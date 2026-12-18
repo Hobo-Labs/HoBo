@@ -19,8 +19,10 @@ import type {
 	CreatorAuthorityAfterClaim,
 	CredentialContinuity,
 	OneTimeActionStore,
+	OwnedOneTimeActionStore,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
+import type { OwnerPrincipal } from "@hobo/identity-core";
 import { secretStoreError } from "./errors.js";
 
 // public-contract: the claim item id `hobo claim open|finalize` takes for the store.
@@ -60,21 +62,16 @@ export function secretStoreBundleId(
 // The file-backed store `hobo claim` uses takes ids of this shape.
 const ACTION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
-/** Seal `value` for one redemption by the item's audience; returns the reference. */
-export async function sealClaimAction(input: {
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly id: string;
-	/** The claim item's provider id: `hobo claim open` redeems with it. */
-	readonly audience: string;
-	readonly value: string;
-	readonly expiresAtMs: number;
-	readonly nowMs: number;
-	/** Default true. False only for HoBo's own revocation material, revoked after use. */
-	readonly singleUse?: boolean;
-}): Promise<string> {
+type ClaimActionTiming = Readonly<{
+	id: string;
+	value: string;
+	expiresAtMs: number;
+	nowMs: number;
+}>;
+
+function checkClaimAction(input: ClaimActionTiming): void {
 	if (!ACTION_ID.test(input.id) || input.value === "")
-		return secretStoreError(
+		secretStoreError(
 			"SECRET_STORE_INVALID",
 			"a claim action needs a plain id and a value",
 		);
@@ -82,15 +79,28 @@ export async function sealClaimAction(input: {
 		!Number.isSafeInteger(input.expiresAtMs) ||
 		!Number.isSafeInteger(input.nowMs)
 	)
-		return secretStoreError(
+		secretStoreError(
 			"SECRET_STORE_INVALID",
 			`the claim action ${input.id} needs whole-millisecond expiry and clock times`,
 		);
 	if (input.expiresAtMs <= input.nowMs)
-		return secretStoreError(
+		secretStoreError(
 			"SECRET_STORE_INVALID",
 			`the claim action ${input.id} would already be expired`,
 		);
+}
+
+export async function sealClaimAction(input: {
+	readonly store: OneTimeActionStore;
+	readonly scope: ClaimScope;
+	readonly id: string;
+	readonly audience: string;
+	readonly value: string;
+	readonly expiresAtMs: number;
+	readonly nowMs: number;
+	readonly singleUse?: boolean;
+}): Promise<string> {
+	checkClaimAction(input);
 	const ref = await input.store.put({
 		id: input.id,
 		value: input.value,
@@ -100,6 +110,29 @@ export async function sealClaimAction(input: {
 		audience: input.audience,
 		expiresAt: input.expiresAtMs,
 		singleUse: input.singleUse ?? true,
+	});
+	return ref.id;
+}
+
+export async function sealOwnedClaimAction(input: {
+	readonly store: OwnedOneTimeActionStore;
+	readonly owner: OwnerPrincipal;
+	readonly id: string;
+	readonly audience: string;
+	readonly value: string;
+	readonly expiresAtMs: number;
+	readonly nowMs: number;
+	readonly singleUse?: boolean;
+}): Promise<string> {
+	checkClaimAction(input);
+	const ref = await input.store.put({
+		id: input.id,
+		value: input.value,
+		owner: input.owner,
+		audience: input.audience,
+		expiresAt: input.expiresAtMs,
+		singleUse: input.singleUse ?? true,
+		now: input.nowMs,
 	});
 	return ref.id;
 }

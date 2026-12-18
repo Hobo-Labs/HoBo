@@ -13,6 +13,7 @@ export {
 	claimScopeFor,
 	SECRET_STORE_CLAIM_ITEM,
 	sealClaimAction,
+	sealOwnedClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
