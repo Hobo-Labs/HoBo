@@ -16,6 +16,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./constant-time": {
+			"types": "./dist/constant-time.d.ts",
+			"default": "./dist/constant-time.js"
+		},
 		"./cue": {
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
@@ -55,6 +59,10 @@
 		"./config-sensitivity": {
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
+		},
+		"./untrusted-record": {
+			"types": "./dist/untrusted-record.d.ts",
+			"default": "./dist/untrusted-record.js"
 		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
