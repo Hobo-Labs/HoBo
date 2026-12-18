@@ -23,6 +23,11 @@ export {
 	readSecretStoreBinding,
 	SECRET_STORE_BINDING_ENTRY,
 } from "./binding.js";
+export type {
+	ClaimActionCustody,
+	OwnedClaimCustody,
+	ScopedClaimCustody,
+} from "./claim-custody.js";
 export {
 	CLOUDFLARE_PROVIDER_ID,
 	type CloudflareStoreReceipt,
