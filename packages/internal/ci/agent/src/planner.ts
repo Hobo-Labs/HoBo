@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type PairVerdict,
 	type PlanResolution,
@@ -56,13 +57,19 @@ export type PairRelation = Readonly<{
 
 const pairKey = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 
+const sortedPaths = (verdict: PairVerdict) => [...verdict.paths].sort();
+
 export function createVerdicts(verdicts: readonly PairVerdict[]) {
-	const known = new Map(
-		verdicts.map((verdict) => [
-			pairKey(verdict.first, verdict.second),
-			verdict,
-		]),
+	const collected = collectUnique(
+		verdicts,
+		(verdict) => pairKey(verdict.first, verdict.second),
+		(first, second) =>
+			first.verdict === second.verdict &&
+			JSON.stringify(sortedPaths(first)) ===
+				JSON.stringify(sortedPaths(second)),
 	);
+	if (collected.kind === "conflict") throw collected.error;
+	const known = collected.entries;
 	return function verdictOf(a: QueueEntry, b: QueueEntry): PairRelation {
 		const found = known.get(pairKey(a.number, b.number));
 		if (found?.verdict === "clean" || found?.verdict === "conflict")
