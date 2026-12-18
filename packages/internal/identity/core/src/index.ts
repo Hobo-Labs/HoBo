@@ -17,6 +17,16 @@ export {
 	evaluateCanMigrate,
 } from "./can-migrate.js";
 export {
+	type Authority,
+	authorizeUse,
+	type Capability,
+	type CapabilityDenial,
+	type CapabilityMint,
+	createCapabilityMint,
+	type Principal,
+	scopeCovers,
+} from "./capability.js";
+export {
 	createContractAssertedConfigFixtures,
 	type DevConfigFixture,
 } from "./config-dev-fixtures.js";
@@ -86,6 +96,7 @@ export {
 export {
 	CREDENTIAL_AUDIT_RETENTION,
 	createIdentityIssuedEvent,
+	createIdentityRevokedEvent,
 	createIdentityRotatedEvent,
 	createTokenGrantedEvent,
 	createTokenRevokedEvent,
@@ -241,6 +252,7 @@ export {
 	IDENTITY_BOUNDARY_SCHEMA,
 	IdentityService,
 	type IssueSvidResult,
+	type RevokeSvidResult,
 	type RotateSvidResult,
 	type ScopeEntry,
 } from "./identity-service.js";
@@ -402,6 +414,7 @@ export {
 	type ScopedTokenGrant,
 	type StsExchangeRequest,
 	type StsExchangeResult,
+	type SvidAuthority,
 	TOKEN_BROKER_DEFAULT_TTL_SECONDS,
 	TokenBroker,
 	type UseTokenResult,
