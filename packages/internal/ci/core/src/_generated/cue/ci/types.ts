@@ -153,6 +153,7 @@ export interface ControlCredential {
 accountId: string
 installationIds?: number[]
 scopes?: ("policy:read" | "policy:write" | "repositories:write" | "operations:write" | "observations:write")[]
+sessionsIssuedBeforeMs?: number
 tokenSha256: string
 }
 export interface ControlCredentials {
