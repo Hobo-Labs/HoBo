@@ -246,6 +246,8 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"apps/mcp",
 	"packages/internal/training/pipeline",
 	"packages/internal/ui/control-api",
+	"packages/internal/ui/widgets",
+	"apps/claude-app",
 	"packages/internal/core/management",
 	"packages/internal/observability/replay",
 	"packages/internal/core/stations",
