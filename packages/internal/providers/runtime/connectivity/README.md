@@ -353,6 +353,19 @@ const invoice = billing.closePeriod({
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
 | Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
 
+## Rego-lite decisions
+
+`evaluateRegoLite` decides through `decideRegoLite`, which combines rules with
+`conjunction` from `@hobo/core/decision`. A matching deny rule wins over any
+allow rule wherever it sits, a deny rule whose match cannot be decided (an
+untagged environment, for example) keeps the result from allowing, and an
+allow needs at least one allow rule to match or `default: "allow"`. An empty
+action, kind or tag list matches nothing. `parseRegoLiteDocument` throws on a
+malformed or unknown predicate, a non-string or empty list, or a bad
+`default` instead of dropping it. A cross-env grant in
+`renderEnvIsolationTailscaleAcl` lets only nodes holding the grant tag reach
+the target environment.
+
 ## Residual / operational follow-ons
 
 - Multi-process control-plane sharding for hard isolation across clusters
