@@ -96,6 +96,17 @@ describe("secret custody", () => {
 		expect(notice).not.toContain("tok-value");
 	});
 
+	it("keeps a __proto__ variable as data", () => {
+		const kept = withoutSecretEnv(
+			JSON.parse('{"__proto__":"x","PATH":"/bin"}'),
+		);
+		expect(Object.entries(kept)).toEqual([
+			["__proto__", "x"],
+			["PATH", "/bin"],
+		]);
+		expect(Object.getPrototypeOf(kept)).toBe(Object.prototype);
+	});
+
 	it.skipIf(process.platform !== "linux")(
 		"opens the browser without inheriting unrecognized credentials or loader settings",
 		async () => {
