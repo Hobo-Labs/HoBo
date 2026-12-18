@@ -31,6 +31,7 @@ import {
 	type PactDocument,
 	type PactInteraction,
 	type PactRequest,
+	type PactResponse,
 	subsetMismatchPath,
 } from "@hobo/testing-contract-harness";
 import {
@@ -327,6 +328,21 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 	};
 }
 
+function servedResponse(response: PactResponse): TransportResponse {
+	const headers = { ...response.headers };
+	if (response.body === undefined) {
+		return { status: response.status, headers, body: "" };
+	}
+	if (isJsonString(response.body)) {
+		return { status: response.status, headers, body: response.body };
+	}
+	return {
+		status: response.status,
+		headers: { "content-type": "application/json", ...headers },
+		body: JSON.stringify(response.body),
+	};
+}
+
 /**
  * Answers from a pact's interactions and sequences them. Without `lifecycle`
  * it is a stateless replay identical to `createMockProviderFromPact`, so the
@@ -445,17 +461,7 @@ export function pactBackedTransport(
 		const next = lifecycle?.transitions[selector];
 		if (next !== undefined && serving.response.status < 300) state = next;
 
-		return {
-			status: serving.response.status,
-			headers: {
-				"content-type": "application/json",
-				...serving.response.headers,
-			},
-			body:
-				serving.response.body === undefined
-					? ""
-					: JSON.stringify(serving.response.body),
-		};
+		return servedResponse(serving.response);
 	}
 
 	const transport: HttpTransport = async (request) => {
