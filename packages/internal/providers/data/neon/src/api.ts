@@ -56,7 +56,7 @@ function requireString(
 	key: string,
 	maxLength: number,
 ): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0 || value.length > maxLength) {
 		contractError(
 			`claimable-database response field ${key} is not a bounded string`,
