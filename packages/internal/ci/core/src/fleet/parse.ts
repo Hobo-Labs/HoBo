@@ -3,9 +3,6 @@ import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { z } from "zod";
 import {
-	type AssignmentEvent,
-	AssignmentEventSchema,
-	AssignmentEventType,
 	AssignmentRejectionCode,
 	type CapacityGroup,
 	CapacityGroupSchema,
@@ -15,8 +12,6 @@ import {
 	ControllerIncarnationSchema,
 	type Effect,
 	EffectSchema,
-	type ExecutionClaim,
-	ExecutionClaimSchema,
 	type ExecutionKey,
 	ExecutionKeySchema,
 	type ExecutionProfile,
@@ -37,7 +32,6 @@ import {
 	CAPACITY_GROUP_STATES,
 	CI_DEMAND_STATES,
 	EFFECT_STATES,
-	EXECUTION_CLAIM_STATES,
 	OUTBOX_STATES,
 	RUNNER_SLOT_STATES,
 	WORKER_DELIVERY_STATES,
@@ -51,7 +45,6 @@ export type ParsedExecutionKey = ParsedFleetRecord<ExecutionKey>;
 export type ParsedExecutionProfile = ParsedFleetRecord<ExecutionProfile>;
 export type ParsedCiDemand = ParsedFleetRecord<CiDemand>;
 export type ParsedRunnerSlot = ParsedFleetRecord<RunnerSlot>;
-export type ParsedExecutionClaim = ParsedFleetRecord<ExecutionClaim>;
 export type ParsedEffect = ParsedFleetRecord<Effect>;
 export type ParsedWorkerDelivery = ParsedFleetRecord<WorkerDelivery>;
 export type ParsedCapacityGroup = ParsedFleetRecord<CapacityGroup>;
@@ -60,7 +53,6 @@ export type ParsedControllerIncarnation =
 export type ParsedOutbox = ParsedFleetRecord<Outbox>;
 export type ParsedObservation = ParsedFleetRecord<WorkerObservation>;
 export type ParsedOfferAdmission = ParsedFleetRecord<OfferAdmission>;
-export type ParsedFleetEvent = ParsedFleetRecord<AssignmentEvent>;
 
 export interface StartBindingInput {
 	slotId: string;
@@ -103,15 +95,6 @@ const effectSubjects = new Set([
 	"runner-slot",
 	"execution-claim",
 	"worker-binding",
-]);
-const eventSubjects = new Set([
-	"demand",
-	"runner-slot",
-	"execution-claim",
-	"effect",
-	"capacity-group",
-	"worker",
-	"controller-incarnation",
 ]);
 
 function invalid(message: string): never {
@@ -327,32 +310,6 @@ export function parseRunnerSlot(
 	return branded(slot);
 }
 
-export function parseExecutionClaim(
-	json: string,
-	codec: StrictJsonCodec = strictJson,
-): ParsedExecutionClaim {
-	const claim = message(ExecutionClaimSchema, json, codec);
-	id(claim.id);
-	validateExecutionKey(claim.key);
-	if (claim.runnerSlotId) id(claim.runnerSlotId, "runner slot ID");
-	state(claim.state, EXECUTION_CLAIM_STATES, "execution claim state");
-	id(claim.profileId, "profile ID");
-	hash(claim.policyHash, "policy hash");
-	id(claim.offerId, "Offer ID");
-	if (claim.quoteHash) hash(claim.quoteHash, "quote hash");
-	timestamp(claim.startAuthorizedAt, "start authorization time");
-	if (claim.actualStartedAt)
-		timestamp(claim.actualStartedAt, "actual start time");
-	if (claim.terminalAt) timestamp(claim.terminalAt, "terminal time");
-	requireRecord(
-		!["completed", "failed", "cancelled"].includes(claim.state) ||
-			!!claim.terminalAt,
-		"terminal execution claim requires terminal time",
-	);
-	id(claim.incarnationId, "incarnation ID");
-	return branded(claim);
-}
-
 export function parseEffect(json: string): ParsedEffect {
 	const effect = message(EffectSchema, json);
 	id(effect.id);
@@ -439,35 +396,6 @@ export function parseOfferAdmission(json: string): ParsedOfferAdmission {
 	positive(offer.policyRevision, "policy revision");
 	oneOf(offer.state, new Set(["active", "revoked"]), "Offer state");
 	return branded(offer);
-}
-
-export function parseFleetEvent(
-	json: string,
-	codec: StrictJsonCodec = strictJson,
-): ParsedFleetEvent {
-	const event = message(AssignmentEventSchema, json, codec);
-	id(event.id);
-	requireRecord(
-		Number.isInteger(event.type) &&
-			event.type >= AssignmentEventType.FLEET_EVENT_TYPE_DEMAND_OBSERVED &&
-			event.type <= AssignmentEventType.FLEET_EVENT_TYPE_CAPACITY_QUARANTINED,
-		"invalid fleet event type",
-	);
-	timestamp(event.at, "event time");
-	id(event.accountId, "account ID");
-	oneOf(event.subjectType, eventSubjects, "event subject type");
-	id(event.subjectId, "event subject ID");
-	if (event.executionKey) validateExecutionKey(event.executionKey);
-	if (event.incarnationId) id(event.incarnationId, "incarnation ID");
-	requireRecord(
-		Number.isInteger(event.rejectionCode) &&
-			event.rejectionCode >=
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_UNSPECIFIED &&
-			event.rejectionCode <=
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_QUARANTINED,
-		"invalid fleet rejection code",
-	);
-	return branded(event);
 }
 
 const startBindingSchema = z

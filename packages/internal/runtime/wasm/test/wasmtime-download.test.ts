@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
@@ -15,6 +16,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ensureWasmtimeBinary,
 	PINNED_WASMTIME_VERSION,
+	WASMTIME_ARCHIVES,
+	type WasmtimeArchives,
 } from "../src/sandbox.js";
 
 const dirs: string[] = [];
@@ -39,10 +42,22 @@ function script(path: string, body: string): string {
 
 const WASMTIME_BODY = `process.stdout.write("wasmtime ${PINNED_WASMTIME_VERSION} (abc123)\\n");`;
 
+const ARCHIVE_BYTES = "archive-bytes";
+
+const TRUSTED_TEST_ARCHIVES: WasmtimeArchives = Object.fromEntries(
+	Object.entries(WASMTIME_ARCHIVES).map(([triple, archive]) => [
+		triple,
+		{
+			name: archive.name,
+			sha256: createHash("sha256").update(ARCHIVE_BYTES).digest("hex"),
+		},
+	]),
+);
+
 function fakeFetch(options: { fails?: boolean } = {}): void {
 	vi.stubGlobal("fetch", async () => {
 		if (options.fails) throw new Error("could not resolve host");
-		return new Response("archive-bytes");
+		return new Response(ARCHIVE_BYTES);
 	});
 }
 
@@ -92,17 +107,29 @@ async function withTools<T>(dir: string, run: () => Promise<T>): Promise<T> {
 	}
 }
 
-function withPlatform<T>(value: string, run: () => T): T {
-	const descriptor = Object.getOwnPropertyDescriptor(process, "platform");
-	Object.defineProperty(process, "platform", {
+function withProcess<T>(
+	key: "platform" | "arch",
+	value: string,
+	run: () => T,
+): T {
+	const descriptor = Object.getOwnPropertyDescriptor(process, key);
+	Object.defineProperty(process, key, {
 		value,
 		configurable: true,
 	});
 	try {
 		return run();
 	} finally {
-		if (descriptor) Object.defineProperty(process, "platform", descriptor);
+		if (descriptor) Object.defineProperty(process, key, descriptor);
 	}
+}
+
+function withPlatform<T>(value: string, run: () => T): T {
+	return withProcess("platform", value, run);
+}
+
+function onLinuxX64<T>(run: () => T): T {
+	return withPlatform("linux", () => withProcess("arch", "x64", run));
 }
 
 const toolsPath = (home: string) => join(home, "tools", "wasmtime");
@@ -137,7 +164,11 @@ describe("when the fetch fails", () => {
 		fakeFetch({ fails: true });
 		fakeTar(tools);
 		await withTools(tools, async () => {
-			const promise = ensureWasmtimeBinary({ hoboHome: scratch(), env: {} });
+			const promise = ensureWasmtimeBinary({
+				hoboHome: scratch(),
+				env: {},
+				archives: TRUSTED_TEST_ARCHIVES,
+			});
 			await expect(promise).rejects.toThrow(/failed to download wasmtime/u);
 			await expect(promise).rejects.toThrow(/could not resolve host/u);
 			await expect(promise).rejects.toThrow(
@@ -153,7 +184,11 @@ describe("when the fetch fails", () => {
 		fakeTar(tools);
 		await withTools(tools, async () => {
 			await expect(
-				ensureWasmtimeBinary({ hoboHome: home, env: {} }),
+				ensureWasmtimeBinary({
+					hoboHome: home,
+					env: {},
+					archives: TRUSTED_TEST_ARCHIVES,
+				}),
 			).rejects.toThrow();
 		});
 		expect(existsSync(toolsPath(home))).toBe(false);
@@ -166,7 +201,11 @@ describe("when the archive will not extract", () => {
 		fakeFetch();
 		fakeTar(tools, { fails: true });
 		await withTools(tools, async () => {
-			const promise = ensureWasmtimeBinary({ hoboHome: scratch(), env: {} });
+			const promise = ensureWasmtimeBinary({
+				hoboHome: scratch(),
+				env: {},
+				archives: TRUSTED_TEST_ARCHIVES,
+			});
 			await expect(promise).rejects.toThrow(/failed to extract/u);
 			await expect(promise).rejects.toThrow(/unexpected EOF/u);
 		});
@@ -180,7 +219,11 @@ describe("when the archive extracts but holds no binary", () => {
 		fakeTar(tools, { omitBinary: true });
 		await withTools(tools, async () => {
 			await expect(
-				ensureWasmtimeBinary({ hoboHome: scratch(), env: {} }),
+				ensureWasmtimeBinary({
+					hoboHome: scratch(),
+					env: {},
+					archives: TRUSTED_TEST_ARCHIVES,
+				}),
 			).rejects.toThrow(/wasmtime binary missing after extract/u);
 		});
 	});
@@ -193,7 +236,11 @@ describe("when the downloaded binary will not run", () => {
 		fakeTar(tools, { brokenBinary: true });
 		await withTools(tools, async () => {
 			await expect(
-				ensureWasmtimeBinary({ hoboHome: scratch(), env: {} }),
+				ensureWasmtimeBinary({
+					hoboHome: scratch(),
+					env: {},
+					archives: TRUSTED_TEST_ARCHIVES,
+				}),
 			).rejects.toThrow(/failed --version/u);
 		});
 	});
@@ -210,6 +257,7 @@ describe("a successful download", () => {
 			ensureWasmtimeBinary({
 				hoboHome: home,
 				env: {},
+				archives: TRUSTED_TEST_ARCHIVES,
 				emitProgress: (message) => progress.push(message),
 			}),
 		);
@@ -254,8 +302,49 @@ describe("a successful download", () => {
 		fakeFetch();
 		fakeTar(tools);
 		const resolved = await withTools(tools, () =>
-			ensureWasmtimeBinary({ hoboHome: scratch(), env: {} }),
+			ensureWasmtimeBinary({
+				hoboHome: scratch(),
+				env: {},
+				archives: TRUSTED_TEST_ARCHIVES,
+			}),
 		);
 		expect(resolved.source).toBe("downloaded");
+	});
+});
+
+describe("the pinned release digest", () => {
+	it("refuses archive bytes that do not match before extracting them", async () => {
+		const tools = scratch();
+		const home = scratch();
+		const extractedMarker = join(tools, "extracted");
+		fakeFetch();
+		script(
+			join(tools, "tar"),
+			`require("node:fs").writeFileSync(${JSON.stringify(extractedMarker)}, "");`,
+		);
+		await withTools(tools, async () => {
+			const promise = onLinuxX64(() =>
+				ensureWasmtimeBinary({ hoboHome: home, env: {} }),
+			);
+			await expect(promise).rejects.toThrow(/sha256 digest mismatch/u);
+			await expect(promise).rejects.toThrow(
+				WASMTIME_ARCHIVES["x86_64-linux"].sha256,
+			);
+		});
+		expect(existsSync(extractedMarker)).toBe(false);
+		expect(existsSync(toolsPath(home))).toBe(false);
+	});
+
+	it("refuses a linux architecture that has no pinned digest", async () => {
+		const tools = scratch();
+		await withTools(tools, async () => {
+			await expect(
+				withPlatform("linux", () =>
+					withProcess("arch", "ppc64", () =>
+						ensureWasmtimeBinary({ hoboHome: scratch(), env: {} }),
+					),
+				),
+			).rejects.toThrow(/unsupported for ppc64-linux/u);
+		});
 	});
 });
