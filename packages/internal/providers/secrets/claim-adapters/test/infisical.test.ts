@@ -1,5 +1,10 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { type ActionCipher, createOneTimeActionStore } from "@hobo/claims";
+import {
+	type ActionCipher,
+	createOneTimeActionStore,
+	createOwnedOneTimeActionStore,
+} from "@hobo/claims";
+import { createOwnerAuthority } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	attachInfisicalCloud,
@@ -229,6 +234,54 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			verified: false,
 			evidenceRef: "revocation-material-unavailable",
 		});
+	});
+
+	it("finalizes only for the owner principal that provisioned the store", async () => {
+		const owners = createOwnerAuthority();
+		const ownerNamed = (subject: string) =>
+			owners.issue({
+				subject,
+				tenant: "default",
+				namespace: "ci-vercel",
+				scope: [],
+				expiresAt: new Date(NOW.getTime() + 3_600_000).toISOString(),
+			});
+		const owner = ownerNamed("owner:ada");
+		const store = createOwnedOneTimeActionStore(testCipher(), {
+			identity: owners,
+		});
+		const { bundle } = await provisionSelfHostedInfisical({
+			siteUrl: stub.url,
+			ownerEmail: "owner@hobo.invalid",
+			organization: "hobo",
+			layout,
+			deploymentRef: "ci-vercel",
+			store,
+			owner,
+			now: NOW,
+			generatePassword: () => PASSWORD,
+			allowLoopback: true,
+		});
+		const [item] = bundle.items;
+		if (!item) throw new Error("no claim item");
+		expect(
+			await verifySelfHostedInfisicalClaim({
+				item,
+				store,
+				owner: ownerNamed("owner:bob"),
+				nowMs: NOW.getTime() + 60_000,
+			}),
+		).toEqual({
+			verified: false,
+			evidenceRef: "revocation-material-unavailable",
+		});
+		const result = await verifySelfHostedInfisicalClaim({
+			item,
+			store,
+			owner,
+			nowMs: NOW.getTime() + 60_000,
+		});
+		expect(result.verified).toBe(true);
 	});
 
 	it("refuses an instance that was already bootstrapped, naming no secret", async () => {

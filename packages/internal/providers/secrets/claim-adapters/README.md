@@ -60,7 +60,10 @@ skill.
 A claim URL, a sealed sign-in and HoBo's bootstrap token are bearer
 credentials. They go only into a `OneTimeActionStore` (encrypted, bound to
 tenant, project, session and audience, with an expiry; single-use for the
-owner's action). Nothing this package returns, throws, or puts in a bundle or
+owner's action). The provisioning and finalize functions take a
+`ClaimActionCustody`: either an `OwnedOneTimeActionStore` with the owner's
+`OwnerPrincipal` (`owner`), which only that principal can redeem, or the
+older `OneTimeActionStore` with a `ClaimScope` (`scope`). Nothing this package returns, throws, or puts in a bundle or
 binding carries one; the tests assert it. The owner reveals their action with
 `hobo claim open secret-store` in their own terminal.
 
