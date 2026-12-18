@@ -1,5 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -200,5 +201,58 @@ export function verifySubmission(decisions: string) {
 		strictEqual(check(joined.replace(from, to)).split("\n")[0], "sat", from);
 	console.log(
 		"Compiled station admission, proposal decision and journal settlement agree across lost acknowledgements",
+	);
+	const prelude = joined.split("(push)")[0];
+	ok(prelude);
+	ok(prelude.includes("(define-fun afterJournal"));
+	const journalDispatch = read(
+		"../../../../../engine/model/JournalDispatch.smt2",
+	).split("(check-sat)")[0];
+	ok(journalDispatch);
+	const actor =
+		dispatchContext
+			.replaceAll(/\bprior\b/g, "solverPrior")
+			.replace("(set-logic ALL)", "") +
+		"\n" +
+		journalDispatch
+			.replaceAll(/\bphase\b/g, "journalPhase")
+			.replaceAll(/\bstamp\b/g, "journalStamp");
+	const names = new Set(
+		Array.from(
+			actor.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+			(m) => m[1],
+		),
+	);
+	for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
+	const bridge = [
+		prelude,
+		actor.replace(/\b\w+\b/g, (x) => (names.has(x) ? `actor_${x}` : x)),
+		read("ActorSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(bridge), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(+ 1 (position actor_prior))", "(position actor_prior)"],
+		["(= actor_revision revision)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= actor_writer writer)", "true"],
+		["(= actor_until expires)", "true"],
+		["(= actor_observed now)", "true"],
+		["(= actor_returned answered)", "true"],
+		[
+			"actor_matchesRevision actor_matchesEvidence (= actor_result",
+			"true actor_matchesEvidence (= actor_result",
+		],
+		["actor_matchesEvidence (= actor_result", "true (= actor_result"],
+		["(ite submitted 3 2)", "(ite submitted 1 2)"],
+		["(= actor_deliverLast settleDelivered)", "true"],
+		["(= actor_acknowledgeLast settleAck)", "true"],
+		[
+			"(actor_le actor_f actor_rival) (<= (actor_value actor_chosen) (actor_value actor_f))",
+			"true",
+		],
+	] as const)
+		strictEqual(check(bridge.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
 	);
 }
