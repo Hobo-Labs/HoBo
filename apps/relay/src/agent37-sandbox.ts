@@ -277,7 +277,7 @@ export function createAgent37SandboxDriver(
 			const config: IsolatedSandboxConfiguration = {
 				name,
 				timeoutMs: (pool.idleTimeoutSeconds ?? 300) * 1000,
-				vcpus: pool.cpu ?? 2,
+				vcpus: pool.cpu ?? instance.resources.cpu,
 				plan: "hobby",
 				forwardUrl: "https://ci.example.com/sandbox/egress",
 				allowedDomains: [],
