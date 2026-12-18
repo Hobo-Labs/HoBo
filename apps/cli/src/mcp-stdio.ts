@@ -31,6 +31,7 @@ import {
 	type StoreChoiceApp,
 	type StoreChoiceSupport,
 } from "./mcp-store-choice.js";
+import { toolAnnotations, toolTitle } from "./mcp-tool-annotations.js";
 import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
 
 // The MCP stdio protocol layer for the composed `hobo-mcp` binary.
@@ -455,8 +456,10 @@ export async function handleMcpMessage(
 					tools: [
 						...server.listTools(auth).map((tool) => ({
 							name: tool.name,
+							title: toolTitle(tool.name),
 							description: `${tool.summary} (role: ${tool.role})`,
 							inputSchema: tool.inputSchema,
+							annotations: toolAnnotations(tool, auth.monitoring !== undefined),
 						})),
 						...(session === undefined
 							? []

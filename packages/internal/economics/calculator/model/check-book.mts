@@ -7,7 +7,7 @@ import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { unboundedExpiry } from "./scenario.mts";
-import { recordMatches } from "./terms.mts";
+import { all, any, choose, recordMatches, sum } from "./terms.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -905,4 +905,182 @@ for (const [from, to, slot] of [
 	);
 console.log(
 	"Unique named tariff lookup, baseline selection and inactive valuation guards agree in journal and replay",
+);
+const openingPattern = parse(
+	'for(const g of plan.balances??[])lots=append(lots,{...g,left:decimal(g.amount),exists:"true"});',
+).statements[0];
+const openingReplay = scenarioBody.body.statements.find(
+	(n) =>
+		ts.isForOfStatement(n) && n.expression.getText() === "plan.balances ?? []",
+);
+ok(openingPattern && openingReplay);
+bind(openingPattern, openingReplay, new Map());
+const accruePattern = parse(
+	"export function accrue(assets,asset,value){assets.set(asset,add(assets.get(asset)??zero,value));}",
+).statements[0];
+const accrueFn = parse(read("../dist/funding.js")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "accrue",
+);
+ok(accruePattern && accrueFn);
+bind(accruePattern, accrueFn, new Map());
+const balancesPattern = parse(`function balance(key:string){
+let total="0.0";
+for(const l of records(lots))if(l.asset===key&&windowAt(l,at))total=p.term(sum([total,l.left]));
+return total;
+}
+function present(key:string){
+let found="false";
+for(const l of records(lots))if(l.asset===key&&windowAt(l,at))found=p.term(any([found,l.exists]),"Bool");
+return found;
+}`);
+for (const item of balancesPattern.statements) {
+	ok(ts.isFunctionDeclaration(item));
+	const fn = scenarioBody.body.statements.find(
+		(s) => ts.isFunctionDeclaration(s) && s.name?.text === item.name?.text,
+	);
+	ok(fn);
+	bind(item, fn, new Map());
+}
+const windowFn = parse(read("terms.mts")).statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "windowAt",
+);
+ok(windowFn && ts.isFunctionDeclaration(windowFn) && windowFn.body);
+const expectedWindow = parse(
+	"{return time>=(w.starts??0)&&time<(w.expires??Infinity);}",
+).statements[0];
+ok(expectedWindow);
+bind(expectedWindow, windowFn.body, new Map());
+const lotPrefix = lotOrder.split("(check-sat)")[0];
+ok(lotPrefix);
+ok(lotPrefix.includes("(define-fun visible"));
+const assets = new Map([["key", "total"]]);
+const existence = new Map([["key", "present"]]);
+const balanceReplay =
+	lotPrefix.replace("QF_LIA", "ALL") +
+	read("BalanceReplay.smt2")
+		.replace("@left", choose("existsHere", "amount"))
+		.replace("@present", any(["priorExists", "existsHere"]))
+		.replace("@total", sum(["prior", "left"]))
+		.replace(
+			"@reported",
+			recordMatches(assets, { key: "17" }, existence).replace("17.0", "seen"),
+		)
+		.replace("@absent", recordMatches(assets, {}, existence));
+strictEqual(check(balanceReplay), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= start later)", "true"],
+	["(ite grant start 0)", "0"],
+	["(< later model)", "(<= later model)"],
+	["(ite existsHere amount 0.0)", "amount"],
+	["(or false priorExists existsHere)", "(or priorExists (> left 0))"],
+	["(+ 0.0 prior left)", "left"],
+	["(not present)", "true"],
+	["(= total seen)", "true"],
+] as const)
+	strictEqual(
+		check(balanceReplay.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Commercial balance references and receipts agree for every account across active, skipped, exhausted and expired lots",
+);
+const replayRulePattern = parse(`function active(rule:CommercialRule){
+return (windowAt(rule,at)&&(rule.cycleSeconds===undefined||$phaseTest));
+}
+function eligible(rule:CommercialRule,guard:string){
+return matches(rule.conditions,rule.limit?all(guard,\`(< \${counts.get(rule.id)??"0"} \${rule.limit})\`):guard,);
+}`);
+const ruleExpressions = new Map<string, ts.Node>();
+for (const fn of replayRulePattern.statements) {
+	ok(ts.isFunctionDeclaration(fn));
+	const found = scenarioBody.body.statements.find(
+		(s) => ts.isFunctionDeclaration(s) && s.name?.text === fn.name?.text,
+	);
+	ok(found);
+	bind(fn, found, ruleExpressions);
+}
+const phaseTest = ruleExpressions.get("$phaseTest");
+ok(phaseTest);
+const remainder = "(mod (- stamp start) cycle)";
+const phaseGuard = emit(phaseTest);
+ok(phaseGuard.includes(remainder) && emit(cycle).includes(remainder));
+const limitField = read("../data-models/calculator.cue").match(
+	/^\s*limit\?:\s*(.*)$/m,
+);
+strictEqual(limitField?.[1], "uint32 & >0");
+const windowPrefix = eligibility.split("(push)\n(assert (not (and")[0];
+ok(windowPrefix);
+ok(windowPrefix.includes("(define-fun eligible"));
+const windowReplay =
+	windowPrefix +
+	read("EligibilityReplay.smt2")
+		.replace("@phase", phaseGuard.replace(remainder, "phase"))
+		.replace("@under", all("guard", "(< used limit)"));
+strictEqual(check(windowReplay), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< phase duration)", "(<= phase duration)"],
+	["(and true guard (< used limit))", "guard"],
+	["(and true guard (< used limit))", "(< used limit)"],
+	["(< stamp end)", "(<= stamp end)"],
+	["(>= stamp first)", "(> stamp first)"],
+	["(=> linked (distinct fold error))", "(distinct fold error)"],
+] as const)
+	strictEqual(
+		check(windowReplay.replaceAll(from, to)).split("\n")[2],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled rule windows, cycle endpoints and count ceilings select the same guarded predicates as replay",
+);
+const termFunctions = parse(
+	ts.transpileModule(read("terms.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const recordHelper = termFunctions.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "recordMatches",
+);
+ok(recordHelper);
+bind(
+	parse(`export function recordMatches(values,reported,present=new Map()){
+ const keys=new Set([...values.keys(),...present.keys(),...Object.keys(reported),]);
+ return all(Array.from(keys,(key)=>{
+ const exists=present.get(key)??String(values.has(key));
+ if(!Object.hasOwn(reported,key))return \`(not \${exists})\`;
+ const value=values.get(key);
+ if(value===undefined)return "false";
+ return all(exists,equal(value,decimal(reported[key]??"")));
+ }));
+}`),
+	parse(recordHelper.getText()),
+	new Map(),
+);
+const fieldComparison = recordMatches(
+	new Map([["probe", "amount"]]),
+	{ probe: "17" },
+	new Map([["probe", "existsHere"]]),
+).replace("17.0", "reported");
+const recordProof = read("RecordReplay.smt2").replace(
+	"@equal",
+	fieldComparison,
+);
+strictEqual(check(recordProof), `unsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(store keys item true)", "keys"],
+	["(ite fromPresence flag fromValues)", "fromValues"],
+	["(or fromValues fromPresence fromReport)", "(or fromPresence fromReport)"],
+	["(or fromValues fromPresence fromReport)", "(or fromValues fromReport)"],
+	["(or fromValues fromPresence fromReport)", "(or fromValues fromPresence)"],
+	["(not existsHere)", "true"],
+	["(= amount reported)", "true"],
+	["(and previous (ite listed", "(and true (ite listed"],
+] as const)
+	strictEqual(check(recordProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Record key union preserves explicit presence, absent values and every extra or missing field",
 );

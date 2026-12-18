@@ -191,6 +191,13 @@ async function cueRuntime(pkg: DataModelPackage): Promise<CueRuntime> {
 		: { importPath: "../cue.js", vendored: true };
 }
 
+async function exportsCueJsonSchema(pkg: DataModelPackage): Promise<boolean> {
+	const manifestPath = join(pkg.packageDir, "package.json");
+	if (!existsSync(manifestPath)) return false;
+	const hobo = parseJsonObject(await readFile(manifestPath, "utf8")).hobo;
+	return isJsonObject(hobo) && hobo.cueJsonSchema === true;
+}
+
 async function vendoredCueRuntime(): Promise<string> {
 	const built = fileURLToPath(
 		import.meta.resolve(`${CUE_RUNTIME_PACKAGE}/cue`),
@@ -221,6 +228,7 @@ async function generatePackageCue(
 		relative(invocation.repoRoot, pkg.dataModelsDir),
 		definitions,
 		runtime.importPath,
+		{ jsonSchema: await exportsCueJsonSchema(pkg) },
 	);
 	if (runtime.vendored)
 		await writeFile(

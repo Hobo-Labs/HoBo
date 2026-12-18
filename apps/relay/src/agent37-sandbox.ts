@@ -4,6 +4,7 @@ import {
 	type PositiveQuantity,
 } from "@hobo/core/measure";
 import {
+	AGENT37_COST_FACTS,
 	type Agent37Client,
 	Agent37Error,
 	type Agent37ExecResult,
@@ -82,13 +83,21 @@ function idleTimeoutSeconds(
 	return Math.min(Math.max(configured ?? seconds, 300), 86_400);
 }
 
+function smallestMemory(pool: Agent37SandboxPool, cpu: number): number {
+	const documented = AGENT37_COST_FACTS.filter(
+		(size) => size.type === pool.type && size.cpu === cpu,
+	).map((size) => size.memoryGb);
+	return documented.length > 0 ? Math.min(...documented) : 4;
+}
+
 function resourcesOf(
 	config: IsolatedSandboxConfiguration,
 	pool: Agent37SandboxPool,
 ) {
+	const cpu = pool.cpu ?? (config.vcpus <= 2 ? 2 : config.vcpus <= 4 ? 4 : 8);
 	return {
-		cpu: pool.cpu ?? (config.vcpus <= 2 ? 2 : config.vcpus <= 4 ? 4 : 8),
-		memory: pool.memory ?? 4,
+		cpu,
+		memory: pool.memory ?? smallestMemory(pool, cpu),
 		disk: pool.disk ?? 20,
 	};
 }
@@ -375,7 +384,10 @@ export function createAgent37SandboxDriver(
 			const usage: SandboxUsage = {
 				cpuMs: durationMs * vcpus,
 				durationMs,
-				memoryMb: (instance?.resources.memory ?? pool.memory ?? 4) * 1024,
+				memoryMb:
+					(instance?.resources.memory ??
+						pool.memory ??
+						smallestMemory(pool, vcpus)) * 1024,
 				vcpus,
 				egressBytes: 0,
 				ingressBytes: 0,
