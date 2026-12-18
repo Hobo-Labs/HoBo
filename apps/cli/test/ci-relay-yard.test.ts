@@ -204,7 +204,7 @@ describe("resolveRelayPlacement", () => {
 
 	it("refuses a binding that projects a credential, by name or by value", () => {
 		for (const settings of [
-			{ INFISICAL_TOKEN: "synthetic" },
+			{ BASIC_AUTH: "synthetic" },
 			{ UPSTASH_REDIS_REST_URL: "https://synthetic.example.test" },
 			{ HOBO_CI_PUBLIC_URL: "https://user:synthetic-pw@ci.example.test" },
 		]) {

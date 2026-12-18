@@ -9,22 +9,10 @@
       ],
       "timeout": 1800000
     },
-    "headroom": {
-      "command": "bash",
-      "args": [
-        "scripts/agent/mcp-headroom.sh"
-      ]
-    },
     "gbrain": {
       "command": "bash",
       "args": [
         "scripts/agent/mcp-gbrain.sh"
-      ]
-    },
-    "serena": {
-      "command": "bash",
-      "args": [
-        "scripts/agent/mcp-serena.sh"
       ]
     },
     "higgsfield": {
