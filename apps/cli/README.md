@@ -130,7 +130,22 @@ Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dis
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
 persistent data directory under `HOBO_HOME`; `hobo-mcp` and `createComposedHoboCli()`
-use the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+use the temporary default. Every command names the HoBo home by one rule,
+`resolveHoboHome` from `@hobo/core/hobo-home` (`defaultHoboHome` here delegates to it):
+`HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
+`.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
+as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. The wasmtime probe looks
+under that home's `tools/`, where `hobo add` installs it. `hobo dev` serves from the same
+resolved home; no CLI source reads `HOBO_HOME` itself (`test/hobo-home-one-rule.test.ts`
+holds that; `src/fleet-home.ts` keeps its own `~/.hobo/fleet` default). The `hobo` binary
+prepares that home before a verb that composes the local Yard runs: it creates it, and a
+directory `--home` names, readable by their owner only (`0700`); a directory that already
+exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay
+verbs of `hobo ci` compose no local Yard and create what they store themselves. A home
+it cannot use ends the run with `hobo: cannot use a HoBo home:`, the reason, and what to
+set. `hobo --help`, a usage error and a verb `hobo` does not have (`hobo bogus`) run no
+verb and write nothing to the home, nor to a directory `--home` names; their runtime uses
+the temporary default. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that
@@ -142,7 +157,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
+Canonical verb list: `CANONICAL_VERBS` in `@hobo/cli-shell` (`packages/internal/core/cli-shell/src/verbs.ts`).
 
 ### Owner store session over MCP
 
@@ -1046,7 +1061,7 @@ not brokered. `src/credentials-opensesame.ts`. An invocation that runs no verb
 (`--help`, no verb, an unknown verb or option) needs no credential: it is answered
 without starting OpenSesame, composed with none.
 
-The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
+The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. `hobo-mcp`'s server registers the same loader before it serves, so `dev`, `plan` and `up` load a TypeScript Bindle through MCP as they do from the terminal. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
 
 `hobo-mcp` relaunches the same way (its tools run the same verbs), stdin and stdout
 passing through to the relaunched server, but only with `OPENSESAME_STORE_PASSWORD`
@@ -1136,7 +1151,10 @@ snapshot folding, and answers the CLI's queries. `hobo down` replays the same lo
 to tear resources down in reverse dependency order. Boundary payloads are parsed
 by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
-messages.
+messages. Flags, profile fields, plugin exports and other parsed records are read by
+own property only, and records rebuilt from parsed input (CD wire output, the
+Agent37 CI proposal) use null prototypes, so keys such as `__proto__` and
+`constructor` stay data.
 
 ### Local hosting
 
@@ -1196,6 +1214,9 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
+
+Records built from entries, such as injected env, service discovery, metadata
+and outputs, keep keys such as `__proto__` as data.
 
 Bindle dependencies declare the runtime they need:
 

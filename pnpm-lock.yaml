@@ -1684,6 +1684,9 @@ importers:
 
   packages/internal/core/cli-shell:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
