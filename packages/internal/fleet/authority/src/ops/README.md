@@ -73,6 +73,9 @@ journal covers every entry), and the pinned trust record, with a manifest of
 SHA-256 digests; `manifestDigest` is the SHA-256 of the manifest's canonical
 JSON. The standalone journal is a consistent SQLite snapshot (`VACUUM
 INTO`); the high-availability journal is every envelope in `readAll` order.
+Witnessed checkpoints are collected until the bus has been quiet for the
+settle period past the last checkpoint, or until a deadline fixed when
+collection starts; both are instants compared with `Date.now()`.
 
 `restore` refuses an archive whose digests do not match, of another tenant,
 or into a deployment that is not fresh (`conflict`). It loads the journal,
