@@ -138,7 +138,8 @@ connection strings the owner's store holds.
 Operator-enabled mounts serve a read-only topology at
 `/v1/cd/dashboard?pipeline=<name>`. It reads the same CD projection as
 `/v1/cd/pipelines/<name>` and shows upstream sources and stages, current
-Freight, and current Sets by Camp. The public Vercel entry denies operator
+Freight, and current Sets by Camp. A projection that names one stage twice
+renders the retry state instead of a page. The public Vercel entry denies operator
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
 

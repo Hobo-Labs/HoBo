@@ -374,6 +374,37 @@ describe("the CD function's HTTP entry", () => {
 		});
 	});
 
+	it("renders the retry state when the topology projection names one stage twice", async () => {
+		const stage = (fromSources: string[]) => ({
+			name: "preview",
+			edges: { fromSources, fromNodes: [] },
+			camps: [],
+		});
+		const host: CdHost = {
+			handle: async () => ({
+				status: 200,
+				headers: {},
+				body: new TextEncoder().encode(
+					JSON.stringify({
+						ok: true,
+						value: {
+							pipeline: { name: "shop" },
+							nodes: [stage(["checkout"]), stage(["images"])],
+						},
+					}),
+				),
+			}),
+		} as never;
+		const origin = await serve(
+			createCdHttpEntry(async () => host, { operatorReads: "allow" }),
+		);
+		const response = await fetch(`${origin}/v1/cd/dashboard?pipeline=shop`);
+		expect(response.status).toBe(503);
+		expect(await response.text()).toContain(
+			"Pipeline data is unavailable. Try again in a moment.",
+		);
+	});
+
 	it("renders a safe retry state when the topology projection is unavailable", async () => {
 		const host: CdHost = {
 			handle: async () => ({
