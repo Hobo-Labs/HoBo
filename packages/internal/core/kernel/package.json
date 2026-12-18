@@ -72,6 +72,10 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./contained-path": {
+			"types": "./dist/contained-path.d.ts",
+			"default": "./dist/contained-path.js"
+		},
 		"./untrusted-record": {
 			"types": "./dist/untrusted-record.d.ts",
 			"default": "./dist/untrusted-record.js"
