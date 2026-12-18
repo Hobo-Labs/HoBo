@@ -28,7 +28,10 @@ Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
-tests copy the Bindle or load the Yard source.
+tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
+Bindle test reaches the same example only through a path it assembles, so it
+declares `@hobo/example-hello-bindle#build` in
+`scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
