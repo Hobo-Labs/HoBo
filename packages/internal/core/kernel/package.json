@@ -28,6 +28,10 @@
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
 		},
+		"./freshness": {
+			"types": "./dist/freshness.d.ts",
+			"default": "./dist/freshness.js"
+		},
 		"./eventstore": {
 			"types": "./dist/ports/eventstore.d.ts",
 			"default": "./dist/ports/eventstore.js"
