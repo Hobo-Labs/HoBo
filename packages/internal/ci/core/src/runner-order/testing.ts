@@ -68,6 +68,7 @@ export function testRelayJobMessage(
 		actorId: "42",
 		triggeringActorId: "42",
 		private: true,
+		fork: false,
 		...fields,
 		inputs: (inputs ?? [["fleet", "hobo"]]).map(([name, value]) => ({
 			name,

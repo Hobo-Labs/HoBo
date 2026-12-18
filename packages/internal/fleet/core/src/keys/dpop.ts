@@ -136,7 +136,7 @@ export function verifyDpopClaims(
 		return refuse("proof-invalid", "The proof URL does not match the request.");
 	if (
 		!Number.isFinite(iat) ||
-		Math.abs(iat * 1000 - expect.nowMs) > DPOP_SKEW_MS
+		Math.abs(iat * 1000 - expect.nowMs) >= DPOP_SKEW_MS
 	)
 		return refuse(
 			"proof-invalid",
