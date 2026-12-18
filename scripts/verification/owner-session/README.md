@@ -33,7 +33,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-owner-session
 | Provider | Independent Node processes exercise the real encrypted cache and MCP session manager. An injected sign-in adapter reads a loopback HTTP emulator. Refusals, timeout, outage, expiry, deletion and another project produce zero credential prompts. The emulator never receives the test token. |
 | Browser | Chromium runs HoBo's generated page against the actual packet handler. The test transport drops headers or bodies and interrupts requests before processing. A recovered approval must reach the application once. A lost production receipt must never trigger another dispatch. |
 | Mutation | All baseline suites pass before the runner mutates individual guards in memory. A missing target, import error, surviving mutation or failed baseline fails the run. Fast-check also changes fields on recovery requests. |
-| Formal | The [model checks](../../../.agents/skills/verify-owner-session/SKILL.md) list bounds, counterexamples, solver controls and assumptions. |
+| Formal | The [model checks](../../../.agents/skills/verify-owner-session/VERIFY.md) list bounds, counterexamples, solver controls and assumptions. |
 
 Run these checks offline and outside CI/CD. A failing seed can be replayed by
 passing its integer to the corresponding runner. The browser test simulates
