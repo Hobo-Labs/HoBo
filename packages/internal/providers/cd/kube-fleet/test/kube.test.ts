@@ -272,7 +272,7 @@ describe("plan resource → Kubernetes object", () => {
 			},
 		]);
 		const rendered = renderObjects(resolved, "default")[0]?.body.metadata;
-		expect(Object.hasOwn(rendered ?? {}, "__proto__")).toBe(true);
+		expect(Object.keys(rendered ?? {})).toContain("__proto__");
 		expect(JSON.parse(JSON.stringify(rendered))).toEqual(metadata);
 	});
 
