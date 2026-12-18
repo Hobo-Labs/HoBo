@@ -1,6 +1,7 @@
 (declare-const same Bool)
 (declare-const priorWinner Bool)
-(declare-const admittedChoice Bool)
+(define-fun admittedChoice () Bool feasible)
+(assert (=> priorWinner (eligibleScore b)))
 (declare-const oldVisit Int)
 (declare-const newVisit Int)
 (define-fun numerator ((s Score)) Real (ite (= objective 5) (expected s) (value s)))
@@ -13,6 +14,9 @@
 (push)
 (assert (not (and
  (= better (less a b))
+ (= admittedChoice (and scored (eligibleScore a)))
+ (=> write (eligibleScore a))
+ (=> (and priorWinner (not write)) (eligibleScore b))
  (= write wins)
  (= (>= chosen 0) (or priorWinner (and same admittedChoice)))
  (=> (and priorWinner (not (less a b))) (= chosen oldVisit))
@@ -24,3 +28,6 @@
 (push)(assert (and same admittedChoice (not priorWinner) (= newVisit 0)))(check-sat)(pop)
 (push)(assert (and (not same) priorWinner admittedChoice better))(check-sat)(pop)
 (push)(assert (and (not admittedChoice) priorWinner better))(check-sat)(pop)
+
+(push)(assert (and scored same (= objective 5) (= (units a) 0) priorWinner (not write)))(check-sat)(pop)
+(push)(assert (and scored same (> (breach a) bound) better (not write)))(check-sat)(pop)

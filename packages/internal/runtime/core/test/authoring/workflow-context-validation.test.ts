@@ -39,8 +39,9 @@ it("requires recorded context before executing or reusing a terminal result", as
 	for (const field of ["args", "workflowName", "seed"] as const) {
 		for (const terminal of [false, true]) {
 			let calls = 0;
-			const data: JsonBag = started();
-			delete data[field];
+			const data: JsonBag = Object.fromEntries(
+				Object.entries(started()).filter(([key]) => key !== field),
+			);
 			const { store, writes } = journal(data, terminal);
 			const definition = defineWorkflow({
 				name: "context",
@@ -119,8 +120,9 @@ it("refuses generated invalid recorded contexts without effects", async () => {
 			fc.boolean(),
 			async (field, terminal) => {
 				let calls = 0;
-				const data: JsonBag = started();
-				delete data[field];
+				const data: JsonBag = Object.fromEntries(
+					Object.entries(started()).filter(([key]) => key !== field),
+				);
 				const { store, writes } = journal(data, terminal);
 				const definition = defineWorkflow({
 					name: "context",

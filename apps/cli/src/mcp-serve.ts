@@ -1309,6 +1309,7 @@ export async function serveHoboMcp(
 	// The default runtime's throwaway event store is removed on exit; as the
 	// entry point, this process has it removed on a signal too.
 	removeOwnedDirsOnSignals();
+	await import("./typescript-loader.js");
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
 	applyEgressToProcess(process.env);

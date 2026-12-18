@@ -99,6 +99,19 @@ The chart hides 264 steps whose visible label does not change. The model
 explores three attempts for one message, including repeated lease IDs and fences;
 it does not prove external delivery or exactly-once effects.
 
+### Due times
+
+The journal compares due times and lease expiries as stored text, so it stores
+every instant in the canonical UTC form `YYYY-MM-DDTHH:MM:SS.sssZ`. Queue and
+outbox `availableAt`, timer `dueAt`, cron `startAt` and `nextFireAt`, timer
+`firedAt`, and the `now` passed to `leaseMessages` or `claimDueTimers` may use
+any ISO-8601 instant with seconds optional and a `Z` or `±HH:MM` offset; the
+journal converts them before writing or comparing. Other strings, and instants
+outside years 0000 to 9999, are refused with an error. `maxMessages` and
+`limit` must be positive safe integers, because SQLite reads a negative limit
+as unlimited. Rows written before this rule with a non-canonical due time keep
+their stored text and can still be ordered incorrectly.
+
 ## Quorum-backed EventStore
 
 `createQuorumEventStore` replays a majority-chosen immutable command journal into

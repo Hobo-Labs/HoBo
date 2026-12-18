@@ -800,7 +800,7 @@ export async function fleetViews(
 const doctor: Handler = async (deps, argv) => {
 	noArgs(parse(argv, {}).positionals);
 	const lines: string[] = [];
-	const checks: Record<string, JsonValue> = {};
+	const checks: Record<string, JsonValue> = Object.create(null);
 	const mark = (name: string, good: boolean, detail: string) => {
 		lines.push(`${good ? "ok  " : "FAIL"} ${name}: ${detail}`);
 		checks[name] = { ok: good, detail };
