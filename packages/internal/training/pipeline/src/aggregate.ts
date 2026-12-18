@@ -44,10 +44,14 @@ export function aggregateEvalResults(
 		}
 	}
 
+	const metrics = [...sums.entries()].sort(([left], [right]) =>
+		left.localeCompare(right),
+	);
 	const scores = Object.fromEntries(
-		[...sums.entries()]
-			.map(([metric, { total, count }]) => [metric, total / count] as const)
-			.sort(([left], [right]) => left.localeCompare(right)),
+		metrics.map(([metric, { total, count }]) => [metric, total / count]),
+	);
+	const metricSampleCounts = Object.fromEntries(
+		metrics.map(([metric, { count }]) => [metric, count]),
 	);
 
 	return Object.freeze(
@@ -56,6 +60,7 @@ export function aggregateEvalResults(
 			scores,
 			sampleCount: samples.length,
 			source: options.source,
+			metricSampleCounts,
 		}),
 	);
 }

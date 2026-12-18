@@ -128,7 +128,7 @@ export class StationCapabilityCoverageError extends Error {
 	}
 }
 
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
 	if (value === null || value === undefined || Object.isFrozen(value)) {
 		return value;
 	}

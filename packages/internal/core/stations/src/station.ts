@@ -1,4 +1,5 @@
 import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { deepFreeze } from "./capability-coverage.js";
 import {
 	STATION_CONTRACT_VERSION,
 	STATION_SCHEMA_VERSION,
@@ -11,25 +12,6 @@ function requireName(label: string, value: string): void {
 	if (!isJsonString(value) || value.length === 0) {
 		throw new TypeError(`${label} must be a non-empty string`);
 	}
-}
-
-function deepFreeze<T>(value: T): T {
-	if (value === null || value === undefined || Object.isFrozen(value)) {
-		return value;
-	}
-	if (Array.isArray(value)) {
-		for (const child of value) {
-			deepFreeze(child);
-		}
-		return Object.freeze(value);
-	}
-	if (!isJsonObject(value)) {
-		return value;
-	}
-	for (const child of Object.values(value)) {
-		deepFreeze(child);
-	}
-	return Object.freeze(value);
 }
 
 export function station(
