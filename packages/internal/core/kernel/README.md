@@ -32,6 +32,21 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/source-literals` entrypoint is how generators put names and
+values into TypeScript, Cedar, shell and YAML text. Each quote function
+returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
+`quoteTypeScriptIdent` refuses names that are not ASCII identifiers, that are
+reserved words, that shadow a global such as `Record` or `Promise`, or that
+the caller already uses; `quoteTypeScriptString`, `quoteCedarString`,
+`quoteShellString` and `quoteYamlString` escape every quote, backslash,
+control, format and line-separator character; `cedarEntityUid` checks the
+entity type path. A refusal throws `UnsafeSourceNameError` with its reason.
+`test/source-literals.property.test.ts` parses generated fragments with the
+TypeScript parser, Cedar's own parser, `bash` and `sh`, and `yaml`, and
+checks each is the template with only the expected names in it. The
+`anti-slop-codegen/no-unsafe-source-interpolation` lint rule flags
+interpolated text that reaches a file write or evaluation without these types.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
