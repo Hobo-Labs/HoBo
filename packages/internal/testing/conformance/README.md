@@ -20,6 +20,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `runConformanceSuite(definition, adapter, options?)` — event-logged runner
 - `evaluateSdkParity(input)` — SDK parity report boundary
 - `firstDiff(expected, actual)` — JSON-path first difference
+- The provider-lifecycle suite sorts resource ids and canonical JSON keys with
+  `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
