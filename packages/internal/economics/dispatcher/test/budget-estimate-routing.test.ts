@@ -2,17 +2,17 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import {
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideAndReserveDispatch,
 	replayDispatchDecision,
 } from "../src/dispatcher.js";
+import { ownedLedger, ownerUse } from "./fixtures/reservation-principals.js";
 
 it("tries the affordable provider when the cheapest cannot cover the all-in estimate", () => {
 	const registry = createDispatcherRegistry([
 		{ providerId: "cheap", category: "runner", listUnitCost: 0 },
 		{ providerId: "funded", category: "runner", listUnitCost: 1 },
 	]);
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		accounts: [
@@ -36,6 +36,7 @@ it("tries the affordable provider when the cheapest cannot cover the all-in esti
 	});
 	const request = {
 		registry,
+		...ownerUse,
 		reservationLedger: ledger,
 		category: "runner",
 		dispatchId: "estimate",
@@ -62,7 +63,7 @@ it("replays a valid older record that did not store its estimate in the decision
 		{ providerId: "cheap", category: "runner", listUnitCost: 1 },
 		{ providerId: "funded", category: "runner", listUnitCost: 1 },
 	]);
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		accounts: [
@@ -86,6 +87,7 @@ it("replays a valid older record that did not store its estimate in the decision
 	});
 	const request = {
 		registry,
+		...ownerUse,
 		reservationLedger: ledger,
 		category: "runner",
 		dispatchId: "legacy",
@@ -100,9 +102,10 @@ it("replays a valid older record that did not store its estimate in the decision
 	const replay = JSON.parse(reservation.decisionInputJson);
 	delete replay.estimatedCost;
 	reservation.decisionInputJson = JSON.stringify(replay);
-	const restored = createReservationLedger(saved);
+	const restored = ownedLedger(saved);
 	const retry = decideAndReserveDispatch({
 		...request,
+		...ownerUse,
 		reservationLedger: restored,
 	});
 	expect(retry.ok).toBe(true);
@@ -131,7 +134,7 @@ it("ranks only providers whose budget covers both the price and estimate", () =>
 						listUnitCost: price,
 					})),
 				);
-				const ledger = createReservationLedger({
+				const ledger = ownedLedger({
 					view: "CreditLedgerView",
 					seq: 0,
 					accounts: candidates.map(({ providerId, price, cap }) => ({
@@ -153,6 +156,7 @@ it("ranks only providers whose budget covers both the price and estimate", () =>
 					)[0];
 				const request = {
 					registry,
+					...ownerUse,
 					reservationLedger: ledger,
 					category: "runner",
 					dispatchId: "property",

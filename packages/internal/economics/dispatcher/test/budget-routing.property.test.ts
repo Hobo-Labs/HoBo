@@ -2,11 +2,11 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideAndReserveDispatch,
 	decideDispatch,
 	replayDispatchDecision,
 } from "../src/dispatcher.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 const NOW = "2026-07-01T00:00:00.000Z";
 const EXPIRY = "2026-07-02T00:00:00.000Z";
@@ -158,7 +158,7 @@ describe("budget-aware dispatch properties", () => {
 			units,
 		});
 		expect(result.ok).toBe(true);
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		expect(
 			ledger.reserve({
 				providerId: "p",
@@ -180,7 +180,7 @@ describe("budget-aware dispatch properties", () => {
 				dispatchId: "positive-charge",
 				units: 1,
 			});
-			const ledger = createReservationLedger(input.ledgerView);
+			const ledger = ownedLedger(input.ledgerView);
 			const reserved = ledger.reserve({
 				providerId: "p",
 				dimension: DIMENSION,
@@ -211,7 +211,7 @@ describe("budget-aware dispatch properties", () => {
 						dispatchId: "small-exact",
 						units,
 					});
-					const ledger = createReservationLedger(input.ledgerView);
+					const ledger = ownedLedger(input.ledgerView);
 					const reservation = ledger.reserve({
 						providerId: "p",
 						dimension: DIMENSION,
@@ -234,7 +234,7 @@ describe("budget-aware dispatch properties", () => {
 	it("retains sub-precision charges until release or final settlement", () => {
 		const price = 1e-13;
 		const input = oneProvider(price, 2e-13, 0);
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		const reserve = (reservationId: string) =>
 			ledger.reserve({
 				providerId: "p",
@@ -268,7 +268,7 @@ describe("budget-aware dispatch properties", () => {
 				units: 1,
 			}).ok,
 		).toBe(false);
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		expect(
 			ledger.reserve({
 				providerId: "p",
@@ -290,7 +290,7 @@ describe("budget-aware dispatch properties", () => {
 				units: 0.1,
 			}).ok,
 		).toBe(true);
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		expect(
 			ledger.reserve({
 				providerId: "p",
@@ -305,7 +305,7 @@ describe("budget-aware dispatch properties", () => {
 
 	it("reports the decimal budget boundary correctly after partial settlement", () => {
 		const input = oneProvider(0.1, 0.3, 0);
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		expect(
 			ledger.reserve({
 				providerId: "p",
@@ -337,9 +337,7 @@ describe("budget-aware dispatch properties", () => {
 	});
 
 	it("applies the supplied reservation unit price instead of a lower account list price", () => {
-		const ledger = createReservationLedger(
-			oneProvider(0.1, 0.15, 0).ledgerView,
-		);
+		const ledger = ownedLedger(oneProvider(0.1, 0.15, 0).ledgerView);
 		const result = ledger.reserve({
 			providerId: "p",
 			dimension: DIMENSION,
@@ -367,7 +365,7 @@ describe("budget-aware dispatch properties", () => {
 							listUnitCost: registryCents / 100,
 						},
 					]);
-					const reservationLedger = createReservationLedger(ledgerView);
+					const reservationLedger = ownedLedger(ledgerView);
 					const result = decideAndReserveDispatch({
 						registry,
 						reservationLedger,
@@ -436,7 +434,7 @@ describe("budget-aware dispatch properties", () => {
 	it("consumes and restores a fractional free allowance below quantity rounding precision", () => {
 		const input = oneProvider(1, 0, 0);
 		input.ledgerView.accounts[0].freeHeadroom = 1e-10;
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		const reserve = (reservationId: string) =>
 			ledger.reserve({
 				providerId: "p",
@@ -456,7 +454,7 @@ describe("budget-aware dispatch properties", () => {
 	it("does not create free allowance while reserving a tiny fractional quantity", () => {
 		const input = oneProvider(1, 0, 0);
 		input.ledgerView.accounts[0].freeHeadroom = 5.1e-10;
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		expect(
 			ledger.reserve({
 				providerId: "p",
@@ -479,7 +477,7 @@ describe("budget-aware dispatch properties", () => {
 				{ creditId: "b", freeHeadroom: 2e-10 },
 			],
 		});
-		const ledger = createReservationLedger(input.ledgerView);
+		const ledger = ownedLedger(input.ledgerView);
 		const result = ledger.reserve({
 			providerId: "p",
 			dimension: DIMENSION,
@@ -542,7 +540,7 @@ describe("budget reservation histories", () => {
 						rateHeadroom: 30,
 						concurrencyHeadroom: 3,
 					});
-					const ledger = createReservationLedger(input.ledgerView);
+					const ledger = ownedLedger(input.ledgerView);
 					for (const action of actions) {
 						const before = ledger.snapshot();
 						const existing = before.reservations?.find(

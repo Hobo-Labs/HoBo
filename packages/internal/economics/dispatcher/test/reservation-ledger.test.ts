@@ -1,11 +1,8 @@
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-import {
-	createReservationLedger,
-	DISPATCH_EVENTS,
-	parseCreditLedgerView,
-} from "../src/dispatcher.js";
+import { DISPATCH_EVENTS, parseCreditLedgerView } from "../src/dispatcher.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 const DIGEST =
 	"sha256:1111111111111111111111111111111111111111111111111111111111111111";
@@ -34,7 +31,7 @@ function account(overrides: Record<string, JsonValue> = {}) {
 }
 
 function reserveOn(
-	ledger: ReturnType<typeof createReservationLedger>,
+	ledger: ReturnType<typeof ownedLedger>,
 	overrides: Record<string, JsonValue> = {},
 ) {
 	return ledger.reserve({
@@ -95,7 +92,7 @@ describe("parseCreditLedgerView", () => {
 
 describe("reserve", () => {
 	it("commits at seq + 1 and records the reservation as pending", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		const result = reserveOn(ledger);
 		expect(result.ok).toBe(true);
 		expect(result.status).toBe("reserved");
@@ -105,7 +102,7 @@ describe("reserve", () => {
 	});
 
 	it("refuses a stale expectedSeq without mutating the ledger", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const stale = reserveOn(ledger, {
 			reservationId: "r-2",
@@ -120,19 +117,19 @@ describe("reserve", () => {
 	});
 
 	it("refuses a future expectedSeq as well as a stale one", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		expect(reserveOn(ledger, { expectedSeq: 999 }).status).toBe("cas-conflict");
 	});
 
 	it("consumes free headroom from the account", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 30 });
 		const after = ledger.snapshot().accounts[0] as { freeHeadroom: number };
 		expect(after.freeHeadroom).toBe(70);
 	});
 
 	it("tracks reservedUnits cumulatively across reservations", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 10 });
 		reserveOn(ledger, {
 			reservationId: "r-2",
@@ -146,7 +143,7 @@ describe("reserve", () => {
 	});
 
 	it("uses grants as a breakdown of aggregate headroom, never an extra allowance", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			ledgerView([
 				account({
 					freeHeadroom: 5,
@@ -172,7 +169,7 @@ describe("reserve", () => {
 	});
 
 	it("stops consuming grants the moment the request is satisfied", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			ledgerView([
 				account({
 					freeHeadroom: 20,
@@ -188,7 +185,7 @@ describe("reserve", () => {
 	});
 
 	it("falls back to paid work when unbounded credit facts cannot be trusted", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			ledgerView([
 				account({
 					freeHeadroom: 0,
@@ -205,7 +202,7 @@ describe("reserve", () => {
 	});
 
 	it("defaults units to 1", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		const result = ledger.reserve({
 			providerId: "p1",
 			dimension: "runner.minutes",
@@ -216,7 +213,7 @@ describe("reserve", () => {
 	});
 
 	it("refuses a non-positive or non-finite unit count", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		for (const units of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
 			expect(() => reserveOn(ledger, { units })).toThrow(
 				/units must be greater than 0/u,
@@ -225,9 +222,13 @@ describe("reserve", () => {
 	});
 
 	it("refuses missing identifiers and a malformed request", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
-		expect(() => ledger.reserve(null)).toThrow(/request must be an object/u);
-		expect(() => ledger.reserve([])).toThrow(/request must be an object/u);
+		const ledger = ownedLedger(ledgerView([account()]));
+		expect(() => ledger.ledger.reserve(null)).toThrow(
+			/request must be an object/u,
+		);
+		expect(() => ledger.ledger.reserve([])).toThrow(
+			/request must be an object/u,
+		);
 		expect(() => reserveOn(ledger, { providerId: "" })).toThrow(
 			/providerId must be a non-empty string/u,
 		);
@@ -240,7 +241,7 @@ describe("reserve", () => {
 	});
 
 	it("refuses a non-integer expectedSeq before comparing it", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		expect(() => reserveOn(ledger, { expectedSeq: 1.5 })).toThrow(
 			/expectedSeq must be a non-negative integer/u,
 		);
@@ -248,7 +249,7 @@ describe("reserve", () => {
 	});
 
 	it("normalises expiresAt and allows it to be omitted", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		const withExpiry = reserveOn(ledger, {
 			expiresAt: "2026-07-01T00:00:00Z",
 		});
@@ -261,14 +262,14 @@ describe("reserve", () => {
 	});
 
 	it("refuses an unparseable expiresAt", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		expect(() => reserveOn(ledger, { expiresAt: "next tuesday" })).toThrow(
 			/must be a valid ISO-8601 string/u,
 		);
 	});
 
 	it("emits a ReservationReserved fact carrying the committed seq", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const events = ledger.events();
 		expect(events).toHaveLength(1);
@@ -278,7 +279,7 @@ describe("reserve", () => {
 
 describe("confirm", () => {
 	it("moves a pending reservation to confirmed and bumps the seq", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const result = ledger.confirm({ reservationId: "r-1" });
 		expect(result.ok).toBe(true);
@@ -288,7 +289,7 @@ describe("confirm", () => {
 	});
 
 	it("does not restore headroom", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 30 });
 		ledger.confirm({ reservationId: "r-1" });
 		expect(
@@ -297,15 +298,16 @@ describe("confirm", () => {
 	});
 
 	it("refuses an unknown reservation", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		const result = ledger.confirm({ reservationId: "nope" });
 		expect(result.ok).toBe(false);
-		expect(result.status).toBe("not-confirmable");
+		expect(result.status).toBe("not-authorized");
+		expect(result).toMatchObject({ reason: "capability-not-minted" });
 		expect(ledger.snapshot().seq).toBe(91);
 	});
 
 	it("refuses to confirm twice", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		ledger.confirm({ reservationId: "r-1" });
 		expect(ledger.confirm({ reservationId: "r-1" }).status).toBe(
@@ -314,7 +316,7 @@ describe("confirm", () => {
 	});
 
 	it("records an optional providerUsageSeq and omits it when absent", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const confirmed = ledger.confirm({
 			reservationId: "r-1",
@@ -322,7 +324,7 @@ describe("confirm", () => {
 		});
 		expect(confirmed.reservation?.providerUsageSeq).toBe(7);
 
-		const second = createReservationLedger(ledgerView([account()]));
+		const second = ownedLedger(ledgerView([account()]));
 		reserveOn(second);
 		expect(
 			second.confirm({ reservationId: "r-1" }).reservation?.providerUsageSeq,
@@ -330,14 +332,14 @@ describe("confirm", () => {
 	});
 
 	it("accepts providerUsageSeq zero and refuses a malformed one", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		expect(
 			ledger.confirm({ reservationId: "r-1", providerUsageSeq: 0 }).reservation
 				?.providerUsageSeq,
 		).toBe(0);
 
-		const other = createReservationLedger(ledgerView([account()]));
+		const other = ownedLedger(ledgerView([account()]));
 		reserveOn(other);
 		expect(() =>
 			other.confirm({ reservationId: "r-1", providerUsageSeq: -1 }),
@@ -345,17 +347,19 @@ describe("confirm", () => {
 	});
 
 	it("refuses a malformed request", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
-		expect(() => ledger.confirm(null)).toThrow(/request must be an object/u);
-		expect(() => ledger.confirm({ reservationId: "" })).toThrow(TypeError);
+		const ledger = ownedLedger(ledgerView([account()]));
+		expect(() => ledger.ledger.confirm(null)).toThrow(
+			/request must be an object/u,
+		);
+		expect(() =>
+			ledger.ledger.confirm({ reservation: undefined, principal: null }),
+		).toThrow(TypeError);
 	});
 });
 
 describe("release", () => {
 	it("restores exactly the headroom the reservation consumed", () => {
-		const ledger = createReservationLedger(
-			ledgerView([account({ freeHeadroom: 5 })]),
-		);
+		const ledger = ownedLedger(ledgerView([account({ freeHeadroom: 5 })]));
 		reserveOn(ledger, { units: 20 });
 		expect(
 			(ledger.snapshot().accounts[0] as { freeHeadroom: number }).freeHeadroom,
@@ -367,7 +371,7 @@ describe("release", () => {
 	});
 
 	it("restores each drawn-on credit grant", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			ledgerView([
 				account({
 					freeHeadroom: 0,
@@ -390,7 +394,7 @@ describe("release", () => {
 	});
 
 	it("clamps reservedUnits at zero rather than going negative", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { units: 10 });
 		ledger.release({ reservationId: "r-1" });
 		expect(
@@ -400,9 +404,7 @@ describe("release", () => {
 	});
 
 	it("refuses to release twice, so headroom is never restored twice", () => {
-		const ledger = createReservationLedger(
-			ledgerView([account({ freeHeadroom: 100 })]),
-		);
+		const ledger = ownedLedger(ledgerView([account({ freeHeadroom: 100 })]));
 		reserveOn(ledger, { units: 40 });
 		ledger.release({ reservationId: "r-1" });
 		const second = ledger.release({ reservationId: "r-1" });
@@ -414,7 +416,7 @@ describe("release", () => {
 	});
 
 	it("refuses to release a confirmed reservation", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		ledger.confirm({ reservationId: "r-1" });
 		expect(ledger.release({ reservationId: "r-1" }).status).toBe(
@@ -423,20 +425,21 @@ describe("release", () => {
 	});
 
 	it("refuses to release an unknown reservation", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
-		expect(ledger.release({ reservationId: "nope" }).status).toBe(
-			"not-releasable",
-		);
+		const ledger = ownedLedger(ledgerView([account()]));
+		expect(ledger.release({ reservationId: "nope" })).toMatchObject({
+			status: "not-authorized",
+			reason: "capability-not-minted",
+		});
 	});
 
 	it("defaults the reason and records an explicit one", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		expect(
 			ledger.release({ reservationId: "r-1" }).reservation?.releaseReason,
 		).toBe("released");
 
-		const other = createReservationLedger(ledgerView([account()]));
+		const other = ownedLedger(ledgerView([account()]));
 		reserveOn(other);
 		expect(
 			other.release({ reservationId: "r-1", reason: "job cancelled" })
@@ -445,15 +448,15 @@ describe("release", () => {
 	});
 
 	it("rejects a restored ledger with an outstanding reservation whose account disappeared", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
-		expect(() =>
-			createReservationLedger({ ...ledger.snapshot(), accounts: [] }),
-		).toThrow("outstanding reservation has no matching provider account");
+		expect(() => ownedLedger({ ...ledger.snapshot(), accounts: [] })).toThrow(
+			"outstanding reservation has no matching provider account",
+		);
 	});
 
 	it("marks the reservation released rather than expired", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const result = ledger.release({ reservationId: "r-1" });
 		expect(result.status).toBe("released");
@@ -465,7 +468,7 @@ describe("release", () => {
 
 describe("expire", () => {
 	it("expires only pending reservations whose expiry has passed", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, {
 			reservationId: "past",
 			expiresAt: "2026-06-27T00:00:01.000Z",
@@ -490,28 +493,26 @@ describe("expire", () => {
 	});
 
 	it("treats an expiry exactly at now as expired", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { expiresAt: "2026-06-27T00:00:01.000Z" });
 		expect(ledger.expire({ now: "2026-06-27T00:00:01.000Z" }).released).toBe(1);
 	});
 
 	it("never expires a reservation with no expiry", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		expect(ledger.expire({ now: "2099-01-01T00:00:00.000Z" }).released).toBe(0);
 	});
 
 	it("never expires a confirmed or already-released reservation", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { expiresAt: "2026-06-27T00:00:01.000Z" });
 		ledger.confirm({ reservationId: "r-1" });
 		expect(ledger.expire({ now: "2026-06-27T00:00:00.000Z" }).released).toBe(0);
 	});
 
 	it("restores headroom for each expired reservation", () => {
-		const ledger = createReservationLedger(
-			ledgerView([account({ freeHeadroom: 100 })]),
-		);
+		const ledger = ownedLedger(ledgerView([account({ freeHeadroom: 100 })]));
 		reserveOn(ledger, { units: 25, expiresAt: "2026-06-27T00:00:01.000Z" });
 		ledger.expire({ now: "2026-06-27T00:00:01.000Z" });
 		expect(
@@ -520,7 +521,7 @@ describe("expire", () => {
 	});
 
 	it("reports zero released on an empty ledger", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		const result = ledger.expire({ now: "2026-06-27T00:00:00.000Z" });
 		expect(result.released).toBe(0);
 		expect(result.releases).toEqual([]);
@@ -528,7 +529,7 @@ describe("expire", () => {
 	});
 
 	it("expires several reservations in one sweep, each bumping the seq", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, {
 			reservationId: "a",
 			expiresAt: "2026-06-27T00:00:01Z",
@@ -544,7 +545,7 @@ describe("expire", () => {
 	});
 
 	it("emits ReservationExpired rather than ReservationReleased", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { expiresAt: "2026-06-27T00:00:01Z" });
 		ledger.expire({ now: "2026-06-27T00:00:01.000Z" });
 		expect(ledger.events().at(-1)?.type).toBe(
@@ -553,7 +554,7 @@ describe("expire", () => {
 	});
 
 	it("refuses a malformed now", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		expect(() => ledger.expire({ now: "whenever" })).toThrow(
 			/must be a valid ISO-8601 string/u,
 		);
@@ -564,7 +565,7 @@ describe("expire", () => {
 
 describe("snapshot and events", () => {
 	it("hand back clones a caller cannot use to mutate the ledger", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger);
 		const snapshot = ledger.snapshot() as { seq: number };
 		snapshot.seq = 0;
@@ -576,7 +577,7 @@ describe("snapshot and events", () => {
 	});
 
 	it("accumulates the full lifecycle in order", () => {
-		const ledger = createReservationLedger(ledgerView([account()]));
+		const ledger = ownedLedger(ledgerView([account()]));
 		reserveOn(ledger, { reservationId: "a" });
 		ledger.confirm({ reservationId: "a" });
 		reserveOn(ledger, {

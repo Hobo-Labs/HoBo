@@ -36,6 +36,12 @@ message ReservedConsumptionRecord {
   optional uint32 concurrency_slots = 4;
 }
 
+message ReservationOwnerRecord {
+  string subject = 1;
+  string tenant = 2;
+  string namespace = 3;
+}
+
 message ReservationRecord {
   string reservation_id = 1;
   string provider_id = 2;
@@ -60,6 +66,7 @@ message ReservationRecord {
   optional uint64 provider_usage_seq = 21;
   optional uint64 started_seq = 22;
   optional string usage_evidence_ref = 23;
+  ReservationOwnerRecord owner = 24;
 }
 
 message SettlementCommandRecord {

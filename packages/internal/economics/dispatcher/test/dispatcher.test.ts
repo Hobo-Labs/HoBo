@@ -4,12 +4,12 @@ import { test } from "vitest";
 import {
 	canonicalJson,
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideAndReserveDispatch,
 	decideDispatch,
 	decidePlacement,
 	replayDispatchDecision,
 } from "../src/dispatcher.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 const LEDGER_DIGEST =
 	"sha256:1111111111111111111111111111111111111111111111111111111111111111";
@@ -407,7 +407,7 @@ test("reservation-CAS detects a stale ledger and re-ranks so concurrent dispatch
 		runner("github-hosted", { listUnitCost: 0.03 }),
 		runner("self-hosted", { listUnitCost: 0.01 }),
 	]);
-	const reservationLedger = createReservationLedger(
+	const reservationLedger = ownedLedger(
 		ledgerView([
 			account("github-hosted", { freeHeadroom: 1, listUnitCost: 0.03 }),
 			account("self-hosted", { freeHeadroom: 0, listUnitCost: 0.01 }),
@@ -452,7 +452,7 @@ test("reservation-CAS detects a stale ledger and re-ranks so concurrent dispatch
 });
 
 test("reservation lifecycle: confirm, release, and expire emit dispatch reservation facts", () => {
-	const reservationLedger = createReservationLedger(
+	const reservationLedger = ownedLedger(
 		ledgerView([
 			account("github-hosted", { freeHeadroom: 5, listUnitCost: 0.03 }),
 		]),

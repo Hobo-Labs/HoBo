@@ -34,7 +34,8 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/economics-pricing": "workspace:*"
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/identity-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",

@@ -84,6 +84,11 @@ describe("dispatcher golden decision", () => {
 			reservations: [
 				{
 					reservationId: "previous",
+					owner: {
+						subject: "spiffe://dispatch.example/agent",
+						tenant: "tenant-a",
+						namespace: "hobo-dispatch",
+					},
 					providerId: "runner",
 					dimension: "runner.minutes",
 					units: 1,

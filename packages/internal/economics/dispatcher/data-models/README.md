@@ -14,6 +14,9 @@ state with real CUE validation. From the repository root:
 .tools/cue/v0.18.0/cue vet -c packages/internal/economics/dispatcher/data-models/dispatch.cue packages/internal/economics/dispatcher/data-models/fixtures/valid/credit-ledger-max-sequence.json -d '#CreditLedgerViewRecord'
 ```
 
+Every reservation carries its `owner` (subject, tenant and namespace of the
+principal that made it); `reservation-ownerless.json` must fail.
+
 The same commands with `fixtures/invalid` must fail: negative reserved money
 and an invented cancellation/refund state cannot cross the wire boundary.
 The `credit-ledger-unsafe-sequence.json` invalid fixture must also fail against

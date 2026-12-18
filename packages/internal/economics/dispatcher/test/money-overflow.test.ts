@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { createReservationLedger } from "../src/dispatcher.js";
 import { addAvailable, addUpper, availableCredits } from "../src/money.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 it("keeps overflowing available amounts finite without understating liabilities", () => {
 	const largest = Number.MAX_VALUE;
@@ -14,7 +14,7 @@ it("keeps overflowing available amounts finite without understating liabilities"
 it.each(["reservedCost", "reservedUnits"] as const)(
 	"refuses a reservation that would overflow %s without mutating the ledger",
 	(field) => {
-		const ledger = createReservationLedger({
+		const ledger = ownedLedger({
 			view: "CreditLedgerView",
 			seq: 0,
 			asOf: "2026-07-01T00:00:00.000Z",
@@ -48,7 +48,7 @@ it.each(["reservedCost", "reservedUnits"] as const)(
 );
 
 it("rejects an unrepresentable quoted cost before changing an uncapped ledger", () => {
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		asOf: "2026-07-01T00:00:00.000Z",
@@ -78,7 +78,7 @@ it("rejects an unrepresentable quoted cost before changing an uncapped ledger", 
 });
 
 it("keeps a reservation pending when its final spend cannot be represented", () => {
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		asOf: "2026-07-01T00:00:00.000Z",

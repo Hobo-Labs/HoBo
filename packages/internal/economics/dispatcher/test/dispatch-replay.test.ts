@@ -83,6 +83,11 @@ describe("dispatch replay", () => {
 			reservations: [
 				{
 					reservationId: "prior",
+					owner: {
+						subject: "spiffe://dispatch.example/agent",
+						tenant: "tenant-a",
+						namespace: "hobo-dispatch",
+					},
 					providerId: "runner",
 					dimension: "runner.minutes",
 					units: 1,
