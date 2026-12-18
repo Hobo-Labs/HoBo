@@ -145,4 +145,13 @@ describe("upcaster corpus for set.Created and delta.*", () => {
 		}
 		expect([...seen].sort()).toEqual([...OWNED].sort());
 	});
+
+	it("keeps a __proto__ field as data in the corpus body", () => {
+		const body = toCorpusBody(
+			"delta.Opened",
+			JSON.parse('{"__proto__":"p","reason":"r"}'),
+		);
+		expect(Object.keys(body)).toEqual(["__proto__", "reason"]);
+		expect(Object.getPrototypeOf(body)).toBe(Object.prototype);
+	});
 });

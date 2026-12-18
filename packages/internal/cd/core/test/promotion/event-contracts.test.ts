@@ -128,4 +128,12 @@ describe("upcaster corpus for env.* promotion events", () => {
 		}
 		expect([...seen].sort()).toEqual([...OWNED].sort());
 	});
+
+	it("keeps a __proto__ field as data in the corpus body", () => {
+		const body = toPromotionCorpusBody(
+			JSON.parse('{"__proto__":"p","reason":"r"}'),
+		);
+		expect(Object.keys(body)).toEqual(["__proto__", "reason"]);
+		expect(Object.getPrototypeOf(body)).toBe(Object.prototype);
+	});
 });

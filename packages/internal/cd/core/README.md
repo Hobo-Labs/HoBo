@@ -104,6 +104,8 @@ Pass a `delivery` result to exercise failure handling. This double does not
 persist dead letters or simulate webhook transport, retries, or a notification
 provider.
 
+Event corpus bodies built from entries keep keys such as `__proto__` as data.
+
 ## Boundaries
 
 `@hobo/cd-core` is a layer-3 package. It composes `@hobo/control-plane`, `@hobo/contracts`,
