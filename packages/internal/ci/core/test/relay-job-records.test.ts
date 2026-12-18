@@ -125,10 +125,13 @@ describe("relay job records", () => {
 		expect(
 			relayRouteRequest(
 				parseRelayJobMessage(
-					JSON.stringify({
-						...JSON.parse(fixture("valid/message.json")),
-						fork: false,
-					}),
+					JSON.stringify(
+						Object.assign(
+							Object.create(null),
+							JSON.parse(fixture("valid/message.json")),
+							{ fork: false },
+						),
+					),
 				),
 			).fork,
 		).toBe(false);
