@@ -548,3 +548,12 @@ describe("placement period reconciliation", () => {
 		).toBeNull();
 	});
 });
+
+describe("amounts that cannot be compared", () => {
+	it("does not reconcile an amount it cannot compare", () => {
+		const report = reconcileCost(
+			inputs({ actual: [actual("web", Number.NaN)] }),
+		);
+		expect(report.status).toBe("unverifiable");
+	});
+});
