@@ -36,6 +36,12 @@ declarations in `@hobo/data-core`. The baseline in
 declared schemas in the event and CD test suites. The CLI can-deploy path
 does not run this fixture gate.
 
+The gate refuses a contract that lists two different schemas for one
+version or two different upcasters from one version, and a corpus that pins
+one key twice with different bodies, instead of keeping whichever came last.
+The same schema or upcaster listed twice is accepted. `decodeEventBody`
+refuses a schema that declares one field tag twice.
+
 `test/migration-fact-contracts.test.ts` runs every `@hobo/data-core` executor
 against the reference engine, journals the facts on the real event store, and
 validates each one against the current version of its contract — so an
