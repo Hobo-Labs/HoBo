@@ -2548,6 +2548,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../pricing
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
     devDependencies:
       '@hobo/fleet-connectivity':
         specifier: workspace:*
