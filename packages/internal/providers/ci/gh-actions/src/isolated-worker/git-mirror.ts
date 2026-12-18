@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { resolveInside } from "@hobo/core/contained-path";
 import { isCompleteGitMirror } from "./git-mirror-usability.js";
 
-const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REPOSITORY = /^(?!\.\.?\/)[A-Za-z0-9_.-]+\/(?!\.\.?$)[A-Za-z0-9_.-]+$/;
 const SHA = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 
 export type BoxGitMirrorEnsureResult =
@@ -81,7 +82,7 @@ export function boxGitMirrorPath(root: string, repository: string): string {
 		);
 	if (!REPOSITORY.test(repository))
 		throw new Error("repository must have the form owner/name");
-	return join(resolve(root), `${repository}.git`);
+	return resolveInside(root, `${repository}.git`);
 }
 
 export function shaRef(sha: string): string {
