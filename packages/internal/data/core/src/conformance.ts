@@ -396,7 +396,7 @@ function recordFor(
 	id: string,
 	overrides: JsonObject = {},
 ): CanonicalRecord {
-	const raw: { [key: string]: JsonValue } = {};
+	const raw: { [key: string]: JsonValue } = Object.create(null);
 	raw.id = id;
 	for (const field of schema.fields) {
 		if (field.name === "id") continue;
@@ -404,7 +404,9 @@ function recordFor(
 		// through on `null` would mean no probe ever stored one.
 		raw[field.name] = Object.hasOwn(overrides, field.name)
 			? (overrides[field.name] ?? null)
-			: (RAW_RECORD[field.name] ?? null);
+			: Object.hasOwn(RAW_RECORD, field.name)
+				? (RAW_RECORD[field.name] ?? null)
+				: null;
 	}
 	return parseCanonicalRecord(schema, raw);
 }

@@ -556,15 +556,18 @@ export function decodeRecordKey(
 	if (!isJsonArray(parsed) || parsed.length !== schema.keyFields.length) {
 		invalidRecord("key does not match the schema's key fields", "key");
 	}
-	const result: { [key: string]: JsonValue } = {};
-	schema.keyFields.forEach((name, index) => {
-		const field = schema.fields.find((entry) => entry.name === name);
-		const raw = parsed[index] ?? null;
-		result[name] =
-			field === undefined
-				? raw
-				: normalizeCanonicalValue(field.type, raw, name);
-	});
+	const result: { [key: string]: JsonValue } = Object.fromEntries(
+		schema.keyFields.map((name, index) => {
+			const field = schema.fields.find((entry) => entry.name === name);
+			const raw = parsed[index] ?? null;
+			return [
+				name,
+				field === undefined
+					? raw
+					: normalizeCanonicalValue(field.type, raw, name),
+			];
+		}),
+	);
 	return freezeDeep(result);
 }
 
