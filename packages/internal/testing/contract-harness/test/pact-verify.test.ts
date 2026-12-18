@@ -84,4 +84,41 @@ describe("verifyPact", () => {
 		expect(report.failures[0]?.description).toBe("provider identity");
 		expect(report.failures[0]?.reason).toMatch(/TestProvider/);
 	});
+
+	it.each([
+		{
+			name: "an empty declared list against a non-empty list",
+			declared: { items: [] },
+			returned: { items: [{ id: "leaked" }] },
+		},
+		{
+			name: "a one-element declared list against a longer list",
+			declared: { roles: ["viewer"] },
+			returned: { roles: ["viewer", "admin"] },
+		},
+		{
+			name: "a declared __proto__ field the response does not own",
+			declared: JSON.parse('{ "__proto__": {} }'),
+			returned: {},
+		},
+	])("fails on $name", async ({ declared, returned }) => {
+		const bodyPact = parsePactDocument({
+			consumer: { name: "TestConsumer" },
+			provider: { name: "TestProvider" },
+			interactions: [
+				{
+					description: "list",
+					request: { method: "GET", path: "/items" },
+					response: { status: 200, body: declared },
+				},
+			],
+			metadata: { pactSpecification: { version: "3.0.0" } },
+		});
+
+		const report = await verifyPact(
+			bodyPact,
+			stubFrom("TestProvider", () => ({ status: 200, body: returned })),
+		);
+		expect(report.ok).toBe(false);
+	});
 });
