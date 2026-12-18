@@ -123,7 +123,7 @@ async function withDeclaredBuildProject(
 		const fixture = JSON.parse(await readFile(bindlePath, "utf8"));
 		await writeFile(
 			bindlePath,
-			`${JSON.stringify({ ...fixture, ...DECLARATION }, null, 2)}\n`,
+			`${JSON.stringify(Object.assign(Object.create(null), fixture, DECLARATION), null, 2)}\n`,
 		);
 		await runCodegen({ projectRoot, check: false });
 		await callback(projectRoot);
