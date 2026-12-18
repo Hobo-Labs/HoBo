@@ -23,7 +23,7 @@ Status progresses `consumer_tested` → `provider_verified`.
 
 ## Public API
 
-- `parsePactDocument` — parse-don't-validate entry for pact JSON (mirrors `data-models/contract-harness.cue`)
+- `parsePactDocument` — parse-don't-validate entry for pact JSON (mirrors `data-models/contract-harness.cue`); a request method is one of `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`
 - `loadPactDirectory` — load non-recursive `*.pact.json` from a directory
 - `createMockProviderFromPact` — consumer-side in-process mock (request bodies match by the same rule as `verifyPact` response bodies)
 - `verifyPact` — provider verification (exact provider identity/status/headers; response body recursive-subset: objects need every declared key as an own property and may carry extra keys, arrays must match in length and element by element)
