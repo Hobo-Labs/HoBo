@@ -111,3 +111,7 @@ reads the other package's source as text and fails when either list — or the
 `SelectionCandidate` field set, or the closed vocabularies, or the fixture
 harness's base candidate — drifts from what this schema models. The duplication
 is checked rather than trusted.
+
+## Ordering
+
+Set-valued fields and structured-capability keys sort with `compareCodeUnits` from `@hobo/core/order`.
