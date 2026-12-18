@@ -487,6 +487,8 @@ const application = createRivetHttpWitQueueApplication({
 
 The request operation must be stable across retries. Retry an `unknown` outcome
 with the same operation; an `expired` operation requires reconciliation.
+Queue request deadlines compare monotonic clock readings as instants, so a
+request times out once the clock reaches its deadline.
 
 Map the application and its queue together with
 `createRivetHttpWitQueueMappers`. Both declarations share the one verified
