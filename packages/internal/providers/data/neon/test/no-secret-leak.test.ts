@@ -5,7 +5,7 @@ import { parseJsonValue } from "@hobo/core/json";
  * artifacts that actually leave — plan, receipt, facts, binding, errors — and
  * scan the serialized bytes for anything credential-shaped.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -19,12 +19,14 @@ import {
 } from "../src/receipt.js";
 import {
 	createStubCustody,
-	createStubTransport,
 	FIXTURE_DATABASE_ID,
 	FIXTURE_NOW_MS,
 	fixedClock,
-	fixture,
+	neonApi,
+	verifyNeonApisHonouredPact,
 } from "./harness.js";
+
+afterEach(verifyNeonApisHonouredPact);
 
 const FORBIDDEN_LITERALS = [
 	"01999999-0000-7000-8000-000000000001",
@@ -40,10 +42,7 @@ async function artifacts() {
 	const custody = createStubCustody();
 	const clock = fixedClock(FIXTURE_NOW_MS);
 	const client = createNeonClient({
-		transport: createStubTransport([
-			{ status: 200, body: fixture("create-database.unclaimed.json") },
-			{ status: 200, body: fixture("get-database.claimed.json") },
-		]),
+		transport: neonApi({ state: "claimed" }).transport,
 		store: createInMemoryIdempotencyStore(),
 		clock,
 	});

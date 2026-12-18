@@ -3,6 +3,20 @@ import { fileURLToPath } from "node:url";
 
 import { type SecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type ChaosInjection,
+	type ChaosTransport,
+	chaosTransport,
+	fetchFromTransport,
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { expect } from "vitest";
 import type {
 	SecretCustodyPort,
 	SecretCustodyScope,
@@ -26,12 +40,123 @@ export function fixture(name: string): string {
 	);
 }
 
+const PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-neon-boundary.pact.json", import.meta.url),
+);
+
+export const NEON_PACT: PactDocument = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
+
+export const NEON_INTERACTIONS = {
+	created:
+		"create a claimable database with an unauthenticated referrer-tagged request",
+	unclaimed: "observe an unclaimed database",
+	claiming: "observe a database that is mid-claim",
+	claimed:
+		"observe a claimed database, whose connection string the API no longer returns",
+	missingReferrer: "reject a create with a missing referrer",
+	ambiguousCreate:
+		"an ambiguous create failure, which the driver must never resolve by creating a second database",
+} as const;
+
+export type NeonInteraction = keyof typeof NEON_INTERACTIONS;
+
+export function recordedBody(interaction: NeonInteraction): string {
+	const description = NEON_INTERACTIONS[interaction];
+	const recorded = NEON_PACT.interactions.find(
+		(candidate) => candidate.description === description,
+	);
+	if (recorded === undefined)
+		throw new Error(`the Neon pact no longer records "${description}"`);
+	return JSON.stringify(recorded.response.body);
+}
+
+const CREATE = "POST /api/v1/database";
+const OBSERVE = "GET /api/v1/database/01999999-0000-7000-8000-000000000001";
+
+export type NeonApiState =
+	| "unclaimed"
+	| "claiming"
+	| "claimed"
+	| "create-fails";
+
+const NEON_LIFECYCLE: Omit<PactLifecycle, "initial"> = {
+	created: "unclaimed",
+	creates: [CREATE],
+	answers: {
+		unclaimed: {
+			[CREATE]: NEON_INTERACTIONS.created,
+			[OBSERVE]: NEON_INTERACTIONS.unclaimed,
+		},
+		claiming: { [OBSERVE]: NEON_INTERACTIONS.claiming },
+		claimed: { [OBSERVE]: NEON_INTERACTIONS.claimed },
+		"create-fails": { [CREATE]: NEON_INTERACTIONS.ambiguousCreate },
+	},
+	transitions: {},
+};
+
+export type NeonApi = {
+	readonly transport: NeonTransport;
+	readonly world: PactWorld;
+	readonly chaos: ChaosTransport;
+	readonly fetchImpl: typeof globalThis.fetch;
+	readonly requests: readonly TransportRequest[];
+	readonly posts: readonly TransportRequest[];
+	readonly gets: readonly TransportRequest[];
+};
+
+const openedApis: { api: NeonApi; faults: number }[] = [];
+
+export function neonApi(
+	options: {
+		readonly state?: NeonApiState;
+		readonly faults?: readonly ChaosInjection[];
+	} = {},
+): NeonApi {
+	const world = pactBackedTransport(NEON_PACT, {
+		lifecycle: { ...NEON_LIFECYCLE, initial: options.state ?? "unclaimed" },
+	});
+	const chaos = chaosTransport(world.transport, options.faults ?? []);
+	const issued = () => chaos.calls.filter(isNeonRequest);
+	const api: NeonApi = {
+		transport: { request: (request) => chaos.transport(request) },
+		world,
+		chaos,
+		fetchImpl: fetchFromTransport(chaos.transport),
+		get requests() {
+			return issued();
+		},
+		get posts() {
+			return issued().filter((request) => request.method === "POST");
+		},
+		get gets() {
+			return issued().filter((request) => request.method === "GET");
+		},
+	};
+	openedApis.push({ api, faults: options.faults?.length ?? 0 });
+	return api;
+}
+
+function isNeonRequest<T extends { readonly method: string }>(
+	request: T,
+): request is T & TransportRequest {
+	return request.method === "GET" || request.method === "POST";
+}
+
+export function verifyNeonApisHonouredPact(): void {
+	for (const { api, faults } of openedApis.splice(0)) {
+		expect(api.world.countUnmatched()).toBe(0);
+		expect(api.world.fidelityViolations()).toEqual([]);
+		expect(api.chaos.fired).toHaveLength(faults);
+	}
+}
+
 export type StubExchange = {
 	readonly status: number;
 	readonly body: string;
 	readonly headers?: Readonly<Record<string, string>>;
-	/** Simulates a timeout or dropped connection. */
-	readonly throws?: Error;
 };
 
 export type StubTransport = NeonTransport & {
@@ -63,7 +188,6 @@ export function createStubTransport(
 					`stub transport ran out of exchanges at ${request.method} ${request.url}`,
 				);
 			}
-			if (next.throws !== undefined) throw next.throws;
 			return {
 				status: next.status,
 				headers: next.headers ?? {},

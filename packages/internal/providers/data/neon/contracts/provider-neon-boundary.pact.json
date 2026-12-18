@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/data-neon"
+		"name": "HoboDataNeon"
 	},
 	"provider": {
 		"name": "NeonClaimablePostgresApi"
@@ -34,6 +34,26 @@
 				"headers": {
 					"Content-Type": "application/json"
 				},
+				"body": {
+					"id": "01999999-0000-7000-8000-000000000001",
+					"status": "UNCLAIMED",
+					"neon_project_id": "fake-project-00000000",
+					"connection_string": "postgresql://neondb_owner:REDACTED@ep-fake-000000-pooler.c-2.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
+					"claim_url": "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
+					"expires_at": "2026-08-11T12:00:00.000Z",
+					"created_at": "2026-08-08T12:00:00.000Z",
+					"updated_at": "2026-08-08T12:00:00.000Z"
+				}
+			}
+		},
+		{
+			"description": "observe an unclaimed database",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/database/01999999-0000-7000-8000-000000000001"
+			},
+			"response": {
+				"status": 200,
 				"body": {
 					"id": "01999999-0000-7000-8000-000000000001",
 					"status": "UNCLAIMED",
@@ -91,7 +111,12 @@
 			"request": {
 				"method": "POST",
 				"path": "/api/v1/database",
-				"body": {}
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"ref": ""
+				}
 			},
 			"response": {
 				"status": 400,
@@ -106,6 +131,9 @@
 			"request": {
 				"method": "POST",
 				"path": "/api/v1/database",
+				"headers": {
+					"Content-Type": "application/json"
+				},
 				"body": {
 					"ref": "hobo-test"
 				}
