@@ -114,6 +114,7 @@ export function createBitwardenProjection(
 			p.project !== binding.vercelProjectName ||
 			!Number.isInteger(issuedAt) ||
 			verified.value.expiresAtSeconds - Number(issuedAt) > lifetimeSeconds ||
+			Number(issuedAt) > now() / 1000 ||
 			now() / 1000 - Number(issuedAt) > lifetimeSeconds ||
 			!z.uuidv4().safeParse(p.jti).success ||
 			!consume(String(p.jti), verified.value.expiresAtSeconds)
