@@ -28,6 +28,7 @@ import {
 	queuedRunsPath,
 	type RepositoryVisibility,
 	type RunnerAsset,
+	type RunnerConfigEnvironment,
 	registrationTokenPath,
 	repositoryPath,
 	runnerConfigArgs,
@@ -148,7 +149,7 @@ function run(
 	command: string,
 	commandArgs: readonly string[],
 	cwd: string,
-	extraEnvironment: Readonly<Record<string, string>> = {},
+	extraEnvironment?: RunnerConfigEnvironment,
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(command, [...commandArgs], {
