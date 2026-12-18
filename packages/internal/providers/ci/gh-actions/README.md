@@ -1819,8 +1819,10 @@ the same port, each record short-lived:
   credential (the control token an OAuth flow is bound to, the GitHub user
   token, the PKCE verifier) are sealed with AES-256-GCM under a second derived
   key, the record kind as associated data; a rotated session key reads them as
-  absent. `state` is single-use: a read, then a delete conditional on the
-  version read. The browser still carries only an opaque cookie: the session
+  absent. `state` is single-use: a read, a check that the callback comes from
+  the browser that started the sign-in, then a delete conditional on the
+  version read, so a callback from another browser leaves the state for the
+  real one. The browser still carries only an opaque cookie: the session
   holds a GitHub user token, which stays out of the browser.
 - **Onboarding** (`stateless-app-onboarding.ts`):
   `createStatelessAppOnboarding` composes the OAuth session flow and the
