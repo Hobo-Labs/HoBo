@@ -18,6 +18,8 @@ const fixtures = (kind: "valid" | "invalid") =>
 	readdirSync(new URL(`../data-models/fixtures/${kind}`, import.meta.url))
 		.filter((name) => name.startsWith("routing-slip"))
 		.sort();
+const slipFixture = (name: string) =>
+	Object.assign(Object.create(null), JSON.parse(fixture(name)));
 
 const ISSUED = Date.parse("2026-11-13T16:00:00.000Z");
 const LABELS = new Set([
@@ -93,7 +95,7 @@ describe("the routing slip", () => {
 	});
 
 	it("reads a relay's pre-refused-tier refusals as refused, then judges expiry", () => {
-		const slip = JSON.parse(fixture("valid/routing-slip-refused.json"));
+		const slip = slipFixture("valid/routing-slip-refused.json");
 		const legacy = JSON.stringify({
 			...slip,
 			classes: {
@@ -152,7 +154,7 @@ describe("the routing slip", () => {
 	});
 
 	it("refuses anything but its canonical JSON", () => {
-		const slip = JSON.parse(fixture("valid/routing-slip.json"));
+		const slip = slipFixture("valid/routing-slip.json");
 		const variants = [
 			{ ...slip, version: "1" },
 			{ ...slip, relay: null },
