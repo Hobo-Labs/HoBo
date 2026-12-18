@@ -5,6 +5,7 @@
 
 import { createServer, type Server } from "node:http";
 import { loadBindleDefinition, NoBindleError } from "@hobo/commands";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	attachNamedEndpoints,
 	createInMemoryMeteringSink,
@@ -132,37 +133,39 @@ function componentDescriptor(
 }
 
 async function listen(handler: FetchHandler, port: number): Promise<Server> {
-	const server = createServer(async (req, res) => {
-		try {
-			const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-			const chunks: Buffer[] = [];
-			for await (const chunk of req) {
-				chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+	const server = createServer(
+		guardLoopbackRequests(async (req, res) => {
+			try {
+				const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+				const chunks: Buffer[] = [];
+				for await (const chunk of req) {
+					chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+				}
+				const body = Buffer.concat(chunks);
+				const headers = new Headers();
+				for (const [key, value] of Object.entries(req.headers)) {
+					if (isJsonString(value)) headers.set(key, value);
+					else if (Array.isArray(value)) headers.set(key, value.join(", "));
+				}
+				const init: RequestInit = {
+					method: req.method ?? "GET",
+					headers,
+				};
+				if (req.method !== "GET" && req.method !== "HEAD") {
+					init.body = body;
+				}
+				const response = await handler(new Request(url, init));
+				res.statusCode = response.status;
+				response.headers.forEach((value, key) => {
+					res.setHeader(key, value);
+				});
+				res.end(Buffer.from(await response.arrayBuffer()));
+			} catch (error) {
+				res.statusCode = 500;
+				res.end(String(error));
 			}
-			const body = Buffer.concat(chunks);
-			const headers = new Headers();
-			for (const [key, value] of Object.entries(req.headers)) {
-				if (isJsonString(value)) headers.set(key, value);
-				else if (Array.isArray(value)) headers.set(key, value.join(", "));
-			}
-			const init: RequestInit = {
-				method: req.method ?? "GET",
-				headers,
-			};
-			if (req.method !== "GET" && req.method !== "HEAD") {
-				init.body = body;
-			}
-			const response = await handler(new Request(url, init));
-			res.statusCode = response.status;
-			response.headers.forEach((value, key) => {
-				res.setHeader(key, value);
-			});
-			res.end(Buffer.from(await response.arrayBuffer()));
-		} catch (error) {
-			res.statusCode = 500;
-			res.end(String(error));
-		}
-	});
+		}),
+	);
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(port, "127.0.0.1", () => resolve());

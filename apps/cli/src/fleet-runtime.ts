@@ -14,6 +14,7 @@ import {
 	toBinary,
 } from "@bufbuild/protobuf";
 import { createGithubActionsWorkRunner } from "@hobo/ci-gh-actions";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	createEgressProxyFactory,
 	createExternalSignerKeyStore,
@@ -1174,19 +1175,21 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 					settle = done;
 				},
 			);
-			const server = createServer((request, response) => {
-				const url = new URL(request.url ?? "/", "http://127.0.0.1");
-				const state = url.searchParams.get("state") ?? "";
-				const code = url.searchParams.get("code") ?? "";
-				response.writeHead(200, {
-					"content-type": "text/plain; charset=utf-8",
-				});
-				response.end(
-					"Signed in. You can close this window and return to the terminal.\n",
-				);
-				if (url.pathname === "/callback" && state && code)
-					settle({ state, code });
-			});
+			const server = createServer(
+				guardLoopbackRequests((request, response) => {
+					const url = new URL(request.url ?? "/", "http://127.0.0.1");
+					const state = url.searchParams.get("state") ?? "";
+					const code = url.searchParams.get("code") ?? "";
+					response.writeHead(200, {
+						"content-type": "text/plain; charset=utf-8",
+					});
+					response.end(
+						"Signed in. You can close this window and return to the terminal.\n",
+					);
+					if (url.pathname === "/callback" && state && code)
+						settle({ state, code });
+				}),
+			);
 			await new Promise<void>((done) =>
 				server.listen(0, "127.0.0.1", () => done()),
 			);
