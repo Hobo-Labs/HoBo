@@ -7,6 +7,7 @@ export type {
 	CapabilityLinkTable,
 } from "./capability/link-table.js";
 export { createCapabilityLinkTable } from "./capability/link-table.js";
+export { TimerConflictError } from "./clock.js";
 export {
 	createRuntimeLocalComponentHost,
 	HTTP_INCOMING_HANDLER,
