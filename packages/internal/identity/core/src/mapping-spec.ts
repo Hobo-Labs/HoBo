@@ -59,8 +59,10 @@ function canonicalize<T>(value: T): string {
 	}
 	// SAFETY: assertion to `value as JsonObject` is required at this boundary.
 	const obj = value as JsonObject;
-	const keys = Object.keys(obj).sort();
-	return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize(obj[k])}`).join(",")}}`;
+	const entries = Object.entries(obj).sort(([left], [right]) =>
+		left < right ? -1 : left > right ? 1 : 0,
+	);
+	return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalize(v)}`).join(",")}}`;
 }
 
 /**
