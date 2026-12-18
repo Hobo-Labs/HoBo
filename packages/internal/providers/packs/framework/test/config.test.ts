@@ -76,6 +76,39 @@ describe("parsePackConfiguration", () => {
 		);
 	});
 
+	it("refuses one volume bound to two different storages", () => {
+		expectPackError(
+			() =>
+				parsePackConfiguration(manifest, {
+					values: { dataVolume: "data", authPasswordRef: SECRET_REF },
+					volumeBindings: [
+						{
+							volumeName: "data",
+							storage: { kind: "local-volume", volumeId: "vol-0001" },
+						},
+						{
+							volumeName: "data",
+							storage: { kind: "local-volume", volumeId: "vol-0002" },
+						},
+					],
+				}),
+			"PACK_CONFIGURATION_INVALID",
+		);
+	});
+
+	it("accepts a volume binding repeated with identical storage once", () => {
+		const binding = {
+			volumeName: "data",
+			storage: { kind: "local-volume", volumeId: "vol-0001" },
+		} as const;
+		const config = parsePackConfiguration(manifest, {
+			values: { dataVolume: "data", authPasswordRef: SECRET_REF },
+			volumeBindings: [binding, { ...binding }],
+		});
+		assert.deepEqual(config.volumeBindings, [binding]);
+		assert.deepEqual(config.requireVolumeBinding("data"), binding);
+	});
+
 	it("rejects a plaintext credential supplied where a locator belongs", () => {
 		assert.throws(() =>
 			parsePackConfiguration(manifest, {

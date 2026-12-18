@@ -148,6 +148,43 @@ describe("runPackConformance", () => {
 		assert.equal(report.results[0]?.outcome, "pass");
 	});
 
+	it("refuses two different recorded outcomes for one step", () => {
+		assert.throws(
+			() =>
+				createReplayConformanceRunner([
+					{
+						caseId: "reports-version",
+						stepIndex: 0,
+						outcome: { ok: true, exitCode: 0, stdout: "example 1.0.0\n" },
+					},
+					{
+						caseId: "reports-version",
+						stepIndex: 0,
+						outcome: { ok: true, exitCode: 1 },
+					},
+				]),
+			(error) =>
+				error instanceof PackError && error.code === "PACK_CONFORMANCE_FAILED",
+		);
+	});
+
+	it("accepts an outcome recorded twice with identical content", async () => {
+		const recorded = {
+			caseId: "reports-version",
+			stepIndex: 0,
+			outcome: { ok: true, exitCode: 0, stdout: "example 1.0.0\n" },
+		};
+		const report = await runPackConformance({
+			manifest,
+			cases: offlineCases(CASES),
+			runner: createReplayConformanceRunner([
+				recorded,
+				{ ...recorded, outcome: { ...recorded.outcome } },
+			]),
+		});
+		assert.equal(report.outcome, "pass");
+	});
+
 	it("fails a step whose exit code differs from the expectation", async () => {
 		const report = await runPackConformance({
 			manifest,
