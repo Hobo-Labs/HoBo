@@ -27,6 +27,7 @@ import {
 	type ResolveRequest,
 	type ResourceResolver,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import { ResolverComponentError } from "./errors.js";
 import {
 	AbiError,
@@ -51,7 +52,6 @@ import {
 import {
 	type ComponentResourceClass,
 	CREDENTIAL_FIELD_PATTERN,
-	compare,
 } from "./manifest.js";
 import type { LoadedResolverComponent } from "./runtime.js";
 
@@ -114,7 +114,9 @@ export function componentResolvers(
 		}
 	}
 	return Object.freeze(
-		resolvers.sort((left, right) => compare(left.productId, right.productId)),
+		resolvers.sort((left, right) =>
+			compareCodeUnits(left.productId, right.productId),
+		),
 	);
 }
 
@@ -290,7 +292,7 @@ export function observation(input: ObservationInput): ResourceObservation {
 	const attributes: Record<string, string> = {};
 	let bytes = 0;
 	for (const [name, value] of [...input.attributes].sort((left, right) =>
-		compare(left[0], right[0]),
+		compareCodeUnits(left[0], right[0]),
 	)) {
 		if (!wanted.includes(name) || CREDENTIAL_FIELD_PATTERN.test(name)) continue;
 		const size = Buffer.byteLength(name) + Buffer.byteLength(value);
@@ -328,7 +330,7 @@ export function driftedFields(
 	excluded: ReadonlySet<string>,
 ): readonly string[] {
 	const fields: string[] = [];
-	for (const key of Object.keys(desired).sort(compare)) {
+	for (const key of Object.keys(desired).sort(compareCodeUnits)) {
 		if (excluded.has(key) || !Object.hasOwn(observed, key)) continue;
 		if (
 			canonicalJson(desired[key] ?? null) !==
