@@ -128,6 +128,38 @@ it("§12 Phase 5 dedupes provider charge ids and appends reconciliation hash", a
 	expect(result.reconciliation.actualCharges).toHaveLength(0);
 });
 
+it("§12 Phase 5 refuses one provider charge id billed twice with different amounts in one fetch", async () => {
+	const [completeRow] = fixture.completeRows;
+	if (completeRow === undefined)
+		throw new Error("fixture has no complete rows");
+	const sync = (rows: readonly FocusBillingRow[]) =>
+		runBillingSync({
+			syncAt: AT,
+			periodStart: PERIOD_START,
+			periodEnd: PERIOD_END,
+			reservationId: "reservation-1",
+			eventId: "evt-reconcile-dup",
+			quotedIncrementalBilled: quotedIncremental("1.25"),
+			port: fixtureProviderPort(rows),
+			credentials: createSyntheticProviderCredentials(),
+		});
+	const conflicting = await sync([
+		completeRow,
+		{ ...completeRow, billedCostDecimal: "9.99" },
+	]);
+	expect("code" in conflicting ? conflicting.code : "imported").toBe(
+		"DUPLICATE_PROVIDER_CHARGE",
+	);
+	const repeated = await sync([completeRow, { ...completeRow }]);
+	if ("code" in repeated) throw new Error(repeated.message);
+	expect(repeated.snapshot.imported).toHaveLength(1);
+	expect(
+		repeated.snapshot.variances.filter(
+			(fact) => fact.kind === "duplicate-suppressed",
+		),
+	).toHaveLength(1);
+});
+
 it("§12 Phase 5 records negative adjustment variance without rewriting history", async () => {
 	const result = await runBillingSync({
 		syncAt: AT,

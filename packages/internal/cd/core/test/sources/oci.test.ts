@@ -9,6 +9,7 @@ import {
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
+import { CD_DEFAULTS } from "../../src/events.js";
 import {
 	createOciDriver,
 	parseChallenge,
@@ -574,6 +575,23 @@ describe("OCI driver", () => {
 		expect(
 			!outcome.ok && [outcome.reasons[0]?.code, outcome.reasons[0]?.subject],
 		).toEqual(["source-rate-limited", "retry-after-ms:30000"]);
+	});
+
+	it("caps a registry Retry-After at the source backoff ceiling", async () => {
+		const fixture = new FixtureTransport([
+			{
+				url: `${OCI_BASE}/tags/list?n=1000`,
+				status: 429,
+				responseHeaders: { "retry-after": "10000000" },
+			},
+		]);
+		const outcome = await createOciDriver({ http: fixture.http }).discover(
+			{ source: "app", subscription: sub(), signal },
+			context(clock().now),
+		);
+		expect(!outcome.ok && outcome.reasons[0]?.subject).toBe(
+			`retry-after-ms:${CD_DEFAULTS.sourceBackoffMaxMs}`,
+		);
 	});
 
 	it("parses locators and challenges", () => {
