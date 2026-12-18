@@ -38,16 +38,23 @@ function fixture() {
 		mkdirSync(dirname(join(cwd, path)), { recursive: true });
 		writeFileSync(join(cwd, path), text);
 	}
-	function check(event: string, ...args: string[]) {
+	function checkWith(
+		extra: Readonly<Record<string, string>>,
+		event: string,
+		...args: string[]
+	) {
 		return spawnSync(
 			process.execPath,
 			[join(root, "scripts/dev/run-relevant-checks.ts"), ...args],
 			{
 				cwd,
-				env: { ...env, GITHUB_EVENT_NAME: event },
+				env: { ...env, ...extra, GITHUB_EVENT_NAME: event },
 				encoding: "utf8",
 			},
 		);
+	}
+	function check(event: string, ...args: string[]) {
+		return checkWith({}, event, ...args);
 	}
 	git("init", "-q", "-b", "main");
 	write(
@@ -61,7 +68,7 @@ function fixture() {
 	git("add", ".");
 	git("commit", "-qm", "base");
 	git("switch", "-qc", "layer");
-	return { cwd, git, write, check };
+	return { cwd, git, write, check, checkWith };
 }
 
 const first = "packages/internal/providers/cloud/first";
@@ -162,5 +169,35 @@ describe("lint:pr-scope", () => {
 		assert.equal(pr.status, 1, pr.stdout + pr.stderr);
 		assert.match(pr.stderr, /lint:pr-scope/u);
 		assert.equal(check("merge_group", ...args).status, 0);
+	});
+
+	it("holds a stack top to its own layer while the lanes cover the whole stack", () => {
+		const { cwd, git, write, check, checkWith } = fixture();
+		const trunk = execFileSync("git", ["rev-parse", "main"], { cwd, env })
+			.toString()
+			.trim();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "lower layer");
+		const parent = execFileSync("git", ["rev-parse", "HEAD"], { cwd, env })
+			.toString()
+			.trim();
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "top layer");
+		const args = [
+			`--base=${trunk}`,
+			"--promotion",
+			"--external-workspace-tests",
+		];
+		const stackTop = { PR_STACK_BASE: trunk, PR_BASE_SHA: parent };
+		const unstacked = check("pull_request", ...args);
+		assert.equal(unstacked.status, 1, unstacked.stdout + unstacked.stderr);
+		assert.match(unstacked.stderr, /PR changes span 2/u);
+		const top = checkWith(stackTop, "pull_request", ...args);
+		assert.doesNotMatch(top.stderr, /lint:pr-scope/u);
+		write(`${first}/src/file.ts`, "top touches the lower package");
+		git("commit", "-qam", "top spans two layers");
+		const spanning = checkWith(stackTop, "pull_request", ...args);
+		assert.equal(spanning.status, 1, spanning.stdout + spanning.stderr);
+		assert.match(spanning.stderr, /PR changes span 2/u);
 	});
 });
