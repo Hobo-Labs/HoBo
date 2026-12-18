@@ -22,10 +22,13 @@ export function modelCatalog(bytes: Buffer) {
 		size < 1
 	)
 		throw new Error("Unexpected llama.cpp model or context size.");
-	return JSON.stringify({
-		...result,
-		data: [{ ...entry, context_length: size }],
-	});
+	return JSON.stringify(
+		Object.assign(Object.create(null), result, {
+			data: [
+				Object.assign(Object.create(null), entry, { context_length: size }),
+			],
+		}),
+	);
 }
 
 export function completionBody(bytes: Buffer<ArrayBuffer>) {
