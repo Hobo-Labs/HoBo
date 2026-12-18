@@ -297,12 +297,11 @@ pnpm --filter @hobo/core run test:contract:consumer
 pnpm --filter @hobo/core run test:contract:provider
 ```
 
-`test` runs against the built `dist/`: turbo's `build` dependency produces it, and a standalone
-run builds it once through `scripts/dev/ensure-built.mts`. `test` builds the package first only
-when run outside turbo; under turbo, `test` depends on `build`, so the test task never rewrites
-`dist/` while dependent suites import it. The script does not rebuild `dist/` itself, because CI
-runs several workspace test commands at once and dependents compile against these declarations
-while their own tests run.
+`test` builds the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
+test task never rewrites `dist/` while dependent suites import it, because CI
+runs several workspace test commands at once and dependents compile against
+these declarations while their own tests run.
 
 ## Parse, don't validate
 
