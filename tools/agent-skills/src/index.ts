@@ -84,17 +84,6 @@ export const HOBO_OWNED_ALLOWED_FIELDS: readonly string[] = Object.freeze([
 	"allowed-tools",
 ]);
 
-export function skillUsesHoboOwnedFrontmatter(
-	frontmatter: FrontmatterFields,
-): boolean {
-	for (const key of frontmatter.fields.keys()) {
-		if (!HOBO_OWNED_ALLOWED_FIELDS.includes(key)) {
-			return false;
-		}
-	}
-	return true;
-}
-
 const HOBO_REVIEWED_VENDORED_SKILL_NAMES: ReadonlySet<string> = new Set([
 	"ask-matt",
 	"codebase-design",
