@@ -16,6 +16,7 @@ import {
 	type ResourceResolver,
 	slotBinding,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import {
 	isJsonArray,
@@ -204,7 +205,7 @@ function quota(value: JsonObject | undefined): NeonManagedQuota {
 	)
 		return refuse("Neon requires every finite provider quota");
 	for (const field of QUOTA_FIELDS) {
-		const number = value[field];
+		const number = Object.hasOwn(value, field) ? value[field] : undefined;
 		if (!isJsonNumber(number) || !Number.isSafeInteger(number) || number <= 0)
 			return refuse("Neon requires every finite provider quota");
 	}
@@ -350,7 +351,11 @@ export async function probeNeonManagedSession(
 			| undefined;
 		const notification = new Promise<void>((resolve, reject) => {
 			listener = (message) => {
-				if (message.channel === channel && message.payload === nonce) resolve();
+				if (
+					message.channel === channel &&
+					constantTimeEqual(message.payload, nonce)
+				)
+					resolve();
 			};
 			client.on("notification", listener);
 			timeout = setTimeout(

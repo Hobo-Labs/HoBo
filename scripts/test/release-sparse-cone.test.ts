@@ -428,7 +428,9 @@ describe("release workflow shell lint diff base", () => {
 	);
 
 	it("release contract lint uses HEAD^1 for the tested merge revision", () => {
-		expect(lane).toContain("pnpm run lint:shell:changed -- --base=HEAD^1");
+		expect(lane).toContain(
+			'pnpm run lint:shell:changed -- --base="${PR_STACK_BASE:-HEAD^1}"',
+		);
 		expect(lane).not.toMatch(/lint:shell:changed[^\n]*--base=origin\/main/);
 	});
 });

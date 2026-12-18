@@ -196,6 +196,13 @@ describe("generated app declarations compile", () => {
 		{ names: ["123"] },
 		{ names: ["resource-name"] },
 		{ names: ["order-line", "order_line"] },
+		{ names: ["record"] },
+		{ names: ["promise"] },
+		{ names: ["array"] },
+		{ names: ["map"] },
+		{ names: ["event-store"] },
+		{ names: ["generated-json"] },
+		{ names: ["provider-with-options"] },
 	])(
 		"refuses invalid or colliding resource type names: $names",
 		async ({ names }) => {

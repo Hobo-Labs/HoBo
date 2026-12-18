@@ -104,13 +104,15 @@ export function materializeAgentConfigView(
 	values: JsonObject,
 ): GeneratedAgentConfigView {
 	validateConfigFields(schema.fields);
-	const out: Record<string, string> = {};
+	const out: Record<string, string> = Object.create(null);
 	for (const [name, field] of Object.entries(schema.fields)) {
 		if (field.sensitivity !== "public") {
 			out[name] = `[REDACTED:${field.source}:${name}]`;
 			continue;
 		}
-		const v = values[name] ?? field.defaultValue;
+		const v =
+			(Object.hasOwn(values, name) ? values[name] : undefined) ??
+			field.defaultValue;
 		if (v === undefined) continue;
 		out[name] = String(v);
 	}

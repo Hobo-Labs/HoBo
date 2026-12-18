@@ -89,6 +89,10 @@ export const DEFAULT_ANONYMOUS_POLICY: AnonymousPolicy = Object.freeze({
 	disabledRecipes: Object.freeze([] as string[]),
 });
 
+function isCount(value: number): boolean {
+	return Number.isSafeInteger(value) && value >= 0;
+}
+
 export function admitAnonymousDeployment(input: {
 	readonly policy: AnonymousPolicy;
 	readonly usage: AnonymousUsage;
@@ -120,7 +124,10 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 
-	if (usage.sessionDeployments >= policy.maxDeploymentsPerSession) {
+	if (
+		!isCount(usage.sessionDeployments) ||
+		usage.sessionDeployments >= policy.maxDeploymentsPerSession
+	) {
 		refusals.push({
 			code: "ANONYMOUS_QUOTA_EXCEEDED",
 			detail: `session already holds ${usage.sessionDeployments} of ${policy.maxDeploymentsPerSession} anonymous deployments`,
@@ -130,8 +137,10 @@ export function admitAnonymousDeployment(input: {
 	const windowActive =
 		nowMs - usage.riskBucketWindowStartMs < policy.riskBucketWindowMs;
 	if (
-		windowActive &&
-		usage.riskBucketDeployments >= policy.maxDeploymentsPerRiskBucketPerWindow
+		!isCount(usage.riskBucketDeployments) ||
+		(windowActive &&
+			usage.riskBucketDeployments >=
+				policy.maxDeploymentsPerRiskBucketPerWindow)
 	) {
 		refusals.push({
 			code: "ANONYMOUS_QUOTA_EXCEEDED",
@@ -141,28 +150,39 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 
-	if (usage.concurrentProvisioning >= policy.maxConcurrentProvisioning) {
+	if (
+		!isCount(usage.concurrentProvisioning) ||
+		usage.concurrentProvisioning >= policy.maxConcurrentProvisioning
+	) {
 		refusals.push({
 			code: "ANONYMOUS_QUOTA_EXCEEDED",
 			detail: `too many provisioning operations in flight (${usage.concurrentProvisioning})`,
 		});
 	}
-	if (usage.concurrentClaims >= policy.maxConcurrentClaims) {
+	if (
+		!isCount(usage.concurrentClaims) ||
+		usage.concurrentClaims >= policy.maxConcurrentClaims
+	) {
 		refusals.push({
 			code: "ANONYMOUS_QUOTA_EXCEEDED",
 			detail: `too many claim operations in flight (${usage.concurrentClaims})`,
 		});
 	}
 
-	if (usage.sponsorResourceCount >= policy.maxResourcesPerSponsorAccount) {
+	if (
+		!isCount(usage.sponsorResourceCount) ||
+		usage.sponsorResourceCount >= policy.maxResourcesPerSponsorAccount
+	) {
 		refusals.push({
 			code: "SPONSOR_BUDGET_EXCEEDED",
 			detail: `sponsor account already holds ${usage.sponsorResourceCount} resources`,
 		});
 	}
 	if (
+		!isCount(usage.sponsorSpentMinorUnits) ||
+		!isCount(request.estimatedSponsorCostMinorUnits) ||
 		usage.sponsorSpentMinorUnits + request.estimatedSponsorCostMinorUnits >
-		policy.sponsorBudgetMinorUnits
+			policy.sponsorBudgetMinorUnits
 	) {
 		refusals.push({
 			code: "SPONSOR_BUDGET_EXCEEDED",
@@ -173,6 +193,7 @@ export function admitAnonymousDeployment(input: {
 	}
 
 	if (
+		!isCount(request.requestedTtlMs) ||
 		request.requestedTtlMs <= 0 ||
 		request.requestedTtlMs > policy.maxLeaseTtlMs
 	) {
@@ -183,7 +204,8 @@ export function admitAnonymousDeployment(input: {
 	}
 	if (
 		request.requestedRollbackWindowMs !== undefined &&
-		request.requestedRollbackWindowMs > policy.maxRollbackWindowMs
+		(!isCount(request.requestedRollbackWindowMs) ||
+			request.requestedRollbackWindowMs > policy.maxRollbackWindowMs)
 	) {
 		refusals.push({
 			code: "TTL_OUT_OF_BOUNDS",
@@ -191,19 +213,25 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 
-	if (request.sourceBytes > policy.maxSourceBytes) {
+	if (
+		!isCount(request.sourceBytes) ||
+		request.sourceBytes > policy.maxSourceBytes
+	) {
 		refusals.push({
 			code: "PAYLOAD_TOO_LARGE",
 			detail: `source ${request.sourceBytes} bytes exceeds ${policy.maxSourceBytes}`,
 		});
 	}
-	if (request.fileCount > policy.maxFileCount) {
+	if (!isCount(request.fileCount) || request.fileCount > policy.maxFileCount) {
 		refusals.push({
 			code: "PAYLOAD_TOO_LARGE",
 			detail: `${request.fileCount} files exceeds ${policy.maxFileCount}`,
 		});
 	}
-	if (request.largestFileBytes > policy.maxSingleFileBytes) {
+	if (
+		!isCount(request.largestFileBytes) ||
+		request.largestFileBytes > policy.maxSingleFileBytes
+	) {
 		refusals.push({
 			code: "PAYLOAD_TOO_LARGE",
 			detail: `largest file ${request.largestFileBytes} bytes exceeds ${policy.maxSingleFileBytes}`,

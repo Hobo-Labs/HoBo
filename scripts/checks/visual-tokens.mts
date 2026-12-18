@@ -404,6 +404,11 @@ function checkProject(repoRoot: string, project: VisualTokenProject): string[] {
 					readSource(repoRoot, contract["connect-ui"].palette),
 					contract["connect-ui"],
 				);
+			case contract["claude-app"].project:
+				return checkCssThemes(
+					readSource(repoRoot, contract["claude-app"].palette),
+					contract["claude-app"],
+				);
 			case contract.mcp.project: {
 				const source = embeddedStyle(
 					readSource(repoRoot, contract.mcp.palette),

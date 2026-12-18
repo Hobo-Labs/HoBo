@@ -7,6 +7,7 @@ import {
 	modelId,
 	nativeModels,
 	type Offer,
+	offersFresh,
 	providers,
 	type RequestPolicy,
 } from "./catalog.js";
@@ -336,7 +337,7 @@ export function gatewayControls(
 				}
 		for (const preset of presets)
 			press(preset, Number(preset.dataset.price) === limit.valueAsNumber);
-		if (!pending && Date.now() - fetched > 60000) {
+		if (!pending && !offersFresh(fetched)) {
 			editor.setOffers(offers, true);
 			void refresh();
 		}

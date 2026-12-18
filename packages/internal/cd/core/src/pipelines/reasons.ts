@@ -7,6 +7,7 @@ export const PIPELINE_REASON = Object.freeze({
 	noSource: "pipeline-node-without-source",
 	unknownSource: "pipeline-unknown-source",
 	unknownUpstream: "pipeline-unknown-upstream",
+	duplicateUpstream: "pipeline-duplicate-upstream",
 	unknownCamp: "pipeline-unknown-camp",
 	campOutsideProject: "pipeline-camp-outside-project",
 	campNotManaged: "pipeline-camp-not-managed",

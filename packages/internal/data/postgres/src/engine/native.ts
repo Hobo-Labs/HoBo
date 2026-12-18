@@ -157,7 +157,9 @@ export function parsePostgresNativeTicket(
 	value: JsonObject,
 ): PostgresNativeTicket {
 	const text = (field: string): string => {
-		const found: JsonValue | undefined = value[field];
+		const found: JsonValue | undefined = Object.hasOwn(value, field)
+			? value[field]
+			: undefined;
 		if (!isJsonString(found)) {
 			throw refused(
 				"TICKET_INVALID",

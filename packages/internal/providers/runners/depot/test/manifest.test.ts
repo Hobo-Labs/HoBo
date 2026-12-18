@@ -103,7 +103,7 @@ describe("published well-known bundle (registry lane)", () => {
 		);
 	});
 
-	it("the runner lane dispatches with the Depot runs-on substitution", async () => {
+	it("the runner lane dispatches with the Depot runs-on substitution and tracks the dispatched run", async () => {
 		const bodies: string[] = [];
 		const runBody = {
 			id: 77,
@@ -113,19 +113,17 @@ describe("published well-known bundle (registry lane)", () => {
 		};
 		const transport: GithubFetch = async (url, init) => {
 			if (init.body) bodies.push(init.body);
-			if (url.includes("/dispatches")) {
-				return {
-					ok: true,
-					status: 204,
-					text: async () => "",
-					json: async () => ({}),
-				};
-			}
+			const earlierRun = { ...runBody, id: 70, conclusion: "failure" };
 			return {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_runs: [runBody] }),
+				json: async () =>
+					url.includes("/dispatches")
+						? { workflow_run_id: runBody.id, html_url: runBody.html_url }
+						: url.endsWith(`/actions/runs/${runBody.id}`)
+							? runBody
+							: { workflow_runs: [earlierRun] },
 			};
 		};
 		const provider = createDepotRunnerProvider({
@@ -140,6 +138,7 @@ describe("published well-known bundle (registry lane)", () => {
 
 		const result = await provider.run({ jobId: "job-depot" });
 		assert.equal(result.status, "succeeded");
+		assert.equal(result.runId, runBody.id);
 		const dispatched = JSON.parse(bodies[0] ?? "{}");
 		assert.equal(dispatched.inputs.runs_on, DEPOT_RUNS_ON_DEFAULT);
 	});

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { Clock, SignInProvider } from "@hobo/fleet-core";
 import { createIdentityAssertionVerifier } from "../identity/assertions.js";
 import { failed, isRecord, isText, requestJson } from "./http.js";
@@ -98,7 +99,7 @@ export function createOidcSignInProvider(
 				);
 			const verified = await verifier.verifyOidc(idToken, options.clientId);
 			if (!verified.ok) return verified;
-			if (verified.value.claims.nonce !== nonceOf(input.state))
+			if (!constantTimeEqual(verified.value.claims.nonce, nonceOf(input.state)))
 				return failed(
 					"unauthenticated",
 					"the ID token answers another sign-in",

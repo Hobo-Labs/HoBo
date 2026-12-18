@@ -264,7 +264,10 @@ function deepEqual<T, U>(left: T, right: U): boolean {
 	if (leftKeys.length !== rightKeys.length) return false;
 	return leftKeys.every(
 		(key, index) =>
-			key === rightKeys[index] && deepEqual(leftRecord[key], rightRecord[key]),
+			key === rightKeys[index] &&
+			Object.hasOwn(leftRecord, key) &&
+			Object.hasOwn(rightRecord, key) &&
+			deepEqual(leftRecord[key], rightRecord[key]),
 	);
 }
 
