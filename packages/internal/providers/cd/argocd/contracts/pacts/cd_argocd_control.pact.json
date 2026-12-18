@@ -11,8 +11,7 @@
 			"providerState": "converged",
 			"request": {
 				"method": "GET",
-				"path": "/api/v1/applications/hobo-prod",
-				"query": "appNamespace=argocd",
+				"path": "/api/v1/applications/hobo-prod?appNamespace=argocd",
 				"headers": {
 					"authorization": "Bearer synthetic-token"
 				}
@@ -37,12 +36,11 @@
 			}
 		},
 		{
-			"description": "trigger Application sync at a published revision",
+			"description": "trigger Application sync at a published revision with the hook strategy",
 			"providerState": "sync-requested",
 			"request": {
 				"method": "POST",
 				"path": "/api/v1/applications/hobo-prod/sync",
-				"query": "appNamespace=argocd",
 				"headers": {
 					"authorization": "Bearer synthetic-token",
 					"content-type": "application/json"
@@ -51,7 +49,8 @@
 					"revision": "9f8e7d6c5b4a39281706f5e4d3c2b1a098f7e6d5",
 					"prune": false,
 					"dryRun": false,
-					"syncStrategy": {
+					"appNamespace": "argocd",
+					"strategy": {
 						"hook": {}
 					}
 				}
@@ -60,6 +59,33 @@
 				"status": 200,
 				"body": {}
 			}
+		},
+		{
+			"description": "trigger Application sync at a published revision with the default strategy",
+			"providerState": "sync-requested",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/hobo-prod/sync",
+				"headers": {
+					"authorization": "Bearer synthetic-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "9f8e7d6c5b4a39281706f5e4d3c2b1a098f7e6d5",
+					"prune": false,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {}
+			}
 		}
-	]
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
 }
