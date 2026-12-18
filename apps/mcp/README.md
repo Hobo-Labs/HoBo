@@ -63,6 +63,12 @@ an injected parser and action transport.
 
 ## Scoped monitoring
 
+Observation tools such as `monitoring-health` answer with an
+`ObservationPage` defined in `data-models/observation_page.cue`. Clients parse
+it with `parseObservationPage` from `@hobo/mcp/observations`, the parser
+generated from that CUE.
+
+
 Pass a verified `AuthContext` to `restrictMonitoring` with an absolute project
 directory, one approved Camp, a profile and an `isCurrent` callback. Check the
 active session, policy version and resource ownership in that callback.
@@ -320,7 +326,11 @@ Apps host) opens a ticket; `submit_secret_value {ticketId, formToken, sealed}` i
 form's own tool, listed only to an MCP Apps host and with
 `_meta.ui.visibility: ["app"]`; `secret_capture_status {ticketId}` reads a
 ticket's state and reference; `end_secret_capture {}` closes open tickets and
-ends the writer session. Ticket state and key cleanup, writer-session teardown and
+ends the writer session. Each ticket delivers at most one value: submissions
+that race are refused while one is in flight. Stored, authorized, closed and
+expired are final; a capture ended, replaced or expired while its value is
+being delivered stays ended, and the submission is refused with
+`SECRET_CAPTURE_CLOSED` even when the store already took the value. Ticket state and key cleanup, writer-session teardown and
 page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.
