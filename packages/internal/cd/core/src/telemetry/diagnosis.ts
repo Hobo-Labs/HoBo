@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isFresh } from "@hobo/core/freshness";
 import { isText } from "../authz/json.js";
 import type { CdContext } from "../ports.js";
 import { type ReleaseMonitorOptions, releaseResource } from "./observations.js";
@@ -123,9 +124,7 @@ export function createIncidentDiagnosis(
 				!Object.hasOwn(sources, source) ||
 				!(sources[source] as readonly string[]).includes(condition) ||
 				!Number.isSafeInteger(atMs) ||
-				atMs < 0 ||
-				atMs > now ||
-				now - atMs > windowMs
+				!isFresh(atMs, now, windowMs, 0)
 			) {
 				gap = true;
 				continue;
@@ -199,10 +198,10 @@ export function createIncidentDiagnosis(
 			failures.some(
 				(row) =>
 					row.atMs < release.atMs ||
-					now - row.atMs > 30000 ||
+					!isFresh(row.atMs, now, 30000, 0) ||
 					(!best.support.includes(row.evidence) && !symptom(best.cause, row)),
 			) ||
-			now - (timeline.at(-1)?.atMs ?? 0) > 30000
+			!isFresh(timeline.at(-1)?.atMs ?? Number.NaN, now, 30000, 0)
 		)
 			return {
 				...report,
