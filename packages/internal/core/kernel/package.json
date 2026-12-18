@@ -24,6 +24,10 @@
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./decision": {
+			"types": "./dist/decision.d.ts",
+			"default": "./dist/decision.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
@@ -108,7 +112,8 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"test": "pnpm run build && vitest run --config ../../../../vitest.config.ts test/",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run --config ../../../../vitest.config.ts test/",
 		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
 		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider"
 	},
