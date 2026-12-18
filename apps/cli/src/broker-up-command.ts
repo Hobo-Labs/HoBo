@@ -528,11 +528,16 @@ export function createBrokerAwareUpCommand(
 						placed.deploymentId,
 					);
 
-					const claimHint = `hobo claim <account> --broker ${target.uri} --token ${session.claimToken}`;
+					const claimHint = `hobo claim <account> --broker ${target.uri} --token-file -`;
 					emitProgress(
 						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${session.expiresAt}`,
 					);
-					emitProgress(`hobo up: claim with: ${claimHint}`);
+					emitProgress(
+						`hobo up: claim token (shown once; save it to a file only you can read): ${session.claimToken}`,
+					);
+					emitProgress(
+						`hobo up: claim with: ${claimHint} and paste the claim token on standard input`,
+					);
 
 					return {
 						ok: true,
