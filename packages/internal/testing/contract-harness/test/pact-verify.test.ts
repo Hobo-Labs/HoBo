@@ -113,6 +113,11 @@ describe("verifyPact", () => {
 			declared: JSON.parse('{ "__proto__": {} }'),
 			returned: {},
 		},
+		{
+			name: "a declared field named after an Object member",
+			declared: { constructor: "declared" },
+			returned: {},
+		},
 	])("fails on $name", async ({ declared, returned }) => {
 		const bodyPact = parsePactDocument({
 			consumer: { name: "TestConsumer" },
