@@ -55,7 +55,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/service` | `src/service/` | Service host, tick loop and `/v1/cd/` read API |
 | `@hobo/cd-core/boundary` | `src/boundary/` | CDEvents, CloudEvents webhooks, the neutral-core scan (D17, I11) |
 | `@hobo/cd-core/telemetry` | `src/telemetry/` | OTel CI/CD semantic conventions, DORA, alert rules (D17) |
-| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10) |
+| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10). Agent grants and subject members are read as own properties, so a principal or member named `constructor` or `__proto__` is data, not an inherited value. |
 | `@hobo/cd-core/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19) |
 | `@hobo/cd-core/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
 | `@hobo/cd-core/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
@@ -103,6 +103,8 @@ Each sink is isolated; `events` returns copies and `clear()` resets its history.
 Pass a `delivery` result to exercise failure handling. This double does not
 persist dead letters or simulate webhook transport, retries, or a notification
 provider.
+
+Event corpus bodies built from entries keep keys such as `__proto__` as data.
 
 ## Boundaries
 

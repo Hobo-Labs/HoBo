@@ -135,7 +135,9 @@ type or a typed refusal: `parsePublishedManifest` for the published well-known
 documents, `expectRecord`/`expectList` for an API response body (Hostinger
 answers some collections bare and some wrapped in `{data}`, and both are parsed
 rather than coerced), `resolveToken` for a `credentialRef`, and `slotBinding()`
-in `@hobo/core` for every catalog row.
+in `@hobo/core` for every catalog row. Fields of a parsed API record are read
+as own properties only, so an inherited member such as `constructor` never
+reads as a field.
 
 ## Event architecture
 
