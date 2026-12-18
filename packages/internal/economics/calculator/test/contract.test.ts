@@ -48,3 +48,26 @@ it.each(["market", "wallet", "commitment"])(
 		}
 	},
 );
+
+import { compareProviders } from "../src/compare.js";
+
+it("refuses an offer that prices one dimension twice, identical or not", () => {
+	const pact = JSON.parse(
+		readFileSync(
+			new URL("../contracts/pacts/compare.pact.json", import.meta.url),
+			"utf8",
+		),
+	);
+	const request = pact.interactions[0].request.body;
+	const [offer] = request.offers;
+	const [rate] = offer.rates;
+	const conflicting = { ...rate, per: "1000" };
+	for (const duplicate of [rate, conflicting])
+		expect(() =>
+			compareProviders({
+				...request,
+				offers: [{ ...offer, rates: [rate, duplicate] }],
+			}),
+		).toThrow("duplicate rate dimension");
+	expect(compareProviders(request)).toBeDefined();
+});

@@ -54,6 +54,8 @@ function numeric(block: ts.Statement, field: string) {
 			last.declarationList.declarations[0]?.name.getText() === "valid0",
 	);
 	type Scope = Map<string, string>;
+	const nestedScope = (parent: ReadonlyMap<string, string>): Scope =>
+		new Map(parent);
 	function predicate(expr: ts.Expression, scope: Scope) {
 		const term = expr
 			.getText()
@@ -82,7 +84,7 @@ function numeric(block: ts.Statement, field: string) {
 				rejection(s);
 				return "false";
 			}
-			const nested = new Map(scope);
+			const nested = nestedScope(scope);
 			return `(and true ${s.statements.map((child) => branch(child, nested)).join(" ")})`;
 		}
 		if (ts.isVariableStatement(s)) {
@@ -111,7 +113,7 @@ function numeric(block: ts.Statement, field: string) {
 			return "true";
 		}
 		ok(ts.isIfStatement(s), s.getText());
-		return `(ite ${predicate(s.expression, scope)} ${branch(s.thenStatement, new Map(scope))} ${s.elseStatement ? branch(s.elseStatement, new Map(scope)) : "true"})`;
+		return `(ite ${predicate(s.expression, scope)} ${branch(s.thenStatement, nestedScope(scope))} ${s.elseStatement ? branch(s.elseStatement, nestedScope(scope)) : "true"})`;
 	}
 	return branch(block, new Map());
 }
