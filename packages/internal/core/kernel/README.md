@@ -299,7 +299,9 @@ pnpm --filter @hobo/core run test:contract:provider
 
 `test` builds the package first only when run outside turbo
 (`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
-test task never rewrites `dist/` while dependent suites import it.
+test task never rewrites `dist/` while dependent suites import it, because CI
+runs several workspace test commands at once and dependents compile against
+these declarations while their own tests run.
 
 ## Parse, don't validate
 
