@@ -30,8 +30,11 @@ export {
 	type RedeemOneTimeActionInput,
 } from "./one-time-action.js";
 export {
+	authorizeOwnedAction,
 	createOwnedOneTimeActionStore,
 	type OneTimeActionOwner,
+	type OwnedActionUse,
+	type OwnedActionVerdict,
 	type OwnedOneTimeActionStore,
 	type OwnedOneTimeActionStoreOptions,
 	ownerOf,
