@@ -287,6 +287,11 @@ functions. Failures throw typed errors (`EnvelopeParseError`, `CapabilityParseEr
 `QueueParseError`, …) — parse, don't validate. Wire forms live in `data-models/*.proto`
 with CUE constraints alongside.
 
+Keys taken from parsed input stay data: slot-binding and resolver property bags,
+realization values and secrets keep a key such as `__proto__` or `constructor`
+as an own property, and fixed field names are read from parsed records only as
+own properties.
+
 The deployment-phase and schema-diff ports follow the same boundary:
 `parseDeploymentPhase` / `parsePhaseScope` / `parsePhaseScopeFromEnv` →
 `DeploymentPhase` and `PhaseScope` (an unknown `HOBO_PHASE` or `HOBO_DEV` value
