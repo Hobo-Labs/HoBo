@@ -139,7 +139,10 @@ schema-tools also takes) as its first line: another patch version is refused,
 although it prints `cue.lang.version v0.18.0` too, because the fixtures and the
 required fields (`!`) are checked against v0.18.0 only. A passed release record needs no
 signature or artifact (the runner writes an unsigned signature and the zero
-artifact); those requirements stay S0's.
+artifact); those requirements stay S0's. Every passed record holds at least one
+check, all passed. The runner takes artifact and signature evidence only from
+checks that passed, so a failed or `not_run` check cannot mark the signature
+verified.
 
 Every ai-bdd command runs in a process group of its own and is bounded by
 `HOBO_AI_BDD_TIMEOUT_MS` (milliseconds, default 30 minutes; a value that is not a
