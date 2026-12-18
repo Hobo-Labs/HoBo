@@ -24,41 +24,65 @@ export interface RegoLiteWhen {
 	readonly actions?: readonly string[];
 }
 
-function stringList(
-	value: JsonValue | undefined,
-): readonly string[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-	const items = value.filter((entry): entry is string => isJsonString(entry));
-	return items.length > 0 ? items : undefined;
+function stringList(value: JsonValue, path: string): readonly string[] {
+	if (!Array.isArray(value) || !value.every(isJsonString)) {
+		throw new TypeError(`${path} must be an array of strings`);
+	}
+	return value;
 }
 
-interface MutableRegoLiteWhen {
-	sameTenant?: boolean;
-	sameEnv?: boolean;
-	subjectTagsAny?: readonly string[];
-	subjectTagsAll?: readonly string[];
-	resourceKinds?: readonly string[];
-	resourceShared?: boolean;
-	actions?: readonly string[];
+function booleanFlag(value: JsonValue, path: string): boolean {
+	if (value !== true && value !== false) {
+		throw new TypeError(`${path} must be a boolean`);
+	}
+	return value;
 }
 
-function parseRegoLiteWhen(value: JsonObject): RegoLiteWhen {
-	const when: MutableRegoLiteWhen = {};
-	if (value.sameTenant === true || value.sameTenant === false)
-		when.sameTenant = value.sameTenant;
-	if (value.sameEnv === true || value.sameEnv === false)
-		when.sameEnv = value.sameEnv;
-	const subjectTagsAny = stringList(value.subjectTagsAny);
-	if (subjectTagsAny) when.subjectTagsAny = subjectTagsAny;
-	const subjectTagsAll = stringList(value.subjectTagsAll);
-	if (subjectTagsAll) when.subjectTagsAll = subjectTagsAll;
-	const resourceKinds = stringList(value.resourceKinds);
-	if (resourceKinds) when.resourceKinds = resourceKinds;
-	if (value.resourceShared === true || value.resourceShared === false)
-		when.resourceShared = value.resourceShared;
-	const actions = stringList(value.actions);
-	if (actions) when.actions = actions;
-	return when;
+const REGO_LITE_WHEN_KEYS: ReadonlySet<string> = new Set<keyof RegoLiteWhen>([
+	"sameTenant",
+	"sameEnv",
+	"subjectTagsAny",
+	"subjectTagsAll",
+	"resourceKinds",
+	"resourceShared",
+	"actions",
+]);
+
+function optional<T>(
+	when: JsonObject,
+	key: keyof RegoLiteWhen,
+	path: string,
+	parse: (value: JsonValue, path: string) => T,
+): T | undefined {
+	const value = when[key];
+	return value === undefined ? undefined : parse(value, `${path}.${key}`);
+}
+
+function parseRegoLiteWhen(value: JsonValue, path: string): RegoLiteWhen {
+	if (value === null || !isJsonObject(value)) {
+		throw new TypeError(`${path} must be an object`);
+	}
+	for (const key of Object.keys(value)) {
+		if (!REGO_LITE_WHEN_KEYS.has(key)) {
+			throw new TypeError(`${path}.${key} is not a rego-lite predicate`);
+		}
+	}
+	const sameTenant = optional(value, "sameTenant", path, booleanFlag);
+	const sameEnv = optional(value, "sameEnv", path, booleanFlag);
+	const subjectTagsAny = optional(value, "subjectTagsAny", path, stringList);
+	const subjectTagsAll = optional(value, "subjectTagsAll", path, stringList);
+	const resourceKinds = optional(value, "resourceKinds", path, stringList);
+	const resourceShared = optional(value, "resourceShared", path, booleanFlag);
+	const actions = optional(value, "actions", path, stringList);
+	return {
+		...(sameTenant === undefined ? undefined : { sameTenant }),
+		...(sameEnv === undefined ? undefined : { sameEnv }),
+		...(subjectTagsAny === undefined ? undefined : { subjectTagsAny }),
+		...(subjectTagsAll === undefined ? undefined : { subjectTagsAll }),
+		...(resourceKinds === undefined ? undefined : { resourceKinds }),
+		...(resourceShared === undefined ? undefined : { resourceShared }),
+		...(actions === undefined ? undefined : { actions }),
+	};
 }
 
 export interface RegoLiteRule {
@@ -91,14 +115,14 @@ export function parseRegoLiteDocument(raw: JsonValue): RegoLiteDocument {
 		}
 		return {
 			effect: rule.effect,
-			...(Array.isArray(rule.actions)
-				? {
-						actions: rule.actions.filter((a): a is string => isJsonString(a)),
-					}
-				: undefined),
-			...(rule.when && isJsonObject(rule.when)
-				? { when: parseRegoLiteWhen(rule.when) }
-				: undefined),
+			...(rule.actions === undefined
+				? undefined
+				: {
+						actions: stringList(rule.actions, `rego-lite.rules[${i}].actions`),
+					}),
+			...(rule.when === undefined
+				? undefined
+				: { when: parseRegoLiteWhen(rule.when, `rego-lite.rules[${i}].when`) }),
 			...(isJsonString(rule.reason) ? { reason: rule.reason } : undefined),
 		};
 	});

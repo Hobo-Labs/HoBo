@@ -10,6 +10,8 @@ OCI descriptor and digest of the compiled bytes. The splicer needs
 `componentizeHelloBindle` produces a deterministic contract fixture with a
 `hobo.componentize.contract` custom section. Explicitly selected library
 fixtures and the S0 determinism and signing scripts still use that fixture.
+Source paths are normalized to `/` separators before they are sorted, so the
+source list and the contract digest are the same on Windows and POSIX hosts.
 The current real toolchain embeds temporary paths and produces different
 digests for two builds of the same input. [HOBO-853](https://linear.app/quickdeploy-ai/issue/HOBO-853/make-real-component-builds-the-default-instead-of-synthetic-contract-bytes)
 tracks reproducible real components for the stage evidence.

@@ -135,6 +135,27 @@ describe("hobo ci usage", () => {
 		);
 	});
 
+	it("reports a relay usage record dated past what a Date holds", async () => {
+		const relay = fakeReadApiFetch(await readApi());
+		const cli = createHoboCli({
+			commands: {
+				ci: createCiCommand({
+					env: RELAY_ENV,
+					ownerCredentials: fakeOwnerCredentials(),
+					now: () => NOW,
+					fetch: async (input, init) => {
+						const answer = await relay(input, init);
+						if (!String(input).includes("/usage")) return answer;
+						return Response.json({ ...(await answer.json()), sinceMs: 1e16 });
+					},
+					commands: [CI_USAGE_COMMAND],
+				}),
+			},
+		});
+		const result = await cli.run(["ci", "usage", "--json"], { cwd: tmpdir() });
+		expect(JSON.parse(result.stdout).code).toBe("HOBO_CI_RELAY_ERROR");
+	});
+
 	it("says the included minutes are not measured when the relay cannot read billing", async () => {
 		const result = await run([]);
 		expect(result.stdout).toContain("included   not measured");

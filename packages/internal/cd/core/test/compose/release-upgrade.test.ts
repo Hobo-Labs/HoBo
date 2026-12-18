@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { FreightRecordSchema } from "../../src/_generated/cd_pb.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
 import {
+	createReleaseUpgradeProjector,
 	projectReleaseUpgrade,
 	type ReleaseUpgradeInput,
 	selectReleaseReader,
@@ -130,6 +131,28 @@ it("refuses unknown event versions and a checkpoint from a different tenant", as
 		await projectReleaseUpgrade({ store, tenant: TENANT, resume: first.value }),
 	).toMatchObject({ ok: false, reasons: [{ code: "INCOMPATIBLE" }] });
 });
+const proof: ReleaseUpgradeInput["resolve"] = async (freight) => {
+	const artifact = freight.manifest?.artifacts[0];
+	if (!artifact) return;
+	return {
+		evidenceDigest: digestOf("verified"),
+		release: JSON.stringify({
+			app: "shop",
+			version: "2.4.0",
+			v: 1,
+			members: [
+				{
+					key: "web",
+					type: "static",
+					os: "portable",
+					arch: "universal",
+					entry: "index.html",
+					content: artifact.digest,
+				},
+			],
+		}),
+	};
+};
 async function directProjection(changed: boolean) {
 	const store = new MemoryEventStore();
 	const [original] = CORPUS;
@@ -147,32 +170,37 @@ async function directProjection(changed: boolean) {
 	const input = { store, tenant: TENANT };
 	const result = await projectReleaseUpgrade({
 		...input,
-		resolve: async (freight) => {
-			const artifact = freight.manifest?.artifacts[0];
-			if (!artifact) return;
-			return {
-				evidenceDigest: digestOf("verified"),
-				release: JSON.stringify({
-					app: "shop",
-					version: "2.4.0",
-					v: 1,
-					members: [
-						{
-							key: "web",
-							type: "static",
-							os: "portable",
-							arch: "universal",
-							entry: "index.html",
-							content: artifact.digest,
-						},
-					],
-				}),
-			};
-		},
+		resolve: proof,
 	});
 	if (!result.ok) throw new Error("projection failed");
 	return { store, result };
 }
+it("projects incrementally like a full read while resolving members afresh", async () => {
+	const { store, result } = await directProjection(false);
+	const project = createReleaseUpgradeProjector(TENANT, store);
+	expect(await project({})).toMatchObject({
+		ok: true,
+		value: { freight: [{ status: "legacy-unbound" }] },
+	});
+	expect(await project({ resolve: proof })).toEqual(result);
+	const stream = CD_STREAMS.campSpec(golden.campId);
+	for (const [seq, event] of golden.events.entries()) {
+		await store.append(stream, [event], { ...opts, expectedSeq: seq });
+		expect(await project({ resolve: proof })).toEqual(
+			await projectReleaseUpgrade({ store, tenant: TENANT, resolve: proof }),
+		);
+	}
+	await store.append(stream, [{ type: CD_EVENTS.SetCreated, v: 9, data: {} }], {
+		...opts,
+		expectedSeq: golden.events.length,
+	});
+	for (let attempt = 0; attempt < 2; attempt++)
+		expect(await project({ resolve: proof })).toMatchObject({
+			ok: false,
+			reasons: [{ code: "INCOMPATIBLE" }],
+		});
+});
+
 it("refuses activation when direct content keeps its bytes but loses its declaration binding", async () => {
 	const { store, result } = await directProjection(true);
 	expect(result.value.freight[0]?.status).toBe("legacy-unbound");

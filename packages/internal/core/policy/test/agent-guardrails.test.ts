@@ -270,6 +270,33 @@ describe("agent guardrails", () => {
 		expect(canAgentProceed(forged).canProceed).toBe(false);
 	});
 
+	it("adversarial: satisfying the action approval alone does not release an over-cap spend", () => {
+		const blocked = evaluateAgentGuardrail({
+			request: decisionRequest({ context: { costEstimateUsd: 10000 } }),
+			policy: agentPolicy({ spendCapUsd: 1 }),
+		});
+		const obligations = blocked.decision.obligations;
+		expect(obligations.map((obligation) => obligation.kind)).toEqual([
+			"agent.approval.required",
+			"spend.agent-cap-approval",
+		]);
+		const satisfy = (obligation: JsonObject) =>
+			obligationSatisfied({
+				id: obligation.id,
+				effectRef: obligation.effectRef,
+				agentId: obligation.agentId,
+			});
+
+		const actionOnly = [...blocked.events, satisfy(obligations[0])];
+		expect(canAgentProceed(actionOnly).canProceed).toBe(false);
+
+		const spendOnly = [...blocked.events, satisfy(obligations[1])];
+		expect(canAgentProceed(spendOnly).canProceed).toBe(false);
+
+		const both = [...actionOnly, satisfy(obligations[1])];
+		expect(canAgentProceed(both).canProceed).toBe(true);
+	});
+
 	it("adversarial: denied action class stays denied even with approval present", () => {
 		const denied = evaluateAgentGuardrail({
 			request: decisionRequest({ action: "hobo:admin:impersonate" }),

@@ -245,19 +245,23 @@ export function canAgentProceed(eventsInput) {
 	}
 
 	if (decision.effect === "require-approval") {
-		const required = decision.obligations.find(
+		const required = decision.obligations.filter(
 			(obligation) =>
 				obligation.kind === "agent.approval.required" ||
 				obligation.kind === "spend.agent-cap-approval",
 		);
-		if (!required) {
+		if (required.length === 0) {
 			return { canProceed: false, reason: "missing approval obligation" };
 		}
-		const satisfied = rebuilt.obligationsSatisfied.get(required.id);
-		const matches =
-			satisfied?.effectRef === required.effectRef &&
-			satisfied?.agentId === required.agentId &&
-			(required.action === undefined || satisfied?.action === required.action);
+		const matches = required.every((obligation) => {
+			const satisfied = rebuilt.obligationsSatisfied.get(obligation.id);
+			return (
+				satisfied?.effectRef === obligation.effectRef &&
+				satisfied?.agentId === obligation.agentId &&
+				(obligation.action === undefined ||
+					satisfied?.action === obligation.action)
+			);
+		});
 		return {
 			canProceed: Boolean(matches),
 			reason: matches

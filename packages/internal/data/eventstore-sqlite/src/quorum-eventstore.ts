@@ -213,7 +213,7 @@ function pack(value: unknown, seen = new Set<object>()): Packed {
 			throw new TypeError("value is not a plain object");
 		const entries: Packed[] = [];
 		for (const [key, entry] of Object.entries(value).sort(([a], [b]) =>
-			a.localeCompare(b),
+			a < b ? -1 : a > b ? 1 : 0,
 		)) {
 			if (entry !== undefined) entries.push([key, pack(entry, seen)]);
 		}
