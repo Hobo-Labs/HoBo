@@ -250,7 +250,9 @@ Records and contracts live in this package, beside the code they describe:
   carry a credential, the refusal of a rewrite in a snapshot mode, the three-step
   handoff, and the issued binding with its retention metadata.
   `test/contract.test.ts` replays every interaction through the real functions —
-  `test/pact-replay.ts` is the dispatcher, and it mocks nothing.
+  `test/pact-replay.ts` is the dispatcher, and it mocks nothing. Both read pact
+  fields and response members as own properties only, so a field named like an
+  `Object.prototype` member is never matched against an inherited value.
 
 ## Conformance evidence, stated precisely
 

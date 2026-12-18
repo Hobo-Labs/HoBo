@@ -312,7 +312,7 @@ function cd(
 		"issuedAtMs",
 		"expiresAtMs",
 	]);
-	const projectedScope: Record<string, JsonValue> = {};
+	const projectedScope: Record<string, JsonValue> = Object.create(null);
 	for (const key of [
 		"deploymentId",
 		"revision",
