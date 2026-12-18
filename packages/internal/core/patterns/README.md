@@ -73,6 +73,9 @@ the catalog.
   type. A string, number or boolean is coerced with `String()`, as
   `parseApplicationRequest` does; anything else is refused with
   `param <name> must be a scalar`.
+- `encodeOntologyVector` refuses a vocabulary that lists one feature twice, and
+  `openPatternIndex` refuses an index file whose `catalog_meta` lists one key
+  twice, instead of keeping the last.
 
 This workspace is internal to HoBo.
 
