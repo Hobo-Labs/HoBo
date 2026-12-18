@@ -32,6 +32,11 @@ step, or the overall ratio crosses `LINEAR_LOG_SLOPE_LIMIT`,
 once. `NEGATIVE_CONTROL` holds an expected-to-fail operation to small sizes and
 short ladders. The only absolute bound
 is `HANG_BACKSTOP_MS` (20 s) on a single call, an `OperationHangError`.
+`growthBreach` names the first cap a `Growth` breaks (or `undefined` when it
+grew linearly); `grewLinearly` is true exactly when it names none, and a
+`SweepGrowthError` lists that cap beside each offending input, so a failure
+says whether the slope, a doubling step, the overall ratio, or the
+uncalibrated bound tripped.
 
 The full ladder calls an operation about 25 times at sizes up to 1 MB.
 `assertScreensLinearAsync(run, input)` screens first: it times 64 Ki
@@ -75,7 +80,9 @@ reads 0 on the CPU clock; load only ever slows a run, so it cannot lift the
 fastest of many scans, and a slowed call only costs a growth measurement, in
 CPU time (`judgeInput`), and offends only if it grows past the limit when
 measured again with longer runs: a heavily loaded machine can lift one reading
-past it, and quadratic work grows about 16 both times. `assertPatternSweepLinear(pattern, search)` sweeps a
+past it, and quadratic work grows about 16 both times. An input passes when
+either measurement meets every cap (`steadierGrowth`), so one noisy doubling
+step in one reading does not fail it. `assertPatternSweepLinear(pattern, search)` sweeps a
 pattern through a caller's own search, screened against that search with a
 pattern that never matches; `assertInputLinear` screens one fixed input, for a
 fast tier; `ownPatterns(patterns, shared)` and `profilePatterns` pick what a
