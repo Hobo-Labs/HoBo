@@ -409,3 +409,7 @@ DiscoveryCoverage tracks one arbitrary simple source-to-target path across a com
 EventResult instantiates the compiled event fold for the winner and an arbitrary rival. Independent cash, delay, failure mass and admission formulas flow through the solver invariant for complete, exhausted and partial searches. Ten mutations exercise both sides of the comparison.
 
 EventPivot isolates one event for the invoice proof. At the marked position the full accumulator equals the prefix extended by that event. Each subsequent step preserves the same relation with the marked event applied last. All nine compiled and reference registers agree, including the hard budget check at zero probability. The projection operates on evaluated events of a fixed plan and leaves assignment order and diagnostic positions unchanged.
+
+## Ordering
+
+A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
