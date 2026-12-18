@@ -27,6 +27,12 @@ import {
 export const CREDENTIAL_KEY_PATTERN =
 	/(secret|password|token|credential|private[_-]?key|api[_-]?key)/i;
 
+const PROTOTYPE_BEARING_KEYS: ReadonlySet<string> = new Set([
+	"__proto__",
+	"constructor",
+	"prototype",
+]);
+
 /** Returns the first credential-shaped property key, or undefined. */
 export function findCredentialKey(
 	record: Readonly<JsonObject>,
@@ -90,6 +96,11 @@ export function canonicalizeProperties(
 ): Readonly<Record<string, JsonValue>> {
 	const out: Record<string, JsonValue> = Object.create(null);
 	for (const [key, value] of sortedEntries(input)) {
+		if (PROTOTYPE_BEARING_KEYS.has(key)) {
+			throw new TypeError(
+				`${subject} must not use the prototype-bearing key ${key}; assigning it rewrites the record's prototype instead of adding a property`,
+			);
+		}
 		out[key] = toJsonValue(value, subject);
 	}
 	return Object.freeze(out);
