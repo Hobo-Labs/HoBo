@@ -19,7 +19,8 @@ const privateServe = await host.servePrivate({
 ```
 
 For local deployments, `hobo up` sets up hosting automatically. Run
-`hobo doctor` to check Wasmtime availability. Generated guests apply
+`hobo doctor` to check Wasmtime availability. A started sandbox is polled until it answers or a listen deadline fixed at
+start (30 s by default) passes. Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 
