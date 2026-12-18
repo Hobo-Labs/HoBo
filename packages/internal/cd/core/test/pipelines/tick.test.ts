@@ -4,12 +4,15 @@ import {
 	AutoPromotion,
 	ChangeWindowRecordSchema,
 	DepartureAction,
+	FanoutRecordSchema,
 	FanoutState,
 	FanoutStrategy,
+	PipelineNodeRecordSchema,
 	PromotionState,
 	WindowKind,
 } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
+import { fanoutWithDefaults } from "../../src/pipelines/controller.js";
 import { PIPELINE_METRIC, pipelineKey } from "../../src/pipelines/index.js";
 import { createChangeWindows } from "../../src/windows/index.js";
 import { decisionOf } from "./doubles.js";
@@ -280,6 +283,17 @@ describe("tick: placed nodes (D21)", () => {
 			progressDeadlineMs: BigInt(CD_DEFAULTS.fanoutProgressDeadlineMs),
 			rollbackOnHalt: true,
 		});
+	});
+
+	it("keeps a node's declared rollback_on_halt=false", () => {
+		const declared = create(PipelineNodeRecordSchema, {
+			name: "fleet",
+			fanout: create(FanoutRecordSchema, {
+				maxFailures: 1,
+				rollbackOnHalt: false,
+			}),
+		});
+		expect(fanoutWithDefaults(declared).rollbackOnHalt).toBe(false);
 	});
 
 	it("does not start a fan-out without placement context (fail closed)", async () => {

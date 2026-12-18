@@ -55,8 +55,9 @@ export function pointer(
 	for (const raw of path.slice(1).split("/")) {
 		const token = raw.replaceAll("~1", "/").replaceAll("~0", "~");
 		if (isJsonArray(current)) {
-			const index = Number(token);
-			current = Number.isInteger(index) ? current[index] : undefined;
+			current = /^(0|[1-9]\d*)$/.test(token)
+				? current[Number(token)]
+				: undefined;
 		} else if (isJsonObject(current)) {
 			current = current[token];
 		} else return undefined;

@@ -89,6 +89,7 @@ export async function answerCallout(
 			accountPublicKey: deps.accountPublicKey,
 			scopedSeed: signerSeed,
 			nowMs,
+			notAfterMs: verdict.expiresAtMs,
 		});
 		response = await mintAuthorizationResponse({
 			userNkey,
