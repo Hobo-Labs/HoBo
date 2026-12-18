@@ -2,7 +2,7 @@
 (declare-const rankB Int)
 (declare-const rankC Int)
 (declare-const blocked Bool)
-(declare-const feasible Bool)
+(assert (and (eligibleScore b) (eligibleScore c)))
 (assert (and (<= 0 rankB) (<= 0 rankC) (< rankB rankA) (< rankC rankA)))
 (define-fun leads ((x Score)(i Int)(y Score)(j Int)) Bool
  (and (covers x y) (or (not (covers y x)) (<= i j))))
@@ -17,6 +17,11 @@
 (check-sat)
 (push)
 (assert (not (and
+ (= feasible (and scored (eligibleScore a)))
+ (=> insert (eligibleScore a))
+ (eligibleScore replacement)
+ (=> (> (breach a) bound) (not (covers a b)))
+ (=> (not feasible) (and (= replacement b) (= rank rankB)))
  (not (defeats a rankA a rankA))
  (=> (and represented (not (and (= rankB rankC) (covers c b)))) (defeats b rankB c rankC))
  (=> (and represented (covers c a)) (covers b a))
@@ -71,3 +76,6 @@
 (push)(assert (and (= seen 0) hit))(check-sat)(pop)
 (push)(assert (and earlierHit (> witness 0) hit))(check-sat)(pop)
 (push)(assert (and (not earlierHit) (not hit) (not keep) (> survivorCount 0)))(check-sat)(pop)
+
+(push)(assert (and scored (> (breach a) bound) (< (expected a) (expected b)) keep (not insert)))(check-sat)(pop)
+(push)(assert (and scored (= objective 5) (= (units a) 0) keep (not blocked) (not insert)))(check-sat)(pop)

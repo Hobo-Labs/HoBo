@@ -30,6 +30,7 @@ export const CREDENTIAL_AUDIT_RETENTION_FLOOR_MS =
 export const CREDENTIAL_AUDIT_EVENTS = Object.freeze({
 	IdentityIssued: "identity.Issued",
 	IdentityRotated: "identity.Rotated",
+	IdentityRevoked: "identity.Revoked",
 	/** Continuous identity migration plane (never-compact). */
 	MigrationStarted: "identity.MigrationStarted",
 	DualLinked: "identity.DualLinked",
@@ -211,6 +212,19 @@ function foldMigrationEvent(
 	return next;
 }
 
+function foldIdentityEvent(
+	row: CredentialAuditRow | undefined,
+	event: EventEnvelope,
+): CredentialAuditRow {
+	const data = event.data as { identityId: string };
+	const next = base(row, correlationKey(event));
+	if (!next.identityIds.includes(data.identityId)) {
+		next.identityIds = [...next.identityIds, data.identityId];
+	}
+	next.timeline = [...next.timeline, { seq: event.seq, type: event.type }];
+	return next;
+}
+
 function grant(row: CredentialAuditRow, grantId: string): CredentialGrantAudit {
 	const existing = row.grants[grantId];
 	return existing
@@ -223,30 +237,13 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 		name: "credential-audit",
 		key: correlationKey,
 		on: {
-			[CREDENTIAL_AUDIT_EVENTS.IdentityIssued]: (row, event) => {
-				// SAFETY: `const data = event.data as { identityId: string };` is required at this I/O or test boundary.
-				const data = event.data as { identityId: string };
-				const next = base(row, correlationKey(event));
-				if (!next.identityIds.includes(data.identityId)) {
-					next.identityIds = [...next.identityIds, data.identityId];
-				}
-				next.timeline = [
-					...next.timeline,
-					{ seq: event.seq, type: event.type },
-				];
-				return next;
-			},
-			[CREDENTIAL_AUDIT_EVENTS.IdentityRotated]: (row, event) => {
-				// SAFETY: `const data = event.data as { identityId: string };` is required at this I/O or test boundary.
-				const data = event.data as { identityId: string };
-				const next = base(row, correlationKey(event));
-				if (!next.identityIds.includes(data.identityId)) {
-					next.identityIds = [...next.identityIds, data.identityId];
-				}
-				next.timeline = [
-					...next.timeline,
-					{ seq: event.seq, type: event.type },
-				];
+			[CREDENTIAL_AUDIT_EVENTS.IdentityIssued]: (row, event) =>
+				foldIdentityEvent(row, event),
+			[CREDENTIAL_AUDIT_EVENTS.IdentityRotated]: (row, event) =>
+				foldIdentityEvent(row, event),
+			[CREDENTIAL_AUDIT_EVENTS.IdentityRevoked]: (row, event) => {
+				const next = foldIdentityEvent(row, event);
+				next.revokeCount += 1;
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.MigrationStarted]: (row, event) =>

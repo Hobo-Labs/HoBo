@@ -261,6 +261,26 @@ describe("camp() — resolver config", () => {
 		expect(Object.keys(result.resolverConfig.properties)).toEqual(["a", "z"]);
 	});
 
+	it("keeps prototype member names from parsed input as data", () => {
+		const result = camp("prod", {
+			envType: "production",
+			labels: JSON.parse('{"__proto__":"team"}'),
+			resolverConfig: {
+				properties: JSON.parse(
+					'{"__proto__":{"size":"small"},"constructor":1}',
+				),
+			},
+		});
+		const { properties } = result.resolverConfig;
+		expect(Object.keys(properties)).toEqual(["__proto__", "constructor"]);
+		expect(
+			Object.getOwnPropertyDescriptor(properties, "__proto__")?.value,
+		).toEqual({ size: "small" });
+		expect(
+			Object.getOwnPropertyDescriptor(result.labels, "__proto__")?.value,
+		).toBe("team");
+	});
+
 	it("refuses a pin with an empty half", () => {
 		for (const pin of [
 			{ slot: "kv", resolverId: "" },

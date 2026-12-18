@@ -19,11 +19,12 @@ import {
 	type TrailDefinition,
 	type TrailStep,
 } from "./definition.js";
-import { TRAIL_EVENTS, type TrailEvent } from "./events.js";
+import type { TrailEvent } from "./events.js";
 import {
 	stepChecksum,
 	type TrailHistoryEntry,
 	TrailHistoryStore,
+	trailHistoryChecksumMismatch,
 } from "./history.js";
 import {
 	activateIdentityContinuousFromMatching,
@@ -202,6 +203,30 @@ export class TrailRunner {
 
 		for (const step of ordered) {
 			if (step.kind === "identity-continuous") continue; // already handled
+			const recordedChecksum = this.history.recordedChecksum(
+				composed.id,
+				step.id,
+				this.target,
+				this.tenant,
+			);
+			if (
+				!dryRun &&
+				recordedChecksum !== undefined &&
+				recordedChecksum !== stepChecksum(step)
+			) {
+				this.service.fail(trailHistoryChecksumMismatch(composed.id, step.id));
+				return this.result({
+					schemaResults,
+					dataResults,
+					...(identityProgress !== undefined
+						? { identityProgress }
+						: undefined),
+					rampPercent,
+					aborted: true,
+					cutover: false,
+					compensated: false,
+				});
+			}
 			if (
 				this.history.isApplied(
 					composed.id,
@@ -376,30 +401,7 @@ export class TrailRunner {
 			status: "applied",
 		});
 		// Also emit history event on the run stream.
-		const rec = this.service.snapshot();
-		if (rec) {
-			this.service.events.push(
-				Object.freeze({
-					id: `evt-history-${entry.stepId}-${rec.runId}`,
-					type: TRAIL_EVENTS.HistoryRecorded,
-					schemaVersion: "hobo.trail-events/v1" as const,
-					tenant: this.tenant,
-					seq: this.service.events.length + 1,
-					time: this.now(),
-					correlationId: `corr-trail-${rec.runId}`,
-					causationId: `cause-history-${entry.stepId}`,
-					retention: rec.identityLinked
-						? ("credential-audit-never-compact" as const)
-						: ("standard" as const),
-					data: Object.freeze({
-						trailId: entry.trailId,
-						stepId: entry.stepId,
-						checksum: entry.checksum,
-						target: entry.target,
-					}),
-				}),
-			);
-		}
+		this.service.historyRecorded(entry);
 	}
 
 	private result(input: {

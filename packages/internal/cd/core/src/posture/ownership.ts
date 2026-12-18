@@ -146,7 +146,7 @@ function setPath(
 	const [head, ...rest] = path;
 	if (head === undefined) return target;
 	if (rest.length === 0) return { ...target, [head]: value };
-	const child = target[head];
+	const child = Object.hasOwn(target, head) ? target[head] : undefined;
 	const next: JsonObject = isJsonObject(child) ? child : {};
 	return { ...target, [head]: setPath(next, rest, value) };
 }

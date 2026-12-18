@@ -380,6 +380,17 @@ describe("parseDecisionRequest", () => {
 		expect(Object.keys(a.context.alpha)).toEqual(["a", "b"]);
 	});
 
+	it("keeps a parsed __proto__ context key as data, so it changes the hash", () => {
+		const withKey = parseDecisionRequest(
+			request({
+				context: JSON.parse('{"zeta":1,"__proto__":{"region":"eu"}}'),
+			}),
+		);
+		const without = parseDecisionRequest(request({ context: { zeta: 1 } }));
+		expect(Object.keys(withKey.context)).toEqual(["__proto__", "zeta"]);
+		expect(withKey.inputHash).not.toBe(without.inputHash);
+	});
+
 	it("rejects context values that are not JSON", () => {
 		expectRejection(
 			() => parseDecisionRequest(request({ context: { n: Number.NaN } })),

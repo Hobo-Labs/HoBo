@@ -112,6 +112,16 @@ export function createBillingAggregator(options?: {
 			) {
 				return;
 			}
+			const unitPrice = priceBook.prices[event.eventType] ?? 0;
+			if (
+				!Number.isFinite(event.quantity) ||
+				event.quantity < 0 ||
+				!Number.isInteger(unitPrice * event.quantity)
+			) {
+				throw new Error(
+					`billing: refused ${event.eventType} quantity ${event.quantity} (it must be a non-negative amount that prices to whole minor currency units)`,
+				);
+			}
 			events.push(event);
 			const k = bucketKey(event.tenantId, event.eventType);
 			const existing = buckets.get(k);

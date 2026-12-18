@@ -450,3 +450,26 @@ describe("previewing a program", () => {
 		expect(readFileSync(log, "utf8")).toContain("--create");
 	});
 });
+
+describe("recording resources by name", () => {
+	const prototypeNamed = {
+		deploymentId: "dep-1",
+		resources: [
+			{
+				name: "__proto__",
+				type: "cloudflare:kv-namespace",
+				outputs: ["namespaceId"],
+			},
+		],
+	};
+
+	it("keeps an applied resource named __proto__ as data", async () => {
+		const { outputs } = await engine().apply(prototypeNamed, []);
+		expect(Object.hasOwn(outputs.resources, "__proto__")).toBe(true);
+	});
+
+	it("keeps a destroyed resource named __proto__ as data", async () => {
+		const destroyed = await engine().destroy(prototypeNamed);
+		expect(Object.hasOwn(destroyed.resources, "__proto__")).toBe(true);
+	});
+});

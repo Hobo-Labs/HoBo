@@ -215,15 +215,15 @@ const REPEATED_MESSAGES: ReadonlySet<string> = new Set(["findings", "reasons"]);
 export function toPostureCorpusBody<T>(data: T): EventBody {
 	const document = jsonOf(data);
 	if (!isJsonObject(document)) return {};
-	const out: Record<string, EventBody[string]> = {};
+	const entries: [string, EventBody[string]][] = [];
 	for (const [key, value] of Object.entries(document)) {
 		if (REPEATED_MESSAGES.has(key) && Array.isArray(value))
-			out[key] = value.map((item) => canonicalJson(item));
+			entries.push([key, value.map((item) => canonicalJson(item))]);
 		else if (isJsonString(value) || isJsonNumber(value) || isJsonBoolean(value))
-			out[key] = value;
+			entries.push([key, value]);
 		else if (Array.isArray(value) && value.every((item) => isJsonString(item)))
-			out[key] = value.map(String);
-		else if (value !== null) out[key] = canonicalJson(value);
+			entries.push([key, value.map(String)]);
+		else if (value !== null) entries.push([key, canonicalJson(value)]);
 	}
-	return out;
+	return Object.fromEntries(entries);
 }

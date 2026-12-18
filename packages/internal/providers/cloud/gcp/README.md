@@ -160,7 +160,8 @@ core's `parseResolveRequest` enforces. A token-shaped value is refused with
 injected `resolveCredential(ref)` and reaches exactly one place, the
 `authorization: Bearer …` header. It is never logged, never placed in `outputs`,
 and Google's error text is redacted (`redactGcpText`) before it reaches any
-message or diagnostic.
+message or diagnostic. Fields of a Google response are read as own properties
+only, so an inherited member such as `constructor` never reads as a field.
 
 Every call goes through core's `guardTransport` with a **per-service** policy
 (`gcpTransportPolicy(service)`): HTTPS only, one exact host, one path prefix, no

@@ -97,6 +97,23 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		);
 	});
 
+	it("reads agent config values by own property and keeps inherited names as data", () => {
+		const schema = config({
+			constructor: env.string().default("fallback"),
+			toString: env.string(),
+			["__proto__"]: env.string(),
+		});
+		const view = materializeAgentConfigView(
+			schema,
+			JSON.parse('{"__proto__":"kept","toString":"own"}'),
+		);
+		expect(Object.entries(view)).toEqual([
+			["constructor", "fallback"],
+			["toString", "own"],
+			["__proto__", "kept"],
+		]);
+	});
+
 	it.each([
 		{},
 		{ sensitive: true },
@@ -155,6 +172,30 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		expect(src).toContain("DB_URL");
 		expect(src).toMatch(/REDACTED/);
 		expect(src).not.toMatch(/password|super-secret/i);
+	});
+
+	it("quotes ctx.config property names that are not identifiers", () => {
+		const injected =
+			"a: number; }\nexport const pwned = 1;\ninterface Z {\n  b";
+		const schema = config({
+			"database-url": env.string(),
+			plain_name: env.string(),
+			[injected]: env.string(),
+		});
+		const src = generateCtxConfigSource(schema);
+		expect(src).toContain('  readonly "database-url"?: string;');
+		expect(src).toContain("  readonly plain_name?: string;");
+		expect(src).toContain(`  readonly ${JSON.stringify(injected)}?: string;`);
+		expect(src).not.toMatch(/^export const pwned/m);
+	});
+
+	it("refuses a ctx.config interface name that is not an identifier", () => {
+		const schema = config({ LOG_LEVEL: env.string() });
+		expect(() =>
+			generateCtxConfigSource(schema, {
+				interfaceName: "X {}\nexport const pwned = 1;\ninterface Y",
+			}),
+		).toThrow(/interface name/);
 	});
 
 	it("can-deploy dimension forbids static-escape in production", () => {

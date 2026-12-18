@@ -15,49 +15,9 @@ const cases: readonly (readonly [
 ])[] = [
 	[
 		"ID validator",
-		"src/workflow-value.ts",
-		"if (Object(runId) === runId || !isJsonString(runId) || runId.length === 0)",
-		"if (false)",
-		1,
-		0
-	],
-	[
-		"ID object conversion",
-		"src/workflow-value.ts",
-		"if (Object(runId) === runId || !isJsonString(runId) || runId.length === 0)",
-		"if (!isJsonString(runId) || String(runId) !== runId || runId.length === 0)",
-		1,
-		0
-	],
-	[
-		"start ID",
-		"src/workflow.ts",
-		"const runId = requireWorkflowRunId(\n\t\t\t\trequestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId,\n\t\t\t);",
-		"const runId = requestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId;",
-		1,
-		0
-	],
-	[
-		"resume ID",
-		"src/workflow.ts",
-		"const id = requireWorkflowRunId(runId);",
-		"const id = runId;",
-		2,
-		0
-	],
-	[
-		"journal ID",
-		"src/workflow.ts",
-		"const id = requireWorkflowRunId(runId);",
-		"const id = runId;",
-		2,
-		1
-	],
-	[
-		"null ID default",
-		"src/workflow.ts",
-		"requestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId,",
-		"requestedRunId ?? `run-${randomUUID()}`,",
+		"src/workflow-identity.ts",
+		"return nonEmpty(value, \"workflow runId\") as WorkflowRunId;",
+		"return value as WorkflowRunId;",
 		1,
 		0
 	]

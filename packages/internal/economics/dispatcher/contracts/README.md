@@ -3,7 +3,7 @@ Executable PACT consumer evidence for `@hobo/economics-dispatcher` service bound
 | Pact | Boundary |
 |---|---|
 | [`pacts/dispatch_decision.pact.json`](./pacts/dispatch_decision.pact.json) | Broker/stations dispatch-decision boundary |
-| [`pacts/quoted_dispatch_decision.pact.json`](./pacts/quoted_dispatch_decision.pact.json) | Pricing-backed minimum-incremental-billed quoted dispatch boundary, including stale and unavailable pricing rejection and developer-model provenance |
+| [`pacts/quoted_dispatch.pact.json`](./pacts/quoted_dispatch.pact.json) | Pricing-backed minimum-incremental-billed quoted dispatch boundary, including stale and unavailable pricing rejection and developer-model provenance |
 
 The consumer contract includes the all-ineligible hard-budget result: registered
 candidates do not imply authority to run, and refusal carries no
