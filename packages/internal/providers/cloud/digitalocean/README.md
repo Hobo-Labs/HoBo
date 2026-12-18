@@ -178,3 +178,10 @@ product and does not change the published Capability Manifest; it is read by
 `assessSelfHostedDataStore` in `@hobo/core`. Cited documentation only — nothing
 has been deployed onto these products from this repository. See
 [`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
+
+## Tests
+
+`pnpm --filter @hobo/cloud-digitalocean test` runs against the built `dist/`. Under turbo the `build`
+dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
+The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
+once never reads half-written declarations.
