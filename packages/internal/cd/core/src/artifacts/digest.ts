@@ -26,13 +26,6 @@ export function hashHex(
 	return createHash(algorithm).update(bytes).digest("hex");
 }
 
-export function hashBase64(
-	algorithm: "sha1" | "sha256" | "sha512",
-	bytes: Uint8Array,
-): string {
-	return createHash(algorithm).update(bytes).digest("base64");
-}
-
 const BASE64 =
 	/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 

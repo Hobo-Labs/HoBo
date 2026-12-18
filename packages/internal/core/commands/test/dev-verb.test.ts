@@ -258,6 +258,30 @@ describe("hobo dev boots a runtime-local Camp offline", () => {
 		});
 	});
 
+	it.each(["abc", "1.5", "65536", "80x"])(
+		"refuses --port %s instead of serving on the default port",
+		async (port) => {
+			await withProject(async (cwd) => {
+				let served = false;
+				const cli = createHoboCli({
+					commands: {
+						dev: createDevCommand({
+							serveProject: async () => {
+								served = true;
+								throw new Error("served");
+							},
+						}),
+					},
+				});
+				const result = await cli.run(["dev", "--json", "--port", port], {
+					cwd,
+				});
+				expect(JSON.parse(result.stdout).code).toBe("HOBO_CLI_USAGE");
+				expect(served).toBe(false);
+			});
+		},
+	);
+
 	it("lets --once win over --serve", async () => {
 		await withProject(async (cwd) => {
 			let once: boolean | undefined;

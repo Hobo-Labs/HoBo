@@ -190,6 +190,54 @@ describe("conformance port-suite harness", () => {
 		expect(report.failures[0].seed).toBe("hobo-5-stable-seed");
 	});
 
+	it.each([
+		{
+			name: "omits a field the golden declares as null",
+			expected: { value: 1, error: null },
+			actual: { value: 1 },
+		},
+		{
+			name: "adds a null field the golden does not declare",
+			expected: { value: 1 },
+			actual: { value: 1, extra: null },
+		},
+		{
+			name: "omits an inherited-name field the golden declares",
+			expected: { value: 1, constructor: null },
+			actual: { value: 1 },
+		},
+	])(
+		"output diff fails when the adapter $name",
+		async ({ expected, actual }) => {
+			const suite = createConformanceSuite({
+				id: "null-field-port",
+				port: { wit: "hobo:null-field@0.1.0", functions: ["get"] },
+				coverage: { requiredFunctions: ["get"] },
+				cases: [
+					{
+						id: "returns-explicit-null",
+						exercises: ["get"],
+						call: { function: "get", input: {} },
+						expect: { output: expected },
+					},
+				],
+			});
+
+			const report = await runConformanceSuite(suite, {
+				id: "null-field-adapter",
+				async get() {
+					return actual;
+				},
+			});
+
+			expect(report.ok).toBe(false);
+			expect(report.failures[0]).toMatchObject({
+				code: "adapter.output-mismatch",
+				diff: { path: "$", expected, actual },
+			});
+		},
+	);
+
 	it("missing adapter function yields adapter.missing-function", async () => {
 		const report = await runConformanceSuite(
 			toySuite(),
