@@ -329,7 +329,7 @@ it.each(["openai", "anthropic"])(
 			expect(req.redirect).toBe("error");
 			if (req.url.endsWith("/oauth/token")) {
 				const body = await req.json();
-				expect(body[open ? "subject_token" : "assertion"]).toBe(assertion);
+				expect(open ? body.subject_token : body.assertion).toBe(assertion);
 				expect(body).toMatchObject(open ? job.oidc.openai : job.oidc.anthropic);
 				return Response.json({
 					token_type: "Bearer",

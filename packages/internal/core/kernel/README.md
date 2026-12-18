@@ -47,6 +47,15 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/contained-path` entrypoint joins an untrusted archive member
+or request name to a root. `resolveInside(root, member, link?)` returns a
+branded `ContainedPath` or throws `PathEscapeError`. It refuses empty names,
+NUL, backslashes, absolute paths and `..` segments, follows symlinks already
+on disk and refuses any that leave the root, and refuses symlink or hardlink
+members whose target leaves the root. Extractors, unpackers and cache
+restores call it before writing; the `no-unchecked-archive-join` anti-slop
+rule flags joins that skip it.
+
 The `@hobo/core/source-literals` entrypoint is how generators put names and
 values into TypeScript, Cedar, shell and YAML text. Each quote function
 returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
