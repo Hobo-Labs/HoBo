@@ -47,7 +47,7 @@ jobs:
 
   relay-validate:
     needs: [stack-top]
-    if: ${{ !cancelled() && github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.stack-top.outputs.below != 'true' }}
+    if: ${{ !cancelled() && github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
@@ -501,7 +501,7 @@ jobs:
   validate-direct:
     name: Validate directly
     needs: [validation-probe, validate]
-    if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' && needs.validation-probe.outputs.runner != '' }}
+    if: ${{ !cancelled() && needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validation-probe.outputs.runner != '' }}
     runs-on: ${{ needs.validation-probe.outputs.runner }}
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
@@ -527,7 +527,7 @@ jobs:
   validate-retry:
     name: Validate planned checks (retry)
     needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate, stack-top]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.stack-top.outputs.below != 'true' && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || needs.direct-probe.outputs.retry == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
@@ -537,7 +537,7 @@ jobs:
   required-checks:
     name: PR impact gate
     needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]
-    if: ${{ !cancelled() && needs.validate.outputs.reported != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true')) }}
+    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
