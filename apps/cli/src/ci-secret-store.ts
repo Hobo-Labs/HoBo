@@ -307,6 +307,7 @@ export interface CiSecretStoreInput {
 	readonly interactive: boolean;
 	readonly prompt: (question: string) => Promise<string>;
 	readonly now?: () => number;
+	readonly sleep?: (ms: number) => Promise<void>;
 	/** Tests: accept a loopback stand-in's http origin as a fleet host. */
 	readonly allowLoopback?: boolean;
 	readonly bindingStore?: SecretStoreBindingStore;
