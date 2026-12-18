@@ -1,4 +1,8 @@
-export type { OwnerPrincipal } from "@hobo/identity-core";
+export {
+	createOwnerAuthority,
+	type OwnerAuthority,
+	type OwnerPrincipal,
+} from "@hobo/identity-core";
 export {
 	type AnonymousAdmission,
 	type AnonymousAdmissionCode,

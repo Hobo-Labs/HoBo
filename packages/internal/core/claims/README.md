@@ -99,8 +99,9 @@ current and `authorizeUse` matches it to the recorded owner. A copied, ended or
 expired principal, another owner, another tenant or another namespace is
 refused. `authorizeOwnedAction` is that check on its own, for a durable store
 that keeps the recorded owner and expiry itself (the CLI's file store).
-The package re-exports the `OwnerPrincipal` type, so a provider adapter that
-only passes an owner through names it from `@hobo/claims`.
+The package re-exports `createOwnerAuthority` and the `OwnerAuthority` and
+`OwnerPrincipal` types, so a provider adapter that
+passes an owner through, and its tests, name them from `@hobo/claims`.
 `test/owned-one-time-action.property.test.ts` drives put, redeem and
 end through `fc.commands` (200 runs, seed 1225). The value never enters an event payload, a log, a
 trace, or a public read model; only the reference does.
