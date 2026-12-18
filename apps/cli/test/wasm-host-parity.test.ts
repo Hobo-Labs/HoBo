@@ -18,6 +18,7 @@ import {
 	serveBindleOnLocalYard,
 	serveProjectOnHost,
 } from "../src/index.js";
+import { rawRequest } from "./support/raw-http.js";
 
 const helloBindleDir = fileURLToPath(
 	new URL("../../../examples/hello-bindle", import.meta.url),
@@ -77,6 +78,22 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(api?.port).toBeNull();
 		expect(api?.url).toBe(`http://hello-bindle.${INTERNAL_ROUTER_HOST}/api`);
 
+		const authority = new URL(serve.primaryUrl).host;
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, { host: "evil.example" }),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: `rebound.example:${new URL(serve.primaryUrl).port}`,
+			}),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: authority,
+				method: "POST",
+				body: Buffer.alloc(17 * 1024 * 1024),
+			}),
+		).toBe(413);
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Local`)).text();
 		expect(html).toContain("howdy, Local");
 		expect(html).toContain("howdy");

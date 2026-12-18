@@ -1515,6 +1515,15 @@ mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
 
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy.
+
 ```mermaid
 stateDiagram-v2
   s0: Local deployment is requested
@@ -1660,6 +1669,21 @@ adapter rejects local operator authority. It supports JSON-RPC POST and
 cursor polling. There is no server-sent event stream. Discovery and
 `hobo://monitoring/` resources reflect the current grant. See
 [the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+`hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
+project read-only under the `sre` monitoring profile. The Camp defaults to
+`local`. It lists `deploy` (status and logs only) and three sources:
+
+| Source | Rows |
+|---|---|
+| `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+
+A journal that cannot be opened makes the read fail. It never answers as
+an empty page. Other tools are not served, so register this server beside
+the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
+from it as `hobo-monitor`.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside

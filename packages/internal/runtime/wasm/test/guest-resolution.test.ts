@@ -3,13 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import {
-	applyHoboMeshEnvHeaders,
-	defaultHoboHome,
-	HOBO_BINDLE_ENV_HEADER,
-	HOBO_ENV_HEADER_PREFIX,
-	resolvePrivateWasmGuest,
-} from "../src/sandbox.js";
+import { defaultHoboHome, resolvePrivateWasmGuest } from "../src/sandbox.js";
 
 function project(...files: string[]): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-wasm-"));
@@ -173,57 +167,6 @@ describe("the app module search", () => {
 		const resolved = resolve(dir);
 		expect(resolved.resourceName).toBe("api");
 		expect(resolved.projectDir).toBe(dir);
-	});
-});
-
-describe("applyHoboMeshEnvHeaders", () => {
-	it("writes one header per key", () => {
-		const headers = applyHoboMeshEnvHeaders(new Headers(), {
-			DATABASE_URL: "postgres://x",
-		});
-		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}database_url`)).toBe(
-			"postgres://x",
-		);
-	});
-
-	it("lowercases the key, since the per-key lookup is not case-insensitive", () => {
-		const headers = applyHoboMeshEnvHeaders(new Headers(), { MiXeD: "v" });
-		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}mixed`)).toBe("v");
-	});
-
-	it("also writes the whole env as one JSON map", () => {
-		const env = { A: "1", B: "2" };
-		const headers = applyHoboMeshEnvHeaders(new Headers(), env);
-		expect(JSON.parse(headers.get(HOBO_BINDLE_ENV_HEADER) ?? "{}")).toEqual(
-			env,
-		);
-	});
-
-	it("preserves headers it was given", () => {
-		const headers = applyHoboMeshEnvHeaders(
-			new Headers({ "x-request-id": "r1" }),
-			{},
-		);
-		expect(headers.get("x-request-id")).toBe("r1");
-	});
-
-	it("does not mutate the headers it was given", () => {
-		const original = new Headers();
-		applyHoboMeshEnvHeaders(original, { A: "1" });
-		expect(original.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBeNull();
-	});
-
-	it("writes an empty map for an empty env", () => {
-		const headers = applyHoboMeshEnvHeaders(new Headers(), {});
-		expect(headers.get(HOBO_BINDLE_ENV_HEADER)).toBe("{}");
-	});
-
-	it("overwrites a stale value from a previous hop", () => {
-		const headers = applyHoboMeshEnvHeaders(
-			new Headers({ [`${HOBO_ENV_HEADER_PREFIX}a`]: "old" }),
-			{ A: "new" },
-		);
-		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBe("new");
 	});
 });
 

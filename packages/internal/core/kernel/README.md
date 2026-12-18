@@ -32,6 +32,21 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/source-literals` entrypoint is how generators put names and
+values into TypeScript, Cedar, shell and YAML text. Each quote function
+returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
+`quoteTypeScriptIdent` refuses names that are not ASCII identifiers, that are
+reserved words, that shadow a global such as `Record` or `Promise`, or that
+the caller already uses; `quoteTypeScriptString`, `quoteCedarString`,
+`quoteShellString` and `quoteYamlString` escape every quote, backslash,
+control, format and line-separator character; `cedarEntityUid` checks the
+entity type path. A refusal throws `UnsafeSourceNameError` with its reason.
+`test/source-literals.property.test.ts` parses generated fragments with the
+TypeScript parser, Cedar's own parser, `bash` and `sh`, and `yaml`, and
+checks each is the template with only the expected names in it. The
+`anti-slop-codegen/no-unsafe-source-interpolation` lint rule flags
+interpolated text that reaches a file write or evaluation without these types.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
@@ -46,6 +61,19 @@ locally, OCI reads the kubectl version and Crossplane parses the cluster
 claim. Their package tests cover those boundaries.
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
+
+The `@hobo/core/untrusted-record` entrypoint is the one parser for records
+read from JSON, YAML, CUE or protobuf input. `parseUntrustedJson`,
+`parseUntrustedValue` and `parseUntrustedRecord` copy own data properties only
+into `ReadonlyMap` records and frozen lists, so keys such as `__proto__`,
+`constructor` and `toString` stay data. They throw `UntrustedRecordError`
+with the offending path for accessors, symbol keys, sparse arrays, class
+instances, cycles, non-finite numbers and nesting deeper than 256 levels.
+`screenKeys` and `findScreenedKey` apply a key screen at every depth, and
+`toNullPrototypeJson` returns frozen null-prototype JSON for code that needs
+`JsonObject`. A fast-check property compares every lookup and screen with a
+`Map` reference model over nested input that uses those keys at any depth.
+The anti-slop rule `no-untrusted-record-member-access` points here.
 
 The `@hobo/core/cue` entrypoint is the runtime behind the parsers that
 `hobo-codegen` generates from CUE (`src/_generated/cue/parse.ts`). `cueParser`
@@ -311,7 +339,7 @@ and projected integer costs for CI and hosting. Strict admission requires a
 native-bound label supplied by the caller; the caller must authenticate that
 evidence. Omitted constraints mean none; an explicit non-array constraints
 value, including `null`, is refused. The
-[verification skill](../../../../.agents/skills/verify-shared-budget-policy/SKILL.md)
+[verification skill](../../../../.agents/skills/verify-shared-budget-policy/)
 records generated implementation tests, the bounded state model, the
 unbounded arithmetic obligations, and their assumptions.
 
