@@ -39,6 +39,7 @@ import {
 	cpuMs,
 	type Growth,
 	grewLinearly,
+	growthBreach,
 	holdToBackstop,
 	LINEAR_GROWTH_LIMIT,
 	measureGrowth,
@@ -488,10 +489,10 @@ export class SweepGrowthError extends Error {
 
 	constructor(offenders: readonly SweepResult[]) {
 		super(
-			`grew ${LINEAR_GROWTH_LIMIT}x or more on: ${offenders
+			`grew faster than linear on: ${offenders
 				.map((offender) =>
 					offender.hungMs === undefined
-						? `${offender.input} (${offender.growth?.ratio.toFixed(1)}x from ${offender.growth?.length} characters)`
+						? `${offender.input} (${offender.growth?.ratio.toFixed(1)}x from ${offender.growth?.length} characters: ${offender.growth === undefined ? "no growth measured" : (growthBreach(offender.growth, SWEEP_GROWTH_MIN_MS) ?? "within every cap")})`
 						: `${offender.input} (one call ran ${Math.round(offender.hungMs)} ms)`,
 				)
 				.join("; ")}`,

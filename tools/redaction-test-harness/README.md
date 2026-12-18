@@ -32,6 +32,11 @@ step, or the overall ratio crosses `LINEAR_LOG_SLOPE_LIMIT`,
 once. `NEGATIVE_CONTROL` holds an expected-to-fail operation to small sizes and
 short ladders. The only absolute bound
 is `HANG_BACKSTOP_MS` (20 s) on a single call, an `OperationHangError`.
+`growthBreach` names the first cap a `Growth` breaks (or `undefined` when it
+grew linearly); `grewLinearly` is true exactly when it names none, and a
+`SweepGrowthError` lists that cap beside each offending input, so a failure
+says whether the slope, a doubling step, the overall ratio, or the
+uncalibrated bound tripped.
 
 The full ladder calls an operation about 25 times at sizes up to 1 MB.
 `assertScreensLinearAsync(run, input)` screens first: it times 64 Ki
