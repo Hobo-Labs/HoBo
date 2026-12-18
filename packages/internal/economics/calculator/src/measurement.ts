@@ -1,7 +1,7 @@
 import type {
+	MarketSample,
 	MarketScenario,
 	Measurement,
-	Observation,
 	Valuation,
 } from "./_generated/cue/data_models/types.js";
 import {
@@ -80,7 +80,7 @@ function percentile(runs: Decimal[][], index: bigint) {
 	return undefined;
 }
 
-type Batch = { at: number; samples: Observation[] };
+type Batch = { at: number; samples: MarketSample[] };
 
 function measure(spec: Measurement, batches: Batch[]) {
 	const p = spec.percentileBps;
