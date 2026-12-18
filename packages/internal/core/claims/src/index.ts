@@ -1,3 +1,4 @@
+export type { OwnerPrincipal } from "@hobo/identity-core";
 export {
 	type AnonymousAdmission,
 	type AnonymousAdmissionCode,
@@ -10,7 +11,6 @@ export {
 	DEFAULT_ANONYMOUS_POLICY,
 	nextPollDelayMs,
 } from "./anonymous-policy.js";
-
 export {
 	assertNoSecrets,
 	type ClaimCommand,
