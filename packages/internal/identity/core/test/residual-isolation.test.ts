@@ -97,4 +97,21 @@ describe("residual secrets isolation", () => {
 		});
 		expect(conf.ok).toBe(true);
 	});
+
+	it("keeps a __proto__ config field as data", async () => {
+		const resolved = await resolveConfigSchema({
+			tenant: "iso",
+			schema: {
+				kind: "config-schema",
+				schemaVersion: "hobo.config-schema/v1",
+				schemaHash: "sha256:iso",
+				fields: JSON.parse(
+					'{"__proto__":{"kind":"config-field","name":"__proto__","type":"string","required":true,"sensitivity":"public","source":"camp-value","defaultValue":"on"}}',
+				),
+			},
+			secretsPort: createMemorySecretsPort(),
+		});
+		expect(Object.keys(resolved.entries)).toEqual(["__proto__"]);
+		expect(Object.keys(resolved.agentView)).toEqual(["__proto__"]);
+	});
 });

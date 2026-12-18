@@ -85,8 +85,8 @@ export async function createContractAssertedConfigFixtures(
 	const campValues: JsonBag = {
 		...options?.campValues,
 	};
-	const boundTokens: Record<string, () => Promise<string>> = {};
-	const staticMaterials: Record<string, string> = {};
+	const boundTokenEntries: [string, () => Promise<string>][] = [];
+	const staticMaterialEntries: [string, string][] = [];
 
 	for (const [name, field] of Object.entries(schema.fields)) {
 		if (field.sensitivity === "public" && campValues[name] === undefined) {
@@ -95,14 +95,16 @@ export async function createContractAssertedConfigFixtures(
 			}
 		}
 		if (field.source === "bound-resource" && field.sensitivity !== "public") {
-			boundTokens[name] = async () =>
-				`dev-bound-token:${name}:${schema.schemaHash.slice(7, 15)}`;
+			boundTokenEntries.push([
+				name,
+				async () => `dev-bound-token:${name}:${schema.schemaHash.slice(7, 15)}`,
+			]);
 		}
 		if (
 			field.source === "static-escape" &&
 			options?.allowStaticEscape === true
 		) {
-			staticMaterials[name] = `dev-static-fixture:${name}`;
+			staticMaterialEntries.push([name, `dev-static-fixture:${name}`]);
 		}
 	}
 
@@ -122,8 +124,8 @@ export async function createContractAssertedConfigFixtures(
 		schemaHash: schema.schemaHash,
 		campValues: Object.freeze(campValues),
 		secretsPort,
-		boundTokens: Object.freeze(boundTokens),
-		staticMaterials: Object.freeze(staticMaterials),
+		boundTokens: Object.freeze(Object.fromEntries(boundTokenEntries)),
+		staticMaterials: Object.freeze(Object.fromEntries(staticMaterialEntries)),
 		forbidStaticEscape,
 		allowedSources: Object.freeze(allowedSources),
 		dualIdentity,
