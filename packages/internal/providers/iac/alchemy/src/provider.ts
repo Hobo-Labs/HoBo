@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { hrtime } from "node:process";
 import { types } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type {
 	FinancialDecision,
 	FinancialExpectation,
@@ -1670,7 +1671,10 @@ function readOutputs(value: unknown): Record<string, string> | undefined {
 	}
 }
 
-function readDrift(value: unknown, target: Target): IacDriftReport | undefined {
+function readDrift(
+	value: unknown,
+	resourceTypes: ReadonlyMap<string, string>,
+): IacDriftReport | undefined {
 	try {
 		if (typeof value !== "object" || value === null || isProxy(value))
 			return undefined;
@@ -1680,13 +1684,10 @@ function readDrift(value: unknown, target: Target): IacDriftReport | undefined {
 			!hasOwnDescriptor(field, "value") ||
 			isProxy(field.value) ||
 			!isArray(field.value) ||
-			field.value.length !== target.resources.length ||
+			field.value.length !== resourceTypes.size ||
 			field.value.length > 256
 		)
 			return undefined;
-		const expected = new Map(
-			target.resources.map((entry) => [entry.resourceId, entry.resourceType]),
-		);
 		const observed: Record<string, string> = Object.create(null);
 		let drift = false;
 		for (let index = 0; index < field.value.length; index++) {
@@ -1715,7 +1716,7 @@ function readDrift(value: unknown, target: Target): IacDriftReport | undefined {
 				(status.value !== "in-sync" &&
 					status.value !== "drifted" &&
 					status.value !== "missing") ||
-				expected.get(fqn.value) !== resourceType.value ||
+				resourceTypes.get(fqn.value) !== resourceType.value ||
 				hasOwnDescriptor(observed, fqn.value)
 			)
 				return undefined;
@@ -1738,6 +1739,11 @@ export function createAlchemyIacProvider<
 ): AlchemyIacProvider<Assessment> {
 	const options = captureAlchemyOptions(inputOptions);
 	const target = captureAlchemyTargetOption(options);
+	const targetResources = collectUnique(
+		target.resources,
+		(entry) => entry.resourceId,
+		() => false,
+	);
 	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 	const suppliedStack = options.stack as Stack.ConfiguredStack<
 		Output,
@@ -1845,14 +1851,19 @@ export function createAlchemyIacProvider<
 					entry.productId,
 				].every(name),
 		) ||
-		new Set(target.resources.map((entry) => entry.resourceId)).size !==
-			target.resources.length
+		targetResources.kind === "conflict"
 	) {
 		throw new AlchemyIacError(
 			"TARGET_INVALID",
 			"a bounded target, complete resource scopes, source digest and absolute runtime directory are required",
 		);
 	}
+	const resourceTypes = new NativeMap(
+		[...targetResources.entries].map(([resourceId, entry]) => [
+			resourceId,
+			entry.resourceType,
+		]),
+	);
 	const stateOwnership = captureStateOwnership(options.stateOwnership);
 	const stateScopeKey = alchemyStateScopeKey(target.stackName, target.stage);
 	const state = Object.freeze({
@@ -3497,7 +3508,7 @@ export function createAlchemyIacProvider<
 						"COMPOSITE_PLAN_UNVERIFIED",
 						"the source classification is no longer authorized",
 					);
-				const report = readDrift(scan, target);
+				const report = readDrift(scan, resourceTypes);
 				if (report === undefined) {
 					throw new AlchemyIacError(
 						"DRIFT_CHECK_INCOMPLETE",
