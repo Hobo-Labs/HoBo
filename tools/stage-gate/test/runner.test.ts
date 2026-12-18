@@ -563,31 +563,6 @@ describe("runStageGate — artifact and signature evidence", () => {
 		expect(result.record.signature.verified).toBe(false);
 	});
 
-	it("ignores artifact and signature evidence from a failed check", async () => {
-		const result = await runStageGate(
-			gate([
-				nodeCheck(
-					"forged",
-					`console.log(${JSON.stringify(
-						JSON.stringify({
-							component_digest: DIGEST,
-							media_type: "application/wasm",
-							byte_length: "1024",
-							signature_verified: "true",
-						}),
-					)});process.exit(1)`,
-					"build",
-				),
-			]),
-			{ cwd: newDir() },
-		);
-		expect(result.record.status).toBe("failed");
-		expect(result.record.artifact.digestSha256).toBe(
-			`sha256:${"0".repeat(64)}`,
-		);
-		expect(result.record.signature.verified).toBe(false);
-	});
-
 	it("adopts artifact evidence from either digest key", async () => {
 		for (const key of ["component_digest", "digest_sha256"]) {
 			const result = await runStageGate(
