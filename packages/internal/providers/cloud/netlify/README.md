@@ -123,8 +123,8 @@ It is deposited into custody the moment it is parsed and into the `@hobo/claims`
 one-time action store; every record, receipt, plan, and error carries a
 `SecretRef` instead. It is reusable inside its window (a human bounced to a login
 needs the same link) — the hour is what bounds the exposure. The driver takes
-the owner principal (`actionOwner`, an `@hobo/identity-core` `OwnerPrincipal`)
-and stores the action as that owner's owned one-time action, so only the same
+the owner principal (`actionOwner`, the `OwnerPrincipal` that `@hobo/claims`
+re-exports from `@hobo/identity-core`) and stores the action as that owner's owned one-time action, so only the same
 owner can open it; any other principal is refused.
 
 ### Verified provider facts

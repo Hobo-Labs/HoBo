@@ -13,8 +13,8 @@ const WORK_DIR = prebuiltFixture();
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createOwnerAuthority } from "@hobo/claims";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
-import { createOwnerAuthority } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	assertNoCredentialMaterial,
