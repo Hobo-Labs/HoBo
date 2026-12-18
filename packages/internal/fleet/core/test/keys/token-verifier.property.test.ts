@@ -276,15 +276,14 @@ function keyBindsTo(entry: KeyEntry, algorithm: string): boolean {
 }
 
 function claimsHold(sample: Claims): boolean {
-	const { iss, aud, exp, nbf, iat } = sample;
+	const { iss, aud, exp, nbf } = sample;
 	const audiences = Array.isArray(aud) ? aud : [aud];
 	return (
 		iss === ISSUER &&
 		audiences.includes(AUDIENCE) &&
 		isJsonNumber(exp) &&
 		NOW_SECONDS < exp &&
-		(nbf === undefined || (isJsonNumber(nbf) && nbf <= NOW_SECONDS)) &&
-		(iat === undefined || (isJsonNumber(iat) && iat <= NOW_SECONDS))
+		(nbf === undefined || (isJsonNumber(nbf) && nbf <= NOW_SECONDS))
 	);
 }
 

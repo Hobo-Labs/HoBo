@@ -273,7 +273,7 @@ export function verifyJwt(
 		return refused("audience", `the token is not for ${policy.audience}`);
 	const skew = policy.skewSeconds ?? 0;
 	const nowSeconds = policy.now() / 1000;
-	const { exp, nbf, iat } = claims;
+	const { exp, nbf } = claims;
 	if (!isJsonNumber(exp) || !Number.isFinite(exp))
 		return refused("expired", "the token has no exp");
 	if (nowSeconds >= exp + skew)
@@ -282,8 +282,6 @@ export function verifyJwt(
 		return refused("premature", "the token has no nbf");
 	if (nbf !== undefined && (!isJsonNumber(nbf) || nbf - skew > nowSeconds))
 		return refused("premature", "the token is not yet valid");
-	if (iat !== undefined && (!isJsonNumber(iat) || iat - skew > nowSeconds))
-		return refused("premature", "the token was issued in the future");
 	return {
 		ok: true,
 		value: Object.freeze({
