@@ -1,3 +1,4 @@
+import { compareInstants, type Instant, parseInstant } from "@hobo/core/order";
 import {
 	isJsonBoolean,
 	isJsonInteger,
@@ -212,6 +213,14 @@ function parseSignatureEvidence(
 	return { verified, signerIdentity, provenanceTier, conformanceReportDigest };
 }
 
+function instantOf(text: string): Instant | undefined {
+	try {
+		return parseInstant(text);
+	} catch {
+		return undefined;
+	}
+}
+
 function isoTimestamp(
 	raw: JsonObject,
 	snake: string,
@@ -219,7 +228,12 @@ function isoTimestamp(
 	issues: string[],
 ): string | undefined {
 	const value = wireField(raw, snake, camel);
-	if (isJsonString(value) && ISO_RE.test(value)) return value;
+	if (
+		isJsonString(value) &&
+		ISO_RE.test(value) &&
+		instantOf(value) !== undefined
+	)
+		return value;
 	issues.push(`${snake}: expected ISO-8601 timestamp`);
 	return undefined;
 }
@@ -289,7 +303,7 @@ export function parseStageGateRecord(raw: JsonValue): StageGateRecord {
 	if (
 		startedAt !== undefined &&
 		finishedAt !== undefined &&
-		startedAt >= finishedAt
+		compareInstants(parseInstant(startedAt), parseInstant(finishedAt)) >= 0
 	) {
 		issues.push("finished_at must be >= started_at");
 	}

@@ -313,6 +313,31 @@ describe("rejecting a malformed record", () => {
 		).toContain("finished_at must be >= started_at");
 	});
 
+	it("orders run timestamps by instant, not by text", () => {
+		expect(
+			parseStageGateRecord(
+				record({
+					started_at: "2026-08-20T10:00:00Z",
+					finished_at: "2026-08-20T10:00:00.500Z",
+				}),
+			).finishedAt,
+		).toBe("2026-08-20T10:00:00.500Z");
+		expect(
+			parseStageGateRecord(
+				record({
+					started_at: "2026-08-20T11:00:00+02:00",
+					finished_at: "2026-08-20T10:00:00Z",
+				}),
+			).startedAt,
+		).toBe("2026-08-20T11:00:00+02:00");
+	});
+
+	it("refuses a run timestamp without an offset", () => {
+		expect(
+			issuesOf(record({ started_at: "2026-08-20T10:00:00" })).join(),
+		).toContain("started_at: expected ISO-8601 timestamp");
+	});
+
 	it("accepts an empty ci url but not a non-https one", () => {
 		// Empty means "ran outside CI". A plaintext URL would make the run's
 		// evidence tamperable in transit, which defeats keeping the link at all.
