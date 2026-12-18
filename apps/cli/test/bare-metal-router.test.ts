@@ -257,6 +257,19 @@ describe("collectBindleEnvInjections", () => {
 		).toEqual({ OK: "1" });
 	});
 
+	it("keeps a __proto__ key as an injected variable", () => {
+		const env = collectBindleEnvInjections(
+			definition([
+				{ option: "env", config: JSON.parse('{"__proto__":"x","A":"1"}') },
+			]),
+		);
+		expect(Object.entries(env)).toEqual([
+			["__proto__", "x"],
+			["A", "1"],
+		]);
+		expect(Object.getPrototypeOf(env)).toBe(Object.prototype);
+	});
+
 	it("ignores annotations that are not env", () => {
 		// A resource carries annotations for many options. Reading them all would
 		// inject a provider's configuration into the guest's environment.
