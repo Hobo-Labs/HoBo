@@ -102,7 +102,7 @@ model in the same call, and the journal still records the configured model. They
 
 | `kind` | `model` | Package loaded |
 | --- | --- | --- |
-| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-4.5` | `ai` (bundled) |
+| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-5.5` | `ai` (bundled) |
 | `openai` | An OpenAI model id | `@ai-sdk/openai` |
 | `anthropic` | An Anthropic model id | `@ai-sdk/anthropic` |
 | `google` | A Google model id | `@ai-sdk/google` |
@@ -221,7 +221,7 @@ const native = createClaudeCodeFactory({
   authorize: signal => grant.check(signal),
   credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
   maxInputTokens: 16000,
-  maxOutputTokens: 2048,
+  maxOutputTokens: 8000,
   timeoutMs: 30000,
 })
 const registry = createHarnessRegistry()
@@ -336,6 +336,9 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+It starts only as the process's own entry: a bundle that includes this module,
+such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
+`runsAsEntry` then never starts the relay.
 
 The agent runs as a second worker beside the relay's tick. It never delays
 job dispatch, one pass runs at a time, and shutdown waits for a pass in
@@ -675,6 +678,7 @@ trailers.
 | `src/daemon-main.ts` | The agent on its own (`./daemon`) |
 | [`data-models/`](../../../ci/agent/data-models/README.md) | Protobuf and CUE for every record |
 | [`contracts/`](contracts/README.md) | Pacts for the GitHub and engine boundaries |
+| `eval/` | The merge-conflict replay eval ([Compare engine settings](#compare-engine-settings)) |
 
 ## How it is verified
 
@@ -708,6 +712,59 @@ HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qw
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+## Compare engine settings
+
+`eval/replay-eval.mts` replays 30 real merge conflicts from HoBo's pull
+request branches through `resolveConflicts` and `createAiSdkEngine`, with the
+policy and budget that `.hobo/ci.json` gives, and grades each case against the
+merge its author committed. Use it to compare an engine's model and effort on
+cost per correct resolution before changing `.hobo/ci.json`.
+
+`eval/cases.json` holds only commit identifiers; the runner re-derives each
+conflict with `git merge-tree`. The cases were drawn from pull request merges
+whose parents conflict in text files the agent would send to an engine, whose
+committed result splits back into one text per region, with one case per set
+of conflicted paths and ten from each size third, by a fixed seed. Fetch the
+commits once:
+
+```sh
+git fetch --unshallow origin
+git fetch origin '+refs/pull/*/head:refs/remotes/pr/*'
+```
+
+Each case ends as one of:
+
+| Outcome | Meaning |
+| --- | --- |
+| `correct` | Applied, and every file equals the committed merge, ignoring trailing whitespace |
+| `differs` | Applied, but a file differs; the file is kept under `differs/` for review, since it may be an equivalent resolution |
+| `deferred` | The agent abstained and a person merges it |
+| `error` | The engine call failed; not counted in the rates |
+
+The stub variants cost nothing and set the floor a model has to beat:
+`stub-ours` (always the pull request's side) is correct on 30% of cases and
+`stub-theirs` on 3%. A Claude variant calls the Messages API with
+`ANTHROPIC_API_KEY` and bills it: one pass is 58 calls, about $1–2 on
+`claude-sonnet-5-5` and at most $4.64 at the 8,000-token output cap. With 30
+cases and two repetitions, differences under about 13 points are noise.
+
+```sh
+pnpm --filter @hobo/ci-agent build
+node --experimental-strip-types eval/replay-eval.mts --variant stub-ours
+ANTHROPIC_API_KEY=... node --experimental-strip-types eval/replay-eval.mts \
+  --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
+```
+
+`--via ant` signs in through the Claude Console's `ant` CLI instead of a key:
+run `ant auth login` once, and each request sends the short-lived access token
+from `ant auth print-credentials --access-token`. `--via gateway` sends the same requests through the AI Gateway with
+`AI_GATEWAY_API_KEY` instead (the model becomes `anthropic/claude-sonnet-5.5`);
+`providerOptions.anthropic.effort` passes through unchanged.
+
+Results go to `eval/.tmp/runs/<variant>/`: `results.jsonl` (outcome, tokens,
+thinking tokens, truncated calls and cost per case), `summary.json`, and the
+differing files.
 
 ## Advisory publication
 

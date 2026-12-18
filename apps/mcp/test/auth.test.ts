@@ -237,13 +237,17 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 				camp: "staging",
 			}),
 		).toBeUndefined();
-		expect(
-			await verify(
-				new Request(request.url, {
-					headers: { Authorization: `Bearer ${issued.token}x` },
-				}),
-			),
-		).toBeUndefined();
+		for (const forged of [
+			`${issued.token}x`,
+			`${issued.token.slice(0, -1)}${issued.token.endsWith("A") ? "B" : "A"}`,
+		])
+			expect(
+				await verify(
+					new Request(request.url, {
+						headers: { Authorization: `Bearer ${forged}` },
+					}),
+				),
+			).toBeUndefined();
 		clock = Date.parse(issued.svid.expiresAt);
 		expect(grant.permits(restricted, "deploy")).toBe(false);
 		expect(await verify(request)).toBeUndefined();

@@ -34,10 +34,14 @@ function jwt(
 function provider() {
 	const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+	const ed = generateKeyPairSync("ed25519");
+	const p384 = generateKeyPairSync("ec", { namedCurve: "P-384" });
 	const fetched: string[] = [];
 	const keys = [
 		{ ...rsa.publicKey.export({ format: "jwk" }), kid: "rsa-1", alg: "RS256" },
 		{ ...ec.publicKey.export({ format: "jwk" }), kid: "ec-1", alg: "ES256" },
+		{ ...ed.publicKey.export({ format: "jwk" }), kid: "ed-1", alg: "EdDSA" },
+		{ ...p384.publicKey.export({ format: "jwk" }), kid: "p384-1" },
 	];
 	const fakeFetch: typeof fetch = async (input) => {
 		const url = String(input);
@@ -60,7 +64,7 @@ function provider() {
 		nbf: NOW / 1000 - 10,
 		exp: NOW / 1000 + 300,
 	};
-	return { rsa, ec, fetched, fakeFetch, claims };
+	return { rsa, ec, ed, p384, fetched, fakeFetch, claims };
 }
 
 describe("OIDC assertions", () => {
@@ -125,6 +129,35 @@ describe("OIDC assertions", () => {
 		];
 		for (const assertion of cases)
 			expect((await verifier.verifyOidc(assertion, AUDIENCE)).ok).toBe(false);
+	});
+
+	it("refuses a header algorithm that does not match the selected key's type", async () => {
+		const p = provider();
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
+			fetch: p.fakeFetch,
+			now: () => NOW,
+		});
+		const head = (header: JsonObject) =>
+			Buffer.from(JSON.stringify(header)).toString("base64url");
+		const body = Buffer.from(JSON.stringify(p.claims)).toString("base64url");
+		const edSigned = (header: JsonObject) =>
+			`${head(header)}.${body}.${sign(null, Buffer.from(`${head(header)}.${body}`), p.ed.privateKey).toString("base64url")}`;
+		const cases = [
+			edSigned({ alg: "RS256", kid: "ed-1" }),
+			edSigned({ alg: "ES256", kid: "ed-1" }),
+			jwt({ alg: "RS256", kid: "ec-1" }, p.claims, p.ec.privateKey, true),
+			jwt({ alg: "ES256", kid: "rsa-1" }, p.claims, p.rsa.privateKey),
+			jwt({ alg: "ES256", kid: "p384-1" }, p.claims, p.p384.privateKey, true),
+		];
+		for (const assertion of cases)
+			await expect(verifier.verifyOidc(assertion, AUDIENCE)).resolves.toEqual({
+				ok: false,
+				error: {
+					code: "unauthenticated",
+					message: "the assertion's key is not the issuer's",
+				},
+			});
 	});
 
 	it("re-reads the JWKS for an unknown kid at most once a minute", async () => {

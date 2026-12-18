@@ -56,6 +56,8 @@ the durable replay shape, including `parsed_config` with database profile,
 email/password, social providers, and organizations flags. Protobuf records live
 in `data-models/pack_better_auth.proto`, constrained by `pack_better_auth.cue`
 (`claims_mapping_version` is `better-auth-claims/v[1-9]+`, bindle names allow `_`).
+`parseBetterAuthBundlePortRefs` reads each port field as an own property only, so
+an inherited member never stands in for a missing port.
 
 ## Commands, events, and durability
 

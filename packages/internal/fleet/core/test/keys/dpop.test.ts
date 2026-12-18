@@ -169,10 +169,8 @@ describe.each([
 			nowMs: NOW,
 		});
 		const [h, p, s] = proof.split(".");
-		const payload = JSON.parse(
-			Buffer.from(p ?? "", "base64url").toString("utf8"),
-		);
-		const tampered = `${h}.${Buffer.from(JSON.stringify({ ...payload, htm: "GET" })).toString("base64url")}.${s}`;
+		const decoded = decodeCompactJws(proof);
+		const tampered = `${h}.${Buffer.from(JSON.stringify({ ...decoded?.payload, htm: "GET" })).toString("base64url")}.${s}`;
 		const expectInvalid = async (candidate: string, htm = "POST") => {
 			const result = await verifyDpopProof({
 				proof: candidate,
@@ -184,15 +182,12 @@ describe.each([
 			expect(result.ok ? undefined : result.error.code).toBe("proof-invalid");
 		};
 		await expectInvalid(tampered, "GET");
-		const header = JSON.parse(
-			Buffer.from(h ?? "", "base64url").toString("utf8"),
-		);
 		await expectInvalid(
-			`${Buffer.from(JSON.stringify({ ...header, typ: "jwt" })).toString("base64url")}.${p}.${s}`,
+			`${Buffer.from(JSON.stringify({ ...decoded?.header, typ: "jwt" })).toString("base64url")}.${p}.${s}`,
 		);
 		const other = generateSigningKey(algorithm);
 		await expectInvalid(
-			`${Buffer.from(JSON.stringify({ ...header, jwk: other.publicJwk })).toString("base64url")}.${p}.${s}`,
+			`${Buffer.from(JSON.stringify({ ...decoded?.header, jwk: other.publicJwk })).toString("base64url")}.${p}.${s}`,
 		);
 		await expectInvalid("not-a-jws");
 		await expectInvalid(`${h}.${p}`);
@@ -276,6 +271,22 @@ describe("verifyDpopProof replay", () => {
 		expect(second.ok ? undefined : second.error.code).toBe("proof-replayed");
 		expect(calls[0]?.[0]).toBe(`dpop:${jwkThumbprint(publicJwk)}`);
 		expect(calls[0]?.[2]).toBe(NOW + 60_000);
+	});
+
+	it("refuses a replay at the instant its replay claim expires", async () => {
+		let clock = NOW;
+		const store = createMemoryReplayStore(() => clock);
+		const { signer, publicJwk } = generateDpopKey();
+		const proof = await mintDpopProof(signer, publicJwk, {
+			htm: "POST",
+			htu: URL_,
+			nowMs: NOW,
+		});
+		const input = { proof, htm: "POST", htu: URL_, replay: store };
+		expect((await verifyDpopProof({ ...input, nowMs: NOW })).ok).toBe(true);
+		clock = NOW + 60_000;
+		const again = await verifyDpopProof({ ...input, nowMs: clock });
+		expect(again.ok).toBe(false);
 	});
 
 	it("reports an unavailable replay store as unavailable, not as a pass", async () => {

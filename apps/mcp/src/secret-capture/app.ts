@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import {
@@ -6,8 +6,10 @@ import {
 	SecretCaptureError,
 	SecretStoreConnectorError,
 } from "./errors.js";
+import { FormGrant, type FormToken } from "./form-token.js";
 import {
 	renderSecretCaptureHtml,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCapturePageTicket,
 } from "./html.js";
 import {
@@ -172,6 +174,7 @@ export type SecretCaptureToolResult = Readonly<{
 	content: readonly Readonly<{ type: "text"; text: string }>[];
 	structuredContent: JsonValue;
 	isError: boolean;
+	_meta?: JsonObject;
 }>;
 
 /** A tool call either answers, or is a JSON-RPC error (URL elicitation). */
@@ -268,9 +271,10 @@ type Ticket = {
 	state: TicketState;
 	keys: CaptureKeyPair | undefined;
 	readonly publicKey: CapturePublicKey;
-	tokenDigest: Buffer | undefined;
+	readonly form: FormGrant;
 	url: string | undefined;
 	attempts: number;
+	delivering: boolean;
 };
 
 const TICKET_ID = /^cap_[A-Za-z0-9_-]{22}$/u;
@@ -307,10 +311,6 @@ function parseFormAnswer(answer: JsonValue | undefined): FormAnswer {
 
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/u;
 const MAX_EVENTS = 1000;
-
-function digest(token: string): Buffer {
-	return createHash("sha256").update(token, "utf8").digest();
-}
 
 /** A refusal as the agent sees it (`#SecretCaptureRefusal`). */
 type RefusalView = {
@@ -446,7 +446,7 @@ export function createSecretCaptureApp(
 		ticket.state = state;
 		ticket.keys?.destroy();
 		ticket.keys = undefined;
-		ticket.tokenDigest = undefined;
+		ticket.form.revoke();
 		try {
 			cancel?.();
 		} catch {
@@ -522,12 +522,10 @@ export function createSecretCaptureApp(
 			},
 			async submit(id, token, sealed): Promise<LoopbackAnswer> {
 				const ticket = openTicket(id);
-				const presented = digest(token);
 				if (
 					ticket === undefined ||
 					ticket.channel === "mcp-app" ||
-					ticket.tokenDigest === undefined ||
-					!timingSafeEqual(presented, ticket.tokenDigest)
+					!ticket.form.matches(token)
 				)
 					return {
 						status: 404,
@@ -769,9 +767,10 @@ export function createSecretCaptureApp(
 			state: "awaiting-owner",
 			keys,
 			publicKey: keys.publicKey,
-			tokenDigest: undefined,
+			form: new FormGrant(),
 			url: undefined,
 			attempts: 0,
+			delivering: false,
 		};
 		if (channel === "form-elicitation") {
 			tickets.set(ticket.id, ticket);
@@ -797,8 +796,7 @@ export function createSecretCaptureApp(
 			};
 		}
 		if (channel !== "mcp-app") {
-			const token = randomBytes(32).toString("base64url");
-			ticket.tokenDigest = digest(token);
+			const token = ticket.form.mint();
 			ticket.url = `${(await loopback()).origin}/capture/${ticket.id}#${token}`;
 		}
 		tickets.set(ticket.id, ticket);
@@ -853,6 +851,18 @@ export function createSecretCaptureApp(
 				content: [{ type: "text", text }],
 				structuredContent: shown,
 				isError: false,
+				...(ticket.channel === "mcp-app"
+					? { _meta: formMeta(ticket, ticket.form.mint()) }
+					: undefined),
+			},
+		};
+	}
+
+	function formMeta(ticket: Ticket, formToken: FormToken): JsonObject {
+		return {
+			[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY]: {
+				formToken,
+				key: { ...ticket.publicKey },
 			},
 		};
 	}
@@ -865,7 +875,7 @@ export function createSecretCaptureApp(
 	): SecretCaptureToolResult {
 		ticket.attempts += 1;
 		emit(event, { ...ticketFields(ticket), code });
-		if (ticket.attempts >= maxAttempts) {
+		if (ticket.state === "awaiting-owner" && ticket.attempts >= maxAttempts) {
 			shut(ticket, "closed");
 			emit("secret.CaptureClosed", ticketFields(ticket));
 			return refusalResult(
@@ -915,6 +925,28 @@ export function createSecretCaptureApp(
 		ticket: Ticket,
 		secret: CapturedSecret,
 	): Promise<SecretCaptureToolResult> {
+		const closed = () =>
+			refusalResult(
+				new SecretCaptureError(
+					"SECRET_CAPTURE_CLOSED",
+					`${ticket.spec.name}'s capture is closed.`,
+				),
+				ticket.spec.name,
+			);
+		if (ticket.delivering || ticket.state !== "awaiting-owner") return closed();
+		ticket.delivering = true;
+		try {
+			return await deliverOnce(ticket, secret, closed);
+		} finally {
+			ticket.delivering = false;
+		}
+	}
+
+	async function deliverOnce(
+		ticket: Ticket,
+		secret: CapturedSecret,
+		closed: () => SecretCaptureToolResult,
+	): Promise<SecretCaptureToolResult> {
 		let state: "stored" | "authorized";
 		try {
 			if (ticket.spec.target === "writer") {
@@ -922,20 +954,18 @@ export function createSecretCaptureApp(
 					clientId: ticket.writerClientId ?? "",
 					secret,
 				});
+				sweep();
+				if (ticket.state !== "awaiting-owner") {
+					await options.connector.endWriterSession().catch(() => "none");
+					return closed();
+				}
 				state = "authorized";
 			} else {
 				const refusal = await refuseIfNotWritable(ticket.spec);
 				if (refusal !== undefined)
 					return failed(ticket, refusal, "secret.CaptureRefused", refusal.code);
 				sweep();
-				if (ticket.state !== "awaiting-owner")
-					return refusalResult(
-						new SecretCaptureError(
-							"SECRET_CAPTURE_CLOSED",
-							`${ticket.spec.name}'s capture is closed.`,
-						),
-						ticket.spec.name,
-					);
+				if (ticket.state !== "awaiting-owner") return closed();
 				if (ticket.spec.target === "handoff") {
 					// To the waiting ceremony, in memory; no store, no file.
 					if (ticket.handoff) await ticket.handoff.receive(secret);
@@ -943,6 +973,7 @@ export function createSecretCaptureApp(
 				} else {
 					await options.connector.store(ticket.spec.target, secret);
 				}
+				if (ticket.state !== "awaiting-owner") return closed();
 				state = "stored";
 			}
 		} catch (error) {
@@ -1184,6 +1215,7 @@ export function createSecretCaptureApp(
 					type: "object",
 					properties: {
 						ticketId: { type: "string" },
+						formToken: { type: "string" },
 						sealed: { type: "object" },
 					},
 					required: ["ticketId", "sealed"],

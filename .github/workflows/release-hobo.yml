@@ -140,6 +140,8 @@ jobs:
       release_ref: ${{ steps.version.outputs.release_ref }}
       release_sha: ${{ steps.version.outputs.release_sha }}
       images: ${{ steps.train.outputs.images }}
+      images_first: ${{ steps.train.outputs.images_first }}
+      images_after: ${{ steps.train.outputs.images_after }}
     steps:
       - name: Check out the scheduled revision
         if: github.event_name == 'schedule'
@@ -151,8 +153,6 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/ci-runner-preflight
         if: github.event_name == 'schedule'
-        with:
-          tools: betterleaks
       # Measured from the last release tag, not from head^: a commit whose own CI
       # run was cancelled by the next push, or that landed behind another in one
       # merge-queue batch, still ships with the next green run on main.
@@ -166,30 +166,6 @@ jobs:
             --since-last-release \
             --to "$GITHUB_SHA" \
             --github-output "$GITHUB_OUTPUT"
-      - name: Install scheduled production dependencies
-        if: github.event_name == 'schedule'
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/deps-layer
-        if: github.event_name == 'schedule'
-        with:
-          mode: release
-      - name: Scan the scheduled production revision
-        if: github.event_name == 'schedule'
-        run: |
-          set -euo pipefail
-          if tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA")"; then
-            base="$(git rev-parse --verify "$tag^{commit}")"
-            if [ "$base" != "$GITHUB_SHA" ]; then
-              node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
-            fi
-          else
-            scan="$RUNNER_TEMP/production-secret-scan"
-            node --no-warnings scripts/ci/betterleaks-main-scan.mts --background --dir "$scan"
-            node --no-warnings scripts/ci/betterleaks-main-scan.mts --wait --dir "$scan"
-          fi
-      - name: Qualify the scheduled production revision
-        if: github.event_name == 'schedule'
-        run: pnpm run test:unit
       - name: Prepare nbgv dotnet (release mise)
         timeout-minutes: 5
         if: >-
@@ -212,12 +188,72 @@ jobs:
         run: |
           set -euo pipefail
           case "${RELEASE_REF}" in
-            sdk-v*) images='["hobo-sdk"]' ;;
-            cli-v*) images='["hobo-cli","hobo-mcp","hobo-wasm-toolchain"]' ;;
-            *) images='["hobo-sdk","hobo-codegen","hobo-cli","hobo-mcp","hobo-wasm-toolchain","hobo-ci-serve","hobo-site"]' ;;
+            sdk-v*) first='"hobo-sdk"'; after='' ;;
+            cli-v*) first='"hobo-wasm-toolchain"'; after='"hobo-cli","hobo-mcp"' ;;
+            *) first='"hobo-sdk","hobo-codegen","hobo-wasm-toolchain","hobo-ci-serve","hobo-site"'; after='"hobo-cli","hobo-mcp"' ;;
           esac
+          images="[${first}${after:+,${after}}]"
           echo "${RELEASE_REF}: ${images}"
-          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          {
+            echo "images=${images}"
+            echo "images_first=[${first}]"
+            echo "images_after=[${after}]"
+          } >> "$GITHUB_OUTPUT"
+
+  relay-release-qualify:
+    needs: [route, release-main-train-gate]
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      github.event_name == 'schedule' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-main-train-gate.outputs.run == 'true'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    with:
+      os: linux
+
+  release-qualify:
+    name: Qualify the scheduled production revision
+    needs: [relay-release-qualify, route, release-main-train-gate]
+    if: ${{ !cancelled() && needs.relay-release-qualify.result == 'success' }}
+    runs-on: ${{ needs.relay-release-qualify.outputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the scheduled revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Verify the scheduled revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          tools: betterleaks
+      - name: Install scheduled production dependencies
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/deps-layer
+        with:
+          mode: release
+      - name: Scan the scheduled production revision
+        run: |
+          set -euo pipefail
+          if tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA")"; then
+            base="$(git rev-parse --verify "$tag^{commit}")"
+            if [ "$base" != "$GITHUB_SHA" ]; then
+              node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
+            fi
+          else
+            scan="$RUNNER_TEMP/production-secret-scan"
+            node --no-warnings scripts/ci/betterleaks-main-scan.mts --background --dir "$scan"
+            node --no-warnings scripts/ci/betterleaks-main-scan.mts --wait --dir "$scan"
+          fi
+      - name: Qualify the scheduled production revision
+        run: pnpm run test:unit
 
   # HoBo releases itself through HoBo: every release job that publishes or
   # promotes runs the `hobo deploy` composition of @hobo/cd from the built
@@ -589,6 +625,26 @@ jobs:
             pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
           node --no-warnings scripts/release/release-oci-handoff.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout"
           node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only
+      - name: Load hobo-cli candidate from the verified layout
+        env:
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
+          HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-mcp-${{ github.run_attempt }}
+        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout" --require-layout
+      - name: Build and verify hobo-mcp release image
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
+          HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-mcp-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --keep-candidate --host-prepared
+          node --no-warnings scripts/release/verify-release-oci-image.mts hobo-mcp
+          node --no-warnings scripts/release/release-oci-handoff.mts hobo-mcp "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-mcp"
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --cleanup-only
       - name: Prune Turbo task results
         id: turbo-prune
         continue-on-error: true
@@ -608,42 +664,59 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Upload verified hobo-mcp OCI layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-oci-layout-hobo-mcp
+          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-mcp
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
-  relay-release-oci-build-mcp:
-    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
+  relay-release-publish:
+    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-hobo-cli, release-qualify]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
       needs.release-toolchain-image.result == 'success' &&
       needs.release-oci-build-tag.result == 'success' &&
-      needs.release-oci-build-cli.result == 'success' &&
+      (needs.release-qualify.result == 'success' || github.event_name != 'schedule') &&
+      needs.release-main-train-gate.outputs.images_first != '[]' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      )
+      ) &&
+      needs.release-hobo-cli.result == 'success'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
-  release-oci-build-mcp:
-    name: Build all OCI images on tag (gate publish) (hobo-mcp)
-    needs: [relay-release-oci-build-mcp, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
-    if: ${{ !cancelled() && needs.relay-release-oci-build-mcp.result == 'success' }}
+  release-publish:
+    name: Publish GHCR OCI images (tagged release)
+    needs: [relay-release-publish, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-hobo-cli, release-qualify]
+    if: ${{ !cancelled() && needs.relay-release-publish.result == 'success' }}
+    runs-on: ${{ needs.relay-release-publish.outputs.runner }}
+    timeout-minutes: 20
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        image_id: ${{ fromJSON(needs.release-main-train-gate.outputs.images_first) }}
     permissions:
       contents: read
-      packages: read
+      packages: write
+      id-token: write
+      attestations: write
     env:
-      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
-      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
-      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-mcp-${{ github.run_attempt }}
-    runs-on: ${{ needs.relay-release-oci-build-mcp.outputs.runner }}
-    timeout-minutes: 30
+      HOBO_RELEASE_REVISION: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}
+      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-${{ matrix.image_id }}-${{ github.run_attempt }}
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -655,77 +728,93 @@ jobs:
           sparse-checkout-cone-mode: true
       - uses: $/.github/actions/hobo-checkout
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-          sparse-paths: |
-            .github
-            scripts
-            deploy/release
-            .mise/locks
-            packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt
-            packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
       - uses: $/.github/actions/hosted-disk-headroom
-      - uses: $/.github/actions/install-sjq
-        if: runner.environment == 'github-hosted'
-      - name: Use the containerd image store (compressed release layers)
-        if: runner.environment == 'github-hosted'
-        run: |
-          set -euo pipefail
-          conf=/etc/docker/daemon.json
-          current='{}'
-          if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
-          sjq --no-od '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
-          sudo systemctl restart docker
-          for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
-          driver="$(docker info --format '{{json .DriverStatus}}')"
-          echo "docker DriverStatus: $driver"
-          if ! grep -q io.containerd.snapshotter <<<"$driver"; then
-            echo "::error::docker did not switch to the containerd image store; release layers would be saved uncompressed"
-            sudo journalctl -u docker --no-pager -n 50 || true
-            exit 1
-          fi
+        with:
+          deps-build: "true"
       - uses: $/.github/actions/ci-runner-preflight
-      - name: Download verified hobo-cli OCI layout
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/deps-layer
+        with:
+          mode: release
+      - name: Resolve and validate release version
+        env:
+          HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
+        run: node --no-warnings scripts/release/materialize-release-version.mts
+      - name: Ensure digest-pinned content-keyed toolchain image
+        timeout-minutes: 13
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
+        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: hobo-release-oci-layout-hobo-cli
-          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-cli
-      - name: Load hobo-cli candidate from the verified layout
+          name: hobo-release-cli
+          path: ${{ runner.temp }}/hobo-release-cli
+      - name: Restore the hobo CLI (release Freight through hobo deploy)
         env:
-          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
-          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli" --require-layout
-      - name: Build and verify release image
+          HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+      - name: Download verified OCI layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-oci-layout-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-oci-layout
+      - name: Publish verified image through hobo deploy (release Freight)
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
-          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: |
-          set -euo pipefail
-          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --keep-candidate --host-prepared
-          node --no-warnings scripts/release/verify-release-oci-image.mts hobo-mcp
-          node --no-warnings scripts/release/release-oci-handoff.mts hobo-mcp "${RUNNER_TEMP}/hobo-release-oci-layout"
-          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --cleanup-only
-      - name: Upload verified OCI layout
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/oci
+          HOBO_RELEASE_OCI_LAYOUT_DIR: ${{ runner.temp }}/hobo-release-oci-layout
+        run: node --no-warnings scripts/release/push-release-ghcr-images.mts --image ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-digest.txt"
+      - name: Upload the release Freight journal (oci)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hobo-release-oci-layout-hobo-mcp
-          path: ${{ runner.temp }}/hobo-release-oci-layout
+          name: hobo-release-freight-oci-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-cd/oci
+          include-hidden-files: true
+      - name: Upload digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-digest-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-digest.txt
           if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
+      - name: Require publish digest
+        id: digest
+        env:
+          DIGEST_FILE: ${{ runner.temp }}/hobo-release-digest.txt
+        run: |
+          set -euo pipefail
+          if [ ! -s "${DIGEST_FILE}" ]; then
+            echo "::error::digest empty for ${{ matrix.image_id }}; publish must record a registry digest"
+            exit 1
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/release-oci-attest
+        if: steps.digest.outputs.present == 'true'
+        with:
+          digest-list-path: ${{ runner.temp }}/hobo-release-digest.txt
+          image-id: ${{ matrix.image_id }}
+          ghcr-username: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
-  relay-release-publish:
-    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+  relay-release-publish-cli:
+    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-cli, release-hobo-cli, release-qualify]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
       needs.release-toolchain-image.result == 'success' &&
-      needs.release-oci-build-tag.result == 'success' &&
       needs.release-oci-build-cli.result == 'success' &&
-      needs.release-oci-build-mcp.result == 'success' &&
+      (needs.release-qualify.result == 'success' || github.event_name != 'schedule') &&
+      needs.release-main-train-gate.outputs.images_after != '[]' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
@@ -739,18 +828,17 @@ jobs:
       # GitHub-hosted: OIDC for GHCR image publish.
       github: ubuntu-latest
 
-  release-publish:
+  release-publish-cli:
     name: Publish GHCR OCI images (tagged release)
-    needs: [relay-release-publish, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
-    if: ${{ !cancelled() && needs.relay-release-publish.result == 'success' }}
-    runs-on: ${{ needs.relay-release-publish.outputs.runner }}
+    needs: [relay-release-publish-cli, route, release-main-train-gate, release-toolchain-image, release-oci-build-cli, release-hobo-cli, release-qualify]
+    if: ${{ !cancelled() && needs.relay-release-publish-cli.result == 'success' }}
+    runs-on: ${{ needs.relay-release-publish-cli.outputs.runner }}
     timeout-minutes: 20
     environment: release
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        image_id: ${{ fromJSON(needs.release-main-train-gate.outputs.images) }}
+        image_id: ${{ fromJSON(needs.release-main-train-gate.outputs.images_after) }}
     permissions:
       contents: read
       packages: write
@@ -838,83 +926,34 @@ jobs:
           name: hobo-release-digest-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-digest.txt
           if-no-files-found: error
-
-  relay-release-attest:
-    needs: [route, release-main-train-gate, release-publish]
-    if: >-
-      !cancelled() &&
-      needs.route.result == 'success' &&
-      needs.release-main-train-gate.result == 'success' &&
-      needs.release-publish.result == 'success' &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        startsWith(github.ref, 'refs/tags/sdk-v') ||
-        startsWith(github.ref, 'refs/tags/cli-v') ||
-        (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      )
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-    with:
-      # GitHub-hosted: OIDC for build attestations.
-      github: ubuntu-latest
-
-  release-attest:
-    name: Attest GHCR OCI images
-    needs: [relay-release-attest, route, release-main-train-gate, release-publish]
-    if: ${{ !cancelled() && needs.relay-release-attest.result == 'success' }}
-    runs-on: ${{ needs.relay-release-attest.outputs.runner }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        image_id: ${{ fromJSON(needs.release-main-train-gate.outputs.images) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          clean: false
-      - uses: $/.github/actions/ci-runner-preflight
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: hobo-release-digest-${{ matrix.image_id }}
-          path: ${{ runner.temp }}/hobo-release-digest
-      - name: Require publish digest artifact
+      - name: Require publish digest
         id: digest
         env:
-          DIGEST_FILE: ${{ runner.temp }}/hobo-release-digest/hobo-release-digest.txt
+          DIGEST_FILE: ${{ runner.temp }}/hobo-release-digest.txt
         run: |
           set -euo pipefail
-          if [ ! -f "${DIGEST_FILE}" ]; then
-            echo "::error::digest artifact missing for ${{ matrix.image_id }}"
-            exit 1
-          fi
           if [ ! -s "${DIGEST_FILE}" ]; then
-            echo "::error::digest artifact empty for ${{ matrix.image_id }}; publish must record a registry digest"
+            echo "::error::digest empty for ${{ matrix.image_id }}; publish must record a registry digest"
             exit 1
           fi
           echo "present=true" >> "$GITHUB_OUTPUT"
       - uses: $/.github/actions/release-oci-attest
         if: steps.digest.outputs.present == 'true'
         with:
-          digest-list-path: ${{ runner.temp }}/hobo-release-digest/hobo-release-digest.txt
+          digest-list-path: ${{ runner.temp }}/hobo-release-digest.txt
           image-id: ${{ matrix.image_id }}
           ghcr-username: ${{ github.actor }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
   relay-release-service-images:
-    needs: [release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+    needs: [release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify]
     if: >-
       !cancelled() &&
       needs.release-main-train-gate.result == 'success' &&
       needs.release-oci-build-tag.result == 'success' &&
       needs.release-oci-build-cli.result == 'success' &&
-      needs.release-oci-build-mcp.result == 'success' &&
       needs.release-hobo-cli.result == 'success' &&
+      (needs.release-qualify.result == 'success' || github.event_name != 'schedule') &&
       !startsWith(github.ref, 'refs/tags/sdk-v') &&
       !startsWith(github.ref, 'refs/tags/cli-v') &&
       (
@@ -929,7 +968,7 @@ jobs:
 
   release-service-images:
     name: Fleet service OCI images (build, provenance, bill of materials)
-    needs: [relay-release-service-images, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+    needs: [relay-release-service-images, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify]
     if: ${{ !cancelled() && needs.relay-release-service-images.result == 'success' }}
     runs-on: ${{ needs.relay-release-service-images.outputs.runner }}
     timeout-minutes: 20
@@ -1042,7 +1081,7 @@ jobs:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
   relay-release-npm:
-    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -1050,7 +1089,7 @@ jobs:
       needs.release-main-train-gate.result == 'success' &&
       needs.release-oci-build-tag.result == 'success' &&
       needs.release-oci-build-cli.result == 'success' &&
-      needs.release-oci-build-mcp.result == 'success' &&
+      (needs.release-qualify.result == 'success' || github.event_name != 'schedule') &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
@@ -1065,7 +1104,7 @@ jobs:
 
   release-npm:
     name: npm publish train (SDK allowlist)
-    needs: [relay-release-npm, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+    needs: [relay-release-npm, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify]
     if: ${{ !cancelled() && needs.relay-release-npm.result == 'success' }}
     runs-on: ${{ needs.relay-release-npm.outputs.runner }}
     timeout-minutes: 20
@@ -1127,11 +1166,11 @@ jobs:
           include-hidden-files: true
 
   relay-release-npm-required:
-    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-npm]
+    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify, release-npm]
     if: >-
       !cancelled() &&
       (
-        needs.release-main-train-gate.outputs.run == 'true' ||
+        (needs.release-main-train-gate.result == 'success' && needs.release-main-train-gate.outputs.run == 'true') ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
@@ -1142,7 +1181,7 @@ jobs:
 
   release-npm-required:
     name: SDK publication gate
-    needs: [relay-release-npm-required, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-npm]
+    needs: [relay-release-npm-required, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify, release-npm]
     if: ${{ !cancelled() && needs.relay-release-npm-required.result == 'success' }}
     runs-on: ${{ needs.relay-release-npm-required.outputs.runner }}
     timeout-minutes: 5
@@ -1157,8 +1196,8 @@ jobs:
             ${{ needs.release-main-train-gate.result }}
             ${{ needs.release-oci-build-tag.result }}
             ${{ needs.release-oci-build-cli.result }}
-            ${{ needs.release-oci-build-mcp.result }}
             ${{ needs.release-hobo-cli.result }}
+            ${{ (needs.release-qualify.result == 'success' || github.event_name != 'schedule') && 'success' || 'failure' }}
         run: |
           if [ "${NPM_RESULT:-}" = "success" ]; then
             echo "SDK publication succeeded"
@@ -1178,15 +1217,16 @@ jobs:
           exit 1
 
   relay-release-tag:
-    needs: [route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-attest, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-publish-cli, release-hobo-cli]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
       needs.release-main-train-gate.outputs.run == 'true' &&
       needs.release-publish.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.release-npm.result) &&
       needs.release-npm-required.result == 'success' &&
-      needs.release-attest.result == 'success' &&
+      (needs.release-publish-cli.result == 'success' || (needs.release-publish-cli.result == 'skipped' && needs.release-main-train-gate.outputs.images_after == '[]')) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
@@ -1196,7 +1236,7 @@ jobs:
 
   release-tag:
     name: Promote OCI images, signed git tag + GitHub Release (main train)
-    needs: [relay-release-tag, route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-attest, release-hobo-cli]
+    needs: [relay-release-tag, route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-publish-cli, release-hobo-cli]
     if: ${{ !cancelled() && needs.relay-release-tag.result == 'success' }}
     runs-on: ${{ needs.relay-release-tag.outputs.runner }}
     timeout-minutes: 15
@@ -1285,15 +1325,16 @@ jobs:
           node --no-warnings scripts/release/create-github-release.mts --tag "$tag" --prerelease
 
   relay-release-github:
-    needs: [route, release-publish, release-npm, release-npm-required, release-attest, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-publish-cli, release-hobo-cli]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/sdk-v') || startsWith(github.ref, 'refs/tags/cli-v')) &&
       needs.release-publish.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.release-npm.result) &&
       (startsWith(github.ref, 'refs/tags/cli-v') || needs.release-npm-required.result == 'success') &&
-      needs.release-attest.result == 'success' &&
+      (needs.release-publish-cli.result == 'success' || (needs.release-publish-cli.result == 'skipped' && needs.release-main-train-gate.outputs.images_after == '[]')) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
@@ -1302,7 +1343,7 @@ jobs:
 
   release-github:
     name: GitHub Release (independent train tag)
-    needs: [relay-release-github, route, release-publish, release-npm, release-npm-required, release-attest, release-hobo-cli]
+    needs: [relay-release-github, route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-publish-cli, release-hobo-cli]
     if: ${{ !cancelled() && needs.relay-release-github.result == 'success' }}
     runs-on: ${{ needs.relay-release-github.outputs.runner }}
     timeout-minutes: 15

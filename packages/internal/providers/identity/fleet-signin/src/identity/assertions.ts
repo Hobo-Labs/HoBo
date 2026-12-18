@@ -37,6 +37,16 @@ function refused<T>(message: string): Outcome<T> {
 	return { ok: false, error };
 }
 
+function keyServesAlgorithm(
+	key: KeyObject,
+	algorithm: "RS256" | "ES256",
+): boolean {
+	return algorithm === "RS256"
+		? key.asymmetricKeyType === "rsa"
+		: key.asymmetricKeyType === "ec" &&
+				key.asymmetricKeyDetails?.namedCurve === "prime256v1";
+}
+
 const tagOf = Object.prototype.toString;
 function isText(value: JsonValue | undefined): value is string {
 	return tagOf.call(value) === "[object String]";
@@ -161,11 +171,9 @@ export function createIdentityAssertionVerifier(
 			if (entry === undefined)
 				return refused("the assertion's issuer is not pinned");
 			const algorithm =
-				header.alg === "RS256"
-					? "RSA-SHA256"
-					: header.alg === "ES256"
-						? "sha256"
-						: undefined;
+				header.alg === "RS256" || header.alg === "ES256"
+					? header.alg
+					: undefined;
 			if (algorithm === undefined || !isText(header.kid))
 				return refused("the assertion's algorithm is not allowed");
 			let key: KeyObject | undefined;
@@ -180,12 +188,12 @@ export function createIdentityAssertionVerifier(
 					},
 				};
 			}
-			if (key === undefined)
+			if (key === undefined || !keyServesAlgorithm(key, algorithm))
 				return refused("the assertion's key is not the issuer's");
 			const valid = verifySignature(
-				algorithm === "sha256" ? "sha256" : "RSA-SHA256",
+				algorithm === "ES256" ? "sha256" : "RSA-SHA256",
 				Buffer.from(`${head}.${body}`),
-				header.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key,
+				algorithm === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key,
 				Buffer.from(signature, "base64url"),
 			);
 			if (!valid) return refused("the assertion's signature does not verify");

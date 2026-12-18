@@ -240,8 +240,11 @@ export async function startConnectPage(
 			directive,
 		});
 
+	let host = "";
 	const server = createServer((req, res) => {
 		void (async () => {
+			if (req.headers.host !== host)
+				return send(res, 421, "text/plain", "misdirected request");
 			const url = new URL(req.url ?? "/", "http://127.0.0.1");
 			const fixedCallback =
 				options.callbackPath !== undefined &&
@@ -352,7 +355,8 @@ export async function startConnectPage(
 	// SAFETY: listen() on a TCP host and port always reports an AddressInfo;
 	// only a pipe or socket path reports a string, and none is used here.
 	const { port } = server.address() as AddressInfo;
-	const origin = `http://127.0.0.1:${port}`;
+	host = `127.0.0.1:${port}`;
+	const origin = `http://${host}`;
 	return {
 		url: `${origin}${base}`,
 		callbackUrl:

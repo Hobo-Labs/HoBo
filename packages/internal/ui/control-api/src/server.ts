@@ -161,16 +161,49 @@ function sendJson(res: ServerResponse, status: number, body: JsonBody): void {
 	res.writeHead(status, {
 		"content-type": "application/json; charset=utf-8",
 		"cache-control": "no-store",
-		"access-control-allow-origin": "*",
-		"access-control-allow-headers":
-			"content-type, x-hobo-principal, x-hobo-tenant",
-		"access-control-allow-methods": "GET, POST, OPTIONS",
+		"x-content-type-options": "nosniff",
 	});
 	res.end(payload);
 }
 
 function queryOf(url: URL) {
 	return Object.fromEntries(url.searchParams.entries());
+}
+
+const LOOPBACK_NAMES = ["127.0.0.1", "localhost", "[::1]"];
+
+export function localRequestRefusal(
+	req: IncomingMessage,
+	host: string,
+): { status: number; code: string; message: string } | undefined {
+	const port = req.socket.localPort;
+	const bound = host.includes(":") ? `[${host}]` : host;
+	const names = ["0.0.0.0", "[::]", ...LOOPBACK_NAMES].includes(bound)
+		? LOOPBACK_NAMES
+		: [bound];
+	const allowed = new Set(names.map((name) => `${name}:${port}`));
+	const fetchSite = req.headers["sec-fetch-site"];
+	const crossSite =
+		(req.headers.origin !== undefined &&
+			!allowed.has(req.headers.origin.replace(/^http:\/\//u, ""))) ||
+		(fetchSite !== undefined && !["none", "same-origin"].includes(fetchSite));
+	if (!allowed.has(req.headers.host ?? "") || crossSite)
+		return {
+			status: 403,
+			code: "forbidden-origin",
+			message: "the control API answers only same-origin loopback requests",
+		};
+	if (
+		req.method === "POST" &&
+		req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !==
+			"application/json"
+	)
+		return {
+			status: 415,
+			code: "unsupported-media-type",
+			message: "POST bodies must be application/json",
+		};
+	return undefined;
 }
 
 export function createActionListener(mount: CdActionMount | undefined) {
@@ -209,14 +242,13 @@ export async function createControlApiServer(
 			const url = new URL(req.url, `http://${host}`);
 			const path = url.pathname;
 			if (await commands(req, res, path)) return;
-			if (req.method === "OPTIONS") {
-				res.writeHead(204, {
-					"access-control-allow-origin": "*",
-					"access-control-allow-headers":
-						"content-type, x-hobo-principal, x-hobo-tenant",
-					"access-control-allow-methods": "GET, POST, OPTIONS",
+			const refusal = localRequestRefusal(req, host);
+			if (refusal !== undefined) {
+				sendJson(res, refusal.status, {
+					ok: false,
+					code: refusal.code,
+					message: refusal.message,
 				});
-				res.end();
 				return;
 			}
 
@@ -496,7 +528,6 @@ function handleYardSse(
 		"content-type": "text/event-stream; charset=utf-8",
 		"cache-control": "no-cache, no-transform",
 		connection: "keep-alive",
-		"access-control-allow-origin": "*",
 	});
 	res.write(": control-api yard stream\n\n");
 
@@ -618,7 +649,6 @@ async function handleCd(
 		controller.signal,
 	);
 	res.writeHead(response.status, {
-		"access-control-allow-origin": "*",
 		...response.headers,
 	});
 	if (isBytes(response.body)) {

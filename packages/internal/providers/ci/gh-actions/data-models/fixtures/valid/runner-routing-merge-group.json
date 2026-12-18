@@ -31,7 +31,8 @@
   },
   "externalPools": [],
   "mergeGroup": {
-    "reusePrFabric": true
+    "reusePrFabric": true,
+    "minPoolHealth": "healthy"
   },
   "selfUpdate": {
     "enabled": true,

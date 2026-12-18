@@ -122,11 +122,11 @@ const recent = new WeakMap<
 	typeof fetch,
 	Map<string, { at: number; list: Promise<Offer[]> }>
 >();
-function remembered(fetcher: typeof fetch, source: Provider) {
+function remembered(fetcher: typeof fetch, source: Provider, fresh: boolean) {
 	const lists = recent.get(fetcher) ?? new Map();
 	recent.set(fetcher, lists);
 	const hit = lists.get(source.tag);
-	if (hit && Date.now() - hit.at < offerLifetime) return hit.list;
+	if (!fresh && hit && Date.now() - hit.at < offerLifetime) return hit.list;
 	const entry = { at: Date.now(), list: listed(fetcher, source) };
 	lists.set(source.tag, entry);
 	void entry.list.then((list) => {
@@ -139,6 +139,7 @@ export async function loadOffers(
 	fetcher: typeof fetch = fetch,
 	tags: string[] = providers.map((p) => p.tag),
 	endpoints: Endpoints = {},
+	fresh = false,
 ) {
 	const lists = await Promise.all(
 		providers.map(async (source) => {
@@ -147,7 +148,7 @@ export async function loadOffers(
 			if (override) return [override.model];
 			if (source.tag === "openai" || source.tag === "anthropic")
 				return nativeModels.filter((m) => m.tag === source.tag);
-			return [...(await remembered(fetcher, source))];
+			return [...(await remembered(fetcher, source, fresh))];
 		}),
 	);
 	return lists.flat();

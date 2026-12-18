@@ -12,6 +12,12 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
+import {
+	type NeedsGraph,
+	needsGraph,
+	optsOutOfPropagation,
+	skippableJobs,
+} from "../ci/job-results.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -530,7 +536,11 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
+	],
+	[
+		"hobo-ci.yml:stack-top",
+		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -940,7 +950,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
-	"release-hobo.yml:relay-release-attest",
+	"release-hobo.yml:relay-release-publish-cli",
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
@@ -982,10 +992,18 @@ function allowedRelayRequest(
 
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
+	["ci-health.yml:merge-flow", []],
 	["merge-queue-reaper.yml:recovery", []],
+	["hobo-ci.yml:stack-top", []],
 	[
 		"hobo-ci.yml:required-checks",
-		["validate", "validate-direct", "validate-retry", "validate-parts"],
+		[
+			"validate",
+			"validate-direct",
+			"validate-retry",
+			"validate-parts",
+			"stack-top",
+		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
@@ -1001,6 +1019,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"stack-top",
 		],
 	],
 ]);
@@ -1044,6 +1063,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
 				);
+			if (
+				dependencies.length > 0 &&
+				!/!cancelled\(\)|\balways\(\)/.test(asText(job.if) ?? "")
+			)
+				errors.push(
+					`${file}: ${id} needs [${dependencies.join(", ")}], so its if must start with !cancelled(); without it a skipped ancestor skips ${id} and ${targetId}`,
+				);
 			continue;
 		}
 		if (job.uses !== undefined) continue;
@@ -1070,6 +1096,53 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	}
 }
 
+export const REQUIRED_CHECK_GATES: ReadonlySet<string> = new Set([
+	"hobo-ci.yml:required-checks",
+]);
+
+export function skipPropagationFindings(
+	file: string,
+	text: string,
+): readonly string[] {
+	let graph: NeedsGraph;
+	try {
+		graph = needsGraph(text);
+	} catch {
+		return [];
+	}
+	const skippable = skippableJobs(graph);
+	const findings: string[] = [];
+	for (const [id, node] of graph) {
+		const condition = node.condition ?? "";
+		if (REQUIRED_CHECK_GATES.has(`${file}:${id}`)) {
+			const body = JSON.stringify(node.job);
+			const unread = node.needs.filter(
+				(need) => !body.includes(`needs.${need}.result`),
+			);
+			if (!/\balways\s*\(\s*\)/iu.test(condition) || unread.length > 0)
+				findings.push(
+					`${file}: gate ${id} must run if always() and read every needs.<job>.result${unread.length > 0 ? ` (missing ${unread.join(", ")})` : ""}`,
+				);
+			continue;
+		}
+		const skippableNeeds = node.needs.filter((need) => skippable.has(need));
+		if (skippableNeeds.length === 0) continue;
+		if (!optsOutOfPropagation(condition))
+			findings.push(
+				`${file}: ${id} needs ${skippableNeeds.join(", ")}, which can be skipped; its if must use !cancelled() or always() and check each result, or GitHub skips it with them`,
+			);
+		for (const need of skippableNeeds)
+			if (
+				condition.includes(`needs.${need}.outputs.`) &&
+				!condition.includes(`needs.${need}.result`)
+			)
+				findings.push(
+					`${file}: ${id} reads needs.${need}.outputs without needs.${need}.result; a skipped ${need} has empty outputs`,
+				);
+	}
+	return findings;
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1080,6 +1153,7 @@ function lintWorkflowYaml(
 	if (!requireDisabledJobs && file !== acceptanceFile)
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
+	if (!requireDisabledJobs) errors.push(...skipPropagationFindings(file, text));
 	lintRouting(errors, file, text);
 	if (file === providerLedgerFile && !requireDisabledJobs)
 		lintProviderLedgerWorkflow(errors, text);

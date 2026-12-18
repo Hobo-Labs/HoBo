@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, promisify } from "node:util";
@@ -80,6 +79,7 @@ import { ciRepositoryFromRemote, validRepository } from "./ci-repository.js";
 export { ciRepositoryFromRemote };
 
 import { CiSetupUsage } from "./ci-command-errors.js";
+import { boundedText } from "./ci-serve.js";
 
 class CiLinkSaveError extends Error {}
 
@@ -231,25 +231,6 @@ function parseSavedRelayOrigin(value: string): string {
 		return trustedOrigin(value);
 	} catch {
 		return relayOriginFromProject(value, true);
-	}
-}
-
-async function boundedText(path: string, limit: number): Promise<string> {
-	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-	try {
-		const stat = await file.stat();
-		if (!stat.isFile() || stat.size > limit) throw new Error("Invalid file.");
-		const buffer = Buffer.alloc(limit + 1);
-		let size = 0;
-		while (size < buffer.length) {
-			const { bytesRead } = await file.read(buffer, size, buffer.length - size);
-			if (!bytesRead) break;
-			size += bytesRead;
-		}
-		if (size > limit) throw new Error("Invalid file.");
-		return buffer.subarray(0, size).toString("utf8");
-	} finally {
-		await file.close();
 	}
 }
 

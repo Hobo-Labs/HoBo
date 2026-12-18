@@ -2386,7 +2386,7 @@ describe("materialize CLI and main build cache job", () => {
 		};
 		for (const [id, next] of [
 			["release-oci-build-tag", "release-oci-build-cli"],
-			["release-oci-build-cli", "release-oci-build-mcp"],
+			["release-oci-build-cli", "relay-release-publish"],
 		] as const) {
 			const block = job(id, next);
 			const fetchAt = block.indexOf("pnpm run pins:fetch ts-autocode");
@@ -2404,8 +2404,10 @@ describe("materialize CLI and main build cache job", () => {
 			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
-		const mcp = job("release-oci-build-mcp", "relay-release-publish");
-		assert.match(mcp, /Download verified hobo-cli OCI layout/);
+		const cli = job("release-oci-build-cli", "relay-release-publish");
+		const mcp = cli.slice(cli.indexOf("- name: Load hobo-cli candidate"));
+		assert.match(mcp, /build-release-oci-image\.mts hobo-mcp/);
 		assert.doesNotMatch(mcp, /ci-deps-recovery|deps-layer|pins:fetch/);
+		assert.equal(release.includes("\n  release-oci-build-mcp:\n"), false);
 	});
 });

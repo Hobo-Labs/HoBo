@@ -16,6 +16,9 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   It returns a refusal on denial or throttling and `undefined` on success.
 - `src/server.ts` — `listTools()` / `callTool(name, input, auth)` dispatching
   through an injected `HoboCli` (wired to a `YardRuntime`).
+  A tool call must answer, so `serve` and `dev --serve` are refused with
+  `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
+  Their `--help` still runs.
 - `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
   `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule.
 
@@ -60,6 +63,12 @@ an injected parser and action transport.
 
 ## Scoped monitoring
 
+Observation tools such as `monitoring-health` answer with an
+`ObservationPage` defined in `data-models/observation_page.cue`. Clients parse
+it with `parseObservationPage` from `@hobo/mcp/observations`, the parser
+generated from that CUE.
+
+
 Pass a verified `AuthContext` to `restrictMonitoring` with an absolute project
 directory, one approved Camp, a profile and an `isCurrent` callback. Check the
 active session, policy version and resource ownership in that callback.
@@ -89,7 +98,7 @@ an observation timestamp. Expose only read-only, side-effect-free projections.
 An absent projection is hidden. The domain catalog is separate from CLI verbs.
 
 Pass no arguments initially and then one returned cursor in `args`.
-Pages contain at most 25 rows and indicate completeness. Cursors expire
+Pages contain at most 25 `ObservationRow` rows and indicate completeness. Cursors expire
 after 60 seconds and are bound to this server, grant and source. Restart a
 query after expiry or a server restart. Each query has three seconds.
 Within a tenant, each budget limits both the verified subject and the acting
@@ -313,11 +322,15 @@ the protocol over `postMessage` itself, and the composing server
 
 **Tools.** `capture_secret {name, writerClientId?, channel?, replace?}`
 (model-visible; `_meta.ui.resourceUri: "ui://hobo/secret-capture"` for an MCP
-Apps host) opens a ticket; `submit_secret_value {ticketId, sealed}` is the
+Apps host) opens a ticket; `submit_secret_value {ticketId, formToken, sealed}` is the
 form's own tool, listed only to an MCP Apps host and with
 `_meta.ui.visibility: ["app"]`; `secret_capture_status {ticketId}` reads a
 ticket's state and reference; `end_secret_capture {}` closes open tickets and
-ends the writer session. Ticket state and key cleanup, writer-session teardown and
+ends the writer session. Each ticket delivers at most one value: submissions
+that race are refused while one is in flight. Stored, authorized, closed and
+expired are final; a capture ended, replaced or expired while its value is
+being delivered stays ended, and the submission is refused with
+`SECRET_CAPTURE_CLOSED` even when the store already took the value. Ticket state and key cleanup, writer-session teardown and
 page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.
@@ -331,6 +344,13 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
 
 ### Security boundaries
 
+- **The form carries a token the model never sees.** Every capture result
+  for an MCP Apps host mints a per-ticket form token and returns it, with the
+  sealing key, in the result `_meta` under `hobo/secretCaptureForm`; the form
+  reads both from there and sends the token with `submit_secret_value`. MCP
+  Apps 2026-01-26 (Data Passing) keeps `_meta` out of model context and
+  delivers it to the view in `ui/notifications/tool-result`. Covered by
+  `test/secret-capture-view.test.ts`.
 - **No network access.** The form loads no external script, stylesheet, font,
   image, or other resource. Only the sealed value goes to the app-owned
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by

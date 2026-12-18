@@ -30,8 +30,9 @@ export type DiscoveredConvexEnv = {
 };
 
 export function resolveConvexRoot(repoRoot: string, root: string): string {
-	const abs = path.resolve(repoRoot, root);
-	if (!abs.startsWith(path.resolve(repoRoot))) {
+	const base = path.resolve(repoRoot);
+	const abs = path.resolve(base, root);
+	if (abs !== base && !abs.startsWith(base + path.sep)) {
 		throw new Error(`convexApp root escapes repo: ${root}`);
 	}
 	return abs;

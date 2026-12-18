@@ -6,11 +6,12 @@ import {
 	lstatSync,
 	mkdirSync,
 	readdirSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 export type ImageStore = Readonly<{
 	rootfs(image: string): Promise<string>;
@@ -129,7 +130,7 @@ export function shiftOwners(
 			shiftOwners(join(path, entry), shift, seen);
 }
 
-async function opaqueDirectories(archive: string): Promise<readonly string[]> {
+async function layerMembers(archive: string): Promise<readonly string[]> {
 	const listing = await new Promise<string>((resolve, reject) => {
 		const child = spawn("tar", ["-t", "-f", archive], {
 			stdio: ["ignore", "pipe", "ignore"],
@@ -141,10 +142,72 @@ async function opaqueDirectories(archive: string): Promise<readonly string[]> {
 		child.on("error", reject);
 		child.on("close", () => resolve(out));
 	});
-	return listing
-		.split("\n")
-		.filter((line) => line.endsWith(".wh..wh..opq"))
-		.map((line) => line.slice(0, -".wh..wh..opq".length));
+	return listing.split("\n").filter((line) => line !== "");
+}
+
+function memberSegments(member: string): readonly string[] {
+	const segments = member
+		.split("/")
+		.filter((segment) => segment !== "" && segment !== ".");
+	if (member.startsWith("/") || segments.includes(".."))
+		throw new Error(`layer member ${JSON.stringify(member)} leaves the rootfs`);
+	return segments;
+}
+
+function existingDirectoryInside(
+	root: string,
+	segments: readonly string[],
+	member: string,
+): string | undefined {
+	const realRoot = realpathSync(root);
+	let path = realRoot;
+	for (const segment of segments) {
+		path = join(path, segment);
+		let stat: ReturnType<typeof lstatSync>;
+		try {
+			stat = lstatSync(path);
+		} catch {
+			return undefined;
+		}
+		if (stat.isSymbolicLink()) {
+			let target: string;
+			try {
+				target = realpathSync(path);
+			} catch {
+				target = "";
+			}
+			if (target !== realRoot && !target.startsWith(`${realRoot}${sep}`))
+				throw new Error(
+					`layer member ${JSON.stringify(member)} passes through a symlink that leaves the rootfs`,
+				);
+			path = target;
+			stat = lstatSync(path);
+		}
+		if (!stat.isDirectory()) return undefined;
+	}
+	return path;
+}
+
+export function prepareLayer(
+	unpacked: string,
+	members: readonly string[],
+): void {
+	const opaque: string[] = [];
+	for (const member of members) {
+		const segments = memberSegments(member);
+		existingDirectoryInside(unpacked, segments.slice(0, -1), member);
+		if (segments.at(-1) === ".wh..wh..opq") {
+			const dir = existingDirectoryInside(
+				unpacked,
+				segments.slice(0, -1),
+				member,
+			);
+			if (dir !== undefined) opaque.push(dir);
+		}
+	}
+	for (const dir of opaque)
+		for (const entry of readdirSync(dir))
+			rmSync(join(dir, entry), { recursive: true, force: true });
 }
 
 const RATE_LIMITED = 429;
@@ -296,12 +359,7 @@ export function createRegistryImageStore(
 					throw new Error(`layer ${layer.digest} failed its digest check`);
 				const archive = join(work, `layer-${index}`);
 				writeFileSync(archive, bytes);
-				for (const opaque of await opaqueDirectories(archive)) {
-					const dir = join(unpacked, opaque);
-					if (existsSync(dir))
-						for (const entry of readdirSync(dir))
-							rmSync(join(dir, entry), { recursive: true, force: true });
-				}
+				prepareLayer(unpacked, await layerMembers(archive));
 				await extract(archive, unpacked);
 				applyWhiteouts(unpacked);
 				rmSync(archive, { force: true });

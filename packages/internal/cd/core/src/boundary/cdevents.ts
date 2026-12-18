@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core";
+import { sha256Hex } from "../sources/json.js";
 import { BoundaryError } from "./errors.js";
 import { isJsonObject, isJsonString } from "./json.js";
+
+export { sha256Hex };
 
 export const CDEVENTS_SPEC = Object.freeze({
 	tag: "v0.5.1",
@@ -75,10 +77,6 @@ export function canonicalJson(value: JsonValue): string {
 		return `{${entries.join(",")}}`;
 	}
 	return JSON.stringify(value);
-}
-
-export function sha256Hex(text: string): string {
-	return createHash("sha256").update(text).digest("hex");
 }
 
 export function cdEventId(

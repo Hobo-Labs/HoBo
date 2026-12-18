@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const PROVEN_NONE =
 	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
@@ -556,13 +557,14 @@ describe("base-controlled attestation verification", () => {
 			mkdirSync(join(workspace, ".hobo"), { recursive: true });
 			const policy = JSON.parse(readFileSync(".hobo/ci.json", "utf8"));
 			const trustedPolicy = (enabled: boolean) =>
-				JSON.stringify({
-					...policy,
-					runnerRouting: {
-						...policy.runnerRouting,
-						mergeGroup: { reusePrFabric: enabled },
-					},
-				});
+				JSON.stringify(
+					withFields(policy, {
+						runnerRouting: {
+							...policy.runnerRouting,
+							mergeGroup: { reusePrFabric: enabled, minPoolHealth: "healthy" },
+						},
+					}),
+				);
 			writeFileSync(
 				join(workspace, ".ci-trusted", ".hobo", "ci.json"),
 				trustedPolicy(false),

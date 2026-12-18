@@ -10,9 +10,9 @@ import {
 	refuse,
 	signCompactJws,
 	thumbprintOf,
-	verifyCompactJws,
 } from "./jose.js";
 import { isJsonNumber, isJsonObject, isJsonString } from "./json.js";
+import { verifyJws } from "./token-verifier.js";
 
 // public-contract: the DPoP proof JWT type (RFC 9449 §4.2).
 export const DPOP_JWT_TYPE = "dpop+jwt";
@@ -108,7 +108,12 @@ export function verifyDpopClaims(
 	if (!jwk.ok) return refuse("proof-invalid", jwk.error.message);
 	if (header.alg !== jwsAlgorithmOf(jwk.value))
 		return refuse("proof-invalid", "The proof algorithm does not fit the key.");
-	if (!verifyCompactJws(decoded, jwk.value))
+	const verified = verifyJws(
+		proof,
+		{ keys: [publicJwkJson(jwk.value)] },
+		{ algorithms: ["ES256", "EdDSA"] },
+	);
+	if (!verified.ok)
 		return refuse("proof-invalid", "the DPoP proof signature does not verify");
 	const { htm, htu, iat, jti, ath } = payload;
 	if (
@@ -136,7 +141,7 @@ export function verifyDpopClaims(
 		return refuse("proof-invalid", "The proof URL does not match the request.");
 	if (
 		!Number.isFinite(iat) ||
-		Math.abs(iat * 1000 - expect.nowMs) > DPOP_SKEW_MS
+		Math.abs(iat * 1000 - expect.nowMs) >= DPOP_SKEW_MS
 	)
 		return refuse(
 			"proof-invalid",
