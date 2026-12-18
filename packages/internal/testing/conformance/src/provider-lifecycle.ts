@@ -190,7 +190,7 @@ function canonicalize(value: JsonValue | undefined): JsonValue {
 	}
 	if (value !== null && isJsonObject(value)) {
 		const source = value;
-		const canonical: JsonBag = {};
+		const canonical: JsonBag = Object.create(null);
 		for (const key of Object.keys(source).sort(compareText)) {
 			canonical[key] = canonicalize(source[key]);
 		}
@@ -309,11 +309,7 @@ export function parseScratchSeed<T>(value: T): readonly ScratchResource[] {
 }
 
 export function parseScratchProvider<T>(value: T): ScratchProvider {
-	const record = requireRecord(
-		value,
-		"SCRATCH_PROVIDER_INVALID",
-		"provider",
-	) as JsonObject;
+	const record = requireRecord(value, "SCRATCH_PROVIDER_INVALID", "provider");
 	for (const verb of ["create", "update", "delete"] as const) {
 		if (!(record[verb] instanceof Function)) {
 			throw new ProviderLifecycleError(
