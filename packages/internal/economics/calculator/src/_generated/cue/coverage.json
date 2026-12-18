@@ -69,7 +69,7 @@
       "supported": true
     },
     {
-      "name": "Observation",
+      "name": "MarketSample",
       "file": "calculator.cue",
       "line": 55,
       "supported": true
