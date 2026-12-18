@@ -1314,3 +1314,5 @@ after each download is unchanged, so a retry can only produce the same verified 
 The optimizexp visual-discovery fixture now creates scripts/checks before writing the token contract, and the verify-dev-bootstrap mutation scratch creates scripts/dev before copying bootstrap.sh, so both harnesses run after the scripts move.
 
 `codegen-drift.mts` reads the shared codegen inputs once per run, `ci-lanes.mts` reads the workspace inventory once per plan, `route-runner.mts` parses `.hobo/ci.json` once per decision, and `dependent-tests.mts` reads each working-tree and base file once per run; the digests and plans are unchanged.
+
+A package's CLEAN stamp in `codegen-drift.mts` also covers its `package.json` and `@hobo/core`'s `src/cue.ts`. Codegen reads the manifest to choose between importing `@hobo/core/cue` and writing a vendored copy of that runtime, so adding or removing the dependency changes the generated parsers; before, a stamp from the old manifest let that drift pass until a full `codegen:check` ran.
