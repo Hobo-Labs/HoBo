@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 export type Redundancy = "none" | "active-passive" | "active-active" | "mirror";
 
 export type ResourceClass = "local" | "anonymous-remote" | "paid-remote";
@@ -174,7 +175,7 @@ export function resolveDeployPlan(
 			reason: "over-replica-budget" as const,
 			detail: `over replica budget (redundancy=${policy.redundancy}, maxReplicas=${replicaLimit})`,
 		})),
-	].sort((left, right) => compareText(left.target.id, right.target.id));
+	].sort((left, right) => compareCodeUnits(left.target.id, right.target.id));
 	const junction =
 		provision.length > 1
 			? {
@@ -206,7 +207,7 @@ function rankTargets(
 	const ranked = [...candidates].sort((left, right) => {
 		const leftRank = targetRank(left, policy.preferLocal);
 		const rightRank = targetRank(right, policy.preferLocal);
-		return leftRank - rightRank || compareText(left.id, right.id);
+		return leftRank - rightRank || compareCodeUnits(left.id, right.id);
 	});
 	if (policy.redundancy !== "active-passive" || !policy.preferLocal) {
 		return ranked;
@@ -274,10 +275,6 @@ function describeProvision(provision: readonly ProvisionedTarget[]): string {
 	return `provision ${provision.length} hosts → ${provision
 		.map(({ target, role }) => `${target.id} ${role}`)
 		.join(" + ")}`;
-}
-
-function compareText(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function assertPlanInput(
