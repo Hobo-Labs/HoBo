@@ -321,12 +321,17 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			maxResponseBytes: 256 * 1024,
 			...(isJsonString(requestBody) && { body: requestBody }),
 		});
-		return new Response(response.body, {
-			status: response.status,
-			headers: response.headers as HeadersInit,
-		});
+		return new Response(
+			NULL_BODY_STATUSES.has(response.status) ? null : response.body,
+			{
+				status: response.status,
+				headers: response.headers as HeadersInit,
+			},
+		);
 	};
 }
+
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
 function servedResponse(response: PactResponse): TransportResponse {
 	const headers = { ...response.headers };
