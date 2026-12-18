@@ -1,3 +1,4 @@
+import { isJsonObject } from "@hobo-labs/core/json-value";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -5,6 +6,7 @@ import {
 	createSecretCaptureApp,
 	END_SECRET_CAPTURE_TOOL,
 	SECRET_CAPTURE_STATUS_TOOL,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
 	SUBMIT_SECRET_VALUE_TOOL,
@@ -26,6 +28,7 @@ type CaptureView = {
 	name: string;
 	state: string;
 	key: { kty: "EC"; crv: "P-256"; x: string; y: string };
+	formToken?: string;
 };
 
 type CaptureModel = {
@@ -52,7 +55,15 @@ const settle = async () => {
 
 function structured(outcome: SecretCaptureOutcome): CaptureView {
 	if (outcome.kind !== "result") throw new Error("expected a tool result");
-	return JSON.parse(JSON.stringify(outcome.result.structuredContent));
+	const shown = outcome.result;
+	const viewOnly = shown._meta?.[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY];
+	return JSON.parse(
+		JSON.stringify(
+			isJsonObject(viewOnly) && isJsonObject(shown.structuredContent)
+				? Object.assign({}, shown.structuredContent, viewOnly)
+				: shown.structuredContent,
+		),
+	);
 }
 
 async function stateOf(real: CaptureHarness, ticketId: string) {
@@ -107,7 +118,7 @@ class Capture implements fc.AsyncCommand<CaptureModel, CaptureHarness> {
 		);
 		if (outcome.kind === "result" && !outcome.result.isError) {
 			const view = structured(outcome);
-			if (!real.views.has(view.ticketId)) real.views.set(view.ticketId, view);
+			real.views.set(view.ticketId, view);
 		}
 		await checkInvariants(model, real);
 	}
@@ -128,7 +139,7 @@ class Submit implements fc.AsyncCommand<CaptureModel, CaptureHarness> {
 		real.inFlight.push(
 			real.app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: view.ticketId, sealed },
+				{ ticketId: view.ticketId, formToken: view.formToken, sealed },
 				APPS,
 			),
 		);
