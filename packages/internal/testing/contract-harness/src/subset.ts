@@ -34,10 +34,42 @@ function runtimeKind<T>(value: T): string {
 	return tagOf.call(value);
 }
 
+interface SubsetRules {
+	readonly exactArrayLength: boolean;
+	readonly ownKeysOnly: boolean;
+}
+
+const RECURSIVE_SUBSET: SubsetRules = {
+	exactArrayLength: false,
+	ownKeysOnly: false,
+};
+
+const PACT_BODY: SubsetRules = {
+	exactArrayLength: true,
+	ownKeysOnly: true,
+};
+
 export function isRecursiveSubset<Expected, Actual>(
 	expected: Expected,
 	actual: Actual,
 	path = "$",
+): boolean {
+	return matchesSubset(expected, actual, path, RECURSIVE_SUBSET);
+}
+
+export function matchesPactBody<Expected, Actual>(
+	expected: Expected,
+	actual: Actual,
+	path = "$",
+): boolean {
+	return matchesSubset(expected, actual, path, PACT_BODY);
+}
+
+function matchesSubset<Expected, Actual>(
+	expected: Expected,
+	actual: Actual,
+	path: string,
+	rules: SubsetRules,
 ): boolean {
 	if (strictlyEqual<Expected | Actual>(expected, actual)) {
 		return true;
@@ -52,11 +84,17 @@ export function isRecursiveSubset<Expected, Actual>(
 	}
 
 	if (Array.isArray(expected)) {
-		if (!Array.isArray(actual) || expected.length > actual.length) {
+		if (!Array.isArray(actual)) {
+			return false;
+		}
+		const lengthMatches = rules.exactArrayLength
+			? expected.length === actual.length
+			: expected.length <= actual.length;
+		if (!lengthMatches) {
 			return false;
 		}
 		return expected.every((item, index) =>
-			isRecursiveSubset(item, actual[index], `${path}[${index}]`),
+			matchesSubset(item, actual[index], `${path}[${index}]`, rules),
 		);
 	}
 
@@ -64,8 +102,10 @@ export function isRecursiveSubset<Expected, Actual>(
 		if (!isComparedRecord(actual)) {
 			return false;
 		}
-		return Object.keys(expected).every((key) =>
-			isRecursiveSubset(expected[key], actual[key], `${path}.${key}`),
+		return Object.keys(expected).every(
+			(key) =>
+				(!rules.ownKeysOnly || Object.hasOwn(actual, key)) &&
+				matchesSubset(expected[key], actual[key], `${path}.${key}`, rules),
 		);
 	}
 

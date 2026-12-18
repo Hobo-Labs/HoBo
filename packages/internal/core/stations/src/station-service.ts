@@ -59,6 +59,7 @@ export function foldStationEvents(
 		const data = event.data;
 		switch (event.type) {
 			case STATION_EVENTS.Created: {
+				if (occupancy) break;
 				const isolation = data.isolation as StationIsolation;
 				const bootstrapHash = data.bootstrapRailHash as
 					| `sha256:${string}`
@@ -133,6 +134,7 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailActivated: {
 				const hash = data.contentHash as `sha256:${string}` | undefined;
 				const isBootstrap = data.isBootstrap === true;
+				if (hash !== undefined && retiredHashes.has(hash)) break;
 				if (occupancy && hash) {
 					occupancy.activeRailHash = hash;
 					occupancy.bootstrapActive = isBootstrap;
@@ -165,7 +167,8 @@ export function foldStationEvents(
 					rails[hash] = Object.freeze({
 						...rails[hash],
 						activationStatus:
-							event.type === STATION_EVENTS.RailRetired
+							event.type === STATION_EVENTS.RailRetired ||
+							retiredHashes.has(hash)
 								? ("retired" as const)
 								: ("approved" as const),
 					});
