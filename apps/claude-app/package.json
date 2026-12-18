@@ -19,6 +19,7 @@
 		"webUi": true
 	},
 	"dependencies": {
+		"@hobo/cli-shell": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/mcp": "workspace:*",
 		"@hobo/ui-widgets": "workspace:*",

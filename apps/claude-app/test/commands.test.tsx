@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+import { CANONICAL_VERBS } from "@hobo/cli-shell/verbs";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CommandSettings } from "../src/_generated/cue/claude_app/types.js";
+import type { CommandCaller, CommandInput } from "../src/command-run.js";
+import { type SettingsStore, settingsPath } from "../src/command-settings.js";
+import { Commands } from "../src/commands.js";
+import { replyData } from "../src/reply-data.js";
+import {
+	parseHelp,
+	quoteArgs,
+	tokenize,
+	VERB_TOOLS,
+	VERBS,
+	verbEntry,
+} from "../src/verb-catalog.js";
+
+afterEach(cleanup);
+
+type Call = Readonly<{ tool: string; input: CommandInput }>;
+
+function envelope(code: string) {
+	return {
+		content: [
+			{
+				type: "text",
+				text: JSON.stringify({
+					ok: true,
+					status: "ok",
+					code,
+					message: `${code} message`,
+					remediation: [],
+				}),
+			},
+		],
+	};
+}
+
+function recordingCaller(answer: (tool: string) => Promise<void>) {
+	const calls: Call[] = [];
+	const caller: CommandCaller = {
+		callTool: async (_server, tool, input) => {
+			calls.push({ tool, input });
+			return answer(tool).then(() => envelope(`HOBO_${tool.toUpperCase()}`));
+		},
+	};
+	return { caller, calls };
+}
+
+function memorySettings(initial?: CommandSettings) {
+	const docs = new Map<string, CommandSettings>();
+	if (initial !== undefined) docs.set(settingsPath("u1"), initial);
+	const db: SettingsStore = {
+		doc: (path) => ({
+			get: async () => ({
+				exists: docs.has(path),
+				data: () => ({ ...docs.get(path) }),
+			}),
+			set: async (data) => {
+				docs.set(path, data);
+			},
+		}),
+	};
+	return { access: { db, userId: "u1" }, docs };
+}
+
+describe("verb catalog", () => {
+	it("offers every HoBo verb and none of the owner secret tools", () => {
+		expect(VERB_TOOLS).toEqual(CANONICAL_VERBS.map((verb) => verb.name));
+		expect(VERB_TOOLS).not.toContain("capture_secret");
+		expect(VERBS.find((verb) => verb.name === "down")?.effect).toBe(
+			"destructive",
+		);
+		expect(VERBS.find((verb) => verb.name === "doctor")?.effect).toBe("read");
+		expect(VERBS.find((verb) => verb.name === "up")?.effect).toBe("change");
+	});
+
+	it("reads usage, option lines and runnable examples from help text", () => {
+		const help = parseHelp(
+			"doctor",
+			[
+				"Usage:",
+				"  hobo doctor [--offline]",
+				"",
+				"Role: diagnostics",
+				"",
+				"Signed-in options:",
+				"  --assist  Ask an agent.",
+				"  --fix     Repair permissions.",
+				"",
+				"Examples:",
+				'  hobo doctor --home "/tmp/my home"',
+				"  hobo doctor",
+				"  hobo up",
+			].join("\n"),
+		);
+		expect(help.usage).toEqual(["hobo doctor [--offline]"]);
+		expect(help.about).toEqual([
+			"Signed-in options:\n--assist — Ask an agent.\n--fix — Repair permissions.",
+		]);
+		expect(help.examples).toEqual([["--home", "/tmp/my home"]]);
+	});
+
+	it("does not repeat the summary at the start of the help", () => {
+		const entry = verbEntry(
+			{ name: "plan", role: "read-only", summary: "Dry-run the up decision" },
+			"Role: read-only\n\nDry-run the up decision (read-only): parse the Bindle.\n",
+		);
+		expect(entry.about).toEqual(["Parse the Bindle."]);
+	});
+
+	it("round-trips quoted arguments", () => {
+		const args = tokenize(`list --name "two words" 'it''s'`);
+		expect(args).toEqual(["list", "--name", "two words", "its"]);
+		expect(tokenize(quoteArgs(["a b", "c"]))).toEqual(["a b", "c"]);
+	});
+});
+
+describe("reply data", () => {
+	it("hides the echoed command and shows record arrays as a table", () => {
+		const node = replyData({
+			command: "recipes",
+			recipes: [
+				{ recipeId: "r1", yardCount: 2, sponsored: false },
+				{ recipeId: "r2", yardCount: 1, sponsored: true },
+			],
+		});
+		expect(node?.kind).toBe("fields");
+		if (node?.kind !== "fields") return;
+		expect(node.entries.map((entry) => entry.label)).toEqual(["Recipes"]);
+		const table = node.entries[0]?.node;
+		expect(table?.kind).toBe("table");
+		if (table?.kind !== "table") return;
+		expect(table.table.columns.map((column) => column.label)).toEqual([
+			"Recipe id",
+			"Yard count",
+			"Sponsored",
+		]);
+		expect(table.table.rows).toHaveLength(2);
+	});
+
+	it("shows nothing when only the echoed command remains", () => {
+		expect(replyData({ command: "doctor" })).toBeUndefined();
+		expect(replyData(undefined)).toBeUndefined();
+	});
+});
+
+describe("Commands", () => {
+	it("runs a verb in the saved project folder and Camp", async () => {
+		const { caller, calls } = recordingCaller(async () => undefined);
+		const { access } = memorySettings({ project: "/srv/shop", camp: "edge" });
+		render(<Commands caller={caller} verbs={VERBS} access={access} />);
+		await waitFor(() =>
+			expect(
+				(screen.getByLabelText("Project folder") as HTMLInputElement).value,
+			).toBe("/srv/shop"),
+		);
+		fireEvent.click(screen.getByRole("button", { name: /^recipes / }));
+		fireEvent.change(screen.getByLabelText("Arguments"), {
+			target: { value: "list" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Run hobo recipes" }));
+		expect(await screen.findByText("HOBO_RECIPES")).toBeTruthy();
+		expect(calls).toEqual([
+			{
+				tool: "recipes",
+				input: { args: ["list"], cwd: "/srv/shop", camp: "edge" },
+			},
+		]);
+	});
+
+	it("saves the project folder to the viewer's private settings", async () => {
+		const { caller } = recordingCaller(async () => undefined);
+		const { access, docs } = memorySettings();
+		render(<Commands caller={caller} verbs={VERBS} access={access} />);
+		const folder = screen.getByLabelText("Project folder");
+		fireEvent.change(folder, { target: { value: " /srv/app " } });
+		fireEvent.blur(folder);
+		expect(await screen.findByText("Saved")).toBeTruthy();
+		expect(docs.get("data/users/u1/commands")).toEqual({
+			project: "/srv/app",
+			camp: "",
+		});
+	});
+
+	it("asks before a verb that removes resources", async () => {
+		const { caller, calls } = recordingCaller(async () => undefined);
+		render(<Commands caller={caller} verbs={VERBS} />);
+		fireEvent.click(screen.getByRole("button", { name: /^down / }));
+		fireEvent.click(screen.getByRole("button", { name: "Run hobo down" }));
+		expect(screen.getByRole("alert").textContent).toContain("Run it?");
+		expect(calls).toHaveLength(0);
+		fireEvent.click(screen.getByRole("button", { name: "Run hobo down" }));
+		expect(await screen.findByText("HOBO_DOWN")).toBeTruthy();
+		expect(calls).toHaveLength(1);
+	});
+
+	it("stops waiting for a slow command", async () => {
+		const caller: CommandCaller = {
+			callTool: (_server, _tool, _input, options) =>
+				new Promise((_resolve, reject) => {
+					options?.signal?.addEventListener("abort", () =>
+						reject({ code: "cancelled", message: "aborted" }),
+					);
+				}),
+		};
+		render(<Commands caller={caller} verbs={VERBS} />);
+		fireEvent.click(screen.getByRole("button", { name: "Run hobo doctor" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+		expect(
+			await screen.findByText(
+				"Stopped waiting. HoBo may still finish the command.",
+			),
+		).toBeTruthy();
+	});
+
+	it("explains a reply with Claude on request", async () => {
+		const { caller } = recordingCaller(async () => undefined);
+		const sample = vi.fn(async () => ({
+			text: "Everything is fine.",
+			truncated: false,
+		}));
+		render(<Commands caller={caller} verbs={VERBS} sample={sample} />);
+		fireEvent.click(screen.getByRole("button", { name: "Run hobo doctor" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Explain with Claude" }),
+		);
+		expect(await screen.findByText("Everything is fine.")).toBeTruthy();
+		expect(sample).toHaveBeenCalledTimes(1);
+	});
+});

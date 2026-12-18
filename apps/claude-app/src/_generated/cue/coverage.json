@@ -1,6 +1,6 @@
 {
-  "supported": 5,
-  "total": 5,
+  "supported": 7,
+  "total": 7,
   "definitions": [
     {
       "name": "ActionOutcome",
@@ -12,6 +12,18 @@
       "name": "CallFailure",
       "file": "action_outcome.cue",
       "line": 14,
+      "supported": true
+    },
+    {
+      "name": "CommandReply",
+      "file": "command_reply.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CommandSettings",
+      "file": "command_reply.cue",
+      "line": 15,
       "supported": true
     },
     {

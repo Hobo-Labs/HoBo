@@ -65,7 +65,7 @@ it("composes a dashboard on request, pins it and replays it", async () => {
 		/>,
 	);
 	expect(sample).not.toHaveBeenCalled();
-	expect(screen.queryByRole("navigation")).toBeNull();
+	expect(screen.queryByRole("navigation", { name: "Dashboards" })).toBeNull();
 	openComposer();
 	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
 		target: { value: "Show deployments" },
@@ -167,7 +167,9 @@ it("shows the default widgets whose tools are served and drops the rest", () => 
 it("shows how to connect, not empty cards, when the monitor serves nothing", () => {
 	const onRetry = vi.fn();
 	render(<Workspace mcp={quiet} servedTools={[]} onRetry={onRetry} />);
-	expect(screen.getByRole("heading", { name: "Connect HoBo" })).toBeTruthy();
+	expect(
+		screen.getByRole("heading", { name: "Connect HoBo Monitor" }),
+	).toBeTruthy();
 	expect(screen.queryByRole("article")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Check again" }));
 	expect(onRetry).toHaveBeenCalledTimes(1);

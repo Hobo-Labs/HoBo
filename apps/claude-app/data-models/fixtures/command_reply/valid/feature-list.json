@@ -1,0 +1,11 @@
+{
+	"ok": true,
+	"status": "ok",
+	"code": "HOBO_FEATURE_LIST",
+	"message": "hobo feature: 1 flag(s)",
+	"remediation": [],
+	"data": {
+		"command": "feature",
+		"flags": [{ "key": "example-feature", "state": "ENABLED", "percentage": 50 }]
+	}
+}
