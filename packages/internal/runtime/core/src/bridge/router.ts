@@ -51,8 +51,12 @@ export function isSubsetMatch(
 		if (!actual || !isJsonObject(actual) || Array.isArray(actual)) {
 			return false;
 		}
+		const actualRecord = actual as JsonObject;
 		return Object.entries(expected as JsonObject).every(([key, value]) =>
-			isSubsetMatch(value, (actual as JsonObject)[key]),
+			isSubsetMatch(
+				value,
+				Object.hasOwn(actualRecord, key) ? actualRecord[key] : undefined,
+			),
 		);
 	}
 	return Object.is(expected, actual);

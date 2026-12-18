@@ -6,6 +6,11 @@ import {
 	createInMemoryVault,
 	TokenBroker,
 } from "../src/index.js";
+import {
+	FIXTURE_NOW,
+	fixtureIdentityService,
+	issueFixtureSvid,
+} from "./support/issued-svid.js";
 
 const TENANT = "tenant-a";
 const USER = { kind: "user" as const, id: "user:alice" };
@@ -219,7 +224,7 @@ describe("first-class Connection aggregate", () => {
 		}
 	});
 
-	it("token broker mints connection-obo tokens with connectionId on grant", () => {
+	it("token broker mints connection-obo tokens with connectionId on grant", async () => {
 		const svc = service();
 		svc.create({
 			provider: "task-service",
@@ -231,26 +236,35 @@ describe("first-class Connection aggregate", () => {
 		});
 		const { connection } = svc.authorize({ idOrAlias: "work", actor: USER });
 
+		const identity = fixtureIdentityService();
+		const svid = await issueFixtureSvid(identity, {
+			tenant: TENANT,
+			agentName: "alice",
+			scope: {
+				port: "hobo:connector",
+				resource: "task-service",
+				verbs: ["call", "read", "write"],
+			},
+			audience: "hobo-gateway",
+		});
 		const broker = new TokenBroker({
 			vault: vault(),
+			identity,
 			audience: "task-service",
 		});
-		const svidBag = {
-			identityId: "id-1",
-			subject: `spiffe://hobo/${TENANT}/user/alice`,
-			// SVID scope must authorize the grant scope (port/resource/verbs).
-			scope: [
-				{
+		const forged: ActiveSvidRecord = { ...svid };
+		expect(
+			broker.grantForDeploy({
+				svid: forged,
+				scope: {
 					port: "hobo:connector",
 					resource: "task-service",
-					verbs: ["call", "read", "write"],
+					action: "call",
 				},
-			],
-			expiresAt: "2099-01-01T00:00:00.000Z",
-			svidRef: "svidref://1",
-		};
-		// SAFETY: test fixture is an ActiveSvidRecord at this broker grant boundary.
-		const svid = svidBag as ActiveSvidRecord;
+				deployId: "deploy-forged",
+				now: FIXTURE_NOW,
+			}),
+		).toMatchObject({ status: "denied", reason: "svid-not-current" });
 
 		const grant = broker.grantForDeploy({
 			svid,
@@ -260,6 +274,7 @@ describe("first-class Connection aggregate", () => {
 				action: "call",
 			},
 			deployId: "deploy-1",
+			now: FIXTURE_NOW,
 			connectionId: connection.id,
 			connectionCredentialRef: must(
 				connection.credentialRef,

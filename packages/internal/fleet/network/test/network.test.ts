@@ -2,6 +2,7 @@ import { parseTenantId } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import pact from "../contracts/managed-dns.pact.json" with { type: "json" };
 import {
+	assertLocalNamedEndpointBackend,
 	createBillingAggregator,
 	createMemoryDnsProvider,
 	createPublicDnsManager,
@@ -84,6 +85,35 @@ describe("managed DNS contract", () => {
 		expect(await provider.list(parseTenantId("another-tenant"), zone)).toEqual(
 			[],
 		);
+	});
+});
+
+describe("local air-gap", () => {
+	const local = (resourceEnv?: string) => {
+		const request: Parameters<typeof assertLocalNamedEndpointBackend>[0] = {
+			mode: "local",
+			backendUrl: "http://127.0.0.1:3000",
+		};
+		return assertLocalNamedEndpointBackend(
+			resourceEnv === undefined ? request : { ...request, resourceEnv },
+		);
+	};
+
+	it("binds a loopback backend for a local or unstated env", () => {
+		expect(local().ok).toBe(true);
+		expect(local("local").ok).toBe(true);
+		expect(local("local-dev").ok).toBe(true);
+	});
+
+	it("refuses a resource whose env it does not recognise", () => {
+		expect(local("prdo")).toMatchObject({
+			ok: false,
+			code: "local-airgap-env",
+		});
+		expect(local("production")).toMatchObject({
+			ok: false,
+			code: "local-airgap-env",
+		});
 	});
 });
 

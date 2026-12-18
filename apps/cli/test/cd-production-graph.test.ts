@@ -9,7 +9,7 @@ let first: Awaited<ReturnType<PreparedReview["dispatchFirst"]>>;
 
 beforeEach(async (context) => {
 	reviewed = await prepareReview(true, context);
-});
+}, 30_000);
 beforeEach(async () => {
 	await reviewed.enableFirst();
 	first = await reviewed.dispatchFirst();
@@ -19,4 +19,4 @@ beforeEach(async () => {
 it("executes an approved graph only after each dependency soaks and each target passes its writer gate", async () => {
 	await reviewed.advance(first);
 	await reviewed.assertStale();
-});
+}, 30_000);

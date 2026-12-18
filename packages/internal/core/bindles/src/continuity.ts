@@ -196,12 +196,12 @@ export function isContinuityAnnotation(
 }
 
 function numberAt(config: JsonObject, key: string): number | undefined {
-	const value = config[key];
+	const value = Object.hasOwn(config, key) ? config[key] : undefined;
 	return Number.isFinite(value) ? Number(value) : undefined;
 }
 
 function stringAt(config: JsonObject, key: string): string | undefined {
-	const value = config[key];
+	const value = Object.hasOwn(config, key) ? config[key] : undefined;
 	return value === undefined || value === null ? undefined : String(value);
 }
 

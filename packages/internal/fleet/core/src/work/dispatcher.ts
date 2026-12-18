@@ -55,6 +55,7 @@ const OFFER_TTL_MS = 10 * 60_000;
 const EARLY_CLAIMS = 3;
 const EARLY_WINDOW_MS = 60 * 60_000;
 const HANDLED_MS = 30 * 60_000;
+const REMEMBERED_LIMIT = 4_096;
 
 type OpenOffer = {
 	readonly offer: WorkOffer;
@@ -74,6 +75,19 @@ function decodeClaim(envelope: SignedEnvelope): Claim | undefined {
 	}
 }
 
+function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
+	if (!map.has(key) && map.size >= REMEMBERED_LIMIT) {
+		const oldest = map.keys().next();
+		if (oldest.done !== true) map.delete(oldest.value);
+	}
+	map.set(key, value);
+}
+
+function insideEarlyWindow(envelope: SignedEnvelope, nowMs: number): boolean {
+	const at = Date.parse(decodeClaim(envelope)?.claimedAt ?? "");
+	return Number.isFinite(at) && nowMs - at < EARLY_WINDOW_MS;
+}
+
 export function dispatcher(
 	deps: Readonly<{
 		self: DeviceKeys;
@@ -88,7 +102,7 @@ export function dispatcher(
 	const open = new Map<WorkDigest, OpenOffer>();
 	const handled = new Map<WorkDigest, number>();
 	const early = new Map<string, SignedEnvelope[]>();
-	const reported = new Set<string>();
+	const reported = new Map<string, number>();
 	const observations = createObservationCache(bus.registry);
 	const subscriptions: Subscription[] = [];
 	let subscribedFleets = "";
@@ -218,6 +232,13 @@ export function dispatcher(
 		const nowMs = deps.now();
 		for (const [digest, until] of handled)
 			if (until <= nowMs) handled.delete(digest);
+		for (const [key, until] of reported)
+			if (until <= nowMs) reported.delete(key);
+		for (const [key, claims] of early) {
+			const kept = claims.filter((claim) => insideEarlyWindow(claim, nowMs));
+			if (kept.length === 0) early.delete(key);
+			else early.set(key, kept);
+		}
 		for (const [digest, entry] of open)
 			if (entry.state === "open" && Date.parse(entry.offer.expiresAt) <= nowMs)
 				open.delete(digest);
@@ -306,7 +327,7 @@ export function dispatcher(
 			await discard(fleet, digest, "not-entitled", claimant);
 			const key = `${claimant}.${digest}.${claim?.claimedAt ?? ""}`;
 			if (reported.has(key)) return;
-			reported.add(key);
+			remember(reported, key, nowMs + EARLY_WINDOW_MS);
 			return sendReport(
 				create(ViolationReportSchema, {
 					kind: "claim-not-entitled",
@@ -319,10 +340,9 @@ export function dispatcher(
 		if (verdict === "early") {
 			await discard(fleet, digest, "early", claimant);
 			const key = `${claimant}.${digest}`;
-			const seen = (early.get(key) ?? []).filter((prior) => {
-				const at = Date.parse(decodeClaim(prior)?.claimedAt ?? "");
-				return Number.isFinite(at) && nowMs - at < EARLY_WINDOW_MS;
-			});
+			const seen = (early.get(key) ?? []).filter((prior) =>
+				insideEarlyWindow(prior, nowMs),
+			);
 			if (
 				!seen.some(
 					(prior) => decodeClaim(prior)?.claimedAt === claim?.claimedAt,
@@ -330,7 +350,7 @@ export function dispatcher(
 			)
 				seen.push(envelope);
 			if (seen.length < EARLY_CLAIMS) {
-				early.set(key, seen);
+				remember(early, key, seen);
 				return;
 			}
 			early.delete(key);

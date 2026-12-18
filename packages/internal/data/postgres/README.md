@@ -971,7 +971,9 @@ that the rest of the package accepts as-is:
 `buildPgDumpArgv` and its siblings take the parsed target, never the raw fields,
 so there is no code path that re-checks an identifier and no code path that
 forgets to. `assertArgvSafe` re-scans the finished array only as a backstop for
-a future edit that adds a field without a parser.
+a future edit that adds a field without a parser. `parsePostgresNativeTicket`
+reads each ticket field as an own property only, so a field is never taken
+from `Object.prototype`.
 
 The protobuf records in `data-models/postgres_capability.proto` are the wire
 projection of these parsed types, and `postgres_capability.cue` carries the

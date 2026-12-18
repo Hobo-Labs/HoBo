@@ -376,4 +376,38 @@ describe("agent guardrail consumer boundary", () => {
 			true,
 		);
 	});
+
+	it("requires every approval obligation, not only the first", () => {
+		const blocked = evaluateAgentGuardrail({
+			request: decisionRequest({
+				action: "hobo:deployment:apply",
+				context: { costEstimateUsd: 10_000 },
+			}),
+			policy: agentPolicy({ spendCapUsd: 1 }),
+			meteringView: meteringView(),
+		});
+		const obligations: readonly JsonObject[] =
+			blocked.events[0].data.obligations;
+		expect(obligations.map((obligation) => obligation.kind).sort()).toEqual([
+			"agent.approval.required",
+			"spend.agent-cap-approval",
+		]);
+		const satisfy = (obligation: JsonObject) =>
+			obligationSatisfied({
+				id: obligation.id,
+				effectRef: obligation.effectRef,
+				agentId: obligation.agentId,
+				action: obligation.action,
+			});
+
+		for (const only of obligations) {
+			expect(
+				canAgentProceed([...blocked.events, satisfy(only)]).canProceed,
+			).toBe(false);
+		}
+		expect(
+			canAgentProceed([...blocked.events, ...obligations.map(satisfy)])
+				.canProceed,
+		).toBe(true);
+	});
 });
