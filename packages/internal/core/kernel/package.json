@@ -16,13 +16,25 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./constant-time": {
+			"types": "./dist/constant-time.d.ts",
+			"default": "./dist/constant-time.js"
+		},
 		"./cue": {
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./decision": {
+			"types": "./dist/decision.d.ts",
+			"default": "./dist/decision.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
+		},
+		"./freshness": {
+			"types": "./dist/freshness.d.ts",
+			"default": "./dist/freshness.js"
 		},
 		"./eventstore": {
 			"types": "./dist/ports/eventstore.d.ts",
@@ -48,6 +60,10 @@
 			"types": "./dist/ports/sqlite.d.ts",
 			"default": "./dist/ports/sqlite.js"
 		},
+		"./source-literals": {
+			"types": "./dist/source-literals.d.ts",
+			"default": "./dist/source-literals.js"
+		},
 		"./notification": {
 			"types": "./dist/ports/notification.d.ts",
 			"default": "./dist/ports/notification.js"
@@ -60,9 +76,17 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./untrusted-record": {
+			"types": "./dist/untrusted-record.d.ts",
+			"default": "./dist/untrusted-record.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
+		},
+		"./hobo-home": {
+			"types": "./dist/hobo-home.d.ts",
+			"default": "./dist/hobo-home.js"
 		},
 		"./delivery-coverage": {
 			"types": "./dist/ports/delivery-coverage.d.ts",
@@ -84,17 +108,21 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"test": "pnpm run build && vitest run --config ../../../../vitest.config.ts test/",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run --config ../../../../vitest.config.ts test/",
 		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
 		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider"
 	},
 	"devDependencies": {
+		"@cedar-policy/cedar-wasm": "4.15.0",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@stryker-mutator/core": "^10.1.1",
 		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^22.15.3",
 		"fast-check": "^4.3.0",
-		"vitest": "^5.1.2"
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2",
+		"yaml": "2.9.1"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0"
