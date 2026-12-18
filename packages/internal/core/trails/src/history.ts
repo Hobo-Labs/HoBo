@@ -33,6 +33,21 @@ export class TrailHistoryStore {
 		);
 	}
 
+	recordedChecksum(
+		trailId: string,
+		stepId: string,
+		target: string,
+		tenant: string,
+	): TrailHistoryEntry["checksum"] | undefined {
+		return this.entries.find(
+			(e) =>
+				e.trailId === trailId &&
+				e.stepId === stepId &&
+				e.target === target &&
+				e.tenant === tenant,
+		)?.checksum;
+	}
+
 	isApplied(
 		trailId: string,
 		stepId: string,
@@ -64,9 +79,7 @@ export class TrailHistoryStore {
 		if (existing) {
 			if (existing.checksum !== full.checksum) {
 				throw Object.assign(
-					new Error(
-						`trail history checksum mismatch for ${full.trailId}/${full.stepId}`,
-					),
+					new Error(trailHistoryChecksumMismatch(full.trailId, full.stepId)),
 					{ code: "trail-history-checksum" },
 				);
 			}
@@ -105,4 +118,11 @@ export class TrailHistoryStore {
 
 export function stepChecksum(step: TrailStep): `sha256:${string}` {
 	return `sha256:${createHash("sha256").update(JSON.stringify(step)).digest("hex")}`;
+}
+
+export function trailHistoryChecksumMismatch(
+	trailId: string,
+	stepId: string,
+): string {
+	return `trail history checksum mismatch for ${trailId}/${stepId}`;
 }
