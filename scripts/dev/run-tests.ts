@@ -5,6 +5,11 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { sanitizeNodeOptions } from "../lib/env.ts";
+import {
+	checkPositiveInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import {
@@ -23,8 +28,16 @@ const categoryArg = process.argv.find((arg) => arg.startsWith("--category="));
 const category = categoryArg?.slice("--category=".length) ?? "unit";
 const finalValidation = process.argv.includes("--final");
 const changedScope = process.argv.includes("--changed");
-const runTimeoutMs =
-	Number.parseInt(process.env.HOBO_TEST_RUN_TIMEOUT_MS ?? "", 10) || 600_000;
+const runTimeoutMs = inputOrDefault(
+	"HOBO_TEST_RUN_TIMEOUT_MS",
+	readEnvironment(
+		process.env,
+		"HOBO_TEST_RUN_TIMEOUT_MS",
+		checkPositiveInteger,
+		"number",
+	),
+	600_000,
+);
 const isAgent =
 	process.env.CI_AGENT === "true" ||
 	process.env.CODEX === "true" ||
@@ -156,24 +169,25 @@ const configPath = join(configDir, "vitest.config.mjs");
 const baseConfigUrl = pathToFileURL(
 	resolve(process.cwd(), "vitest.config.ts"),
 ).href;
-const configuredMaxWorkers = Math.max(
-	1,
-	Number.parseInt(
-		process.env.HOBO_TEST_MAX_WORKERS ??
-			process.env.HOBO_RELEVANT_CHECK_CONCURRENCY ??
-			"4",
-		10,
-	) || 4,
+const maxWorkers = inputOrDefault(
+	"HOBO_TEST_MAX_WORKERS",
+	readEnvironment(
+		process.env,
+		"HOBO_TEST_MAX_WORKERS",
+		checkPositiveInteger,
+		"number",
+	),
+	inputOrDefault(
+		"HOBO_RELEVANT_CHECK_CONCURRENCY",
+		readEnvironment(
+			process.env,
+			"HOBO_RELEVANT_CHECK_CONCURRENCY",
+			checkPositiveInteger,
+			"number",
+		),
+		4,
+	),
 );
-const parsedMemoryMaxWorkers = Number.parseInt(
-	process.env.HOBO_TEST_MAX_WORKERS ?? "",
-	10,
-);
-const memoryMaxWorkers =
-	Number.isInteger(parsedMemoryMaxWorkers) && parsedMemoryMaxWorkers > 0
-		? parsedMemoryMaxWorkers
-		: configuredMaxWorkers;
-const maxWorkers = Math.min(configuredMaxWorkers, memoryMaxWorkers);
 const progressReporter = resolve(
 	process.cwd(),
 	"scripts",

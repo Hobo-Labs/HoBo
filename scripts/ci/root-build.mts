@@ -5,6 +5,7 @@ import {
 	readWorkspace,
 	type WorkspacePackage,
 } from "../dev/build-workspace.mts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import { spawnTurbo } from "./turbo-invoke.mts";
 
@@ -38,7 +39,11 @@ export function rootBuildPlan(
 		ids.size !== tasks.length
 	)
 		return;
-	const byName = new Map(workspace.map((pkg) => [pkg.name, pkg]));
+	const byName = uniqueEntries(
+		workspace,
+		(pkg) => pkg.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const internal: WorkspacePackage[] = [];
 	const external: string[] = [];
 	for (const task of tasks) {

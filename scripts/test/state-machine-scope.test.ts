@@ -391,7 +391,12 @@ describe("state-machine-scope", () => {
 		].map((match) => match[1] ?? "");
 		assert.deepEqual(
 			imports.filter((name) => !name.startsWith("node:")).sort(),
-			["../lib/read-stdin.mts", "./affected-lanes.mts", "./job-scope.mts"],
+			[
+				"../lib/input-schemas.mts",
+				"../lib/read-stdin.mts",
+				"./affected-lanes.mts",
+				"./job-scope.mts",
+			],
 		);
 	});
 

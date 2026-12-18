@@ -4,6 +4,11 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
+import {
 	type DockerCommandResult,
 	executeRunnerJobDiskPrune,
 	parseDfAvailBytes,
@@ -33,7 +38,11 @@ export function sampleAvailBytes(
 export function dockerReachable(
 	env: Readonly<Record<string, string | undefined>>,
 ): boolean {
-	const sock = env.HOBO_CI_DOCKER_SOCK?.trim() || "/var/run/docker.sock";
+	const sock = inputOrDefault(
+		"HOBO_CI_DOCKER_SOCK",
+		readEnvironment(env, "HOBO_CI_DOCKER_SOCK", checkInputText),
+		"/var/run/docker.sock",
+	);
 	try {
 		return statSync(sock).isSocket();
 	} catch {

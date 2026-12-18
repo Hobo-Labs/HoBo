@@ -22,6 +22,12 @@ describe("turbo-invoke", () => {
 		writeFileSync(join(dir, "task.tar.zst"), "");
 		assert.equal(turboCacheEmpty(env), false);
 	});
+	it("refuses a blank cache directory instead of reading the default one", () => {
+		assert.throws(
+			() => turboCacheEmpty({ TURBO_CACHE_DIR: " " }),
+			/TURBO_CACHE_DIR is invalid/,
+		);
+	});
 	it("uses mise for install-free planners", () => {
 		assert.deepEqual(resolveTurboInvoke({ HOBO_TURBO_INVOKER: "mise" }), {
 			command: "mise",

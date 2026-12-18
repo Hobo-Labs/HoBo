@@ -4,6 +4,11 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildWorkspace, readWorkspace } from "../dev/build-workspace.mts";
+import {
+	checkPositiveInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 import {
 	changedFiles,
@@ -163,7 +168,16 @@ if (
 		1,
 		Math.min(
 			availableParallelism(),
-			Number(process.env.HOBO_TEST_MAX_WORKERS) || 1,
+			inputOrDefault(
+				"HOBO_TEST_MAX_WORKERS",
+				readEnvironment(
+					process.env,
+					"HOBO_TEST_MAX_WORKERS",
+					checkPositiveInteger,
+					"number",
+				),
+				1,
+			),
 		),
 	);
 	console.time("Pricing build");

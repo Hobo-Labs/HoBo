@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	affectedLanes,
 	cliRootFileReader,
@@ -268,7 +269,11 @@ export function workspaceInstallDirs(
 	builds: Iterable<string>,
 	testsByDir: Iterable<string>,
 ): string[] | undefined {
-	const namesByDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
+	const workspacesByDir = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.dir,
+		(first, second) => first.name === second.name,
+	);
 	const root: {
 		dependencies?: Record<string, string>;
 		devDependencies?: Record<string, string>;
@@ -291,7 +296,7 @@ export function workspaceInstallDirs(
 		seeds.add(build);
 	}
 	for (const dir of testsByDir) {
-		const name = namesByDir.get(dir);
+		const name = workspacesByDir.get(dir)?.name;
 		if (!name) return undefined;
 		seeds.add(name);
 		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");

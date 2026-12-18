@@ -1,3 +1,9 @@
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "./input-schemas.mts";
+
 export type ReleaseTrain = "full" | "sdk" | "cli";
 
 export type ParsedReleaseRef = {
@@ -185,4 +191,14 @@ export function npmPublishArgs(
 		args.push("--tag", parsed.npmDistTag);
 	}
 	return args;
+}
+
+export function releaseCheckoutRef(
+	env: Readonly<Record<string, string | undefined>>,
+): string {
+	return inputOrDefault(
+		"HOBO_RELEASE_CHECKOUT_REF",
+		readEnvironment(env, "HOBO_RELEASE_CHECKOUT_REF", checkInputText),
+		"HEAD",
+	);
 }

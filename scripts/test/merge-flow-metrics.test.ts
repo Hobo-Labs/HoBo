@@ -156,6 +156,25 @@ describe("merge flow core", () => {
 		assert.equal(stacks[0]?.oldestLayerAgeHours, 0.5);
 	});
 
+	it("treats a base shared by two open heads as an unknown parent", () => {
+		const stacks = buildStacks(
+			[
+				pull(1, "main", "a", 30),
+				pull(2, "release", "a", 20),
+				pull(3, "a", "b", 10),
+			],
+			end,
+		);
+		assert.deepEqual(
+			stacks.map((stack) => [stack.bottom, stack.layers, stack.pulls]),
+			[
+				[1, 1, 1],
+				[2, 1, 1],
+				[3, 1, 1],
+			],
+		);
+	});
+
 	it("survives a head/base cycle", () => {
 		const stacks = buildStacks(
 			[pull(1, "y", "x", 1), pull(2, "x", "y", 1)],
@@ -409,7 +428,7 @@ describe("merge flow thresholds come from CUE", () => {
 describe("merge flow workflow", () => {
 	const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
-	it("imports only node builtins and the monitor", () => {
+	it("imports only node builtins, the monitor and the input schemas", () => {
 		const imports = [
 			...read("scripts/ci/merge-flow-metrics.mts").matchAll(
 				/^import [^;]*? from "([^"]+)";$/gms,
@@ -417,7 +436,11 @@ describe("merge flow workflow", () => {
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^(node:|\.\/ci-health\.mts$)/, specifier);
+			assert.match(
+				specifier,
+				/^(node:|\.\/ci-health\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				specifier,
+			);
 	});
 
 	it("runs after merge-group Fabric runs, on schedule and on dispatch", () => {

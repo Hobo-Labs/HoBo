@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { importSpecifiersOf } from "../lib/test-import-specifiers.mts";
 import type { ReadRootFile } from "./affected-lanes.mts";
 import {
@@ -65,7 +66,11 @@ export function importGraph(repo: Repo) {
 	);
 	const ownerOf = (path: string) =>
 		byDepth.find((ws) => path.startsWith(`${ws.dir}/`));
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const manifests = new Map<string, Parameters<typeof exportTarget>[0]>();
 	const manifestOf = (dir: string) => {
 		if (!manifests.has(dir))

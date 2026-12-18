@@ -1,6 +1,7 @@
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { affectedLanes } from "./affected-lanes.mts";
 import {
@@ -103,7 +104,11 @@ export function stateMachineReach(
 	tree: SkillTree,
 	skill?: string,
 ): Reached | { unscoped: string } {
-	const byName = new Map(tree.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		tree.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const byDepth = [...tree.workspaces].sort(
 		(a, b) => b.dir.length - a.dir.length,
 	);

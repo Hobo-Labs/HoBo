@@ -4,6 +4,12 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import {
+	checkInputText,
+	checkPositiveInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 export const SIGNALS = ["H1", "H2", "H3", "H6", "H8", "H11"] as const;
 export type Signal = (typeof SIGNALS)[number];
@@ -1132,9 +1138,36 @@ export async function raiseIssues(
 	return done;
 }
 
-function positive(value: string | undefined, fallback: number): number {
-	const parsed = Number(value);
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+function positive(
+	env: NodeJS.ProcessEnv,
+	name: string,
+	fallback: number,
+): number {
+	return inputOrDefault(
+		name,
+		readEnvironment(env, name, checkPositiveInteger, "number"),
+		fallback,
+	);
+}
+
+export type GithubApiAccess = Readonly<{
+	token: string | undefined;
+	apiUrl: string;
+}>;
+
+export function githubApiAccess(env: NodeJS.ProcessEnv): GithubApiAccess {
+	return {
+		token: inputOrDefault(
+			"GITHUB_TOKEN",
+			readEnvironment(env, "GITHUB_TOKEN", checkInputText),
+			undefined,
+		),
+		apiUrl: inputOrDefault(
+			"GITHUB_API_URL",
+			readEnvironment(env, "GITHUB_API_URL", checkInputText),
+			"https://api.github.com",
+		),
+	};
 }
 
 function repositoryFrom(env: NodeJS.ProcessEnv): string {
@@ -1187,15 +1220,21 @@ export async function main(
 	const nowMs = io.now();
 	const dryRun = argv.includes("--dry-run") || env.CI_HEALTH_DRY_RUN === "true";
 	const repository = repositoryFrom(env);
+	const access = githubApiAccess(env);
 	const http = createHttp({
-		token: env.GITHUB_TOKEN || "",
-		apiUrl: env.GITHUB_API_URL || "https://api.github.com",
+		token: access.token ?? "",
+		apiUrl: access.apiUrl,
 		fetch: io.fetch,
 	});
 	const thresholds: Thresholds = {
-		stallMinutes: positive(env.CI_HEALTH_STALL_MINUTES, DEFAULT_STALL_MINUTES),
+		stallMinutes: positive(
+			env,
+			"CI_HEALTH_STALL_MINUTES",
+			DEFAULT_STALL_MINUTES,
+		),
 		paidMinutesPerWindow: positive(
-			env.CI_HEALTH_PAID_MINUTES_PER_WINDOW,
+			env,
+			"CI_HEALTH_PAID_MINUTES_PER_WINDOW",
 			DEFAULT_PAID_MINUTES_PER_WINDOW,
 		),
 	};

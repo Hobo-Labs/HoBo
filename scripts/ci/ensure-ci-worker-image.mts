@@ -16,6 +16,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -91,6 +96,16 @@ export function releaseWorkerEnsurePath(): boolean {
 	if (process.env.HOBO_RELEASE_VERSION?.trim()) return true;
 	const ref = process.env.GITHUB_REF ?? "";
 	return ref.startsWith("refs/tags/");
+}
+
+export function ghcrActor(
+	env: Readonly<Record<string, string | undefined>>,
+): string {
+	return inputOrDefault(
+		"GITHUB_ACTOR",
+		readEnvironment(env, "GITHUB_ACTOR", checkInputText),
+		"github-actions",
+	);
 }
 
 function ghcrAuthToken(): string {
@@ -455,7 +470,7 @@ function probeWorkerPublication(
 	const now = options?.now ?? Date.now;
 	const deadline =
 		options?.deadline ?? now() + WORKER_PUBLISH_PROBE_BUDGET_SEC * 1000;
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const loginMs = Math.floor(deadline - now());
 	if (loginMs <= 0) return "budget-exhausted";
 	if (!dockerLoginGhcr(actor, token, loginMs)) return "login-failed";
@@ -506,7 +521,7 @@ export function resolveWorkerDigestRef(repo: string, version: string): string {
 			"resolving the GHCR worker digest requires repository and token",
 		);
 	}
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	if (!dockerLoginGhcr(actor, token)) {
 		throw new Error("GHCR login failed while resolving the worker digest");
 	}
@@ -708,7 +723,7 @@ export function materializeCiWorkerImageResult(): WorkerMaterializeResult {
 
 	const event = process.env.GITHUB_EVENT_NAME ?? "";
 	const token = ghcrAuthToken();
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const mayPullFromGhcr =
 		Boolean(repo) &&
 		Boolean(token) &&
@@ -841,7 +856,7 @@ function probePublishedWorkerManifest(
 ): WorkerPublicationProbe {
 	const now = options?.now ?? Date.now;
 	const deadline = now() + WORKER_PUBLISH_PROBE_BUDGET_SEC * 1000;
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const loginMs = Math.floor(deadline - now());
 	if (loginMs <= 0) return "budget-exhausted";
 	if (!dockerLoginGhcr(actor, token, loginMs)) return "login-failed";

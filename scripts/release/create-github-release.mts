@@ -47,6 +47,11 @@ import {
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
 } from "../../deploy/release/pages-timing.ts";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
@@ -196,7 +201,11 @@ export function releaseSource(
 		throw new Error(
 			`release Freight needs the release commit as a git sha, got "${commit}" (set HOBO_RELEASE_REVISION)`,
 		);
-	const repository = env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo";
+	const repository = inputOrDefault(
+		"GITHUB_REPOSITORY",
+		readEnvironment(env, "GITHUB_REPOSITORY", checkInputText),
+		"Hobo-Labs/HoBo",
+	);
 	return {
 		repository,
 		commit,

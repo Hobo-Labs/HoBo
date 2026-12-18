@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 
 import { isArray, isString, type Json } from "../lib/pins-json.ts";
 import {
@@ -285,8 +286,12 @@ export function passedWorkspaceSuites(
 ): string[] {
 	const workspace = group.filter((id) => id.startsWith("workspace-tests:"));
 	if (!workspace.length) return [];
-	const statusById = new Map(results.map((r) => [r.id, r.status]));
-	return workspace.every((id) => statusById.get(id) === "passed")
+	const resultsById = uniqueEntries(
+		results,
+		(result) => result.id,
+		(first, second) => first.status === second.status,
+	);
+	return workspace.every((id) => resultsById.get(id)?.status === "passed")
 		? [...passed]
 		: [];
 }

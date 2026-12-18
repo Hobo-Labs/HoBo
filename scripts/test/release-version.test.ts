@@ -4,6 +4,7 @@ import {
 	npmDistTagFromSemver,
 	npmPublishArgs,
 	parseReleaseRef,
+	releaseCheckoutRef,
 	releaseImageIdsForTrain,
 	releaseSemverFromEnv,
 	stagingSemverFromRef,
@@ -207,5 +208,22 @@ describe("staged npm manifest version", () => {
 		);
 		expect(staged.name).toBe("@hobo-labs/core");
 		expect(staged.version).toBe(ALPHA);
+	});
+});
+
+describe("releaseCheckoutRef", () => {
+	it("uses HEAD only when no checkout ref is set", () => {
+		expect(releaseCheckoutRef({})).toBe("HEAD");
+		expect(releaseCheckoutRef({ HOBO_RELEASE_CHECKOUT_REF: "" })).toBe("HEAD");
+		expect(releaseCheckoutRef({ HOBO_RELEASE_CHECKOUT_REF: "deadbeef" })).toBe(
+			"deadbeef",
+		);
+	});
+
+	it("refuses a blank or padded checkout ref instead of building HEAD", () => {
+		for (const value of ["  ", " deadbeef"])
+			expect(() =>
+				releaseCheckoutRef({ HOBO_RELEASE_CHECKOUT_REF: value }),
+			).toThrow(/HOBO_RELEASE_CHECKOUT_REF is invalid/);
 	});
 });

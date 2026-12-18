@@ -4,11 +4,11 @@ import { createRequire, isBuiltin } from "node:module";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-
 import { readWorkspaces } from "../ci/job-scope.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	readMergeHeads,
@@ -407,12 +407,14 @@ export function withScriptTestBuilds(
 			.filter((file) => /^scripts\/test\/[^/]+\.test\.ts$/u.test(file)),
 	);
 	if (files.size === 0) return plan;
-	const byName = new Map(
-		workspaces.map((workspace) => [workspace.name, workspace.dir]),
+	const byName = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.name,
+		(first, second) => first.dir === second.dir,
 	);
 	const builds = new Set(plan.build);
 	for (const name of imports(files)) {
-		const dir = byName.get(name);
+		const dir = byName.get(name)?.dir;
 		if (dir === undefined)
 			throw new Error(`script test requires unknown workspace ${name}`);
 		builds.add(dir);

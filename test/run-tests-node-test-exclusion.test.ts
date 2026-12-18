@@ -62,7 +62,7 @@ test("run-tests.ts preserves the canonical Vitest execution settings", () => {
 	expect(source).toContain('pool: "forks"');
 	expect(source).toContain("HOBO_TEST_MAX_WORKERS");
 	expect(source).toContain("HOBO_RELEVANT_CHECK_CONCURRENCY");
-	expect(source).toContain("Math.min(configuredMaxWorkers, memoryMaxWorkers)");
+	expect(source).toContain("checkPositiveInteger");
 	expect(source).toContain("HOBO_TEST_MAX_WORKERS: String(maxWorkers)");
 	expect(source).toContain("maxWorkers:");
 	expect(source).toContain("rootNodeTestFiles");

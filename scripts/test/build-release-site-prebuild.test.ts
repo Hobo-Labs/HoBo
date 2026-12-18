@@ -28,7 +28,7 @@ describe("release site prebuild turbo args", () => {
 			"utf8",
 		);
 		expect(source).toMatch(/assertReleasePagesBrowserRuntimeWit/);
-		expect(source).toMatch(/HOBO_RELEASE_CHECKOUT_REF/);
+		expect(source).toMatch(/releaseCheckoutRef\(process\.env\)/);
 	});
 
 	it("never narrows the build to what changed since a base", () => {

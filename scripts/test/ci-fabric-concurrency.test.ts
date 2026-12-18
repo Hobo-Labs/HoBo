@@ -555,6 +555,23 @@ describe("Broad verification", () => {
 		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
 		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
 	});
+	it("refuses conflicting results for one workspace lane", () => {
+		const group = ["workspace-tests:0/1"];
+		const passed = { id: "workspace-tests:0/1", status: "passed" };
+		assert.deepEqual(
+			passedWorkspaceSuites(group, [passed, { ...passed }], ["@hobo/a"]),
+			["@hobo/a"],
+		);
+		assert.throws(
+			() =>
+				passedWorkspaceSuites(
+					group,
+					[{ id: "workspace-tests:0/1", status: "failed" }, passed],
+					["@hobo/a"],
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
+	});
 	it("counts workspace suites from mixed groups only when workspace lanes passed", () => {
 		const mixed = ["workspace-tests:0/1", "pr-affected"];
 		const suites = ["@hobo/a"];
