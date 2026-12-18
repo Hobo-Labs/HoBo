@@ -5766,6 +5766,9 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../core/contracts
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
 
   packages/internal/training/pipeline:
     dependencies:
