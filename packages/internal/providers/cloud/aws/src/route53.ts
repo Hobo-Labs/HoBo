@@ -151,10 +151,7 @@ export function createRoute53DnsProvider(
 		zone: string,
 	): Promise<void> {
 		const fqdn = r53Name(record.name, zone);
-		const value =
-			record.type === "CNAME" && !record.content.endsWith(".")
-				? `${record.content}.`
-				: record.content;
+		const value = route53RecordValue(record);
 		const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <ChangeResourceRecordSetsRequest xmlns="https://route53.amazonaws.com/doc/2013-04-01/">
   <ChangeBatch>
@@ -272,6 +269,48 @@ export function createRoute53DnsProvider(
 	};
 }
 
+const TXT_STRING_PIECE = /[\s\S]{1,255}/g;
+
+function route53RecordValue(record: DnsRecord): string {
+	if (record.type === "CNAME") {
+		return record.content.endsWith(".") ? record.content : `${record.content}.`;
+	}
+	if (record.type === "TXT") return quoteTxtStrings(record.content);
+	return record.content;
+}
+
+function quoteTxtStrings(content: string): string {
+	const pieces = content.match(TXT_STRING_PIECE) ?? [""];
+	return pieces
+		.map((piece) => `"${piece.replace(/[\\"]/g, (c) => `\\${c}`)}"`)
+		.join(" ");
+}
+
+const QUOTED_TXT_VALUE = /^"(?:[^"\\]|\\.)*"(?:\s+"(?:[^"\\]|\\.)*")*$/;
+const QUOTED_TXT_STRING = /"((?:[^"\\]|\\.)*)"/g;
+
+function unquoteTxtStrings(value: string): string {
+	if (!QUOTED_TXT_VALUE.test(value)) return value;
+	let content = "";
+	for (const [, inner] of value.matchAll(QUOTED_TXT_STRING)) {
+		content += (inner ?? "").replace(/\\(\d{3}|.)/g, (_, escaped: string) =>
+			escaped.length === 3
+				? String.fromCharCode(Number.parseInt(escaped, 8))
+				: escaped,
+		);
+	}
+	return content;
+}
+
+function unescapeXml(value: string): string {
+	return value
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&apos;/g, "'")
+		.replace(/&amp;/g, "&");
+}
+
 function escapeXml(value: string): string {
 	return value
 		.replace(/&/g, "&amp;")
@@ -290,11 +329,16 @@ export function parseListResourceRecordSets(xml: string): readonly DnsRecord[] {
 		// SAFETY: assertion required at this I/O or test boundary.
 		const type = textBetween(block, "Type") as DnsRecordType | null;
 		const ttlRaw = textBetween(block, "TTL");
-		const value = textBetween(block, "Value")?.replace(/\.$/, "") ?? "";
-		if (!name || !type || !value) continue;
+		const rawValue = textBetween(block, "Value");
+		if (!name || !type || !rawValue) continue;
 		if (type !== "A" && type !== "AAAA" && type !== "CNAME" && type !== "TXT") {
 			continue;
 		}
+		const value =
+			type === "TXT"
+				? unquoteTxtStrings(unescapeXml(rawValue))
+				: unescapeXml(rawValue).replace(/\.$/, "");
+		if (!value) continue;
 		records.push({
 			name,
 			type,
