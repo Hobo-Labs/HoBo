@@ -87,6 +87,11 @@ async function sharedInputChunks(root: string): Promise<SharedChunks> {
 	const hash: HashSink = { update: (data) => chunks.push(data) };
 	await hashTree(hash, root, join(root, "tools/schema-tools/src"));
 	await hashTree(hash, root, join(root, "buf.gen.yaml"));
+	await hashTree(
+		hash,
+		root,
+		join(root, "packages/internal/core/kernel/src/cue.ts"),
+	);
 	const lockfile = (await readFile(join(root, "pnpm-lock.yaml"), "utf8"))
 		.replaceAll("\r\n", "\n")
 		.split("\n");
@@ -115,6 +120,7 @@ export async function hashCodegenInputs(
 	hash.update(`package\0${pkg.name}\0`);
 	await hashTree(hash, root, pkg.dataModelsDir);
 	await hashTree(hash, root, pkg.generatedDir);
+	await hashTree(hash, root, join(pkg.packageDir, "package.json"));
 	for (const chunk of await shared()) hash.update(chunk);
 	return hash.digest("hex");
 }
