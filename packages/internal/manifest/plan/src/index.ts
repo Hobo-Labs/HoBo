@@ -402,10 +402,9 @@ function parameterValue(
 				`expected a plain JSON object, received an instance of ${instanceName(value)}; it has no faithful canonical form`,
 			);
 		}
-		const out: MutableJsonObject = {};
-		for (const key of Object.keys(value)) {
-			if (!Object.hasOwn(value, key)) continue;
-			out[key] = parameterValue(value[key], `${path}.${key}`, fail);
+		const out: MutableJsonObject = Object.create(null);
+		for (const [key, entry] of Object.entries(value)) {
+			out[key] = parameterValue(entry, parameterKeyPath(path, key, fail), fail);
 		}
 		return Object.freeze(out);
 	}
@@ -421,24 +420,29 @@ function realizationParameters(
 	fail: Fail,
 ): JsonObject {
 	const source = record(value, path, fail);
-	const out: MutableJsonObject = {};
-	for (const key of Object.keys(source)) {
-		if (CREDENTIAL_KEY_PATTERN.test(key)) {
-			fail(
-				`${path}.${key}`,
-				"realization parameters carry locators, never credential values; reference the secret by locator instead",
-			);
-		}
-		const entry = source[key];
+	const out: MutableJsonObject = Object.create(null);
+	for (const [key, entry] of Object.entries(source)) {
+		const keyPath = parameterKeyPath(path, key, fail);
 		if (entry === undefined) {
 			fail(
-				`${path}.${key}`,
+				keyPath,
 				"realization parameter is present holding undefined; JSON.stringify drops it, so it would never reach the plan digest",
 			);
 		}
-		out[key] = parameterValue(entry, `${path}.${key}`, fail);
+		out[key] = parameterValue(entry, keyPath, fail);
 	}
 	return Object.freeze(out);
+}
+
+function parameterKeyPath(path: string, key: string, fail: Fail): string {
+	const keyPath = `${path}.${key}`;
+	if (CREDENTIAL_KEY_PATTERN.test(key)) {
+		fail(
+			keyPath,
+			"realization parameters carry locators, never credential values; reference the secret by locator instead",
+		);
+	}
+	return keyPath;
 }
 
 function freezeResourcePlan(draft: ResourcePlanDraft): ResourcePlan {
@@ -652,9 +656,9 @@ function deploymentPlanJson(plan: DeploymentPlan): JsonObject {
 function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (isJsonRecord(value)) {
-		const out: MutableJsonObject = {};
+		const out: MutableJsonObject = Object.create(null);
 		for (const key of Object.keys(value).sort()) {
-			const entry = value[key];
+			const entry = Object.hasOwn(value, key) ? value[key] : undefined;
 			if (entry === undefined) continue;
 			out[key] = sortKeys(entry);
 		}

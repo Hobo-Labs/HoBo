@@ -191,6 +191,46 @@ describe("parseResourcePlan: realization parameters", () => {
 		});
 	});
 
+	it("refuses a credential-shaped key nested two levels deep", () => {
+		const error = refusal(() =>
+			parseResourcePlan(
+				node({
+					realizationParameters: {
+						database: { connection: { password: "x" } },
+					},
+				}),
+			),
+		);
+		expect(error.path).toBe(
+			"resource.realizationParameters.database.connection.password",
+		);
+		expect(error.message).toContain(
+			"realization parameters carry locators, never credential values",
+		);
+	});
+
+	it("refuses a credential-shaped key inside an array entry", () => {
+		const error = refusal(() =>
+			parseResourcePlan(
+				node({ realizationParameters: { hosts: [{ apiToken: "x" }] } }),
+			),
+		);
+		expect(error.path).toBe("resource.realizationParameters.hosts[0].apiToken");
+	});
+
+	it("keeps a __proto__ parameter key as data", () => {
+		const parsed = parseResourcePlan(
+			node({
+				realizationParameters: JSON.parse('{"__proto__":{"tier":"gold"}}'),
+			}),
+		);
+		const parameters = parsed.realizationParameters ?? {};
+		expect(Object.hasOwn(parameters, "__proto__")).toBe(true);
+		expect(Object.entries(parameters)).toEqual([
+			["__proto__", { tier: "gold" }],
+		]);
+	});
+
 	it("refuses a non-finite number, which JSON.stringify would silently turn into null", () => {
 		const error = refusal(() =>
 			parseResourcePlan(node({ realizationParameters: { ratio: Number.NaN } })),
