@@ -1,6 +1,7 @@
 // position, and custody coverage.
 import assert from "node:assert/strict";
 import type { EventEnvelope, PrincipalRef } from "@hobo/core";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import { describe, test } from "vitest";
 import {
 	type ChangeEnvelope,
@@ -223,13 +224,17 @@ describe("erasure replay is fail-closed and windowed from before the fence", () 
 		);
 		const cutOver = factsOf(held.facts, MIGRATION_EVENTS.CutOver)[0];
 		const cutOverAt = String(cutOver?.data.cutOverAt);
-		assert.ok(
-			requested < cutOverAt,
+		assert.equal(
+			compareInstants(parseInstant(requested), parseInstant(cutOverAt)),
+			-1,
 			"the fence was requested before the cutover",
 		);
 		assert.equal(cutOver?.data.fencedFrom, requested);
 		const entry = { at: requested, mutation: erase("o-3") };
-		assert.ok(entry.at < cutOverAt);
+		assert.equal(
+			compareInstants(parseInstant(entry.at), parseInstant(cutOverAt)),
+			-1,
+		);
 		await staged.target.records.write({
 			dataset: "orders",
 			mutations: [entry.mutation],
@@ -241,7 +246,12 @@ describe("erasure replay is fail-closed and windowed from before the fence", () 
 			erasures: {
 				since: (instant) => {
 					asked.push(instant);
-					return entry.at >= instant ? [entry.mutation] : [];
+					return compareInstants(
+						parseInstant(entry.at),
+						parseInstant(instant),
+					) >= 0
+						? [entry.mutation]
+						: [];
 				},
 			},
 		});

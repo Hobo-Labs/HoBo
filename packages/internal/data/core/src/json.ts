@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "@hobo/core/order";
 
 const tagOf = Object.prototype.toString;
 
@@ -35,10 +36,6 @@ export function isJsonObject<T>(value: T): value is T & JsonObject {
 		!Array.isArray(value) &&
 		tagOf.call(value) === "[object Object]"
 	);
-}
-
-function compareCodeUnits(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }
 
 export function canonicalEncode(value: JsonValue): string {
