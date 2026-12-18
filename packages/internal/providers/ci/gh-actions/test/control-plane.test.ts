@@ -14,6 +14,7 @@ import {
 } from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createControlAuthenticator } from "../src/control-auth.js";
+import { compareEntryKeys } from "../src/entry-order.js";
 import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,
@@ -251,8 +252,8 @@ describe("authenticated account control plane over actual HTTP", () => {
 		expect(saved?.revision).toBe(3);
 		expect(
 			saved?.configuration?.accounts
-				.map((entry) => [entry.id, entry.budgetMicros])
-				.sort(),
+				.map((entry) => [entry.id, entry.budgetMicros] as const)
+				.sort(compareEntryKeys),
 		).toEqual([
 			["neighbor", 2_000_200],
 			["tenant", 1_000_100],
@@ -313,8 +314,10 @@ describe("authenticated account control plane over actual HTTP", () => {
 		expect(
 			h.store
 				.configuration()
-				?.configuration?.accounts.map((entry) => [entry.id, entry.budgetMicros])
-				.sort(),
+				?.configuration?.accounts.map(
+					(entry) => [entry.id, entry.budgetMicros] as const,
+				)
+				.sort(compareEntryKeys),
 		).toEqual([
 			["neighbor", 2_000_200],
 			["tenant", 1_000_100],

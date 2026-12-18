@@ -60,6 +60,7 @@ import {
 	retryQuarantinedDelivery,
 } from "./account-operations.js";
 import type { ControlAuthenticator, ControlPrincipal } from "./control-auth.js";
+import { compareEntryKeys } from "./entry-order.js";
 import type { HostedRelay, HostedRelayStore } from "./hosted-relay.js";
 import {
 	IsolatedOnboardingError,
@@ -712,15 +713,23 @@ export function createHostedControlPlane(options: {
 					incoming.maxRuntimeMinutes !== account.maxRuntimeMinutes ||
 					incoming.startupMinutes !== account.startupMinutes ||
 					JSON.stringify(
-						Object.entries(incoming.routingSignalCycles).sort(),
+						Object.entries(incoming.routingSignalCycles).sort(compareEntryKeys),
 					) !==
 						JSON.stringify(
-							Object.entries(account.routingSignalCycles).sort(),
+							Object.entries(account.routingSignalCycles).sort(
+								compareEntryKeys,
+							),
 						) ||
 					JSON.stringify(
-						Object.entries(incoming.routingSignalCrossed).sort(),
+						Object.entries(incoming.routingSignalCrossed).sort(
+							compareEntryKeys,
+						),
 					) !==
-						JSON.stringify(Object.entries(account.routingSignalCrossed).sort())
+						JSON.stringify(
+							Object.entries(account.routingSignalCrossed).sort(
+								compareEntryKeys,
+							),
+						)
 				)
 					throw new ControlError(
 						400,

@@ -4,6 +4,7 @@ import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { ConfigurationSchema } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { z } from "zod";
+import { compareEntryKeys } from "../src/entry-order.js";
 import { OnboardingOperationSchema } from "../src/onboarding.js";
 import {
 	controlHttp,
@@ -165,11 +166,10 @@ it("serves the account REST Pact over real HTTP, with exact isolation, CAS and r
 		expect(
 			h.store
 				.configuration()
-				?.configuration?.accounts.map((account) => [
-					account.id,
-					account.budgetMicros,
-				])
-				.sort(),
+				?.configuration?.accounts.map(
+					(account) => [account.id, account.budgetMicros] as const,
+				)
+				.sort(compareEntryKeys),
 		).toEqual([
 			["neighbor", 2_000_000],
 			["tenant", 1_000_100],

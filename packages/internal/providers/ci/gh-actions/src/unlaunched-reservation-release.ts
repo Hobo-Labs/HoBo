@@ -1,4 +1,5 @@
 import type { Job, Lease } from "@hobo/ci-core";
+import { compareLeaseCreation } from "./lease-order.js";
 import {
 	type PeerCapacityWitness,
 	peersCanAbsorbUnlaunchedRelease,
@@ -113,9 +114,7 @@ export function pickUnlaunchedReservationsToRelease(
 		.sort(
 			(a, b) =>
 				unlaunchedReservationAgeMs(b, nowMs) -
-					unlaunchedReservationAgeMs(a, nowMs) ||
-				a.createdAt.localeCompare(b.createdAt) ||
-				a.id.localeCompare(b.id),
+					unlaunchedReservationAgeMs(a, nowMs) || compareLeaseCreation(a, b),
 		);
 	const releases: { leaseId: string; jobId: number; reason: string }[] = [];
 	let unlaunchedLeft = unlaunched.length;

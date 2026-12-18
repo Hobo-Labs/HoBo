@@ -1536,9 +1536,10 @@ describe("relay MCP bounds on one caller's work", () => {
 		open();
 		const answers = Answers.parse(await (await batch).json());
 		// Two ran; two were refused before they reached the store.
+		expect(answers).toHaveLength(4);
 		expect(
-			answers.map((answer) => answer.result.isError === true).sort(),
-		).toEqual([false, false, true, true]);
+			answers.filter((answer) => answer.result.isError === true),
+		).toHaveLength(2);
 		expect(
 			answers.find((answer) => answer.result.isError)?.result.content[0]?.text,
 		).toBe(
