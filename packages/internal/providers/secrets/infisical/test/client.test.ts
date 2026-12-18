@@ -1,8 +1,10 @@
+import type { JsonValue } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createInfisicalClient,
 	type InfisicalAuth,
 	InfisicalError,
+	type InfisicalErrorCode,
 	oidcAuth,
 	parseInfisicalBinding,
 } from "../src/index.js";
@@ -380,7 +382,7 @@ describe("OIDC login and reads", () => {
 				},
 				"invalid-response",
 			],
-		] as const) {
+		] satisfies [JsonValue, InfisicalErrorCode][]) {
 			fake.fail((request) => request.path === membershipPath, {
 				status: 200,
 				body,
