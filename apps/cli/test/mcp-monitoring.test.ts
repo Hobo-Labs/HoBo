@@ -41,8 +41,15 @@ it("shows only authorized tools and typed read resources and rejects mixed input
 	const { call, source, isCurrent, read } = setup();
 	expect((await call("tools/list"))?.result).toEqual({
 		tools: [
-			expect.objectContaining({ name: "deploy" }),
-			expect.objectContaining({ name: source }),
+			expect.objectContaining({
+				name: "deploy",
+				annotations: expect.objectContaining({ readOnlyHint: true }),
+			}),
+			expect.objectContaining({
+				name: source,
+				title: "Governance drift",
+				annotations: expect.objectContaining({ readOnlyHint: true }),
+			}),
 		],
 	});
 	const uri = "hobo://monitoring/governance-drift";
