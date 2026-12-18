@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { DeploymentViewRow, TopologyViewRow } from "@hobo/control-plane";
 import type { NotificationPort } from "@hobo/core";
 import { isJsonBoolean } from "@hobo/core/json";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	checkOperationName,
 	parseOperationName,
@@ -201,7 +202,11 @@ export function projectOperations(
 			)
 				continue;
 			const previous = probes.get(probe.node);
-			if (previous && previous.at > event.at) continue;
+			if (
+				previous &&
+				compareInstants(instant(previous.at), instant(event.at)) > 0
+			)
+				continue;
 			const conflict =
 				previous?.at === event.at &&
 				(!previous.verified || previous.healthy !== probe.healthy);
@@ -220,7 +225,8 @@ export function projectOperations(
 			const previous = feed.get(key);
 			if (
 				previous?.verified &&
-				(event.notice.verified !== true || event.at < previous.at)
+				(event.notice.verified !== true ||
+					compareInstants(instant(event.at), instant(previous.at)) < 0)
 			)
 				continue;
 			const affected = new Set(event.notice.affected);
