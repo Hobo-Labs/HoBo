@@ -85,6 +85,18 @@ describe("verifyPact", () => {
 		expect(report.failures[0]?.reason).toMatch(/TestProvider/);
 	});
 
+	it("matches a declared header whatever the case of its name", async () => {
+		const provider = stubFrom("TestProvider", () => ({
+			status: 200,
+			headers: { "Content-Type": "application/json" },
+			body: { id: 1, name: "alpha" },
+		}));
+
+		const report = await verifyPact(pact, provider);
+		expect(report.failures).toEqual([]);
+		expect(report.ok).toBe(true);
+	});
+
 	it.each([
 		{
 			name: "an empty declared list against a non-empty list",
@@ -99,6 +111,11 @@ describe("verifyPact", () => {
 		{
 			name: "a declared __proto__ field the response does not own",
 			declared: JSON.parse('{ "__proto__": {} }'),
+			returned: {},
+		},
+		{
+			name: "a declared field named after an Object member",
+			declared: { constructor: "declared" },
 			returned: {},
 		},
 	])("fails on $name", async ({ declared, returned }) => {

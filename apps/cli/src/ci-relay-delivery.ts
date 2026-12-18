@@ -452,7 +452,7 @@ async function pinOf(
 		return undefined;
 	}
 	const text = (key: string) => {
-		const value = fields[key];
+		const value = Object.hasOwn(fields, key) ? fields[key] : undefined;
 		return isJsonString(value) && value !== "" ? value : undefined;
 	};
 	const repository = text("repository");

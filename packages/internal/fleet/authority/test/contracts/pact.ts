@@ -86,7 +86,7 @@ function rulesOf(value: JsonValue | undefined): PactRules {
 }
 
 function objectField(object: JsonObject, key: string): JsonObject {
-	const value = object[key];
+	const value = Object.hasOwn(object, key) ? object[key] : undefined;
 	if (!isJsonObject(value)) throw new Error(`${key} is not an object`);
 	return value;
 }

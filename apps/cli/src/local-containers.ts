@@ -120,9 +120,9 @@ export async function resolveLocalContainerSecrets(
 		? undefined
 		: createOwnerStoreSessions({ signIn: terminalSignIn });
 	try {
-		const secrets: Record<string, string> = {};
+		const secrets: [string, string][] = [];
 		const keys = Object.entries(approval.secrets);
-		if (!keys.length) return secrets;
+		if (!keys.length) return Object.fromEntries(secrets);
 		if (
 			session &&
 			(await session.establish(input.projectDir, "cd")).status !== "established"
@@ -152,9 +152,9 @@ export async function resolveLocalContainerSecrets(
 				throw new Error(
 					"Restore the original local deployment credentials in the owner store",
 				);
-			secrets[key] = value;
+			secrets.push([key, value]);
 		}
-		return secrets;
+		return Object.fromEntries(secrets);
 	} finally {
 		unlock();
 		await session?.close();

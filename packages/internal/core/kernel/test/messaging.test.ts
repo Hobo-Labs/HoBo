@@ -189,6 +189,21 @@ describe("@hobo/core messaging port", () => {
 		await bus.ack(redelivery.messageId, redelivery.leaseId);
 	});
 
+	it("refuses to lease a message against an unparseable clock", async () => {
+		let clock = "2026-01-01T00:00:00.000Z";
+		const bus = createInMemoryMessaging({ tenantId: "t1", now: () => clock });
+		const topic = parseTopicName("orders");
+		const group = parseConsumerGroupId("a");
+		await bus.publish(topic, { id: 1 });
+		clock = "not a time";
+		await expect(bus.consume(topic, group)).rejects.toThrow(/clock/);
+		clock = "2026-01-01T00:00:00.000Z";
+		const lease = first(await bus.consume(topic, group));
+		expect(lease.deliveryAttempt).toBe(1);
+		expect(await bus.consume(topic, group)).toEqual([]);
+		await bus.ack(lease.messageId, lease.leaseId);
+	});
+
 	it("guards unsupported delivery guarantees", () => {
 		expect(() =>
 			assertDeliverySupported(PORTABLE_MESSAGING_CAPABILITIES, "exactly-once"),

@@ -31,6 +31,20 @@
 			{ "selector": ":root", "media": "(prefers-color-scheme: dark)" }
 		]
 	},
+	"claude-app": {
+		"project": "apps/claude-app",
+		"palette": "apps/claude-app/src/styles.css",
+		"format": "css",
+		"contrast": [
+			{ "foreground": "--ink", "background": "--paper" },
+			{ "foreground": "--ink", "background": "--cream" },
+			{ "foreground": "--mute", "background": "--paper" }
+		],
+		"themes": [
+			{ "selector": ":root" },
+			{ "selector": ":root", "media": "(prefers-color-scheme: dark)" }
+		]
+	},
 	"mcp": {
 		"project": "apps/mcp",
 		"palette": "apps/mcp/src/secret-capture/html.ts",
