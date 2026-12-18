@@ -276,7 +276,11 @@ function dependenciesOf(text: string): string[] {
 			"devDependencies",
 			"peerDependencies",
 			"optionalDependencies",
-		].flatMap((field) => Object.keys(manifest[field] ?? {}));
+		].flatMap((field) =>
+			Object.keys(
+				(Object.hasOwn(manifest, field) ? manifest[field] : undefined) ?? {},
+			),
+		);
 	} catch {
 		return [];
 	}

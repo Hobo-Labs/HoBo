@@ -17,6 +17,7 @@ import {
 	type RouteDecision,
 } from "../ci/route-runner.mts";
 import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const rawConfig = readFileSync(join(root, ".hobo/ci.json"), "utf8");
@@ -26,19 +27,21 @@ if (!committedRouting)
 	throw new Error("the committed .hobo/ci.json has no readable runnerRouting");
 const { maxWaitSeconds } = committedRouting.queue;
 const routing = (pin: string) =>
-	JSON.stringify({
-		...config,
-		runnerRouting: { ...config.runnerRouting, pin },
-	});
+	JSON.stringify(
+		withFields(config, {
+			runnerRouting: { ...config.runnerRouting, pin },
+		}),
+	);
 const routingWithTrunkLend = (trunkLend: 0 | 1) =>
-	JSON.stringify({
-		...config,
-		runnerRouting: {
-			...config.runnerRouting,
-			pin: "auto",
-			box: { ...config.runnerRouting.box, trunkLend },
-		},
-	});
+	JSON.stringify(
+		withFields(config, {
+			runnerRouting: {
+				...config.runnerRouting,
+				pin: "auto",
+				box: { ...config.runnerRouting.box, trunkLend },
+			},
+		}),
+	);
 const env = {
 	GITHUB_WORKSPACE: root,
 	GITHUB_EVENT_NAME: "pull_request",
@@ -358,14 +361,15 @@ describe("PR batch routing", () => {
 					GITHUB_OUTPUT: output,
 				},
 				{
-					routingConfig: JSON.stringify({
-						...config,
-						runnerRouting: {
-							...config.runnerRouting,
-							pin: "auto",
-							boxRunner: true,
-						},
-					}),
+					routingConfig: JSON.stringify(
+						withFields(config, {
+							runnerRouting: {
+								...config.runnerRouting,
+								pin: "auto",
+								boxRunner: true,
+							},
+						}),
+					),
 					fetch: readPublic,
 				},
 			);

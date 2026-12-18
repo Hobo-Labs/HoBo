@@ -48,12 +48,18 @@ const skipWhenAttested = (job: string) =>
 const skipWhenAttestedOnGreenRoute = (job: string) =>
 	`!( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
 
+const jobNamed = (
+	jobs: Readonly<Record<string, JsonValue>> | undefined,
+	name: string,
+): JsonValue | undefined =>
+	jobs !== undefined && Object.hasOwn(jobs, name) ? jobs[name] : undefined;
+
 const relayedCondition = (
 	jobs: Readonly<Record<string, JsonValue>> | undefined,
 	id: string,
 ): string | undefined =>
-	asText(asObject(jobs?.[`relay-${id}`])?.if) ??
-	asText(asObject(jobs?.[id])?.if);
+	asText(asObject(jobNamed(jobs, `relay-${id}`))?.if) ??
+	asText(asObject(jobNamed(jobs, id))?.if);
 
 describe("the description of the covered jobs", () => {
 	it("describes exactly the covered jobs, the gate's first and in order", () => {
@@ -311,6 +317,29 @@ describe("the description of the covered jobs", () => {
 			);
 		assert.throws(() => parsePlan(JSON.stringify({ jobs: [job, job] })));
 		assert.throws(() => parsePlan("{}"));
+	});
+
+	it("reads a called workflow's inputs as own properties, never Object.prototype members", () => {
+		const caller = [
+			"jobs:",
+			"  check:",
+			"    uses: ./.github/workflows/called.yml",
+			"    with:",
+			"      given: yes",
+		].join("\n");
+		const called = [
+			"on:",
+			"  workflow_call:",
+			"    inputs: {}",
+			"jobs:",
+			"  run:",
+			"    steps:",
+			"      - run: echo ${{ inputs.given }} ${{ inputs.constructor }} ${{ inputs.toString }}",
+		].join("\n");
+		assert.deepEqual(
+			workflowJob(caller, "check", () => called).steps.map((step) => step.run),
+			["echo ${{ 'yes' }} ${{ null }} ${{ null }}"],
+		);
 	});
 });
 
