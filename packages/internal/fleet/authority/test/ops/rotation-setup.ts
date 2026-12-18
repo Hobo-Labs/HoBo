@@ -1,4 +1,5 @@
 import { setImmediate as yieldToTimers } from "node:timers/promises";
+import { compareInstants, type Instant, instant } from "@hobo/core/order";
 import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import type { SecretsPort } from "@hobo/identity-core";
 import { type RotatableKey, runCeremony } from "../../src/ops/index.js";
@@ -62,10 +63,10 @@ export async function rotateWhileRefreshing(
 ): Promise<Reached[]> {
 	const reached: Reached[] = [];
 	let finished = false;
-	let waiter: { at: number; resolve: () => void } | undefined;
+	let waiter: { at: Instant; resolve: () => void } | undefined;
 	const sleep = (ms: number) =>
 		new Promise<void>((resolve) => {
-			waiter = { at: setup.fixture.clock.now() + ms, resolve };
+			waiter = { at: instant(setup.fixture.clock.now() + ms), resolve };
 		});
 	const rotation = (async () => {
 		try {
@@ -84,7 +85,10 @@ export async function rotateWhileRefreshing(
 		await setup.dep.witnessKey.refresh();
 		await setup.dev.refresh(which);
 		await setup.dep.tickAudit();
-		if (waiter !== undefined && setup.fixture.clock.now() >= waiter.at) {
+		if (
+			waiter !== undefined &&
+			compareInstants(instant(setup.fixture.clock.now()), waiter.at) >= 0
+		) {
 			const ready = waiter;
 			waiter = undefined;
 			ready.resolve();

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { OptimisticSequenceConflictError } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuthorityBus,
 	type Clock,
@@ -124,7 +125,12 @@ export async function changeTrust(
 		sameBytes(pinned.authority?.payload, change.payload)
 	)
 		return { ok: true, value: pinned };
-	if (deps.bus.registry.trust().sequence >= record.sequence)
+	if (
+		compareSequences(
+			sequence(deps.bus.registry.trust().sequence),
+			sequence(record.sequence),
+		) >= 0
+	)
 		return {
 			ok: false,
 			error: {

@@ -1,5 +1,6 @@
 import { createPublicKey, createVerify, verify } from "node:crypto";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	SESSION_TICKET_CONTEXT,
 	SessionTicketSchema,
@@ -116,7 +117,12 @@ export function device(
 		const envelope = dep.bus.registry.trustEnvelope();
 		const payload = envelope?.authority?.payload;
 		if (envelope === undefined || payload === undefined) return;
-		if (fromBinary(TrustRecordSchema, payload).sequence <= pinned.sequence)
+		if (
+			compareSequences(
+				sequence(fromBinary(TrustRecordSchema, payload).sequence),
+				sequence(pinned.sequence),
+			) <= 0
+		)
 			return;
 		const accepted = acceptTrust(pinned, envelope);
 		if (accepted.ok) pinned = accepted.value;
