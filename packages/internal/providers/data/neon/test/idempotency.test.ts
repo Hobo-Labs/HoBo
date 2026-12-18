@@ -207,3 +207,23 @@ describe("create idempotency and adoption", () => {
 		expect(transport.requests).toHaveLength(0);
 	});
 });
+
+describe("seeding the in-memory store", () => {
+	it("refuses two records for one key instead of keeping the last", () => {
+		const created: IdempotencyRecord = {
+			key: KEY,
+			state: "created",
+			ref: "hobo",
+			attemptedAtMs: FIXTURE_NOW_MS,
+			databaseId: FIXTURE_DATABASE_ID,
+		};
+		expect(() =>
+			createInMemoryIdempotencyStore([
+				created,
+				{ ...created, state: "failed" },
+			]),
+		).toThrow(
+			expect.objectContaining({ name: "DuplicateKeyConflict", key: KEY }),
+		);
+	});
+});
