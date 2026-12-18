@@ -135,6 +135,7 @@ export async function verifyLiveAdoPipeline(
 		fetch?: typeof fetch;
 		signal?: AbortSignal;
 		pollMilliseconds?: number;
+		cancelMilliseconds?: number;
 	} = {},
 ) {
 	if (!project.verifyArtifacts)
@@ -404,7 +405,9 @@ export async function verifyLiveAdoPipeline(
 		});
 	} catch (error) {
 		if (runId && !completed) {
-			const cancellation = AbortSignal.timeout(15000);
+			const cancellation = AbortSignal.timeout(
+				options.cancelMilliseconds ?? 15000,
+			);
 			try {
 				await request(
 					api(`build/builds/${runId}`),

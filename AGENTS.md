@@ -89,9 +89,9 @@ application directly proves only that the application runs.
   [CI Fabric workflow](.github/workflows/hobo-ci.yml).
 - When changing a wire format or moving a provider package, check the formal
   fixtures that exercise it. Run
-  `bash scripts/checks/state-machine.sh .agents/skills/<skill>` from the root.
-  Keep matching files in
-  `.agents/skills` and `.claude/skills` identical.
+  `bash scripts/checks/state-machine.sh .agents/skills/verify-<name>` from the
+  root. The `formal-verification` skill indexes every check by the code it
+  covers; each check's `VERIFY.md` explains it.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,
@@ -749,11 +749,12 @@ These are cheap to honor and expensive to unwind.
 - **Serena / headroom / RTK / caveman / ponytail / superpowers** need **no keys** and run locally; superpowers has optional telemetry (set `SUPERPOWERS_DISABLE_TELEMETRY=1` to disable).
 - **SkillOpt** is installed from `microsoft/SkillOpt`; its default sleep mock backend is no-spend, but real `codex`, `claude`, OpenAI, Azure OpenAI, Qwen, or MiniMax backends use the credentials/budget you configure.
 - **caveman** was installed via a `curl … | bash` shim (forwarding to `npx github:JuliusBrussee/caveman`); the pinned installer is handled in `scripts/agent/setup-tools.sh`.
-- Committing `.mcp.json` / `.cursor/mcp.json` means opening this repo in Claude Code or Cursor will prompt to launch the `serena`, `headroom`, and `gbrain` MCP servers. Decline if you don't want them.
+- Committing `.mcp.json` / `.cursor/mcp.json` means opening this repo in Claude Code or Cursor will prompt to launch the `hobo`, `hobo-relay`, and `gbrain` MCP servers. Decline if you don't want them.
 
 ## MCP wiring (per agent)
-- **Claude Code** — `.mcp.json` (auto-discovered) defines `serena` + `headroom` + `gbrain`.
-- **Cursor** — `.cursor/mcp.json` (same three servers).
+- **Claude Code** — `.mcp.json` (auto-discovered) defines `hobo`, `hobo-relay`, `gbrain` and `higgsfield`.
+- **Cursor** — `.cursor/mcp.json` (`hobo`, `hobo-relay`, `gbrain`).
+- **Serena and headroom are opt-in.** Evals on Claude Sonnet 5.5 showed no gain from them and about 11% more cost per task, so no committed config starts them. To use one, add its launcher (`scripts/agent/mcp-serena.sh` or `scripts/agent/mcp-headroom.sh`) to your own MCP config.
 - **Codex** — trusted projects load `.codex/config.toml`; copy its `[mcp_servers.*]` tables into `~/.codex/config.toml`, or run `codex mcp add …`, only for a global fallback (see the setup script).
 
 Progressive setup: run `bash scripts/agent/setup-tools.sh --common-only --no-gbrain` first (this is also the devcontainer default), then run `bash scripts/agent/setup-tools.sh --agent claude-code|cursor|codex|copilot --no-gbrain` only for the client you actually use. Shared MCP launchers should live in `scripts/` first (for example `scripts/agent/mcp-serena.sh`) and then be referenced by `.mcp.json`, `.cursor/mcp.json`, and `.codex/config.toml`. When one agent-specific config changes, update the other supported configs in the same commit or document why it does not apply. Skills (`repo`, `caveman`, `ponytail`) live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor + Codex). ponytail is invocation-based here (`/ponytail …`), not always-on — run `/ponytail` to activate it for a session (it can be made always-on via `/plugin install ponytail@ponytail` in Claude Code if you want that).
@@ -865,6 +866,21 @@ writes to (a PATH entry, an executable that must fail to launch) is listed in
 `ALLOWANCES` in `test/fixture-paths-at-root.test.ts` with the line of source
 that shows it, and that file scans every test source and fails on any other
 such literal.
+
+### A test run never uses the HoBo home it inherited
+
+HoBo resolves its state directory as `HOBO_HOME`, else `.hobo` under the user's
+home, and never a temporary directory, so a test that omits its home writes
+wherever those point. The root config gives every test file a fresh `HOBO_HOME`
+inside one root per run (`test/setup/hobo-test-homes.ts`,
+`test/setup/isolate-hobo-home.ts`) and removes the root when the run ends. A
+`HOBO_HOME` the runner exported is replaced like an unset one, wherever it
+points: `$HOME/.hobo`, `$HOME/.local/state/hobo` and anything else may be
+someone's real state. To run against one home on purpose, set
+`HOBO_TEST_HOBO_HOME`; it is the only override.
+`test/hobo-home-isolation.test.ts` holds the rule. A child process given an
+environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
+which this setup cannot see: pass the child the test's `HOBO_HOME`.
 
 ### Characterization (approval) tests — for generated artifacts
 
