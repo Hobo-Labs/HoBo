@@ -6,19 +6,9 @@ args = ["-c", 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PRE
 startup_timeout_sec = 30
 tool_timeout_sec = 1800
 
-[mcp_servers.headroom]
-command = "bash"
-args = ["scripts/agent/mcp-headroom.sh"]
-startup_timeout_sec = 30
-
 [mcp_servers.gbrain]
 command = "bash"
 args = ["scripts/agent/mcp-gbrain.sh"]
-startup_timeout_sec = 30
-
-[mcp_servers.serena]
-command = "bash"
-args = ["scripts/agent/mcp-serena.sh"]
 startup_timeout_sec = 30
 
 [mcp_servers.hobo-relay]
