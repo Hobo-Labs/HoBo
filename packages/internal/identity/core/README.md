@@ -22,6 +22,14 @@ append-only credential-audit event stream, and a per-deploy token broker.
   current SVID and checks it with `authorizeUse`: same subject, tenant and
   namespace, a scope that still covers the grant, and neither expired. The
   grant's source SVID and the principal must both still be current.
+- **Owner principals.** A person acting through HoBo, rather than an attested
+  workload, holds an `OwnerPrincipal`. Only `createOwnerAuthority().issue` makes
+  one, with the same frozen authority as an SVID. `authorizeUse` accepts either
+  kind of `Principal` with the same checks. A consumer gives its store the
+  issuing authority as a `PrincipalAuthority` and asks `isCurrent`: a principal
+  from another authority, a structural copy, an ended principal (`end`) or an
+  expired one is not current. `test/owner-principal.property.test.ts` checks
+  this with fast-check (200 runs, seed 1225).
 - **Rotation and revocation.** A same-scope rotation renews the SVID; the
   predecessor still authenticates until it expires but cannot be rotated
   again. A narrowing rotation (a role change) retires the predecessor at once.
