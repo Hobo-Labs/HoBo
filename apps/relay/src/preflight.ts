@@ -177,6 +177,9 @@ export function relayOwnerAccount(
 			...new Set(credentials.flatMap((entry) => entry.installationIds)),
 		],
 		scopes: [...new Set(credentials.flatMap((entry) => entry.scopes))],
+		sessionsIssuedBeforeMs: Math.max(
+			...credentials.map((entry) => entry.sessionsIssuedBeforeMs),
+		),
 	};
 }
 

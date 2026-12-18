@@ -45,12 +45,14 @@ import {
 	isRelayMcpOauthPath,
 	RELAY_OWNER_LOGIN_PREFIX,
 	type RelayOwnerAccount,
+	type RelaySetupWriter,
 	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
 } from "@hobo/ci-gh-actions";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import {
 	CacheQueuedJobRepairClaims,
+	CacheRelaySessionFamilies,
 	CacheWebhookRepairClaims,
 	githubRelayDiscovery,
 	parseProxyTokenKey,
@@ -84,6 +86,7 @@ import {
 	type LeaseLifecycleDriver,
 } from "./lifecycle-driver.js";
 import { createOwnerControlDelegation } from "./owner-control.js";
+import { createRelayOwnerSignOut } from "./owner-sign-out.js";
 import { relayOwnerAccount } from "./preflight.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
@@ -153,6 +156,10 @@ export type StatelessRelayOptions = Readonly<{
 		CacheFleetOptions,
 		"assignmentTtlMs" | "sealWaitMs" | "sleep" | "flushIntervalMs"
 	>;
+	ownerSignOut?: Readonly<{
+		read: () => Promise<Readonly<Record<string, string>>>;
+		write: RelaySetupWriter;
+	}>;
 	github?: GithubAppTransport;
 	identity?: IdentityVerifier;
 	sandboxDrivers?: SandboxDrivers;
@@ -426,6 +433,15 @@ export async function composeStatelessRelay(
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
 	});
+	const families = new CacheRelaySessionFamilies({
+		state: fleet.state,
+		environment,
+		sessionKey: parseRelaySessionKey(
+			Buffer.from(initial.HOBO_CI_SESSION_KEY, "base64url"),
+		),
+		now: nowMs,
+	});
+	const ownerSignOut = options.ownerSignOut;
 	const ownerLogin = createRelayOwnerLogin({
 		publicOrigin: origin,
 		clientId: initial.HOBO_CI_GITHUB_APP_CLIENT_ID,
@@ -435,6 +451,19 @@ export async function composeStatelessRelay(
 		installationToken: (installationId) =>
 			app.installationToken(installationId),
 		account: async () => (await current()).ownerAccount,
+		families,
+		...(ownerSignOut === undefined
+			? undefined
+			: {
+					signOutEverywhere: createRelayOwnerSignOut({
+						state: fleet.state,
+						environment,
+						read: ownerSignOut.read,
+						write: ownerSignOut.write,
+						invalidate: options.config.invalidate,
+						now: nowMs,
+					}),
+				}),
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
 	});

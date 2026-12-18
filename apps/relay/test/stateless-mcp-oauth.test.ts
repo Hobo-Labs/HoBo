@@ -148,6 +148,22 @@ describe("the stateless relay's MCP OAuth", () => {
 			}),
 		);
 		expect(refreshed.status).toBe(200);
+		const rotated = Tokens.parse(await refreshed.json());
+		const replayed = await h.relay.handle(
+			new Request(`${ORIGIN}/oauth/token`, {
+				method: "POST",
+				headers: { "content-type": "application/x-www-form-urlencoded" },
+				body: new URLSearchParams({
+					grant_type: "refresh_token",
+					refresh_token: tokens.refresh_token,
+					client_id: registered.client_id,
+				}).toString(),
+			}),
+		);
+		expect(replayed.status).toBe(400);
+		expect(
+			(await h.relay.handle(ping(`Bearer ${rotated.access_token}`))).status,
+		).toBe(401);
 		await h.relay.close();
 	});
 });
