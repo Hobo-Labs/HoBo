@@ -19,6 +19,8 @@ import {
 	relayIf,
 	relayRunsOn,
 } from "../scripts/checks/lint-actions.ts";
+import { asObject, asText } from "../scripts/ci/attestation.mts";
+import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const template = await readFile(
 	new URL(
@@ -182,6 +184,29 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 			"needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}",
 		].join(" "),
 	);
+});
+
+test("every Fabric job after another states its status condition, so a skipped stack-top never skips it", async () => {
+	const jobs = asObject(
+		workflowDocument(
+			await readFile(
+				new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+				"utf8",
+			),
+		).jobs,
+	);
+	assert.ok(jobs);
+	const implicit = Object.entries(jobs)
+		.map(([id, job]) => ({ id, job: asObject(job) }))
+		.filter(
+			({ job }) =>
+				job?.needs !== undefined &&
+				!/\b(?:always|cancelled|failure|success)\(\)/u.test(
+					asText(job.if) ?? "",
+				),
+		)
+		.map(({ id }) => id);
+	assert.deepEqual(implicit, []);
 });
 
 test("workflow conditions never read the secrets context", async () => {
