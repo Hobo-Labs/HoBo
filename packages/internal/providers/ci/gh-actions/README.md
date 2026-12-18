@@ -331,7 +331,7 @@ answers 404.
 | `GET /healthz`, `GET /readyz` | Process liveness and readiness, each with an `engines` map (`gh-actions` plus any stub engine the host declares) |
 | `/mcp` | The relay's [MCP server](#mcp-server) (Streamable HTTP), when the host mounts one |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/…` | [MCP sign-in](#oauth-sign-in), on a host that mounts it |
-| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it |
+| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it. The eight-hour session seals the GitHub user, and every `/owner-login/credentials` request rechecks with the App's installation token that this user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization); a demoted or removed owner gets `not_owner` |
 | `POST /ci/github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
 | `POST /ci/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
 | `POST /ci/fleet/start-fence` | The runner pre-job hook's start fence, when the host supplies `startFence`; 503 otherwise |

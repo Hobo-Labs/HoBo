@@ -70,6 +70,20 @@ inline value on a switch such as `--once=true`.
 | `derivative` | extensibility | Manage derived HoBo implementations; `derivative upgrade` checks descriptors, runs upcasters, and reruns conformance. | HOBO-36, HOBO-336, HOBO-386 |
 | `runbook` | SRE | Execute or replay declarative incident runbooks; write actions still pass through policy obligations. | HOBO-260, HOBO-285 |
 
+## Secret options
+
+An option that carries a secret (a token, password, API key or credential)
+never takes the secret itself. `@hobo/cli-shell` declares it with the
+`secret` option kind, whose value is a file path or `-` for standard input:
+`hobo deploy agent enroll --token-file agent.token`, or
+`hobo deploy agent enroll --token-file -` and paste the token. The parser
+returns a branded `SecretSource` (constrained in
+`packages/internal/core/cli-shell/data-models/secret_source.cue`), the only
+value `readSecretSource` reads. Passing the secret itself (`--token <value>`)
+is refused without repeating it, because shell history and process listings
+keep command lines. Commands that parse their own options declare a secret
+option with `secretOption()` and parse its value with `parseSecretSource`.
+
 ## Retired or Rejected Commands
 
 | Command | Replacement | Decision |

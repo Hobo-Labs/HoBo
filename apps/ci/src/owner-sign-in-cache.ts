@@ -199,20 +199,15 @@ function collectEntries(
 }
 
 function plaintextFrom(entries: OwnerSignInEntries): OwnerSignInCachePlaintext {
-	const body: Record<string, string> = {};
-	for (const [name, value] of collectEntries(entries)) body[name] = value;
-	return { v: 1, entries: body };
+	return { v: 1, entries: Object.fromEntries(collectEntries(entries)) };
 }
 
 function entriesFrom(
 	plaintext: OwnerSignInCachePlaintext,
 ): OwnerSignInEntries | undefined {
-	const restored: { -readonly [Name in KeptStoreSignIn]?: string } = {};
-	for (const [name, value] of Object.entries(plaintext.entries)) {
-		if (!isKeptStoreSignIn(name)) return undefined;
-		restored[name] = value;
-	}
-	return Object.freeze(restored);
+	const restored = Object.entries(plaintext.entries);
+	if (!restored.every(([name]) => isKeptStoreSignIn(name))) return undefined;
+	return Object.freeze(Object.fromEntries(restored));
 }
 
 function deriveKey(sealingKey: Uint8Array): Buffer {
