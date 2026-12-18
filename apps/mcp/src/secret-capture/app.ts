@@ -875,7 +875,7 @@ export function createSecretCaptureApp(
 	): SecretCaptureToolResult {
 		ticket.attempts += 1;
 		emit(event, { ...ticketFields(ticket), code });
-		if (ticket.attempts >= maxAttempts) {
+		if (ticket.state === "awaiting-owner" && ticket.attempts >= maxAttempts) {
 			shut(ticket, "closed");
 			emit("secret.CaptureClosed", ticketFields(ticket));
 			return refusalResult(
@@ -973,6 +973,7 @@ export function createSecretCaptureApp(
 				} else {
 					await options.connector.store(ticket.spec.target, secret);
 				}
+				if (ticket.state !== "awaiting-owner") return closed();
 				state = "stored";
 			}
 		} catch (error) {
