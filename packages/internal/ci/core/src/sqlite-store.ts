@@ -154,7 +154,7 @@ export class SqliteCiStore {
      claim_token TEXT,
      claim_until INTEGER NOT NULL DEFAULT 0,
      kept_ms INTEGER NOT NULL);
-   CREATE INDEX IF NOT EXISTS webhook_inbox_replay ON webhook_inbox(installation_id, body_hash, received_ms);
+   DROP INDEX IF EXISTS webhook_inbox_replay;
    CREATE INDEX IF NOT EXISTS webhook_inbox_open ON webhook_inbox(completed, quarantined, claim_until);
    CREATE TABLE IF NOT EXISTS webhook_tombstone_clock (
      id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -173,6 +173,8 @@ export class SqliteCiStore {
 		this.db
 			.prepare("UPDATE webhook_inbox SET kept_ms=? WHERE kept_ms=0")
 			.run(this.storeNow() - WEBHOOK_RATE_WINDOW_MS);
+		this.db.exec(`CREATE INDEX IF NOT EXISTS webhook_inbox_body_replay ON webhook_inbox(installation_id, body_hash, kept_ms);
+   CREATE INDEX IF NOT EXISTS webhook_inbox_tombstones ON webhook_inbox(completed, kept_ms);`);
 	}
 	private storeNow(): number {
 		return (this.options.now ?? Date.now)();
@@ -759,6 +761,12 @@ export class SqliteCiStore {
 		}
 		const { receivedMs: at, fingerprint, bodyHash } = envelope;
 		return this.tx(() => {
+			const storeNow = this.storeNow();
+			const clock = advanceTombstoneClock(
+				this.tombstoneClock(storeNow),
+				storeNow,
+			);
+			const keptMs = Math.max(storeNow, clock.anchor_ms);
 			const existing = this.db
 				.prepare("SELECT fingerprint FROM webhook_inbox WHERE delivery_id=?")
 				.get(input.deliveryId);
@@ -770,12 +778,12 @@ export class SqliteCiStore {
 			if (
 				this.db
 					.prepare(
-						"SELECT 1 FROM webhook_inbox WHERE installation_id=? AND body_hash=? AND received_ms>=? LIMIT 1",
+						"SELECT 1 FROM webhook_inbox WHERE installation_id=? AND body_hash=? AND kept_ms>=? LIMIT 1",
 					)
 					.get(
 						input.installationId,
 						bodyHash,
-						at - WEBHOOK_BODY_REPLAY_WINDOW_MS,
+						keptMs - WEBHOOK_BODY_REPLAY_WINDOW_MS,
 					)
 			)
 				return { duplicate: true };
@@ -785,15 +793,15 @@ export class SqliteCiStore {
 					this.db
 						.prepare(
 							`SELECT
-							   COALESCE(SUM(received_ms > ?),0) AS recent,
+							   COALESCE(SUM(kept_ms > ?),0) AS recent,
 							   COALESCE(SUM(completed=0),0) AS outstanding,
 							   COALESCE(SUM(CASE WHEN completed=0 THEN length(raw_body) ELSE 0 END),0) AS bytes
-							 FROM webhook_inbox WHERE installation_id=? AND (received_ms > ? OR completed=0)`,
+							 FROM webhook_inbox WHERE installation_id=? AND (kept_ms > ? OR completed=0)`,
 						)
 						.get(
-							at - WEBHOOK_RATE_WINDOW_MS,
+							keptMs - WEBHOOK_RATE_WINDOW_MS,
 							input.installationId,
-							at - WEBHOOK_RATE_WINDOW_MS,
+							keptMs - WEBHOOK_RATE_WINDOW_MS,
 						),
 				);
 			if (
@@ -803,12 +811,6 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const storeNow = this.storeNow();
-			const clock = advanceTombstoneClock(
-				this.tombstoneClock(storeNow),
-				storeNow,
-			);
-			const keptMs = Math.max(storeNow, clock.anchor_ms);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_tombstone_clock(id,anchor_ms,candidate_from_ms,candidate_to_ms) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET anchor_ms=excluded.anchor_ms,candidate_from_ms=excluded.candidate_from_ms,candidate_to_ms=excluded.candidate_to_ms",
