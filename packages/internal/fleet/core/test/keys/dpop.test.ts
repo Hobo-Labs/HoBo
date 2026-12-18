@@ -323,3 +323,37 @@ describe("verifyDpopProof replay", () => {
 		expect(await store.firstUse("s", "a", NOW + 2_000)).toBe(true);
 	});
 });
+
+describe("verifyDpopProof clock window", () => {
+	async function proofAt(iatMs: number): Promise<string> {
+		const { signer, publicJwk } = generateDpopKey();
+		return mintDpopProof(signer, publicJwk, {
+			htm: "POST",
+			htu: URL_,
+			nowMs: iatMs,
+		});
+	}
+
+	async function verifiedAt(proof: string, nowMs: number): Promise<boolean> {
+		const result = await verifyDpopProof({
+			proof,
+			htm: "POST",
+			htu: URL_,
+			nowMs,
+			replay: createMemoryReplayStore(() => nowMs),
+		});
+		return result.ok;
+	}
+
+	it("accepts a proof less than 60 s old or ahead, and refuses one 60 s off either way", async () => {
+		const proof = await proofAt(NOW);
+		expect(await verifiedAt(proof, NOW + 59_999)).toBe(true);
+		expect(await verifiedAt(proof, NOW + 60_000)).toBe(false);
+		expect(await verifiedAt(proof, NOW - 59_999)).toBe(true);
+		expect(await verifiedAt(proof, NOW - 60_000)).toBe(false);
+	});
+
+	it("refuses a proof dated before the epoch", async () => {
+		expect(await verifiedAt(await proofAt(-1_000), 0)).toBe(false);
+	});
+});

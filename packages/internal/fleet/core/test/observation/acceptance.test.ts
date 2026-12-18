@@ -353,6 +353,27 @@ describe("acceptObservation", () => {
 		);
 	});
 
+	it("refuses an issued_at more than one minute of skew ahead or older than the longest lifetime", async () => {
+		const keys = await deviceKeys();
+		const view = registry([await deviceRecord(keys)]);
+		const issued = async (issuedAtMs: number) =>
+			accept(
+				view,
+				await signed(
+					keys,
+					observation(keys.memberId, { issuedAt: iso(issuedAtMs) }),
+				),
+				keys.memberId,
+				keys.memberId,
+				NOW - 10 * 60_000,
+			);
+		expect((await issued(NOW + 60_000)).ok).toBe(true);
+		expect(reason(await issued(NOW + 60_001))).toBe("issued-in-future");
+		expect(reason(await issued(NOW + 86_400_000))).toBe("issued-in-future");
+		expect((await issued(NOW - 6 * 60_000 + 1)).ok).toBe(true);
+		expect(reason(await issued(NOW - 6 * 60_000))).toBe("issued-not-fresh");
+	});
+
 	it("refuses a payload that is not an observation", async () => {
 		const keys = await deviceKeys();
 		const view = registry([await deviceRecord(keys)]);
