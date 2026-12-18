@@ -43,7 +43,10 @@ already holds returns the existing Rail and appends no event, so it never moves
 an approved or active Rail back to draft. Retirement is terminal: a retired hash
 stays retired when its body is published again, including a hash retired before
 its body was ever published, and `approveRail` and `activateRail` refuse it with
-`rail-retired`.
+`rail-retired`. Replaying the log keeps the same guarantees when events arrive
+again or late: an activation or deactivation of a retired hash leaves it retired
+and never makes it the active Rail, and a second `station.Created` changes
+nothing, so a closed Station stays closed.
 
 Station initialization does not discover host capabilities or register a Yard.
 `seedLocalhostYard` in `@hobo/yards` derives rows and unavailable profiles from
