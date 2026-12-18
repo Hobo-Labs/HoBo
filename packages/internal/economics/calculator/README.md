@@ -998,3 +998,7 @@ PackageRoundTrip derives the least sufficient integer package count from the emi
 StageFunding checks the fee and reward expressions used by the invoice verifier against the emitted purchase history, discount, installment, active window and credit updates. Both bounded and final stages apply at their first threshold, including historical purchases. A fully discounted purchase can still issue credit. A reached zero reward is present while an expired one leaves both amount and presence unchanged.
 
 RateLookup compares the journal map with the first matching replay tariff. Both start absent. Extending any duplicate-free prefix preserves their agreement for an arbitrary dimension. Removing uniqueness permits a counterexample. The compiled journal and certificate guards then agree on tariff selection, baseline overrides, inactive reads and the signed increment entering valuation.
+
+## Ordering
+
+Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.

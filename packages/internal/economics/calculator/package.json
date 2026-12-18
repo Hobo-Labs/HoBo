@@ -26,6 +26,7 @@
 		"@bufbuild/protobuf": "2.17.0"
 	},
 	"devDependencies": {
+		"@hobo/core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
