@@ -3,7 +3,7 @@ set -euo pipefail
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"
 
-IMAGE_IDS="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --all "--shard=$SHARD/$SHARD_TOTAL")"
+IMAGE_IDS="$(HOBO_CHECK_BASE="${PR_STACK_BASE:-HEAD^1}" node --no-warnings scripts/release/release-oci-affected.mts --all "--shard=$SHARD/$SHARD_TOTAL")"
 echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
@@ -29,7 +29,7 @@ trap cleanup_images EXIT
 export IMAGE_IDS
 export RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT:-}"
 export HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="$IMAGE_IDS"
-export HOBO_RELEASE_TURBO_BASE=HEAD^1
+export HOBO_RELEASE_TURBO_BASE="${PR_STACK_BASE:-HEAD^1}"
 export HOBO_RELEASE_VERSION="pr-manual"
 export HOBO_RELEASE_REVISION="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 export HOBO_TURBO_CONCURRENCY=1

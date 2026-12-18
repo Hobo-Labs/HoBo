@@ -329,12 +329,15 @@ export function projection(deps: ProjectionDeps) {
 		if (lastTickMs !== undefined && nowMs > lastTickMs)
 			for (const member of activeAtLastTick)
 				addActive(member, lastTickMs, nowMs);
+		if (lastTickMs === undefined || nowMs > lastTickMs) lastTickMs = nowMs;
+		activeAtLastTick = [...members]
+			.filter(([, entry]) => entry.record.state === MemberState.ACTIVE)
+			.map(([id]) => id);
 		const ended = [...hours.keys()]
 			.filter((hourStart) => hourStart + HOUR <= nowMs)
 			.sort((a, b) => a - b);
 		for (const hourStart of ended) {
 			const bucket = hours.get(hourStart);
-			hours.delete(hourStart);
 			const hour = new Date(hourStart).toISOString();
 			for (const [member, ms] of bucket ?? []) {
 				await deps.metering.emit(
@@ -353,12 +356,10 @@ export function projection(deps: ProjectionDeps) {
 						},
 					}),
 				);
+				bucket?.delete(member);
 			}
+			hours.delete(hourStart);
 		}
-		if (lastTickMs === undefined || nowMs > lastTickMs) lastTickMs = nowMs;
-		activeAtLastTick = [...members]
-			.filter(([, entry]) => entry.record.state === MemberState.ACTIVE)
-			.map(([id]) => id);
 	}
 
 	function serial(task: () => Promise<void>): Promise<void> {
