@@ -7,7 +7,7 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install`.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install --locked` with the user's global mise config set aside (`MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml`). `--locked` keeps `mise.lock` as committed: without it, a local mise older or newer than the pinned one rewrites the lockfile on every setup. Setting the global config aside keeps personal tools from the dotfiles, which are not in `mise.lock`, out of the locked install.
 
 The tool doctor checks all tracked CUE files with the pinned formatter. After a
 CUE upgrade, run `git ls-files -z '*.cue' | xargs -0 cue fmt` using the pinned
@@ -26,7 +26,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
 
-Commit **both** `mise.toml` and `mise.lock`. CI and agents run `mise install` (not `mise install --lock` alone without the lockfile).
+Commit **both** `mise.toml` and `mise.lock`. CI, agent setup and the pre-commit `lint:shell:changed` check run `mise install --locked`, which never rewrites `mise.lock`; only `mise lock` regenerates it.
 
 ## Lockfile (`mise.lock`)
 
@@ -116,7 +116,7 @@ The bootstrap and retry tests use local installer fixtures and a temporary home.
 They start each `bash` with `--noprofile --norc` and an explicit environment.
 Node gives a child a socket for standard input, so bash otherwise reads the
 system `bash.bashrc` and adds the host's `PATH` entries.
-The [development bootstrap verification skill](../../.agents/skills/verify-dev-bootstrap/SKILL.md)
+The [development bootstrap verification skill](../../.agents/skills/verify-dev-bootstrap/VERIFY.md)
 models executable selection and bounded installer retries. A failed installer
 can leave a file at its destination; inspect or remove it before retrying.
 
