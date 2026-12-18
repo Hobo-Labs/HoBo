@@ -266,6 +266,18 @@ describe("SPEC remote GitHub App: created from the owner's own browser", () => {
 		expect(ci.locator.now().HOBO_CI_GITHUB_APP_STATE).not.toBe(first);
 	});
 
+	it("a link stamped in the future is replaced, never kept fresh", async () => {
+		const ci = await remoteCi();
+		await ci.run();
+		const first = ci.locator.now().HOBO_CI_GITHUB_APP_STATE;
+		await ci.locator.write({
+			...ci.locator.now(),
+			HOBO_CI_GITHUB_APP_STATE_AT: String(Date.now() + 24 * 60 * 60_000),
+		});
+		await ci.run();
+		expect(ci.locator.now().HOBO_CI_GITHUB_APP_STATE).not.toBe(first);
+	});
+
 	it("missing relay and owner settings are asked for in the HoBo form, then the App is created", async () => {
 		const ci = await remoteCi({ settings: false });
 		const result = await driveRemoteOwner({

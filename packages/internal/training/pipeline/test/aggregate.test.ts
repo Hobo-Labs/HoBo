@@ -16,6 +16,7 @@ test("aggregates per-metric means over the graded sample", () => {
 	assert.equal(result.sampleCount, 3);
 	assert.equal(result.scores.accuracy, 0.75);
 	assert.equal(result.scores.latency, 0.75);
+	assert.deepEqual(result.metricSampleCounts, { accuracy: 3, latency: 2 });
 	assert.equal(result.rubricRef, "rubric://x@1.0.0");
 	assert.equal(result.source, "live-eval");
 	assert.ok(Object.isFrozen(result));
