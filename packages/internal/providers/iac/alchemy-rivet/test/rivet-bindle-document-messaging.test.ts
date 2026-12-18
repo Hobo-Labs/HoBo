@@ -479,7 +479,9 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				const message = await (
 					await options.application(topics, queues)()
 				).json();
-				return Response.json({ ...message, record: found?.id });
+				return Response.json(
+					Object.assign(Object.create(null), message, { record: found?.id }),
+				);
 			},
 		});
 		const registry = setup({
