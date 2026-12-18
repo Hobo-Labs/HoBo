@@ -13,6 +13,13 @@ from schema variants keep only own keys, so an inherited name such as
 `constructor` is never read into an example. The build freshness gate
 and stub command can also select the engine directly.
 
+Generated trainable exports and ambient `@trainable` method consts never take
+a TypeScript reserved word, contextual keyword or global name: codegen checks
+them against `TYPESCRIPT_RESERVED_WORDS` and `TYPESCRIPT_GLOBALS` from
+`@hobo/core/source-literals` and raises `HOBO_CODEGEN_SOURCE_PARSE`. Source
+paths written into generated comments go through
+`quoteTypeScriptCommentLine`, so a path cannot end the comment.
+
 The CLI adapters, argument validation, exit codes and user-facing output live
 in [@hobo/commands](../commands/README.md). The published commands SDK bundles
 the engine and retains its existing codegen exports. Consumers install the
