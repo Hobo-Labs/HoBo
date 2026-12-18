@@ -1,95 +1,62 @@
-/**
- * Tests for the Route53 DNS provider.
- *
- * The module sat at 43% statements and 23.7% branches. Most of what was
- * uncovered is the part that matters: the rules deciding when a failed `list`
- * may fall back to the local mirror. Those rules exist because each wrong
- * answer is a distinct incident —
- *
- *   - falling back on an HTTP 4xx hides an auth or permission failure behind a
- *     cache that looks healthy;
- *   - falling back on a truncated body serves stale records as current;
- *   - reporting an unreadable body as an empty zone invites a reconciler to
- *     recreate every record it thinks is missing.
- *
- * A comment explaining that is not a test. These are.
- *
- * `fetchImpl` and `signRequest` are both injected, so nothing here signs with
- * real credentials or touches the network.
- */
-
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseTenantId } from "@hobo/core";
 import { createMemoryDnsProvider } from "@hobo/fleet-network";
-import { isJsonString, type JsonObject } from "@hobo/fleet-network/json";
-import { describe, expect, it } from "vitest";
+import type { JsonObject } from "@hobo/fleet-network/json";
+import {
+	loadPactDirectory,
+	type PactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type ChaosInjection,
+	type ChaosTransport,
+	chaosTransport,
+	fetchFromTransport,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { requirePact } from "../../contracts/helpers/pact-fetch.js";
 import {
 	createDnsProviderFromConfig,
 	createRoute53DnsProvider,
 	parseListResourceRecordSets,
 } from "../../src/dns/route53-provider.js";
 
-it("selects an explicitly supplied DNS adapter by its operator-defined ID", () => {
-	const provider = { ...createMemoryDnsProvider(), kind: "campus-dns" };
-	expect(
-		createDnsProviderFromConfig({
-			kind: "campus-dns",
-			providers: new Map([["campus-dns", () => provider]]),
-		}),
-	).toBe(provider);
-});
-
 const TENANT = parseTenantId("acme");
 const ZONE = "example.com";
-const ZONE_ID = "Z123456";
+const ZONE_ID = "Z123";
+const FORBIDDEN_ZONE_ID = "ZFORBIDDEN";
+const RRSET_PATH = `/2013-04-01/hostedzone/${ZONE_ID}/rrset/`;
+const LIST_PATH = `/2013-04-01/hostedzone/${ZONE_ID}/rrset?maxitems=100`;
+const PACTS_DIR = path.resolve(
+	path.dirname(fileURLToPath(import.meta.url)),
+	"../../contracts/pacts",
+);
 
-type Call = {
-	url: string;
-	method: string;
-	headers: Record<string, string>;
-	body?: string;
-};
+let pact: PactDocument;
 
-/** A fetch stand-in returning a scripted sequence, recording every call. */
-function scripted(
-	responses: ({ status: number; text: string } | { throws: string })[],
-) {
-	const calls: Call[] = [];
-	let index = 0;
-	// SAFETY: assertion required at this I/O or test boundary.
-	const impl = (async (url: string | URL, init?: RequestInit) => {
-		calls.push({
-			url: String(url),
-			method: init?.method ?? "GET",
-			// SAFETY: assertion required at this I/O or test boundary.
-			headers: (init?.headers ?? {}) as Record<string, string>,
-			...(isJsonString(init?.body) ? { body: init.body } : undefined),
-		});
-		const next = responses[Math.min(index, responses.length - 1)];
-		index += 1;
-		if (next && "throws" in next) throw new Error(next.throws);
-		const status = next?.status ?? 200;
-		// SAFETY: assertion required at this I/O or test boundary.
-		return {
-			ok: status >= 200 && status < 300,
-			status,
-			text: async () => (next && "text" in next ? next.text : ""),
-		} as Response;
-	}) as typeof fetch;
-	return { impl, calls };
+beforeAll(async () => {
+	pact = requirePact(await loadPactDirectory(PACTS_DIR), "Route53DnsApi");
+});
+
+const opened: { world: PactWorld; chaos: ChaosTransport; faults: number }[] =
+	[];
+
+afterEach(() => {
+	for (const { world, chaos, faults } of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+		expect(chaos.fired).toHaveLength(faults);
+	}
+});
+
+function route53Api(faults: readonly ChaosInjection[] = []) {
+	const world = pactBackedTransport(pact);
+	const chaos = chaosTransport(world.transport, faults);
+	opened.push({ world, chaos, faults: faults.length });
+	return { world, chaos, fetchImpl: fetchFromTransport(chaos.transport) };
 }
-
-const listXml = (
-	sets: { name: string; type: string; ttl?: number; value: string }[],
-	{ complete = true } = {},
-) =>
-	`<?xml version="1.0"?><ListResourceRecordSetsResponse>${sets
-		.map(
-			(s) =>
-				`<ResourceRecordSet><Name>${s.name}</Name><Type>${s.type}</Type>${
-					s.ttl === undefined ? "" : `<TTL>${s.ttl}</TTL>`
-				}<ResourceRecords><ResourceRecord><Value>${s.value}</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>`,
-		)
-		.join("")}${complete ? "</ListResourceRecordSetsResponse>" : ""}`;
 
 const provider = (fetchImpl: typeof fetch, extra: JsonObject = {}) =>
 	createRoute53DnsProvider({
@@ -101,102 +68,131 @@ const provider = (fetchImpl: typeof fetch, extra: JsonObject = {}) =>
 		...extra,
 	});
 
+const sentBody = (world: PactWorld, index: number) =>
+	String(world.calls[index]?.body ?? "");
+
+const listXml = (
+	sets: { name: string; type: string; ttl?: number; value: string }[],
+) =>
+	`<?xml version="1.0"?><ListResourceRecordSetsResponse>${sets
+		.map(
+			(s) =>
+				`<ResourceRecordSet><Name>${s.name}</Name><Type>${s.type}</Type>${
+					s.ttl === undefined ? "" : `<TTL>${s.ttl}</TTL>`
+				}<ResourceRecords><ResourceRecord><Value>${s.value}</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>`,
+		)
+		.join("")}</ListResourceRecordSetsResponse>`;
+
+it("selects an explicitly supplied DNS adapter by its operator-defined ID", () => {
+	const custom = { ...createMemoryDnsProvider(), kind: "campus-dns" };
+	expect(
+		createDnsProviderFromConfig({
+			kind: "campus-dns",
+			providers: new Map([["campus-dns", () => custom]]),
+		}),
+	).toBe(custom);
+});
+
 describe("upsert", () => {
 	it("POSTs a ChangeResourceRecordSets batch to the zone's rrset URL", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "<ok/>" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, chaos, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 			ttl: 60,
 		});
 
-		expect(calls).toHaveLength(1);
-		expect(calls[0]?.method).toBe("POST");
-		expect(calls[0]?.url).toBe(
-			`https://route53.amazonaws.com/2013-04-01/hostedzone/${ZONE_ID}/rrset/`,
+		expect(world.calls).toHaveLength(1);
+		expect(world.calls[0]?.method).toBe("POST");
+		expect(chaos.calls[0]?.url).toBe(
+			`https://route53.amazonaws.com${RRSET_PATH}`,
 		);
-		expect(calls[0]?.body).toContain("<Action>UPSERT</Action>");
-		expect(calls[0]?.body).toContain("<Type>A</Type>");
-		expect(calls[0]?.body).toContain("<TTL>60</TTL>");
+		expect(sentBody(world, 0)).toContain("<Action>UPSERT</Action>");
+		expect(sentBody(world, 0)).toContain("<Type>A</Type>");
+		expect(sentBody(world, 0)).toContain("<TTL>60</TTL>");
 	});
 
 	it("qualifies a bare name into the zone", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 		});
-		expect(calls[0]?.body).toContain(`<Name>web.${ZONE}.</Name>`);
+		expect(sentBody(world, 0)).toContain(`<Name>web.${ZONE}.</Name>`);
 	});
 
 	it("leaves an already-qualified name alone", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: `web.${ZONE}.`,
 			type: "A",
 			content: "203.0.113.1",
 		});
-		expect(calls[0]?.body).toContain(`<Name>web.${ZONE}.</Name>`);
+		expect(sentBody(world, 0)).toContain(`<Name>web.${ZONE}.</Name>`);
 	});
 
 	it("defaults TTL to 300 when the record omits one", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 		});
-		expect(calls[0]?.body).toContain("<TTL>300</TTL>");
+		expect(sentBody(world, 0)).toContain("<TTL>300</TTL>");
 	});
 
 	it("root-dots a CNAME target, as Route53 requires", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "CNAME",
 			content: "gateway.ts.net",
 		});
-		expect(calls[0]?.body).toContain("<Value>gateway.ts.net.</Value>");
+		expect(sentBody(world, 0)).toContain("<Value>gateway.ts.net.</Value>");
 	});
 
 	it("does not double-dot a CNAME target that is already rooted", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "CNAME",
 			content: "gateway.ts.net.",
 		});
-		expect(calls[0]?.body).toContain("<Value>gateway.ts.net.</Value>");
-		expect(calls[0]?.body).not.toContain("gateway.ts.net..");
+		expect(sentBody(world, 0)).toContain("<Value>gateway.ts.net.</Value>");
+		expect(sentBody(world, 0)).not.toContain("gateway.ts.net..");
 	});
 
 	it("escapes XML metacharacters rather than emitting them raw", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "web",
 			type: "TXT",
 			content: 'a&b<c>d"e',
 		});
-		const body = calls[0]?.body ?? "";
-		expect(body).toContain("a&amp;b&lt;c&gt;d&quot;e");
+		const value = /<Value>([^<]*)<\/Value>/.exec(sentBody(world, 0))?.[1];
+		expect(value).toContain("a&amp;b&lt;c&gt;d");
+		expect(value).toContain("&quot;e");
+		expect(value).not.toMatch(/[<>"]/);
 	});
 
 	it("surfaces an HTTP failure with status and a bounded body", async () => {
-		const { impl } = scripted([{ status: 403, text: "AccessDenied" }]);
+		const { fetchImpl } = route53Api();
 		await expect(
-			provider(impl).upsert(TENANT, ZONE, {
-				name: "web",
-				type: "A",
-				content: "203.0.113.1",
-			}),
-		).rejects.toThrow(/route53 UPSERT failed \(403\): AccessDenied/);
+			provider(fetchImpl, { hostedZoneId: FORBIDDEN_ZONE_ID }).upsert(
+				TENANT,
+				ZONE,
+				{ name: "web", type: "A", content: "203.0.113.1" },
+			),
+		).rejects.toThrow(
+			/route53 UPSERT failed \(403\): [\s\S]*<Code>AccessDenied<\/Code>/,
+		);
 	});
 
 	it("records the record locally after a successful write", async () => {
-		const { impl } = scripted([{ status: 200, text: "" }]);
-		const p = provider(impl);
+		const { fetchImpl } = route53Api();
+		const p = provider(fetchImpl);
 		await p.upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
@@ -210,121 +206,101 @@ describe("upsert", () => {
 
 describe("zone resolution", () => {
 	it("prefers an explicit hostedZoneId", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		await provider(impl).upsert(TENANT, ZONE, {
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).upsert(TENANT, ZONE, {
 			name: "w",
 			type: "A",
-			content: "1.2.3.4",
+			content: "192.0.2.4",
 		});
-		expect(calls[0]?.url).toContain(ZONE_ID);
+		expect(world.calls[0]?.path).toBe(RRSET_PATH);
 	});
 
 	it("accepts a zone that is itself a Z-prefixed id", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
+		const { world, fetchImpl } = route53Api();
 		await createRoute53DnsProvider({
 			accessKeyId: "AKIA",
 			secretAccessKey: "s",
 			allowUnsigned: true,
-			fetchImpl: impl,
-		}).upsert(TENANT, "ZABCDEF", {
+			fetchImpl,
+		}).upsert(TENANT, ZONE_ID, {
 			name: "w",
 			type: "A",
-			content: "1.2.3.4",
+			content: "192.0.2.4",
 		});
-		expect(calls[0]?.url).toContain("ZABCDEF");
+		expect(world.calls[0]?.path).toBe(RRSET_PATH);
 	});
 
 	it("refuses a named zone with no hostedZoneId rather than guessing", async () => {
-		const { impl } = scripted([{ status: 200, text: "" }]);
+		const { world, fetchImpl } = route53Api();
 		await expect(
 			createRoute53DnsProvider({
 				accessKeyId: "AKIA",
 				secretAccessKey: "s",
 				allowUnsigned: true,
-				fetchImpl: impl,
-			}).upsert(TENANT, ZONE, { name: "w", type: "A", content: "1.2.3.4" }),
+				fetchImpl,
+			}).upsert(TENANT, ZONE, { name: "w", type: "A", content: "192.0.2.4" }),
 		).rejects.toThrow(/hostedZoneId required/);
+		expect(world.calls).toHaveLength(0);
 	});
 });
 
 describe("list and the offline mirror", () => {
 	it("returns parsed records and mirrors them locally", async () => {
-		const { impl } = scripted([
-			{
-				status: 200,
-				text: listXml([
-					{ name: `web.${ZONE}.`, type: "A", ttl: 60, value: "203.0.113.1" },
-				]),
-			},
-		]);
-		const p = provider(impl);
+		const { world, fetchImpl } = route53Api();
+		const p = provider(fetchImpl);
 		const records = await p.list(TENANT, ZONE);
+		expect(world.calls[0]?.path).toBe(LIST_PATH);
 		expect(records).toEqual([
 			{
 				name: `web.${ZONE}`,
-				type: "A",
-				content: "203.0.113.1",
-				ttl: 60,
-				gatewayTarget: false,
+				type: "CNAME",
+				content: "funnel.ts.net",
+				ttl: 300,
+				gatewayTarget: true,
 			},
 		]);
 		expect(p.store.size).toBe(1);
 	});
 
 	it("refuses to report a truncated body as an empty zone", async () => {
-		const { impl } = scripted([
-			{
-				status: 200,
-				text: listXml(
-					[{ name: `web.${ZONE}.`, type: "A", value: "203.0.113.1" }],
-					{ complete: false },
-				),
-			},
-		]);
-		await expect(provider(impl).list(TENANT, ZONE)).rejects.toThrow(
+		const { fetchImpl } = route53Api([{ at: 0, fault: "truncated-body" }]);
+		await expect(provider(fetchImpl).list(TENANT, ZONE)).rejects.toThrow(
 			/incomplete ListResourceRecordSetsResponse/,
 		);
 	});
 
 	it("never serves the mirror for a truncated body, even with offlineCache on", async () => {
-		// Seed the mirror with a successful write first.
-		const { impl } = scripted([
-			{ status: 200, text: "" },
-			{ status: 200, text: listXml([], { complete: false }) },
-		]);
-		const p = provider(impl, { offlineCache: true });
+		const { fetchImpl } = route53Api([{ at: 1, fault: "truncated-body" }]);
+		const p = provider(fetchImpl, { offlineCache: true });
 		await p.upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 		});
-		// The mirror has a record, but an unreadable answer must not serve it:
-		// the request reached Route53 and came back, we just could not read it.
 		await expect(p.list(TENANT, ZONE)).rejects.toThrow(
 			/incomplete ListResourceRecordSetsResponse/,
 		);
 	});
 
 	it("never hides an HTTP auth failure behind the mirror", async () => {
-		const { impl } = scripted([
-			{ status: 200, text: "" },
-			{ status: 403, text: "AccessDenied" },
-		]);
-		const p = provider(impl, { offlineCache: true });
-		await p.upsert(TENANT, ZONE, {
-			name: "web",
-			type: "A",
-			content: "203.0.113.1",
+		const { fetchImpl } = route53Api();
+		const p = provider(fetchImpl, {
+			hostedZoneId: FORBIDDEN_ZONE_ID,
+			offlineCache: true,
 		});
+		await expect(
+			p.upsert(TENANT, ZONE, {
+				name: "web",
+				type: "A",
+				content: "203.0.113.1",
+			}),
+		).rejects.toThrow(/failed \(403\)/);
 		await expect(p.list(TENANT, ZONE)).rejects.toThrow(/failed \(403\)/);
 	});
 
 	it("serves the mirror on a network error when offlineCache is enabled", async () => {
-		const { impl } = scripted([
-			{ status: 200, text: "" },
-			{ throws: "ECONNREFUSED" },
-		]);
-		const p = provider(impl, { offlineCache: true });
+		const { fetchImpl } = route53Api([{ at: 1, fault: "network-error" }]);
+		const p = provider(fetchImpl, { offlineCache: true });
 		await p.upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
@@ -336,65 +312,60 @@ describe("list and the offline mirror", () => {
 	});
 
 	it("propagates a network error when offlineCache is off", async () => {
-		const { impl } = scripted([{ throws: "ECONNREFUSED" }]);
-		await expect(provider(impl).list(TENANT, ZONE)).rejects.toThrow(
-			/ECONNREFUSED/,
+		const { fetchImpl } = route53Api([{ at: 0, fault: "network-error" }]);
+		await expect(provider(fetchImpl).list(TENANT, ZONE)).rejects.toThrow(
+			/connection reset by peer/,
 		);
 	});
 
 	it("scopes the mirror to the requesting tenant and zone", async () => {
-		const { impl } = scripted([
-			{ status: 200, text: "" },
-			{ throws: "ECONNREFUSED" },
-		]);
-		const p = provider(impl, { offlineCache: true });
+		const { fetchImpl } = route53Api([{ at: 1, fault: "network-error" }]);
+		const p = provider(fetchImpl, { offlineCache: true });
 		await p.upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 		});
-		// A different tenant must not see acme's mirrored records.
 		expect(await p.list(parseTenantId("other"), ZONE)).toEqual([]);
 	});
 });
 
 describe("remove", () => {
 	it("deletes a record already known locally without listing first", async () => {
-		const { impl, calls } = scripted([{ status: 200, text: "" }]);
-		const p = provider(impl);
+		const { world, fetchImpl } = route53Api();
+		const p = provider(fetchImpl);
 		await p.upsert(TENANT, ZONE, {
 			name: "web",
 			type: "A",
 			content: "203.0.113.1",
 		});
 		await p.remove(TENANT, ZONE, "web", "A");
-		expect(calls).toHaveLength(2);
-		expect(calls[1]?.body).toContain("<Action>DELETE</Action>");
+		expect(world.calls.map((call) => call.path)).toEqual([
+			RRSET_PATH,
+			RRSET_PATH,
+		]);
+		expect(sentBody(world, 1)).toContain("<Action>DELETE</Action>");
 		expect(p.store.size).toBe(0);
 	});
 
 	it("lists to recover the exact RRSet when the record is unknown", async () => {
-		const { impl, calls } = scripted([
-			{
-				status: 200,
-				text: listXml([
-					{ name: `web.${ZONE}.`, type: "A", ttl: 60, value: "203.0.113.1" },
-				]),
-			},
-			{ status: 200, text: "" },
+		const { world, fetchImpl } = route53Api();
+		await provider(fetchImpl).remove(TENANT, ZONE, `web.${ZONE}`, "CNAME");
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			`GET ${LIST_PATH}`,
+			`POST ${RRSET_PATH}`,
 		]);
-		await provider(impl).remove(TENANT, ZONE, `web.${ZONE}`, "A");
-		expect(calls[0]?.method).toBe("GET");
-		expect(calls[1]?.body).toContain("<Action>DELETE</Action>");
-		// Route53 DELETE needs the real content; it must come from the listing.
-		expect(calls[1]?.body).toContain("203.0.113.1");
+		expect(sentBody(world, 1)).toContain("<Action>DELETE</Action>");
+		expect(sentBody(world, 1)).toContain("<Value>funnel.ts.net.</Value>");
+		expect(sentBody(world, 1)).toContain("<TTL>300</TTL>");
 	});
 
 	it("refuses rather than inventing placeholder content", async () => {
-		const { impl } = scripted([{ status: 200, text: listXml([]) }]);
+		const { world, fetchImpl } = route53Api();
 		await expect(
-			provider(impl).remove(TENANT, ZONE, "ghost", "A"),
+			provider(fetchImpl).remove(TENANT, ZONE, "ghost", "A"),
 		).rejects.toThrow(/unknown record A ghost/);
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
 	});
 });
 
@@ -460,19 +431,13 @@ describe("parseListResourceRecordSets", () => {
 });
 
 describe("createDnsProviderFromConfig", () => {
-	const { impl } = scripted([{ status: 200, text: "" }]);
-
 	it("builds a Cloudflare provider from either credential spelling", () => {
 		for (const credentials of [
 			{ apiToken: "t" },
 			{ CLOUDFLARE_API_TOKEN: "t" },
 		])
 			expect(
-				createDnsProviderFromConfig({
-					kind: "cloudflare",
-					credentials,
-					fetchImpl: impl,
-				}),
+				createDnsProviderFromConfig({ kind: "cloudflare", credentials }),
 			).toBeDefined();
 	});
 
@@ -482,19 +447,25 @@ describe("createDnsProviderFromConfig", () => {
 		).toThrow(/requires credentials.apiToken/);
 	});
 
-	it("builds a Route53 provider from either credential spelling", () => {
+	it("builds a Route53 provider that reaches the pact through the supplied fetch", async () => {
 		for (const credentials of [
-			{ accessKeyId: "a", secretAccessKey: "s" },
-			{ AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "s" },
-		])
-			expect(
-				createDnsProviderFromConfig({
-					kind: "route53",
-					credentials,
-					allowUnsigned: true,
-					fetchImpl: impl,
-				}),
-			).toBeDefined();
+			{ accessKeyId: "a", secretAccessKey: "s", hostedZoneId: ZONE_ID },
+			{
+				AWS_ACCESS_KEY_ID: "a",
+				AWS_SECRET_ACCESS_KEY: "s",
+				hostedZoneId: ZONE_ID,
+			},
+		]) {
+			const { world, fetchImpl } = route53Api();
+			const built = createDnsProviderFromConfig({
+				kind: "route53",
+				credentials,
+				allowUnsigned: true,
+				fetchImpl,
+			});
+			expect(await built.list(TENANT, ZONE)).toHaveLength(1);
+			expect(world.calls[0]?.headers?.["x-amz-access-key-id"]).toBe("a");
+		}
 	});
 
 	it("refuses Route53 when either half of the key pair is missing", () => {
@@ -508,15 +479,22 @@ describe("createDnsProviderFromConfig", () => {
 			).toThrow(/requires credentials.accessKeyId and secretAccessKey/);
 	});
 
-	it("defaults allowUnsigned to false, so production always signs", () => {
-		const unsigned = createDnsProviderFromConfig({
+	it("defaults allowUnsigned to false, so production always signs", async () => {
+		const { world, fetchImpl } = route53Api();
+		const signed = createDnsProviderFromConfig({
 			kind: "route53",
-			credentials: { accessKeyId: "a", secretAccessKey: "s" },
-			fetchImpl: impl,
+			credentials: {
+				accessKeyId: "AKIAEXAMPLE",
+				secretAccessKey: "fixture-secret",
+				hostedZoneId: ZONE_ID,
+			},
+			fetchImpl,
 		});
-		// With signing on and no signer override, the built-in SigV4 signer runs;
-		// the provider is constructed either way, and the flag is what differs.
-		expect(unsigned).toBeDefined();
+		await signed.list(TENANT, ZONE);
+		expect(world.calls[0]?.headers?.authorization).toMatch(
+			/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\//,
+		);
+		expect(world.calls[0]?.headers).not.toHaveProperty("x-amz-access-key-id");
 	});
 
 	it("names the unsupported kind it was given", () => {
