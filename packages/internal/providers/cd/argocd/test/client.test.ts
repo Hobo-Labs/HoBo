@@ -4,7 +4,12 @@ import type {
 	RunbookExecutor,
 } from "@hobo/cd-core";
 import type { HttpTransport, JsonValue, TransportResponse } from "@hobo/core";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it, vi } from "vitest";
+import {
+	argocdControlPact,
+	PACT_TOKEN,
+} from "../contracts/consumer/argocd-pact.js";
 import { createArgoCdControlClient } from "../src/client.js";
 import {
 	ARGO_CD_SYNC_RUNBOOK,
@@ -31,16 +36,6 @@ function json(status: number, body: JsonValue): TransportResponse {
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(body),
 	};
-}
-
-function argoApp(sync: string, health: string, revision: string) {
-	return json(200, {
-		metadata: { name: "hobo-prod", namespace: "argocd" },
-		status: {
-			sync: { status: sync, revision },
-			health: { status: health },
-		},
-	});
 }
 
 describe("ArgoCdControlClient", () => {
@@ -78,21 +73,26 @@ describe("ArgoCdControlClient", () => {
 			appNamespace: "argocd",
 			tokenRef: "owner://ARGO_TOKEN",
 		};
-		const http = vi.fn<HttpTransport>(async () =>
-			argoApp("Synced", "Healthy", REV),
-		);
+		const world = pactBackedTransport(argocdControlPact);
+		const http = vi.fn<HttpTransport>(world.transport);
 		const resolver: CredentialResolver = {
-			resolve: vi.fn(async () => ({ token: "synthetic" })),
+			resolve: vi.fn(async () => ({ token: PACT_TOKEN })),
 		};
 		const client = createArgoCdControlClient(config, http, resolver);
 		config.apiBaseUrl = "http://elsewhere.example";
 		config.tokenRef = "owner://OTHER";
-		await client.getWorkload({ name: "hobo-prod", namespace: "argocd" }, ctx);
+		const result = await client.getWorkload(
+			{ name: "hobo-prod", namespace: "argocd" },
+			ctx,
+		);
+		expect(result.ok).toBe(true);
 		expect(http.mock.calls[0]?.[0].url).toMatch(/^https:\/\/argo\.example\//u);
 		expect(resolver.resolve).toHaveBeenCalledWith(
 			"owner://ARGO_TOKEN",
 			expect.any(String),
 		);
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
 	});
 
 	it("rejects invalid application paths before using credentials", async () => {
@@ -166,29 +166,10 @@ describe("ArgoCdControlClient", () => {
 		expect(observed.healthy).toBe(false);
 	});
 
-	it("observes converged when synced on revision", async () => {
-		const http: HttpTransport = async () => argoApp("Synced", "Healthy", REV);
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			credentials,
-		);
-		const verdict = await client.observeSync(
-			{ name: "hobo-prod", namespace: "argocd", revision: REV },
-			ctx,
-		);
-		expect(verdict.state).toBe("converged");
-	});
-
 	it.each(["", "  \t"])(
 		"refuses a sync without a revision before contacting Argo CD",
 		async (revision) => {
-			const http = vi.fn<HttpTransport>(async () => json(200, {}));
+			const http = vi.fn<HttpTransport>();
 			const resolver: CredentialResolver = {
 				resolve: vi.fn(async () => ({ token: "synthetic" })),
 			};
@@ -214,41 +195,6 @@ describe("ArgoCdControlClient", () => {
 			expect(resolver.resolve).not.toHaveBeenCalled();
 		},
 	);
-
-	it("sync posts revision to the sync endpoint", async () => {
-		const calls: string[] = [];
-		const http: HttpTransport = async (req) => {
-			calls.push(`${req.method} ${req.url}`);
-			if (req.method === "POST") return json(200, {});
-			return argoApp("OutOfSync", "Healthy", "other");
-		};
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			credentials,
-		);
-		const synced = await client.requestSync(
-			{
-				name: "hobo-prod",
-				namespace: "argocd",
-				revision: REV,
-				manual: true,
-			},
-			ctx,
-		);
-		expect(synced.ok).toBe(true);
-		expect(calls.some((c) => c.includes("/sync?"))).toBe(true);
-		expect(
-			calls
-				.find((c) => c.startsWith("POST"))
-				?.includes(encodeURIComponent("hobo-prod")),
-		).toBe(true);
-	});
 
 	it("reports a missing credential before requesting a sync", async () => {
 		const http = vi.fn<HttpTransport>();

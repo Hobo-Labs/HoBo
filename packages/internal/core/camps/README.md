@@ -54,6 +54,8 @@ attachment qualifies that id with the Yard's id. `campToContract(camp)` returns
 the local id, declared environment, labels and requirements used by selection. The protobuf wire format
 and CUE constraints live in `data-models/`. Resolution failures throw
 `BindingResolutionError`, and downstream functions accept parsed `Camp` values.
+Labels and resolver properties are built from their own entries, so keys such
+as `__proto__` and `constructor` stay data.
 
 ## Position in the event architecture
 

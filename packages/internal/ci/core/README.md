@@ -143,6 +143,22 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
+Completed delivery IDs stay as tombstones for seven days by the store's own
+clock (the `now` option, `Date.now` by default), recorded when each delivery is
+accepted. The receiver's `receivedAt` stamp still drives the rate window and
+body replay check, but a delivery stamped ahead or behind cannot age
+tombstones out. Their age is measured against a persisted prune clock. In
+production the store clock and the receiver stamp read the same host clock, so
+the prune clock moves only when the store clock is at most a day ahead of it.
+Time further ahead starts a candidate clock, which replaces the prune clock
+only after it has itself run for seven days with no gap longer than a day. A
+clock that jumps forward, once or several times, therefore cannot age a
+tombstone out before seven real days have passed. Each delivery's accept
+time is recorded as no earlier than the prune clock, so a clock that jumps back
+cannot age a fresh tombstone out either. While deliveries arrive less
+than once a day, tombstones are kept rather than pruned. Inboxes created before
+the accept-time column start their retention one rate window before the store
+opens, so backfilled rows never count as recent.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not
@@ -435,6 +451,8 @@ history. Its `mocked` fidelity is compatible with HoBo's test-harness
 convention. A session aborts pending work and waits for it to settle before close
 completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
+Tests that alter a parsed policy or relay message change a typed protobuf
+clone or a null-prototype copy, never a spread of `JSON.parse` output.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test
