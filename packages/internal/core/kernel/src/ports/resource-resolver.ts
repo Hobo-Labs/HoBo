@@ -38,7 +38,6 @@ import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonBag,
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
@@ -543,24 +542,30 @@ function canonicalizeRecord(
 	seen: Set<JsonObject | JsonValue[]>,
 ): JsonObject {
 	enterCycleGuard(record, path, productId, catalogCode, seen);
-	const out: JsonBag = {};
-	// Code-unit sort: locale-independent so two authorings agree byte for byte.
-	for (const key of Object.keys(record).sort(compare)) {
-		if (CREDENTIAL_KEY_PATTERN.test(key)) {
-			throw new ResolverError(
-				"RESOLVER_CREDENTIAL_NOT_A_REF",
-				`${path}.${key}: a resolver property bag carries no credential material — name the secret with a scheme://… locator and let the host resolve it at call time`,
-				productId,
-			);
-		}
-		out[key] = canonicalizeValue(
-			record[key],
-			`${path}.${key}`,
-			productId,
-			catalogCode,
-			seen,
-		);
-	}
+	const entries = Object.entries(record).sort(([left], [right]) =>
+		compare(left, right),
+	);
+	const out: JsonObject = Object.fromEntries(
+		entries.map(([key, value]) => {
+			if (CREDENTIAL_KEY_PATTERN.test(key)) {
+				throw new ResolverError(
+					"RESOLVER_CREDENTIAL_NOT_A_REF",
+					`${path}.${key}: a resolver property bag carries no credential material — name the secret with a scheme://… locator and let the host resolve it at call time`,
+					productId,
+				);
+			}
+			return [
+				key,
+				canonicalizeValue(
+					value,
+					`${path}.${key}`,
+					productId,
+					catalogCode,
+					seen,
+				),
+			];
+		}),
+	);
 	seen.delete(record);
 	return out;
 }
