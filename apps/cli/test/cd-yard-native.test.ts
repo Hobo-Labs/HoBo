@@ -209,8 +209,7 @@ describe("native Yard delivery", () => {
 					},
 				},
 			});
-			live = {
-				...input,
+			live = Object.assign(Object.create(null), input, {
 				metadata: {
 					...fields(input.metadata),
 					resourceVersion: "1",
@@ -224,7 +223,7 @@ describe("native Yard delivery", () => {
 					replicas: 1,
 					readyReplicas: 1,
 				},
-			};
+			});
 			return response(live, 201);
 		};
 		const conflicting = deliveryFor({ name: "http", image: "unapproved" });
