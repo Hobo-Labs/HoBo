@@ -161,6 +161,32 @@ async function unusedPort(): Promise<number> {
 	return address.port;
 }
 
+class ScriptedResponse extends ServerResponse {
+	writes = 0;
+	ends = 0;
+	destroys = 0;
+	readonly #accepts: (write: number) => boolean;
+	constructor(accepts: (write: number) => boolean) {
+		super(new IncomingMessage(new Socket()));
+		this.#accepts = accepts;
+	}
+	override writeHead(): this {
+		return this;
+	}
+	override write(): boolean {
+		this.writes += 1;
+		return this.#accepts(this.writes);
+	}
+	override end(): this {
+		this.ends += 1;
+		return this;
+	}
+	override destroy(): this {
+		this.destroys += 1;
+		return this;
+	}
+}
+
 describe("CD listener", () => {
 	it("requires authenticated TLS and an origin bound to the runtime for public access", async () => {
 		const { service, api } = fixture();
@@ -507,13 +533,11 @@ describe("CD listener", () => {
 	});
 
 	it("stops pulling a stream while the response is backpressured and closes on disconnect", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
 		let notifyFirst: () => void = () => {};
 		const firstWrite = new Promise<void>((resolve) => {
 			notifyFirst = resolve;
 		});
-		vi.spyOn(response, "write").mockImplementation(() => {
+		const response = new ScriptedResponse(() => {
 			notifyFirst();
 			return false;
 		});
@@ -547,10 +571,7 @@ describe("CD listener", () => {
 	});
 
 	it("destroys a response when a backpressured client never drains", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
-		vi.spyOn(response, "write").mockReturnValue(false);
-		const destroy = vi.spyOn(response, "destroy").mockReturnThis();
+		const response = new ScriptedResponse(() => false);
 		let released = false;
 		await sendCdResponse(
 			response,
@@ -567,24 +588,20 @@ describe("CD listener", () => {
 			},
 			10,
 		);
-		expect(destroy).toHaveBeenCalledOnce();
+		expect(response.destroys).toBe(1);
 		expect(released).toBe(true);
 	});
 
 	it("resumes pulling after a backpressured response drains", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
 		let notifyFirst: () => void = () => {};
 		const firstWrite = new Promise<void>((resolve) => {
 			notifyFirst = resolve;
 		});
-		vi.spyOn(response, "write")
-			.mockImplementationOnce(() => {
-				notifyFirst();
-				return false;
-			})
-			.mockReturnValue(true);
-		const end = vi.spyOn(response, "end").mockReturnThis();
+		const response = new ScriptedResponse((write) => {
+			if (write > 1) return true;
+			notifyFirst();
+			return false;
+		});
 		let produced = 0;
 		const writing = sendCdResponse(
 			response,
@@ -605,7 +622,7 @@ describe("CD listener", () => {
 		response.emit("drain");
 		await writing;
 		expect(produced).toBe(2);
-		expect(end).toHaveBeenCalledOnce();
+		expect(response.ends).toBe(1);
 	});
 
 	it("cleans up a listener after service startup fails", async () => {

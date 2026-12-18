@@ -184,7 +184,7 @@ export function parseArgv(
 					index = taken;
 					continue;
 				}
-				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(token))
+				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(optionName(token)))
 					throw unknownOption(token, verb);
 			}
 			index = parseOption(argv, index, flags, verb);
@@ -325,6 +325,8 @@ function parseOption(
 
 	if (token.startsWith("--logout="))
 		throw new UsageError("--logout takes no value.");
+	const name = optionName(token);
+	if (name !== token) return parseInlineOption(argv, index, flags, verb, name);
 	switch (token) {
 		case "--json":
 			flags.json = true;
@@ -514,6 +516,36 @@ function parseVerbScopedOption(
 	}
 	option.validate?.(flags);
 	flags[option.key] = option.set ?? true;
+	return index;
+}
+
+function optionName(token: string): string {
+	const equals = token.startsWith("--") ? token.indexOf("=") : -1;
+	return equals === -1 ? token : token.slice(0, equals);
+}
+
+function parseInlineOption(
+	argv: readonly string[],
+	index: number,
+	flags: MutableParserFlags,
+	verb: string | null,
+	name: string,
+): number {
+	const value = (argv[index] ?? "").slice(name.length + 1);
+	if (value === "")
+		throw new UsageError(`Option "${name}" requires a value.`, [
+			`Provide a value immediately after ${name}=.`,
+		]);
+	const expanded = [
+		...argv.slice(0, index),
+		name,
+		value,
+		...argv.slice(index + 1),
+	];
+	if (parseOption(expanded, index, flags, verb) === index)
+		throw new UsageError(`Option "${name}" takes no value.`, [
+			`Pass ${name} on its own.`,
+		]);
 	return index;
 }
 
