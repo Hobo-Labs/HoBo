@@ -206,8 +206,6 @@
 			"@types/node": "24.19.5",
 			"@vercel/gatsby-plugin-vercel-builder>esbuild": "0.27.7",
 			"@vercel/node>esbuild": "0.27.7",
-			"miniflare>workerd": "1.20261208.1",
-			"wrangler>workerd": "1.20261026.1",
 			"@vercel/node>path-to-regexp": "6.3.0",
 			"@vercel/node>undici": "5.29.0",
 			"@vercel/queue>@vercel/oidc": "3.2.0",
@@ -217,6 +215,7 @@
 			"ts-autocode-rewrite": "workspace:*",
 			"ts-autocode-training": "workspace:*",
 			"vercel>esbuild": "0.27.7",
+			"workerd": "1.20261208.1",
 			"yaml": "2.9.1"
 		},
 		"supportedArchitectures": {
