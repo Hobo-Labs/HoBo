@@ -79,13 +79,13 @@ export type SecretlessConnector = {
 	}) => SecretlessLease;
 	readonly renewLease: (
 		leaseId: string,
-		holder?: LeaseHolder,
+		holder: LeaseHolder,
 	) => SecretlessLease | null;
-	readonly closeLease: (leaseId: string, holder?: LeaseHolder) => boolean;
+	readonly closeLease: (leaseId: string, holder: LeaseHolder) => boolean;
 	readonly getLease: (leaseId: string) => SecretlessLease | undefined;
 	readonly mediate: (
 		leaseId: string,
-		holder?: LeaseHolder,
+		holder: LeaseHolder,
 	) => SecretlessMediation;
 	readonly listLeases: (filter?: {
 		tenantId?: string;
@@ -118,14 +118,13 @@ export function createSecretlessConnector(
 
 	function heldBy(
 		leaseId: string,
-		holder: LeaseHolder | undefined,
+		holder: LeaseHolder,
 	): InternalLease | undefined {
 		const internal = leases.get(leaseId);
 		if (
 			!internal ||
-			(holder !== undefined &&
-				(internal.lease.tenantId !== holder.tenantId ||
-					internal.lease.workloadId !== holder.workloadId))
+			internal.lease.tenantId !== holder.tenantId ||
+			internal.lease.workloadId !== holder.workloadId
 		)
 			return undefined;
 		if (Date.parse(now()) >= Date.parse(internal.lease.expiresAt)) {
