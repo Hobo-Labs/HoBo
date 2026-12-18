@@ -10,12 +10,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file observation_page.proto.
  */
 export const file_observation_page: GenFile = /*@__PURE__*/
-  fileDesc("ChZvYnNlcnZhdGlvbl9wYWdlLnByb3RvEghob2JvLm1jcCKVBAoLT2JzZXJ2YXRpb24SCwoDc2VxGAEgASgBEhYKDm9ic2VydmVkX2F0X21zGAIgASgBEhAKCGV2aWRlbmNlGAMgASgJEg0KBXN0YXRlGAQgASgJEhMKBmFtb3VudBgFIAEoAUgAiAEBEhUKCGJhc2VsaW5lGAYgASgBSAGIAQESEQoEdW5pdBgHIAEoCUgCiAEBEhUKCHNldmVyaXR5GAggASgJSAOIAQESFgoJdHJhY2VfcmVmGAkgASgJSASIAQESFQoIc3Bhbl9yZWYYCiABKAlIBYgBARIXCgpwYXJlbnRfcmVmGAsgASgJSAaIAQESGAoLc2VydmljZV9yZWYYDCABKAlIB4gBARIZCgxyZXZpc2lvbl9yZWYYDSABKAlICIgBARIZCgxiYXNlbGluZV9yZWYYDiABKAlICYgBARITCgZtZXRyaWMYDyABKAlICogBARIYCgthZ2VudF9waGFzZRgQIAEoCUgLiAEBQgkKB19hbW91bnRCCwoJX2Jhc2VsaW5lQgcKBV91bml0QgsKCV9zZXZlcml0eUIMCgpfdHJhY2VfcmVmQgsKCV9zcGFuX3JlZkINCgtfcGFyZW50X3JlZkIOCgxfc2VydmljZV9yZWZCDwoNX3JldmlzaW9uX3JlZkIPCg1fYmFzZWxpbmVfcmVmQgkKB19tZXRyaWNCDgoMX2FnZW50X3BoYXNlIiAKEE9ic2VydmF0aW9uUXVlcnkSDAoEYXJncxgBIAMoCSJFChBPYnNlcnZhdGlvbkJhdGNoEiMKBHJvd3MYASADKAsyFS5ob2JvLm1jcC5PYnNlcnZhdGlvbhIMCgRtb3JlGAIgASgIIpABCg9PYnNlcnZhdGlvblBhZ2USFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGc291cmNlGAIgASgJEiMKBHJvd3MYAyADKAsyFS5ob2JvLm1jcC5PYnNlcnZhdGlvbhIQCghjb21wbGV0ZRgEIAEoCBITCgZjdXJzb3IYBSABKAlIAIgBAUIJCgdfY3Vyc29yYgZwcm90bzM");
+  fileDesc("ChZvYnNlcnZhdGlvbl9wYWdlLnByb3RvEghob2JvLm1jcCKYBAoOT2JzZXJ2YXRpb25Sb3cSCwoDc2VxGAEgASgBEhYKDm9ic2VydmVkX2F0X21zGAIgASgBEhAKCGV2aWRlbmNlGAMgASgJEg0KBXN0YXRlGAQgASgJEhMKBmFtb3VudBgFIAEoAUgAiAEBEhUKCGJhc2VsaW5lGAYgASgBSAGIAQESEQoEdW5pdBgHIAEoCUgCiAEBEhUKCHNldmVyaXR5GAggASgJSAOIAQESFgoJdHJhY2VfcmVmGAkgASgJSASIAQESFQoIc3Bhbl9yZWYYCiABKAlIBYgBARIXCgpwYXJlbnRfcmVmGAsgASgJSAaIAQESGAoLc2VydmljZV9yZWYYDCABKAlIB4gBARIZCgxyZXZpc2lvbl9yZWYYDSABKAlICIgBARIZCgxiYXNlbGluZV9yZWYYDiABKAlICYgBARITCgZtZXRyaWMYDyABKAlICogBARIYCgthZ2VudF9waGFzZRgQIAEoCUgLiAEBQgkKB19hbW91bnRCCwoJX2Jhc2VsaW5lQgcKBV91bml0QgsKCV9zZXZlcml0eUIMCgpfdHJhY2VfcmVmQgsKCV9zcGFuX3JlZkINCgtfcGFyZW50X3JlZkIOCgxfc2VydmljZV9yZWZCDwoNX3JldmlzaW9uX3JlZkIPCg1fYmFzZWxpbmVfcmVmQgkKB19tZXRyaWNCDgoMX2FnZW50X3BoYXNlIiAKEE9ic2VydmF0aW9uUXVlcnkSDAoEYXJncxgBIAMoCSJIChBPYnNlcnZhdGlvbkJhdGNoEiYKBHJvd3MYASADKAsyGC5ob2JvLm1jcC5PYnNlcnZhdGlvblJvdxIMCgRtb3JlGAIgASgIIpMBCg9PYnNlcnZhdGlvblBhZ2USFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGc291cmNlGAIgASgJEiYKBHJvd3MYAyADKAsyGC5ob2JvLm1jcC5PYnNlcnZhdGlvblJvdxIQCghjb21wbGV0ZRgEIAEoCBITCgZjdXJzb3IYBSABKAlIAIgBAUIJCgdfY3Vyc29yYgZwcm90bzM");
 
 /**
- * @generated from message hobo.mcp.Observation
+ * @generated from message hobo.mcp.ObservationRow
  */
-export type Observation = Message<"hobo.mcp.Observation"> & {
+export type ObservationRow = Message<"hobo.mcp.ObservationRow"> & {
   /**
    * @generated from field: double seq = 1;
    */
@@ -98,10 +98,10 @@ export type Observation = Message<"hobo.mcp.Observation"> & {
 };
 
 /**
- * Describes the message hobo.mcp.Observation.
- * Use `create(ObservationSchema)` to create a new message.
+ * Describes the message hobo.mcp.ObservationRow.
+ * Use `create(ObservationRowSchema)` to create a new message.
  */
-export const ObservationSchema: GenMessage<Observation> = /*@__PURE__*/
+export const ObservationRowSchema: GenMessage<ObservationRow> = /*@__PURE__*/
   messageDesc(file_observation_page, 0);
 
 /**
@@ -126,9 +126,9 @@ export const ObservationQuerySchema: GenMessage<ObservationQuery> = /*@__PURE__*
  */
 export type ObservationBatch = Message<"hobo.mcp.ObservationBatch"> & {
   /**
-   * @generated from field: repeated hobo.mcp.Observation rows = 1;
+   * @generated from field: repeated hobo.mcp.ObservationRow rows = 1;
    */
-  rows: Observation[];
+  rows: ObservationRow[];
 
   /**
    * @generated from field: bool more = 2;
@@ -158,9 +158,9 @@ export type ObservationPage = Message<"hobo.mcp.ObservationPage"> & {
   source: string;
 
   /**
-   * @generated from field: repeated hobo.mcp.Observation rows = 3;
+   * @generated from field: repeated hobo.mcp.ObservationRow rows = 3;
    */
-  rows: Observation[];
+  rows: ObservationRow[];
 
   /**
    * @generated from field: bool complete = 4;

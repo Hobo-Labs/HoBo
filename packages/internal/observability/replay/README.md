@@ -64,7 +64,7 @@ const tracker = replay.startRecording({
 await tracker.flush();
 const session = await tracker.stop();
 console.log(await replay.summarize(session!.id));
-// open: await replay.open(session!.id, [/* blob refs */])
+// open: await replay.open(session!.id, [/* subset of this session's blob refs */])
 ```
 
 CLI:
@@ -97,6 +97,16 @@ Client-side before send/persist:
 |---|---|
 | local-dev / dual fixtures / Station air-gap | **On** |
 | production / staging | **Off** (flag or sample rate required) |
+
+## Access and erasure
+
+- Production and staging sessions need an unexpired elevated capability for the
+  requested action, whether the viewer is on the recording Station or holds a
+  federation grant. Expiry compares parsed instants and refuses unparseable times.
+- A federation grant authorizes only the action named in its scope.
+- `open` reads only chunks recorded for the opened session; other refs are ignored.
+- `erase` and retention remove the session's chunk list and every blob no other
+  session still references.
 
 ## Honest Scope
 
