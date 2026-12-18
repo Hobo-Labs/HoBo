@@ -30,6 +30,15 @@ export {
 	type RedeemOneTimeActionInput,
 } from "./one-time-action.js";
 export {
+	createOwnedOneTimeActionStore,
+	type OneTimeActionOwner,
+	type OwnedOneTimeActionStore,
+	type OwnedOneTimeActionStoreOptions,
+	ownerOf,
+	type PutOwnedOneTimeActionInput,
+	type RedeemOwnedOneTimeActionInput,
+} from "./owned-one-time-action.js";
+export {
 	attachBundle,
 	type ClaimCoordinatorState,
 	initialState,
