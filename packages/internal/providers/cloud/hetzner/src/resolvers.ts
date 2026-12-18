@@ -268,17 +268,17 @@ function compareStrings(left: string, right: string): number {
 }
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function optionalBoolean(record: JsonObject, key: string): boolean | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
 function optionalInteger(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -302,8 +302,8 @@ function hostingLabels(context: HetznerResolverContext): JsonObject {
 				`desired.${field} must be a canonical sha256 reference`,
 			);
 		if (
-			result[`${prefix}-a`] !== undefined ||
-			result[`${prefix}-b`] !== undefined
+			Object.hasOwn(result, `${prefix}-a`) ||
+			Object.hasOwn(result, `${prefix}-b`)
 		)
 			throw new ResolverError(
 				"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -343,7 +343,7 @@ function observedHostingLabels(record: JsonObject): JsonObject {
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonObject(value) ? value : {};
 }
 
@@ -1352,7 +1352,7 @@ async function storageBoxPassword(
 
 /** The `name` inside a nested `{ name, … }` reference object, if there is one. */
 function nestedName(record: JsonObject, key: string): string | undefined {
-	const nested = record[key];
+	const nested = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (isJsonString(nested)) return nested;
 	if (!isJsonObject(nested)) return undefined;
 	return optionalString(nested, "name");

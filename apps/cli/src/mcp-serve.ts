@@ -21,7 +21,7 @@ import {
 	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
-import { createHoboMcpServer } from "@hobo/mcp";
+import { createHoboMcpServer, type ObservationProjections } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
@@ -36,6 +36,14 @@ import {
 	reportingCredentialRefusals,
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
+import { defaultHoboHome } from "./hobo-home.js";
+import { readLocalDeployment } from "./local-deployment.js";
+import {
+	createLocalObservationProjections,
+	localMonitoringAuth,
+	type MonitorTarget,
+	monitorTargetOf,
+} from "./local-observations.js";
 import {
 	createMcpOwnerChannel,
 	createOwnerCaptureApp,
@@ -172,6 +180,7 @@ export function composeHoboMcp(options: {
 	readonly delegatedCd?: CdMcpDelegation;
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
+	readonly projections?: ObservationProjections;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1049,6 +1058,7 @@ export function composeHoboMcp(options: {
 	});
 	const server = createHoboMcpServer({
 		isStagedCdSelection,
+		...(options.projections ? { projections: options.projections } : undefined),
 		...(options.operations
 			? { resolveOperations: operationBinding(options.operations) }
 			: undefined),
@@ -1253,6 +1263,39 @@ export function composeHoboMcp(options: {
 	};
 }
 
+function processAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return error instanceof Error && "code" in error && error.code === "EPERM";
+	}
+}
+
+function localProjections(target: MonitorTarget): ObservationProjections {
+	return createLocalObservationProjections({
+		projectDir: target.cwd,
+		now: Date.now,
+		deployment: () => readLocalDeployment(target.cwd),
+		alive: processAlive,
+		async promotions() {
+			const { openDefaultCdHost } = await import("./deploy-command.js");
+			const opened = await openDefaultCdHost({
+				simulate: false,
+				cwd: target.cwd,
+				env: process.env,
+				home: defaultHoboHome(process.env),
+			});
+			if (!opened.ok) throw new Error("The CD journal could not be opened");
+			try {
+				return await opened.value.host.cd.promotions.list({ limit: 200 });
+			} finally {
+				await opened.value.close();
+			}
+		},
+	});
+}
+
 // The runnable MCP control surface: the composed
 // hobo CLI (default LOCAL/MOCKED lane; live lanes stay credential-gated by
 // env) exposed over MCP stdio. Every tool call dispatches through the same
@@ -1270,18 +1313,25 @@ export async function serveHoboMcp(
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
 	applyEgressToProcess(process.env);
+	const monitor = monitorTargetOf(process.argv);
 	const composed = composeHoboMcp({
 		output: io.output,
 		ownerAccess: process.argv.includes("--separate-owner-stores")
 			? "separate"
 			: "reuse",
-		projectDir: secretCaptureProjectDir(process.cwd(), process.env),
+		projectDir: secretCaptureProjectDir(
+			monitor?.cwd ?? process.cwd(),
+			process.env,
+		),
 		remote: true,
+		...(monitor ? { projections: localProjections(monitor) } : undefined),
 	});
 	try {
 		await serveMcpStdio({
 			server: composed.server,
-			auth: localOperatorAuth(),
+			auth: monitor
+				? localMonitoringAuth(localOperatorAuth(), monitor)
+				: localOperatorAuth(),
 			input: io.input,
 			output: io.output,
 			session: composed.session,

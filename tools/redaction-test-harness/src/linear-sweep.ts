@@ -365,7 +365,7 @@ export function referenceFloor(
 
 // One floor per reference and length for the whole process, lowered by every
 // sweep that scans faster: load can only lift a scan, never speed one up.
-const floors = new Map<(text: string) => void, Map<number, number>>();
+const floors = new WeakMap<(text: string) => void, Map<number, number>>();
 
 /** How many scans the reference is the fastest of. */
 export const REFERENCE_SCANS = 32;
@@ -541,15 +541,6 @@ export function assertSweepLinear(
 	const offenders = results.filter(offends);
 	if (offenders.length > 0) throw new SweepGrowthError(offenders);
 	return results;
-}
-
-/**
- * The literal words a pattern's source spells out (`console`, `Token`,
- * `postgres`), each run of three or more letters: what a sweep builds its
- * word inputs from when nobody lists them.
- */
-export function patternWords(pattern: RegExp): readonly string[] {
-	return [...new Set(pattern.source.match(/[A-Za-z]{3,}/gu) ?? [])];
 }
 
 /**
