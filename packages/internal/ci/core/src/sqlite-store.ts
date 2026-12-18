@@ -803,8 +803,12 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const keptMs = this.storeNow();
-			const clock = advanceTombstoneClock(this.tombstoneClock(keptMs), keptMs);
+			const storeNow = this.storeNow();
+			const clock = advanceTombstoneClock(
+				this.tombstoneClock(storeNow),
+				storeNow,
+			);
+			const keptMs = Math.max(storeNow, clock.anchor_ms);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_tombstone_clock(id,anchor_ms,candidate_from_ms,candidate_to_ms) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET anchor_ms=excluded.anchor_ms,candidate_from_ms=excluded.candidate_from_ms,candidate_to_ms=excluded.candidate_to_ms",

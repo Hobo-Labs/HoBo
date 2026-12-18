@@ -617,6 +617,15 @@ describe("SqliteCiStore webhook inbox", () => {
 		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
 	});
 
+	it("keeps completed tombstones when the shared host clock jumps back", async () => {
+		const host = await sharedClockStore();
+		const behind = "2025-10-26T12:00:00Z";
+		await acceptAndAck(host, "d0", NOW);
+		await acceptAndAck(host, "d1", behind);
+		await acceptAt(host, "d2", behind);
+		expect(await acceptAt(host, "d1", behind)).toEqual({ duplicate: true });
+	});
+
 	it("prunes completed tombstones once time has run past retention", async () => {
 		const host = await sharedClockStore();
 		await acceptAndAck(host, "d1", NOW);
