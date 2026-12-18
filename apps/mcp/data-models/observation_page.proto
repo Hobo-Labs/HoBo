@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package hobo.mcp;
 
-message Observation {
+message ObservationRow {
   double seq = 1;
   double observed_at_ms = 2;
   string evidence = 3;
@@ -26,14 +26,14 @@ message ObservationQuery {
 }
 
 message ObservationBatch {
-  repeated Observation rows = 1;
+  repeated ObservationRow rows = 1;
   bool more = 2;
 }
 
 message ObservationPage {
   string schema_version = 1;
   string source = 2;
-  repeated Observation rows = 3;
+  repeated ObservationRow rows = 3;
   bool complete = 4;
   optional string cursor = 5;
 }

@@ -318,7 +318,8 @@ function shortJobFindings(
 			if (runMs === undefined || runMs >= thresholds.shortJobMs) continue;
 			findings.push({
 				key: jobKey(run.workflow, job.name),
-				minutes: Math.max(0, 1 - runMs / MS_PER_MINUTE),
+				minutes:
+					Math.max(1, Math.ceil(runMs / MS_PER_MINUTE)) - runMs / MS_PER_MINUTE,
 			});
 		}
 	}
