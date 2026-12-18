@@ -7,6 +7,7 @@ import {
 	pathsBetween,
 	type Resource,
 } from "../dist/index.js";
+import { indexRows } from "./index-rows.mts";
 
 function certify(
 	resources: Resource[],
@@ -14,8 +15,11 @@ function certify(
 	target: string,
 	paths: Path[],
 ) {
-	const edges = new Map(resources.map((r, i) => [r.id, i]));
-	strictEqual(edges.size, resources.length);
+	const edges = indexRows(
+		resources,
+		(r) => r.id,
+		(_, i) => i,
+	);
 	const nodes = Array.from(
 		new Set([source, target, ...resources.flatMap((r) => [r.from, r.to])]),
 	);

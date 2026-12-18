@@ -17,6 +17,7 @@ import { verifyCompiler } from "./compiler.mts";
 import { verifyComposition } from "./compose.mts";
 import { verifyExpansion } from "./expansion.mts";
 import { verifyFrontier } from "./frontier.mts";
+import { indexRows } from "./index-rows.mts";
 import { verifyRegisters } from "./induct.mts";
 import { semantics, verifyInstructions } from "./instructions.mts";
 
@@ -85,7 +86,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		return id;
 	}
 	const guard: string[] = [];
-	const active = new Map(n.resources.map((r) => [r.id, [] as string[]]));
+	const active = indexRows(
+		n.resources,
+		(r) => r.id,
+		(): string[] => [],
+	);
 	const baseline = new Map<string, string>();
 	const events = n.events.map((event, k) => {
 		const serve = event.required ? "true" : `(= ${variable(2)} 1)`;
@@ -143,8 +148,10 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			});
 			return paths;
 		});
-		const load = new Map(
-			n.resources.map((r) => {
+		const load = indexRows(
+			n.resources,
+			(r) => r.id,
+			(r) => {
 				const amount = define(
 					sum(
 						selections.map((s) =>
@@ -161,8 +168,8 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 				guard.push(
 					`(<= ${amount} ${(BigInt(r.capacity) * BigInt(event.capacityBps ?? 10000)) / 10000n})`,
 				);
-				return [r.id, amount];
-			}),
+				return amount;
+			},
 		);
 		const delays = selections.map((s) => {
 			const latency = define(
@@ -263,7 +270,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const width = model.checks.length;
+		const width = BigInt(model.checks.length);
 		const rejected = new Tape<Check["rule"]>();
 		const failures = new Tape<{ c: Check; cursor?: bigint }>();
 		for (const c of model.checks) failures.push({ c });

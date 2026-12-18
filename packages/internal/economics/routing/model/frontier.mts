@@ -383,10 +383,10 @@ function verifyRejectionRank(run: (body: string) => string) {
 		ts.ScriptKind.TS,
 	);
 	const positions = new Map<string, string>([
-		["first.set", "first.set(c.rule, BigInt(visit) * width + BigInt(i))"],
+		["row.cursor", "row.cursor = BigInt(visit) * width + i"],
 		[
-			"group.push",
-			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`",
+			"failure",
+			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`",
 		],
 	]);
 	let seed = false,
@@ -425,23 +425,19 @@ function verifyRejectionRank(run: (body: string) => string) {
 			);
 			width = true;
 		}
-		if (
-			ts.isForOfStatement(node) &&
-			node.expression.getText() === "model.checks.entries()"
-		) {
-			deepStrictEqual(node.initializer.getText(), "const [i, c]");
+		if (ts.isForOfStatement(node) && node.expression.getText() === "failures")
 			loops++;
+		if (
+			ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			node.left.getText() === "row.cursor"
+		) {
+			deepStrictEqual(node.getText(), positions.get("row.cursor"));
+			positions.delete("row.cursor");
 		}
-		if (ts.isCallExpression(node)) {
-			const key = node.expression.getText();
-			if (key === "first.set" || key === "group.push") {
-				const expected = positions.get(key);
-				ok(expected);
-				const actual = key === "first.set" ? node : node.arguments[0];
-				ok(actual);
-				deepStrictEqual(actual.getText(), expected);
-				positions.delete(key);
-			}
+		if (ts.isVariableDeclaration(node) && node.name.getText() === "failure") {
+			deepStrictEqual(node.initializer?.getText(), positions.get("failure"));
+			positions.delete("failure");
 		}
 		ts.forEachChild(node, inspect);
 	}
