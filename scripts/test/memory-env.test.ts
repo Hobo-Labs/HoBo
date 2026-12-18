@@ -17,6 +17,7 @@ import {
 	recentPeakMbForJob,
 	resolveJobMemoryLimitMb,
 } from "../ci/memory-env.mts";
+import "../lib/ts-loader.mts";
 
 const temporaryDirectories: string[] = [];
 afterEach(() => {
