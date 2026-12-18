@@ -247,7 +247,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 			expect(run.stderr.match(/^hobo: .*$/gmu)).toEqual([
 				"hobo: not passed to the run under OpenSesame: --env-file (a Node option reaches it only when it reads no environment or code from disk)",
 			]);
-			expect(run.status).toBe(0);
+			expect(run.status, run.stderr).toBe(0);
 			expect(run.stdout).toMatch(/recipes\s+listed/u);
 			// The bin started OpenSesame, and asked it to run this same invocation,
 			// TypeScript loader included (without it the command could not load),
@@ -280,7 +280,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 				cwd: dirs.elsewhere,
 			});
 			expect(run.stderr).not.toMatch(/^hobo: /mu);
-			expect(run.status).toBe(0);
+			expect(run.status, run.stderr).toBe(0);
 			expect(run.stdout).toMatch(/^HoBo CLI/u);
 			expect(run.command).toBeUndefined();
 			expect(leftYards(dirs)).toEqual([]);
@@ -298,7 +298,7 @@ it("rejects a missing binding file before starting the credential provider", asy
 		record: join(dirs.root, "unused-record.json"),
 		cwd: dirs.elsewhere,
 	});
-	expect(run.status).toBe(1);
+	expect(run.status, run.stderr).toBe(1);
 	expect(run.stderr).toContain("OPENSESAME_BINDINGS_UNREADABLE");
 	expect(run.stdout).toBe("");
 	expect(run.command).toBeUndefined();
@@ -322,7 +322,7 @@ describe("the composed hobo binary's owner keys", () => {
 				record: join(dirs.root, "unused-record.json"),
 				cwd: dirs.elsewhere,
 			});
-			expect(run.status).toBe(0);
+			expect(run.status, run.stderr).toBe(0);
 			expect(run.stderr).not.toContain("HOBO_OWNER_STORE_UNAVAILABLE");
 			expect(run.stdout).toBe(CI_HELP);
 		},
@@ -347,7 +347,7 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 				stdin: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`,
 			});
 			expect(run.stderr).not.toMatch(/^hobo: /mu);
-			expect(run.status).toBe(0);
+			expect(run.status, run.stderr).toBe(0);
 			// The same invocation: the built bin, with no loader to carry over.
 			expect(run.command).toEqual([process.execPath, HOBO_MCP_BIN]);
 			expect(run.childMarker).toBe("1");
@@ -376,8 +376,8 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 				record,
 				stdin: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`,
 			});
-			expect(run.status).toBe(1);
-			expect(run.command).toBeDefined();
+			expect(run.status, run.stderr).toBe(1);
+			expect(run.command, run.stderr).toBeDefined();
 			// The composed server's refusal, then the parent's reading of the run.
 			expect(run.stderr).toMatch(/^hobo: OPENSESAME_PLACEHOLDERS_ONLY: /mu);
 			expect(run.stderr).toMatch(/^hobo: placeholders_only: /mu);
@@ -400,7 +400,7 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 				record,
 				stdin: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`,
 			});
-			expect(run.status).toBe(1);
+			expect(run.status, run.stderr).toBe(1);
 			expect(run.stderr).toMatch(
 				/^hobo: OPENSESAME_STORE_PASSWORD_REQUIRED: [^\n]*\n$/u,
 			);
@@ -422,7 +422,11 @@ function signalBin(
 	args: readonly string[],
 	ready: (stderr: string) => boolean,
 	signal: NodeJS.Signals,
-): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+): Promise<{
+	code: number | null;
+	signal: NodeJS.Signals | null;
+	stderr: string;
+}> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(process.execPath, [...loaderFor(bin), bin, ...args], {
 			cwd: elsewhere,
@@ -449,7 +453,7 @@ function signalBin(
 		child.on("error", reject);
 		child.on("close", (code, ended) => {
 			clearInterval(poll);
-			resolve({ code, signal: ended });
+			resolve({ code, signal: ended, stderr: err.join("") });
 		});
 	});
 }
@@ -469,7 +473,7 @@ describe.concurrent("the composed binaries' own event store, on a signal", () =>
 				(stderr) => stderr.includes("hobo serve control: http"),
 				"SIGHUP",
 			);
-			expect(ended.signal).toBe("SIGHUP");
+			expect(ended.signal, ended.stderr).toBe("SIGHUP");
 			expect(leftYards(dirs)).toEqual([]);
 		},
 		RUN_TIMEOUT_MS,
@@ -487,7 +491,7 @@ describe.concurrent("the composed binaries' own event store, on a signal", () =>
 				() => leftYards(dirs).length > 0,
 				"SIGTERM",
 			);
-			expect(ended.signal).toBe("SIGTERM");
+			expect(ended.signal, ended.stderr).toBe("SIGTERM");
 			expect(leftYards(dirs)).toEqual([]);
 		},
 		RUN_TIMEOUT_MS,
@@ -507,7 +511,7 @@ it(
 			record,
 			cwd: dirs.elsewhere,
 		});
-		expect(run.status).toBe(0);
+		expect(run.status, run.stderr).toBe(0);
 		expect(run.command).toBeUndefined();
 		expect(JSON.parse(run.stdout)).toMatchObject({
 			data: { settings: { kind: "static" } },

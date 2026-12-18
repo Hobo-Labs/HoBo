@@ -213,6 +213,12 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
+
 ## Command session enforcement
 
 Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
