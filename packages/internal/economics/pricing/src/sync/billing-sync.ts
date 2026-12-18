@@ -19,12 +19,11 @@ import {
 } from "../decimal.js";
 import { type JsonValue, stableHash } from "../json.js";
 import { type FocusImportRejection, importFocusRow } from "./focus-import.js";
-import {
-	type FocusBillingRow,
-	focusBillingRowsToJson,
-	type ProviderBillingFetchRequest,
-	type ProviderBillingPort,
-	type SyntheticProviderCredentials,
+import type {
+	FocusBillingRow,
+	ProviderBillingFetchRequest,
+	ProviderBillingPort,
+	SyntheticProviderCredentials,
 } from "./provider-port.js";
 
 export type BillingSyncRejectionCode =
@@ -349,27 +348,5 @@ export function fixtureProviderPort(
 		async fetchFocusRows() {
 			return rows;
 		},
-	};
-}
-
-export function billingSyncJsonBody(input: {
-	syncAt: string;
-	periodStart: string;
-	periodEnd: string;
-	reservationId: string;
-	quotedIncrementalDecimal: string;
-	currency: string;
-	rows: readonly FocusBillingRow[];
-}): JsonValue {
-	return {
-		syncAt: input.syncAt,
-		periodStart: input.periodStart,
-		periodEnd: input.periodEnd,
-		reservationId: input.reservationId,
-		quotedIncrementalBilled: {
-			decimal: input.quotedIncrementalDecimal,
-			currency: input.currency,
-		},
-		rows: focusBillingRowsToJson(input.rows),
 	};
 }
