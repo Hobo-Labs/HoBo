@@ -19,6 +19,10 @@ them against `TYPESCRIPT_RESERVED_WORDS` and `TYPESCRIPT_GLOBALS` from
 `@hobo/core/source-literals` and raises `HOBO_CODEGEN_SOURCE_PARSE`. Source
 paths written into generated comments go through
 `quoteTypeScriptCommentLine`, so a path cannot end the comment.
+Schema examples are checked with the generated schema runtime itself, which
+codegen transpiles and loads with `vm.compileFunction` as the body of a
+function taking `exports`; no generated text is spliced into another source
+string.
 
 The CLI adapters, argument validation, exit codes and user-facing output live
 in [@hobo/commands](../commands/README.md). The published commands SDK bundles
