@@ -117,6 +117,35 @@ describe("local air-gap", () => {
 	});
 });
 
+describe("billing quantity admission", () => {
+	const tenantId = parseTenantId("acme");
+	const period = {
+		tenantId,
+		periodStart: "2026-01-01",
+		periodEnd: "2026-01-31",
+	};
+	const heartbeat = (quantity: number) => ({
+		tenantId,
+		eventType: "tunnel.heartbeat" as const,
+		resource: "j1",
+		quantity,
+		unit: "tick",
+		timestamp: "2026-01-15T00:00:00.000Z",
+	});
+
+	it.each([0.5, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+		"refuses a %s quantity at emit and still bills the period",
+		async (quantity) => {
+			const aggregator = createBillingAggregator();
+			await aggregator.emit(heartbeat(2));
+			await expect(
+				Promise.resolve().then(() => aggregator.emit(heartbeat(quantity))),
+			).rejects.toThrow("billing:");
+			expect(aggregator.closePeriod(period).total).toBe(2);
+		},
+	);
+});
+
 describe("billing invoice identity", () => {
 	const tenantId = parseTenantId("acme");
 	const january = {
