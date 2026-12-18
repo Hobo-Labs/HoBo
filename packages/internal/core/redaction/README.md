@@ -160,3 +160,7 @@ they are not generated from the proto.
 pnpm exec turbo run build test --filter ./packages/internal/core/redaction
 pnpm exec turbo run build test:deep --filter ./packages/internal/core/redaction
 ```
+
+## Ordering
+
+Masking walks character positions by index; no ordering of times or versions is involved.
