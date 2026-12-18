@@ -346,6 +346,22 @@ describe("identity and session tracking", () => {
 		expect(row?.timeline).toHaveLength(3);
 	});
 
+	test("an SVID revocation is folded and counted", () => {
+		const row = rowOf([
+			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityIssued, { identityId: "i1" }),
+			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityRevoked, {
+				identityId: "i1",
+				reason: "role-changed",
+			}),
+		]);
+		expect(row?.identityIds).toEqual(["i1"]);
+		expect(row?.timeline.map((entry) => entry.type)).toEqual([
+			"identity.Issued",
+			"identity.Revoked",
+		]);
+		expect(row?.revokeCount).toBe(1);
+	});
+
 	test("session ids are deduplicated across start and revoke", () => {
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.SessionStarted, { sessionId: "s1" }),

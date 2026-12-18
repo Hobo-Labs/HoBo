@@ -89,9 +89,9 @@ application directly proves only that the application runs.
   [CI Fabric workflow](.github/workflows/hobo-ci.yml).
 - When changing a wire format or moving a provider package, check the formal
   fixtures that exercise it. Run
-  `bash scripts/checks/state-machine.sh .agents/skills/<skill>` from the root.
-  Keep matching files in
-  `.agents/skills` and `.claude/skills` identical.
+  `bash scripts/checks/state-machine.sh .agents/skills/verify-<name>` from the
+  root. The `formal-verification` skill indexes every check by the code it
+  covers; each check's `VERIFY.md` explains it.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,
@@ -275,7 +275,6 @@ This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub
 | **impeccable** (`pbakaus/impeccable`) | skill (visual work) | Reviews and improves implemented visual surfaces using the source styles and components. The checked-in harness copies follow the repository policy and do not generate planning or design documents. | automatic on visual surfaces; `impeccable critique` / `audit` / `polish` |
 | **Higgsfield MCP** (`mcp.higgsfield.ai`) | MCP (hosted, official) | Image/video generation across 30+ models. Account **OAuth**, no API key stored in-repo; project-scoped so it needs human approval before use. Sends prompts to Higgsfield. | `mcp__higgsfield__*` |
 | **Engineering skills** | skills collection | Checked-in guidance for domain modeling, code structure, diagnosis, testing, and implementation under the repository rules. | `/ask-matt`, `/domain-modeling`, `/diagnosing-bugs`, `/tdd` |
-| **caveman** (`JuliusBrussee/caveman`) | skill + rules | Compresses **agent output** (~65–87% fewer tokens) while keeping technical accuracy. | active by default (see below); `/caveman [lite\|full\|ultra\|wenyan]`, `/caveman-commit`, `/caveman-review`, `/caveman-stats` |
 | **ponytail** (`DietrichGebert/ponytail`) | skill | Pushes the **minimalist solution** — YAGNI, stdlib/native before dependencies, one line before fifty; reviews/audits for over-engineering. No keys. | `/ponytail [lite\|full\|ultra]`, `/ponytail-review`, `/ponytail-audit`, `/ponytail-debt`, `/ponytail-gain`, `/ponytail-help` |
 | **tgrep** (`microsoft/tgrep`) | CLI | Fast trigram-indexed exact/regex search for repo discovery before tests or semantic search. Local, no keys. | `pnpm run search <pattern>` |
 | **ast-grep** (`ast-grep/ast-grep`) | CLI | AST structural search/rewrite for code-shape queries; repo-pinned through `@ast-grep/cli` plus `tools/ast-grep/sgconfig.yml`. Local, no keys. | `pnpm run search:structure`, `pnpm exec ast-grep run -p <pattern> -l ts` |
@@ -286,7 +285,7 @@ This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub
 | **SkillOpt** (`microsoft/SkillOpt`) | optimizer / research harness | Trains reusable markdown skills from scored rollouts and exports `best_skill.md` artifacts for multiple harnesses. Optional, not runtime config. | `skillopt-train`; `scripts/agent/skillopt-sleep.sh status|dry-run|run|adopt`; installed from microsoft/SkillOpt |
 | **anti-slop** (`dmmulroy/anti-slop`) | vendored Oxlint plugin + skill | Opinionated lint rules rejecting low-evidence/low-signal TS patterns (chained assertions, `unknown` contracts, ad hoc `typeof`, module mocking, unjustified casts). Vendored at `tools/oxlint/anti-slop/`, configured in `oxlint.config.ts`. Local, no keys. Pre-commit / `agent:check` run one `lint:all -- --staged` (Biome and anti-slop) on touched files (warnings denied); the PR lint gate runs full-repo `lint:all` (Biome and anti-slop) with no backlog. Both run through the per-file lint cache (`pnpm run lint:all`; docs/development/agent-tooling.md, "Cached linting"). Each copy (tools + both skill assets) carries `MANIFEST.sha256`; `scripts/test/anti-slop-vendor.test.ts` is the drift gate (ADR-0173). | `pnpm run lint:slop:changed`; `pnpm run lint:slop`; reinstall/refresh via the `install-anti-slop` skill (all agents) |
 
-How they fit together: **Serena** gives agents semantic code tools, **superpowers** and the checked-in engineering skills supply workflow and review techniques, **ponytail** keeps code minimal, **impeccable** and `pnpm run design:lint` support visual quality, **headroom**, **RTK**, and **caveman** reduce token use, **gbrain** supplies memory, and **SkillOpt** supports offline improvement of reusable skills. All remain subject to the repository rules above.
+How they fit together: **Serena** gives agents semantic code tools, **superpowers** and the checked-in engineering skills supply workflow and review techniques, **ponytail** keeps code minimal, **impeccable** and `pnpm run design:lint` support visual quality, **headroom** and **RTK** reduce token use, **gbrain** supplies memory, and **SkillOpt** supports offline improvement of reusable skills. All remain subject to the repository rules above.
 
 ## Repo-local repo skill
 
@@ -746,17 +745,17 @@ These are cheap to honor and expensive to unwind.
 
 ## Keys & risks (read before enabling gbrain)
 - **gbrain needs an initialized embedding provider.** `gbrain init --pglite` can use local Ollama with no key or egress. Remote `OPENAI_API_KEY` / `ZEROENTROPY_API_KEY` / `VOYAGE_API_KEY` providers receive embedding/query text and may cost money; don't send them sensitive content. gbrain reads a remote key from its own process environment; agents never store one there or in a `.env` file, so use local Ollama.
-- **Serena / headroom / RTK / caveman / ponytail / superpowers** need **no keys** and run locally; superpowers has optional telemetry (set `SUPERPOWERS_DISABLE_TELEMETRY=1` to disable).
+- **Serena / headroom / RTK / ponytail / superpowers** need **no keys** and run locally; superpowers has optional telemetry (set `SUPERPOWERS_DISABLE_TELEMETRY=1` to disable).
 - **SkillOpt** is installed from `microsoft/SkillOpt`; its default sleep mock backend is no-spend, but real `codex`, `claude`, OpenAI, Azure OpenAI, Qwen, or MiniMax backends use the credentials/budget you configure.
-- **caveman** was installed via a `curl … | bash` shim (forwarding to `npx github:JuliusBrussee/caveman`); the pinned installer is handled in `scripts/agent/setup-tools.sh`.
-- Committing `.mcp.json` / `.cursor/mcp.json` means opening this repo in Claude Code or Cursor will prompt to launch the `serena`, `headroom`, and `gbrain` MCP servers. Decline if you don't want them.
+- Committing `.mcp.json` / `.cursor/mcp.json` means opening this repo in Claude Code or Cursor will prompt to launch the `hobo`, `hobo-relay`, and `gbrain` MCP servers. Decline if you don't want them.
 
 ## MCP wiring (per agent)
-- **Claude Code** — `.mcp.json` (auto-discovered) defines `serena` + `headroom` + `gbrain`.
-- **Cursor** — `.cursor/mcp.json` (same three servers).
+- **Claude Code** — `.mcp.json` (auto-discovered) defines `hobo`, `hobo-relay`, `gbrain` and `higgsfield`.
+- **Cursor** — `.cursor/mcp.json` (`hobo`, `hobo-relay`, `gbrain`).
+- **Serena and headroom are opt-in.** Evals on Claude Sonnet 5.5 showed no gain from them and about 11% more cost per task, so no committed config starts them. To use one, add its launcher (`scripts/agent/mcp-serena.sh` or `scripts/agent/mcp-headroom.sh`) to your own MCP config.
 - **Codex** — trusted projects load `.codex/config.toml`; copy its `[mcp_servers.*]` tables into `~/.codex/config.toml`, or run `codex mcp add …`, only for a global fallback (see the setup script).
 
-Progressive setup: run `bash scripts/agent/setup-tools.sh --common-only --no-gbrain` first (this is also the devcontainer default), then run `bash scripts/agent/setup-tools.sh --agent claude-code|cursor|codex|copilot --no-gbrain` only for the client you actually use. Shared MCP launchers should live in `scripts/` first (for example `scripts/agent/mcp-serena.sh`) and then be referenced by `.mcp.json`, `.cursor/mcp.json`, and `.codex/config.toml`. When one agent-specific config changes, update the other supported configs in the same commit or document why it does not apply. Skills (`repo`, `caveman`, `ponytail`) live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor + Codex). ponytail is invocation-based here (`/ponytail …`), not always-on — run `/ponytail` to activate it for a session (it can be made always-on via `/plugin install ponytail@ponytail` in Claude Code if you want that).
+Progressive setup: run `bash scripts/agent/setup-tools.sh --common-only --no-gbrain` first (this is also the devcontainer default), then run `bash scripts/agent/setup-tools.sh --agent claude-code|cursor|codex|copilot --no-gbrain` only for the client you actually use. Shared MCP launchers should live in `scripts/` first (for example `scripts/agent/mcp-serena.sh`) and then be referenced by `.mcp.json`, `.cursor/mcp.json`, and `.codex/config.toml`. When one agent-specific config changes, update the other supported configs in the same commit or document why it does not apply. Skills (`repo`, `ponytail`) live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor + Codex). ponytail is invocation-based here (`/ponytail …`), not always-on — run `/ponytail` to activate it for a session (it can be made always-on via `/plugin install ponytail@ponytail` in Claude Code if you want that).
 
 ## Superpowers plugin (Claude Code · Codex · Copilot)
 `superpowers` is a **plugin** (not a skills-dir install), from the `obra/superpowers-marketplace`. It's wired repo-portably for **Claude Code** via [`.claude/settings.json`](.claude/settings.json) (`extraKnownMarketplaces` + `enabledPlugins`), so it auto-enables when you open the repo. For **Codex** and **GitHub Copilot CLI**, install per-machine (the setup script runs these if those CLIs are present):
@@ -769,24 +768,6 @@ codex plugin marketplace add obra/superpowers-marketplace && codex plugin instal
 copilot plugin marketplace add obra/superpowers-marketplace && copilot plugin install superpowers@superpowers-marketplace
 ```
 Skills load at **session start** (a SessionStart hook). Every skill remains subject to the repository rules above.
-
-<!-- caveman:begin — terse-output directive. Caveman mode is INSTALLED and ON by default.
-     To disable: delete `.cursor/rules/caveman.mdc`, remove this block, and run
-     `npx -y github:JuliusBrussee/caveman -- --uninstall`. -->
-## Caveman mode (active)
-Respond terse like smart caveman. All technical substance stay. Only fluff die.
-
-Rules:
-- Drop: articles (a/an/the), filler (just/really/basically), pleasantries, hedging
-- Fragments OK. Short synonyms. Technical terms exact. Code unchanged.
-- Pattern: [thing] [action] [reason]. [next step].
-- Not: "Sure! I'd be happy to help you with that."
-- Yes: "Bug in auth middleware. Fix:"
-
-Switch level: /caveman lite|full|ultra|wenyan. Stop: "stop caveman" or "normal mode".
-Auto-Clarity: drop caveman for security warnings, irreversible actions, or a confused user. Resume after.
-Boundaries: code/commits/PRs written normal.
-<!-- caveman:end -->
 
 ## Performance-first command policy
 
@@ -865,6 +846,21 @@ writes to (a PATH entry, an executable that must fail to launch) is listed in
 `ALLOWANCES` in `test/fixture-paths-at-root.test.ts` with the line of source
 that shows it, and that file scans every test source and fails on any other
 such literal.
+
+### A test run never uses the HoBo home it inherited
+
+HoBo resolves its state directory as `HOBO_HOME`, else `.hobo` under the user's
+home, and never a temporary directory, so a test that omits its home writes
+wherever those point. The root config gives every test file a fresh `HOBO_HOME`
+inside one root per run (`test/setup/hobo-test-homes.ts`,
+`test/setup/isolate-hobo-home.ts`) and removes the root when the run ends. A
+`HOBO_HOME` the runner exported is replaced like an unset one, wherever it
+points: `$HOME/.hobo`, `$HOME/.local/state/hobo` and anything else may be
+someone's real state. To run against one home on purpose, set
+`HOBO_TEST_HOBO_HOME`; it is the only override.
+`test/hobo-home-isolation.test.ts` holds the rule. A child process given an
+environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
+which this setup cannot see: pass the child the test's `HOBO_HOME`.
 
 ### Characterization (approval) tests — for generated artifacts
 

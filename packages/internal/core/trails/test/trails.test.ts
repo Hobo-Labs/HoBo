@@ -255,4 +255,68 @@ describe("HoBo Trails", () => {
 		expect(fx.identity.fixtures.fidelity).toBe("simulated");
 		expect(fx.identity.fixtures.principalRef.length).toBeGreaterThan(0);
 	});
+
+	it("refuses to skip an applied step whose content changed", () => {
+		const schemaTrail = (version: string) =>
+			defineTrail({
+				id: "app.demo",
+				version: "1",
+				steps: [
+					{
+						id: "a",
+						kind: "schema",
+						schema: { mode: "versioned-sql", version },
+					},
+				],
+			});
+		const history = new TrailHistoryStore();
+		const first = new TrailRunner({ tenant: "t", target: "x", history }).run(
+			schemaTrail("1"),
+		);
+		expect(first.run.state).toBe("cutover");
+
+		const changed = new TrailRunner({ tenant: "t", target: "x", history }).run(
+			schemaTrail("2"),
+		);
+		expect(changed.run.state).toBe("failed");
+		expect(changed.run.reason).toBe(
+			"trail history checksum mismatch for app.demo/a",
+		);
+		expect(changed.cutover).toBe(false);
+		expect(changed.aborted).toBe(true);
+		expect(changed.schemaResults).toEqual([]);
+		expect(history.list().map((e) => e.checksum)).toEqual(
+			first.history.map((e) => e.checksum),
+		);
+	});
+
+	it("numbers history events in the run's event sequence", () => {
+		const trail = defineTrail({
+			id: "app.demo",
+			version: "1.0.0",
+			steps: [
+				{
+					id: "a",
+					kind: "schema",
+					schema: { mode: "versioned-sql", version: "1" },
+				},
+				{
+					id: "b",
+					kind: "schema",
+					schema: { mode: "versioned-sql", version: "2" },
+					dependsOn: ["a"],
+				},
+			],
+		});
+		const result = new TrailRunner({ tenant: "t", target: "x" }).run(trail);
+		expect(
+			result.events.filter((e) => e.type === "trail.HistoryRecorded"),
+		).toHaveLength(2);
+		expect(result.events.map((e) => e.seq)).toEqual(
+			result.events.map((_, i) => i + 1),
+		);
+		expect(new Set(result.events.map((e) => e.id)).size).toBe(
+			result.events.length,
+		);
+	});
 });

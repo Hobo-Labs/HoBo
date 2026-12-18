@@ -30,6 +30,18 @@ export type SecretlessLease = Readonly<{
 	workloadId?: string;
 }>;
 
+export type LeaseHolder = Readonly<{
+	tenantId?: string;
+	workloadId?: string;
+}>;
+
+export type SecretlessMediation = {
+	ok: boolean;
+	protocol: SecretlessProtocol;
+	bytesProxied: number;
+	credentialExposedToWorkload: false;
+};
+
 export type SecretlessConnectorOptions = Readonly<{
 	/** Base host for local named endpoints (default 127.0.0.1). */
 	localHost?: string;
@@ -37,6 +49,7 @@ export type SecretlessConnectorOptions = Readonly<{
 	basePort?: number;
 	/** Default lease TTL seconds (≤ 15m for short-lived). */
 	leaseTtlSeconds?: number;
+	maxLeaseLifetimeSeconds?: number;
 	/** Isolation tier (default per-tenant when tenantId provided, else shared). */
 	isolation?: IsolationTier;
 	/** Extra protocol plugins. */
@@ -49,6 +62,7 @@ type InternalLease = {
 	/** Closed over — never exposed via public APIs. */
 	credentialMaterial: string;
 	renewals: number;
+	lifetimeEndsAt: number;
 };
 
 export type SecretlessConnector = {
@@ -63,17 +77,16 @@ export type SecretlessConnector = {
 		workloadId?: string;
 		isolation?: IsolationTier;
 	}) => SecretlessLease;
-	readonly renewLease: (leaseId: string) => SecretlessLease | null;
-	readonly closeLease: (leaseId: string) => boolean;
+	readonly renewLease: (
+		leaseId: string,
+		holder?: LeaseHolder,
+	) => SecretlessLease | null;
+	readonly closeLease: (leaseId: string, holder?: LeaseHolder) => boolean;
 	readonly getLease: (leaseId: string) => SecretlessLease | undefined;
-	/** Proxy handshake — returns status without exposing secret. */
-	readonly mediate: (leaseId: string) => {
-		ok: boolean;
-		protocol: SecretlessProtocol;
-		bytesProxied: number;
-		/** Always false by construction. */
-		credentialExposedToWorkload: false;
-	};
+	readonly mediate: (
+		leaseId: string,
+		holder?: LeaseHolder,
+	) => SecretlessMediation;
 	readonly listLeases: (filter?: {
 		tenantId?: string;
 		workloadId?: string;
@@ -90,14 +103,45 @@ export function createSecretlessConnector(
 ): SecretlessConnector {
 	const localHost = options.localHost ?? "127.0.0.1";
 	const ttl = options.leaseTtlSeconds ?? 900;
+	const maxLifetime = options.maxLeaseLifetimeSeconds ?? ttl * 4;
 	const defaultIsolation = options.isolation ?? "shared";
 	const now = options.now ?? (() => new Date().toISOString());
 	const leases = new Map<string, InternalLease>();
 	const registry = createPluginRegistry(options.plugins ?? []);
 	let portSeq = 0;
 
-	function expireAt(from: string): string {
-		return new Date(Date.parse(from) + ttl * 1000).toISOString();
+	function expireAt(from: string, lifetimeEndsAt: number): string {
+		return new Date(
+			Math.min(Date.parse(from) + ttl * 1000, lifetimeEndsAt),
+		).toISOString();
+	}
+
+	function heldBy(
+		leaseId: string,
+		holder: LeaseHolder | undefined,
+	): InternalLease | undefined {
+		const internal = leases.get(leaseId);
+		if (
+			!internal ||
+			(holder !== undefined &&
+				(internal.lease.tenantId !== holder.tenantId ||
+					internal.lease.workloadId !== holder.workloadId))
+		)
+			return undefined;
+		if (Date.parse(now()) >= Date.parse(internal.lease.expiresAt)) {
+			leases.delete(leaseId);
+			return undefined;
+		}
+		return internal;
+	}
+
+	function refused(protocol: SecretlessProtocol): SecretlessMediation {
+		return {
+			ok: false,
+			protocol,
+			bytesProxied: 0,
+			credentialExposedToWorkload: false,
+		};
 	}
 
 	function resolveIsolation(input: {
@@ -128,12 +172,13 @@ export function createSecretlessConnector(
 			const localEndpoint = `${host}:${port}`;
 			const isolation = resolveIsolation(input);
 			const t = now();
+			const lifetimeEndsAt = Date.parse(t) + maxLifetime * 1000;
 			const lease: SecretlessLease = Object.freeze({
 				leaseId,
 				protocol: input.protocol,
 				localEndpoint,
 				targetRef: input.targetRef,
-				expiresAt: expireAt(t),
+				expiresAt: expireAt(t, lifetimeEndsAt),
 				hasCredential: true as const,
 				isolation,
 				...(input.tenantId !== undefined
@@ -147,20 +192,18 @@ export function createSecretlessConnector(
 				lease,
 				credentialMaterial: input.credentialMaterial,
 				renewals: 0,
+				lifetimeEndsAt,
 			});
 			return lease;
 		},
-		renewLease(leaseId) {
-			const internal = leases.get(leaseId);
+		renewLease(leaseId, holder) {
+			const internal = heldBy(leaseId, holder);
 			if (!internal) return null;
 			const t = now();
-			if (Date.parse(t) >= Date.parse(internal.lease.expiresAt)) {
-				leases.delete(leaseId);
-				return null;
-			}
+			if (Date.parse(t) >= internal.lifetimeEndsAt) return null;
 			const renewed: SecretlessLease = Object.freeze({
 				...internal.lease,
-				expiresAt: expireAt(t),
+				expiresAt: expireAt(t, internal.lifetimeEndsAt),
 			});
 			leases.set(leaseId, {
 				...internal,
@@ -169,41 +212,18 @@ export function createSecretlessConnector(
 			});
 			return renewed;
 		},
-		closeLease(leaseId) {
-			return leases.delete(leaseId);
+		closeLease(leaseId, holder) {
+			return heldBy(leaseId, holder) !== undefined && leases.delete(leaseId);
 		},
 		getLease(leaseId) {
 			return leases.get(leaseId)?.lease;
 		},
-		mediate(leaseId) {
-			const internal = leases.get(leaseId);
-			if (!internal) {
-				return {
-					ok: false,
-					protocol: "tcp",
-					bytesProxied: 0,
-					credentialExposedToWorkload: false as const,
-				};
-			}
-			const t = now();
-			if (Date.parse(t) >= Date.parse(internal.lease.expiresAt)) {
-				leases.delete(leaseId);
-				return {
-					ok: false,
-					protocol: internal.lease.protocol,
-					bytesProxied: 0,
-					credentialExposedToWorkload: false as const,
-				};
-			}
+		mediate(leaseId, holder) {
+			const internal = heldBy(leaseId, holder);
+			if (!internal)
+				return refused(leases.get(leaseId)?.lease.protocol ?? "tcp");
 			const plugin = registry.get(internal.lease.protocol);
-			if (!plugin) {
-				return {
-					ok: false,
-					protocol: internal.lease.protocol,
-					bytesProxied: 0,
-					credentialExposedToWorkload: false as const,
-				};
-			}
+			if (!plugin) return refused(internal.lease.protocol);
 			return plugin.handshake({
 				targetRef: internal.lease.targetRef,
 				credentialMaterial: internal.credentialMaterial,
