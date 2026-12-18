@@ -241,6 +241,98 @@ describe("toStatusPageModel", () => {
 		expect(later.recentIncidents).toHaveLength(0);
 	});
 
+	it("orders incidents and maintenances by instant across ISO precisions and offsets", () => {
+		const opened = (incidentId: string, seq: number, ts: string) =>
+			statusEnvelope(
+				STATUS_SIGNAL_EVENTS.IncidentOpened,
+				{
+					incidentId,
+					title: incidentId,
+					impact: "minor",
+					affectedComponents: [],
+					currentStatus: "investigating",
+				},
+				{ streamId: STREAM, seq, ts, project: "shop" },
+			);
+		const resolved = (incidentId: string, seq: number, ts: string) =>
+			statusEnvelope(
+				STATUS_SIGNAL_EVENTS.IncidentResolved,
+				{ incidentId, resolutionSummary: "Recovered." },
+				{ streamId: STREAM, seq, ts, project: "shop" },
+			);
+		const scheduled = (
+			maintenanceId: string,
+			seq: number,
+			windowStart: string,
+		) =>
+			statusEnvelope(
+				STATUS_SIGNAL_EVENTS.MaintenanceScheduled,
+				{
+					maintenanceId,
+					title: maintenanceId,
+					windowStart,
+					windowEnd: "2026-08-20T00:00:00.000Z",
+					affectedComponents: [],
+					expectedImpact: "None.",
+				},
+				{
+					streamId: STREAM,
+					seq,
+					ts: "2026-08-01T00:00:00.000Z",
+					project: "shop",
+				},
+			);
+		const row = foldWith([
+			opened("ACTIVE-LATER", 1, "2026-08-02T00:00:00.500Z"),
+			opened("ACTIVE-EARLIER", 2, "2026-08-02T00:00:00Z"),
+			opened("ACTIVE-OFFSET", 3, "2026-08-02T00:30:00+01:00"),
+			opened("RECENT-LATER", 4, "2026-08-01T00:00:00Z"),
+			opened("RECENT-EARLIER", 5, "2026-08-01T00:00:00Z"),
+			resolved("RECENT-LATER", 6, "2026-08-03T00:00:00.500Z"),
+			resolved("RECENT-EARLIER", 7, "2026-08-03T00:00:00Z"),
+			scheduled("MTN-LATER", 8, "2026-08-19T00:00:00.500Z"),
+			scheduled("MTN-EARLIER", 9, "2026-08-19T00:00:00Z"),
+			scheduled("MTN-OFFSET", 10, "2026-08-19T00:30:00+01:00"),
+		]);
+		const model = toStatusPageModel(row, {
+			scope: SCOPE,
+			evaluatedAt: "2026-08-10T00:00:00.000Z",
+		});
+		expect(model.activeIncidents.map((incident) => incident.id)).toEqual([
+			"ACTIVE-LATER",
+			"ACTIVE-EARLIER",
+			"ACTIVE-OFFSET",
+		]);
+		expect(model.recentIncidents.map((incident) => incident.id)).toEqual([
+			"RECENT-LATER",
+			"RECENT-EARLIER",
+		]);
+		expect(model.maintenances.map((maintenance) => maintenance.id)).toEqual([
+			"MTN-OFFSET",
+			"MTN-EARLIER",
+			"MTN-LATER",
+		]);
+	});
+
+	it("rejects recent-incident windows outside the nonnegative safe integer contract", () => {
+		for (const recentIncidentWindowMs of [
+			Number.POSITIVE_INFINITY,
+			Number.NEGATIVE_INFINITY,
+			Number.NaN,
+			-1,
+			0.5,
+			Number.MAX_SAFE_INTEGER + 1,
+		]) {
+			expect(() =>
+				toStatusPageModel(undefined, {
+					scope: SCOPE,
+					evaluatedAt: "2026-08-17T00:00:00.000Z",
+					recentIncidentWindowMs,
+				}),
+			).toThrow(/recentIncidentWindowMs/);
+		}
+	});
+
 	it("rejects a non-ISO evaluatedAt", () => {
 		expect(() =>
 			toStatusPageModel(undefined, { scope: SCOPE, evaluatedAt: "yesterday" }),
