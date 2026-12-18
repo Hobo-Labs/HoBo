@@ -27,7 +27,9 @@ import type {
 	DeviceKeys,
 	FleetLogEvent,
 	FleetStream,
+	FleetTransport,
 	Sandbox,
+	SessionGrant,
 	Subscription,
 } from "../../src/ports.js";
 import { createMemoryBus } from "../../src/testing/plumbing/index.js";
@@ -663,6 +665,74 @@ async function until(condition: () => boolean, ms = 5_000): Promise<void> {
 }
 
 describe("serveSessions", () => {
+	it("refuses a stream handed at or after its grant expires, though the grant was authorised in time", async () => {
+		const f = await fixture();
+		let clock = f.now;
+		let authorise:
+			| ((peer: string, grant: SignedEnvelope) => Promise<boolean>)
+			| undefined;
+		let handler:
+			| ((stream: FleetStream, grant: SessionGrant) => Promise<void>)
+			| undefined;
+		const transport: FleetTransport = {
+			kind: "p2p",
+			start: async () => ({ transportIdentity: f.acceptorIdentity }),
+			dial: async () => ({
+				ok: false,
+				error: { code: "unavailable", message: "accept only" },
+			}),
+			accept(onAuthorise, onStream) {
+				authorise = onAuthorise;
+				handler = onStream;
+				return { stop: async () => undefined };
+			},
+			stop: async () => undefined,
+		};
+		const sandbox = scriptedSandbox(async () => 0);
+		running.push(
+			serveSessions({
+				transports: [transport],
+				registry: f.registry,
+				self: f.acceptor,
+				sandboxOf: () => sandbox,
+				bus: createMemoryBus(() => clock),
+				now: () => clock,
+				log: () => undefined,
+			}),
+		);
+		const hand = async (sessionId: string, handAtMs: number) => {
+			const record = grantRecord({
+				initiator: {
+					memberId: f.initiator.memberId,
+					transportIdentity: f.initiatorIdentity,
+				},
+				acceptor: {
+					memberId: f.acceptor.memberId,
+					transportIdentity: f.acceptorIdentity,
+				},
+				purpose: SessionPurpose.SHELL,
+				orderId: "ord_1",
+				sessionId,
+				nowMs: f.now,
+				expiresInMs: 60_000,
+			});
+			clock = f.now;
+			const envelope = await signGrant(f.authority.signer, record);
+			expect(await authorise?.(f.initiatorIdentity, envelope)).toBe(true);
+			const [mine, theirs] = memoryStreamPair(
+				f.initiatorIdentity,
+				f.acceptorIdentity,
+			);
+			await writeMessage(mine, SESSION_TAG.END, new Uint8Array());
+			clock = handAtMs;
+			await handler?.(theirs, record);
+		};
+		await hand("ses_late", f.now + 60_000);
+		expect(sandbox.runs).toEqual([]);
+		await hand("ses_in_time", f.now + 59_999);
+		expect(sandbox.runs).toEqual([["/bin/sh", "-s"]]);
+	});
+
 	const deniedCases: readonly Readonly<{
 		name: string;
 		make(s: Served): Promise<SignedEnvelope>;

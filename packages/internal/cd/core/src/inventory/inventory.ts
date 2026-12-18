@@ -194,9 +194,11 @@ export function mergeContact(
 }
 
 function topologyJson(topology: CampTopology): JsonValue {
-	const labels: JsonObject = {};
-	for (const key of Object.keys(topology.labels).sort())
-		labels[key] = topology.labels[key] ?? "";
+	const labels: JsonObject = Object.fromEntries(
+		Object.entries(topology.labels)
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+			.map(([key, value]) => [key, value ?? ""]),
+	);
 	const result: JsonObject = {
 		campId: topology.campId,
 		yardId: topology.yardId,
