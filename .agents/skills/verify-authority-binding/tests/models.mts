@@ -84,9 +84,29 @@ try {
 		'Rotate(i, sc) == /\\ svid[i].st = "live"',
 		"Rotate(i, sc) == /\\ Usable(i)",
 	);
+	mutate(
+		"SettleByAnotherSubject",
+		"HeldBoundToOwner",
+		"/\\ Usable(p) /\\ svid[p].sub = held[h].owner\n                /\\ held'",
+		"/\\ Usable(p)\n                /\\ held'",
+	);
+	mutate(
+		"SettleByRetiredPrincipal",
+		"HeldBoundToOwner",
+		"/\\ Usable(p) /\\ svid[p].sub = held[h].owner\n                /\\ held'",
+		"/\\ svid[p].sub = held[h].owner\n                /\\ held'",
+	);
+	mutate(
+		"SettleTwice",
+		"SettlesOnce",
+		'THEN {"open", "running"} ELSE {"open"}',
+		'THEN {"open", "running", "settled"} ELSE {"open", "settled"}',
+	);
 	witness("NoCrossTenantAttempt");
 	witness("NoRoleChange");
 	witness("NoUseAfterRenewal");
+	witness("NoForeignSettleAttempt");
+	witness("NoSettleByRotatedOwner");
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
