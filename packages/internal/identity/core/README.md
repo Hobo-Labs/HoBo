@@ -13,7 +13,10 @@ append-only credential-audit event stream, and a per-deploy token broker.
   OIDC `discovery()` / `jwks()`. TTL defaults to 900s, renewal grace 300s.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
-  / `token.Revoked`.
+  / `token.Revoked`. Its `federation` option pairs a provider STS with an
+  `OidcAssertionSigner`: `mintOidcFederationAssertion` signs an RS256 JWT with a
+  KMS key, and `createInMemoryProviderStsExchange` accepts it only through
+  `verifyJwt` against the trusted `issuer` and `jwks`.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
   `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend.

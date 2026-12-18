@@ -396,6 +396,7 @@ export {
 	type ExchangedProviderCredential,
 	type GrantTokenResult,
 	mintOidcFederationAssertion,
+	type OidcAssertionSigner,
 	type OidcFederationAssertion,
 	type ProviderStsExchange,
 	type RevokeTokenResult,
@@ -404,6 +405,7 @@ export {
 	type StsExchangeResult,
 	TOKEN_BROKER_DEFAULT_TTL_SECONDS,
 	TokenBroker,
+	type TokenBrokerFederation,
 	type UseTokenResult,
 	type VaultedCredential,
 } from "./token-broker.js";
