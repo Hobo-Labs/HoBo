@@ -1,18 +1,76 @@
-import { describe, expect, it } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import type { ChaosFault } from "@hobo/testing-core";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	createInfisicalClient,
 	InfisicalError,
 	parseInfisicalBinding,
 } from "../src/index.js";
+import {
+	loadInfisicalPact,
+	pactReplays,
+	stateLifecycle,
+} from "./support/pact-world.js";
 
 const SITE = "https://infisical.example.test";
-const OWNER_TOKEN = "owner-access-token-value";
+const OWNER_TOKEN = "fixture-owner-access-token";
 const PROJECT = "00000000-0000-4000-8000-000000000001";
 const PROXY = "00000000-0000-4000-8000-000000000002";
 const SESSION = "00000000-0000-4000-8000-000000000003";
-const PROXY_TOKEN = "proxy-token-value";
-const SESSION_TOKEN = "agv_session-token-value";
-const PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+const PROXY_TOKEN = "fixture-proxy-token";
+const ROTATED_PROXY_TOKEN = "fixture-rotated-proxy-token";
+const SESSION_TOKEN = "agv_fixture-session-token";
+const PEM =
+	"-----BEGIN CERTIFICATE-----\nMIIBfixture\n-----END CERTIFICATE-----\n";
+const SERVICES_READ = `GET /api/v1/agent-vault/services?projectId=${PROJECT}&limit=100&offset=0`;
+const PROXIES_READ = `GET /api/v1/agent-vault/proxies?projectId=${PROJECT}&limit=100&offset=0`;
+const SESSION_SERVICES_READ = "GET /api/v1/agent-vault/session/services";
+
+let pact: PactDocument;
+const replays = pactReplays(() => pact);
+
+beforeAll(async () => {
+	pact = await loadInfisicalPact("InfisicalAgentVaultApi");
+});
+
+afterEach(() => replays.assertHonoured());
+
+function agentVault(fetch: typeof globalThis.fetch) {
+	return createInfisicalClient({
+		binding: parseInfisicalBinding({
+			siteUrl: SITE,
+			projectId: "proj-1",
+			environment: "prod",
+			secretPath: "/hobo",
+		}),
+		auth: { method: "access-token", accessToken: OWNER_TOKEN },
+		fetch,
+		sleep: async () => undefined,
+	}).agentVault();
+}
+
+function contracted(
+	options: Parameters<typeof replays.open>[0] & { state?: string } = {},
+) {
+	const replay = replays.open({
+		...options,
+		lifecycle: stateLifecycle(options.state ?? "admin", {
+			"several-hosts": {
+				[SERVICES_READ]:
+					"List the project's services when one covers several hosts",
+			},
+			"proxy-checked-in": {
+				[PROXIES_READ]:
+					"List the project's proxies once HoBo's proxy checks in",
+			},
+			"placeholder-service": {
+				[SESSION_SERVICES_READ]:
+					"Read what the session's services need when the agent writes a placeholder",
+			},
+		}),
+	});
+	return { ...replay, api: agentVault(replay.fetch) };
+}
 
 type Seen = Readonly<{
 	method: string;
@@ -21,7 +79,7 @@ type Seen = Readonly<{
 	body: string | undefined;
 }>;
 
-function fakeInfisical(
+function scriptedInfisical(
 	answer: (seen: Seen) => Readonly<{ status: number; json?: object }>,
 ) {
 	const seen: Seen[] = [];
@@ -39,18 +97,7 @@ function fakeInfisical(
 			{ status: reply.status },
 		);
 	};
-	const client = createInfisicalClient({
-		binding: parseInfisicalBinding({
-			siteUrl: SITE,
-			projectId: "proj-1",
-			environment: "prod",
-			secretPath: "/hobo",
-		}),
-		auth: { method: "access-token", accessToken: OWNER_TOKEN },
-		fetch,
-		sleep: async () => undefined,
-	});
-	return { seen, api: client.agentVault() };
+	return { seen, api: agentVault(fetch) };
 }
 
 const proxyRecord = {
@@ -69,7 +116,18 @@ const proxyRecord = {
 
 describe("Infisical Agent Vault API", () => {
 	it("lists Agent Vault projects with the owner's access token", async () => {
-		const { seen, api } = fakeInfisical(() => ({
+		const { world, api } = contracted();
+		expect(await api.listProjects()).toEqual([{ id: PROJECT, name: "Agents" }]);
+		expect(world.calls.map((call) => call.path)).toEqual([
+			"/api/v1/projects?type=agent-vault&limit=100&offset=0",
+		]);
+		expect(world.calls[0]?.headers?.authorization).toBe(
+			`Bearer ${OWNER_TOKEN}`,
+		);
+	});
+
+	it("drops a project of another type, which the type filter does not allow", async () => {
+		const { api } = scriptedInfisical(() => ({
 			status: 200,
 			json: {
 				projects: [
@@ -79,12 +137,21 @@ describe("Infisical Agent Vault API", () => {
 			},
 		}));
 		expect(await api.listProjects()).toEqual([{ id: PROJECT, name: "Agents" }]);
-		expect(seen[0]?.url.pathname).toBe("/api/v1/projects");
-		expect(seen[0]?.url.searchParams.get("type")).toBe("agent-vault");
-		expect(seen[0]?.authorization).toBe(`Bearer ${OWNER_TOKEN}`);
 	});
 
-	it("reads services as names, types and hosts, paging by 100", async () => {
+	it("reads services as names, types and lower-cased hosts", async () => {
+		const { world, api } = contracted({ state: "several-hosts" });
+		expect(await api.listServices(PROJECT)).toEqual([
+			{
+				name: "hostinger",
+				type: "http",
+				hosts: ["developers.hostinger.com", "*.example.com:8443"],
+			},
+		]);
+		expect(world.calls).toHaveLength(1);
+	});
+
+	it("pages services by 100", async () => {
 		const page = (offset: number) =>
 			Array.from({ length: offset === 0 ? 100 : 1 }, (_, index) => ({
 				id: `00000000-0000-4000-8000-${String(offset + index).padStart(12, "0")}`,
@@ -95,7 +162,7 @@ describe("Infisical Agent Vault API", () => {
 					index === 0 ? "Developers.Hostinger.com, *.example.com:8443" : null,
 				accessBundles: [{ id: PROXY, name: "ops" }],
 			}));
-		const { seen, api } = fakeInfisical((request) => ({
+		const { seen, api } = scriptedInfisical((request) => ({
 			status: 200,
 			json: {
 				services: page(Number(request.url.searchParams.get("offset"))),
@@ -121,17 +188,14 @@ describe("Infisical Agent Vault API", () => {
 	});
 
 	it("creates a service-hosts proxy and returns its first token", async () => {
-		const { seen, api } = fakeInfisical(() => ({
-			status: 200,
-			json: { proxy: proxyRecord, proxyToken: PROXY_TOKEN },
-		}));
+		const { world, api } = contracted();
 		const started = await api.createProxy(PROJECT, "hobo");
 		expect(started).toEqual({
 			proxy: { id: PROXY, name: "hobo", healthy: false },
 			proxyToken: PROXY_TOKEN,
 		});
-		expect(seen[0]?.method).toBe("POST");
-		expect(JSON.parse(seen[0]?.body ?? "{}")).toEqual({
+		expect(world.calls[0]?.method).toBe("POST");
+		expect(world.calls[0]?.body).toEqual({
 			projectId: PROJECT,
 			name: "hobo",
 			description: "HoBo runs this proxy for its verbs.",
@@ -141,95 +205,26 @@ describe("Infisical Agent Vault API", () => {
 	});
 
 	it("rotates a proxy token, reads its CA, and lists proxies", async () => {
-		const { seen, api } = fakeInfisical((request) => {
-			if (request.url.pathname.endsWith("/proxy-token"))
-				return {
-					status: 200,
-					json: { proxy: proxyRecord, proxyToken: PROXY_TOKEN },
-				};
-			if (request.url.pathname.endsWith("/ca"))
-				return {
-					status: 200,
-					json: {
-						ca: {
-							certificate: PEM,
-							fingerprint: "AB:CD",
-							expiresAt: "2027-01-01T00:00:00.000Z",
-						},
-					},
-				};
-			return {
-				status: 200,
-				json: { proxies: [{ ...proxyRecord, isHealthy: true }] },
-			};
-		});
-		expect((await api.rotateProxyToken(PROXY)).proxyToken).toBe(PROXY_TOKEN);
+		const { world, api } = contracted({ state: "proxy-checked-in" });
+		expect((await api.rotateProxyToken(PROXY)).proxyToken).toBe(
+			ROTATED_PROXY_TOKEN,
+		);
 		expect(await api.proxyCertificateAuthority(PROXY)).toEqual({
 			certificate: PEM,
-			fingerprint: "AB:CD",
+			fingerprint: "AA:BB",
 		});
 		expect(await api.listProxies(PROJECT)).toEqual([
 			{ id: PROXY, name: "hobo", healthy: true },
 		]);
-		expect(
-			seen.map((entry) => `${entry.method} ${entry.url.pathname}`),
-		).toEqual([
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
 			`POST /api/v1/agent-vault/proxies/${PROXY}/token-auth/proxy-token`,
 			`GET /api/v1/agent-vault/proxies/${PROXY}/ca`,
-			"GET /api/v1/agent-vault/proxies",
+			PROXIES_READ,
 		]);
 	});
 
 	it("creates, inspects and revokes a session", async () => {
-		const { seen, api } = fakeInfisical((request) => {
-			if (request.url.pathname === "/api/v1/agent-vault/sessions")
-				return {
-					status: 200,
-					json: {
-						session: {
-							id: SESSION,
-							projectId: PROJECT,
-							token: SESSION_TOKEN,
-							expiresAt: "2026-11-23T01:00:00.000Z",
-							metadata: {},
-						},
-					},
-				};
-			if (request.url.pathname === "/api/v1/agent-vault/session/services")
-				return {
-					status: 200,
-					json: {
-						agentVault: { proxy: null, version: null, trafficPolicy: null },
-						session: { expiresAt: null, accessBundle: null },
-						services: [
-							{
-								name: "hostinger",
-								description: null,
-								type: "http",
-								hosts: ["developers.hostinger.com"],
-								url: "https://developers.hostinger.com",
-								status: "ready",
-								credential: {
-									type: "bearer",
-									header: "Authorization",
-									addedByProxy: false,
-									memberProvided: false,
-								},
-								customHeaders: [],
-								placeholders: [
-									{ placeholder: "__hostinger_token__", surfaces: ["header"] },
-								],
-								allowedMethods: null,
-								allowedPathPrefixes: null,
-								allowedTools: null,
-								howToUse: "Send the placeholder.",
-							},
-						],
-						notes: [],
-					},
-				};
-			return { status: 200, json: { session: { id: SESSION } } };
-		});
+		const { world, api } = contracted({ state: "placeholder-service" });
 		const session = await api.createSession({
 			projectId: PROJECT,
 			services: ["hostinger"],
@@ -241,14 +236,16 @@ describe("Infisical Agent Vault API", () => {
 			token: SESSION_TOKEN,
 			expiresAt: "2026-11-23T01:00:00.000Z",
 		});
-		expect(JSON.parse(seen[0]?.body ?? "{}")).toEqual({
+		expect(world.calls[0]?.body).toEqual({
 			projectId: PROJECT,
 			services: ["hostinger"],
 			ttl: "1h",
 			label: "hobo",
 		});
 		const services = await api.sessionServices(session.token);
-		expect(seen[1]?.authorization).toBe(`Bearer ${SESSION_TOKEN}`);
+		expect(world.calls[1]?.headers?.authorization).toBe(
+			`Bearer ${SESSION_TOKEN}`,
+		);
 		expect(services).toEqual([
 			{
 				name: "hostinger",
@@ -265,13 +262,22 @@ describe("Infisical Agent Vault API", () => {
 			},
 		]);
 		await api.revokeSession(SESSION);
-		expect(`${seen[2]?.method} ${seen[2]?.url.pathname}`).toBe(
+		expect(`${world.calls[2]?.method} ${world.calls[2]?.path}`).toBe(
 			`POST /api/v1/agent-vault/sessions/${SESSION}/revoke`,
 		);
 	});
 
-	it("refuses malformed answers and denials without quoting ids or tokens", async () => {
-		const denied = fakeInfisical(() => ({
+	it("reports the contract's refusal by code, without quoting the project", async () => {
+		const denied = "00000000-0000-4000-8000-000000000008";
+		const { api } = contracted();
+		const error = await api.listProxies(denied).catch((caught) => caught);
+		expect(error).toBeInstanceOf(InfisicalError);
+		expect(error).toMatchObject({ code: "forbidden", status: 403 });
+		expect(String(error.message)).not.toContain(denied);
+	});
+
+	it("refuses malformed answers and denials that echo ids, without quoting ids or tokens", async () => {
+		const denied = scriptedInfisical(() => ({
 			status: 403,
 			json: { message: PROJECT },
 		}));
@@ -280,7 +286,7 @@ describe("Infisical Agent Vault API", () => {
 			.catch((error) => error);
 		expect(forbidden).toBeInstanceOf(InfisicalError);
 		expect(forbidden).toMatchObject({ code: "forbidden", status: 403 });
-		const malformed = fakeInfisical(() => ({
+		const malformed = scriptedInfisical(() => ({
 			status: 200,
 			json: { proxy: proxyRecord, proxyToken: "" },
 		}));
@@ -302,16 +308,24 @@ describe("Infisical Agent Vault API", () => {
 		expect(malformed.seen).toHaveLength(1);
 	});
 
-	it("does not retry a session creation that failed in transit", async () => {
-		const { seen, api } = fakeInfisical(() => ({ status: 503 }));
-		await expect(
-			api.createSession({
-				projectId: PROJECT,
-				services: ["hostinger"],
-				ttl: "1h",
-				label: "hobo",
-			}),
-		).rejects.toMatchObject({ code: "write-uncertain" });
-		expect(seen).toHaveLength(1);
-	});
+	it.each<ChaosFault>([
+		"server-error",
+		"rate-limited",
+		"network-error",
+		"timeout",
+	])(
+		"does not retry a session creation that failed in transit (%s)",
+		async (fault) => {
+			const { chaos, api } = contracted({ faults: [{ at: 0, fault }] });
+			await expect(
+				api.createSession({
+					projectId: PROJECT,
+					services: ["hostinger"],
+					ttl: "1h",
+					label: "hobo",
+				}),
+			).rejects.toMatchObject({ code: "write-uncertain" });
+			expect(chaos.calls).toHaveLength(1);
+		},
+	);
 });
