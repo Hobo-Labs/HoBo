@@ -198,6 +198,12 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
+
 ## Command session enforcement
 
 Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
@@ -606,6 +612,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting
@@ -868,7 +879,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
@@ -1500,6 +1514,15 @@ mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
 
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy.
+
 ```mermaid
 stateDiagram-v2
   s0: Local deployment is requested
@@ -1645,6 +1668,21 @@ adapter rejects local operator authority. It supports JSON-RPC POST and
 cursor polling. There is no server-sent event stream. Discovery and
 `hobo://monitoring/` resources reflect the current grant. See
 [the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+`hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
+project read-only under the `sre` monitoring profile. The Camp defaults to
+`local`. It lists `deploy` (status and logs only) and three sources:
+
+| Source | Rows |
+|---|---|
+| `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+
+A journal that cannot be opened makes the read fail. It never answers as
+an empty page. Other tools are not served, so register this server beside
+the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
+from it as `hobo-monitor`.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside

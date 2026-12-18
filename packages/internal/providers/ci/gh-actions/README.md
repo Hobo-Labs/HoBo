@@ -199,6 +199,9 @@ no seventh job. Reopening and replaying the database preserves billing and resul
 Missing JIT authorization, provider mismatch and skipped execution fail the test.
 See [acceptance evidence](acceptance/README.md).
 
+Unit tests that alter a parsed record build the altered copy from a typed
+protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -1820,7 +1823,8 @@ the same port, each record short-lived:
   token, the PKCE verifier) are sealed with AES-256-GCM under a second derived
   key, the record kind as associated data; a rotated session key reads them as
   absent. `state` is single-use: a read, then a delete conditional on the
-  version read. The browser still carries only an opaque cookie: the session
+  version read, made only once the browser digest matches, so a callback from
+  another browser cannot spend the real sign-in. The browser still carries only an opaque cookie: the session
   holds a GitHub user token, which stays out of the browser.
 - **Onboarding** (`stateless-app-onboarding.ts`):
   `createStatelessAppOnboarding` composes the OAuth session flow and the
