@@ -23,6 +23,12 @@ without an explicit memory request, the worker applies its configured job-name
 classification and reservation limits. If an admitted lease lacks a valid memory
 reservation, the worker blocks new memory admission until the commitment is known.
 
+A `ControlCredential` may carry `sessionsIssuedBeforeMs`, the account's
+revocation epoch in Unix milliseconds. Every owner sign-in, refresh token and
+account credential the relay issued for that account before the epoch is
+refused. A sign-out-everywhere action only raises it; `ci.cue` keeps it a
+non-negative safe integer.
+
 
 `policy.proto` defines SDK-authored desired policy separately from the runtime
 Account, leases and observed usage. `ci.cue` constrains policy fixtures.
