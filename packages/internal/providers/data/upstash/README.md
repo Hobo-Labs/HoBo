@@ -166,6 +166,8 @@ nothing downstream ever sees the value.
   raw native IDs, claim URLs and their occurrences inside input resource refs
   never enter public receipts or facts. Both projections re-scan their output
   and reject a custody locator that republishes a native capability.
+- The credential scan copies every key into a null-prototype record, so
+  material nested under a parsed `__proto__` key is scanned as data.
 
 Tests assert the token appears in no receipt, no fact, no binding, no error
 message, and no fixture.
