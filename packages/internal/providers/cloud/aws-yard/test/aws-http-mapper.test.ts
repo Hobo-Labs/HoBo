@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { compareKeyTuples, keyTuple } from "@hobo/core/order";
 import {
 	type AlchemyBindleMapping,
 	describeAlchemyPrimitiveSupport,
@@ -453,7 +454,9 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		const f = fixture();
 		const mapped = await f.run();
 		expect(
-			mapped.resources.map((resource) => [resource.FQN, resource.Type]).sort(),
+			mapped.resources
+				.map((resource) => keyTuple(resource.FQN, resource.Type))
+				.sort(compareKeyTuples),
 		).toEqual([
 			["objects", "AWS.S3.Bucket"],
 			["sessions", "AWS.DynamoDB.Table"],
