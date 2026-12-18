@@ -2,7 +2,7 @@ package mcp_observations
 
 import "list"
 
-#Observation: {
+#ObservationRow: {
 	seq:          int & >=1 & <=9007199254740991
 	observedAtMs: int & >=0 & <=9007199254740991
 	evidence:     string & =~"^[a-f0-9]{64}$"
@@ -21,7 +21,7 @@ import "list"
 	serviceRef?:  string & =~"^[a-f0-9]{64}$"
 }
 #ObservationBatch: {
-	rows: [...#Observation] & list.MaxItems(25)
+	rows: [...#ObservationRow] & list.MaxItems(25)
 	more: bool
 }
 #ObservationCursor: string & =~"^[1-9][0-9]{0,15}\\.[1-9][0-9]{0,15}\\.[A-Za-z0-9_-]{43}$"
@@ -32,7 +32,7 @@ import "list"
 #ObservationPage: {
 	schemaVersion: "hobo.observations/v1"
 	source:        #ObservationSource
-	rows:          [...#Observation] & list.MaxItems(25)
+	rows:          [...#ObservationRow] & list.MaxItems(25)
 	complete:      bool
 	cursor?:       #ObservationCursor
 }
