@@ -221,17 +221,17 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
 ## Command session enforcement
 
-Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
-login is configured on the deployment. Until that rollout, leaving the setting
-unset preserves the existing command behavior. An unrecognized mode fails
-closed. Deployment authorization and broker checks always apply. A launcher
-setting alone cannot secure a server against clients that it does not manage.
+The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
+Unrecognized modes fail closed. Internal runtime entry points for offline
+tests and embedded callers must opt in explicitly. Deployment authorization
+and broker checks always apply. Servers must enforce their own access rules.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
 browser. The link and code appear together on stderr. With `--json`, stdout
-contains the final result. The pending command continues once after
+contains the final result. On-demand sign-in replaces an expired code
+once. Denials stop the command immediately. The pending command continues once after
 approval. The relay session and its credentials live in the current process
 and end on close or expiry. A separate invocation will need its own approval.
 Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace

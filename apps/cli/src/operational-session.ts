@@ -22,6 +22,7 @@ import {
 	DEFAULT_RELAY,
 	parseRelayOrigin,
 	type RelayConfirmation,
+	RelayLoginError,
 	type RelayOwnerSessions,
 	relayFlagOf,
 } from "./relay-owner-session.js";
@@ -157,7 +158,16 @@ export async function operationalSession(input: {
 		}
 		if (sessions.held()?.origin === origin) return "relay";
 		if (unattended) return "denied";
-		await sessions.begin({ origin, present });
+		try {
+			await sessions.begin({ origin, present });
+		} catch (error) {
+			if (
+				!(error instanceof RelayLoginError) ||
+				error.code !== "HOBO_RELAY_LOGIN_EXPIRED"
+			)
+				throw error;
+			await sessions.begin({ origin, present });
+		}
 		return sessions.held()?.origin === origin ? "relay" : "denied";
 	} catch {
 		return "denied";
