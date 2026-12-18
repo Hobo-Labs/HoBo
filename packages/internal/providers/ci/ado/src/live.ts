@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { create, fromJsonString } from "@bufbuild/protobuf";
 import type { ParsedPipeline } from "@hobo/ci-core/execution";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { parse } from "yaml";
 import {
 	AdoLiveResultSchema,
@@ -134,6 +135,7 @@ export async function verifyLiveAdoPipeline(
 		fetch?: typeof fetch;
 		signal?: AbortSignal;
 		pollMilliseconds?: number;
+		cancelMilliseconds?: number;
 	} = {},
 ) {
 	if (!project.verifyArtifacts)
@@ -144,7 +146,7 @@ export async function verifyLiveAdoPipeline(
 		: undefined;
 	if (
 		!token ||
-		token === `$(${target.tokenEnv})` ||
+		constantTimeEqual(token, `$(${target.tokenEnv})`) ||
 		/[\r\n\0]/.test(token) ||
 		token.length > 16384
 	)
@@ -403,7 +405,9 @@ export async function verifyLiveAdoPipeline(
 		});
 	} catch (error) {
 		if (runId && !completed) {
-			const cancellation = AbortSignal.timeout(15000);
+			const cancellation = AbortSignal.timeout(
+				options.cancelMilliseconds ?? 15000,
+			);
 			try {
 				await request(
 					api(`build/builds/${runId}`),

@@ -11,6 +11,8 @@ import type {
 	EventPosition,
 	ReadAllOptions,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { isJsonString } from "@hobo/core/json-value";
 import { createSagaStepEmittedEvent, defineSaga } from "@hobo/data-events";
 import {
 	type DeltaRecord,
@@ -2486,7 +2488,8 @@ export function createPromotionService(
 				event.meta?.rollbackExecutionProtocol === 2 &&
 				event.meta?.rollbackRequestFingerprint === fingerprint &&
 				event.meta?.rollbackBaseSetId === reservation.meta?.rollbackBaseSetId &&
-				event.meta?.rollbackExecutionToken === executionToken;
+				isJsonString(event.meta?.rollbackExecutionToken) &&
+				constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken);
 			let executionVerified = false;
 			try {
 				const claimed = await appendOnce({

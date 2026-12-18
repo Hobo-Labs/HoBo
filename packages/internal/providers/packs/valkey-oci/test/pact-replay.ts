@@ -88,7 +88,7 @@ function asRecord(value: JsonValue, what: string): Readonly<JsonObject> {
 }
 
 function requireString(record: Readonly<JsonObject>, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value)) throw new Error(`the pact omits ${key}`);
 	return value;
 }

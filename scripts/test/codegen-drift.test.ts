@@ -38,9 +38,15 @@ function workspace(): string {
 			`syntax = "proto3";\npackage ${name};\n`,
 		);
 		write(root, `packages/${name}/src/_generated/model_pb.ts`, `${name}\n`);
+		write(
+			root,
+			`packages/${name}/package.json`,
+			`{"name":"${name}","dependencies":{}}\n`,
+		);
 	}
 	write(root, "buf.gen.yaml", "version: v2\n");
 	write(root, "tools/schema-tools/src/codegen.ts", "export {};\n");
+	write(root, "packages/internal/core/kernel/src/cue.ts", "export {};\n");
 	write(
 		root,
 		"pnpm-lock.yaml",
@@ -104,6 +110,7 @@ describe("codegen drift input hashes", () => {
 		for (const path of [
 			"packages/alpha/data-models/model.proto",
 			"packages/alpha/src/_generated/model_pb.ts",
+			"packages/alpha/package.json",
 		]) {
 			const original = readFileSync(join(root, path), "utf8");
 			write(root, path, `${original}// changed\n`);
@@ -118,6 +125,11 @@ describe("codegen drift input hashes", () => {
 				"tools/schema-tools/src/codegen.ts",
 				"export {};",
 				"export const x = 1;",
+			],
+			[
+				"packages/internal/core/kernel/src/cue.ts",
+				"export {};",
+				"export const y = 1;",
 			],
 			["pnpm-lock.yaml", "version: 1.76.0", "version: 1.76.1"],
 			[

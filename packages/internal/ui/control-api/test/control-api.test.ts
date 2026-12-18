@@ -116,6 +116,38 @@ describe("@hobo/ui-control-api", () => {
 		expect(openapi.body.openapi).toBe("3.0.3");
 	});
 
+	it("refuses a web page from another origin, even without a preflight", async () => {
+		const server = await createControlApiServer({
+			hoboHome: tempHome(),
+			port: 0,
+		});
+		servers.push(server);
+		await json(server.url, "/v1/station/init", {
+			method: "POST",
+			body: JSON.stringify({ name: "local", tenant: "local" }),
+		});
+		const site = { origin: "https://unrelated.example" };
+		const forged = await fetch(`${server.url}/v1/connection/create`, {
+			method: "POST",
+			headers: { ...site, "content-type": "text/plain" },
+			body: JSON.stringify({
+				provider: "asana",
+				alias: "work",
+				stationId: "station:local",
+			}),
+		});
+		expect(forged.status).toBe(403);
+		const read = await fetch(`${server.url}/v1/connection`, { headers: site });
+		expect(read.status).toBe(403);
+		expect(read.headers.has("access-control-allow-origin")).toBe(false);
+		const listed = await json(server.url, "/v1/connection");
+		expect(listed.body.data).toMatchObject({ connections: [] });
+		const own = await json(server.url, "/health", {
+			headers: { origin: server.url },
+		});
+		expect(own.status).toBe(200);
+	});
+
 	it("streams yard SSE events", async () => {
 		const home = tempHome();
 		const server = await createControlApiServer({
@@ -136,6 +168,7 @@ describe("@hobo/ui-control-api", () => {
 		);
 		expect(res.status).toBe(200);
 		expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
+		expect(res.headers.has("access-control-allow-origin")).toBe(false);
 		assert(res.body);
 		const reader = res.body.getReader();
 		const decoder = new TextDecoder();

@@ -30,7 +30,9 @@ and discovery limit `CD_DEFAULTS.sourceDiscoveryLimit`) or a typed refusal
 listing every problem with a remediation. A poll interval below
 `sourcePollIntervalMinMs` is refused, never clamped. Records are secret-free
 (I9): URL userinfo or token shapes in any field are refused; credentials live
-behind `credentialRef` and are resolved per read where discovery runs.
+behind `credentialRef` and are resolved per read where discovery runs. The OCI
+driver caches registry bearer tokens for at most an hour and holds at most 256
+of them: each new token first drops expired entries, then the oldest ones.
 `data-models/sources.cue` mirrors the structural rules and is checked against
 the parser in `test/sources/cue.test.ts`.
 
@@ -97,7 +99,7 @@ journaled with every event.
 source scheduled by `schedule` or `nudge`. Failures back off exponentially
 from `sourceBackoffBaseMs` to `sourceBackoffMaxMs`, jittered into [50%, 100%]
 by `sha256(source, attempt)` — deterministic and replayable (I8). A
-rate-limit's `Retry-After` is a floor. Pending schedules and backoff state
+rate-limit's `Retry-After` is a floor, capped at `sourceBackoffMaxMs`. Pending schedules and backoff state
 are in-process only: a restart drops a nudge already answered `202` and
 resets backoff. That is safe (nudges are hints; polling is the source of
 truth), but a manual (`automatic: false`) source waits for the next nudge.

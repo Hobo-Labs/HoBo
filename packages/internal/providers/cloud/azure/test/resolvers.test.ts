@@ -968,6 +968,37 @@ describe("deltas and drift", () => {
 		expect(properties.lockDuration).toBe("PT60S");
 	});
 
+	it("carries a provider property named __proto__ forward as data", async () => {
+		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
+		const arm = createArm({
+			seed: {
+				...SERVICE_BUS_SEED,
+				[queuePath]: {
+					id: queuePath,
+					name: "orders",
+					properties: JSON.parse(
+						'{"lockDuration":"PT30S","maxDeliveryCount":10,"__proto__":{"tier":"kept"}}',
+					),
+				},
+			},
+		});
+		await resolverFor(AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID).reconcile(
+			requestFor(productFor(AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID)),
+			arm.transport,
+		);
+		const properties = jsonProperties(
+			arm.calls.find(
+				(call) => call.method === "PUT" && call.path === queuePath,
+			),
+		);
+		expect(
+			Object.getOwnPropertyDescriptor(properties, "__proto__")?.value,
+		).toEqual({
+			tier: "kept",
+		});
+		expect(properties.lockDuration).toBe("PT60S");
+	});
+
 	it("treats an equivalent ISO-8601 duration as settled rather than permanent drift", async () => {
 		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
 		const arm = createArm({

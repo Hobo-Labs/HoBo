@@ -50,7 +50,7 @@ test("can-deploy: every pricing.* contract replays clean against the pinned base
 	for (const contract of PRICING_EVENT_CONTRACTS) {
 		const report = runCanDeployUpcasterGate(contract, {
 			baselineCorpus: {
-				...pinned,
+				schema: pinned.schema,
 				entries: pinned.entries.filter((entry) =>
 					entry.key.startsWith(`${contract.type}@`),
 				),

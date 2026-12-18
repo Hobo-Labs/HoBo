@@ -165,7 +165,7 @@ function scannable(value: JsonValue): JsonValue {
 	}
 	if (Array.isArray(value)) return value.map(scannable);
 	if (isJsonObject(value)) {
-		const mapped: { [key: string]: JsonValue } = {};
+		const mapped: { [key: string]: JsonValue } = Object.create(null);
 		for (const [key, entry] of Object.entries(value))
 			mapped[key] = scannable(entry);
 		return mapped;

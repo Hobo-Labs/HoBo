@@ -390,6 +390,14 @@ describe("failover: concurrency budget and lifecycle", () => {
 		expect(await s.failover.list()).toHaveLength(1);
 	});
 
+	it("never starts the NO_RUN grace at the epoch when the taint has no valid addedAt", () => {
+		for (const addedAt of ["", "not-a-time"]) {
+			const t = noRun("region-down", T0);
+			t.addedAt = addedAt;
+			expect(noRunDue(t, [], T0), addedAt).toBe(false);
+		}
+	});
+
 	it("a matching toleration with toleration_ms 0 tolerates NO_RUN forever", () => {
 		const t = noRun("region-down", T0);
 		expect(noRunDue(t, [], T0 + 5 * MINUTE)).toBe(true);
