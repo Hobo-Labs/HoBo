@@ -435,6 +435,53 @@ describe("OCI driver", () => {
 		expect((await driver.discover(request, ctx)).ok).toBe(true);
 		expect(issued).toHaveLength(2);
 	});
+	it("bounds the registry token cache across many repositories", async () => {
+		const ctx = context(clock().now);
+		const realm = "https://registry.example.com/token";
+		const issued: string[] = [];
+		const http: HttpTransport = async (req) => {
+			if (req.url.startsWith(`${realm}?`)) {
+				issued.push(req.url);
+				return {
+					status: 200,
+					headers: {},
+					body: json({ token: `t${issued.length}`, expires_in: 300 }),
+				};
+			}
+			if (req.headers.authorization?.startsWith("Bearer t"))
+				return { status: 200, headers: {}, body: json({ tags: [] }) };
+			const repository = new URL(req.url).pathname
+				.replace(/^\/v2\//, "")
+				.replace(/\/tags\/list$/, "");
+			return {
+				status: 401,
+				headers: {
+					"www-authenticate": `Bearer realm="${realm}",scope="repository:${repository}:pull"`,
+				},
+				body: "",
+			};
+		};
+		const driver = createOciDriver({ http });
+		const discover = (repository: string) =>
+			driver.discover(
+				{
+					source: "app",
+					subscription: sub({
+						locator: `registry.example.com/${repository}`,
+					}),
+					signal,
+				},
+				ctx,
+			);
+		expect((await discover("team/first")).ok).toBe(true);
+		expect((await discover("team/first")).ok).toBe(true);
+		expect(issued).toHaveLength(1);
+		for (let i = 0; i < 300; i++)
+			expect((await discover(`team/app-${i}`)).ok).toBe(true);
+		const before = issued.length;
+		expect((await discover("team/first")).ok).toBe(true);
+		expect(issued).toHaveLength(before + 1);
+	});
 
 	it("lists tags across pages through the bearer-token flow and resolves digests by HEAD", async () => {
 		const fixture = new FixtureTransport(OCI_FIXTURES);
