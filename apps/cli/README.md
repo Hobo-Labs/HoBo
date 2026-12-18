@@ -612,6 +612,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting
