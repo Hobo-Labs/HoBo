@@ -682,6 +682,7 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | Anti-slop engine cold on 9,194 files after Oxlint 1.96 → 1.98 (four processes, interleaved runs on one machine) | 8,805 ms | 7,775 ms |
 | One-file Biome check through the platform binary instead of the Node launcher (mean of ten runs) | 89 ms | 47 ms |
 | `lint:all`, nothing changed, after the lint scope became one compiled pattern (17,093 tracked paths: 23 ms → 2 ms) | 237–242 ms | 199–225 ms |
+| One-file Oxlint run started with the running Node binary instead of the `node_modules/.bin` shell launcher (ten runs) / `lint:all` after one edited file (interleaved, median) | 182 ms / 440 ms | 160 ms / 432 ms |
 | `lint:test-deps`, nothing changed | 11,645 ms | 287 ms (653 ms through `pnpm run`) |
 | `lint:boundaries` (runs in every `build:packages`), nothing changed | 5,010 ms | 257 ms (454 ms through `pnpm run`) |
 | `lint:oracles` (ESLint), nothing changed | 4,456 ms | 240–305 ms (519–614 ms through `pnpm run`) |
