@@ -88,7 +88,10 @@ function inputExpression(
 	callerWith: JsonObject,
 	inputs: JsonObject,
 ): string {
-	const given = callerWith[name] ?? asObject(inputs[name])?.default ?? null;
+	const given =
+		(Object.hasOwn(callerWith, name) ? callerWith[name] : undefined) ??
+		asObject(Object.hasOwn(inputs, name) ? inputs[name] : undefined)?.default ??
+		null;
 	const text = asText(given);
 	if (text === undefined) return JSON.stringify(given);
 	const embedded = /^\$\{\{(.*)\}\}$/su.exec(text.trim());

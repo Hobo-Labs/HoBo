@@ -47,18 +47,6 @@ export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
 // public-contract: wire header carrying the whole bindle env as one JSON map.
 export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
 
-export function applyHoboMeshEnvHeaders(
-	headers: Headers,
-	bindleEnv: Readonly<Record<string, string>>,
-): Headers {
-	const next = new Headers(headers);
-	for (const [key, value] of Object.entries(bindleEnv)) {
-		next.set(`${HOBO_ENV_HEADER_PREFIX}${key.toLowerCase()}`, value);
-	}
-	next.set(HOBO_BINDLE_ENV_HEADER, JSON.stringify(bindleEnv));
-	return next;
-}
-
 export function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
 	const fromEnv = env.HOBO_HOME;
 	if (isJsonString(fromEnv) && fromEnv.length > 0) return fromEnv;
@@ -835,8 +823,8 @@ async function waitForListen(
 	child: ChildProcess,
 	timeoutMs = 30_000,
 ): Promise<void> {
-	const started = Date.now();
-	while (Date.now() - started < timeoutMs) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
 		if (child.exitCode !== null) {
 			throw new Error(`wasmtime exited before listen (code ${child.exitCode})`);
 		}
