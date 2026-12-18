@@ -65,7 +65,14 @@ function fixture() {
 	git("add", ".");
 	git("commit", "-qm", "base");
 	git("switch", "-qc", "layer");
-	return { cwd, git, write, check };
+	function sha(ref: string) {
+		return execFileSync("git", ["rev-parse", ref], {
+			cwd,
+			env,
+			encoding: "utf8",
+		}).trim();
+	}
+	return { cwd, git, write, check, sha };
 }
 
 const first = "packages/internal/providers/cloud/first";
@@ -283,5 +290,28 @@ describe("lint:pr-scope", () => {
 		const wideTop = check("pull_request", stackTop, ...args);
 		assert.equal(wideTop.status, 1, wideTop.stdout + wideTop.stderr);
 		assert.match(wideTop.stderr, /fail {2}lint:pr-scope/u);
+	});
+
+	it("checks a stack top against its parent layer, not the whole stack", () => {
+		const { git, check, sha } = fixture();
+		git("rm", "-q", "apps/cli/src/file.ts");
+		git("commit", "-qm", "foundation");
+		const parent = sha("HEAD");
+		git("rm", "-q", "apps/site/src/file.ts");
+		git("commit", "-qm", "consumer");
+		const args = [
+			`--base=${sha("main")}`,
+			"--promotion",
+			"--external-workspace-tests",
+		];
+		const stack = { PR_STACK_BASE: sha("main"), PR_BASE_SHA: parent };
+		assert.equal(check("pull_request", {}, ...args).status, 1);
+		const top = check("pull_request", stack, ...args);
+		assert.equal(top.status, 0, top.stdout + top.stderr);
+		git("rm", "-q", "packages/core/src/file.ts");
+		git("commit", "-qm", "wide");
+		const wide = check("pull_request", stack, ...args);
+		assert.equal(wide.status, 1, wide.stdout + wide.stderr);
+		assert.match(wide.stderr, /lint:pr-scope/u);
 	});
 });
