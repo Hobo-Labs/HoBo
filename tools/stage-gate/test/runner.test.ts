@@ -791,12 +791,10 @@ describe("runStageGate — record assembly", () => {
 		expect(result.record.repoCommit).toMatch(/^[0-9a-f]{40}$/u);
 	});
 
-	it("handles a gate with no checks at all", async () => {
+	it("fails a gate that defines no checks", async () => {
 		const result = await runStageGate(gate([]), { cwd: newDir() });
-		// Vacuously passing is the honest answer for an empty definition — but it
-		// must produce a well-formed record rather than crashing on `checks[0]`.
-		expect(result.exitCode).toBe(0);
-		expect(result.record.status).toBe("passed");
+		expect(result.exitCode).toBe(1);
+		expect(result.record.status).toBe("failed");
 		expect(result.record.checks).toEqual([]);
 	});
 });
