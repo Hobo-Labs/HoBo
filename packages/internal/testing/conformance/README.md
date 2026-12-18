@@ -19,7 +19,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `createConformanceSuiteRegistry(descriptors?)` — suite descriptor registry
 - `runConformanceSuite(definition, adapter, options?)` — event-logged runner
 - `evaluateSdkParity(input)` — SDK parity report boundary
-- `firstDiff(expected, actual)` — JSON-path first difference
+- `firstDiff(expected, actual)` — JSON-path first difference; a key present on
+  only one side (including a `null`-valued key) differs at the enclosing object
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
