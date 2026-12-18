@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync } from "node:fs";
+import { symlinkSync } from "node:fs";
 import path from "node:path";
 import {
 	assertionFailure,
@@ -59,36 +59,8 @@ const cases: readonly (readonly [string, string, string, number, string])[] =
 	],
 	[
 		"id-validation",
-		"if (Object(runId) === runId || !isJsonString(runId) || runId.length === 0)",
-		"if (false)",
-		1,
-		"FAIL  test/authoring/workflow-id-boundary.test.ts >"
-	],
-	[
-		"start-id",
-		"const runId = requireWorkflowRunId(\n\t\t\t\trequestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId,\n\t\t\t);",
-		"const runId = requestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId;",
-		1,
-		"FAIL  test/authoring/workflow-id-boundary.test.ts >"
-	],
-	[
-		"resume-id",
-		"const id = requireWorkflowRunId(runId);",
-		"const id = runId;",
-		2,
-		"FAIL  test/authoring/workflow-id-boundary.test.ts >"
-	],
-	[
-		"journal-id",
-		"const id = requireWorkflowRunId(runId);",
-		"const id = runId;",
-		2,
-		"FAIL  test/authoring/workflow-id-boundary.test.ts >"
-	],
-	[
-		"null-id-default",
-		"requestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId,",
-		"requestedRunId ?? `run-${randomUUID()}`,",
+		"return nonEmpty(value, \"workflow runId\") as WorkflowRunId;",
+		"return value as WorkflowRunId;",
 		1,
 		"FAIL  test/authoring/workflow-id-boundary.test.ts >"
 	],
@@ -165,7 +137,6 @@ const cases: readonly (readonly [string, string, string, number, string])[] =
 ];
 
 const boundaryCases = new Set([
-	"id-validation",
 	"input-shape",
 	"input-aliases",
 	"input-proxies",
@@ -175,10 +146,9 @@ const boundaryCases = new Set([
 	"input-extensible",
 	"input-symbols",
 ]);
-const lastSiteCases = new Set(["journal-id", "resume-input-snapshot"]);
+const lastSiteCases = new Set(["resume-input-snapshot"]);
 const firstSiteCases = new Set([
 	"release-after-setup-failure",
-	"resume-id",
 	"start-input-snapshot",
 ]);
 
@@ -210,20 +180,21 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after, count]) => {
-		const runtimes = path.join(temp, "runtimes");
-		const target = boundaryCases.has(name)
-			? "src/workflow-value.ts"
-			: "src/workflow.ts";
+		const target =
+			name === "id-validation"
+				? "src/workflow-identity.ts"
+				: boundaryCases.has(name)
+					? "src/workflow-value.ts"
+					: "src/workflow.ts";
 		const scratch = mutatePackage(
 			temp,
 			"packages/internal/runtime/core",
 			"runtime",
 			target,
 			(original) => {
-				mkdirSync(runtimes);
 				symlinkSync(
 					repoPath("packages/internal/runtime/local"),
-					path.join(runtimes, "runtime-local"),
+					path.join(temp, "local"),
 					"dir",
 				);
 				return mutate(original, name, before, after, count);
