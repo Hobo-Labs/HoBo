@@ -1,5 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- SAFETY: SQLite rows and capability data are checked at the persistence boundary; optional fields remain absent. */
 import { randomBytes } from "node:crypto";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { isJsonString } from "@hobo/core/json";
 import { openSqlite } from "@hobo/core/sqlite";
 import {
 	type IacRouteAuthority,
@@ -208,7 +210,11 @@ export function createSqliteIacRouteAuthority(options: {
 				"SELECT phase,claim_token,active_attempt,target,outcome FROM iac_routes WHERE tenant=? AND request=?",
 			)
 			.get(input.tenantId, input.requestId);
-		if (row === undefined || row.claim_token !== input.claimToken)
+		if (
+			row === undefined ||
+			!isJsonString(row.claim_token) ||
+			!constantTimeEqual(row.claim_token, input.claimToken)
+		)
 			throw new Error("route owner mismatch");
 		const activeAttempt = row.active_attempt;
 		const phase = row.phase;
