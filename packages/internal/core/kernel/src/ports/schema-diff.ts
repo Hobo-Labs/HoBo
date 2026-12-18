@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "../collect-unique.js";
 import { CoreParseError } from "../errors.js";
 import {
 	cloneAsJson,
@@ -465,8 +466,14 @@ function canonicalJson(value: JsonValue | undefined): string {
 
 function byName<T extends { readonly name: string }>(
 	entries: readonly T[],
-): Map<string, T> {
-	return new Map(entries.map((entry) => [entry.name, entry]));
+): ReadonlyMap<string, T> {
+	const collected = collectUnique(
+		entries,
+		(entry) => entry.name,
+		(first, second) => first === second,
+	);
+	if (collected.kind === "conflict") throw collected.error;
+	return collected.entries;
 }
 
 function parseTable(
