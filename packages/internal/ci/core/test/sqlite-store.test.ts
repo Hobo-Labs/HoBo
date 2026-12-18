@@ -19,6 +19,7 @@ import {
 	isWebhookDeliveryId,
 	MAX_WEBHOOK_ATTEMPTS,
 	MAX_WEBHOOK_BYTES,
+	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,
 	parseWebhookEnvelope,
 	WEBHOOK_RATE_WINDOW_MS,
 	type WebhookInput,
@@ -728,6 +729,38 @@ describe("SqliteCiStore webhook inbox", () => {
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
+	});
+
+	it("refuses a same-body replay of a delivery stamped far behind", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(
+			delivery("d1", '{"id":"d1"}', { receivedAt: "2025-10-26T12:00:00Z" }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d9", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+		expect(await store.hasWebhook("d9")).toBe(false);
+	});
+
+	it("measures the admission rate window on the store clock", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		const ahead = "2027-12-01T00:00:00Z";
+		for (let index = 0; index < MAX_WEBHOOKS_PER_INSTALLATION_WINDOW; index++)
+			await store.acceptIgnoredWebhook(
+				delivery(`w${index}`, `{"id":"w${index}"}`, { receivedAt: ahead }),
+			);
+		await expect(
+			store.acceptWebhook(delivery("d1", '{"id":"d1"}', { receivedAt: NOW })),
+		).rejects.toThrow("webhook admission limit reached");
+		clock += WEBHOOK_RATE_WINDOW_MS + 1;
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: NOW }),
+			),
+		).toEqual({ duplicate: false });
 	});
 
 	it("claims, acknowledges and releases a delivery under its token", async () => {
