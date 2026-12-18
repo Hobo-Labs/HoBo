@@ -1,5 +1,11 @@
 import { clone, create, fromBinary } from "@bufbuild/protobuf";
 import {
+	compareKeyTuples,
+	compareSequences,
+	keyTuple,
+	sequence,
+} from "@hobo/core/order";
+import {
 	ControlKind,
 	CredentialRequestSchema,
 	type CredentialResponse,
@@ -97,8 +103,13 @@ function signedByAuthority(
 function membershipKey(record: MemberRecord | undefined): string {
 	return JSON.stringify(
 		(record?.memberships ?? [])
-			.map((membership) => [membership.fleet, [...membership.roles].sort()])
-			.sort(),
+			.map((membership) =>
+				keyTuple(
+					membership.fleet,
+					...[...membership.roles].sort((left, right) => left - right),
+				),
+			)
+			.sort(compareKeyTuples),
 	);
 }
 
@@ -710,7 +721,11 @@ export function fleetAgent(deps: AgentDeps) {
 			.catch(() => undefined);
 		if (
 			record !== undefined &&
-			(member === undefined || record.recordSequence >= member.recordSequence)
+			(member === undefined ||
+				compareSequences(
+					sequence(record.recordSequence),
+					sequence(member.recordSequence),
+				) >= 0)
 		)
 			member = record;
 		recompose();

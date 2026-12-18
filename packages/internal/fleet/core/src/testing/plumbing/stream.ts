@@ -1,3 +1,4 @@
+import { compareSequences, sequence } from "@hobo/core/order";
 import type { BusStart, Clock, Subscription } from "../../ports.js";
 
 export type StreamEntry<T> = Readonly<{
@@ -91,7 +92,10 @@ export function createMemoryStream<T>(
 			if (from !== "new") {
 				const after = from === "start" ? 0 : from.after;
 				for (const entry of entries) {
-					if (entry.sequence > after && accept(entry.value))
+					if (
+						compareSequences(sequence(entry.sequence), sequence(after)) > 0 &&
+						accept(entry.value)
+					)
 						queue.push(() => deliver(entry));
 				}
 			}

@@ -1,5 +1,6 @@
 import { clone, create, fromBinary, type Message } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuditEntry,
 	AuditEntrySchema,
@@ -356,9 +357,16 @@ export function createMemoryBus(now: Clock): AuthorityBus {
 			return auditEntries
 				.filter(
 					(entry) =>
-						entry.sequence >= fromSequence && entry.sequence <= toSequence,
+						compareSequences(
+							sequence(entry.sequence),
+							sequence(fromSequence),
+						) >= 0 &&
+						compareSequences(sequence(entry.sequence), sequence(toSequence)) <=
+							0,
 				)
-				.sort((a, b) => a.sequence - b.sequence)
+				.sort((a, b) =>
+					compareSequences(sequence(a.sequence), sequence(b.sequence)),
+				)
 				.map((entry) => clone(AuditEntrySchema, entry));
 		},
 		onWitnessed(handler) {

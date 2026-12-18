@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuditEntry,
 	AuditEntrySchema,
@@ -121,7 +122,10 @@ export function memoryAuditLog(): MemoryAuditLog {
 		},
 		async entries(from, to) {
 			return all.filter(
-				(e) => e.sequence >= from && e.sequence <= to && !hidden(e),
+				(e) =>
+					compareSequences(sequence(e.sequence), sequence(from)) >= 0 &&
+					compareSequences(sequence(e.sequence), sequence(to)) <= 0 &&
+					!hidden(e),
 			);
 		},
 		onWitnessed(handler) {

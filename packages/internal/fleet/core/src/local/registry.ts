@@ -1,5 +1,6 @@
 import { create, fromBinary } from "@bufbuild/protobuf";
 import type { TenantId } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type FleetRecord,
 	FleetRecordSchema,
@@ -61,7 +62,13 @@ export function createLocalRegistry(tenant: TenantId): LocalRegistry {
 				authorityIncarnation: 0,
 			});
 			const held = members.get(next.memberId);
-			if (held === undefined || held.recordSequence <= next.recordSequence)
+			if (
+				held === undefined ||
+				compareSequences(
+					sequence(held.recordSequence),
+					sequence(next.recordSequence),
+				) <= 0
+			)
 				members.set(next.memberId, next);
 		},
 		async putFleet(record) {
