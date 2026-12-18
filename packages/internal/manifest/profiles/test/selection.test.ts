@@ -7,7 +7,9 @@
  * change one field of it.
  */
 
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describeConcern } from "@hobo/testing-contract-harness";
+import { describe, it } from "vitest";
 import {
 	type CapabilityRequirementInput,
 	createCapabilityProfileRegistry,
@@ -18,6 +20,7 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 } from "../src/index.js";
+import { compareSelectionCandidates } from "../src/selection.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
 const NOW = Date.UTC(2026, 7, 8);
@@ -143,4 +146,71 @@ describeConcern("capability selection", {
 		parseRequirement: (input: CapabilityRequirementInput) =>
 			JSON.stringify(parseCapabilityRequirement(input)),
 	}),
+});
+
+describe("compareSelectionCandidates", () => {
+	it("is a total order on the ranked fields and definitionId", () => {
+		const day = 24 * 60 * 60 * 1000;
+		const candidate = fc
+			.tuple(
+				fc.constantFrom(undefined, NOW, NOW + day / 2, FRESH, NOW - day),
+				fc.constantFrom("rotatable" as const, "retained" as const),
+				fc.constantFrom(
+					"single-resource" as const,
+					"best-effort-saga" as const,
+				),
+				fc.constantFrom(0, 1, 2),
+				fc.constantFrom("preserved" as const, "migrated" as const),
+				fc.constantFrom("rotated" as const, "retained" as const),
+				fc.boolean(),
+				fc.constantFrom(0, 50),
+				fc.constantFrom("established" as const, "experimental" as const),
+				fc.constantFrom("a/v1", "B/v1", "b/v1"),
+			)
+			.map(
+				([
+					evidenceExpiresAtMs,
+					creatorAuthorityAfterClaim,
+					claimAtomicity,
+					claimActionCount,
+					endpoint,
+					credentials,
+					supportsExport,
+					sponsorExposureMinorUnits,
+					providerClass,
+					definitionId,
+				]): SelectionCandidate => ({
+					...BASE,
+					evidenceExpiresAtMs,
+					creatorAuthorityAfterClaim,
+					claimAtomicity,
+					claimActionCount,
+					continuity: { endpoint, data: endpoint, credentials },
+					supportsExport,
+					sponsorExposureMinorUnits,
+					providerClass,
+					definitionId,
+				}),
+			);
+		const freshnessDays = (value: SelectionCandidate) =>
+			Math.floor(((value.evidenceExpiresAtMs ?? NOW) - NOW) / day);
+		assertTotalOrder(
+			(left, right) => compareSelectionCandidates(left, right, NOW),
+			candidate,
+			{
+				equals: (left, right) =>
+					freshnessDays(left) === freshnessDays(right) &&
+					left.creatorAuthorityAfterClaim ===
+						right.creatorAuthorityAfterClaim &&
+					left.claimAtomicity === right.claimAtomicity &&
+					left.claimActionCount === right.claimActionCount &&
+					left.continuity.endpoint === right.continuity.endpoint &&
+					left.continuity.credentials === right.continuity.credentials &&
+					left.supportsExport === right.supportsExport &&
+					left.sponsorExposureMinorUnits === right.sponsorExposureMinorUnits &&
+					left.providerClass === right.providerClass &&
+					left.definitionId === right.definitionId,
+			},
+		);
+	});
 });
