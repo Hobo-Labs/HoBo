@@ -23,6 +23,7 @@ import {
 	REJECTION_MATRIX,
 } from "@hobo-labs/engine/matching/broker";
 import { resolveStationContext } from "@hobo-labs/platform-sdk";
+import { z } from "zod";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {
@@ -32,6 +33,11 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "./json.js";
+
+const StationMissing = z.object({
+	code: z.literal("station-missing"),
+	message: z.string(),
+});
 
 function requireStationPins(flags: JsonObject) {
 	const home =
@@ -497,6 +503,19 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 					data: { command: "broker" },
 				};
 			} catch (error) {
+				const missing = StationMissing.safeParse(error);
+				if (missing.success) {
+					return {
+						ok: false,
+						status: "station_missing",
+						code: "HOBO_BROKER_NO_STATION",
+						message: `hobo broker: ${missing.data.message}`,
+						remediation: [
+							"Run `hobo station init`, or pass --station <id>, then run `hobo broker up` again.",
+						],
+						data: { command: "broker", subcommand },
+					};
+				}
 				if (error instanceof BrokerParseError) {
 					return {
 						ok: false,
