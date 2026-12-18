@@ -1,4 +1,7 @@
+import { posix, win32 } from "node:path";
 import { describe, expect, it } from "vitest";
+
+import { orderSourceFiles } from "../src/componentize.js";
 
 import {
 	componentizeHelloBindle,
@@ -75,5 +78,36 @@ describe("@hobo/runtime-componentize hello-bindle", () => {
 		).rejects.toThrow(
 			/componentize\.toolchain_skew: jco expected 1\.43\.0 got 1\.42\.1/,
 		);
+	});
+});
+
+describe("source ordering across path separators", () => {
+	const relativeSources = [
+		"src/service.ts",
+		"src/a0.ts",
+		"src/a/x.ts",
+		"src/README.md",
+	];
+
+	function orderedOn(paths: typeof posix | typeof win32, root: string) {
+		return orderSourceFiles(
+			root,
+			relativeSources.map((source) => paths.join(root, source)),
+			paths,
+		).map((source) => source.path);
+	}
+
+	it("orders normalized paths the same on Windows and POSIX", () => {
+		expect(orderedOn(win32, "C:\\work\\bindle")).toEqual(
+			orderedOn(posix, "/work/bindle"),
+		);
+	});
+
+	it("sorts by the normalized path and keeps only TypeScript sources", () => {
+		expect(orderedOn(win32, "C:\\work\\bindle")).toEqual([
+			"src/a/x.ts",
+			"src/a0.ts",
+			"src/service.ts",
+		]);
 	});
 });

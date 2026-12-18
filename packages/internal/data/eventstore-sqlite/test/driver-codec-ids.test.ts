@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isJsonString } from "@hobo/core/json";
+import { openSqlite } from "@hobo/core/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { asNullableText } from "../src/driver.js";
 import {
@@ -12,6 +13,7 @@ import {
 	createDeterministicId,
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
+	createSqliteConnectionDriver,
 	createUlidGenerator,
 	DEFAULT_METADATA_CODEC,
 	DEFAULT_PAYLOAD_CODEC,
@@ -456,5 +458,33 @@ describe("node sqlite driver", () => {
 		} finally {
 			second.close();
 		}
+	});
+});
+
+describe("createSqliteConnectionDriver", () => {
+	it("prepares each distinct statement once per connection and keeps results current", () => {
+		const db = openSqlite(":memory:");
+		const sources: string[] = [];
+		const driver = createSqliteConnectionDriver(
+			{
+				exec: (sql) => db.exec(sql),
+				prepare: (sql) => {
+					sources.push(sql);
+					return db.prepare(sql);
+				},
+				close: () => db.close(),
+			},
+			"memory",
+		);
+		driver.exec("CREATE TABLE t (v INTEGER)");
+		const insert = "INSERT INTO t (v) VALUES (?)";
+		const count = "SELECT COUNT(*) AS n FROM t WHERE v > ?";
+		for (const v of [1, 2, 3]) {
+			driver.prepare(insert).run(v);
+			expect(driver.prepare(count).get(0)).toEqual({ n: v });
+		}
+		expect(driver.prepare(count).all(1)).toEqual([{ n: 2 }]);
+		expect(sources).toEqual([insert, count]);
+		driver.close();
 	});
 });

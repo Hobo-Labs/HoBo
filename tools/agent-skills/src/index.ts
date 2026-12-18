@@ -8,6 +8,23 @@ function isMissingFileError(error: Error): boolean {
 	return "code" in error && error.code === "ENOENT";
 }
 
+async function fileExists(path: string): Promise<boolean> {
+	try {
+		await stat(path);
+		return true;
+	} catch (error) {
+		if (!(error instanceof Error && isMissingFileError(error))) throw error;
+		return false;
+	}
+}
+
+async function isFormalCheckFolder(folder: string): Promise<boolean> {
+	return (
+		!(await fileExists(join(folder, "SKILL.md"))) &&
+		(await fileExists(join(folder, "VERIFY.md")))
+	);
+}
+
 // domain-view: parse-produced manifest entry; wire form is SkillManifestEntry in data-models/agent_skills.proto.
 export interface SkillManifestEntry {
 	readonly name: string;
@@ -66,17 +83,6 @@ export const HOBO_OWNED_ALLOWED_FIELDS: readonly string[] = Object.freeze([
 	"metadata",
 	"allowed-tools",
 ]);
-
-export function skillUsesHoboOwnedFrontmatter(
-	frontmatter: FrontmatterFields,
-): boolean {
-	for (const key of frontmatter.fields.keys()) {
-		if (!HOBO_OWNED_ALLOWED_FIELDS.includes(key)) {
-			return false;
-		}
-	}
-	return true;
-}
 
 const HOBO_REVIEWED_VENDORED_SKILL_NAMES: ReadonlySet<string> = new Set([
 	"ask-matt",
@@ -563,6 +569,7 @@ export async function loadSkillsManifest(
 			);
 		}
 		if (!dirent.isDirectory()) continue;
+		if (await isFormalCheckFolder(join(root, dirent.name))) continue;
 		const entry = join(dirent.name, "SKILL.md");
 		const markdown = await readFile(join(root, entry), "utf8");
 		const parsed = parseSkillFrontmatter(markdown);
@@ -601,6 +608,7 @@ export async function checkSkillsConformance(
 			continue;
 		}
 		if (!dirent.isDirectory()) continue;
+		if (await isFormalCheckFolder(join(root, dirent.name))) continue;
 		const skillMd = join(root, dirent.name, "SKILL.md");
 		let markdown: string;
 		try {

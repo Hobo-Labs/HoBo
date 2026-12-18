@@ -366,6 +366,23 @@ describe("draft pull request CI policy", () => {
 				at,
 			);
 		}
+		const dependents = [
+			...(text.split("\njobs:\n")[1] ?? "").matchAll(/^ {2}([a-z][\w-]*):$/gmu),
+		]
+			.map(([, jobId]) => jobId ?? "")
+			.filter((jobId) =>
+				jobBlockFromText(text, jobId).some((line) =>
+					line.startsWith("    needs: "),
+				),
+			);
+		assert.ok(dependents.includes("relay-validate-parts"));
+		for (const jobId of dependents) {
+			assert.match(
+				jobIf(jobId),
+				/!cancelled\(\)|always\(\)|failure\(\)/u,
+				`${jobId} runs after a skipped stack-top job`,
+			);
+		}
 		const steps = jobBlockFromText(text, "validate").join("\n");
 		assert.match(
 			steps,

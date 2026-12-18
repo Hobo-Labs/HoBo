@@ -87,6 +87,7 @@ export type CostReconciliationStatus =
 	| "reconciled"
 	| "over"
 	| "under"
+	| "mixed"
 	| "insufficient-window"
 	| "currency-mismatch";
 
@@ -170,7 +171,8 @@ export function reconcileCost(
 	const findings: CostFinding[] = [];
 	let unestimatedMinorUnits = 0;
 	let unrealizedMinorUnits = 0;
-	let reportableVariance = 0;
+	let overLines = 0;
+	let underLines = 0;
 
 	for (const [resource, estimated] of estimatedBy) {
 		const observed = actualBy.get(resource);
@@ -189,7 +191,8 @@ export function reconcileCost(
 		const variance = observed - estimated;
 		const allowed = (Math.abs(estimated) * tolerance) / 10_000;
 		if (Math.abs(variance) <= allowed) continue;
-		reportableVariance += variance;
+		if (variance > 0) overLines += 1;
+		else underLines += 1;
 		findings.push({
 			kind: "variance",
 			resource,
@@ -203,7 +206,8 @@ export function reconcileCost(
 	for (const [resource, observed] of actualBy) {
 		if (estimatedBy.has(resource)) continue;
 		unestimatedMinorUnits += observed;
-		reportableVariance += observed;
+		if (observed > 0) overLines += 1;
+		else if (observed < 0) underLines += 1;
 		findings.push({
 			kind: "unestimated",
 			resource,
@@ -223,11 +227,13 @@ export function reconcileCost(
 		deploymentId: input.deploymentId,
 		currency: input.currency,
 		status:
-			reportableVariance > 0
-				? "over"
-				: reportableVariance < 0
-					? "under"
-					: "reconciled",
+			overLines > 0 && underLines > 0
+				? "mixed"
+				: overLines > 0
+					? "over"
+					: underLines > 0
+						? "under"
+						: "reconciled",
 		coverage,
 		totals: {
 			estimatedMinorUnits,
