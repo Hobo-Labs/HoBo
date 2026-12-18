@@ -142,7 +142,7 @@ function parseRoleList<TRole, TRoles>(
 
 function assertRegisteredClaimContracts(claims: JsonObject): void {
 	for (const key of ["exp", "iat", "nbf"] as const) {
-		const value = claims[key];
+		const value = Object.hasOwn(claims, key) ? claims[key] : undefined;
 		if (value === undefined) continue;
 		if (!isJsonNumber(value) || !Number.isFinite(value)) {
 			refuse(
