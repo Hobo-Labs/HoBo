@@ -185,7 +185,11 @@ function malformedAndTampered() {
 						sealed: Buffer.from(bytes).toString("base64url"),
 					}),
 				);
-				reject(JSON.stringify({ ...envelope, unknown: field }));
+				reject(
+					JSON.stringify(
+						Object.assign(Object.create(null), envelope, { unknown: field }),
+					),
+				);
 			},
 		),
 		{ seed, numRuns },

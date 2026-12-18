@@ -19,7 +19,8 @@ const privateServe = await host.servePrivate({
 ```
 
 For local deployments, `hobo up` sets up hosting automatically. Run
-`hobo doctor` to check Wasmtime availability. Generated guests apply
+`hobo doctor` to check Wasmtime availability. A started sandbox is polled until it answers or a listen deadline fixed at
+start (30 s by default) passes. Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 
@@ -32,7 +33,9 @@ partial binary). `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/ho
 `WASMTIME_ARCHIVES` pins the sha256 of the release archive for
 each supported platform (`x86_64`/`aarch64` on Linux and macOS). The download is
 refused before extraction when its digest differs, and on any platform without
-a pin; there, install Wasmtime yourself and set `HOBO_WASMTIME_BIN`. Tests share one warm cache: `test/wasmtime-global-setup.ts`
+a pin; there, install Wasmtime yourself and set `HOBO_WASMTIME_BIN`.
+`defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
+Tests share one warm cache: `test/wasmtime-global-setup.ts`
 (vitest `globalSetup` in the root `vitest.config.ts`) pre-installs wasmtime once
 into a per-user cache shared by every worktree (the directory `HOBO_TEST_TOOLS_HOME`
 names, else `$XDG_CACHE_HOME/hobo-test-tools` when that is an absolute path, else

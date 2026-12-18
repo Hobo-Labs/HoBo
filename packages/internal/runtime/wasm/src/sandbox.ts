@@ -822,8 +822,8 @@ async function waitForListen(
 	child: ChildProcess,
 	timeoutMs = 30_000,
 ): Promise<void> {
-	const started = Date.now();
-	while (Date.now() - started < timeoutMs) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
 		if (child.exitCode !== null) {
 			throw new Error(`wasmtime exited before listen (code ${child.exitCode})`);
 		}

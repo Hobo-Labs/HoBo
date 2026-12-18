@@ -136,6 +136,10 @@ function decodeJsonObject(body: Uint8Array, what: string): JsonObject {
 	return decoded;
 }
 
+function ownField(record: JsonObject, key: string): JsonValue | undefined {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function requireSchema(record: JsonObject, schema: string, what: string): void {
 	if (record.schemaVersion !== schema) {
 		contractChanged(
@@ -149,7 +153,7 @@ function requireBoolean(
 	key: string,
 	what: string,
 ): boolean {
-	const value = record[key];
+	const value = ownField(record, key);
 	if (!isJsonBoolean(value)) {
 		contractChanged(`${what} field ${key} is not a boolean`);
 	}
@@ -161,7 +165,7 @@ function requireMemoryLimit(
 	key: string,
 	what: string,
 ): number {
-	const value = record[key];
+	const value = ownField(record, key);
 	if (
 		!isJsonNumber(value) ||
 		!Number.isInteger(value) ||
@@ -195,7 +199,7 @@ function requireWitIds(
 	key: string,
 	what: string,
 ): readonly string[] {
-	const value = record[key];
+	const value = ownField(record, key);
 	if (value === undefined) return [];
 	if (!isJsonArray(value)) {
 		contractChanged(`${what} field ${key} is not a list`);
