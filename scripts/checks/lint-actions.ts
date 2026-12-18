@@ -1057,6 +1057,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
 				);
+			if (
+				dependencies.length > 0 &&
+				!/!cancelled\(\)|\balways\(\)/.test(asText(job.if) ?? "")
+			)
+				errors.push(
+					`${file}: ${id} needs [${dependencies.join(", ")}], so its if must start with !cancelled(); without it a skipped ancestor skips ${id} and ${targetId}`,
+				);
 			continue;
 		}
 		if (job.uses !== undefined) continue;
