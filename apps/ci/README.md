@@ -58,6 +58,7 @@ to recover a sign-in.
 secret-shaped values, but that heuristic cannot identify every possible secret.
 The browser opener receives only an allowlist of desktop and process-location
 variables; loader hooks and arbitrary application variables are excluded.
+Filtered environments are built from entries and keep keys such as `__proto__` as data.
 Other CI paths still read credentials from the environment. The store is found through
 a locator in the owner's HoBo settings
 (`~/.config/hobo/projects/<project>/secret-store.json`, never the repository:
