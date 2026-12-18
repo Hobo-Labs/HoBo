@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { checkPrScope } from "../checks/pr-scope.mts";
+import { checkPrScope, checkStackScope } from "../checks/pr-scope.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
@@ -39,12 +39,19 @@ function fixture() {
 		writeFileSync(join(cwd, path), text);
 	}
 	function check(event: string, ...args: string[]) {
+		return checkWith({}, event, ...args);
+	}
+	function checkWith(
+		extra: Record<string, string>,
+		event: string,
+		...args: string[]
+	) {
 		return spawnSync(
 			process.execPath,
 			[join(root, "scripts/dev/run-relevant-checks.ts"), ...args],
 			{
 				cwd,
-				env: { ...env, GITHUB_EVENT_NAME: event },
+				env: { ...env, ...extra, GITHUB_EVENT_NAME: event },
 				encoding: "utf8",
 			},
 		);
@@ -61,7 +68,14 @@ function fixture() {
 	git("add", ".");
 	git("commit", "-qm", "base");
 	git("switch", "-qc", "layer");
-	return { cwd, git, write, check };
+	function head() {
+		return execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd,
+			env,
+			encoding: "utf8",
+		}).trim();
+	}
+	return { cwd, git, write, check, checkWith, head };
 }
 
 const first = "packages/internal/providers/cloud/first";
@@ -162,5 +176,52 @@ describe("lint:pr-scope", () => {
 		assert.equal(pr.status, 1, pr.stdout + pr.stderr);
 		assert.match(pr.stderr, /lint:pr-scope/u);
 		assert.equal(check("merge_group", ...args).status, 0);
+	});
+
+	it("checks a stack top one layer at a time against each parent", () => {
+		const { cwd, git, write, head } = fixture();
+		write(`${first}/src/file.ts`, "token");
+		git("commit", "-qam", "contract");
+		const contract = head();
+		git("switch", "-q", "main");
+		write("apps/site/src/file.ts", "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-edit", "main");
+		const merged = head();
+		write("apps/cli/src/file.ts", "consumer");
+		git("commit", "-qam", "consumer");
+		const consumer = head();
+		write(`${first}/src/file.ts`, "required");
+		git("commit", "-qam", "require");
+		assert.match(checkPrScope(false, "main", cwd) ?? "", /PR changes/u);
+		assert.equal(checkStackScope("main", [contract, consumer], cwd), undefined);
+		assert.equal(checkStackScope("main", [merged, consumer], cwd), undefined);
+		const spanning = checkStackScope("main", [contract], cwd) ?? "";
+		assert.match(spanning, /^Stack layer 2 of 2 \(HEAD\): PR changes span 2/u);
+		assert.ok(spanning.includes("apps/cli") && spanning.includes(first));
+		assert.match(
+			checkStackScope("main", [consumer], cwd) ?? "",
+			/^Stack layer 1 of 2 /u,
+		);
+	});
+
+	it("reads the stack layers CI hands the pull-request check", () => {
+		const { git, write, checkWith, head } = fixture();
+		write(`${first}/src/file.ts`, "token");
+		git("commit", "-qam", "contract");
+		const contract = head();
+		write("apps/cli/src/file.ts", "consumer");
+		git("commit", "-qam", "consumer");
+		const args = ["--base=main", "--promotion", "--external-workspace-tests"];
+		const whole = checkWith({}, "pull_request", ...args);
+		assert.equal(whole.status, 1, whole.stdout + whole.stderr);
+		const layered = checkWith(
+			{ PR_STACK_LAYERS: contract },
+			"pull_request",
+			...args,
+		);
+		assert.match(layered.stdout, /each of 2 stack layers/u);
+		assert.doesNotMatch(layered.stderr, /lint:pr-scope/u);
 	});
 });

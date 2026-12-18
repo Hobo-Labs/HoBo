@@ -13,6 +13,8 @@ export function checkPrScope(
 	staged: boolean,
 	base?: string,
 	cwd = process.cwd(),
+	head = "HEAD",
+	trunk?: string,
 ): string | undefined {
 	function git(...args: string[]) {
 		return execFileSync("git", args, {
@@ -47,11 +49,14 @@ export function checkPrScope(
 		diffs.push({ scope: "Staged", from: "HEAD", paths: stagedPaths });
 	}
 	if (base !== undefined) {
-		const from = git("merge-base", "--", base, "HEAD", ...parents).trim();
+		const from = git("merge-base", "--", base, head, ...parents).trim();
+		const paths = staged ? pathsFrom(from) : pathsFrom(from, head);
+		const fromTrunk =
+			trunk === undefined ? undefined : new Set(pathsFrom(trunk, head));
 		diffs.push({
 			scope: "PR",
 			from,
-			paths: staged ? pathsFrom(from) : pathsFrom(from, "HEAD"),
+			paths: fromTrunk ? paths.filter((path) => fromTrunk.has(path)) : paths,
 		});
 	}
 	if (diffs.every(({ paths }) => paths.length < 2)) return;
@@ -59,11 +64,11 @@ export function checkPrScope(
 	const tracked = new Set(
 		(staged
 			? git("ls-files", "--cached", "-z", "--", config, "*/package.json")
-			: git("ls-tree", "-r", "--name-only", "-z", "HEAD")
+			: git("ls-tree", "-r", "--name-only", "-z", head)
 		).split("\0"),
 	);
 	const globs = tracked.has(config)
-		? parseWorkspaceGlobs(git("show", `${staged ? "" : "HEAD"}:${config}`))
+		? parseWorkspaceGlobs(git("show", `${staged ? "" : head}:${config}`))
 		: [];
 	if (tracked.has(config) && !globs.length)
 		throw new Error(`Cannot read packages from ${config}`);
@@ -95,14 +100,40 @@ export function checkPrScope(
 	}
 }
 
-export function lintPrScope(staged: boolean, base?: string): number {
+export function checkStackScope(
+	base: string,
+	layers: readonly string[],
+	cwd = process.cwd(),
+): string | undefined {
+	const heads = [...layers, "HEAD"];
+	let from = base;
+	for (const [index, head] of heads.entries()) {
+		const error = checkPrScope(false, from, cwd, head, base);
+		if (error)
+			return `Stack layer ${index + 1} of ${heads.length} (${head}): ${error}`;
+		from = head;
+	}
+}
+
+export function lintPrScope(
+	staged: boolean,
+	base?: string,
+	stackLayers: readonly string[] = [],
+): number {
 	try {
-		const error = checkPrScope(staged, base);
+		const error =
+			!staged && base !== undefined && stackLayers.length > 0
+				? checkStackScope(base, stackLayers)
+				: checkPrScope(staged, base);
 		if (error) {
 			console.error(`fail  lint:pr-scope — ${error}`);
 			return 1;
 		}
-		console.log("ok  lint:pr-scope — at most one workspace package changed.");
+		console.log(
+			stackLayers.length > 0
+				? `ok  lint:pr-scope — each of ${stackLayers.length + 1} stack layers changes at most one workspace package.`
+				: "ok  lint:pr-scope — at most one workspace package changed.",
+		);
 		return 0;
 	} catch (error) {
 		console.error(

@@ -367,10 +367,21 @@ describe("draft pull request CI policy", () => {
 			);
 		}
 		const steps = jobBlockFromText(text, "validate").join("\n");
+		const stackStep =
+			steps
+				.split("\n      - ")
+				.find((step) => step.includes("id: stack-base")) ?? "";
 		assert.match(
-			steps,
-			/if: github\.event_name == 'pull_request' && github\.event\.pull_request\.base\.ref != 'main'\n {8}run: \|\n {10}set -euo pipefail\n {10}base="\$\(git merge-base refs\/remotes\/origin\/main HEAD\)"\n {10}echo "PR_STACK_BASE=\$base" >> "\$GITHUB_ENV"/u,
+			stackStep,
+			/if: github\.event_name == 'pull_request' && github\.event\.pull_request\.base\.ref != 'main'\n/u,
 		);
+		for (const line of [
+			'base="$(git merge-base refs/remotes/origin/main HEAD)"',
+			'echo "PR_STACK_BASE=$base" >> "$GITHUB_ENV"',
+			'echo "PR_STACK_LAYERS=$layers" >> "$GITHUB_ENV"',
+			"PR_BASE_REF: ${{ github.event.pull_request.base.ref }}",
+		])
+			assert.ok(stackStep.includes(line), line);
 	});
 
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {

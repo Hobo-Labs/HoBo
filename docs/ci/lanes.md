@@ -640,7 +640,10 @@ into a branch other than `main`, the `stack-top` job looks for an open pull
 request based on its head branch. When one exists, validation and the PR impact
 gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
-gate reports the required check names on the top layer's head. Lower layers are
+gate reports the required check names on the top layer's head. The same
+step walks the open pull requests down to `main` and exports each lower layer's
+head (`PR_STACK_LAYERS`), so `lint:pr-scope` checks every layer against its own
+parent rather than the whole stack against `main`. Lower layers are
 validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped

@@ -97,10 +97,23 @@ jobs:
       - name: Validate a stack top against main
         id: stack-base
         if: github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           base="$(git merge-base refs/remotes/origin/main HEAD)"
+          layers=""
+          ref="$PR_BASE_REF"
+          for _ in $(seq 1 32); do
+            [ "$ref" != main ] || break
+            layers="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")${layers:+ $layers}"
+            ref="$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f "head=$GITHUB_REPOSITORY_OWNER:$ref" -f per_page=2 \
+              --jq 'if length == 1 then .[0].base.ref else "" end')"
+            [ -n "$ref" ] || break
+          done
           echo "PR_STACK_BASE=$base" >> "$GITHUB_ENV"
+          echo "PR_STACK_LAYERS=$layers" >> "$GITHUB_ENV"
           echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Materialize the complete verification range
         if: github.event_name != 'push'

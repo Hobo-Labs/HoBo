@@ -298,7 +298,11 @@ const batch =
 if (!all && !batch) {
 	if (explain) console.log("- lint:pr-scope (one workspace per PR)");
 	else {
-		const status = lintPrScope(staged, staged ? requestedBase : base);
+		const status = lintPrScope(
+			staged,
+			staged ? requestedBase : base,
+			process.env.PR_STACK_LAYERS?.split(" ").filter(Boolean),
+		);
 		if (status !== 0) process.exit(status);
 	}
 }
