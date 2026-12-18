@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	areBoundedPricingInputs,
 	compareDecimal,
@@ -299,11 +300,21 @@ async function executeClaimedIacTargets(
 			budget: notEvaluated,
 			attempts,
 		};
-	const targets = new Map(
-		input.candidates.map((candidate) => [candidate.targetId, candidate]),
+	const collected = collectUnique(
+		input.candidates,
+		(candidate) => candidate.targetId,
+		() => false,
 	);
+	if (collected.kind !== "ok")
+		return {
+			status: "denied",
+			code: "ROUTING_INPUT_INVALID",
+			coverage,
+			budget: notEvaluated,
+			attempts,
+		};
+	const targets = collected.entries;
 	if (
-		targets.size !== input.candidates.length ||
 		targets.size !== ranking.ranking.length ||
 		new Set(ranking.ranking.map((entry) => entry.targetId)).size !==
 			ranking.ranking.length
