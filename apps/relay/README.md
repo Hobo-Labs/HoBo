@@ -1148,7 +1148,8 @@ The host verifies the token against Vercel's published JWKS through
 `verifyJwt` from `@hobo/fleet-core/keys`: RS256 only, each key bound to its
 `kid`, `alg` and `use`, with the team issuer, audience, `exp` and `nbf`
 checked on the host clock. HoBo also checks the subject, project, environment,
-approved deployment ID and token age, and rejects reuse of a workload token.
+approved deployment ID and token age, refuses an `iat` in the future, and
+rejects reuse of a workload token.
 
 ### Setup mode
 
