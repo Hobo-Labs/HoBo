@@ -157,6 +157,30 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		expect(src).not.toMatch(/password|super-secret/i);
 	});
 
+	it("quotes ctx.config property names that are not identifiers", () => {
+		const injected =
+			"a: number; }\nexport const pwned = 1;\ninterface Z {\n  b";
+		const schema = config({
+			"database-url": env.string(),
+			plain_name: env.string(),
+			[injected]: env.string(),
+		});
+		const src = generateCtxConfigSource(schema);
+		expect(src).toContain('  readonly "database-url"?: string;');
+		expect(src).toContain("  readonly plain_name?: string;");
+		expect(src).toContain(`  readonly ${JSON.stringify(injected)}?: string;`);
+		expect(src).not.toMatch(/^export const pwned/m);
+	});
+
+	it("refuses a ctx.config interface name that is not an identifier", () => {
+		const schema = config({ LOG_LEVEL: env.string() });
+		expect(() =>
+			generateCtxConfigSource(schema, {
+				interfaceName: "X {}\nexport const pwned = 1;\ninterface Y",
+			}),
+		).toThrow(/interface name/);
+	});
+
 	it("can-deploy dimension forbids static-escape in production", () => {
 		const schema = config({
 			STATIC_AUTH: secret

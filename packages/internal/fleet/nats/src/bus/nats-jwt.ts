@@ -141,6 +141,7 @@ export function mintDeviceUser(
 		accountPublicKey: string;
 		scopedSeed: string;
 		nowMs: number;
+		notAfterMs?: number;
 	}>,
 ): Promise<string> {
 	return encodeUser(
@@ -151,7 +152,12 @@ export function mintDeviceUser(
 		{
 			signer: fromSeed(encoder.encode(input.scopedSeed)),
 			scopedUser: true,
-			exp: seconds(input.nowMs + DEVICE_CREDENTIAL_MS),
+			exp: seconds(
+				Math.min(
+					input.nowMs + DEVICE_CREDENTIAL_MS,
+					input.notAfterMs ?? Number.POSITIVE_INFINITY,
+				),
+			),
 		},
 	);
 }

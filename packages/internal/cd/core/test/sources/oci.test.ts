@@ -9,6 +9,7 @@ import {
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
+import { CD_DEFAULTS } from "../../src/events.js";
 import {
 	createOciDriver,
 	parseChallenge,
@@ -403,6 +404,38 @@ describe("OCI driver", () => {
 		expect(hostile.requests).toHaveLength(1);
 		expect(hostile.requests[0]?.headers.authorization).toBeUndefined();
 	});
+	it("caps a registry token's cache lifetime however long expires_in claims", async () => {
+		const time = clock();
+		const ctx = context(time.now);
+		const realm = "https://registry.example.com/token";
+		const issued: string[] = [];
+		const http: HttpTransport = async (req) => {
+			if (req.url.startsWith(`${realm}?`)) {
+				issued.push(req.url);
+				return {
+					status: 200,
+					headers: {},
+					body: json({ token: `t${issued.length}`, expires_in: 1e308 }),
+				};
+			}
+			if (req.headers.authorization?.startsWith("Bearer t"))
+				return { status: 200, headers: {}, body: json({ tags: [] }) };
+			return {
+				status: 401,
+				headers: {
+					"www-authenticate": `Bearer realm="${realm}",scope="repository:team/app:pull"`,
+				},
+				body: "",
+			};
+		};
+		const driver = createOciDriver({ http });
+		const request = { source: "app", subscription: sub(), signal };
+		expect((await driver.discover(request, ctx)).ok).toBe(true);
+		time.advance(2 * 60 * 60 * 1000);
+		expect((await driver.discover(request, ctx)).ok).toBe(true);
+		expect(issued).toHaveLength(2);
+	});
+
 	it("lists tags across pages through the bearer-token flow and resolves digests by HEAD", async () => {
 		const fixture = new FixtureTransport(OCI_FIXTURES);
 		const driver = createOciDriver({ http: fixture.http });
@@ -542,6 +575,23 @@ describe("OCI driver", () => {
 		expect(
 			!outcome.ok && [outcome.reasons[0]?.code, outcome.reasons[0]?.subject],
 		).toEqual(["source-rate-limited", "retry-after-ms:30000"]);
+	});
+
+	it("caps a registry Retry-After at the source backoff ceiling", async () => {
+		const fixture = new FixtureTransport([
+			{
+				url: `${OCI_BASE}/tags/list?n=1000`,
+				status: 429,
+				responseHeaders: { "retry-after": "10000000" },
+			},
+		]);
+		const outcome = await createOciDriver({ http: fixture.http }).discover(
+			{ source: "app", subscription: sub(), signal },
+			context(clock().now),
+		);
+		expect(!outcome.ok && outcome.reasons[0]?.subject).toBe(
+			`retry-after-ms:${CD_DEFAULTS.sourceBackoffMaxMs}`,
+		);
 	});
 
 	it("parses locators and challenges", () => {

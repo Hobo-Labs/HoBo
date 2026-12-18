@@ -144,7 +144,7 @@ function sv(
 	return { major, minor, patch, prerelease };
 }
 
-const ZERO_PRE = Object.freeze(["0"]);
+const ZERO_PRE = Object.freeze([0]);
 
 function lowerOf(partial: Partial): Semver {
 	return sv(

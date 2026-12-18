@@ -102,8 +102,6 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 	[/^\/v1\/cd\/stream$/, "stream"],
 ];
 
-export const READ_ROUTE_NAMES = Object.freeze(PATTERNS.map(([, name]) => name));
-
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
 export function parsePathName(raw: string, subject: string): Outcome<PathName> {
