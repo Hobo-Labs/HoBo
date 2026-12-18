@@ -1016,3 +1016,5 @@ DecimalText now includes zero coefficients at every nonnegative scale. A single 
 WorkReplay binds the certificate wallet loop and the emitted purchase guards. For each purchase prefix the pending charge can interrupt before selecting a stage, and the reward charge can interrupt before issuing credits. Both implementations agree on the first interruption, stage threshold, remaining work and exact exhaustion at the boundary.
 
 GrantReplay compares the compiled funding guards with wallet replay over arbitrary stage prefixes. It checks duplicate, schedule, order and window error priority, including the initial stage omitted from the pairwise certificate. Active grants preserve the amount and the existence of a zero balance even at the last uint32 time.
+
+DemandReplay joins the emitted adjustment and credit operations with the invoice terms and concrete demand replay. For any settlement asset, the three folds retain the same signed balance and key presence. The final negative balance scan preserves refund rejection across assets, including offsetting lines and cash-only charges.

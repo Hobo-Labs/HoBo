@@ -1538,3 +1538,90 @@ for (const [from, to] of [
 console.log(
 	"Compiled wallet and replay agree on bundle errors, grant windows and zero-value presence",
 );
+const exhausted = replay.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "exhausted",
+);
+ok(exhausted);
+bind(
+	parse(`export function exhausted(r,o,usage,p){
+const needs=new Map();
+for(const item of r.usage){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+ok(rate);
+if(rate.settlement==="cash")continue;
+const q=convertUnits(item.quantity,item.unit,rate.unit);
+ok(q);
+let v=incrementalRate(rate,amount(q));
+for(const a of rate.adjustments??[]){
+if(!windowAt(a,r.at))continue;
+if(a.dimension!==undefined){
+const measured=r.usage.find((u)=>u.dimension===a.dimension);
+ok(measured&&a.threshold!==undefined);
+if(cmp(amount(measured.quantity),amount(a.threshold))<0)continue;
+}
+v=max(amount(a.minimum),sub(mul(v,amount(a.factor)),amount(a.deduction)));
+if(a.maximum!==undefined)v=min(v,amount(a.maximum));
+}
+needs.set(rate.settlement,add(needs.get(rate.settlement)??zero,v));
+}
+for(const [asset,value] of usage){
+const n=needs.get(asset);ok(n);
+p.check("funding replay demand",\`(not \${equal(value,decimal(fmt(n)))})\`,"unsat");
+}
+return replayWallet(r,o,needs)==="incomplete";
+}`),
+	parse(exhausted.getText()),
+	new Map(),
+);
+const fundingGate = parse(`
+const negative=any(Array.from(usage.values(),(x)=>\`(< \${x} 0)\`));
+if(result.status==="credit-refund-unsupported"){
+p.check("credit refund",negative,"sat");
+return p.prove();
+}
+ok(result.status==="estimated"||result.status==="insufficient-credits"||result.status==="incomplete");
+p.check("unexpected credit refund",negative,"unsat");
+strictEqual(exhausted(r,o,usage,p),result.status==="incomplete");`);
+for (const [i, stmt] of fundingGate.statements.entries()) {
+	const actual = verifier.body.statements[linePattern.statements.length + i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const invoicePlus = helpers.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "plus",
+);
+ok(invoicePlus);
+bind(
+	parse(
+		'export function plus(table,key,delta){table.set(key,sum([table.get(key)??"0.0",delta]));}',
+	),
+	parse(invoicePlus.getText()),
+	new Map(),
+);
+const refund = grantTerms.get("refund");
+ok(refund);
+const demand =
+	invoiceReplay.slice(0, invoiceReplay.indexOf("(push)")) +
+	read("DemandReplay.smt2")
+		.replace("@credit", invoiceTerm("credit"))
+		.replace("@refund", refund)
+		.replace("@invoice", sum(["oldInvoice", "replay"]));
+strictEqual(verifyFold(demand), `unsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(< measured threshold)", "(<= measured threshold)"],
+	["(smaller lowered high)", "lowered"],
+	[
+		"(larger low (- (* concrete factor) deduction))",
+		"(- (* concrete factor) deduction)",
+	],
+	["(+ oldReplay recomputed)", "recomputed"],
+	["(+ 0.0 oldInvoice replay)", "oldInvoice"],
+	["(or replayHas touched)", "replayHas"],
+	["(< afterInvoice 0)", "(<= afterInvoice 0)"],
+	["(or negative (and", "(or false (and"],
+	["(ite touched (+ oldReplay", "(ite true (+ oldReplay"],
+] as const)
+	strictEqual(verifyFold(demand.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Funding replay preserves signed settlement balances, presence and final refund decisions",
+);
