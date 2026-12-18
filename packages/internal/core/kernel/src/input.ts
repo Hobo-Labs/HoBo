@@ -1,25 +1,4 @@
-import {
-	checkInputText,
-	checkNonNegativeInteger,
-	checkPortNumber,
-	checkPositiveInteger,
-	type ParsedInputText,
-	type ParsedNonNegativeInteger,
-	type ParsedPortNumber,
-	type ParsedPositiveInteger,
-} from "./_generated/cue/data_models/parse.js";
 import type { CueCheck, CueViolation, Parsed } from "./cue.js";
-
-export {
-	checkInputText,
-	checkNonNegativeInteger,
-	checkPortNumber,
-	checkPositiveInteger,
-	type ParsedInputText,
-	type ParsedNonNegativeInteger,
-	type ParsedPortNumber,
-	type ParsedPositiveInteger,
-};
 
 export type InputCheck<Definition extends string, T> = (
 	value: string | number,

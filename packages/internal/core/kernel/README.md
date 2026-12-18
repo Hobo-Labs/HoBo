@@ -258,10 +258,13 @@ one. `inputOrDefault(name, reading, fallback)` gives the fallback only to a
 missing value and throws `InvalidInputError` for an invalid one, so an invalid
 value never takes the default. The `number` encoding decodes plain decimal text
 before the check; anything else reaches the integer schema as text and is
-refused. The shared schemas live in `data-models/input_value.cue`
-(`#InputText`: non-blank and trimmed, `#PortNumber`, `#PositiveInteger`,
-`#NonNegativeInteger`), and `test/input.property.test.ts` holds the property
-that an invalid value never yields the default.
+refused. `@hobo/core/input` has no runtime imports, so repository scripts can
+import it under plain Node type stripping. The shared schemas live in
+`data-models/input_value.cue` (`#InputText`: non-blank and trimmed,
+`#PortNumber`, `#PositiveInteger`, `#NonNegativeInteger`), and
+`@hobo/core/input-schemas` exports their generated checks.
+`test/input.property.test.ts` holds the property that an invalid value never
+yields the default.
 
 `@hobo/core/collect-unique` exports `collectUnique(items, key, equivalent)`,
 which returns `ok`, `identical-duplicate` (with the repeated keys) or

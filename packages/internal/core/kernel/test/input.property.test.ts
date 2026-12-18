@@ -1,10 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
-	checkInputText,
-	checkNonNegativeInteger,
-	checkPortNumber,
-	checkPositiveInteger,
 	type InputCheck,
 	type InputEncoding,
 	InvalidInputError,
@@ -12,6 +8,12 @@ import {
 	readEnvironment,
 	readInput,
 } from "../src/input.js";
+import {
+	checkInputText,
+	checkNonNegativeInteger,
+	checkPortNumber,
+	checkPositiveInteger,
+} from "../src/input-schemas.js";
 
 const SEED = 20261218;
 const RUNS = 400;
