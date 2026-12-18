@@ -21,6 +21,7 @@
 		"@hobo/data-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@types/node": "^22.15.29",

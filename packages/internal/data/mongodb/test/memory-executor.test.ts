@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, test } from "vitest";
 import {
 	createMemoryMongoExecutor,
@@ -11,6 +12,10 @@ import {
 	type MongoValue,
 	wrappedText,
 } from "../src/index.js";
+import {
+	compareMongoValues,
+	compareUtf8Bytes,
+} from "../src/memory-executor.js";
 
 function id(tenant: string, key: string): MongoDocument {
 	return { t: tenant, k: key };
@@ -574,5 +579,143 @@ describe("in-memory executor: transactions interleave", () => {
 			],
 		);
 		assert.deepEqual(await all(executor), []);
+	});
+});
+
+type Ordered = Readonly<{ value: MongoValue; key: string }>;
+
+const INT32 = 2n ** 31n;
+const INT64 = 2n ** 63n;
+
+function exactKey(coefficient: bigint, exponent: number): string {
+	if (coefficient === 0n) return "0";
+	let digits = coefficient;
+	let scale = exponent;
+	while (digits % 10n === 0n) {
+		digits /= 10n;
+		scale += 1;
+	}
+	return `${digits}e${scale}`;
+}
+
+const exactNumbers: fc.Arbitrary<Ordered> = fc
+	.tuple(
+		fc.bigInt({ min: -(INT64 - 1n), max: INT64 - 1n }),
+		fc.integer({ min: 0, max: 3 }),
+		fc.nat(),
+	)
+	.map(([numerator, halvings, pick]) => {
+		const key = exactKey(numerator * 5n ** BigInt(halvings), -halvings);
+		const decimal = {
+			$numberDecimal: `${numerator * 5n ** BigInt(halvings)}E-${halvings}`,
+		};
+		const representations: MongoValue[] = [decimal];
+		const double = Number(numerator) / 2 ** halvings;
+		if (BigInt(Math.trunc(Number(numerator))) === numerator) {
+			representations.push(double, { $numberDouble: String(double) });
+		}
+		if (halvings === 0) {
+			representations.push({ $numberLong: String(numerator) });
+			if (numerator >= -INT32 && numerator < INT32)
+				representations.push({ $numberInt: String(numerator) });
+		}
+		return {
+			value: representations[pick % representations.length] ?? decimal,
+			key: `number:${key}`,
+		};
+	});
+
+const specialNumbers: fc.Arbitrary<Ordered> = fc
+	.constantFrom("NaN", "Infinity", "-Infinity")
+	.chain((text) =>
+		fc.constantFrom<Ordered>(
+			{ value: { $numberDouble: text }, key: `number:${text}` },
+			{ value: { $numberDecimal: text }, key: `number:${text}` },
+		),
+	);
+
+const utf8Hex = (text: string) => Buffer.from(text, "utf8").toString("hex");
+
+const leaves: fc.Arbitrary<Ordered> = fc.oneof(
+	fc.constant<Ordered>({ value: null, key: "null" }),
+	fc.boolean().map((flag) => ({ value: flag, key: `bool:${flag}` })),
+	fc
+		.string({ unit: "binary", maxLength: 4 })
+		.map((text) => ({ value: text, key: `string:${utf8Hex(text)}` })),
+	exactNumbers,
+	specialNumbers,
+	fc.bigInt({ min: -(INT64 - 1n), max: INT64 - 1n }).map((epochMs) => ({
+		value: { $date: { $numberLong: String(epochMs) } },
+		key: `date:${epochMs}`,
+	})),
+	fc
+		.tuple(fc.base64String({ maxLength: 8 }), fc.constantFrom("00", "04"))
+		.map(([base64, subType]) => {
+			const value = { $binary: { base64, subType } };
+			return { value, key: `binary:${JSON.stringify(value)}` };
+		}),
+	fc.constant<Ordered>({ value: MONGO_MIN_KEY, key: "minKey" }),
+	fc.constant<Ordered>({ value: MONGO_MAX_KEY, key: "maxKey" }),
+);
+
+const fieldNames = fc
+	.string({ unit: "binary", maxLength: 3 })
+	.filter((name) => !name.startsWith("$") && !/^[0-9]+$/u.test(name));
+
+const bsonValues: fc.Arbitrary<Ordered> = fc.letrec<{ value: Ordered }>(
+	(tie) => ({
+		value: fc.oneof(
+			{ depthSize: "small", withCrossShrink: true },
+			leaves,
+			fc.array(tie("value"), { maxLength: 3 }).map((items) => ({
+				value: items.map((item) => item.value),
+				key: `array:[${items.map((item) => item.key).join(",")}]`,
+			})),
+			fc
+				.uniqueArray(fc.tuple(fieldNames, tie("value")), {
+					maxLength: 3,
+					selector: ([name]) => name,
+				})
+				.map((fields) => ({
+					value: Object.fromEntries(
+						fields.map(([name, item]) => [name, item.value]),
+					),
+					key: `object:{${fields
+						.map(([name, item]) => `${utf8Hex(name)}=${item.key}`)
+						.join(",")}}`,
+				})),
+		),
+	}),
+).value;
+
+describe("in-memory executor: BSON comparison laws", () => {
+	test("NaN sorts below every number and longs past 2^53 keep their order", () => {
+		assert.equal(compareMongoValues({ $numberDouble: "NaN" }, 0), -1);
+		assert.equal(
+			compareMongoValues({ $numberDouble: "NaN" }, { $numberDecimal: "NaN" }),
+			0,
+		);
+		assert.equal(
+			compareMongoValues(
+				{ $numberLong: "9007199254740993" },
+				{ $numberLong: "9007199254740992" },
+			),
+			1,
+		);
+		assert.equal(compareMongoValues({ $numberDecimal: "0.1" }, 0.1), -1);
+	});
+
+	test("compareUtf8Bytes is a total order on UTF-8 encodings", () => {
+		assertTotalOrder(compareUtf8Bytes, fc.string({ unit: "binary" }), {
+			equals: (left, right) => utf8Hex(left) === utf8Hex(right),
+		});
+	});
+
+	test("compareMongoValues is a total order on BSON values, numbers by exact value across int, long, double and decimal", () => {
+		assertTotalOrder(
+			(left, right) => compareMongoValues(left.value, right.value),
+			bsonValues,
+			{ equals: (left, right) => left.key === right.key },
+		);
 	});
 });
