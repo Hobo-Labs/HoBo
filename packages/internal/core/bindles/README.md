@@ -129,6 +129,11 @@ remediation text because provider selection belongs on a Yard.
 `pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
 the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
 
+`pnpm --filter @hobo/bindles test` runs against the built `dist/`. Under turbo the `build` dependency has
+already produced it; a standalone run builds it first through `scripts/dev/ensure-built.mts`. The test
+script no longer rebuilds `dist/` itself: CI runs several workspace test commands at once, and a rebuild
+here rewrote `dist/*.d.ts` while dependent packages such as `@hobo/codegen` compiled against them.
+
 ## Event architecture
 
 Bindle collection is modeled as a command that emits manifest snapshot events for downstream
