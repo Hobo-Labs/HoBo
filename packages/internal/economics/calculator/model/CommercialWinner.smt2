@@ -1,4 +1,3 @@
-(declare-const feasible Bool)
 (declare-const seen Bool)
 (declare-const incumbent Int)
 (declare-const contender Bool)
@@ -15,12 +14,16 @@
 (define-fun priorPlan () Bool (< probe planStart))
 (define-fun done () Bool @done)
 (define-fun report () Int (ite done (ite anyFeasible 1 2) (ite @continue 0 3)))
+(assert (and (=> seen (eligibleScore b)) (=> contender (eligibleScore c))))
 (assert (and (= unvisitedBelow false) (< position limit)
  (=> seen (and (<= 0 incumbent) (< incumbent position)))
  (=> contender (and seen (<= 0 probe) (< probe position) (leads b incumbent c probe)))))
 (check-sat)
 (push)
 (assert (not (and
+ (= feasible (and scored (eligibleScore a)))
+ (=> anyFeasible (eligibleScore winner))
+ (=> (and (= objective 5) scored (= (units a) 0)) (not replaceWinner))
  (=> (= position 0) (and (not seen) (not contender)))
  (= done (= visits total))
  (=> anyFeasible
@@ -69,3 +72,8 @@
 (push)(assert (and (= plansSeen 0) (= probe planStart) (= chosenRank (- planEnd 1))))(check-sat)(pop)
 (push)(assert (and (= probe planEnd) (= chosenRank planStart)))(check-sat)(pop)
 (pop)
+
+(push)(assert (and (= objective 5) scored (= (units a) 0) (= (breach a) bound) (= report 2)))(check-sat)(pop)
+(push)(assert (and (= objective 5) scored (= (units a) 0) seen (= report 1) (< (expected a) 0)))(check-sat)(pop)
+(push)(assert (and (not scored) (< (units a) 0) (= report 2)))(check-sat)(pop)
+(push)(assert (and (= objective 0) scored (= (units a) 0) (= (breach a) bound) replaceWinner (= report 1)))(check-sat)(pop)

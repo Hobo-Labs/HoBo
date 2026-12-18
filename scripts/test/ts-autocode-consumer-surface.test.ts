@@ -226,7 +226,9 @@ function submodulePackages(): ReadonlyMap<string, PackageEntry> {
 			entries.set(key, join(base, item.name, entry));
 		}
 		const dependsOn = DEPENDENCY_FIELDS.flatMap((field) =>
-			Object.keys(manifest[field] ?? {}),
+			Object.keys(
+				(Object.hasOwn(manifest, field) ? manifest[field] : undefined) ?? {},
+			),
 		).filter((name) => SPECIFIER.test(name) && !name.includes("/"));
 		packages.set(manifest.name, {
 			directory: `${SUBMODULE}/packages/${item.name}`,
