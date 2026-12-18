@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { JsonValue } from "@hobo/core/json";
 import { describe, it } from "vitest";
 
 import {
@@ -49,17 +50,9 @@ function mockTransport(overrides: { conclusion?: string } = {}) {
 		if (url.includes("/dispatches")) {
 			return {
 				ok: true,
-				status: 204,
-				text: async () => "",
-				json: async () => ({}),
-			};
-		}
-		if (url.includes("/runs?event=workflow_dispatch")) {
-			return {
-				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_runs: [runBody] }),
+				json: async () => pact.interactions[0].response.body,
 			};
 		}
 		if (url.includes("/actions/runs/4242")) {
@@ -117,6 +110,89 @@ describe("GitHub Actions RunnerProvider (hobo:runner, replay lane)", () => {
 		assert.deepEqual(
 			result.events.map((event) => event.type),
 			["runner.JobStarted", "runner.JobSucceeded"],
+		);
+	});
+
+	it("tracks the run GitHub created for this dispatch, never an earlier completed run", async () => {
+		const previousRun = {
+			id: 100,
+			status: "completed",
+			conclusion: "success",
+			html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/100",
+		};
+		const dispatchedRunPolls = [
+			{ id: 4243, status: "queued", conclusion: null, html_url: "" },
+			{
+				id: 4243,
+				status: "completed",
+				conclusion: "failure",
+				html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/4243",
+			},
+		];
+		const requested: string[] = [];
+		const transport: GithubFetch = async (url) => {
+			requested.push(url);
+			const respond = (body: JsonValue) => ({
+				ok: true,
+				status: 200,
+				text: async () => "",
+				json: async () => body,
+			});
+			if (url.includes("/dispatches")) {
+				return respond({
+					workflow_run_id: 4243,
+					run_url:
+						"https://api.github.com/repos/hobo-dev/hobo-jobs/actions/runs/4243",
+					html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/4243",
+				});
+			}
+			if (url.includes("/runs?event=workflow_dispatch")) {
+				return respond({ workflow_runs: [previousRun] });
+			}
+			if (url.endsWith("/actions/runs/4243")) {
+				return respond(dispatchedRunPolls.shift() ?? previousRun);
+			}
+			return respond(previousRun);
+		};
+		const provider = createGithubRunnerProvider({
+			client: client(transport),
+			tracking: { wait: async () => {}, intervalMs: 0 },
+		});
+
+		const result = await provider.run({ jobId: "job-5" });
+
+		assert.equal(result.runId, 4243);
+		assert.equal(result.status, "failed");
+		assert.equal(
+			requested.some((url) => url.endsWith("/actions/runs/100")),
+			false,
+		);
+	});
+
+	it("refuses to guess a run when GitHub does not report the dispatched run id", async () => {
+		const transport: GithubFetch = async (url) => ({
+			ok: true,
+			status: url.includes("/dispatches") ? 204 : 200,
+			text: async () => "",
+			json: async () =>
+				url.includes("/dispatches")
+					? {}
+					: {
+							workflow_runs: [
+								{ id: 100, status: "completed", conclusion: "success" },
+							],
+						},
+		});
+		const provider = createGithubRunnerProvider({
+			client: client(transport),
+			tracking: { wait: async () => {}, intervalMs: 0 },
+		});
+
+		await assert.rejects(
+			provider.run({ jobId: "job-6" }),
+			(error: Error) =>
+				error instanceof GithubApiError &&
+				/workflow_run_id/.test(error.message),
 		);
 	});
 
