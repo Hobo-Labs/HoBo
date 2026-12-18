@@ -20,6 +20,7 @@
  * first), so it refuses to be overwritten no matter how stale the caller is.
  */
 
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { AssignmentEntry } from "@hobo/fleet-core";
 import { assignmentKey } from "@hobo/fleet-core/assignment";
 import { PostgresDataError } from "../errors.js";
@@ -186,7 +187,18 @@ type CatalogTable = {
 export function insertionOrder<
 	T extends Pick<CatalogTable, "name" | "references">,
 >(tables: readonly T[]): readonly T[] {
-	const byName = new Map(tables.map((table) => [table.name, table]));
+	const unique = collectUnique(
+		tables,
+		(table) => table.name,
+		() => false,
+	);
+	if (unique.kind === "conflict")
+		throw new PostgresDataError(
+			"FLEET_RECORD_INVALID",
+			`the catalog lists table ${unique.error.key} twice`,
+			{ detail: { table: unique.error.key } },
+		);
+	const byName = unique.entries;
 	const placed = new Set<string>();
 	const visiting = new Set<string>();
 	const ordered: T[] = [];
@@ -302,7 +314,14 @@ function catalogDifference(
 	source: readonly CatalogTable[],
 	target: readonly CatalogTable[],
 ): string | undefined {
-	const targets = new Map(target.map((table) => [table.name, table]));
+	const unique = collectUnique(
+		target,
+		(table) => table.name,
+		() => false,
+	);
+	if (unique.kind === "conflict")
+		return `table ${unique.error.key} is listed twice on target`;
+	const targets = unique.entries;
 	for (const table of source) {
 		const other = targets.get(table.name);
 		if (other === undefined) return `table ${table.name} is missing on target`;
