@@ -444,6 +444,38 @@ describe("overlay joins at enrollment", () => {
 		expect(h.logged.join(" ")).not.toContain("single-use");
 	});
 
+	it("gives no joins to a re-enrollment of a known key without its proof", async () => {
+		const h = await harness({ minters: [minter("tailscale", "ok")] });
+		await h.fleet("build", { approval: ApprovalMode.AUTO_OWNER });
+		const owner = await h.person(OWNER);
+		const token = await invite(h, owner.caller);
+		const other = await invite(h, owner.caller, "build", "other");
+		const laptop = await device(h.clock.now());
+		const record = decoded(
+			value(
+				await h.authority.enroll(
+					enrollment(laptop, {
+						proof: { case: "bootstrapToken", value: token.token },
+					}),
+					undefined,
+				),
+			).memberRecord,
+		);
+		expect(record.state).toBe(MemberState.ACTIVE);
+		const bare = await h.authority.enroll(
+			enrollment(laptop, { proof: { case: undefined } }),
+			undefined,
+		);
+		expect(bare.ok ? "joined" : bare.error.code).toBe("unauthenticated");
+		const borrowed = await h.authority.enroll(
+			enrollment(laptop, {
+				proof: { case: "bootstrapToken", value: other.token },
+			}),
+			undefined,
+		);
+		expect(borrowed.ok ? "joined" : borrowed.error.code).toBe("key-known");
+	});
+
 	it("carries one join per minter, including one that throws being left out", async () => {
 		const h = await harness({
 			minters: [minter("tailscale", "throw"), minter("netbird", "ok")],
