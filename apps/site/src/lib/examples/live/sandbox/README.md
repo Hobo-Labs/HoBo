@@ -20,6 +20,6 @@ If the relay cannot verify creation or cleanup, check your provider dashboard be
 
 ## What the budget controls
 
-The example uses HoBo’s [economics calculator](../../../../../../packages/internal/economics/calculator) to pick the least expensive connected service matching the isolation requirement. Each offer estimates one minute of compute. The source links, observation date and calculation are in [providers.ts](./providers.ts). The estimate excludes subscription fees, wallet top-ups, retained storage and usage outside this request. Actual billing depends on the provider. If no estimate fits, the relay sends no create request.
+The example uses HoBo’s [economics calculator](../../../../../../../packages/internal/economics/calculator) to pick the least expensive connected service matching the isolation requirement. Each offer estimates one minute of compute. The source links, observation date and calculation are in [providers.ts](./providers.ts). The estimate excludes subscription fees, wallet top-ups, retained storage and usage outside this request. Actual billing depends on the provider. If no estimate fits, the relay sends no create request.
 
 A provider that explicitly declines creation for access, billing or quota can be skipped. After a timeout, uncertain response or successful creation, routing stops to avoid a second billable job.

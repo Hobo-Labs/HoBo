@@ -506,17 +506,16 @@ export function createVerificationEngine(
 			await hydrated;
 			const parsed = parseVerificationSpec(input.spec);
 			const specJson = specJsonFor(parsed.ok ? parsed.value : input.spec);
+			const specKey = JSON.stringify(specJson);
 			for (const state of running.values()) {
-				const sameSpec =
-					state.spec &&
-					JSON.stringify(specJsonFor(state.spec)) === JSON.stringify(specJson);
 				if (
 					state.freightId === input.freightId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
 					state.deployment?.rolloutId === input.deployment?.rolloutId &&
 					state.deployment?.setId === input.deployment?.setId &&
-					sameSpec
+					state.spec &&
+					JSON.stringify(specJsonFor(state.spec)) === specKey
 				) {
 					return state.id;
 				}

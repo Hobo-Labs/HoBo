@@ -820,3 +820,35 @@ for (const [from, to] of [
 console.log(
 	"Encoded reservations need two journal slots and a current revision before acknowledgement can authorize dispatch",
 );
+const queueStep = queue.split("(push)")[0];
+ok(queueStep);
+ok(queueStep.includes("(define-fun canRelease"));
+const actorHandoff = [
+	issueStep,
+	read("ActorCompletion.smt2").split("(push)")[0],
+	read("ActorInterrupt.smt2").split("(push)")[0],
+	queueStep
+		.replace("(set-logic QF_LIA)", "")
+		.replaceAll(/\breleased\b/g, "queueReleased")
+		.replaceAll(/\bfinish\b/g, "queueFinish")
+		.replaceAll(/\bstep\b/g, "queueStep"),
+	read("ActorHandoff.smt2"),
+].join("\n");
+strictEqual(check(actorHandoff), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(ite rejected true true)", "(ite rejected false true)"],
+	["(distinct (phase s) 2)", "true"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(>= t (stamp s))", "true"],
+	["(and observe issue) 2 1", "false 2 1"],
+	["(and reached (not blocked))", "reached"],
+	["(and settleAttempt deliverLast)", "deliverLast"],
+] as const)
+	strictEqual(
+		check(actorHandoff.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Both mailbox reactions release their successor while the durable journal preserves pending and completed evidence",
+);

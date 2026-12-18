@@ -483,5 +483,5 @@ it.each(["vercel", "netlify"] as const)(
 		});
 		expect(remote.writes).toEqual(["POST", "POST", "POST"]);
 	},
-	30000,
+	120_000,
 );

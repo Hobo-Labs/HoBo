@@ -1,5 +1,5 @@
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
-import { isRecursiveSubset } from "./subset.js";
+import { matchesPactBody } from "./subset.js";
 import type { ProviderStub } from "./verify.js";
 
 export function createMockProviderFromPact(pact: PactDocument): ProviderStub {
@@ -51,7 +51,7 @@ function requestMatchesInteraction(
 	}
 
 	if (expected.body !== undefined) {
-		return isRecursiveSubset(expected.body, actual.body);
+		return matchesPactBody(expected.body, actual.body);
 	}
 
 	return true;

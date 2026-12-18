@@ -51,7 +51,7 @@ import "strconv"
 	// A field a conditional block gives a value is marked `!` there too: a
 	// regular field unified with a required one satisfies the requirement.
 	if status == "passed" {
-		checks!: [...#CheckResult & {status!: "passed"}]
+		checks!: [#CheckResult & {status!: "passed"}, ...#CheckResult & {status!: "passed"}]
 	}
 
 	// S0 attests a built, signed component.

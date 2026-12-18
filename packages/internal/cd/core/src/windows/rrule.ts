@@ -118,7 +118,13 @@ function parseUntil(value: string): Until | undefined {
 		const [, y, mo, d, h, mi, s] = instant.map(Number);
 		const ms = Date.UTC(y ?? 0, (mo ?? 1) - 1, d, h, mi, s);
 		const check = new Date(ms);
-		if (check.getUTCDate() !== d || check.getUTCMonth() + 1 !== mo)
+		if (
+			check.getUTCDate() !== d ||
+			check.getUTCMonth() + 1 !== mo ||
+			check.getUTCHours() !== h ||
+			check.getUTCMinutes() !== mi ||
+			check.getUTCSeconds() !== s
+		)
 			return undefined;
 		return { kind: "instant", ms };
 	}
@@ -443,9 +449,9 @@ export function* occurrenceStarts(
 				}
 			}
 		}
-		starts.sort((a, b) => a - b);
+		const distinct = [...new Set(starts)].sort((a, b) => a - b);
 		let produced = false;
-		for (const start of starts) {
+		for (const start of distinct) {
 			if (start < startMs) continue;
 			if (start > limit) return;
 			produced = true;
