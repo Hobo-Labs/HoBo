@@ -83,10 +83,9 @@ does not require a deploy.
 
 ## One-time actions
 
-A claim URL is bearer authority. `createOneTimeActionStore` encrypts it at rest,
-binds it to tenant, project, session, and audience, redeems it once, and expires
-or revokes it independently. `createOwnedOneTimeActionStore` binds the action
-to an `@hobo/identity-core` `OwnerPrincipal` instead of strings the redeemer
+A claim URL is bearer authority. `createOwnedOneTimeActionStore` encrypts it at
+rest, redeems it once, expires or revokes it independently, and binds it to an
+`@hobo/identity-core` `OwnerPrincipal` rather than strings the redeemer
 supplies: `put` takes the current `owner` and records its subject, tenant and
 namespace; `redeem` takes `{ id, principal, audience, now }` and refuses, as an
 unavailable action, unless the store's owner authority holds the principal as
