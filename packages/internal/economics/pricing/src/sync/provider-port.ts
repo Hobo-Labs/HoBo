@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isJsonObject, type JsonObject, type JsonValue } from "../json.js";
+import { isJsonObject, type JsonValue } from "../json.js";
 
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: FOCUS billing rows are parsed once at the provider billing JSON boundary. */
 
@@ -91,31 +91,4 @@ export function parseFocusBillingRow(
 		parsed = { ...parsed, focusVersion: value.focusVersion };
 	}
 	return parsed;
-}
-
-export function focusBillingRowToJson(row: FocusBillingRow): JsonObject {
-	const out: JsonObject = {
-		providerChargeId: row.providerChargeId,
-		agreementId: row.agreementId,
-		chargeId: row.chargeId,
-		chargePeriodStart: row.chargePeriodStart,
-		chargePeriodEnd: row.chargePeriodEnd,
-		billedCostDecimal: row.billedCostDecimal,
-		currency: row.currency,
-		category: row.category,
-		completeness: row.completeness,
-	};
-	if (row.effectiveCostDecimal !== undefined) {
-		out.effectiveCostDecimal = row.effectiveCostDecimal;
-	}
-	if (row.focusVersion !== undefined) {
-		out.focusVersion = row.focusVersion;
-	}
-	return out;
-}
-
-export function focusBillingRowsToJson(
-	rows: readonly FocusBillingRow[],
-): JsonValue {
-	return rows.map(focusBillingRowToJson);
 }

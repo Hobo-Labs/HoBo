@@ -36,7 +36,7 @@ export function stringField(
 	object: JsonObject,
 	key: string,
 ): string | undefined {
-	const value = object[key];
+	const value = Object.hasOwn(object, key) ? object[key] : undefined;
 	return isJsonString(value) ? value : undefined;
 }
 
@@ -44,6 +44,6 @@ export function numberField(
 	object: JsonObject,
 	key: string,
 ): number | undefined {
-	const value = object[key];
+	const value = Object.hasOwn(object, key) ? object[key] : undefined;
 	return isJsonNumber(value) ? value : undefined;
 }

@@ -83,6 +83,9 @@ the catalog.
   for a JSON string instead. `integer`, `boolean`, `package_name`,
   `profile_id` and `relative_path` values must match their kind, and a starter
   name with a control or format character is refused as `characters`.
+- `parseParams` and `fillTemplate` read supplied values by own property only,
+  so a parameter or token named `constructor` or `__proto__` resolves to its
+  supplied value or default, never an inherited member.
 
 This workspace is internal to HoBo.
 

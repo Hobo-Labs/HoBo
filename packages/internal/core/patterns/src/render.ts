@@ -22,7 +22,7 @@ export function fillTemplate(
 	params: Readonly<Record<string, string>>,
 ): string {
 	return body.replace(TOKEN, (_, name: string) => {
-		const value = params[name];
+		const value = Object.hasOwn(params, name) ? params[name] : undefined;
 		if (value === undefined) {
 			throw new PatternParseError(`missing parameter ${name}`);
 		}
@@ -98,9 +98,11 @@ export function parseParams(
 	pattern: PatternManifest,
 	raw: Readonly<Record<string, JsonValue>> | undefined,
 ) {
-	const out: Record<string, string> = {};
+	const out: Record<string, string> = Object.create(null);
 	for (const param of pattern.parameters) {
-		const value = raw?.[param.name] ?? param.defaultWire;
+		const value =
+			(raw && Object.hasOwn(raw, param.name) ? raw[param.name] : undefined) ??
+			param.defaultWire;
 		if ((value === undefined || value === "") && param.required) {
 			throw new PatternParseError(`${pattern.id}: missing ${param.name}`);
 		}

@@ -38,13 +38,17 @@ function fixture() {
 		mkdirSync(dirname(join(cwd, path)), { recursive: true });
 		writeFileSync(join(cwd, path), text);
 	}
-	function check(event: string, ...args: string[]) {
+	function check(
+		event: string,
+		extra: Readonly<Record<string, string>>,
+		...args: string[]
+	) {
 		return spawnSync(
 			process.execPath,
 			[join(root, "scripts/dev/run-relevant-checks.ts"), ...args],
 			{
 				cwd,
-				env: { ...env, GITHUB_EVENT_NAME: event },
+				env: { ...env, ...extra, GITHUB_EVENT_NAME: event },
 				encoding: "utf8",
 			},
 		);
@@ -61,7 +65,14 @@ function fixture() {
 	git("add", ".");
 	git("commit", "-qm", "base");
 	git("switch", "-qc", "layer");
-	return { cwd, git, write, check };
+	function sha(ref: string) {
+		return execFileSync("git", ["rev-parse", ref], {
+			cwd,
+			env,
+			encoding: "utf8",
+		}).trim();
+	}
+	return { cwd, git, write, check, sha };
 }
 
 const first = "packages/internal/providers/cloud/first";
@@ -161,6 +172,39 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts three layers that stack:land merges top down with merge commits", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still rejects the same stack when its layers were squashed into the bottom", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--squash", "middle");
+		git("commit", "-qm", "squash");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/changes span 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
@@ -198,7 +242,7 @@ describe("lint:pr-scope", () => {
 	it("blocks deletions before the staged check can exit for an empty scope", () => {
 		const { git, check } = fixture();
 		git("rm", "-q", `${first}/src/file.ts`, `${second}/src/file.ts`);
-		const result = check("", "--staged", "--base=main");
+		const result = check("", {}, "--staged", "--base=main");
 		assert.equal(result.status, 1, result.stdout + result.stderr);
 		assert.match(result.stderr, /lint:pr-scope/u);
 		assert.ok(result.stderr.includes(first) && result.stderr.includes(second));
@@ -210,9 +254,64 @@ describe("lint:pr-scope", () => {
 		git("rm", "-q", "apps/site/src/file.ts", "apps/cli/src/file.ts");
 		git("commit", "-qm", "remove");
 		const args = ["--base=main", "--promotion", "--external-workspace-tests"];
-		const pr = check("pull_request", ...args);
+		const pr = check("pull_request", {}, ...args);
 		assert.equal(pr.status, 1, pr.stdout + pr.stderr);
 		assert.match(pr.stderr, /lint:pr-scope/u);
-		assert.equal(check("merge_group", ...args).status, 0);
+		assert.equal(check("merge_group", {}, ...args).status, 0);
+	});
+
+	it("checks a stack top's own layer against its parent, not the whole stack against main", () => {
+		const { cwd, git, write, check } = fixture();
+		const head = () =>
+			execFileSync("git", ["rev-parse", "HEAD"], {
+				cwd,
+				env,
+				encoding: "utf8",
+			}).trim();
+		const trunk = head();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "foundation");
+		const parent = head();
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		const args = [
+			`--base=${trunk}`,
+			"--promotion",
+			"--external-workspace-tests",
+		];
+		const stackTop = { PR_STACK_BASE: trunk, PR_BASE_SHA: parent };
+		const top = check("pull_request", stackTop, ...args);
+		assert.match(top.stdout, /ok {2}lint:pr-scope/u, top.stdout + top.stderr);
+		const wholeStack = check("pull_request", {}, ...args);
+		assert.equal(wholeStack.status, 1, wholeStack.stdout + wholeStack.stderr);
+		assert.match(wholeStack.stderr, /fail {2}lint:pr-scope/u);
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "second package in the top layer");
+		const wideTop = check("pull_request", stackTop, ...args);
+		assert.equal(wideTop.status, 1, wideTop.stdout + wideTop.stderr);
+		assert.match(wideTop.stderr, /fail {2}lint:pr-scope/u);
+	});
+
+	it("checks a stack top against its parent layer, not the whole stack", () => {
+		const { git, check, sha } = fixture();
+		git("rm", "-q", "apps/cli/src/file.ts");
+		git("commit", "-qm", "foundation");
+		const parent = sha("HEAD");
+		git("rm", "-q", "apps/site/src/file.ts");
+		git("commit", "-qm", "consumer");
+		const args = [
+			`--base=${sha("main")}`,
+			"--promotion",
+			"--external-workspace-tests",
+		];
+		const stack = { PR_STACK_BASE: sha("main"), PR_BASE_SHA: parent };
+		assert.equal(check("pull_request", {}, ...args).status, 1);
+		const top = check("pull_request", stack, ...args);
+		assert.equal(top.status, 0, top.stdout + top.stderr);
+		git("rm", "-q", "packages/core/src/file.ts");
+		git("commit", "-qm", "wide");
+		const wide = check("pull_request", stack, ...args);
+		assert.equal(wide.status, 1, wide.stdout + wide.stderr);
+		assert.match(wide.stderr, /lint:pr-scope/u);
 	});
 });

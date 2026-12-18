@@ -191,7 +191,7 @@ describe("canonical values", () => {
 		};
 		assert.throws(() => parseCanonicalRecord(SCHEMA, raw), /not declared/u);
 		const open = parseDatasetSchema({
-			...JSON.parse(JSON.stringify(SCHEMA)),
+			...structuredClone(SCHEMA),
 			open: true,
 		});
 		assert.deepEqual(parseCanonicalRecord(open, raw).extra, [1]);
