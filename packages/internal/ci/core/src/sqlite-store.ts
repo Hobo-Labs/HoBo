@@ -132,7 +132,7 @@ export class SqliteCiStore {
 				.run();
 		this.db
 			.prepare("UPDATE webhook_inbox SET kept_ms=? WHERE kept_ms=0")
-			.run(this.storeNow());
+			.run(this.storeNow() - WEBHOOK_RATE_WINDOW_MS);
 	}
 	private storeNow(): number {
 		return (this.options.now ?? Date.now)();

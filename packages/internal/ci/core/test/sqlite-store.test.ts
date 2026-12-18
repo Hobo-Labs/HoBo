@@ -20,6 +20,7 @@ import {
 	MAX_WEBHOOK_ATTEMPTS,
 	MAX_WEBHOOK_BYTES,
 	parseWebhookEnvelope,
+	WEBHOOK_RATE_WINDOW_MS,
 	type WebhookInput,
 	webhookRetryDelayMs,
 } from "../src/webhook-inbox.js";
@@ -621,6 +622,13 @@ describe("SqliteCiStore webhook inbox", () => {
 				now: () => Date.parse(LATER),
 			});
 			stores.push(store);
+			const reader = new DatabaseSync(path, { readOnly: true });
+			expect(
+				reader
+					.prepare("SELECT kept_ms FROM webhook_inbox WHERE delivery_id='d1'")
+					.get(),
+			).toEqual({ kept_ms: Date.parse(LATER) - WEBHOOK_RATE_WINDOW_MS });
+			reader.close();
 			await store.configure(configuration(), 0, NOW);
 			await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
 			expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
