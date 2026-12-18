@@ -1,8 +1,14 @@
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import { Hono } from "hono";
 
 export const app = new Hono().get("/", async (c) => {
 	const name = c.req.query("name") ?? "";
-	const title = process.env.APP_TITLE?.trim() || "hello-bindle";
+	const title = inputOrDefault(
+		"APP_TITLE",
+		readEnvironment(process.env, "APP_TITLE", checkInputText),
+		"hello-bindle",
+	);
 	const apiBase = process.env.services__api__http__0;
 	if (!apiBase) {
 		throw new Error(
