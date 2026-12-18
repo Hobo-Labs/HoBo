@@ -267,12 +267,9 @@ function stableJson(value: JsonValue): string {
 		return `[${value.map((item) => stableJson(item)).join(",")}]`;
 	}
 	if (value && isJsonObject(value)) {
-		return `{${Object.keys(value as JsonObject)
-			.sort()
-			.map(
-				(key) =>
-					`${JSON.stringify(key)}:${stableJson((value as JsonObject)[key])}`,
-			)
+		return `{${Object.entries(value)
+			.sort(([left], [right]) => (left < right ? -1 : 1))
+			.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
 			.join(",")}}`;
 	}
 	return JSON.stringify(value);
