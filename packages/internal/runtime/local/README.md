@@ -27,6 +27,9 @@ CLI version gate).
 **Out:** wRPC cross-process transport, fuel/epoch limits, real `.wasm` byte execution,
 OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 
+Wire-version negotiation orders versions by SemVer precedence, so a shared
+release wins over its prerelease and a prerelease of the floor is below it.
+
 ## Usage
 
 ```ts

@@ -138,3 +138,48 @@ describe("wrpc wire-version negotiation", () => {
 		).toThrow(WireVersionIncompatibleError);
 	});
 });
+
+describe("wrpc wire-version precedence", () => {
+	function linkWith(floor: string, versions: string[]) {
+		const layer = createTestLayer(floor);
+		layer.registerComponent({
+			id: "api",
+			imports: [
+				{
+					interfaceId: KV,
+					stability: "stable",
+					versions: versions.map(parseWireVersion),
+				},
+			],
+		});
+		layer.registerProvider({
+			id: "local-kv",
+			exports: [
+				{
+					interfaceId: KV,
+					stability: "stable",
+					versions: versions.map(parseWireVersion),
+				},
+			],
+			handlers: { [KV]: { get: () => ({ value: "ok" }) } },
+		});
+		return () =>
+			layer.establishLink({
+				componentId: "api",
+				importInterface: KV,
+				providerId: "local-kv",
+				exportInterface: KV,
+			});
+	}
+
+	it("prefers a shared release over its prerelease", () => {
+		const link = linkWith("1.3.0-rc.1", ["1.3.0-rc.1", "1.3.0"])();
+		expect(link.negotiatedWire.version).toBe("1.3.0");
+	});
+
+	it("treats a prerelease of the floor as below the floor", () => {
+		expect(linkWith("1.3.0", ["1.3.0-rc.1"])).toThrow(
+			WireVersionIncompatibleError,
+		);
+	});
+});
