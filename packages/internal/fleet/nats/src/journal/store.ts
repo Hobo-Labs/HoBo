@@ -16,6 +16,7 @@ import {
 	type StreamHead,
 	type Subscription,
 } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import type { FleetEventStore } from "@hobo/fleet-core";
 import {
 	decodeBatch,
@@ -68,7 +69,8 @@ export function openJournalStore(
 	};
 
 	const apply = (head: Head, message: JournalMessage, streamId: string) => {
-		if (message.seq <= head.messageSeq) return;
+		if (compareSequences(sequence(message.seq), sequence(head.messageSeq)) <= 0)
+			return;
 		const batch = decodeBatch(message.data, streamId);
 		for (const event of batch.events) {
 			const key = idempotencyKeyOf(event.meta);
@@ -83,12 +85,17 @@ export function openJournalStore(
 		const head = headOf(streamId);
 		const subject = subjectOfStream(streamId);
 		const last = await transport.last(subject);
-		if (last === undefined || last.seq <= head.messageSeq) return head;
+		if (
+			last === undefined ||
+			compareSequences(sequence(last.seq), sequence(head.messageSeq)) <= 0
+		)
+			return head;
 		for await (const message of transport.messages(
 			subject,
 			head.messageSeq + 1,
 		)) {
-			if (message.seq > last.seq) break;
+			if (compareSequences(sequence(message.seq), sequence(last.seq)) > 0)
+				break;
 			apply(head, message, streamId);
 		}
 		return head;
