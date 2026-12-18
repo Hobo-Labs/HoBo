@@ -1,4 +1,5 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import { isFresh } from "@hobo/core/freshness";
 import {
 	type KeyBundle,
 	KeyBundleSchema,
@@ -35,6 +36,7 @@ export type ObservationRejection =
 	| "member-not-active"
 	| "not-in-fleet"
 	| "time-invalid"
+	| "issued-not-fresh"
 	| "replayed"
 	| "too-far-ahead"
 	| "issued-in-future"
@@ -158,6 +160,15 @@ export async function accept(
 		return refused("invalid-request", "time-invalid");
 	if (issuedAtMs > nowMs + MAX_CLOCK_SKEW_MS)
 		return refused("invalid-request", "issued-in-future");
+	if (
+		!isFresh(
+			issuedAtMs,
+			nowMs,
+			MAX_OBSERVATION_TTL_MS + MAX_CLOCK_SKEW_MS,
+			MAX_CLOCK_SKEW_MS,
+		)
+	)
+		return refused("invalid-request", "issued-not-fresh");
 	if (lastIssuedAtMs !== undefined && issuedAtMs <= lastIssuedAtMs)
 		return refused("invalid-request", "replayed");
 	if (validUntilMs > nowMs + MAX_OBSERVATION_TTL_MS + MAX_CLOCK_SKEW_MS)
