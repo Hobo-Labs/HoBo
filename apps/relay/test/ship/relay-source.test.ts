@@ -150,6 +150,74 @@ describe("relay source inputs", () => {
 		}
 	});
 
+	it("reads a submodule nested inside a workspace submodule from its own pinned commit", () => {
+		const base = mkdtempSync(join(tmpdir(), "hobo-relay-nested-"));
+		const git = (cwd: string, args: readonly string[]) =>
+			execFileSync("git", args, {
+				cwd,
+				encoding: "utf8",
+				env: {
+					...process.env,
+					GIT_AUTHOR_NAME: "fixture",
+					GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+					GIT_COMMITTER_NAME: "fixture",
+					GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+				},
+			}).trim();
+		const write = (path: string, content: string) => {
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, content);
+		};
+		const repository = (
+			path: string,
+			files: Readonly<Record<string, string>>,
+		) => {
+			for (const [name, content] of Object.entries(files))
+				write(join(path, name), content);
+			git(base, ["init", "-q", path]);
+			git(path, ["add", "-A"]);
+		};
+		const pinAt = (repo: string, mount: string, source: string) => {
+			git(base, ["clone", "-q", source, join(repo, mount)]);
+			git(repo, [
+				"update-index",
+				"--add",
+				"--cacheinfo",
+				`160000,${git(source, ["rev-parse", "HEAD"])},${mount}`,
+			]);
+		};
+		try {
+			const inner = join(base, "inner");
+			repository(inner, { "src/inner.ts": "export {};\n" });
+			git(inner, ["commit", "-q", "-m", "inner"]);
+			const library = join(base, "library");
+			repository(library, { "package.json": "{}\n" });
+			pinAt(library, "deps/inner", inner);
+			git(library, ["commit", "-q", "-m", "library"]);
+			const repo = join(base, "repo");
+			repository(repo, {
+				"package.json": "{}\n",
+				"pnpm-workspace.yaml": "{}\n",
+				"turbo.json": "{}\n",
+				"tsconfig.base.json": "{}\n",
+				"tsconfig.json": "{}\n",
+				"biome.json": "{}\n",
+				"apps/relay/package.json": "{}\n",
+				"pnpm-lock.yaml":
+					"lockfileVersion: '9.0'\nimporters:\n  .:\n  apps/relay:\n    dependencies:\n      library:\n        version: link:../../vendor/library\n  vendor/library:\n",
+			});
+			pinAt(repo, "vendor/library", library);
+			git(join(repo, "vendor/library"), ["clone", "-q", inner, "deps/inner"]);
+			git(repo, ["commit", "-q", "-m", "superproject"]);
+			const sha = git(repo, ["rev-parse", "HEAD"]);
+			const paths = readRelaySource(repo, sha).files.map((file) => file.path);
+			expect(paths).toContain("vendor/library/package.json");
+			expect(paths).toContain("vendor/library/deps/inner/src/inner.ts");
+		} finally {
+			rmSync(base, { recursive: true, force: true });
+		}
+	});
+
 	it("refuses missing or escaping workspace dependencies", () => {
 		const lock =
 			"lockfileVersion: '9.0'\nimporters:\n  .:\n  packages/app:\n    dependencies:\n      bad:\n        version: link:../../../outside\n";
