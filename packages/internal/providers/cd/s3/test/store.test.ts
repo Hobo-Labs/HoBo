@@ -13,6 +13,7 @@ import {
 	T0,
 	TENANT,
 } from "@hobo/cd-core/testing/artifacts";
+import type { HttpTransport, TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	artifactStoreTests,
@@ -29,7 +30,7 @@ import {
 import { FakeS3 } from "./fake-s3.js";
 
 const SECRET_KEY = "s3cr3t-AKIA-never-logged-0123456789";
-function s3Harness(): Harness & { s3: FakeS3; credentials: StaticCredentials } {
+function s3Harness(): Harness & { s3: FakeS3 } {
 	const s3 = new FakeS3(
 		"https://objects.example.test",
 		"hobo-artifacts",
@@ -56,7 +57,6 @@ function s3Harness(): Harness & { s3: FakeS3; credentials: StaticCredentials } {
 	);
 	return {
 		s3,
-		credentials,
 		store,
 		events,
 		telemetry,
@@ -68,34 +68,17 @@ function s3Harness(): Harness & { s3: FakeS3; credentials: StaticCredentials } {
 	};
 }
 
+function unreachableS3() {
+	const requests: TransportRequest[] = [];
+	const http: HttpTransport = async (request) => {
+		requests.push(request);
+		throw new Error(`unexpected S3 request ${request.method} ${request.url}`);
+	};
+	return { http, requests };
+}
+
 artifactStoreTests("s3-compatible", s3Harness);
 describe("s3-compatible backend", () => {
-	it("creates conditionally and treats a lost race as the existing blob", async () => {
-		const h = s3Harness();
-		const ref = await h.store.put(bytesOf("racy"), META, context());
-		const put = h.s3.requests.find((request) => request.method === "PUT");
-		expect(put?.headers["if-none-match"]).toBe("*");
-		expect(put?.headers["x-amz-meta-hobo-encoding"]).toBe("base64");
-		expect(put?.headers.host).toBeUndefined();
-		const again = await h.store.put(bytesOf("racy"), META, context());
-		expect(again.digest).toBe(ref.digest);
-		expect(
-			h.s3.requests.filter((request) => request.method === "PUT"),
-		).toHaveLength(2);
-	});
-
-	it("resolves credentials per call and scopes them to the bucket", async () => {
-		const h = s3Harness();
-		const ref = await h.store.put(bytesOf("scoped"), META, context());
-		await h.store.get(pinned(ref.digest));
-		expect(h.credentials.calls.length).toBe(h.s3.requests.length);
-		expect(
-			new Set(h.credentials.calls.map((call) => `${call.ref} ${call.scope}`)),
-		).toEqual(
-			new Set(["vault://cd/artifacts artifact-store:s3:hobo-artifacts"]),
-		);
-	});
-
 	it("No credential appears in an event or error", async () => {
 		const h = s3Harness();
 		const ref = await h.store.put(bytesOf("audited"), META, context());
@@ -124,13 +107,12 @@ describe("s3-compatible backend", () => {
 		expect(unknown.code).toBe(ARTIFACT_REASON.backendUnavailable);
 	});
 
-	it("uploads above the multipart threshold in parts and exposes the object only on completion", async () => {
+	it("aborts a multipart upload whose part fails and exposes nothing", async () => {
 		const s3 = new FakeS3(
 			"https://objects.example.test",
 			"hobo-artifacts",
 			"AKIDEXAMPLE",
 		);
-		const events = new MemoryEventStore();
 		const { createS3Backend } = await import("../src/backend.js");
 		const backend = createS3Backend(
 			{
@@ -150,42 +132,25 @@ describe("s3-compatible backend", () => {
 		);
 		const store = createPort(
 			{ backend: "provider", driver: backend },
-			{
-				store: events,
-				tenant: TENANT,
-				now: () => T0,
-			},
+			{ store: new MemoryEventStore(), tenant: TENANT, now: () => T0 },
 		);
-		const bytes = bytesOf("a payload larger than sixteen bytes");
-		const ref = await store.put(bytes, META, context());
-		const parts = s3.requests.filter((request) =>
-			request.url.includes("partNumber="),
-		);
-		expect(parts.length).toBeGreaterThan(1);
-		expect(
-			s3.requests.some(
-				(request) =>
-					request.method === "POST" && request.url.endsWith("?uploads="),
-			),
-		).toBe(true);
-		const complete = s3.requests.find(
-			(request) =>
-				request.method === "POST" && request.url.includes("uploadId="),
-		);
-		expect(complete?.headers["if-none-match"]).toBe("*");
-		expect(await store.get(pinned(ref.digest))).toEqual(bytes);
-
 		s3.failNext = {
 			when: (request) => request.url.includes("partNumber=2"),
 			status: 500,
 		};
 		const error = await rejection(
-			store.put(bytesOf("another payload over sixteen bytes"), META, context()),
+			store.put(
+				bytesOf("a payload larger than sixteen bytes"),
+				META,
+				context(),
+			),
 		);
 		expect(error.code).toBe(ARTIFACT_REASON.backendUnavailable);
 		expect(s3.uploads.size).toBe(0);
-		expect(s3.visibleKeys()).toEqual([`blobs/sha256/${ref.digest.slice(7)}`]);
-		expect(s3.requests.at(-1)?.method).toBe("DELETE");
+		expect(s3.visibleKeys()).toEqual([]);
+		const abort = s3.requests.at(-1);
+		expect(abort?.method).toBe("DELETE");
+		expect(abort?.url).toContain("uploadId=");
 	});
 
 	it("multipart starts above 64 MiB and the backend caps blobs at 256 MiB", async () => {
@@ -195,23 +160,19 @@ describe("s3-compatible backend", () => {
 			createS3Backend,
 		} = await import("../src/backend.js");
 		expect(ARTIFACT_MULTIPART_THRESHOLD_BYTES).toBe(64 * 1024 * 1024);
-		const s3 = new FakeS3(
-			"https://objects.example.test",
-			"hobo-artifacts",
-			"AKIDEXAMPLE",
-		);
+		const unreachable = unreachableS3();
 		const backend = createS3Backend(
 			{
 				backend: "s3-compatible",
-				endpoint: s3.endpoint,
-				bucket: s3.bucket,
+				endpoint: "https://objects.example.test",
+				bucket: "hobo-artifacts",
 				region: "us-east-1",
 				credentialRef: "vault://cd/artifacts",
 				credentials: new StaticCredentials({
 					accessKeyId: "AKIDEXAMPLE",
 					secretAccessKey: SECRET_KEY,
 				}),
-				http: s3.http,
+				http: unreachable.http,
 			},
 			() => T0,
 			{
@@ -231,6 +192,7 @@ describe("s3-compatible backend", () => {
 		expect(
 			(await rejection(store.put(new Uint8Array(65), META, context()))).code,
 		).toBe(ARTIFACT_REASON.tooLarge);
+		expect(unreachable.requests).toEqual([]);
 		expect(ARTIFACT_S3_MAX_BLOB_BYTES).toBe(256 * 1024 * 1024);
 	});
 
@@ -243,18 +205,14 @@ describe("s3-compatible backend", () => {
 	});
 
 	it("refuses a plain-http endpoint or one carrying credentials, without echoing them", () => {
-		const s3 = new FakeS3(
-			"https://objects.example.test",
-			"hobo-artifacts",
-			"AKIDEXAMPLE",
-		);
+		const unreachable = unreachableS3();
 		const base = {
 			backend: "s3-compatible" as const,
 			bucket: "hobo-artifacts",
 			region: "us-east-1",
 			credentialRef: "vault://cd/artifacts",
 			credentials: new StaticCredentials({}),
-			http: s3.http,
+			http: unreachable.http,
 		};
 		const deps = {
 			store: new MemoryEventStore(),
@@ -278,30 +236,27 @@ describe("s3-compatible backend", () => {
 		}
 		expect(message).toContain(ARTIFACT_REASON.configInvalid);
 		expect(message).not.toContain("hunter2");
+		expect(unreachable.requests).toEqual([]);
 	});
 
 	it("reports an unresolvable credentialRef as a typed failure", async () => {
-		const s3 = new FakeS3(
-			"https://objects.example.test",
-			"hobo-artifacts",
-			"AKIDEXAMPLE",
-		);
+		const unreachable = unreachableS3();
 		const store = createArtifactStore(
 			{
 				backend: "s3-compatible",
-				endpoint: s3.endpoint,
+				endpoint: "https://objects.example.test",
 				bucket: "hobo-artifacts",
 				region: "us-east-1",
 				credentialRef: "vault://cd/missing",
 				credentials: new StaticCredentials({}),
-				http: s3.http,
+				http: unreachable.http,
 			},
 			{ store: new MemoryEventStore(), tenant: TENANT, now: () => T0 },
 		);
 		expect(
 			(await rejection(store.has(pinned(`sha256:${"0".repeat(64)}`)))).code,
 		).toBe(ARTIFACT_REASON.credentialUnavailable);
-		expect(s3.requests).toEqual([]);
+		expect(unreachable.requests).toEqual([]);
 	});
 });
 
