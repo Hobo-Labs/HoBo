@@ -11,6 +11,7 @@ import {
 	arithmetic,
 	invoiceBand,
 	packageInvoice,
+	recordMatches,
 	sum,
 } from "./terms.mts";
 import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
@@ -1667,4 +1668,90 @@ for (const [from, to] of [
 	strictEqual(pairs(orderReplay.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
 	"Every adjacent certificate check agrees with compiled provider ordering across all report prefixes",
+);
+const bundleIndex = verifier.body.statements.indexOf(bundles);
+const setupIndex =
+	linePattern.statements.length + fundingGate.statements.length;
+bind(
+	parse(`
+if(result.status==="incomplete"){
+deepStrictEqual(result,{id:o.id,currency:o.currency,status:"incomplete",});
+return p.prove();
+}
+const required=new Map(usage),assets=new Map(),issued=new Map();
+for(const g of(o.reserves??[]).filter(active))plus(required,g.asset,decimal(g.amount));
+for(const g of(o.balances??[]).filter(active)){
+plus(assets,g.asset,decimal(g.amount));
+issued.set(g.asset,"true");
+}
+const purchases=result.status==="estimated"?result.purchases:[];
+const invoices=[];
+const seen=[];
+`),
+	parse(
+		verifier.body.statements
+			.slice(setupIndex, bundleIndex)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+bind(
+	parse(`
+deepStrictEqual(seen,purchases.map((x)=>x.id));
+for(const [asset,minimum] of required)p.requireTerm(\`(>= \${assets.get(asset)??"0"} \${minimum})\`);
+if(result.status!=="estimated"){
+p.check("fundable wallet","true","unsat");
+return p.prove();
+}
+strictEqual(result.lines.length,r.usage.length);
+strictEqual(result.fixed,o.fixed);
+const total=adjust(sum([cash,sum(invoices)]),o.adjustments);
+for(const [asset,value] of usage){
+ plus(assets,asset,\`(- \${value})\`);
+ issued.set(asset,"true");
+}
+p.check("invoice and wallet witness",all(evidence,recordMatches(usage,result.usage),recordMatches(assets,result.remaining,issued),equal(total,decimal(result.cash)),equal(String(result.withinBudget),r.budget===undefined?"true":\`(<= \${total} \${decimal(r.budget)})\`)),"sat");
+p.check("cheaper funding",\`(< \${sum(invoices)} \${sum(purchases.map((x)=>decimal(x.cash)))})\`,"unsat");
+p.check("lower final invoice",\`(< \${total} \${decimal(result.cash)})\`,"unsat");
+return p.prove();
+`),
+	parse(
+		verifier.body.statements
+			.slice(bundleIndex + 1)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const remainingField = recordMatches(
+	new Map([["asset", "remainder"]]),
+	{ asset: "17" },
+	new Map([["asset", "visible"]]),
+).replace("17.0", "reported");
+const remainingReplay = read("RemainingReplay.smt2")
+	.replace("@credit", invoiceTerm("credit"))
+	.replace("@deficit", invoiceTerm("deficit"))
+	.replace("@balance", invoiceTerm("balance"))
+	.replace("@minimum", sum(["usage", "reserve"]))
+	.replace("@subtract", sum(["booked", "(- usage)"]))
+	.replace("@match", remainingField);
+strictEqual(verifyFold(remainingReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(>= booked due)", "(> booked due)"],
+	["(+ 0.0 usage reserve)", "usage"],
+	["(+ 0.0 booked (- usage))", "booked"],
+	["(ite used true issued)", "issued"],
+	["(ite used true issued)", "(or used counted)"],
+	["(or counted used)", "counted"],
+	["(= remainder reported)", "true"],
+	["(and okPrefix enough)", "enough"],
+] as const)
+	strictEqual(
+		verifyFold(remainingReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Receipt funding, reserve retention and remaining balances agree for arbitrary settlement keys",
 );

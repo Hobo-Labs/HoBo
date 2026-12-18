@@ -1022,3 +1022,5 @@ DemandReplay joins the emitted adjustment and credit operations with the invoice
 RecordReplay binds the certificate record matcher and checks the union of value, presence and report keys for an arbitrary probe. An explicit presence flag overrides a default value entry. The comparison rejects missing, extra and unequal fields while preserving earlier failures and accepting present zero amounts.
 
 OrderReplay binds the report verifier to the compiled provider comparator. For distinct admitted identifiers, every adjacent check agrees with strict order. Transitivity extends an accepted prefix to every earlier offer, including equal negative estimates and unresolved offers. Affordability of a later estimate implies affordability of each earlier one.
+
+RemainingReplay binds the certificate setup and final witness to the compiled deficit and balance operations. For each asset, the funding test includes reserves and settlement spends only usage. A zero purchase may introduce a symbolic amount without issuing a balance. Every accepted record retains the exact reserve and distinguishes missing assets from zero balances.
