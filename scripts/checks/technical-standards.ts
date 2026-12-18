@@ -209,7 +209,9 @@ if (newJavaScriptFiles.length > 0) {
 }
 
 const OUT_OF_BAND_HOOKS = ["build", "prebuild", "pretest"] as const;
+const SELF_BUILD_TEST_HOOKS = ["pretest", "test"] as const;
 const outOfBandBuilds: string[] = [];
+const selfBuildingTests: string[] = [];
 for (const file of run("git", ["ls-files", "**/package.json"])
 	.split(/\r?\n/)
 	.map((line) => line.trim())
@@ -230,12 +232,30 @@ for (const file of run("git", ["ls-files", "**/package.json"])
 			}
 		}
 	}
+	for (const hook of SELF_BUILD_TEST_HOOKS) {
+		const script = manifest.scripts?.[hook];
+		if (!script) continue;
+		for (const segment of script.split("&&").map((part) => part.trim())) {
+			if (/^pnpm\s+(run\s+)?build$/.test(segment)) {
+				selfBuildingTests.push(`${file} :: ${hook} :: ${segment}`);
+			}
+		}
+	}
 }
 if (outOfBandBuilds.length > 0) {
 	fail(
 		[
 			"Package scripts must not build other workspace packages; turbo's `^build` already does, and these run uncached underneath it. Delete the segment, or use `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts` if the package needs its own output before tests:",
 			...outOfBandBuilds.map((entry) => `- ${entry}`),
+		].join("\n"),
+	);
+}
+
+if (selfBuildingTests.length > 0) {
+	fail(
+		[
+			"Test scripts must not rebuild their own package: CI runs several workspace test commands at once, and a rebuild rewrites dist/ while dependents compile against it. Use `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts` as the pretest hook instead:",
+			...selfBuildingTests.map((entry) => `- ${entry}`),
 		].join("\n"),
 	);
 }
