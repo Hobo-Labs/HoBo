@@ -302,9 +302,9 @@ export function childEgressEnv(
 	env: Readonly<Record<string, string | undefined>>,
 	egress: Egress,
 ): NodeJS.ProcessEnv {
-	const out: NodeJS.ProcessEnv = {};
-	for (const [name, value] of Object.entries(withoutSecretEnv(env)))
-		if (value !== undefined) out[name] = value;
+	const out: NodeJS.ProcessEnv = Object.fromEntries(
+		Object.entries(withoutSecretEnv(env)),
+	);
 	if (egress.proxy !== undefined)
 		for (const name of [
 			"HTTPS_PROXY",
