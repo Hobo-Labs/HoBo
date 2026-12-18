@@ -344,6 +344,21 @@ describe("controller supervisor (daemon side)", () => {
 		expect(() =>
 			controllerStopPolicy({ HOBO_CI_WORKER_STOP_MODE: "kill" }),
 		).toThrow(/HOBO_CI_WORKER_STOP_MODE/u);
+		expect(() =>
+			controllerStopPolicy({ HOBO_CI_WORKER_STOP_MODE: "   " }),
+		).toThrow(/HOBO_CI_WORKER_STOP_MODE is invalid/u);
+		expect(() =>
+			controllerStopPolicy({ HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "999" }),
+		).toThrow(/HOBO_CI_WORKER_DRAIN_TIMEOUT_MS is invalid/u);
+		expect(
+			controllerStopPolicy({
+				HOBO_CI_WORKER_STOP_MODE: "",
+				HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "",
+			}).childEnv,
+		).toEqual({
+			HOBO_CI_WORKER_STOP_MODE: "drain",
+			HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "7200000",
+		});
 	});
 
 	it("starts a real release with node, no shell, and the digest in its env", async () => {

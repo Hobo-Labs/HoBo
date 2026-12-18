@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type CloudEvent, toCloudEvent } from "@hobo/core";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet-core";
 
 const FLEET_OPERATIONAL_TYPES: ReadonlyMap<string, string> = new Map([
@@ -259,6 +261,16 @@ export function cloudEventsHttpSink(options: {
  * (`key=value,key=value`, values percent-encoded) for its credentials.
  * `target` is the URL without credentials or query, for the startup log.
  */
+export function ciEventsTenantFromEnv(
+	env: Readonly<Record<string, string | undefined>>,
+): string {
+	return inputOrDefault(
+		"HOBO_CI_EVENTS_TENANT",
+		readEnvironment(env, "HOBO_CI_EVENTS_TENANT", checkInputText),
+		"hobo-ci",
+	);
+}
+
 export function ciEventSinkFromEnv(
 	env: Readonly<Record<string, string | undefined>>,
 	send?: typeof fetch,

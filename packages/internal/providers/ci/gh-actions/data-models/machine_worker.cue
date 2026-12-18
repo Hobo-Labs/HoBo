@@ -50,3 +50,8 @@ package ghactions
 
 #MachineWorkerRecord: #StoredMachine | #WorkerEvent
 #MachineWorker:       *#MachineWorkerRecord | #Onboarding
+
+#WorkerStopModeSetting: "drain" | "handoff"
+#WorkerDrainTimeoutMs:  int & >=1000 & <=9007199254740991
+#WorkerStoreKind:       "sqlite"
+#WorkerJobPollMs:       int & >=2000 & <=300000

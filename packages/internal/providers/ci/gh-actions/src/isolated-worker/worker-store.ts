@@ -1,4 +1,9 @@
 import { join } from "node:path";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import {
+	checkWorkerJobPollMs,
+	checkWorkerStoreKind,
+} from "../_generated/cue/ghactions/parse.js";
 
 export type WorkerStoreChoice = Readonly<{ kind: "sqlite"; path: string }>;
 
@@ -21,16 +26,21 @@ export function resolveWorkerStorePlan(
 	home: string,
 	admission: "pull" | "push" = "pull",
 ): WorkerStorePlan {
-	if ((env.HOBO_CI_STORE || "sqlite") !== "sqlite")
-		throw new Error("HOBO_CI_STORE must be sqlite");
+	inputOrDefault(
+		"HOBO_CI_STORE",
+		readEnvironment(env, "HOBO_CI_STORE", checkWorkerStoreKind),
+		"sqlite",
+	);
 	const store: WorkerStoreChoice = {
 		kind: "sqlite",
 		path: env.HOBO_CI_WORKER_DB || defaultWorkerDatabasePath(env, home),
 	};
 	if (admission !== "pull" && admission !== "push")
 		throw new Error("runnerRouting.box.jobAdmission must be pull or push");
-	const jobPollMs = Number(env.HOBO_CI_JOB_POLL_MS || "2000");
-	if (!Number.isInteger(jobPollMs) || jobPollMs < 2_000 || jobPollMs > 300_000)
-		throw new Error("invalid HOBO_CI_JOB_POLL_MS");
+	const jobPollMs = inputOrDefault(
+		"HOBO_CI_JOB_POLL_MS",
+		readEnvironment(env, "HOBO_CI_JOB_POLL_MS", checkWorkerJobPollMs, "number"),
+		2_000,
+	);
 	return { store, admission, jobPollMs };
 }

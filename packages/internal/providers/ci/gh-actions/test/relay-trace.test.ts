@@ -8,6 +8,7 @@ import { createOrphanJobTracker } from "../src/isolated-worker/orphan-jobs.js";
 import {
 	createRelayTrace,
 	githubRoute,
+	otelServiceNameFromEnv,
 	otlpFileSink,
 	type RelayTraceSink,
 	relayTraceSinkFromEnv,
@@ -69,6 +70,21 @@ function tracer(now = () => 1_000) {
 	});
 	return { trace, ...out };
 }
+
+describe("otelServiceNameFromEnv", () => {
+	it("defaults only an unset or empty service name and refuses a padded one", () => {
+		expect(otelServiceNameFromEnv({}, "hobo-ci-worker")).toBe("hobo-ci-worker");
+		expect(
+			otelServiceNameFromEnv({ OTEL_SERVICE_NAME: "" }, "hobo-ci-worker"),
+		).toBe("hobo-ci-worker");
+		expect(
+			otelServiceNameFromEnv({ OTEL_SERVICE_NAME: "box-7" }, "hobo-ci-worker"),
+		).toBe("box-7");
+		expect(() =>
+			otelServiceNameFromEnv({ OTEL_SERVICE_NAME: " box-7" }, "hobo-ci-worker"),
+		).toThrow(/OTEL_SERVICE_NAME is invalid/u);
+	});
+});
 
 describe("githubRoute", () => {
 	it("replaces every identifier and keeps the ids it carried", () => {

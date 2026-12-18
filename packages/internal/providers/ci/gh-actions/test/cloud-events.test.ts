@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	CI_INFRA_EVENT_TYPES,
 	ciEventSinkFromEnv,
+	ciEventsTenantFromEnv,
 	cloudEventsHttpSink,
 	createCiEventEmitter,
 	toCiCloudEvent,
@@ -33,6 +34,21 @@ function emitter(
 	});
 	return { ...created, batches, events: () => batches.flat() };
 }
+
+describe("ciEventsTenantFromEnv", () => {
+	it("defaults only an unset or empty tenant and refuses a blank one", () => {
+		expect(ciEventsTenantFromEnv({})).toBe("hobo-ci");
+		expect(ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "" })).toBe(
+			"hobo-ci",
+		);
+		expect(ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "acme" })).toBe(
+			"acme",
+		);
+		expect(() =>
+			ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "  " }),
+		).toThrow(/HOBO_CI_EVENTS_TENANT is invalid/u);
+	});
+});
 
 describe("toCiCloudEvent", () => {
 	it("maps a named fact to a CloudEvents 1.0 event with the platform's extensions", () => {

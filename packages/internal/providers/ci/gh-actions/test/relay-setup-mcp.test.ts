@@ -183,6 +183,18 @@ describe("relay setup mode MCP", () => {
 		).toMatchObject({ status: "setup", state, action });
 	});
 
+	it("accepts an entry listed twice alike and refuses two different entries with one name", () => {
+		const appId = {
+			name: "HOBO_CI_GITHUB_APP_ID",
+			title: "App id",
+			description: "digits",
+		};
+		expect(() => harness({ entries: [appId, { ...appId }] })).not.toThrow();
+		expect(() =>
+			harness({ entries: [appId, { ...appId, description: "letters" }] }),
+		).toThrow(/share the key HOBO_CI_GITHUB_APP_ID/u);
+	});
+
 	it("serves read-only setup across instances without requiring session affinity", async () => {
 		const report = await diagnoseRelaySetup({
 			origin: ORIGIN,

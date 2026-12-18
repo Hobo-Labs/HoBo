@@ -39,7 +39,7 @@ describe("worker store plan", () => {
 	it("keeps its journal in SQLite whatever else is set, and admits by push only when asked", () => {
 		expect(() =>
 			resolveWorkerStorePlan({ HOBO_CI_STORE: "postgres" }, "/h"),
-		).toThrow("HOBO_CI_STORE must be sqlite");
+		).toThrow(/HOBO_CI_STORE is invalid/u);
 		expect(
 			resolveWorkerStorePlan(
 				{
@@ -70,5 +70,18 @@ describe("worker store plan", () => {
 		expect(() =>
 			resolveWorkerStorePlan({ HOBO_CI_JOB_POLL_MS: "1000" }, "/h"),
 		).toThrow();
+		for (const invalid of ["soon", "2000ms", " 5000", "0"])
+			expect(() =>
+				resolveWorkerStorePlan({ HOBO_CI_JOB_POLL_MS: invalid }, "/h"),
+			).toThrow(/HOBO_CI_JOB_POLL_MS is invalid/u);
+		expect(
+			resolveWorkerStorePlan(
+				{ HOBO_CI_STORE: "", HOBO_CI_JOB_POLL_MS: "" },
+				"/h",
+			),
+		).toMatchObject({ store: { kind: "sqlite" }, jobPollMs: 2_000 });
+		expect(
+			resolveWorkerStorePlan({ HOBO_CI_JOB_POLL_MS: "5000" }, "/h").jobPollMs,
+		).toBe(5_000);
 	});
 });
