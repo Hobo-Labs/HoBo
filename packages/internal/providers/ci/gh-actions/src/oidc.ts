@@ -1,9 +1,31 @@
-import { createPublicKey, verify } from "node:crypto";
+import { verifyJwt } from "@hobo/fleet-core/keys";
 import { z } from "zod";
 
+const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
+const GITHUB_JWKS = `${GITHUB_ISSUER}/.well-known/jwks`;
+const SKEW_S = 30;
+const LIFETIME_REASONS: ReadonlySet<string> = new Set([
+	"audience",
+	"expired",
+	"premature",
+]);
 const Header = z.object({ alg: z.literal("RS256"), kid: z.string().min(1) });
+const KeySet = z.object({
+	keys: z.array(
+		z
+			.object({
+				kid: z.string(),
+				kty: z.literal("RSA"),
+				n: z.string(),
+				e: z.string(),
+				alg: z.literal("RS256").optional(),
+				use: z.literal("sig").optional(),
+			})
+			.catchall(z.json()),
+	),
+});
 const Claims = z.object({
-	iss: z.literal("https://token.actions.githubusercontent.com"),
+	iss: z.literal(GITHUB_ISSUER),
 	aud: z.string(),
 	exp: z.number().int(),
 	nbf: z.number().int(),
@@ -21,6 +43,13 @@ export interface IdentityVerifier {
 	verify(token: string): Promise<GithubClaims>;
 }
 
+function refusalOf(reason: string | undefined): string {
+	if (reason === "issuer") return "invalid identity issuer";
+	return LIFETIME_REASONS.has(reason ?? "")
+		? "identity audience or lifetime invalid"
+		: "invalid identity signature";
+}
+
 /** Key discovery stays pinned to GitHub; no JWT-supplied key URL is fetched. */
 export function createGithubOidcVerifier(
 	audience: string,
@@ -34,42 +63,27 @@ export function createGithubOidcVerifier(
 			const [headerText, bodyText, signature] = parts;
 			if (parts.length !== 3 || !headerText || !bodyText || !signature)
 				throw new Error("invalid identity");
-			const header = Header.parse(
-				JSON.parse(Buffer.from(headerText, "base64url").toString()),
-			);
-			const response = await send(
-				"https://token.actions.githubusercontent.com/.well-known/jwks",
-				{ redirect: "error", signal: AbortSignal.timeout(10000) },
-			);
+			Header.parse(JSON.parse(Buffer.from(headerText, "base64url").toString()));
+			const response = await send(GITHUB_JWKS, {
+				redirect: "error",
+				signal: AbortSignal.timeout(10000),
+			});
 			if (!response.ok) throw new Error("identity keys unavailable");
-			const keys = z
-				.object({
-					keys: z.array(
-						z.object({
-							kid: z.string(),
-							kty: z.literal("RSA"),
-							n: z.string(),
-							e: z.string(),
-							alg: z.literal("RS256").optional(),
-							use: z.literal("sig").optional(),
-						}),
-					),
-				})
-				.parse(await response.json());
-			const key = keys.keys.find((candidate) => candidate.kid === header.kid);
-			if (
-				!key ||
-				!verify(
-					"RSA-SHA256",
-					Buffer.from(`${headerText}.${bodyText}`),
-					createPublicKey({ key, format: "jwk" }),
-					Buffer.from(signature, "base64url"),
-				)
-			)
-				throw new Error("invalid identity signature");
-			const claims = Claims.parse(
-				JSON.parse(Buffer.from(bodyText, "base64url").toString()),
+			const keys = KeySet.parse(await response.json());
+			const verified = verifyJwt(
+				token,
+				{ keys: keys.keys },
+				{
+					algorithms: ["RS256"],
+					issuer: GITHUB_ISSUER,
+					audience,
+					now,
+					skewSeconds: SKEW_S,
+				},
 			);
+			if (!verified.ok)
+				throw new Error(refusalOf(verified.error.detail?.reason));
+			const claims = Claims.parse(verified.value.payload);
 			const seconds = Math.floor(now() / 1000);
 			if (
 				claims.aud !== audience ||
