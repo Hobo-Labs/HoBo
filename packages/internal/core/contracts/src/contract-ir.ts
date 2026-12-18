@@ -163,9 +163,10 @@ export function createBoundaryContract(
 		providedFields: ["id", "tenantId"],
 	};
 	const clonedInput = cloneAsJson(input);
-	const wireLayout = isJsonObject(clonedInput)
-		? clonedInput[WIRE_LAYOUT_FIELD]
-		: undefined;
+	const wireLayout =
+		isJsonObject(clonedInput) && Object.hasOwn(clonedInput, WIRE_LAYOUT_FIELD)
+			? clonedInput[WIRE_LAYOUT_FIELD]
+			: undefined;
 	return parseBoundaryContract({
 		id: input.id ?? "contract-orders-http",
 		version: input.version ?? "1.0.0",

@@ -336,6 +336,9 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+It starts only as the process's own entry: a bundle that includes this module,
+such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
+`runsAsEntry` then never starts the relay.
 
 The agent runs as a second worker beside the relay's tick. It never delays
 job dispatch, one pass runs at a time, and shutdown waits for a pass in

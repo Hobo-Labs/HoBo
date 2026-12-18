@@ -727,12 +727,12 @@ describe("short-jobs", () => {
 		expect(signalOf([billed(MIN + 1)], "short-jobs").occurrences).toBe(0);
 	});
 
-	it("never counts negative minutes when the threshold is raised", () => {
+	it("counts the unused part of the last billed minute when the threshold is raised", () => {
 		const signal = signalOf([billed(90_000)], "short-jobs", {
 			shortJobMs: 2 * MIN,
 		});
 		expect(signal.occurrences).toBe(1);
-		expect(signal.minutes).toBe(0);
+		expect(signal.minutes).toBeCloseTo(0.5, 10);
 	});
 
 	it("leaves out jobs that are not billed or did not finish", () => {

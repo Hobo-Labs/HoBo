@@ -44,7 +44,9 @@ Each part has its own README next to its code.
   <file>` (OpenBao secret store only). The witness connects with the
   witness user's credentials and publishes its co-signatures through that
   connection's audit log, which writes them to `fleet.audit.witness`
-  (`publishOverAuditLog`). Fallbacks: none.
+  (`publishOverAuditLog`). Fallbacks: none. Form posts become a
+  null-prototype JSON record, and the operations JSON helpers read fields as
+  own properties only.
 - **Acceptance** — [`acceptance/README.md`](acceptance/README.md). The world
   the root behaviour steps (`test/features/fleet/`, `pnpm run test:behavior`) run:
   the real authority behind its HTTP handler with its own trust anchor, on the
