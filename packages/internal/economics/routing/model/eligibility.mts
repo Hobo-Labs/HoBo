@@ -2,7 +2,7 @@ import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { verifyPromotion } from "./instructions.mts";
-import { read } from "./syntax.mts";
+import { bind, parse, read } from "./syntax.mts";
 
 const atoms = new Map(
 	Object.entries({
@@ -161,6 +161,108 @@ export function admissionProof(
 	const query = (terms: string[]) =>
 		run(proof.replace("@invalid", select(terms)));
 	deepStrictEqual(query(guards), "sat\nunsat");
+	const schema = read("../data-models/routing.cue");
+	for (const constraint of [
+		/^#Key:\s+string & !=""$/m,
+		/^\s*writer\?:\s+#Key$/m,
+		/^\s*incumbent\?:\s+#Key$/m,
+		/^\s*quorum\?:\s+uint32 & >0$/m,
+	])
+		ok(constraint.test(schema));
+	const verification = ts.transpileModule(read("network-admission.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText;
+	bind(
+		parse(`import {throws} from "node:assert/strict";
+import {route} from "../dist/index.js";
+function repeated(ids){
+const seen=new Set();
+for(const id of ids){if(seen.has(id))return true;seen.add(id);}
+return false;
+}
+function firstFailure(n){
+const duplicate="duplicate routing identifier";
+if([n.resources,n.demands,n.events].some((rows)=>repeated(rows.map((row)=>row.id))))return duplicate;
+const [baseline]=n.events;
+let remaining=10000n;
+for(const e of n.events)remaining-=BigInt(e.probabilityBps);
+if(remaining!==0n||!baseline.required||baseline.failed?.length)return "expected a required baseline and normalized event probabilities";
+const resources=new Map(n.resources.map((r)=>[r.id,r]));
+const domains=new Set();
+for(const r of n.resources)for(const domain of r.domains)domains.add(domain);
+for(const e of n.events)if(e.failed?.some((domain)=>!domains.has(domain)))return "unknown failure domain";
+const writers=[];
+for(const d of n.demands){
+const paths=d.paths.map((p)=>p.id);
+if(repeated(paths))return duplicate;
+if(d.incumbent!==undefined&&!paths.includes(d.incumbent))return "unknown incumbent";
+if(d.writer!==undefined){
+if(d.quorum===undefined||d.epoch===undefined)return "writer requires quorum and prior epoch";
+writers.push(d.writer);
+}
+const members=new Set(d.paths[0].voters);
+for(const path of d.paths){
+let node=d.source;
+const voters=path.voters??[];
+for(const hop of path.hops){
+const edge=resources.get(hop);
+if(edge===undefined)return "unknown resource";
+if(node!==edge.from)return "disconnected path";
+node=edge.to;
+}
+if(repeated(voters))return duplicate;
+if(voters.some((v)=>!resources.has(v)))return "unknown resource";
+if(d.writer!==undefined){
+if((d.quorum??0)<=Math.floor(voters.length/2))return "writer requires strict majority";
+if(voters.length!==members.size||voters.some((v)=>!members.has(v)))return "inconsistent writer membership";
+}
+}
+}
+return repeated(writers)?duplicate:undefined;
+}
+export function networkRejection(parsed){
+const message=firstFailure(parsed);
+if(message===undefined)return;
+const expected={name:"RangeError",message};
+throws(()=>route(parsed),expected);
+return expected;
+}`),
+		parse(verification),
+		new Map(),
+	);
+	const independent = select([
+		"repeated",
+		"(or (distinct remaining 0) (not required) failures)",
+		"(not domainKnown)",
+		"(not found)",
+		"(and incumbent (not listed))",
+		"(and writer (or (not hasThreshold) (not epochGiven)))",
+		"(distinct current source)",
+		"(and writer (<= threshold (div population 2)))",
+		"(and writer (or (distinct population first) missed))",
+	]);
+	const replay =
+		proof
+			.slice(0, proof.indexOf("(check-sat)"))
+			.replace("@invalid", select(guards)) +
+		read("AdmissionReplay.smt2").replace("@replay", independent);
+	deepStrictEqual(run(replay), `sat\nunsat${"\nsat".repeat(5)}`);
+	for (const [from, to] of [
+		["(or repeated knownId)", "knownId"],
+		["(- remaining probability)", "(+ remaining probability)"],
+		["(distinct remaining 0)", "false"],
+		["(not hasThreshold)", "false"],
+		["(<= threshold (div population 2))", "(< threshold (div population 2))"],
+		["(ite (= priorReason 0)", "(ite true"],
+		["(or (distinct population first) missed)", "missed"],
+	] as const)
+		deepStrictEqual(run(replay.replace(from, to)).split("\n")[1], "sat", from);
+	console.log(
+		"Independent rejection replay preserves identifier, baseline, path and voter errors at every prefix",
+	);
 	for (const i of guards.keys()) {
 		for (const bit of ["true", "false"]) {
 			const altered = guards.slice();
