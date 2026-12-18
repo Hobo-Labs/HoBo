@@ -4,7 +4,6 @@ import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonBag,
 	type JsonValue,
 } from "@hobo/core/json";
 
@@ -509,18 +508,20 @@ function canonicalJsonValue<T>(input: T, path = "$"): JsonValue {
 		return input;
 	}
 	if (isPlainObject(input)) {
-		const output: JsonBag = {};
-		for (const key of Object.keys(input).sort()) {
-			if (input[key] === undefined) {
-				throw new PolicyIrValidationError(
-					"invalid-json-value",
-					"undefined is not valid JSON",
-					`${path}.${key}`,
-				);
-			}
-			output[key] = canonicalJsonValue(input[key], `${path}.${key}`);
-		}
-		return output;
+		return Object.fromEntries(
+			Object.entries(input)
+				.sort(([left], [right]) => (left < right ? -1 : 1))
+				.map(([key, value]) => {
+					if (value === undefined) {
+						throw new PolicyIrValidationError(
+							"invalid-json-value",
+							"undefined is not valid JSON",
+							`${path}.${key}`,
+						);
+					}
+					return [key, canonicalJsonValue(value, `${path}.${key}`)];
+				}),
+		);
 	}
 	throw new PolicyIrValidationError(
 		"invalid-json-value",

@@ -76,8 +76,11 @@ export function parseControlEvidencePack(
 			`schema must be ${CONTROL_EVIDENCE_PACK_SCHEMA}`,
 		);
 	}
-	for (const field of ["framework", "version"] as const) {
-		if (!isJsonString(input[field]) || input[field] === "") {
+	for (const [field, entry] of [
+		["framework", input.framework],
+		["version", input.version],
+	] as const) {
+		if (!isJsonString(entry) || entry === "") {
 			throw new ControlEvidenceParseError(`${field} must be non-empty`);
 		}
 	}
