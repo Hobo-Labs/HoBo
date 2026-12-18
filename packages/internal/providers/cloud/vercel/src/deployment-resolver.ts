@@ -31,7 +31,7 @@ function invalid(message: string): never {
 	throw new ResolverError("RESOLVER_OUTPUT_UNPARSEABLE", message);
 }
 function field(record: JsonObject, name: string): string {
-	const value = record[name];
+	const value = Object.hasOwn(record, name) ? record[name] : undefined;
 	if (!isJsonString(value) || !value)
 		refuse(`vercel static deployment requires ${name}`);
 	return value;

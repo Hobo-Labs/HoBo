@@ -290,7 +290,9 @@ async function browserFixture(
 			reply = sealed;
 			handshakes.push(packet);
 			assert(device.packet(packet) === undefined);
-			const changed = { ...packet, body: String(packet.body).slice(2) };
+			const changed = Object.assign(Object.create(null), packet, {
+				body: String(packet.body).slice(2),
+			});
 			assert(device.packet({ recover: changed }) === undefined);
 			repliesLost++;
 			interrupt(res);
