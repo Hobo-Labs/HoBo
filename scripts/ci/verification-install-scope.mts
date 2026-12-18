@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import {
+	type AffectedLanes,
 	affectedLanes,
 	cliRootFileReader,
 	mainGateScope,
@@ -82,6 +83,77 @@ function shardPlanUnits(plan: TestPlan): string[] {
 		...plan.subsets.keys(),
 		...(plan.vitestShards?.keys() ?? []),
 	];
+}
+
+const AFFECTED_TASKS = [
+	"build",
+	"typecheck",
+	"lint",
+	"test:unit",
+	"test:schema",
+	"test:contract:consumer",
+];
+
+type TurboTasks = Record<string, { dependsOn?: string[] }>;
+
+export function affectedInstallSeeds(
+	lanes: AffectedLanes,
+	workspaces: ReturnType<typeof readWorkspace>,
+	tasksFor: (dir: string) => TurboTasks = packageTurboTasks,
+	rootTasks: TurboTasks = packageTurboTasks("."),
+): string[] | undefined {
+	if (lanes.mode === "all") return undefined;
+	const byDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
+	const byName = new Map(workspaces.map((pkg) => [pkg.name, pkg]));
+	const roots = ["@hobo/ci-dagger"];
+	if (lanes.mode === "filtered")
+		for (const filter of lanes.filters) {
+			const name = byDir.get(filter.replace(/^--filter=\.\//u, ""));
+			if (!name) return undefined;
+			roots.push(name);
+		}
+	const selected = new Set(roots);
+	const prerequisites = (name: string, tasks: readonly string[]) => {
+		const pkg = byName.get(name);
+		if (!pkg) return undefined;
+		const local = tasksFor(pkg.dir);
+		const found: string[] = [];
+		for (const task of tasks)
+			for (const entry of [
+				rootTasks[task],
+				rootTasks[`${name}#${task}`],
+				local[task],
+			])
+				for (const dep of entry?.dependsOn ?? []) {
+					if (!dep.includes("#")) continue;
+					const [workspace, step] = dep.split("#");
+					if (!workspace || !byName.has(workspace) || step !== "build")
+						return undefined;
+					found.push(workspace);
+				}
+		return found;
+	};
+	for (const name of roots) {
+		const found = prerequisites(name, AFFECTED_TASKS);
+		if (!found) return undefined;
+		for (const workspace of found) selected.add(workspace);
+	}
+	for (let size = 0; size !== selected.size; ) {
+		size = selected.size;
+		for (const { name } of selectBuild(workspaces, [...selected], true)) {
+			const found = prerequisites(name, ["build"]);
+			if (!found) return undefined;
+			for (const workspace of found) selected.add(workspace);
+		}
+	}
+	return [...selected];
+}
+
+function packageTurboTasks(dir: string): TurboTasks {
+	const file = dir === "." ? "turbo.json" : `${dir}/turbo.json`;
+	return existsSync(file)
+		? (JSON.parse(readFileSync(file, "utf8")).tasks ?? {})
+		: {};
 }
 
 export function needsWorkspaceLockfile(plan: TestPlan): boolean {
@@ -218,6 +290,15 @@ export function verificationInstallDirs(
 					if (!dir) return undefined;
 					testsByDir.add(dir);
 				}
+				break;
+			}
+			case "pr-affected": {
+				const affected = affectedInstallSeeds(
+					affectedLanes(files, undefined, undefined, readRoot),
+					workspaces,
+				);
+				if (!affected) return undefined;
+				for (const name of affected) seeds.add(name);
 				break;
 			}
 			case "pr-gate-validation": {
