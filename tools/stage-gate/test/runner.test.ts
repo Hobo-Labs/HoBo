@@ -698,6 +698,30 @@ describe("runStageGate — artifact and signature evidence", () => {
 		}
 	});
 
+	it("takes no artifact or signature evidence from a check that did not pass", async () => {
+		const claim = {
+			component_digest: DIGEST,
+			media_type: "application/wasm",
+			byte_length: "1",
+			signature_verified: "true",
+			signer_identity: "spiffe://hobo/ci",
+		};
+		const script = `console.log(${JSON.stringify(JSON.stringify(claim))})`;
+		const failed = nodeCheck("sign", `${script}; process.exit(1)`, "sign");
+		const notRun = {
+			...nodeCheck("verify", `${script}; process.exit(3)`, "verify"),
+			notRunExitCodes: [3],
+		};
+		for (const check of [failed, notRun]) {
+			const result = await runStageGate(gate([check]), { cwd: newDir() });
+			expect(result.record.checks[0]?.status).not.toBe("passed");
+			expect(result.record.signature.verified, check.checkId).toBe(false);
+			expect(result.record.artifact.digestSha256, check.checkId).toBe(
+				`sha256:${"0".repeat(64)}`,
+			);
+		}
+	});
+
 	it("defaults the descriptive signature fields to empty strings", async () => {
 		const result = await runStageGate(
 			gate([emit("sign", { signature_verified: "true" })]),
