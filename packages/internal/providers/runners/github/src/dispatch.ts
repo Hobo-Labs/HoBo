@@ -186,6 +186,9 @@ export function selectExecutionHost(
 	const candidates = (registry.byCategory.get(category) ?? [])
 		.map((record) => rankCandidate(record, ledgerView, units))
 		.sort((left, right) => {
+			if (left.totalCost !== right.totalCost) {
+				return left.totalCost - right.totalCost;
+			}
 			if (left.effectiveMarginalCost !== right.effectiveMarginalCost) {
 				return left.effectiveMarginalCost - right.effectiveMarginalCost;
 			}

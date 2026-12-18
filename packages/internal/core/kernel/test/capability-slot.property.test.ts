@@ -55,10 +55,7 @@ function assertKeysSortedDeep(value: JsonValue): void {
 	if (value === null || !isJsonObject(value)) return;
 	const keys = Object.keys(value);
 	expect(keys).toStrictEqual([...keys].sort(byCodeUnit));
-	for (const key of keys) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		assertKeysSortedDeep((value as JsonObject)[key]);
-	}
+	for (const entry of Object.values(value)) assertKeysSortedDeep(entry);
 }
 
 function assertFrozenDeep(value: JsonValue): void {
@@ -71,11 +68,11 @@ function assertFrozenDeep(value: JsonValue): void {
 function reverseKeyOrder(value: JsonValue) {
 	if (Array.isArray(value)) return value.map(reverseKeyOrder);
 	if (value === null || !isJsonObject(value)) return value;
-	const out: JsonObject = {};
-	for (const key of Object.keys(value).reverse()) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		out[key] = reverseKeyOrder((value as JsonObject)[key]);
-	}
+	const out: JsonObject = Object.fromEntries(
+		Object.entries(value)
+			.reverse()
+			.map(([key, entry]) => [key, reverseKeyOrder(entry)]),
+	);
 	return out;
 }
 

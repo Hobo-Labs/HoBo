@@ -1619,6 +1619,9 @@ and `data-models/broker.cue` and return refined **parsed domain types**
 (`src/types.ts`, including the branded `PolicyHash` derived type), so invalid
 values are unrepresentable past the boundary — core functions never re-check
 raw DTOs.
+Parsed connector settings, Yard label maps and normalized provider signal
+data are read by own property only, so keys such as `__proto__` or
+`constructor` stay data and never resolve to inherited members.
 
 ## Policy semantics
 

@@ -310,8 +310,7 @@ async function fixture(
 					response.end("{}");
 					return;
 				}
-				native = {
-					...body,
+				native = Object.assign(Object.create(null), body, {
 					name: `projects/project-one/locations/us-central1/services/${nativeName}`,
 					uri: endpoint,
 					generation: "1",
@@ -319,7 +318,7 @@ async function fixture(
 					reconciling: false,
 					terminalCondition: { state: "CONDITION_SUCCEEDED" },
 					etag: "native-revision-1",
-				};
+				});
 				response.end(
 					JSON.stringify({
 						name: "projects/project-one/locations/us-central1/operations/create-one",
@@ -481,10 +480,13 @@ async function fixture(
 				rules: [{ backends, weightStrategy: "static" }],
 			},
 		}),
-		sourceRoute = parseRoutingPlan({
-			...parseJsonObject(JSON.stringify(targetRoute)),
-			planId: "route-source",
-		});
+		sourceRoute = parseRoutingPlan(
+			Object.assign(
+				Object.create(null),
+				parseJsonObject(JSON.stringify(targetRoute)),
+				{ planId: "route-source" },
+			),
+		);
 	const journal = createDurableHostingMutationJournal({
 		...context,
 		store,

@@ -144,7 +144,7 @@ function isForm(request: Request): boolean {
 }
 
 function formJson(text: string): string {
-	const fields: Record<string, JsonValue> = {};
+	const fields: Record<string, JsonValue> = Object.create(null);
 	for (const [name, value] of new URLSearchParams(text)) {
 		fields[
 			name.replace(/_([a-z])/gu, (_, letter: string) => letter.toUpperCase())

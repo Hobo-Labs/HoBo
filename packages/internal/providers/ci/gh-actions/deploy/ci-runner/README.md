@@ -47,6 +47,11 @@ On a push whose commit file lists contain no runner image input, the workflow sk
 
 Use only when `mise oci` cannot package a required tool (for example an **asdf** backend, a vfox plugin whose hooks write outside the install dir, or **rust** from a non-mise rustup). HoBo’s pinned set (`betterleaks`, `cue`, `nats-server`, `node`, `pnpm`, `shellcheck`, `syft`, `turbo`, `z3`) uses aqua, core and GitHub-release backends and is intended to stay on the OCI path.
 
+It installs mise from the versioned installer for `mise-version.txt`
+(`MISE_VERSION`), checked against `MISE_INSTALLER_SHA256` (the same digest as
+`.github/actions/ci-runner-preflight/mise-installer.sha256`) before it runs; the
+versioned installer then checks the mise binary against its own embedded digests.
+
 If you must fall back:
 
 ```bash

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { JsonObject } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import type { Outcome, PublicJwk, Signer } from "../ports.js";
 import {
 	algorithmOf,
@@ -10,13 +11,14 @@ import {
 	refuse,
 	signCompactJws,
 	thumbprintOf,
-	verifyCompactJws,
 } from "./jose.js";
 import { isJsonNumber, isJsonObject, isJsonString } from "./json.js";
+import { verifyJws } from "./token-verifier.js";
 
 // public-contract: the DPoP proof JWT type (RFC 9449 §4.2).
 export const DPOP_JWT_TYPE = "dpop+jwt";
 export const DPOP_SKEW_MS = 60_000;
+const DPOP_LEAD_MS = DPOP_SKEW_MS - 1;
 
 export type VerifiedDpop = Readonly<{
 	jkt: string;
@@ -108,7 +110,12 @@ export function verifyDpopClaims(
 	if (!jwk.ok) return refuse("proof-invalid", jwk.error.message);
 	if (header.alg !== jwsAlgorithmOf(jwk.value))
 		return refuse("proof-invalid", "The proof algorithm does not fit the key.");
-	if (!verifyCompactJws(decoded, jwk.value))
+	const verified = verifyJws(
+		proof,
+		{ keys: [publicJwkJson(jwk.value)] },
+		{ algorithms: ["ES256", "EdDSA"] },
+	);
+	if (!verified.ok)
 		return refuse("proof-invalid", "the DPoP proof signature does not verify");
 	const { htm, htu, iat, jti, ath } = payload;
 	if (
@@ -134,10 +141,7 @@ export function verifyDpopClaims(
 		(expectedHost !== undefined && hostOf(htu) !== expectedHost)
 	)
 		return refuse("proof-invalid", "The proof URL does not match the request.");
-	if (
-		!Number.isFinite(iat) ||
-		Math.abs(iat * 1000 - expect.nowMs) >= DPOP_SKEW_MS
-	)
+	if (!isFresh(iat * 1000, expect.nowMs, DPOP_SKEW_MS, DPOP_LEAD_MS))
 		return refuse(
 			"proof-invalid",
 			"The proof timestamp is outside the permitted clock skew.",

@@ -43,7 +43,7 @@ function invalid(message: string): never {
 	throw new ResolverError("RESOLVER_OUTPUT_UNPARSEABLE", message);
 }
 function field(value: JsonObject, key: string): string {
-	const result = value[key];
+	const result = Object.hasOwn(value, key) ? value[key] : undefined;
 	if (!isJsonString(result) || !result)
 		return refuse(`Vercel component requires ${key}`);
 	return result;

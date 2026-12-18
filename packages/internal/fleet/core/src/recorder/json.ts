@@ -29,11 +29,11 @@ export function objectOf<T>(value: T): JsonObject {
 }
 
 export function textOf(data: JsonObject, field: string): string {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonString(value) ? value : "";
 }
 
 export function numberOf(data: JsonObject, field: string): number {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonNumber(value) ? value : 0;
 }

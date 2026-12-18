@@ -3,7 +3,17 @@
 Argo CD control-plane adapter for HoBo CD: observe Application status, trigger
 sync, and run `hobo.cd.argocd-sync/v1` RUNBOOK hooks (Kargo `argocd-update` parity).
 
-Consumer PACT: `contracts/pacts/cd_argocd_control.pact.json`.
+Consumer PACT: `contracts/pacts/cd_argocd_control.pact.json`. The client tests
+that reach Argo CD run against that pact through `pactBackedTransport` from
+`@hobo/testing-core`: every recorded interaction is driven through the client,
+and each test requires no unmatched request, no fidelity violation and the
+exact recorded request body. Tests of hostile responses the pact does not
+record, and tests that refuse before any request, keep their own transports.
+
+The client follows the Argo CD REST API: it reads an Application with the
+`appNamespace` query parameter and sends `appNamespace` in the sync request
+body, with `strategy: { hook: {} }` when a manual sync asks for the hook
+strategy.
 
 Register at compose time with `cdArgocdEngineRegistration` and wrap runbook
 execution with `createArgoCdRunbookExecutor`.

@@ -83,6 +83,10 @@ what a `timestamp` accepts, answers microseconds since the epoch, and answers
 `undefined` for anything else — including an instant with no offset, which
 `Date.parse` would read as local time and so differently on every host.
 
+`decodeRecordKey` rebuilds a key record as own data properties, and the
+conformance kit reads its sample values as own properties only, so a field name
+is never read from or written to `Object.prototype`.
+
 ## The engine SPI
 
 Nine ports. `datasets` and `records` are mandatory; the rest are optional, and

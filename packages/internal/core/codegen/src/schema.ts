@@ -353,20 +353,17 @@ function exampleVariantValue(
 }
 
 function mergeExampleObjects(left: JsonObject, right: JsonObject): JsonObject {
-	return Object.fromEntries(
-		[...new Set([...Object.keys(left), ...Object.keys(right)])].map((key) => {
-			const before = left[key] ?? null;
-			const after = right[key] ?? null;
-			return [
-				key,
-				Object.hasOwn(right, key)
-					? isJsonObject(before) && isJsonObject(after)
-						? mergeExampleObjects(before, after)
-						: after
-					: before,
-			];
-		}),
-	);
+	const merged = new Map(Object.entries(left));
+	for (const [key, after] of Object.entries(right)) {
+		const before = merged.get(key);
+		merged.set(
+			key,
+			isJsonObject(before) && isJsonObject(after)
+				? mergeExampleObjects(before, after)
+				: after,
+		);
+	}
+	return Object.fromEntries(merged);
 }
 
 export function serializedSchema(schema: CodegenFieldSchema): JsonValue {
