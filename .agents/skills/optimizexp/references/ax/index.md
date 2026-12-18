@@ -46,7 +46,7 @@ offline probes (`pnpm run doctor`, setup `--help`, skill mirrors, local MCP laun
 | Agent table + rules | `AGENTS.md`, `CLAUDE.md` |
 | Setup | `scripts/agent/setup-tools.sh --help` |
 | Doctor (incl. agent-tooling) | `pnpm run doctor` |
-| MCP launchers | `scripts/agent-mcp-{serena,headroom,gbrain}.sh` |
+| MCP launchers | `scripts/agent/mcp-{serena,headroom,gbrain}.sh` |
 | Skill mirrors | `pnpm run skills:mirror-check` |
 | Design tokens / UI | `site/src/styles/global.css`, `pnpm run design:lint` |
 
