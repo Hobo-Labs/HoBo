@@ -254,6 +254,28 @@ describe("plan resource → Kubernetes object", () => {
 		});
 	});
 
+	it("keeps a manifest metadata key named __proto__ as data", () => {
+		const metadata = JSON.parse(
+			'{"name":"svc","namespace":"shop","__proto__":{"team":"shop"}}',
+		);
+		const resolved = resolvedSet("camp-a", [
+			{
+				name: "svc",
+				params: {
+					manifest: {
+						apiVersion: "v1",
+						kind: "Service",
+						metadata,
+						spec: { ports: [] },
+					},
+				},
+			},
+		]);
+		const rendered = renderObjects(resolved, "default")[0]?.body.metadata;
+		expect(Object.keys(rendered ?? {})).toContain("__proto__");
+		expect(JSON.parse(JSON.stringify(rendered))).toEqual(metadata);
+	});
+
 	it.each([
 		[
 			{

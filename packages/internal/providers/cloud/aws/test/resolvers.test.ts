@@ -175,17 +175,17 @@ function formParameters(body: string | undefined): JsonObject {
 }
 
 function formString(parameters: JsonObject, key: string): string {
-	const value = parameters[key];
+	const value = Object.hasOwn(parameters, key) ? parameters[key] : undefined;
 	return isJsonString(value) ? value : "";
 }
 
 function formOptional(parameters: JsonObject, key: string): string | undefined {
-	const value = parameters[key];
+	const value = Object.hasOwn(parameters, key) ? parameters[key] : undefined;
 	return isJsonString(value) ? value : undefined;
 }
 
 function jsonText(record: JsonObject, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) ? value : "";
 }
 

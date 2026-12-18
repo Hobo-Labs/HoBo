@@ -1,4 +1,10 @@
 import {
+	allowed,
+	type Decision,
+	type ReconciliationEntry,
+	reconcileEntries,
+} from "@hobo/core/decision";
+import {
 	type PlacementReview,
 	reviewPlacementCosts,
 } from "./placement-review.js";
@@ -88,6 +94,7 @@ export type CostReconciliationStatus =
 	| "over"
 	| "under"
 	| "mixed"
+	| "unverifiable"
 	| "insufficient-window"
 	| "currency-mismatch";
 
@@ -118,6 +125,19 @@ function sumBy(
 			(totals.get(entry.resource) ?? 0) + entry.minorUnits,
 		);
 	return totals;
+}
+
+function varianceStatus(
+	decision: Decision,
+	findings: readonly CostFinding[],
+): CostReconciliationStatus {
+	if (decision.verdict === "allow") return "reconciled";
+	if (decision.verdict === "unknown") return "unverifiable";
+	const diverging = findings.filter((finding) => finding.kind !== "unrealized");
+	const over = diverging.filter((finding) => finding.varianceMinorUnits > 0);
+	const under = diverging.filter((finding) => finding.varianceMinorUnits < 0);
+	if (over.length > 0 && under.length > 0) return "mixed";
+	return over.length > 0 ? "over" : "under";
 }
 
 function total(values: Iterable<number>): number {
@@ -171,8 +191,7 @@ export function reconcileCost(
 	const findings: CostFinding[] = [];
 	let unestimatedMinorUnits = 0;
 	let unrealizedMinorUnits = 0;
-	let overLines = 0;
-	let underLines = 0;
+	const lines: ReconciliationEntry[] = [];
 
 	for (const [resource, estimated] of estimatedBy) {
 		const observed = actualBy.get(resource);
@@ -190,9 +209,13 @@ export function reconcileCost(
 		}
 		const variance = observed - estimated;
 		const allowed = (Math.abs(estimated) * tolerance) / 10_000;
+		lines.push({
+			key: resource,
+			expected: estimated,
+			observed,
+			tolerance: allowed,
+		});
 		if (Math.abs(variance) <= allowed) continue;
-		if (variance > 0) overLines += 1;
-		else underLines += 1;
 		findings.push({
 			kind: "variance",
 			resource,
@@ -206,8 +229,7 @@ export function reconcileCost(
 	for (const [resource, observed] of actualBy) {
 		if (estimatedBy.has(resource)) continue;
 		unestimatedMinorUnits += observed;
-		if (observed > 0) overLines += 1;
-		else if (observed < 0) underLines += 1;
+		lines.push({ key: resource, expected: 0, observed, tolerance: 0 });
 		findings.push({
 			kind: "unestimated",
 			resource,
@@ -226,14 +248,10 @@ export function reconcileCost(
 	return {
 		deploymentId: input.deploymentId,
 		currency: input.currency,
-		status:
-			overLines > 0 && underLines > 0
-				? "mixed"
-				: overLines > 0
-					? "over"
-					: underLines > 0
-						? "under"
-						: "reconciled",
+		status: varianceStatus(
+			reconcileEntries(lines, allowed("no charged lines to compare")),
+			findings,
+		),
 		coverage,
 		totals: {
 			estimatedMinorUnits,

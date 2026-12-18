@@ -252,9 +252,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `packages/internal/providers/<name>` (the groups are read from `pnpm-workspace.yaml`; before that, any change
   under a group read as a removed package and ran the whole workspace). Root build inputs (workspace, behavior-changing turbo config, tsconfig, biome, toolchain pins,
   vendored sources) run the whole workspace. A `mise.toml` or `mise.lock` diff that only touches a tool no
-  Main-gate full-history gitleaks uses `scripts/ci/gitleaks-main-scan.mts` with a committed baseline
-  (`docs/ci/gitleaks-main-baseline.sha`) so `workflow_dispatch` scans `baseline..HEAD` without
-  `--refetch`, and raises full-scan timeouts when no baseline applies. Package task runs (`gitleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not. Scripts-only root manifest edits and root `//#` task edits
+  package task runs (`betterleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not.
+  The main-gate secret scan (`scripts/ci/betterleaks-main-scan.mts`) scans a push's landed range, and
+  other events scan `baseline..HEAD` from the committed `.github/betterleaks-main-baseline.sha`; with no
+  usable baseline it refetches every blob and scans full history under longer timeouts. Scripts-only root manifest edits and root `//#` task edits
   stay scoped by comparing root files with the diff base; `globalDependencies` additions and removals
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
@@ -1100,6 +1101,9 @@ Two script tests were wrong about the tree they guard:
   did not recognise while still listing that config as required, so it failed behind the first
   failure. The test now loads the configs with `CI` set and accepts both forms, written with
   `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
+  The test imports the configs through `scripts/lib/ts-loader.mts`, because the core configs
+  re-export `scripts/ci/vitest-core.js`, which exists only as `vitest-core.ts`: Vitest resolves that
+  specifier and plain Node did not, so the test failed with `ERR_MODULE_NOT_FOUND` before checking a pin.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
@@ -1311,3 +1315,5 @@ after each download is unchanged, so a retry can only produce the same verified 
 The optimizexp visual-discovery fixture now creates scripts/checks before writing the token contract, and the verify-dev-bootstrap mutation scratch creates scripts/dev before copying bootstrap.sh, so both harnesses run after the scripts move.
 
 `codegen-drift.mts` reads the shared codegen inputs once per run, `ci-lanes.mts` reads the workspace inventory once per plan, `route-runner.mts` parses `.hobo/ci.json` once per decision, and `dependent-tests.mts` reads each working-tree and base file once per run; the digests and plans are unchanged.
+
+A package's CLEAN stamp in `codegen-drift.mts` also covers its `package.json` and `@hobo/core`'s `src/cue.ts`. Codegen reads the manifest to choose between importing `@hobo/core/cue` and writing a vendored copy of that runtime, so adding or removing the dependency changes the generated parsers; before, a stamp from the old manifest let that drift pass until a full `codegen:check` ran.

@@ -133,6 +133,21 @@ describe("parseOpenApi", () => {
 			"only local #/components/parameters refs are supported",
 		],
 		[
+			"a parameter ref named constructor",
+			'openapi: 3.0.0\ncomponents: { parameters: {} }\npaths:\n  /a:\n    get:\n      parameters: [{ $ref: "#/components/parameters/constructor" }]',
+			"cannot resolve",
+		],
+		[
+			"a parameter ref named __proto__",
+			'openapi: 3.0.0\ncomponents: { parameters: {} }\npaths:\n  /a:\n    get:\n      parameters: [{ $ref: "#/components/parameters/__proto__" }]',
+			"cannot resolve",
+		],
+		[
+			"a parameter ref named toString",
+			'openapi: 3.0.0\ncomponents: { parameters: {} }\npaths:\n  /a:\n    get:\n      parameters: [{ $ref: "#/components/parameters/toString" }]',
+			"cannot resolve",
+		],
+		[
 			"a path parameter missing from the path",
 			"openapi: 3.0.0\npaths:\n  /a:\n    get:\n      parameters: [{ name: id, in: path }]",
 			'path parameter "id" does not appear in the path',

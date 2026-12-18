@@ -86,6 +86,34 @@ missing receipts, and the 3916 MB and 15701 MB budgets observed on run
 49175840545 and main run 49177458021. Use actual memory and worker counts
 when estimating elapsed time for a CPU request.
 
+`SkipPropagation` models how GitHub Actions settles the jobs before the PR
+impact gate. Each job ends `success`, `failure`, `cancelled` or `skipped`. A
+job whose `if` has no status function gets an implicit `success()`, which is
+false when any job it needs, directly or through others, did not succeed. So a
+skipped `stack-top` skips every such job below it, unless that job uses
+`always()` or `!cancelled()`. `GateSound` requires the gate to report on every
+merge group and every pull request it is required for, and to pass exactly when
+every selected lane succeeded; groups that `validate` did not plan are
+deselected, not missing. A merge group reports even when it is cancelled.
+When `validate` passes on one runner it reports the gate's checks itself and
+the gate job is skipped; `GateSound` then requires that every selected lane
+succeeded.
+Five mutations must fail: the split relay without a status function (the bug
+that failed every merge group on 2026-12-17), the gate without a status
+function, the gate with `!cancelled()` instead of `always()` for merge groups,
+and the gate ignoring the plan or the groups.
+
+`tests/skip-propagation.mts` parses the gate job of every workflow in
+`REQUIRED_CHECK_GATES` (`scripts/checks/lint-actions.ts`), builds its `needs`
+graph and settles it with `scripts/ci/job-results.mts`, which evaluates each
+real `if` with GitHub's status-function semantics. It enumerates events, stack
+position, attempts, groups, whether `validate` reported, run cancellation, each lane's result and both
+recovery probes, and compares the gate's own `GATE` expression with GateSound in
+every case. The copy of `hobo-ci.yml` from before the fix in
+`scripts/test/fixtures/skip-propagation-hobo-ci.yml` must fail a clean split
+merge group. `pnpm run actions:lint` holds every workflow to the same rule
+statically.
+
 `SuiteReuse` checks that the pricing and affected lanes can credit only
 completed whole suites in this PR batch. It models different commands,
 unit lifecycle hooks, browser contexts and integration checks as distinct.

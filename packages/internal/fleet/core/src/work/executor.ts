@@ -94,6 +94,10 @@ function decode<T>(read: () => T): T | undefined {
 	}
 }
 
+function offerExpired(expiresAtMs: number, nowMs: number): boolean {
+	return !Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs;
+}
+
 export function executor(
 	deps: Readonly<{
 		self: DeviceKeys;
@@ -362,7 +366,7 @@ export function executor(
 			return;
 		const nowMs = deps.now();
 		const expiresAtMs = Date.parse(offer.expiresAt);
-		if (expiresAtMs <= nowMs || held.has(digest)) return;
+		if (offerExpired(expiresAtMs, nowMs) || held.has(digest)) return;
 		for (const [seen, until] of handled)
 			if (until <= nowMs) handled.delete(seen);
 		if (handled.has(digest)) return;
@@ -395,7 +399,7 @@ export function executor(
 		const { offer, digest } = planned;
 		const fleet = parseFleetId(offer.fleet);
 		if (!accepting || held.has(digest)) return;
-		if (Date.parse(offer.expiresAt) <= deps.now()) return;
+		if (offerExpired(Date.parse(offer.expiresAt), deps.now())) return;
 		if (bus.status() !== "connected") {
 			log("hobo_fleet_claims_unreachable", {
 				digest,

@@ -79,6 +79,10 @@ function constantTimeEquals(a: string, b: string): boolean {
 	return timingSafeEqual(left, right);
 }
 
+function isInstant(value: Instant): boolean {
+	return Number.isSafeInteger(value);
+}
+
 export function createOneTimeActionStore(
 	cipher: ActionCipher,
 ): OneTimeActionStore {
@@ -87,10 +91,10 @@ export function createOneTimeActionStore(
 
 	return {
 		async put(input) {
-			if (input.expiresAt <= 0) {
+			if (!isInstant(input.expiresAt) || input.expiresAt <= 0) {
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
-					"a one-time action needs a positive expiry",
+					"a one-time action needs a positive whole-millisecond expiry",
 				);
 			}
 			actions.set(input.id, {
@@ -112,6 +116,13 @@ export function createOneTimeActionStore(
 		},
 
 		async redeem(input) {
+			if (!isInstant(input.now)) {
+				auditLog.push({ id: input.id, outcome: "denied", at: 0 });
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"one-time action cannot be redeemed against an unknown clock",
+				);
+			}
 			const stored = actions.get(input.id);
 			if (stored === undefined) {
 				auditLog.push({ id: input.id, outcome: "denied", at: input.now });
@@ -159,6 +170,12 @@ export function createOneTimeActionStore(
 		},
 
 		async expire(now) {
+			if (!isInstant(now)) {
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"one-time actions cannot be expired against an unknown clock",
+				);
+			}
 			let removed = 0;
 			for (const [id, stored] of actions) {
 				if (stored.expiresAt <= now) {

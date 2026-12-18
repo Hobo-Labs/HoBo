@@ -38,7 +38,7 @@ function cloudflare(status: number, body: string) {
 	return createCloudflareDnsProvider({
 		apiToken: "test-token",
 		zoneId: "zone-1",
-		apiBase: "https://api.cloudflare.com/v4",
+		apiBase: "https://api.cloudflare.com/client/v4",
 		fetchImpl: respond(status, body),
 	});
 }

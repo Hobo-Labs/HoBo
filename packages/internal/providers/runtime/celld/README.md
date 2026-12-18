@@ -11,6 +11,9 @@ This is **not**:
 
 It **is** a Camp runtime adapter: overlay-required, operator port private, CAS bucket (`s3`/`gs`/`r2`), one fleet per trust boundary. Bindles still author `actor()`. Workers/Wrangler is a scored Camp escape.
 
+`parseCelldRuntimeConfig` reads required fields as own properties only, so a
+field such as `constructor` is never satisfied by an inherited member.
+
 ## Live lane
 
 Live baremetal / deploy / Worker-module tests require the pinned `celld`
