@@ -660,6 +660,23 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
+	it("prunes completed tombstones once the store clock is past retention", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		for (let index = 0; index < 17; index += 1) {
+			clock += HALF_DAY_MS;
+			await store.acceptWebhook(delivery(`tick-${index}`));
+		}
+		await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
+		expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
+			duplicate: false,
+		});
+	});
+
 	it("keeps tombstones from an inbox created before the store clock column", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "ci-inbox-"));
 		const path = join(directory, "inbox.sqlite");

@@ -7,7 +7,7 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install`.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install --locked` with the user's global mise config set aside (`MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml`). `--locked` keeps `mise.lock` as committed: without it, a local mise older or newer than the pinned one rewrites the lockfile on every setup. Setting the global config aside keeps personal tools from the dotfiles, which are not in `mise.lock`, out of the locked install.
 
 The tool doctor checks all tracked CUE files with the pinned formatter. After a
 CUE upgrade, run `git ls-files -z '*.cue' | xargs -0 cue fmt` using the pinned
@@ -26,7 +26,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
 
-Commit **both** `mise.toml` and `mise.lock`. CI and agents run `mise install` (not `mise install --lock` alone without the lockfile).
+Commit **both** `mise.toml` and `mise.lock`. CI, agent setup and the pre-commit `lint:shell:changed` check run `mise install --locked`, which never rewrites `mise.lock`; only `mise lock` regenerates it.
 
 ## Lockfile (`mise.lock`)
 
@@ -131,7 +131,7 @@ Self-hosted **`runs-on: hobo`** jobs use a container built from this repo’s **
 - **Tool layers** — `[oci]` in [`mise.toml`](../../mise.toml); build with **`MISE_EXPERIMENTAL=1`** and pinned mise ([`mise-version.txt`](../../packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt)) on **native Linux** (arm64 or x64, no cross-build).
 - **Operator command** — `bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh` (see [`packages/internal/ci/core/RUNNER-QUEUE.md`](../../packages/internal/ci/core/RUNNER-QUEUE.md)).
 
-Preflight: `node --no-warnings scripts/ci/runner-preflight.mts` (Node 24 native TS; no `pnpm install` / tsx required before CI steps). Runner contract probes invoke every tool with `mise exec -- <tool> …` from the repo root rather than executing mise shims directly; `cue`, `go`, `betterleaks` and `syft` answer `version` instead of `--version`. `build.sh` also verifies `mise exec -- shellcheck --version` before the OCI build. Release sparse checkouts include `.mise/locks` so backend sidecars such as turbo's aube lock remain available. After `mise.lock` changes, rebuild `hobo-ci-worker:local` on the box so the OCI layer ships new tools. Fallback monolithic Dockerfile: [`deploy/ci-runner/README.md`](../../packages/internal/providers/ci/gh-actions/deploy/ci-runner/README.md).
+Preflight: `node --no-warnings scripts/ci/runner-preflight.mts` (Node 24 native TS; no `pnpm install` / tsx required before CI steps). Runner contract probes invoke every tool with `mise exec -- <tool> …` from the repo root rather than executing mise shims directly; `cue`, `go`, `betterleaks` and `syft` answer `version` instead of `--version`. `build.sh` also verifies `mise exec -- shellcheck --version` before the OCI build. Release sparse checkouts include `.mise/locks` so backend sidecars such as turbo's aube lock remain available. After `mise.lock` changes, rebuild `hobo-ci-worker:local` on the box so the OCI layer ships new tools. Fallback monolithic Dockerfile: [`packages/internal/providers/ci/gh-actions/deploy/ci-runner/README.md`](../../packages/internal/providers/ci/gh-actions/deploy/ci-runner/README.md).
 
 ## Cursor Cloud bot babysit bootstrap
 
