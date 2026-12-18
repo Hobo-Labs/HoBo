@@ -563,31 +563,6 @@ describe("runStageGate — artifact and signature evidence", () => {
 		expect(result.record.signature.verified).toBe(false);
 	});
 
-	it("ignores artifact and signature evidence from a failed check", async () => {
-		const result = await runStageGate(
-			gate([
-				nodeCheck(
-					"forged",
-					`console.log(${JSON.stringify(
-						JSON.stringify({
-							component_digest: DIGEST,
-							media_type: "application/wasm",
-							byte_length: "1024",
-							signature_verified: "true",
-						}),
-					)});process.exit(1)`,
-					"build",
-				),
-			]),
-			{ cwd: newDir() },
-		);
-		expect(result.record.status).toBe("failed");
-		expect(result.record.artifact.digestSha256).toBe(
-			`sha256:${"0".repeat(64)}`,
-		);
-		expect(result.record.signature.verified).toBe(false);
-	});
-
 	it("adopts artifact evidence from either digest key", async () => {
 		for (const key of ["component_digest", "digest_sha256"]) {
 			const result = await runStageGate(
@@ -720,6 +695,30 @@ describe("runStageGate — artifact and signature evidence", () => {
 			// because a check that printed something unexpected is a check whose
 			// result nobody should be inferring.
 			expect(result.record.signature.verified, value).toBe(false);
+		}
+	});
+
+	it("takes no artifact or signature evidence from a check that did not pass", async () => {
+		const claim = {
+			component_digest: DIGEST,
+			media_type: "application/wasm",
+			byte_length: "1",
+			signature_verified: "true",
+			signer_identity: "spiffe://hobo/ci",
+		};
+		const script = `console.log(${JSON.stringify(JSON.stringify(claim))})`;
+		const failed = nodeCheck("sign", `${script}; process.exit(1)`, "sign");
+		const notRun = {
+			...nodeCheck("verify", `${script}; process.exit(3)`, "verify"),
+			notRunExitCodes: [3],
+		};
+		for (const check of [failed, notRun]) {
+			const result = await runStageGate(gate([check]), { cwd: newDir() });
+			expect(result.record.checks[0]?.status).not.toBe("passed");
+			expect(result.record.signature.verified, check.checkId).toBe(false);
+			expect(result.record.artifact.digestSha256, check.checkId).toBe(
+				`sha256:${"0".repeat(64)}`,
+			);
 		}
 	});
 
