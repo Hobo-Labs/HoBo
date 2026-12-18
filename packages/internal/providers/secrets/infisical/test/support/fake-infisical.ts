@@ -389,24 +389,28 @@ export function createFakeInfisical(): FakeInfisical {
 			if (request.method === "GET" && memberships) {
 				if (access === undefined) return error(401, "Token expired or invalid");
 				const projectId = decodeURIComponent(memberships[1] ?? "");
+				const offset = Number(url.searchParams.get("offset") ?? "0");
+				const limit = Number(url.searchParams.get("limit") ?? "100");
 				return json({
-					identityMemberships: identities.flatMap((identity) =>
-						identity.kind !== "oidc" ||
-						identity.identityId !== access.identityId ||
-						identity.projects?.[projectId] === undefined
-							? []
-							: [
-									{
-										identityId: identity.identityId,
-										roles: [{ role: identity.projects[projectId] }],
-										identity: {
-											id: identity.identityId,
-											name: identity.identityId,
-											projectId,
+					identityMemberships: identities
+						.flatMap((identity) =>
+							identity.kind !== "oidc" ||
+							identity.identityId !== access.identityId ||
+							identity.projects?.[projectId] === undefined
+								? []
+								: [
+										{
+											identityId: identity.identityId,
+											roles: [{ role: identity.projects[projectId] }],
+											identity: {
+												id: identity.identityId,
+												name: identity.identityId,
+												projectId,
+											},
 										},
-									},
-								],
-					),
+									],
+						)
+						.slice(offset, offset + limit),
 				});
 			}
 			if (!url.pathname.startsWith("/api/v4/secrets"))
