@@ -409,3 +409,5 @@ DiscoveryCoverage tracks one arbitrary simple source-to-target path across a com
 EventResult instantiates the compiled event fold for the winner and an arbitrary rival. Independent cash, delay, failure mass and admission formulas flow through the solver invariant for complete, exhausted and partial searches. Ten mutations exercise both sides of the comparison.
 
 EventPivot isolates one event for the invoice proof. At the marked position the full accumulator equals the prefix extended by that event. Each subsequent step preserves the same relation with the marked event applied last. All nine compiled and reference registers agree, including the hard budget check at zero probability. The projection operates on evaluated events of a fixed plan and leaves assignment order and diagnostic positions unchanged.
+
+FrontierRanks connects a reverse scan of dense array slots to the original sparse search ranks. Each splice preserves relative order, retains exactly the intended members and leaves the next lower slot unchanged. Appending the new rank preserves order and fits the declared visit limit. This supplies the ordered traversal used by the earliest minimum proof.
