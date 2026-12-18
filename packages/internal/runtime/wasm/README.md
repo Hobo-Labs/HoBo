@@ -29,7 +29,8 @@ application fetch handler runs.
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,
 `$HOBO_HOME/tools/wasmtime`, `PATH`, then downloads the pinned release into
 `$HOBO_HOME/tools` (atomic temp-file + rename, so concurrent ensures never see a
-partial binary). `WASMTIME_ARCHIVES` pins the sha256 of the release archive for
+partial binary). `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
+`WASMTIME_ARCHIVES` pins the sha256 of the release archive for
 each supported platform (`x86_64`/`aarch64` on Linux and macOS). The download is
 refused before extraction when its digest differs, and on any platform without
 a pin; there, install Wasmtime yourself and set `HOBO_WASMTIME_BIN`.

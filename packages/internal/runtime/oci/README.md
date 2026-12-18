@@ -16,6 +16,10 @@ the request body of every method except `GET` and `HEAD`. When kubectl is
 missing, `ensureKubectlBinary` downloads the pinned release and installs it
 only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform.
 
+`ensureKubectlBinary` keeps the pinned kubectl in `tools/` under the `hoboHome` it is
+given, else under the HoBo home its environment resolves to (`resolveHoboHome` from
+`@hobo/core/hobo-home`). It has no temp-directory fallback.
+
 ## Kubectl transport (PACT boundary)
 
 All cluster I/O goes through `KubectlTransport` — an HTTP-shaped port matching
