@@ -51,12 +51,12 @@ function canonical(value: JsonValue): string {
 function sortKeys(value: JsonValue | undefined): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (!value || !isJsonObject(value)) return value ?? null;
+	// SAFETY: assertion to `value as JsonBag` is required at this boundary.
+	const entries = new Map(Object.entries(value as JsonBag));
 	return Object.fromEntries(
-		// SAFETY: assertion to `value as JsonBag` is required at this boundary.
-		Object.keys(value as JsonBag)
+		[...entries.keys()]
 			.sort()
-			// SAFETY: assertion to `value as JsonBag` is required at this boundary.
-			.map((key) => [key, sortKeys((value as JsonBag)[key] ?? null)]),
+			.map((key) => [key, sortKeys(entries.get(key) ?? null)]),
 	);
 }
 
