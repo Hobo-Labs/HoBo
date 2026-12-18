@@ -13,10 +13,11 @@ import {
 	healthReason,
 	memberName,
 } from "./policy.js";
-import type {
-	BillingPeriod,
-	FleetUsageMeasurement,
-	FleetUsageUnit,
+import {
+	type BillingPeriod,
+	type FleetUsageMeasurement,
+	type FleetUsageUnit,
+	fleetUsageTrend,
 } from "./usage.js";
 
 export const FLEET_OFFER_TIERS = ["free", "prepaid", "payg"] as const;
@@ -183,8 +184,13 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 			unknowns.push(`${allowance.unit}:workload-not-measured`);
 			continue;
 		}
-		const spent = amount(own?.observation.usage, allowance.unit) ?? 0;
-		const projected = spent + (workload / elapsed) * remaining;
+		const { baseline, ratePerMs } = fleetUsageTrend(
+			allowance.unit,
+			workload,
+			amount(own?.observation.usage, allowance.unit) ?? 0,
+			elapsed,
+		);
+		const projected = baseline + ratePerMs * remaining;
 		if (allowance.included === undefined) {
 			unknowns.push(`${allowance.unit}:allowance-unknown`);
 			continue;

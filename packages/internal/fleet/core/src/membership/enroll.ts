@@ -23,6 +23,7 @@ import {
 	type TokenList,
 	TokenListSchema,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import {
 	type FleetId,
 	type MemberId,
@@ -46,7 +47,6 @@ import {
 	personSubject,
 	principalKey,
 	refuse,
-	sha256Hex,
 	withRetry,
 } from "./context.js";
 import {
@@ -342,11 +342,14 @@ export async function enroll(
 				existing.record.memberships.some(
 					(m) => m.fleet === request.fleet || request.fleet === "",
 				)
-			)
+			) {
+				const proven = await reenrollmentProven(ctx, index, subject, caller);
+				if (!proven.ok) return proven;
 				return {
 					ok: true,
 					value: await enrollmentResponse(ctx, existing.record),
 				};
+			}
 			return refuse(
 				"key-known",
 				"this identity key is enrolled in another fleet",
@@ -366,6 +369,38 @@ export async function enroll(
 						},
 		});
 	});
+}
+
+async function reenrollmentProven(
+	ctx: Ctx,
+	index: MembershipIndex,
+	subject: Subject,
+	caller: VerifiedToken | undefined,
+): Promise<Outcome<true>> {
+	const { proof } = subject.request;
+	switch (proof.case) {
+		case "bootstrapToken":
+			return index.tokens.get(sha256Hex(proof.value))?.record.consumedBy ===
+				subject.memberId
+				? { ok: true, value: true }
+				: refuse(
+						"key-known",
+						"this identity key was enrolled with another proof",
+					);
+		case "personToken": {
+			const admitted = await admitPerson(ctx, subject, proof.value, caller);
+			return admitted.ok ? { ok: true, value: true } : admitted;
+		}
+		case "oidcAssertion": {
+			const admitted = await admitWorkload(ctx, subject, proof.value);
+			return admitted.ok ? { ok: true, value: true } : admitted;
+		}
+		default:
+			return refuse(
+				"unauthenticated",
+				"enrollment needs a bootstrap token, a person token or an OIDC assertion",
+			);
+	}
 }
 
 async function admit(

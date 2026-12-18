@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 The repository-wide rules at the start of [AGENTS.md](AGENTS.md) apply to Claude
 and every plugin or skill. Preserve training input comments.
 Track outstanding work in HoBo Linear. Keep planning and design documents
@@ -20,11 +22,10 @@ The repo-local **sdlc** skill coordinates implementation and review under the re
 This repo is wired with the agent tools listed in the docs/development/agent-tooling.md table for Claude Code, Cursor, and Codex (Superpowers also targets GitHub Copilot CLI) — see **[`AGENTS.md`](AGENTS.md)** for the full table and **[`docs/development/agent-tooling.md`](docs/development/agent-tooling.md)** for setup/keys/risks. Quick map:
 - **superpowers** (`obra/Superpowers`) — plugin: code-review, TDD, and debugging workflows; store planning and design documents externally; enabled repo-wide via `.claude/settings.json`; loads at session start.
 - **mattpocock/skills** — engineering disciplines incl. **`grilling`** (design interviews without creating ADRs), `domain-modeling`, `codebase-design`, `tdd`; checked in, no setup.
-- **caveman** — terse-output compression (active by default; `/caveman` to adjust).
 - **impeccable** (`pbakaus/impeccable`) — design skill (23 commands: `/impeccable shape|critique|audit|polish`, dials like `bolder`/`quieter`). **Always-on for UI/TUI/dashboard work** — do not wait to be asked (see **AGENTS.md “Visual quality”**). `PRODUCT.md` holds product truth; visual tokens and components live in source. Do not run commands that write design documents into the repository. Its daily phone-home (from `scripts/context.mjs` run as a command — the hook does **not** fetch) is disabled by `IMPECCABLE_NO_UPDATE_CHECK=1` in `.claude/settings.json`, which covers Claude Code sessions; the config-file opt-out is cwd-relative and misses subdirectories; it installs a per-edit hook for Codex/Cursor/Copilot only.
 - **Higgsfield MCP** — official hosted image/video generation (`mcp__higgsfield__*`); account OAuth, no key in-repo, needs human approval before use.
 - **ponytail** — minimalist-solution skill (YAGNI/stdlib-first); `/ponytail`, `/ponytail-review`, `/ponytail-audit` (invocation-based, no keys).
-- **headroom** — MCP server compressing context fed to the model (`mcp__headroom__*`).
+- **headroom** and **Serena** — opt-in MCP servers, not in the committed configs (see AGENTS.md “MCP wiring”).
 - **gbrain** — MCP server for knowledge-graph memory (needs `gbrain init` + an embedding key; **sends content to that provider**).
 
 Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
