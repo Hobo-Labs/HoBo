@@ -80,6 +80,43 @@ describe("PAM gateway complete secretless broker", () => {
 		await gw.stop();
 	});
 
+	it("refuses an elevated token minted for another subject", async () => {
+		const issuer = createTestElevatedIssuer();
+		const gw = createTeleportPamGateway({
+			isolationClass: "production",
+			elevatedTrust: { issuer: issuer.issuerUrl, verify: issuer.verify },
+		});
+		await gw.start({
+			stationId: "sp",
+			tenant: "acme",
+			isolationClass: "production",
+			trustDomain: "t",
+		});
+		const alice = await mintElevatedAccessCapability({
+			subject: "user:alice",
+			isolationClass: "production",
+			issuedBy: "cp",
+			evidence: { kind: "break-glass", ref: "bg1" },
+			issuer,
+		});
+		await expect(
+			gw.brokerSession({
+				subject: "user:mallory",
+				target: "ssh:x",
+				preferSecretless: true,
+				elevatedToken: alice.token,
+			}),
+		).rejects.toMatchObject({ code: "elevated-subject-mismatch" });
+		const own = await gw.brokerSession({
+			subject: "user:alice",
+			target: "ssh:x",
+			preferSecretless: true,
+			elevatedToken: alice.token,
+		});
+		expect(own.kind).toBe("teleport");
+		await gw.stop();
+	});
+
 	it("hands a local session to a resident protocol adapter", async () => {
 		const gw = createNativePamGateway({ isolationClass: "development" });
 		await gw.start({

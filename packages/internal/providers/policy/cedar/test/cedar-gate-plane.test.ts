@@ -31,7 +31,41 @@ function fetchReturning(
 	};
 }
 
+function decodeCedarEntityId(literal: string): string {
+	const quoted = /^[A-Z][A-Za-z]*::"((?:[^"\\]|\\.)*)"$/u.exec(literal);
+	if (!quoted?.[1]) throw new Error(`not a Cedar entity literal: ${literal}`);
+	return quoted[1].replace(
+		/\\(?:u\{([0-9a-fA-F]{1,6})\}|(.))/gu,
+		(_escape, hex: string | undefined, char: string | undefined) =>
+			hex === undefined
+				? ({ n: "\n", r: "\r", t: "\t", "0": "\0" }[char ?? ""] ?? char ?? "")
+				: String.fromCodePoint(Number.parseInt(hex, 16)),
+	);
+}
+
 describe("createCedarGatePlane", () => {
+	it("keeps ids literal inside Cedar entity strings", () => {
+		for (const id of [
+			"adm\\u{69}n",
+			'u1" || principal == User::"admin',
+			"line\nbreak\u0000",
+			"trailing\\",
+		]) {
+			const cedarRequest = buildCedarRequest({
+				request: {
+					...request,
+					subject: { kind: "user", id },
+					action: id,
+					resource: { kind: "bindle", id },
+				},
+				costQuota,
+			});
+			expect(decodeCedarEntityId(cedarRequest.principal)).toBe(id);
+			expect(decodeCedarEntityId(cedarRequest.action)).toBe(id);
+			expect(decodeCedarEntityId(cedarRequest.resource)).toBe(id);
+		}
+	});
+
 	it("maps the Policy IR request onto Cedar entity literals", () => {
 		const cedarRequest = buildCedarRequest({ request, costQuota });
 		expect(cedarRequest.principal).toBe('User::"u1"');

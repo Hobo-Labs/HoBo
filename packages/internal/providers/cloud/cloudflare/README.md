@@ -222,6 +222,11 @@ Uses Temporary Accounts (PoW) → `wrangler deploy` with temp creds (not
 `--temporary`, which races Containers apply). Image is a registry URI —
 Cloudflare pulls it.
 
+The proxy Worker mints the one admin key only for the provisioner's random
+bootstrap token. `wrangler.jsonc` binds just its SHA-256 digest
+(`HOBO_BOOTSTRAP_DIGEST`), never the token. The Worker hashes the presented
+token and compares the digests with `crypto.subtle.timingSafeEqual`.
+
 **Anonymous Temporary Convex self-host fails closed** under zero project
 API keys (`@hobo/data-convex` `provisionConvexBackendAnonymous` rejection
 matrix). Cloudflare Temporary Containers apply returns **403**; opt in with

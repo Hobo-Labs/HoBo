@@ -76,6 +76,9 @@ function sdkFixture(changeOnSecondRead = false, duplicatePassword = false) {
 			create: async () => {
 				throw new Error("unexpected create");
 			},
+			delete: async () => {
+				throw new Error("unexpected delete");
+			},
 			put: async (item) => {
 				writes.push(structuredClone(item));
 				current = { ...item, version: item.version + 1 };
