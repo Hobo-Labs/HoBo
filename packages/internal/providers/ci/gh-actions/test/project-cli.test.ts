@@ -147,7 +147,7 @@ it("checks reviewed environment requirements against explicitly approved mounted
 		"account",
 		"--trusted-secrets-sha256",
 		digest,
-		"--allow-secret",
+		"--allow-secret-name",
 		"CONTROL_TOKEN",
 	];
 	let output = "";
@@ -166,8 +166,8 @@ it("checks reviewed environment requirements against explicitly approved mounted
 		runCiProjectCli(
 			args.filter(
 				(_part, i) =>
-					i !== args.indexOf("--allow-secret") &&
-					i !== args.indexOf("--allow-secret") + 1,
+					i !== args.indexOf("--allow-secret-name") &&
+					i !== args.indexOf("--allow-secret-name") + 1,
 			),
 		),
 	).rejects.toThrow("operator-approved");
