@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { YardRuntime } from "@hobo/commands";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 import type { BindleDefinition } from "@hobo-labs/sdk";
 import { camp } from "@hobo-labs/sdk/primitives/camps";
 import { type Yard, yard } from "@hobo-labs/sdk/primitives/yards";
@@ -168,7 +169,7 @@ export function initBareMetalYard(
 		);
 	}
 	const config = scaffoldBareMetalYardConfig(options);
-	mkdirSync(hoboHome, { recursive: true });
+	ensureHoboHome(hoboHome);
 	mkdirSync(config.dataDir, { recursive: true });
 	writeFileSync(configPath, `${JSON.stringify(config, null, "\t")}\n`, "utf8");
 	return { config, configPath };
