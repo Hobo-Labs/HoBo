@@ -60,7 +60,7 @@ jobs:
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
-    permissions: &validation-permissions
+    permissions:
       actions: read
       checks: write
       contents: read
@@ -319,18 +319,21 @@ jobs:
           cache-name: ${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}
       - name: Report the gate under the required check names
         id: gate
-        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == ''
+        continue-on-error: true
+        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == '' && (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: "true"
+          REPORT_GATE_JOB: PR impact gate
         run: &report-gate |
           set -euo pipefail
           conclusion=failure
           [ "$GATE" = true ] && conclusion=success
           pids=()
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
-            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
+            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)" \
+            ${REPORT_GATE_JOB:+"$REPORT_GATE_JOB"}; do
             (
               result="$conclusion"
               summary="Result of PR impact gate."
@@ -368,7 +371,11 @@ jobs:
     if: ${{ !cancelled() && needs.relay-validate-parts.result == 'success' }}
     runs-on: ${{ needs.relay-validate-parts.outputs.runner }}
     timeout-minutes: *validation-timeout
-    permissions: *validation-permissions
+    permissions: &validation-permissions
+      actions: read
+      contents: read
+      packages: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
