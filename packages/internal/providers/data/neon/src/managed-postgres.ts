@@ -204,7 +204,7 @@ function quota(value: JsonObject | undefined): NeonManagedQuota {
 	)
 		return refuse("Neon requires every finite provider quota");
 	for (const field of QUOTA_FIELDS) {
-		const number = value[field];
+		const number = Object.hasOwn(value, field) ? value[field] : undefined;
 		if (!isJsonNumber(number) || !Number.isSafeInteger(number) || number <= 0)
 			return refuse("Neon requires every finite provider quota");
 	}
