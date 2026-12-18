@@ -612,6 +612,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting
@@ -874,7 +879,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
