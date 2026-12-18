@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	mkdirSync,
@@ -13,6 +14,7 @@ import {
 	ensureKubectlBinary,
 	isKubectlPresent,
 	kubectlToolsPath,
+	PINNED_KUBECTL_SHA256,
 	PINNED_KUBECTL_VERSION,
 } from "../src/kubectl-ensure.js";
 
@@ -234,6 +236,8 @@ describe("isKubectlPresent", () => {
 });
 
 describe("the download lane", () => {
+	let served: Record<string, string> = {};
+
 	async function withFakeServer<T>(
 		options: { fail?: boolean; produceBroken?: boolean },
 		run: () => Promise<T>,
@@ -241,10 +245,15 @@ describe("the download lane", () => {
 		const payload = options.produceBroken
 			? `process.exit(1);`
 			: `if (!process.argv.includes("--output=json")) process.exit(1);\nprocess.stdout.write(JSON.stringify({ clientVersion: { gitVersion: "v${PINNED_KUBECTL_VERSION}" } }));\nprocess.exit(0);`;
+		const body = `#!/usr/bin/env node\n${payload}\n`;
+		const digest = createHash("sha256").update(body).digest("hex");
+		served = Object.fromEntries(
+			Object.keys(PINNED_KUBECTL_SHA256).map((triple) => [triple, digest]),
+		);
 		vi.stubGlobal("fetch", async () =>
 			options.fail
 				? new Response(null, { status: 404, statusText: "Not Found" })
-				: new Response(`#!/usr/bin/env node\n${payload}\n`),
+				: new Response(body),
 		);
 		const saved = process.env.PATH;
 		process.env.PATH = dirname(process.execPath);
@@ -260,7 +269,12 @@ describe("the download lane", () => {
 	it("downloads into the managed tools directory and reports the source", async () => {
 		const home = scratch();
 		const resolved = await withFakeServer({}, () =>
-			ensureKubectlBinary({ hoboHome: home, env: {}, download: true }),
+			ensureKubectlBinary({
+				hoboHome: home,
+				env: {},
+				download: true,
+				releaseSha256: served,
+			}),
 		);
 		expect(resolved.source).toBe("downloaded");
 		expect(resolved.binPath).toBe(kubectlToolsPath(home));
@@ -274,6 +288,7 @@ describe("the download lane", () => {
 				hoboHome: scratch(),
 				env: {},
 				download: true,
+				releaseSha256: served,
 				emitProgress: (message) => messages.push(message),
 			}),
 		);
@@ -284,7 +299,12 @@ describe("the download lane", () => {
 	it("runs without a progress callback", async () => {
 		await expect(
 			withFakeServer({}, () =>
-				ensureKubectlBinary({ hoboHome: scratch(), env: {}, download: true }),
+				ensureKubectlBinary({
+					hoboHome: scratch(),
+					env: {},
+					download: true,
+					releaseSha256: served,
+				}),
 			),
 		).resolves.toBeDefined();
 	});
@@ -292,7 +312,12 @@ describe("the download lane", () => {
 	it("finds the downloaded binary on the next resolve without downloading again", async () => {
 		const home = scratch();
 		await withFakeServer({}, () =>
-			ensureKubectlBinary({ hoboHome: home, env: {}, download: true }),
+			ensureKubectlBinary({
+				hoboHome: home,
+				env: {},
+				download: true,
+				releaseSha256: served,
+			}),
 		);
 		const second = await ensureKubectlBinary({
 			hoboHome: home,
@@ -305,7 +330,12 @@ describe("the download lane", () => {
 	it("reports a failed download with the URL and the HTTP status", async () => {
 		await expect(
 			withFakeServer({ fail: true }, () =>
-				ensureKubectlBinary({ hoboHome: scratch(), env: {}, download: true }),
+				ensureKubectlBinary({
+					hoboHome: scratch(),
+					env: {},
+					download: true,
+					releaseSha256: served,
+				}),
 			),
 		).rejects.toThrow(/failed to download kubectl/u);
 	});
@@ -313,7 +343,12 @@ describe("the download lane", () => {
 	it("names the pinned version and the release URL in the failure", async () => {
 		try {
 			await withFakeServer({ fail: true }, () =>
-				ensureKubectlBinary({ hoboHome: scratch(), env: {}, download: true }),
+				ensureKubectlBinary({
+					hoboHome: scratch(),
+					env: {},
+					download: true,
+					releaseSha256: served,
+				}),
 			);
 			expect.unreachable("a failed download must be reported");
 		} catch (error) {
@@ -326,7 +361,12 @@ describe("the download lane", () => {
 	it("refuses a downloaded binary that fails its own version probe", async () => {
 		await expect(
 			withFakeServer({ produceBroken: true }, () =>
-				ensureKubectlBinary({ hoboHome: scratch(), env: {}, download: true }),
+				ensureKubectlBinary({
+					hoboHome: scratch(),
+					env: {},
+					download: true,
+					releaseSha256: served,
+				}),
 			),
 		).rejects.toThrow(/failed version probe/u);
 	});
@@ -334,7 +374,7 @@ describe("the download lane", () => {
 	it("defaults download to on", async () => {
 		const home = scratch();
 		const resolved = await withFakeServer({}, () =>
-			ensureKubectlBinary({ hoboHome: home, env: {} }),
+			ensureKubectlBinary({ hoboHome: home, env: {}, releaseSha256: served }),
 		);
 		expect(resolved.source).toBe("downloaded");
 	});
