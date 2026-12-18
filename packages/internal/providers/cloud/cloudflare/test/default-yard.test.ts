@@ -1,5 +1,6 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
-
+import { compareCloudflareYardBindingRows } from "../src/default-yard.js";
 import {
 	CLOUDFLARE_D1_PRODUCT_ID,
 	CLOUDFLARE_DEFAULT_BINDINGS,
@@ -193,5 +194,20 @@ describe("yard metadata", () => {
 		expect(spec.provider).toBe("cloudflare");
 		expect(spec.regions).toEqual(["weur"]);
 		expect(spec.bindings).toBe(CLOUDFLARE_DEFAULT_BINDINGS);
+	});
+});
+
+describe("default Cloudflare Yard rows order by profile then productId", () => {
+	it("is a total order on the profile and productId key", () => {
+		const text = fc.constantFrom("", "a", "B", "b", "ä", "workers", "d1");
+		const row = fc.record({
+			profile: text,
+			productId: text,
+			properties: fc.dictionary(fc.constantFrom("x", "y"), fc.integer()),
+		});
+		assertTotalOrder(compareCloudflareYardBindingRows, row, {
+			equals: (left, right) =>
+				left.profile === right.profile && left.productId === right.productId,
+		});
 	});
 });

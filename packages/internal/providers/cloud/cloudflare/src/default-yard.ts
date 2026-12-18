@@ -34,6 +34,7 @@
 
 import { type CapabilitySlot, type SlotBinding, slotBinding } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import { compareKeyTuples, keyTuple, type Ordering } from "@hobo/core/order";
 import { CLOUDFLARE_PROVIDER_TARGET } from "./hello-bindle.js";
 import { cronTriggers, d1, kv, pages, queues, r2, workers } from "./slots.js";
 
@@ -139,15 +140,14 @@ function toRow(binding: SlotBinding): CloudflareYardBindingRow {
 	});
 }
 
-function compareRows(
+export function compareCloudflareYardBindingRows(
 	left: CloudflareYardBindingRow,
 	right: CloudflareYardBindingRow,
-): number {
-	if (left.profile !== right.profile) {
-		return left.profile < right.profile ? -1 : 1;
-	}
-	if (left.productId === right.productId) return 0;
-	return left.productId < right.productId ? -1 : 1;
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(left.profile, left.productId),
+		keyTuple(right.profile, right.productId),
+	);
 }
 
 const CATALOG = buildCatalog();
@@ -155,7 +155,7 @@ const CATALOG = buildCatalog();
 const OFFERINGS = groupBySlot(CATALOG);
 
 export const CLOUDFLARE_DEFAULT_BINDINGS: readonly CloudflareYardBindingRow[] =
-	Object.freeze(CATALOG.map(toRow).sort(compareRows));
+	Object.freeze(CATALOG.map(toRow).sort(compareCloudflareYardBindingRows));
 
 function resolveRegions(
 	regions: readonly string[] | undefined,

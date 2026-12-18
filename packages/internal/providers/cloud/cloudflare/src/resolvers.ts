@@ -64,6 +64,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -115,7 +116,7 @@ export const CLOUDFLARE_RESOLVED_PRODUCT_IDS = Object.freeze(
 		CLOUDFLARE_QUEUES_PRODUCT_ID,
 		CLOUDFLARE_R2_PRODUCT_ID,
 		CLOUDFLARE_WORKERS_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /** What a host must supply to build the resolvers. */
@@ -182,10 +183,6 @@ interface CloudflareEnvelope {
 	readonly errors: readonly string[];
 	readonly result: JsonValue;
 	readonly totalPages: number | undefined;
-}
-
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function optionalString(
@@ -1122,7 +1119,7 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 			return outcome("update", id, queueOutputs(id, context.name), [
 				...queueDiagnostics(context),
-				`queue settings updated: ${Object.keys(drift).sort(compareStrings).join(", ")}`,
+				`queue settings updated: ${Object.keys(drift).sort(compareCodeUnits).join(", ")}`,
 			]);
 		}
 		return outcome(
@@ -1840,7 +1837,7 @@ export function cloudflareResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }
