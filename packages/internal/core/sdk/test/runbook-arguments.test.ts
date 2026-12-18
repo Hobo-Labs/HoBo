@@ -19,6 +19,21 @@ describe("runbook effect argument wire boundary", () => {
 		expect(Object.isFrozen(authored.fix[0]?.args.nested)).toBe(true);
 		expect(Object.isFrozen(nested)).toBe(false);
 	});
+	it("keeps a parsed __proto__ argument as data", () => {
+		const authored = runbook("scale", {
+			on: { alert: "load" },
+			diagnose: ["inspect"],
+			fix: [
+				JSON.parse(
+					'{"when":"overload","do":"scale","__proto__":{"replicas":2}}',
+				),
+			],
+		});
+		const args = authored.fix[0]?.args;
+		expect(JSON.parse(JSON.stringify(args))).toEqual(
+			JSON.parse('{"__proto__":{"replicas":2}}'),
+		);
+	});
 	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
 		"rejects a non-JSON numeric argument %s",
 		(amount) => {
