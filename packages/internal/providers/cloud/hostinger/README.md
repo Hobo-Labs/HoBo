@@ -153,3 +153,7 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 | `hostinger.dns-zone/v1` | `GET/PUT/DELETE /api/dns/v1/zones/{domain}` |
 
 `/api/billing/v1/` is **not** reachable from this package, by policy.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

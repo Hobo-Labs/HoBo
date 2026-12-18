@@ -80,6 +80,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -130,7 +131,7 @@ export const HOSTINGER_RESOLVED_PRODUCT_IDS: readonly string[] = Object.freeze(
 		HOSTINGER_STATIC_SITE_PRODUCT_ID,
 		HOSTINGER_VPS_PRODUCT_ID,
 		HOSTINGER_WEB_HOSTING_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -226,10 +227,6 @@ export function redactHostingerText(text: string, limit = 400): string {
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function optionalString(record: JsonObject, key: string): string | undefined {
 	const value = record[key];
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
@@ -265,7 +262,7 @@ function stableJson(value: JsonValue): string {
 	}
 	if (isJsonObject(value)) {
 		return `{${Object.keys(value)
-			.sort(compareStrings)
+			.sort(compareCodeUnits)
 			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key] ?? null)}`)
 			.join(",")}}`;
 	}
@@ -839,7 +836,7 @@ function zoneOutputs(
 					.map((entry) => optionalString(entry, "type"))
 					.filter((entry): entry is string => entry !== undefined),
 			),
-		].sort(compareStrings),
+		].sort(compareCodeUnits),
 	};
 }
 
@@ -1451,7 +1448,7 @@ export function hostingerResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }
