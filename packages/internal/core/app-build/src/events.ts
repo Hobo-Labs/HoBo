@@ -66,9 +66,12 @@ export function stableStringify<T>(value: T): string {
 
 	function replacer(_key: string, inner: JsonValue): JsonValue {
 		if (inner && isJsonObject(inner) && !Array.isArray(inner)) {
-			const sorted: JsonBag = {};
-			for (const childKey of Object.keys(inner).sort()) {
-				sorted[childKey] = inner[childKey] ?? null;
+			const sorted: JsonBag = Object.create(null);
+			const entries = Object.entries(inner).sort(([left], [right]) =>
+				left < right ? -1 : left > right ? 1 : 0,
+			);
+			for (const [childKey, childValue] of entries) {
+				sorted[childKey] = childValue ?? null;
 			}
 			return sorted;
 		}
