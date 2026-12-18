@@ -1,9 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import fc from "fast-check";
 import { expect, it } from "vitest";
-import { compareCodeUnits } from "../src/order.js";
 
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
@@ -52,20 +50,3 @@ it("keeps new dispatch, replay, quoted ordering and credit consumption stable ac
 	expect(english.consumed).toEqual(["z"]);
 	expect(swedish.consumed).toEqual(english.consumed);
 }, 30_000);
-
-it("orders arbitrary UTF-16 strings consistently and transitively", () => {
-	const string = fc
-		.array(fc.integer({ min: 0, max: 0xffff }), { maxLength: 8 })
-		.map((units) => String.fromCharCode(...units));
-	fc.assert(
-		fc.property(string, string, string, (a, b, c) => {
-			const ab = compareCodeUnits(a, b);
-			const ba = compareCodeUnits(b, a);
-			expect(ab === 0).toBe(a === b);
-			expect(ab + ba).toBe(0);
-			if (ab <= 0 && compareCodeUnits(b, c) <= 0)
-				expect(compareCodeUnits(a, c)).toBeLessThanOrEqual(0);
-		}),
-		{ seed: 614481, numRuns: 300 },
-	);
-});

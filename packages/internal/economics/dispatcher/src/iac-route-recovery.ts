@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- SAFETY: recovery claims and capability fields cross a host authorization boundary and must be checked before use. */
 import { types } from "node:util";
+import { compareInstants, instant } from "@hobo/core/order";
 import { stableHash } from "./dispatcher.js";
 import {
 	type IacRouteIdentity,
@@ -261,12 +262,13 @@ export function normalizeIacRouteRecoveryClaim(
 		establishedAt <= 0 ||
 		typeof providerObservedAt !== "number" ||
 		!Number.isSafeInteger(providerObservedAt) ||
-		providerObservedAt <= establishedAt ||
-		providerObservedAt >= expiresAt ||
+		compareInstants(instant(providerObservedAt), instant(establishedAt)) <= 0 ||
+		compareInstants(instant(providerObservedAt), instant(expiresAt)) >= 0 ||
 		typeof financialObservedAt !== "number" ||
 		!Number.isSafeInteger(financialObservedAt) ||
-		financialObservedAt <= establishedAt ||
-		financialObservedAt >= expiresAt
+		compareInstants(instant(financialObservedAt), instant(establishedAt)) <=
+			0 ||
+		compareInstants(instant(financialObservedAt), instant(expiresAt)) >= 0
 	)
 		return undefined;
 	const common = {
@@ -448,10 +450,19 @@ export async function recoverIacRoute(
 		const currentTime = now();
 		if (
 			!Number.isSafeInteger(currentTime) ||
-			claim.expiresAt <= currentTime ||
-			claim.expiresAt > currentTime + 300_000 ||
-			claim.evidence.provider.observedAt > currentTime ||
-			claim.evidence.financial.observedAt > currentTime
+			compareInstants(instant(claim.expiresAt), instant(currentTime)) <= 0 ||
+			compareInstants(
+				instant(claim.expiresAt),
+				instant(currentTime + 300_000),
+			) > 0 ||
+			compareInstants(
+				instant(claim.evidence.provider.observedAt),
+				instant(currentTime),
+			) > 0 ||
+			compareInstants(
+				instant(claim.evidence.financial.observedAt),
+				instant(currentTime),
+			) > 0
 		)
 			return { status: "denied" };
 		const snapshot = await captured.store.inspect(identity);
@@ -466,7 +477,8 @@ export async function recoverIacRoute(
 			return { status: "denied" };
 		if ((await captured.authorize(structuredClone(claim))) !== true)
 			return { status: "denied" };
-		if (claim.expiresAt <= now()) return { status: "denied" };
+		if (compareInstants(instant(claim.expiresAt), instant(now())) <= 0)
+			return { status: "denied" };
 		authorizedForCommit = true;
 		await captured.store.commit({ claim: structuredClone(claim), claimDigest });
 		const saved = await captured.store.get(identity);
