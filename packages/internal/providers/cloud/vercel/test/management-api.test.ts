@@ -2,8 +2,10 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOwnedOneTimeActionStore } from "@hobo/claims";
-import { createOwnerAuthority } from "@hobo/identity-core";
+import {
+	createOwnedOneTimeActionStore,
+	createOwnerAuthority,
+} from "@hobo/claims";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
