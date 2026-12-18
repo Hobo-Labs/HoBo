@@ -126,6 +126,18 @@ function workerModuleSource(input: {
 	const site = JSON.stringify(input.siteOrigin);
 	return `import { Container, switchPort } from "@cloudflare/containers";
 
+async function matchesBootstrapDigest(presented, expectedHex) {
+  if (!presented || !/^[0-9a-f]{64}$/.test(expectedHex ?? "")) return false;
+  const presentedDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(presented),
+  );
+  const expected = new Uint8Array(32);
+  for (let i = 0; i < 32; i++)
+    expected[i] = parseInt(expectedHex.slice(i * 2, i * 2 + 2), 16);
+  return crypto.subtle.timingSafeEqual(presentedDigest, expected.buffer);
+}
+
 export class ConvexBackend extends Container {
   defaultPort = ${CONVEX_API_PORT};
   requiredPorts = [${CONVEX_API_PORT}, ${CONVEX_HTTP_ACTIONS_PORT}];
@@ -155,7 +167,7 @@ export default {
 
     if (url.pathname === "/.hobo/admin-key" && request.method === "POST") {
       const token = request.headers.get("x-hobo-bootstrap-token") ?? "";
-      if (!token || token !== env.HOBO_BOOTSTRAP_TOKEN) {
+      if (!(await matchesBootstrapDigest(token, env.HOBO_BOOTSTRAP_DIGEST))) {
         return new Response("unauthorized", { status: 401 });
       }
       const adminKey = await stub.generateAdminKey();
@@ -172,6 +184,10 @@ export default {
 `;
 }
 
+export function bootstrapDigest(token: string): string {
+	return createHash("sha256").update(token).digest("hex");
+}
+
 function wranglerJsonc(input: {
 	readonly workerName: string;
 	readonly image: string;
@@ -185,7 +201,7 @@ function wranglerJsonc(input: {
 			compatibility_flags: ["nodejs_compat"],
 			workers_dev: true,
 			vars: {
-				HOBO_BOOTSTRAP_TOKEN: input.bootstrapToken,
+				HOBO_BOOTSTRAP_DIGEST: bootstrapDigest(input.bootstrapToken),
 			},
 			containers: [
 				{

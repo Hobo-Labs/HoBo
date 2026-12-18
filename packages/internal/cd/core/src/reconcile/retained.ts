@@ -1,4 +1,4 @@
-import { clone, create } from "@bufbuild/protobuf";
+import { clone } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import {
 	type ResourceObservation,
@@ -135,8 +135,4 @@ export function applyRetained(
 				: formatDriftKind({ driftClass: "modified", fields: remaining });
 	}
 	return next;
-}
-
-export function emptyResourceObservation(name: string): ResourceObservation {
-	return create(ResourceObservationSchema, { resource: name });
 }
