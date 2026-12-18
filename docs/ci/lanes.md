@@ -122,13 +122,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     group on a 4-CPU relay. Each worker uploads `validation-part-N`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. For split same-repository PRs
-    whose workers did not record their own evidence, it first checks every
-    `validation-part-*` result against the plan and records the tested tree.
-    When `validate` passes a focused plan for a merge group or a
-    same-repository PR, `validate` posts the gate result itself and this job
-    skips. That saves a hosted-runner wait of about 55 seconds at the median
-    and up to 3 minutes, measured on 2026-12-17.
+  - `required-checks` is `PR impact gate`. When `validate` passed a focused
+    plan on its own runner for a merge group or a same-repository PR, its
+    last step has already posted the five required check names plus
+    `PR impact gate` itself and set the `reported` output, so this job is
+    skipped instead of waiting for a second hosted runner to do four
+    seconds of work; GitHub counts a job skipped by its `if` as passing.
+    That saves a hosted-runner wait of about 55 seconds at the median and
+    up to 3 minutes, measured on 2026-12-17. The reporting step is
+    `continue-on-error`, so a failed post leaves `reported` unset and this
+    job still runs. In every other case it runs: for split
+    same-repository PRs whose workers did not record their own evidence,
+    it first checks every `validation-part-*` result against the plan and
+    records the tested tree, and it reports failure whenever validation
+    failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -234,8 +241,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   those shards needs the complete lockfile, the group installs everything. The
   data-live group installs its seven data and broker packages and their
   dependencies: 47 of 226 projects on 2026-12-17. A full install there took
-  40–48 seconds; the 64-project pricing install took 20–26 seconds.
-  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
+  40–48 seconds; the 64-project pricing install took 20–26 seconds. The
+  pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs;
+  a whole-workspace affected plan keeps the full install. Unrecognized install
+  requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
@@ -304,10 +314,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
-  the current Fabric workflow alongside the standalone workflows. A second job
-  publishes the required check names from validation. The job itself is
-  `PR impact gate`; it also posts the five alias contexts the `main` ruleset
-  still requires.
+  the current Fabric workflow alongside the standalone workflows. A single-runner
+  validation posts the required check names itself; otherwise a second job,
+  `PR impact gate`, publishes them from the validation results. Either way the
+  five alias contexts the `main` ruleset still requires are posted.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge

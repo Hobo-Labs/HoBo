@@ -1227,15 +1227,9 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.gate != 'success' && /mu,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
-		const shell = workflow.split("        run: &report-gate |\n")[1] ?? "";
-		assert.match(
-			shell,
-			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
-		);
-		assert.match(shell, /\[ "\$conclusion" = success \]/u);
 		const gate =
 			validate.split(
 				"      - name: Report the gate under the required check names\n",
@@ -1248,7 +1242,15 @@ describe("PR batch routing", () => {
 		);
 		assert.match(gate, /^ {10}GATE: "true"$/mu);
 		assert.match(gate, /^ {10}REPORT_GATE_JOB: PR impact gate$/mu);
-		assert.match(validate, /^ {6}gate: \$\{\{ steps\.gate\.outcome \}\}$/mu);
+		assert.match(
+			gate,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
+		);
+		assert.match(gate, /\[ "\$conclusion" = success \]/u);
+		assert.match(
+			validate,
+			/^ {6}reported: \$\{\{ steps\.gate\.outputs\.reported \}\}$/mu,
+		);
 		assert.match(validate, /^ {6}checks: write$/mu);
 		const record =
 			validate.split(
@@ -1265,9 +1267,13 @@ describe("PR batch routing", () => {
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
 		);
-		const shell = workflow
+		const report =
+			workflow.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		const shell = report
 			.split("        run: &report-gate |\n")[1]
-			?.split("\n      - name: ")[0]
+			?.split("\n\n")[0]
 			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
 		const directory = mkdtempSync(
@@ -1275,6 +1281,7 @@ describe("PR batch routing", () => {
 		);
 		try {
 			const log = join(directory, "checks.jsonl");
+			const output = join(directory, "github-output");
 			writeFileSync(
 				join(directory, "curl"),
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
@@ -1288,6 +1295,7 @@ describe("PR batch routing", () => {
 				["true", "", "PR impact gate"],
 			]) {
 				writeFileSync(log, "");
+				writeFileSync(output, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
 					"bash",
 					["--noprofile", "--norc", "-c", shell],
@@ -1303,6 +1311,7 @@ describe("PR batch routing", () => {
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
 							REPORT_GATE_JOB: gateJob,
+							GITHUB_OUTPUT: output,
 						},
 					},
 				);
@@ -1310,6 +1319,10 @@ describe("PR batch routing", () => {
 					result.status,
 					gate === "true" && !failedReport ? 0 : 1,
 					result.stderr,
+				);
+				assert.equal(
+					readFileSync(output, "utf8"),
+					gate === "true" && !failedReport ? "reported=true\n" : "",
 				);
 				const checks = readFileSync(log, "utf8")
 					.trim()

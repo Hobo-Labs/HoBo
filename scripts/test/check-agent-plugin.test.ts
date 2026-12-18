@@ -926,7 +926,7 @@ describe("checkAgentPlugin (integration)", () => {
 			"README.md": "# hobo\n",
 			"skills/hobo-setup/SKILL.md": setup,
 			"skills/hobo-deploy/SKILL.md": deploy,
-			"skills/verify-cd-fanout/SKILL.md":
+			"skills/verify-cd-fanout/VERIFY.md":
 				"---\nname: verify-cd-fanout\ndescription: repo internal\n---\n\nb\n",
 			"repo:.agents/skills/hobo-setup/SKILL.md": setup,
 			"repo:.agents/skills/hobo-deploy/SKILL.md": deploy,

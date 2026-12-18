@@ -143,6 +143,58 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts a stack folded top-down when each layer changes one package", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-q", "layer");
+		write("packages/core/src/other.ts");
+		git("add", ".");
+		git("commit", "-qm", "contract fix");
+		git("switch", "-q", "upper");
+		git("merge", "-q", "--no-edit", "layer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("rejects a folded layer that changes two packages", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "consumers");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("counts changes made inside a fold merge against the lower layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		write("apps/site/src/file.ts");
+		git("add", ".");
+		git("commit", "-qm", "fold");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
 	it("blocks deletions before the staged check can exit for an empty scope", () => {
 		const { git, check } = fixture();
 		git("rm", "-q", `${first}/src/file.ts`, `${second}/src/file.ts`);

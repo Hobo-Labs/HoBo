@@ -683,7 +683,7 @@ test("skill TypeScript and its shared inputs select the skills typecheck", () =>
 	assert.equal(typechecksSkills(plan(["vitest.config.ts"]).checks), true);
 	assert.equal(
 		typechecksSkills(
-			plan([".agents/skills/verify-outbox-lease/SKILL.md"]).checks,
+			plan([".agents/skills/verify-outbox-lease/VERIFY.md"]).checks,
 		),
 		false,
 	);
@@ -1154,7 +1154,7 @@ test("a state-machine relevance input selects the scope tests", () => {
 		"scripts/ci/job-scope.mts",
 		"scripts/ci/affected-lanes.mts",
 		"scripts/checks/state-machine.sh",
-		".agents/skills/verify-cd-fanout/SKILL.md",
+		".agents/skills/verify-cd-fanout/VERIFY.md",
 	])
 		assert.ok(plan([file]).checks.some(isStateMachineScopeTest), file);
 	assert.ok(
