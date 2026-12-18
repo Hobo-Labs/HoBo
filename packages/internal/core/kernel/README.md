@@ -234,6 +234,21 @@ Two lease rules keep a participant from leaking:
   should be followed by a `status()` read to see whether the participant has
   already gone.
 
+## Freshness windows
+
+`@hobo/core/freshness` is the one freshness check. `isFresh(stampMs, nowMs,
+ttlMs, skewMs)` is true when `nowMs - ttlMs < stampMs <= nowMs + skewMs`: a
+stamp exactly `ttlMs` old has expired, and a stamp dated up to `skewMs` ahead
+of the reader's clock is still fresh. A stamp dated further ahead, any `NaN`,
+infinite or negative argument, and any value past the last `Date`
+(`LATEST_EPOCH_MS`) make it false, so a future-dated record can never stay
+fresh forever. `boundedExpiryMs(nowMs, ttlMs, sourceExpiryMs)` gives a derived
+cache, credential or token an expiry no later than the source it came from,
+and `0` (already expired) for unusable input. `test/freshness.property.test.ts`
+checks both against exact integer arithmetic over generated tuples, including
+`NaN` and far-future values. The `anti-slop-hobo/no-unguarded-freshness` lint
+rule rejects `Date.now() - stamp` window comparisons outside `isFresh`.
+
 ## Commands
 
 ```bash
