@@ -146,6 +146,29 @@ describe("yard() — owns provider; zero camps allowed", () => {
 			}),
 		).toThrow(/credentials/);
 	});
+
+	it.each([
+		['{"provider":"p","properties":{"__proto__":{"password":"hunter2"}}}'],
+		['{"provider":"p","properties":{"limits":{"__proto__":{"cpu":2}}}}'],
+		['{"provider":"p","properties":{"constructor":"x"}}'],
+		[
+			'{"provider":"p","resolverDefaults":{"properties":{"__proto__":{"a":1}}}}',
+		],
+		[
+			'{"provider":"p","bindings":[{"profile":"kv.key-value/v1","productId":"p:kv","properties":{"__proto__":{"a":1}}}]}',
+		],
+	])("refuses a prototype-bearing property key in %s", (json) => {
+		expect(() => yard("y", JSON.parse(json))).toThrow(/prototype-bearing key/);
+	});
+
+	it("screens resolver default properties for credentials like Yard properties", () => {
+		expect(() =>
+			yard("y", {
+				provider: "p",
+				resolverDefaults: { properties: { password: "hunter2" } },
+			}),
+		).toThrow("forbidden key: password");
+	});
 });
 
 describe("yard() — capability binding rows", () => {

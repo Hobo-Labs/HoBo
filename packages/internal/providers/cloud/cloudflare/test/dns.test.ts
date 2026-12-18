@@ -2,6 +2,10 @@ import { parseTenantId } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { createCloudflareDnsProvider } from "../src/dns.js";
+import {
+	CLOUDFLARE_API_ALLOWED_HOSTS,
+	CLOUDFLARE_API_ALLOWED_PATH_PREFIXES,
+} from "../src/transport.js";
 
 const tenant = parseTenantId("tenant");
 const zone = "example.test";
@@ -50,6 +54,29 @@ function inventory(...responses: (JsonValue | Response)[]) {
 }
 
 describe("Cloudflare DNS inventory", () => {
+	it("defaults to the Cloudflare client v4 API inside the transport allowlist", async () => {
+		const urls: URL[] = [];
+		const provider = createCloudflareDnsProvider({
+			apiToken: "test",
+			fetchImpl: async (input) => {
+				urls.push(new URL(String(input)));
+				return Response.json({ success: true, result: [{ id: "zone-1" }] });
+			},
+		});
+		await expect(provider.resolveZoneId(zone)).resolves.toBe("zone-1");
+		expect(urls.map(String)).toEqual([
+			"https://api.cloudflare.com/client/v4/zones?name=example.test&status=active",
+		]);
+		for (const url of urls) {
+			expect(CLOUDFLARE_API_ALLOWED_HOSTS).toContain(url.hostname);
+			expect(
+				CLOUDFLARE_API_ALLOWED_PATH_PREFIXES.some((prefix) =>
+					url.pathname.startsWith(prefix),
+				),
+			).toBe(true);
+		}
+	});
+
 	it("keeps every page and its record types, including a later TXT proof", async () => {
 		const result = Array.from({ length: 100 }, (_, index) => ({
 			...first,
@@ -75,8 +102,8 @@ describe("Cloudflare DNS inventory", () => {
 			ttl: 60,
 		});
 		expect(calls).toEqual([
-			"GET /v4/zones/zone-1/dns_records?per_page=100",
-			"GET /v4/zones/zone-1/dns_records?per_page=100&page=2",
+			"GET /client/v4/zones/zone-1/dns_records?per_page=100",
+			"GET /client/v4/zones/zone-1/dns_records?per_page=100&page=2",
 		]);
 	});
 
@@ -149,7 +176,7 @@ describe("Cloudflare DNS inventory", () => {
 		).rejects.toThrow(/cloudflare/i);
 		expect(calls).toEqual(
 			Array(2).fill(
-				"GET /v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test",
+				"GET /client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test",
 			),
 		);
 	});
@@ -165,7 +192,7 @@ describe("Cloudflare DNS inventory", () => {
 		);
 		await expect(provider.resolveZoneId(zone)).resolves.toBe("zone-2");
 		expect(calls).toEqual(
-			Array(2).fill("GET /v4/zones?name=example.test&status=active"),
+			Array(2).fill("GET /client/v4/zones?name=example.test&status=active"),
 		);
 	});
 
@@ -192,16 +219,16 @@ describe("Cloudflare DNS inventory", () => {
 		await provider.upsert(tenant, zone, replacement);
 		await provider.remove(tenant, zone, record.name, record.type);
 		const lookup =
-			"GET /v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test";
+			"GET /client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test";
 		expect(calls).toEqual([
 			lookup,
-			"POST /v4/zones/zone-1/dns_records",
+			"POST /client/v4/zones/zone-1/dns_records",
 			lookup,
 			lookup,
-			"PUT /v4/zones/zone-1/dns_records/rec1",
+			"PUT /client/v4/zones/zone-1/dns_records/rec1",
 			lookup,
 			lookup,
-			"DELETE /v4/zones/zone-1/dns_records/rec1",
+			"DELETE /client/v4/zones/zone-1/dns_records/rec1",
 			lookup,
 		]);
 	});
@@ -286,9 +313,9 @@ describe("Cloudflare DNS inventory", () => {
 		).rejects.toThrow(/delete failed/);
 		expect(calls).toHaveLength(6);
 		expect(calls.filter((call) => !call.startsWith("GET "))).toEqual([
-			"POST /v4/zones/zone-1/dns_records",
-			"PUT /v4/zones/zone-1/dns_records/rec1",
-			"DELETE /v4/zones/zone-1/dns_records/rec1",
+			"POST /client/v4/zones/zone-1/dns_records",
+			"PUT /client/v4/zones/zone-1/dns_records/rec1",
+			"DELETE /client/v4/zones/zone-1/dns_records/rec1",
 		]);
 	});
 });
