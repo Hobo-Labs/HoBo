@@ -479,10 +479,7 @@ function stringMap(
 		return Object.freeze({});
 	}
 	const entries: Array<[string, string]> = [];
-	// SAFETY: assertion required at this I/O or test boundary.
-	for (const key of Object.keys(value as object).sort()) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const v = (value as JsonObject)[key];
+	for (const [key, v] of sortedEntries(value)) {
 		if (isJsonString(v)) entries.push([key, v]);
 	}
 	return Object.freeze(Object.fromEntries(entries));
@@ -494,13 +491,15 @@ function jsonMap(
 	if (!value || !isJsonObject(value) || Array.isArray(value)) {
 		return Object.freeze({});
 	}
-	const entries: Array<[string, JsonValue]> = [];
-	// SAFETY: assertion required at this I/O or test boundary.
-	for (const key of Object.keys(value as object).sort()) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		entries.push([key, toJson((value as JsonObject)[key])]);
-	}
-	return Object.freeze(Object.fromEntries(entries));
+	return Object.freeze(
+		Object.fromEntries(
+			sortedEntries(value).map(([key, v]) => [key, toJson(v)] as const),
+		),
+	);
+}
+
+function sortedEntries(value: JsonObject): Array<[string, JsonValue]> {
+	return Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function toJson(value: JsonValue | undefined): JsonValue {

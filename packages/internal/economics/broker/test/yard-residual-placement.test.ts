@@ -416,7 +416,7 @@ describe("Yard residual placement evidence", () => {
 	});
 	it("rejects malformed region metadata instead of treating characters as regions", async () => {
 		const malformed = definition("malformed");
-		Object.assign(malformed, JSON.parse('{"regions":"local"}'));
+		Object.assign(malformed, { regions: "local" });
 		expect((await resolve([malformed])).outcome).toBe("rejected");
 	});
 	it("rejects a definition changed by its capability callback", async () => {
