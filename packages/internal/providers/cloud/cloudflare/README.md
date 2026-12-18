@@ -534,3 +534,7 @@ unconfirmed; a local TTL does not prove either.
 ## Browser examples
 
 Temporary Worker uploads can include one binary Wasm module or a binding for a new SQLite Durable Object. Multipart encoding preserves the bytes of the compiled module.
+
+## Ordering
+
+Default Yard binding rows order by the key tuple `(profile, productId)` through `compareCloudflareYardBindingRows`. Resolver lists sort with `compareCodeUnits` from `@hobo/core/order`.
