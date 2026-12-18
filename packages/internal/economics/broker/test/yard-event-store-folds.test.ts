@@ -1266,7 +1266,9 @@ describe("yard event-store folds + provider resolvers", () => {
 										}),
 									);
 									if (!isJsonObject(yard)) throw new Error("bad fixture Yard");
-									pendingYard = { ...yard, status: "registering" };
+									pendingYard = Object.assign(Object.create(null), yard, {
+										status: "registering",
+									});
 									return [
 										{
 											type: YARD_EVENTS.Registered,
