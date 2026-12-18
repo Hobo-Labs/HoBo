@@ -124,15 +124,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     skipped, as it is for every pull request into `main`, merge group and push.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. When `validate` passed on its own
-    runner, its last step has already posted the five required check names
-    and set the `reported` output, so this job is skipped instead of waiting
-    for a second hosted runner to do four seconds of work; GitHub counts a
-    job skipped by its `if` as passing. In every other case it runs: for
-    split same-repository PRs whose workers did not record their own
-    evidence, it first checks every `validation-part-*` result against the
-    plan and records the tested tree, and it reports failure whenever
-    validation failed.
+  - `required-checks` is `PR impact gate`. When `validate` passed a focused
+    plan on its own runner for a merge group or a same-repository PR, its
+    last step has already posted the five required check names plus
+    `PR impact gate` itself and set the `reported` output, so this job is
+    skipped instead of waiting for a second hosted runner to do four
+    seconds of work; GitHub counts a job skipped by its `if` as passing.
+    That saves a hosted-runner wait of about 55 seconds at the median and
+    up to 3 minutes, measured on 2026-12-17. The reporting step is
+    `continue-on-error`, so a failed post leaves `reported` unset and this
+    job still runs. In every other case it runs: for split
+    same-repository PRs whose workers did not record their own evidence,
+    it first checks every `validation-part-*` result against the plan and
+    records the tested tree, and it reports failure whenever validation
+    failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all

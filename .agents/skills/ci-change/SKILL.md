@@ -85,6 +85,14 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   passes when `validate-retry` or `validate-direct` succeeded, or `validate`
   did, together with every group and that evidence check. It posts that
   result under the five legacy required check names.
+- When `validate` runs the whole plan itself and passes, its last step
+  (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
+  the five legacy names for merge groups and same-repository PRs, then sets
+  the `reported` output. `required-checks` then skips
+  (`needs.validate.outputs.reported != 'true'`), so a passing focused run
+  needs no second runner; a failed post leaves `reported` unset and the gate
+  job still runs. Both jobs share the `&report-gate` script. Only `validate`
+  has `checks: write`; the other validation jobs use `&validation-permissions`.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
 step list (`&validation-steps`), so a step change reaches all four.

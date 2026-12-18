@@ -63,6 +63,12 @@ an injected parser and action transport.
 
 ## Scoped monitoring
 
+Observation tools such as `monitoring-health` answer with an
+`ObservationPage` defined in `data-models/observation_page.cue`. Clients parse
+it with `parseObservationPage` from `@hobo/mcp/observations`, the parser
+generated from that CUE.
+
+
 Pass a verified `AuthContext` to `restrictMonitoring` with an absolute project
 directory, one approved Camp, a profile and an `isCurrent` callback. Check the
 active session, policy version and resource ownership in that callback.
