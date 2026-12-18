@@ -80,7 +80,7 @@ function parseBodyObject(raw: string | undefined): JsonObject {
 }
 
 function readStr(obj: JsonObject, key: string): string {
-	const val = obj[key];
+	const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
 	return isJsonString(val) ? val : "";
 }
 
