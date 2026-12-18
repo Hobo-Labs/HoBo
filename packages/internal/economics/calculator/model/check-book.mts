@@ -1034,3 +1034,53 @@ for (const [from, to] of [
 console.log(
 	"Compiled rule windows, cycle endpoints and count ceilings select the same guarded predicates as replay",
 );
+const termFunctions = parse(
+	ts.transpileModule(read("terms.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const recordHelper = termFunctions.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "recordMatches",
+);
+ok(recordHelper);
+bind(
+	parse(`export function recordMatches(values,reported,present=new Map()){
+ const keys=new Set([...values.keys(),...present.keys(),...Object.keys(reported),]);
+ return all(Array.from(keys,(key)=>{
+ const exists=present.get(key)??String(values.has(key));
+ if(!Object.hasOwn(reported,key))return \`(not \${exists})\`;
+ const value=values.get(key);
+ if(value===undefined)return "false";
+ return all(exists,equal(value,decimal(reported[key]??"")));
+ }));
+}`),
+	parse(recordHelper.getText()),
+	new Map(),
+);
+const fieldComparison = recordMatches(
+	new Map([["probe", "amount"]]),
+	{ probe: "17" },
+	new Map([["probe", "existsHere"]]),
+).replace("17.0", "reported");
+const recordProof = read("RecordReplay.smt2").replace(
+	"@equal",
+	fieldComparison,
+);
+strictEqual(check(recordProof), `unsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(store keys item true)", "keys"],
+	["(ite fromPresence flag fromValues)", "fromValues"],
+	["(or fromValues fromPresence fromReport)", "(or fromPresence fromReport)"],
+	["(or fromValues fromPresence fromReport)", "(or fromValues fromReport)"],
+	["(or fromValues fromPresence fromReport)", "(or fromValues fromPresence)"],
+	["(not existsHere)", "true"],
+	["(= amount reported)", "true"],
+	["(and previous (ite listed", "(and true (ite listed"],
+] as const)
+	strictEqual(check(recordProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Record key union preserves explicit presence, absent values and every extra or missing field",
+);

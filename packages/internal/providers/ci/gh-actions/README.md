@@ -331,7 +331,7 @@ answers 404.
 | `GET /healthz`, `GET /readyz` | Process liveness and readiness, each with an `engines` map (`gh-actions` plus any stub engine the host declares) |
 | `/mcp` | The relay's [MCP server](#mcp-server) (Streamable HTTP), when the host mounts one |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/…` | [MCP sign-in](#oauth-sign-in), on a host that mounts it |
-| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it |
+| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it. The eight-hour session seals the GitHub user, and every `/owner-login/credentials` request rechecks with the App's installation token that this user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization); a demoted or removed owner gets `not_owner` |
 | `POST /ci/github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
 | `POST /ci/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
 | `POST /ci/fleet/start-fence` | The runner pre-job hook's start fence, when the host supplies `startFence`; 503 otherwise |
@@ -966,12 +966,12 @@ pnpm --filter @hobo/ci-gh-actions project check-secrets \
   --environment local --phase deployment --secret-dir /path/to/local-secrets \
   --trusted-origin http://127.0.0.1:8787 --trusted-account local-ci \
   --trusted-secrets-sha256 "$REVIEWED_SECRETS_SHA256" \
-  --allow-secret HOBO_CI_ACCOUNT_TOKEN
+  --allow-secret-name HOBO_CI_ACCOUNT_TOKEN
 ```
 
 Run the corresponding `execution` preflight before starting the relay.
 Inspection prints the secret declaration digest; review and record that digest
-independently of untrusted repository changes. Supply a separate `--allow-secret`
+independently of untrusted repository changes. Supply a separate `--allow-secret-name`
 for every name the chosen phase is authorized to resolve. Trust the target,
 digest, directory and allowlist from operator-controlled sources.
 The example demonstrates two requirements; add every secret required by your

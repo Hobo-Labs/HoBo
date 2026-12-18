@@ -14,6 +14,20 @@ append-only credential-audit event stream, and a per-deploy token broker.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
   / `token.Revoked`.
+- **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
+  and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
+  only their issuer can mint; each carries a frozen `authority` of subject,
+  tenant, namespace (the SVID audience), scope and expiry. A structural copy is
+  refused. `TokenBroker.useToken({ grant, principal })` takes the caller's
+  current SVID and checks it with `authorizeUse`: same subject, tenant and
+  namespace, a scope that still covers the grant, and neither expired. The
+  grant's source SVID and the principal must both still be current.
+- **Rotation and revocation.** A same-scope rotation renews the SVID; the
+  predecessor still authenticates until it expires but cannot be rotated
+  again. A narrowing rotation (a role change) retires the predecessor at once.
+  `revokeSvid` retires an SVID, emits `identity.Revoked`, and stops its token at
+  the gateway and every grant minted from it. A grant never outlives its SVID,
+  and each SVID token carries its identity as `jti`.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
   `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. Development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
