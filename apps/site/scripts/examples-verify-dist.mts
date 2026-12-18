@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { type Browser, chromium } from "playwright";
 
 const args = new Map<string, string>();
@@ -721,10 +722,16 @@ if (STRIPPED) {
 					request.method() === "POST" &&
 					request.postDataJSON().model === model &&
 					(native
-						? request.headers()["x-api-key"] === tag + "-example" &&
+						? constantTimeEqual(
+								request.headers()["x-api-key"],
+								tag + "-example",
+							) &&
 							request.headers()["anthropic-dangerous-direct-browser-access"] ===
 								"true"
-						: request.headers().authorization === "Bearer " + tag + "-example");
+						: constantTimeEqual(
+								request.headers().authorization,
+								"Bearer " + tag + "-example",
+							));
 				await route.fulfill({
 					json: native
 						? {

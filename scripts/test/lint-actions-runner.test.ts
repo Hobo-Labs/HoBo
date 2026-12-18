@@ -21,6 +21,7 @@ import {
 	lintCompositeStepFields,
 	relayIf,
 	relayRunsOn,
+	skipPropagationFindings,
 } from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { testRunner } from "./support/test-runner.ts";
@@ -294,7 +295,7 @@ describe("Actions runner policy", () => {
 	it("requires independent hosted reporting after validation", async () => {
 		const header = "name: Fabric\non: push\njobs:\n";
 		const report =
-			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }} ${{ needs.stack-top.result }}\n    steps:\n      - run: echo ok\n";
 		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
 		assert.equal(await lint(report), 0);
 		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
@@ -950,6 +951,28 @@ describe("Actions runner policy", () => {
 		});
 		assert.equal(succeeded.status, 0);
 		assert.equal(succeeded.output, "materialized=true\ninstall=false\n");
+	});
+
+	it("reports every job the workflow from before the skip-propagation fix leaves to GitHub's implicit success()", () => {
+		assert.deepEqual(
+			skipPropagationFindings(
+				"hobo-ci.yml",
+				readFileSync(
+					new URL("./fixtures/skip-propagation-hobo-ci.yml", import.meta.url),
+					"utf8",
+				),
+			),
+			[
+				"hobo-ci.yml: relay-validate reads needs.stack-top.outputs without needs.stack-top.result; a skipped stack-top has empty outputs",
+				"hobo-ci.yml: relay-validate-parts needs validate, which can be skipped; its if must use !cancelled() or always() and check each result, or GitHub skips it with them",
+				"hobo-ci.yml: relay-validate-parts reads needs.validate.outputs without needs.validate.result; a skipped validate has empty outputs",
+				"hobo-ci.yml: validate-direct reads needs.validation-probe.outputs without needs.validation-probe.result; a skipped validation-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.validation-probe.outputs without needs.validation-probe.result; a skipped validation-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.direct-probe.outputs without needs.direct-probe.result; a skipped direct-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.stack-top.outputs without needs.stack-top.result; a skipped stack-top has empty outputs",
+				"hobo-ci.yml: gate required-checks must run if always() and read every needs.<job>.result (missing stack-top)",
+			],
+		);
 	});
 
 	it("passes on this repository's own workflows, with its pinned actions verified", async () => {

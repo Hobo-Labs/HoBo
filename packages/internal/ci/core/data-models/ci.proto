@@ -145,6 +145,7 @@ message ControlCredential {
   repeated double installation_ids = 2;
   string token_sha256 = 3;
   repeated string scopes = 4;
+  double sessions_issued_before_ms = 5;
 }
 message ControlCredentials { repeated ControlCredential tokens = 1; }
 message Job {
