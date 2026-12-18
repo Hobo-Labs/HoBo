@@ -335,6 +335,9 @@ importers:
 
   apps/claude-app:
     dependencies:
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel

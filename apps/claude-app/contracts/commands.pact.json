@@ -1,0 +1,442 @@
+{
+	"consumer": {
+		"name": "HoBo Claude app"
+	},
+	"provider": {
+		"name": "HoBo MCP tools"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "Run a verb in the saved project folder and read its reply envelope",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "recipes",
+						"args": [
+							"list"
+						],
+						"settings": {
+							"project": "/Users/me/projects/shop",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"content": [
+										{
+											"type": "text",
+											"text": "{\"ok\": true, \"status\": \"ok\", \"code\": \"HOBO_RECIPES_LISTED\", \"message\": \"hobo recipes: 0 configured in this project, 12 available to inspect\", \"remediation\": [], \"data\": {\"command\": \"recipes\", \"configured\": 0}}"
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "recipes",
+									"input": {
+										"args": [
+											"list"
+										],
+										"cwd": "/Users/me/projects/shop"
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "done",
+								"reply": {
+									"ok": true,
+									"status": "ok",
+									"code": "HOBO_RECIPES_LISTED",
+									"message": "hobo recipes: 0 configured in this project, 12 available to inspect",
+									"remediation": [],
+									"data": {
+										"command": "recipes",
+										"configured": 0
+									}
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Send the Camp and read the envelope from a failed tool call",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "plan",
+						"args": [],
+						"settings": {
+							"project": "/srv/shop",
+							"camp": "staging"
+						},
+						"answers": [
+							{
+								"error": {
+									"code": "tool_error",
+									"message": "Tool returned an error",
+									"result": {
+										"isError": true,
+										"content": [
+											{
+												"type": "text",
+												"text": "{\"ok\": false, \"status\": \"error\", \"code\": \"HOBO_BINDLE_IMPORT\", \"message\": \"The Bindle failed to load.\", \"remediation\": [\"Fix the import in src/bindle.ts, then run hobo plan again.\"]}"
+											}
+										]
+									}
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "plan",
+									"input": {
+										"args": [],
+										"cwd": "/srv/shop",
+										"camp": "staging"
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "done",
+								"reply": {
+									"ok": false,
+									"status": "error",
+									"code": "HOBO_BINDLE_IMPORT",
+									"message": "The Bindle failed to load.",
+									"remediation": [
+										"Fix the import in src/bindle.ts, then run hobo plan again."
+									]
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Show plain text when HoBo answers without an envelope",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "doctor",
+						"args": [
+							"--json"
+						],
+						"settings": {
+							"project": "",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"content": [
+										{
+											"type": "text",
+											"text": "All checks passed."
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "doctor",
+									"input": {
+										"args": [
+											"--json"
+										]
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "text",
+								"ok": true,
+								"text": "All checks passed."
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Show help text that HoBo wraps as raw",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "down",
+						"args": [
+							"--help"
+						],
+						"settings": {
+							"project": "",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"isError": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "{\"raw\": \"HoBo down\\n\\nUsage:\\n  hobo down [global flags] [--force]\\n\"}"
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "down",
+									"input": {
+										"args": [
+											"--help"
+										]
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "text",
+								"ok": true,
+								"text": "HoBo down\n\nUsage:\n  hobo down [global flags] [--force]"
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Read a scope refusal that carries only a code and message",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "deploy",
+						"args": [],
+						"settings": {
+							"project": "",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"result": {
+									"isError": true,
+									"content": [
+										{
+											"type": "text",
+											"text": "{\"code\": \"MCP_SCOPE_DENIED\", \"message\": \"Use an authorized read or request review of a current, compatible release.\"}"
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "deploy",
+									"input": {
+										"args": []
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "done",
+								"reply": {
+									"ok": false,
+									"status": "error",
+									"code": "MCP_SCOPE_DENIED",
+									"message": "Use an authorized read or request review of a current, compatible release.",
+									"remediation": []
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Report a declined call without running it again",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "down",
+						"args": [],
+						"settings": {
+							"project": "/Users/me/projects/shop",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"error": {
+									"code": "cancelled",
+									"message": "The person declined the call."
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "down",
+									"input": {
+										"args": [],
+										"cwd": "/Users/me/projects/shop"
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "declined"
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Report that the hobo server is not connected",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"verb": "up",
+						"args": [],
+						"settings": {
+							"project": "/Users/me/projects/shop",
+							"camp": ""
+						},
+						"answers": [
+							{
+								"error": {
+									"code": "server_not_connected",
+									"message": "host:hobo is not connected."
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"calls": [
+								{
+									"server": "host:hobo",
+									"tool": "up",
+									"input": {
+										"args": [],
+										"cwd": "/Users/me/projects/shop"
+									},
+									"options": {
+										"cache": false
+									}
+								}
+							],
+							"outcome": {
+								"state": "unavailable"
+							}
+						}
+					}
+				}
+			]
+		}
+	]
+}
