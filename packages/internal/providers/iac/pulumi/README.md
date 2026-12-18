@@ -42,7 +42,10 @@ The composed runtime's live lane (`HOBO_PULUMI_LIVE=1`, see `@hobo/cli`
 
 `renderPulumiYamlProgram` turns the resource classes `@hobo/cloud-cloudflare`
 realizes into Pulumi Cloudflare v6 resources, and refuses any other class with
-`pulumi-unsupported-resource-type`:
+`pulumi-unsupported-resource-type`. It refuses the same code for a resource or
+output name that is not a Pulumi logical name (a letter, then letters, digits,
+`_` or `-`), and writes every other scalar through `quoteYamlString` unless it
+is a plain word or a `${resource.property}` reference:
 
 | HoBo class | Pulumi type | Inputs |
 |---|---|---|
