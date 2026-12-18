@@ -165,6 +165,39 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts three layers that stack:land merges top down with merge commits", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still rejects the same stack when its layers were squashed into the bottom", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--squash", "middle");
+		git("commit", "-qm", "squash");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/changes span 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
