@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 
 import { nextEnvelope, recordEffect } from "../../src/replay/recorder.js";
@@ -56,7 +57,10 @@ describe("replayer EventStore consumer boundary", () => {
 				return (async function* () {
 					const events = await memory.readStream(streamId);
 					for (const event of events) {
-						if (fromSeq === undefined || event.seq >= fromSeq) {
+						if (
+							fromSeq === undefined ||
+							compareSequences(sequence(event.seq), sequence(fromSeq)) >= 0
+						) {
 							yield {
 								id: event.id,
 								type: event.type,

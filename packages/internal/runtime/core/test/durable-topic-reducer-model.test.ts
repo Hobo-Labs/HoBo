@@ -1,4 +1,10 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-known-value-widening -- SAFETY: model transitions construct varied raw method envelopes at the reducer boundary. */
+import {
+	compareInstants,
+	compareSequences,
+	instant,
+	sequence,
+} from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 import { reduceDurableTopic } from "../src/durable-topic-reducer.js";
 
@@ -136,7 +142,7 @@ function advance(node: Node, action: Action): Node | undefined {
 			if (
 				current !== undefined &&
 				current.status === "leased" &&
-				current.deadline <= model.now &&
+				compareInstants(instant(current.deadline), instant(model.now)) <= 0 &&
 				current.attempt === 2
 			) {
 				current.status = "settled";
@@ -146,7 +152,9 @@ function advance(node: Node, action: Action): Node | undefined {
 			} else if (
 				current !== undefined &&
 				(current.status === "pending" ||
-					(current.status === "leased" && current.deadline <= model.now))
+					(current.status === "leased" &&
+						compareInstants(instant(current.deadline), instant(model.now)) <=
+							0))
 			) {
 				current.status = "leased";
 				current.attempt++;
@@ -335,7 +343,10 @@ describe("bounded Rivet topic state exploration", () => {
 						node.model.message !== undefined &&
 						node.model.message.sequence > 1 &&
 						node.model.oldest !== undefined &&
-						node.model.oldest.sequence < node.model.message.sequence
+						compareSequences(
+							sequence(node.model.oldest.sequence),
+							sequence(node.model.message.sequence),
+						) < 0
 					)
 						sawOldLeaseAfterReuse = true;
 					const key = JSON.stringify(candidate.model);
