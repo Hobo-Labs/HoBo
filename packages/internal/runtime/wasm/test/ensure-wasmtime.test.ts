@@ -14,16 +14,13 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-	applyHoboMeshEnvHeaders,
 	defaultHoboHome,
 	ensureWasmtimeBinary,
-	HOBO_BINDLE_ENV_HEADER,
-	HOBO_ENV_HEADER_PREFIX,
 	PINNED_WASMTIME_VERSION,
 	WASMTIME_ARCHIVES,
 	type WasmtimeArchives,
 } from "../src/sandbox.js";
-import setup from "./wasmtime-global-setup.js";
+import setup, { TEST_TOOLS_HOME_ENV } from "./wasmtime-global-setup.js";
 
 const dirs: string[] = [];
 
@@ -98,7 +95,7 @@ describe("shared Wasmtime setup", () => {
 	it("shares the resolved binary when the sandbox is available", async () => {
 		const home = scratch();
 		const binary = fakeWasmtime(toolsPath(home));
-		vi.stubEnv("HOBO_HOME", home);
+		vi.stubEnv(TEST_TOOLS_HOME_ENV, home);
 		vi.stubEnv("HOBO_WASMTIME_BIN", undefined);
 		await setup();
 		expect(process.env.HOBO_WASMTIME_BIN).toBe(binary);
@@ -182,7 +179,7 @@ describe("download staging", () => {
 								? /sha256 digest mismatch/u
 								: failure === "extract"
 									? /failed to extract/u
-									: /ENOTDIR/u,
+									: /cannot use a HoBo home: cannot create/u,
 					);
 				expect(readdirSync(staging)).toEqual([]);
 			} finally {
@@ -208,33 +205,21 @@ describe("defaultHoboHome", () => {
 	});
 });
 
-describe("applyHoboMeshEnvHeaders", () => {
-	it("adds one lowercased header per key plus a JSON map", () => {
-		const headers = applyHoboMeshEnvHeaders(new Headers(), {
-			LOG_LEVEL: "debug",
-		});
-		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}log_level`)).toBe("debug");
-		expect(JSON.parse(headers.get(HOBO_BINDLE_ENV_HEADER) ?? "{}")).toEqual({
-			LOG_LEVEL: "debug",
-		});
-	});
-
-	it("preserves the caller's existing headers", () => {
-		const headers = applyHoboMeshEnvHeaders(
-			new Headers({ "content-type": "application/json" }),
-			{ A: "1" },
-		);
-		expect(headers.get("content-type")).toBe("application/json");
-	});
-
-	it("returns a new Headers rather than mutating the caller's", () => {
-		const original = new Headers();
-		expect(applyHoboMeshEnvHeaders(original, { A: "1" })).not.toBe(original);
-		expect(original.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBeNull();
-	});
-});
-
 describe("an explicitly supplied binary", () => {
+	it("needs no HoBo home", async () => {
+		const binPath = fakeWasmtime(join(scratch(), "wasmtime"));
+		for (const options of [
+			{ binPath, env: { HOBO_HOME: "relative" } },
+			{ env: { HOBO_HOME: "relative", HOBO_WASMTIME_BIN: binPath } },
+		]) {
+			const resolved = await ensureWasmtimeBinary({
+				...options,
+				download: false,
+			});
+			expect(resolved).toMatchObject({ binPath, source: "env" });
+		}
+	});
+
 	it("is used when it meets the floor", async () => {
 		const binPath = fakeWasmtime(join(scratch(), "wasmtime"));
 		const resolved = await ensureWasmtimeBinary({

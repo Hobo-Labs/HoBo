@@ -35,27 +35,6 @@ export function memberSubject(id: MemberId): string {
 	return `member.${id}`;
 }
 
-const RECORD_EVENTS: ReadonlySet<FleetEventType> = new Set<FleetEventType>([
-	"fleet.EnrollmentRequested",
-	"fleet.MemberDeclared",
-	"fleet.KeyApproved",
-	"fleet.EnrollmentAccepted",
-	"fleet.EnrollmentRejected",
-	"fleet.MemberActivated",
-	"fleet.MembershipAssigned",
-	"fleet.KeysRotated",
-	"fleet.IdentityKeyRotated",
-	"fleet.MemberSuspended",
-	"fleet.MemberResumed",
-	"fleet.MemberLocked",
-	"fleet.MemberUnlocked",
-	"fleet.MemberRevoked",
-]);
-
-export function changesRecord(type: FleetEventType): boolean {
-	return RECORD_EVENTS.has(type);
-}
-
 function journalled(record: MemberRecord): MemberRecord {
 	return create(MemberRecordSchema, {
 		...record,
@@ -155,17 +134,17 @@ export function emptyIndex(): MembershipIndex {
 }
 
 function text(data: JsonObject, field: string): string {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonString(value) ? value : "";
 }
 
 function count(data: JsonObject, field: string): number {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonNumber(value) ? value : 0;
 }
 
 function texts(data: JsonObject, field: string): string[] {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonArray(value) ? value.filter((item) => isJsonString(item)) : [];
 }
 

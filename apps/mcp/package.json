@@ -23,6 +23,10 @@
 		"./source-workspace": {
 			"types": "./dist/source-workspace.d.ts",
 			"default": "./dist/source-workspace.js"
+		},
+		"./observations": {
+			"types": "./dist/_generated/cue/mcp_observations/parse.d.ts",
+			"default": "./dist/_generated/cue/mcp_observations/parse.js"
 		}
 	},
 	"publishConfig": {
@@ -44,7 +48,8 @@
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/runtime-local": "workspace:*"
+		"@hobo/runtime-local": "workspace:*",
+		"fast-check": "^4.3.0"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

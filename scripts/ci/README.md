@@ -111,7 +111,7 @@ State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
 verification skills as a warm runner. An unresolved input still selects the
 full suite. The gate passes one planned skill list to every shard.
-The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/VERIFY.md)
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 

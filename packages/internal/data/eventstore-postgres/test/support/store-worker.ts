@@ -37,19 +37,21 @@ const store = createPostgresEventStore({
 });
 
 function big(command: JsonObject, field: string): bigint {
-	const value = command[field];
+	const value = Object.hasOwn(command, field) ? command[field] : undefined;
 	if (isJsonString(value) || isJsonNumber(value)) return BigInt(value);
 	throw new TypeError(`${field}: expected integer`);
 }
 
 function str(command: JsonObject, field: string, fallback?: string): string {
-	const value = command[field] ?? fallback;
+	const value =
+		(Object.hasOwn(command, field) ? command[field] : undefined) ?? fallback;
 	if (!isJsonString(value)) throw new TypeError(`${field}: expected string`);
 	return value;
 }
 
 function num(command: JsonObject, field: string, fallback: number): number {
-	const value = command[field] ?? fallback;
+	const value =
+		(Object.hasOwn(command, field) ? command[field] : undefined) ?? fallback;
 	if (!isJsonNumber(value)) throw new TypeError(`${field}: expected number`);
 	return value;
 }

@@ -6,7 +6,7 @@
 			"description": "list dns records empty",
 			"request": {
 				"method": "GET",
-				"path": "/v4/zones/zone-1/dns_records?type=CNAME&name=web.myapp.hobo.example.com"
+				"path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=web.myapp.hobo.example.com"
 			},
 			"response": {
 				"status": 200,
@@ -17,7 +17,7 @@
 			"description": "create cname dns record",
 			"request": {
 				"method": "POST",
-				"path": "/v4/zones/zone-1/dns_records",
+				"path": "/client/v4/zones/zone-1/dns_records",
 				"body": {
 					"type": "CNAME",
 					"name": "web.myapp.hobo.example.com",
@@ -33,7 +33,7 @@
 			"description": "update cname dns record",
 			"request": {
 				"method": "PUT",
-				"path": "/v4/zones/zone-1/dns_records/rec1",
+				"path": "/client/v4/zones/zone-1/dns_records/rec1",
 				"body": {
 					"type": "CNAME",
 					"name": "web.myapp.hobo.example.com",
@@ -49,7 +49,7 @@
 			"description": "list all zone records",
 			"request": {
 				"method": "GET",
-				"path": "/v4/zones/zone-1/dns_records?per_page=100"
+				"path": "/client/v4/zones/zone-1/dns_records?per_page=100"
 			},
 			"response": {
 				"status": 200,
@@ -71,7 +71,7 @@
 			"description": "delete dns record",
 			"request": {
 				"method": "DELETE",
-				"path": "/v4/zones/zone-1/dns_records/rec1"
+				"path": "/client/v4/zones/zone-1/dns_records/rec1"
 			},
 			"response": {
 				"status": 200,

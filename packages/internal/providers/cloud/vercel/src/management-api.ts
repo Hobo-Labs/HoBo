@@ -102,7 +102,7 @@ function requireString(
 	key: string,
 	operation: string,
 ): string {
-	const value = body[key];
+	const value = Object.hasOwn(body, key) ? body[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new VercelProviderError(
 			"PROVIDER_CONTRACT_CHANGED",

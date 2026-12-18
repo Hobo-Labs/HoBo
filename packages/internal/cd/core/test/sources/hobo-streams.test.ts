@@ -332,6 +332,45 @@ describe("HOBO_CI driver", () => {
 		expect(JSON.parse(outcome.value.cursor)).toEqual({ at: "4" });
 	});
 
+	it("matches a repository locator only by repository and a pipeline locator only by pipeline id", async () => {
+		const sha = digestOf(bundle).slice(7);
+		const impostor = (cursor: string, run: string, lease: JsonObject) => ({
+			cursor,
+			type: "ci.PipelineResultObserved",
+			data: {
+				detail: JSON.stringify({
+					...lease,
+					result: {
+						id: run,
+						status: "passed",
+						artifacts: [{ path: "dist/web.wasm", sha256: sha }],
+					},
+				}),
+			},
+		});
+		const driver = createCiDriver({
+			readCiEvents: ciReader([
+				impostor("1", "run-1", {
+					pipelineId: "acme/web",
+					repository: "evil/repo",
+				}),
+				impostor("2", "run-2", { repository: "web-build" }),
+			]),
+			readCiArtifact: async () => bundle,
+		});
+		for (const locator of ["acme/web", "web-build"]) {
+			const outcome = await driver.discover(
+				{
+					source: "web",
+					subscription: create(SubscriptionRecordSchema, { ...ciSub, locator }),
+					signal,
+				},
+				context(clock().now),
+			);
+			expect(outcome.ok && outcome.value.artifacts, locator).toEqual([]);
+		}
+	});
+
 	it("refuses when the read-back bytes differ from the recorded sha256", async () => {
 		const driver = createCiDriver({
 			readCiEvents: ciReader([

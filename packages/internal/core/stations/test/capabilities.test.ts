@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -129,7 +129,7 @@ describe("matchStationCapabilities()", () => {
 	});
 
 	it("round-trips through the station data dir", () => {
-		const home = tempHome();
+		const home = join(tempHome(), "fresh");
 		const manifest = matchStationCapabilities({
 			stationId: "station:local",
 			declared: [git],
@@ -142,6 +142,8 @@ describe("matchStationCapabilities()", () => {
 		const loaded = loadStationCapabilityManifest(home, "station:local");
 		expect(loaded).toEqual(manifest);
 		expect(loadStationCapabilityManifest(home, "station:none")).toBeNull();
+		if (process.platform !== "win32")
+			expect(statSync(home).mode & 0o777).toBe(0o700);
 	});
 });
 
