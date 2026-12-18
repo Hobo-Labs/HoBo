@@ -64,6 +64,7 @@
 		"test/rivet-scheduler-mapper.test.ts",
 		"test/rivet-source-fence.test.ts",
 		"test/rivet-support-report.test.ts",
+		"test/rivet-test-engine.test.ts",
 		"test/rivet-topic-alchemy.test.ts",
 		"test/rivet-topic-bindings.type-tests.ts",
 		"test/rivet-topic-bus-alchemy.test.ts",
