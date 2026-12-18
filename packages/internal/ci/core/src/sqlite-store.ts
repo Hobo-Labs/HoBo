@@ -64,6 +64,7 @@ import {
 } from "./webhook-inbox.js";
 
 const INBOX_TOMBSTONE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const INBOX_CLOCK_STEP_MS = 24 * 60 * 60 * 1000;
 const INTENT_EVENT_TYPES = [
 	"ci.DispatchRequested",
 	"ci.RunnerClaimed",
@@ -73,6 +74,40 @@ const Body = z.object({ body: z.string() });
 const SequencedBody = z.object({ seq: z.number().int(), body: z.string() });
 const RecordStatus = z.object({ status: z.string() });
 const Count = z.number().int().nonnegative();
+const TombstoneClock = z.object({
+	anchor_ms: z.number().int(),
+	candidate_from_ms: z.number().int().nullable(),
+	candidate_to_ms: z.number().int().nullable(),
+});
+type TombstoneClock = z.infer<typeof TombstoneClock>;
+
+function advanceTombstoneClock(
+	clock: TombstoneClock,
+	at: number,
+): TombstoneClock {
+	if (at <= clock.anchor_ms + INBOX_CLOCK_STEP_MS)
+		return {
+			anchor_ms: Math.max(clock.anchor_ms, at),
+			candidate_from_ms: null,
+			candidate_to_ms: null,
+		};
+	const { candidate_from_ms: from, candidate_to_ms: to } = clock;
+	const candidate =
+		from !== null && to !== null && at >= from && at <= to + INBOX_CLOCK_STEP_MS
+			? { from, to: Math.max(to, at) }
+			: { from: at, to: at };
+	if (candidate.to - candidate.from >= INBOX_TOMBSTONE_RETENTION_MS)
+		return {
+			anchor_ms: candidate.to,
+			candidate_from_ms: null,
+			candidate_to_ms: null,
+		};
+	return {
+		anchor_ms: clock.anchor_ms,
+		candidate_from_ms: candidate.from,
+		candidate_to_ms: candidate.to,
+	};
+}
 const InboxRow = z.object({
 	delivery_id: z.string(),
 	event: z.string(),
@@ -120,7 +155,12 @@ export class SqliteCiStore {
      claim_until INTEGER NOT NULL DEFAULT 0,
      kept_ms INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS webhook_inbox_replay ON webhook_inbox(installation_id, body_hash, received_ms);
-   CREATE INDEX IF NOT EXISTS webhook_inbox_open ON webhook_inbox(completed, quarantined, claim_until);`);
+   CREATE INDEX IF NOT EXISTS webhook_inbox_open ON webhook_inbox(completed, quarantined, claim_until);
+   CREATE TABLE IF NOT EXISTS webhook_tombstone_clock (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     anchor_ms INTEGER NOT NULL,
+     candidate_from_ms INTEGER,
+     candidate_to_ms INTEGER);`);
 		const inboxColumns = z
 			.array(z.object({ name: z.string() }))
 			.parse(this.db.prepare("PRAGMA table_info(webhook_inbox)").all());
@@ -763,10 +803,20 @@ export class SqliteCiStore {
 					MAX_OUTSTANDING_WEBHOOK_BYTES_PER_INSTALLATION
 			)
 				throw new Error("webhook admission limit reached");
-			const keptMs = this.storeNow();
+			const storeNow = this.storeNow();
+			const clock = advanceTombstoneClock(
+				this.tombstoneClock(storeNow),
+				storeNow,
+			);
+			const keptMs = Math.max(storeNow, clock.anchor_ms);
+			this.db
+				.prepare(
+					"INSERT INTO webhook_tombstone_clock(id,anchor_ms,candidate_from_ms,candidate_to_ms) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET anchor_ms=excluded.anchor_ms,candidate_from_ms=excluded.candidate_from_ms,candidate_to_ms=excluded.candidate_to_ms",
+				)
+				.run(clock.anchor_ms, clock.candidate_from_ms, clock.candidate_to_ms);
 			this.db
 				.prepare("DELETE FROM webhook_inbox WHERE completed=1 AND kept_ms<?")
-				.run(keptMs - INBOX_TOMBSTONE_RETENTION_MS);
+				.run(clock.anchor_ms - INBOX_TOMBSTONE_RETENTION_MS);
 			this.db
 				.prepare(
 					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed,kept_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -786,6 +836,26 @@ export class SqliteCiStore {
 				);
 			return { duplicate: false };
 		});
+	}
+	private tombstoneClock(at: number): TombstoneClock {
+		const stored = this.db
+			.prepare(
+				"SELECT anchor_ms,candidate_from_ms,candidate_to_ms FROM webhook_tombstone_clock WHERE id=1",
+			)
+			.get();
+		if (stored) return TombstoneClock.parse(stored);
+		const newest = z
+			.object({ newest: z.number().int().nullable() })
+			.parse(
+				this.db
+					.prepare("SELECT MAX(kept_ms) AS newest FROM webhook_inbox")
+					.get(),
+			).newest;
+		return {
+			anchor_ms: Math.min(at, newest ?? at),
+			candidate_from_ms: null,
+			candidate_to_ms: null,
+		};
 	}
 	claimWebhook(
 		now: string,
