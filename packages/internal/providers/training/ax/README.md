@@ -37,7 +37,10 @@ out-of-contract `TrainingCandidate` — parse, don't validate. Trajectory hashes
 are canonical derived sha256 values via `hashTrajectory`. Port record wire
 forms live in `@hobo/core`'s `data-models/training_engine.proto`; the local
 `data-models/ax_engine_payload.proto` (with CUE constraints) covers only the
-engine payload.
+engine payload. The metric matches an example to a recorded trajectory by
+reading the example's own fields only, so an input field named like an
+`Object.prototype` member is compared as absent rather than as an inherited
+value.
 
 ## Position in the event architecture
 
