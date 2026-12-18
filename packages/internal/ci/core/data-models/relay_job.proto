@@ -24,7 +24,7 @@ message RelayJobMessage {
   string actor_id = 8;
   string triggering_actor_id = 9;
   bool private = 10;
-  bool fork = 11;
+  optional bool fork = 11;
   string workflow_ref = 12;
   repeated RelayJobValue inputs = 13;
   repeated RelayJobStep steps = 14;

@@ -100,7 +100,7 @@ describe("Rivet actor action boundaries", () => {
 						},
 					]
 				: sql.startsWith("SELECT holder")
-					? [{ holder: "a", token: 1, expires: 31_000 }]
+					? [{ holder: "a", fence_token: 1, expires: 31_000 }]
 					: [],
 		);
 		const context = {
