@@ -74,6 +74,10 @@ the bad case:
 - `parseHostFault` reads the origin's own error envelope, so a `GUEST_NOT_FOUND`
   is distinguishable from a transport failure.
 
+The capability and manifest parsers read each named field as an own property of
+the decoded JSON, so an inherited `Object.prototype` member never stands in for
+a missing field.
+
 `data-models/provider_browser_wasm.proto` is the design-time wire view of these
 shapes and `data-models/provider_browser_wasm.cue` carries the invariants the
 parsers enforce (page-aligned memory limits, digest form, a receipt whose
