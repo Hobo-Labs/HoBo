@@ -140,6 +140,20 @@ describe("pnpm store maintenance", () => {
 		expect(second.spawn).not.toHaveBeenCalled();
 	});
 
+	it("prunes when the saved stamp is dated after now", async () => {
+		writeFileSync(
+			join(directory, "pnpm-store-prune.stamp"),
+			new Date(NOW + 1).toISOString(),
+			"utf8",
+		);
+		const { spawn, store } = setup();
+
+		await expect(store.prune(idle)).resolves.toMatchObject({
+			result: "pruned",
+		});
+		expect(spawn).toHaveBeenCalledOnce();
+	});
+
 	it("rechecks the rate limit after acquiring the lock", async () => {
 		const { open, readFile, unlink, writeFile } = await import(
 			"node:fs/promises"

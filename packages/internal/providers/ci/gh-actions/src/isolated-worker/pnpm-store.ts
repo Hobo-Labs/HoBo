@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { open, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isFresh } from "@hobo/core/freshness";
 import { z } from "zod";
 import type {
 	PnpmStorePruneOutcome,
@@ -100,7 +101,7 @@ export function createPnpmStoreMaintenance(
 			const stamp = stampSchema.parse(
 				(await fs.readFile(stampPath, "utf8")).trim(),
 			);
-			return now() - Date.parse(stamp) < minIntervalMs;
+			return isFresh(Date.parse(stamp), now(), minIntervalMs, 0);
 		} catch {
 			return false;
 		}

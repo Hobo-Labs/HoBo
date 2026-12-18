@@ -39,6 +39,22 @@ describe("learnedReservationMb", () => {
 			expected: 1_536,
 		},
 		{
+			name: "OOM exactly one window old",
+			history: {
+				peaksMb: [1_000, 1_000, 1_000],
+				oomAt: "2026-10-28T12:00:00Z",
+			},
+			expected: 1_536,
+		},
+		{
+			name: "OOM dated after now",
+			history: {
+				peaksMb: [1_000, 1_000, 1_000],
+				oomAt: "2026-11-04T12:00:00.001Z",
+			},
+			expected: 1_536,
+		},
+		{
 			name: "floor clamp",
 			history: { peaksMb: [1, 2, 3] },
 			expected: 1_024,
