@@ -87,11 +87,14 @@ export function assertLocalNamedEndpointBackend(input: {
 		return { ok: true };
 	}
 	const env = parseIsolationClass(input.resourceEnv ?? "local-dev");
-	if (env && env !== "local-dev") {
+	if (env !== "local-dev") {
 		return {
 			ok: false,
 			code: "local-airgap-env",
-			reason: `local mode cannot bind resource with env ${env}`,
+			reason:
+				env === null
+					? `local mode cannot bind resource with unrecognised env ${input.resourceEnv}`
+					: `local mode cannot bind resource with env ${env}`,
 		};
 	}
 	let hostname: string;

@@ -90,8 +90,9 @@ adding either without adding a case fails the build.
 
 The mapping is pure. Roles are deduped and sorted, optional fields are omitted
 rather than set to `undefined`, and no clock is consulted — `exp`, `nbf`, and
-`iat` are checked for shape only. Signature checking, issuer trust, and expiry
-belong to the verification path, not here.
+`iat` are checked for shape only, and only as own properties of the claims
+record. Signature checking, issuer trust, and expiry belong to the verification
+path, not here.
 
 ```ts
 import {

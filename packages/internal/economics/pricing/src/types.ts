@@ -28,9 +28,3 @@ export type PricingRejectionCode =
 export function isQuoteVector(result: QuoteResult): result is QuoteVector {
 	return result.$typeName === "hobo.pricing.QuoteVector";
 }
-
-export function isPricingRejected(
-	result: QuoteResult,
-): result is PricingRejected {
-	return result.$typeName === "hobo.pricing.PricingRejected";
-}
