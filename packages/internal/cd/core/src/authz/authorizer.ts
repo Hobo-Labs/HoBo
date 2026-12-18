@@ -154,7 +154,10 @@ function grantedScopes(
 	grants: AgentGrants | undefined,
 	principal: PrincipalRef,
 ): string[] {
-	const actions = grants?.[principal.id] ?? [];
+	const actions =
+		(grants && Object.hasOwn(grants, principal.id)
+			? grants[principal.id]
+			: undefined) ?? [];
 	return actions.map((a) => agentGrantScope(a));
 }
 

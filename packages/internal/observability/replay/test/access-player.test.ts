@@ -202,6 +202,20 @@ describe("access + player + retention", () => {
 		expect(summarizeSession(session)).toContain("err-1");
 	});
 
+	it("fixture engine measures duration across arrays beyond the spread argument limit", () => {
+		const events = Array.from({ length: 200_000 }, (_, index) => ({
+			type: 3,
+			data: {},
+			timestamp: 1_000 + index,
+		}));
+		const recon = createFixtureReplayEngine().reconstruct(events);
+		expect(recon).toEqual({
+			ok: true,
+			eventCount: 200_000,
+			durationMs: 199_999,
+		});
+	});
+
 	it("player refuses foreign station", async () => {
 		const fixtures = createMemoryDualFixtures();
 		await fixtures.index.upsert(sampleSession({ stationId: "station:a" }));

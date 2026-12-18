@@ -529,7 +529,10 @@ Billing sync compares the billed total with the supplied quote for the
 same billing window and currency. The comparison reports unknown when the
 window is partial, no bill arrived, or previously imported charges are
 missing from the comparison. Duplicate and adjustment facts remain
-available separately. Configure `varianceThresholdBps` to set the
+available separately. A provider charge id repeated within one fetch is
+suppressed only when it bills the same agreement, charge, period, category,
+amount and currency; a repeat that differs refuses the sync with
+`DUPLICATE_PROVIDER_CHARGE` rather than keeping whichever row came first. Configure `varianceThresholdBps` to set the
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
