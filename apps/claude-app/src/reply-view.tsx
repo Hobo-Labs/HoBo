@@ -1,4 +1,5 @@
 import type { ParsedCommandReply } from "./_generated/cue/claude_app/parse.js";
+import { ownerHandoff } from "./owner-handoff.js";
 import { type DataNode, MAX_ROWS, replyData } from "./reply-data.js";
 
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
@@ -118,7 +119,8 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 
 export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 	const data = replyData(reply.data);
-	const steps = reply.remediation ?? [];
+	const handoff = ownerHandoff(reply);
+	const steps = handoff?.steps ?? reply.remediation ?? [];
 	return (
 		<article data-slot="reply" data-ok={reply.ok}>
 			<header data-slot="reply-head">
@@ -129,6 +131,16 @@ export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 				<pre data-slot="reply-text">{reply.message.trim()}</pre>
 			) : reply.message ? (
 				<p data-slot="reply-message">{reply.message}</p>
+			) : null}
+			{handoff ? (
+				<section data-slot="reply-handoff">
+					<h3>Continue in a chat</h3>
+					<p>
+						Ask Claude in a chat to {handoff.action}. HoBo asks you there
+						privately, so nothing is typed or shown here.
+						{handoff.rerun ? " Then run this command again." : null}
+					</p>
+				</section>
 			) : null}
 			{steps.length > 0 ? (
 				<section data-slot="reply-steps">
@@ -148,7 +160,13 @@ export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 			) : null}
 			<details data-slot="reply-json">
 				<summary>JSON</summary>
-				<pre>{JSON.stringify(reply, null, 2)}</pre>
+				<pre>
+					{JSON.stringify(
+						handoff ? { ...reply, remediation: steps } : reply,
+						null,
+						2,
+					)}
+				</pre>
 			</details>
 		</article>
 	);

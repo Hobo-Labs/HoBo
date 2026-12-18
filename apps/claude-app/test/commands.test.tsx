@@ -8,7 +8,10 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CommandSettings } from "../src/_generated/cue/claude_app/types.js";
+import type {
+	CommandReply,
+	CommandSettings,
+} from "../src/_generated/cue/claude_app/types.js";
 import {
 	type CommandCaller,
 	type CommandInput,
@@ -155,6 +158,77 @@ describe("reply envelope", () => {
 		expect(
 			document.querySelector('[data-slot="reply-text"]')?.textContent,
 		).toBe(message.trim());
+	});
+});
+
+describe("owner hand-offs", () => {
+	const replyOf = (envelope: CommandReply) => {
+		const outcome = outcomeOf(
+			{ content: [{ type: "text", text: JSON.stringify(envelope) }] },
+			false,
+		);
+		if (outcome.state !== "done") throw new Error(outcome.state);
+		return outcome.reply;
+	};
+
+	it("sends a relay sign-in to a Claude chat", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: false,
+					status: "error",
+					code: "HOBO_RELAY_LOGIN_USE_MCP_TOOL",
+					message:
+						"Through HoBo MCP, sign in to the relay with the relay_login tool.",
+					remediation: ["Call HoBo MCP's relay_login."],
+				})}
+			/>,
+		);
+		const handoff = document.querySelector('[data-slot="reply-handoff"]');
+		expect(handoff?.textContent).toContain(
+			"Ask Claude in a chat to sign in to the HoBo relay",
+		);
+		expect(handoff?.textContent).not.toContain("run this command again");
+		expect(screen.queryByText("Call HoBo MCP's relay_login.")).toBeNull();
+	});
+
+	it("hides owner sign-in links and asks for the store in a chat", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: false,
+					status: "needs-connection",
+					code: "HOBO_CD_INFISICAL_SIGN_IN",
+					message: "Sign in to Infisical once.",
+					remediation: [
+						"HOBO_OWNER_SIGN_IN url=https://app.infisical.com/login?callback_port=41234 capture=INFISICAL_CLI_SESSION",
+						"Then run again.",
+					],
+				})}
+			/>,
+		);
+		expect(document.body.textContent).not.toContain("callback_port");
+		expect(
+			document.querySelector('[data-slot="reply-handoff"]')?.textContent,
+		).toContain("Ask Claude in a chat to connect your secret store");
+		expect(
+			document.querySelector('[data-slot="reply-handoff"]')?.textContent,
+		).toContain("Then run this command again.");
+		expect(screen.getByText("Then run again.")).toBeTruthy();
+	});
+
+	it("adds nothing to an ordinary reply", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: false,
+					status: "error",
+					code: "HOBO_DOWN",
+					message: "Nothing to tear down.",
+				})}
+			/>,
+		);
+		expect(document.querySelector('[data-slot="reply-handoff"]')).toBeNull();
 	});
 });
 

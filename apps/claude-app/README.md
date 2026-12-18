@@ -94,6 +94,12 @@ a second press before it runs. `serve` runs until it is stopped, so it has no
 Run button: the view says to start it in a terminal, and `hobo-mcp` refuses it
 with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`).
 
+A reply that needs the owner (`relay_login`, `choose_secret_store`,
+`capture_secret`, `store_owner_entries` or a `HOBO_OWNER_SIGN_IN` step) shows
+"Continue in a chat" instead of that step: those tools are left out of the
+Claude app, so the owner asks Claude in a chat and HoBo asks them privately.
+The step's sign-in link is shown neither in the steps nor in the JSON.
+
 Run calls `mcp.callTool("host:hobo", <verb>, {cwd, camp, args})` once, with
 `cache: false`. The project folder and Camp are saved as a `CommandSettings`
 record (`data-models/command_reply.cue`) at `data/users/<id>/commands`, which
