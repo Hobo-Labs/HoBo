@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { readMergeHeads } from "../lib/staged-merge-files.mts";
@@ -67,8 +67,7 @@ export function checkPrScope(
 		: [];
 	if (tracked.has(config) && !globs.length)
 		throw new Error(`Cannot read packages from ${config}`);
-	for (const { scope, from, paths } of diffs) {
-		if (paths.length < 2) continue;
+	function packagesOf(from: string, paths: readonly string[]) {
 		const previous =
 			paths.includes(config) && git("ls-tree", from, "--", config)
 				? parseWorkspaceGlobs(git("show", `${from}:${config}`))
@@ -81,6 +80,77 @@ export function checkPrScope(
 				packageDirFor(path, { globs, exists }) ??
 				(previous && packageDirFor(path, { globs: previous, exists }));
 			if (dir) packages.set(dir, (packages.get(dir) ?? 0) + 1);
+		}
+		return packages;
+	}
+	function isAncestor(commit: string, refs: readonly string[]) {
+		return refs.some(
+			(ref) =>
+				spawnSync("git", ["merge-base", "--is-ancestor", commit, ref], {
+					cwd,
+					stdio: "ignore",
+				}).status === 0,
+		);
+	}
+	function commitPaths(commit: string, merge: boolean) {
+		return git(
+			"diff-tree",
+			"-r",
+			"--no-commit-id",
+			"--name-only",
+			"-z",
+			...(merge ? ["--cc"] : ["--no-renames"]),
+			commit,
+		)
+			.split("\0")
+			.filter(Boolean);
+	}
+	function foldedLayers(tip: string, floor: readonly string[]) {
+		const layers: { tip: string; from: string; paths: Set<string> }[] = [];
+		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
+		layers.push(own);
+		const history = git(
+			"rev-list",
+			"--first-parent",
+			"--parents",
+			tip,
+			"--not",
+			...floor,
+		)
+			.trim()
+			.split("\n")
+			.filter(Boolean);
+		for (const line of history) {
+			const [commit = "", first = "", ...others] = line.split(" ");
+			for (const path of commitPaths(commit, others.length > 0))
+				own.paths.add(path);
+			for (const other of others)
+				if (!isAncestor(other, [...floor, first]))
+					layers.push(...foldedLayers(other, [...floor, first]));
+		}
+		return layers;
+	}
+	for (const { scope, from, paths } of diffs) {
+		if (paths.length < 2) continue;
+		const packages = packagesOf(from, paths);
+		if (packages.size > 1 && scope === "PR" && !staged && base !== undefined) {
+			const layers = foldedLayers("HEAD", [base]);
+			const mixed = layers
+				.map((layer) => ({
+					tip: layer.tip,
+					packages: packagesOf(from, [...layer.paths]),
+				}))
+				.find((layer) => layer.packages.size > 1);
+			if (layers.length > 1 && !mixed) continue;
+			if (layers.length > 1 && mixed)
+				return [
+					`Folded layer ${mixed.tip.slice(0, 12)} changes span ${mixed.packages.size} workspace packages.`,
+					...[...mixed.packages].map(
+						([dir, count]) =>
+							`  ${dir} (${count} changed path${count === 1 ? "" : "s"})`,
+					),
+					"Each folded layer of a stack must change at most one workspace package.",
+				].join("\n");
 		}
 		if (packages.size > 1)
 			return [

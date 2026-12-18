@@ -404,7 +404,3 @@ export function selectChargeComponents(
 		order(left.base?.id ?? "", right.base?.id ?? ""),
 	);
 }
-
-export function zeroMoney(currency: string) {
-	return { decimal: "0", currency };
-}
