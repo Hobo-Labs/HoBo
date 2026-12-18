@@ -98,7 +98,7 @@ If startup fails after opening listeners, the in-process lane closes them before
 reporting the failure. If that cleanup also fails, the harness reports the
 cleanup error and keeps the Bindle fenced until `destroy(bindle)()` successfully
 retries the cleanup.
-The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/SKILL.md)
+The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/)
 records its tests, bounded state models, assumptions, and verification commands,
 including checks that the exposed cleanup failure retains its retry path.
 
