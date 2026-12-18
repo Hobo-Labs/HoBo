@@ -7,6 +7,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 
 const BODY_LIMIT = 1_048_576;
@@ -303,12 +304,12 @@ function addressPort(address: string | AddressInfo | null): number | null {
 }
 
 function stringField(object: JsonObject, name: string): string | null {
-	const value = object[name];
+	const value = Object.hasOwn(object, name) ? object[name] : undefined;
 	return isJsonString(value) ? value : null;
 }
 
 function integerField(object: JsonObject, name: string): number | null {
-	const value = object[name];
+	const value = Object.hasOwn(object, name) ? object[name] : undefined;
 	return isJsonNumber(value) && Number.isInteger(value) ? value : null;
 }
 
@@ -948,8 +949,8 @@ export async function createAgent37FakeServer(
 			return notFound();
 		const execPlane = instancePath && path.endsWith("/exec");
 		const authorized = execPlane
-			? execKey === apiKey
-			: authorization === `Bearer ${apiKey}`;
+			? constantTimeEqual(execKey ?? undefined, apiKey)
+			: constantTimeEqual(authorization ?? undefined, `Bearer ${apiKey}`);
 		if (!authorized) {
 			return failure(
 				401,
