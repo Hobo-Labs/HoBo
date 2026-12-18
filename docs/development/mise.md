@@ -116,7 +116,7 @@ The bootstrap and retry tests use local installer fixtures and a temporary home.
 They start each `bash` with `--noprofile --norc` and an explicit environment.
 Node gives a child a socket for standard input, so bash otherwise reads the
 system `bash.bashrc` and adds the host's `PATH` entries.
-The [development bootstrap verification skill](../../.agents/skills/verify-dev-bootstrap/SKILL.md)
+The [development bootstrap verification skill](../../.agents/skills/verify-dev-bootstrap/VERIFY.md)
 models executable selection and bounded installer retries. A failed installer
 can leave a file at its destination; inspect or remove it before retrying.
 
