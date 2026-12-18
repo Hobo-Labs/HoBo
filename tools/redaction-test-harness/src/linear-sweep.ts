@@ -365,7 +365,7 @@ export function referenceFloor(
 
 // One floor per reference and length for the whole process, lowered by every
 // sweep that scans faster: load can only lift a scan, never speed one up.
-const floors = new Map<(text: string) => void, Map<number, number>>();
+const floors = new WeakMap<(text: string) => void, Map<number, number>>();
 
 /** How many scans the reference is the fastest of. */
 export const REFERENCE_SCANS = 32;
