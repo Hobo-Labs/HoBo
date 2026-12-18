@@ -133,6 +133,52 @@ describe("anonymous admission", () => {
 		]);
 	});
 
+	it.each([
+		["an unknown TTL", { requestedTtlMs: Number.NaN }, "TTL_OUT_OF_BOUNDS"],
+		[
+			"an unknown rollback window",
+			{ requestedRollbackWindowMs: Number.NaN },
+			"TTL_OUT_OF_BOUNDS",
+		],
+		[
+			"an unknown source size",
+			{ sourceBytes: Number.NaN },
+			"PAYLOAD_TOO_LARGE",
+		],
+		["an unknown file count", { fileCount: Number.NaN }, "PAYLOAD_TOO_LARGE"],
+		[
+			"an unknown largest file",
+			{ largestFileBytes: Number.NaN },
+			"PAYLOAD_TOO_LARGE",
+		],
+		[
+			"an unknown sponsor cost",
+			{ estimatedSponsorCostMinorUnits: Number.NaN },
+			"SPONSOR_BUDGET_EXCEEDED",
+		],
+		[
+			"a negative sponsor cost",
+			{ estimatedSponsorCostMinorUnits: -1_000_000 },
+			"SPONSOR_BUDGET_EXCEEDED",
+		],
+	] as const)("refuses %s", (_name, request, code) => {
+		const result = admit({}, request);
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.refusals.map((r) => r.code)).toEqual([code]);
+	});
+
+	it.each([
+		["session deployments", { sessionDeployments: Number.NaN }],
+		["risk bucket deployments", { riskBucketDeployments: Number.NaN }],
+		["provisioning in flight", { concurrentProvisioning: Number.NaN }],
+		["claims in flight", { concurrentClaims: Number.NaN }],
+		["sponsor resources", { sponsorResourceCount: Number.NaN }],
+		["sponsor spend", { sponsorSpentMinorUnits: Number.NaN }],
+	] as const)("refuses unknown usage of %s", (_name, usage) => {
+		expect(admit(usage).ok).toBe(false);
+	});
+
 	it("reports every violated ceiling, not only the first", () => {
 		const result = admit(
 			{ sessionDeployments: 5, concurrentClaims: 9 },

@@ -153,7 +153,7 @@ export function createWorkerMemoryAdmission(
 		throw new Error("invalid memory admission availableWindowMs");
 	const availableSamples: { atMs: number; mb: number }[] = [];
 	let occupyingLeaseIds: ReadonlySet<string> = new Set();
-	const waiting = new Map<number, { sinceMs: number; signature: string }>();
+	const waiting = new Map<number, { sinceMs: number; waitKey: string }>();
 	let warmMb = 0;
 
 	function validReservationMb(mb: number): boolean {
@@ -411,7 +411,7 @@ export function createWorkerMemoryAdmission(
 				const oldest = waiting.keys().next();
 				if (!oldest.done) waiting.delete(oldest.value);
 			}
-			state = { sinceMs: now(), signature: "" };
+			state = { sinceMs: now(), waitKey: "" };
 			waiting.set(request.jobId, state);
 		}
 		const waitedMs = now() - state.sinceMs;
@@ -435,14 +435,14 @@ export function createWorkerMemoryAdmission(
 			config.reserveMb,
 			volatilityMb,
 		);
-		const availabilitySignature =
+		const availabilityKey =
 			(reason === "host-available" || reason === "memory-headroom") &&
 			availableMb !== undefined
 				? `:${Math.floor(availableMb / 512) * 512}:${requiredMb}:${Math.ceil(committedMb / 512) * 512}`
 				: "";
-		const signature = `${reason}:${request.memoryClass}:${request.memoryMb}:${inUse}:${config.budgetMb}:${activeNonTrunk}:${blockRank}${availabilitySignature}`;
-		if (signature !== state.signature) {
-			state.signature = signature;
+		const waitKey = `${reason}:${request.memoryClass}:${request.memoryMb}:${inUse}:${config.budgetMb}:${activeNonTrunk}:${blockRank}${availabilityKey}`;
+		if (waitKey !== state.waitKey) {
+			state.waitKey = waitKey;
 			const fields: MemoryAdmissionWaitFields = {
 				jobId: request.jobId,
 				memoryClass: request.memoryClass,

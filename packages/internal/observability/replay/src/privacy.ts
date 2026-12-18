@@ -128,18 +128,14 @@ function redactDebugValue(value: unknown): unknown {
 	}
 	if (value === null || typeof value !== "object") return value;
 
-	const out: Record<string, unknown> = {};
 	// SAFETY: value is a non-null object here, so its entries are string keys.
-	for (const [key, nested] of Object.entries(
-		value as Record<string, unknown>,
-	)) {
-		if (SENSITIVE_DEBUG_KEY.test(key) || HIDDEN_REASONING_KEY.test(key)) {
-			out[key] = MASK_TOKEN;
-			continue;
-		}
-		out[key] = redactDebugValue(nested);
-	}
-	return Object.freeze(out);
+	const entries = Object.entries(value as Record<string, unknown>).map(
+		([key, nested]): [string, unknown] =>
+			SENSITIVE_DEBUG_KEY.test(key) || HIDDEN_REASONING_KEY.test(key)
+				? [key, MASK_TOKEN]
+				: [key, redactDebugValue(nested)],
+	);
+	return Object.freeze(Object.fromEntries(entries));
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type */
 
@@ -182,7 +178,7 @@ function deepMask(
 	}
 	// SAFETY: value is a non-null, non-array object here.
 	const obj = value as Record<string, unknown>;
-	const out: Record<string, unknown> = {};
+	const entries: [string, unknown][] = [];
 	const tag =
 		typeof obj.tagName === "string" ? obj.tagName.toLowerCase() : undefined;
 	let attrs: Record<string, string> | undefined;
@@ -204,7 +200,7 @@ function deepMask(
 
 	for (const [k, v] of Object.entries(obj)) {
 		if (policy.blockAttributes.includes(k) && mask) {
-			out[k] = MASK_TOKEN;
+			entries.push([k, MASK_TOKEN]);
 			continue;
 		}
 		if (
@@ -214,7 +210,7 @@ function deepMask(
 				k === "inputValue" ||
 				k === "text")
 		) {
-			out[k] = MASK_TOKEN;
+			entries.push([k, MASK_TOKEN]);
 			continue;
 		}
 		// Network plugin redaction: strip Authorization and cookie headers.
@@ -226,12 +222,12 @@ function deepMask(
 					headers[h] = MASK_TOKEN;
 				}
 			}
-			out[k] = headers;
+			entries.push([k, headers]);
 			continue;
 		}
-		out[k] = deepMask(v, policy, [...path, k]);
+		entries.push([k, deepMask(v, policy, [...path, k])]);
 	}
-	return out;
+	return Object.fromEntries(entries);
 }
 
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type */

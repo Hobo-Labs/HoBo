@@ -94,7 +94,10 @@ export const BREAK_GLASS_TTL_SECONDS = 3_600;
 
 export function isExpired(expiresAt: string | undefined, now: string): boolean {
 	if (!expiresAt) return false;
-	return Date.parse(expiresAt) <= Date.parse(now);
+	const expiresAtMs = Date.parse(expiresAt);
+	const nowMs = Date.parse(now);
+	if (!Number.isFinite(expiresAtMs) || !Number.isFinite(nowMs)) return true;
+	return expiresAtMs <= nowMs;
 }
 
 export function classesDiffer(

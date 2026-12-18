@@ -392,6 +392,29 @@ describe("yard binding rows in profile matching", () => {
 		).toThrow(/disagree on realization parameter "replicas"/u);
 	});
 
+	it("keeps a parsed __proto__ realization parameter as data", () => {
+		const outcome = matchCapabilityRequirement({
+			resourceName: "db",
+			requirement: postgresRequirement,
+			profiles,
+			definitions: CATALOG,
+			policy,
+			nowMs: NOW,
+			yard: yardContext([
+				{
+					profile: "data.postgres/v1",
+					productId: "neon.pooled-postgres",
+					properties: JSON.parse('{"__proto__":{"replicas":2}}'),
+				},
+			]),
+		});
+		expect(outcome.ok).toBe(true);
+		if (!outcome.ok) return;
+		expect(JSON.parse(JSON.stringify(outcome.realizationParameters))).toEqual(
+			JSON.parse('{"__proto__":{"replicas":2}}'),
+		);
+	});
+
 	it("merges compatible parameters from several rows deterministically", () => {
 		const rows = [
 			{

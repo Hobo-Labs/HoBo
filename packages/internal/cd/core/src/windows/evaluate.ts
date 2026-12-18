@@ -27,7 +27,7 @@ export const WINDOW_LIMITS = Object.freeze({
 
 const SLUG = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const TIMESTAMP =
-	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
 // domain-view:
 export type CompiledWindow = Readonly<{
@@ -56,7 +56,23 @@ export type EvaluationInput = Readonly<{
 }>;
 
 export function parseTimestamp(value: string): number | undefined {
-	if (!TIMESTAMP.test(value)) return undefined;
+	const match = TIMESTAMP.exec(value);
+	if (!match) return undefined;
+	const [year, month, day, hour, minute, second] = match
+		.slice(1, 7)
+		.map(Number);
+	const civil = new Date(
+		Date.UTC(year ?? 0, (month ?? 0) - 1, day, hour, minute, second),
+	);
+	if (
+		civil.getUTCFullYear() !== year ||
+		civil.getUTCMonth() + 1 !== month ||
+		civil.getUTCDate() !== day ||
+		civil.getUTCHours() !== hour ||
+		civil.getUTCMinutes() !== minute ||
+		civil.getUTCSeconds() !== second
+	)
+		return undefined;
 	const ms = Date.parse(value);
 	return Number.isFinite(ms) ? ms : undefined;
 }
