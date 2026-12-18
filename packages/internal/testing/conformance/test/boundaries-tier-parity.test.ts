@@ -56,6 +56,8 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/internal/testing/contract-harness", "package:0"],
 	["packages/internal/core/contracts", "package:3"],
 	["packages/internal/ui/control-api", "package:3"],
+	["packages/internal/ui/widgets", "package:3"],
+	["apps/claude-app", "package:3"],
 	["packages/internal/providers/bindles/convex", "package:3"],
 	["packages/internal/core/kernel", "core:0"],
 	["packages/internal/data/cqrs", "package:3"],
