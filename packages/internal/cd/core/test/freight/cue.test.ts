@@ -97,8 +97,12 @@ describe.skipIf(cue === undefined)(
 			const document = JSON.parse(
 				new TextDecoder().decode(writeFreightManifest(manifest())),
 			);
-			const rail = { ...document, subject: "FREIGHT_SUBJECT_RAIL" };
-			const badDigest = { ...document, declarationHash: "sha256:abc" };
+			const rail = Object.assign(Object.create(null), document, {
+				subject: "FREIGHT_SUBJECT_RAIL",
+			});
+			const badDigest = Object.assign(Object.create(null), document, {
+				declarationHash: "sha256:abc",
+			});
 			expect(
 				parseFreightManifest(manifest({ subject: FreightSubject.RAIL })).ok,
 			).toBe(false);
