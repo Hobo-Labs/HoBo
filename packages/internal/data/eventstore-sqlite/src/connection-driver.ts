@@ -1,5 +1,9 @@
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
-import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
+import {
+	openSqlite,
+	type SqliteConnection,
+	type SqlitePreparedStatement,
+} from "@hobo/core/sqlite";
 import type {
 	SqliteDriver,
 	SqliteRow,
@@ -33,13 +37,18 @@ export function createSqliteConnectionDriver(
 	db: SqliteConnection,
 	kind: SqliteDriver["kind"],
 ): SqliteDriver {
+	const statements = new Map<string, SqlitePreparedStatement>();
 	return {
 		kind,
 		exec(sql: string) {
 			db.exec(sql);
 		},
 		prepare(sql: string): SqliteStatement {
-			const stmt = db.prepare(sql);
+			let stmt = statements.get(sql);
+			if (!stmt) {
+				stmt = db.prepare(sql);
+				statements.set(sql, stmt);
+			}
 			return {
 				run(...params: SqliteValue[]): SqliteRunResult {
 					const normalized = normalizeParams(params);
@@ -89,6 +98,7 @@ export function createSqliteConnectionDriver(
 			return value;
 		},
 		close() {
+			statements.clear();
 			db.close();
 		},
 	};
