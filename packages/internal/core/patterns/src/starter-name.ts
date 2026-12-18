@@ -28,7 +28,7 @@ export function starterNameIssue(raw: string) {
 	if (typeof raw !== "string" || raw.trim() === "") return "empty";
 	if (raw !== raw.trim()) return "whitespace";
 	if (raw.includes("..") || raw === ".") return "traversal";
-	if (/[\\/:*?"<>|]/.test(raw)) return "characters";
+	if (/[\\/:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]/u.test(raw)) return "characters";
 	if (RESERVED_WINDOWS_NAMES.has(raw.replace(/\..*$/, "").toUpperCase()))
 		return "device";
 	return undefined;
