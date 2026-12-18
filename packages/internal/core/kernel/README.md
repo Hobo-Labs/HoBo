@@ -32,6 +32,21 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/source-literals` entrypoint is how generators put names and
+values into TypeScript, Cedar, shell and YAML text. Each quote function
+returns a branded `SafeIdent<Language>` or `SafeLiteral<Language>`:
+`quoteTypeScriptIdent` refuses names that are not ASCII identifiers, that are
+reserved words, that shadow a global such as `Record` or `Promise`, or that
+the caller already uses; `quoteTypeScriptString`, `quoteCedarString`,
+`quoteShellString` and `quoteYamlString` escape every quote, backslash,
+control, format and line-separator character; `cedarEntityUid` checks the
+entity type path. A refusal throws `UnsafeSourceNameError` with its reason.
+`test/source-literals.property.test.ts` parses generated fragments with the
+TypeScript parser, Cedar's own parser, `bash` and `sh`, and `yaml`, and
+checks each is the template with only the expected names in it. The
+`anti-slop-codegen/no-unsafe-source-interpolation` lint rule flags
+interpolated text that reaches a file write or evaluation without these types.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
@@ -120,6 +135,19 @@ Pass its map to `evaluateResidency({ constraint, region, catalog })` for a
 single decision. Wrap a CLI, placement or migration operation in
 `withRegionJurisdictions(catalog, run)` to share the same attestations across
 its nested calls. An unknown region produces a `region-unmapped` refusal.
+
+## Decisions
+
+`@hobo/core/decision` is the three-valued verdict policy evaluators and gates
+share: `allow`, `deny` or `unknown`. Combine obligations with
+`conjunction(outcomes, whenEmpty)`: any deny is a deny, any unknown or `Error`
+is unknown, and only a set where every obligation allows is an allow. The
+caller states what an empty set means. `evaluateObligation` turns a thrown
+evaluation into unknown. `reconcileEntries` compares each entry's absolute
+difference with its own tolerance and never sums signed values, so opposite
+variances cannot cancel out. Reasons are sorted and deduplicated, so the
+result does not depend on order or duplicates; `test/decision.property.test.ts`
+checks this and the lattice laws with fast-check.
 
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
 contract refuses a pair of blank identifiers. Core schema tests use CUE on
@@ -219,6 +247,21 @@ Two lease rules keep a participant from leaking:
   should be followed by a `status()` read to see whether the participant has
   already gone.
 
+## Freshness windows
+
+`@hobo/core/freshness` is the one freshness check. `isFresh(stampMs, nowMs,
+ttlMs, skewMs)` is true when `nowMs - ttlMs < stampMs <= nowMs + skewMs`: a
+stamp exactly `ttlMs` old has expired, and a stamp dated up to `skewMs` ahead
+of the reader's clock is still fresh. A stamp dated further ahead, any `NaN`,
+infinite or negative argument, and any value past the last `Date`
+(`LATEST_EPOCH_MS`) make it false, so a future-dated record can never stay
+fresh forever. `boundedExpiryMs(nowMs, ttlMs, sourceExpiryMs)` gives a derived
+cache, credential or token an expiry no later than the source it came from,
+and `0` (already expired) for unusable input. `test/freshness.property.test.ts`
+checks both against exact integer arithmetic over generated tuples, including
+`NaN` and far-future values. The `anti-slop-hobo/no-unguarded-freshness` lint
+rule rejects `Date.now() - stamp` window comparisons outside `isFresh`.
+
 ## Commands
 
 ```bash
@@ -230,6 +273,10 @@ pnpm --filter @hobo/core run test:contract:consumer
 pnpm --filter @hobo/core run test:contract:provider
 ```
 
+`test` builds the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
+test task never rewrites `dist/` while dependent suites import it.
+
 ## Parse, don't validate
 
 Untrusted input crosses named parser boundaries and becomes frozen derived types:
@@ -239,6 +286,11 @@ Untrusted input crosses named parser boundaries and becomes frozen derived types
 functions. Failures throw typed errors (`EnvelopeParseError`, `CapabilityParseError`,
 `QueueParseError`, …) — parse, don't validate. Wire forms live in `data-models/*.proto`
 with CUE constraints alongside.
+
+Keys taken from parsed input stay data: slot-binding and resolver property bags,
+realization values and secrets keep a key such as `__proto__` or `constructor`
+as an own property, and fixed field names are read from parsed records only as
+own properties.
 
 The deployment-phase and schema-diff ports follow the same boundary:
 `parseDeploymentPhase` / `parsePhaseScope` / `parsePhaseScopeFromEnv` →
