@@ -367,7 +367,13 @@ describe("sessions and state on the cache", () => {
 		expect(await store.consumeState(sha("state"), sha("other"), c.now())).toBe(
 			undefined,
 		);
-		// A wrong browser consumed it: the state is gone, as in Postgres.
+		expect(
+			await store.consumeState(sha("state"), sha("browser"), c.now()),
+		).toEqual({
+			accountId: "acct",
+			verifier: "verifier",
+			controlToken: "control-token-value",
+		});
 		expect(
 			await store.consumeState(sha("state"), sha("browser"), c.now()),
 		).toBeUndefined();
