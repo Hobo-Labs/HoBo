@@ -205,3 +205,13 @@ it("accepts an access denial from trace or log only with credential evidence", (
 		fixture([trace, credential, { source: "log", condition: "healthy" }]).run(),
 	).toMatchObject({ next: "page-owner" });
 });
+it("escalates a failure observed exactly thirty seconds ago and keeps one a millisecond younger", () => {
+	const { rows, run } = fixture(database);
+	const [deployed, second] = rows;
+	if (!deployed || !second) throw Error();
+	deployed.atMs = 370000;
+	second.atMs = 370001;
+	expect(run().status).toBe("investigate");
+	second.atMs = 370000;
+	expect(run().status).toBe("escalate");
+});

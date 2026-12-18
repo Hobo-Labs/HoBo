@@ -1,3 +1,4 @@
+import { isFresh } from "@hobo/core/freshness";
 import { isText } from "../authz/json.js";
 import type { CdContext, OtelAttributes, OtelMetricPoint } from "../ports.js";
 import { TelemetryError } from "./errors.js";
@@ -6,7 +7,7 @@ import { createTelemetrySink, type TelemetrySinkOptions } from "./sink.js";
 import { promotionSpanId, promotionTraceId } from "./spans.js";
 
 const interval = 60_000;
-const skew = 30_000;
+const maxAgeMs = 30_000;
 const coverage = 5;
 
 const signals = {
@@ -184,10 +185,8 @@ export function createReleaseMonitor(options: ReleaseMonitorOptions) {
 			if (
 				!Number.isSafeInteger(now) ||
 				!Number.isSafeInteger(atMs) ||
-				atMs < 0 ||
 				atMs % interval !== 0 ||
-				atMs > now ||
-				now - atMs > skew
+				!isFresh(atMs, now, maxAgeMs, 0)
 			)
 				return "stale";
 			if (atMs <= latest) return "duplicate";

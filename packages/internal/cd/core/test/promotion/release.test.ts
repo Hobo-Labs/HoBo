@@ -304,3 +304,15 @@ it("refuses to apply when the canary policy changes during the deploy gate", asy
 	expect(h.rollouts.plans).toHaveLength(0);
 	expect(h.store.events(CD_EVENTS.EnvPromoted)).toHaveLength(0);
 });
+
+it("withholds the review when route evidence is as old as the policy's maximum age", async () => {
+	const { d, h, policy, hold } = release();
+	hold.age = policy.maxAgeMs;
+	expect(
+		await reviewArtifactRelease(d, policy, "staging", h.ctx()),
+	).toMatchObject({ state: "held", reason: "unverified-source" });
+	hold.age = policy.maxAgeMs - 1;
+	expect(
+		await reviewArtifactRelease(d, policy, "staging", h.ctx()),
+	).toMatchObject({ state: "review" });
+});

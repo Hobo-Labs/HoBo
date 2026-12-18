@@ -335,7 +335,9 @@ describe("consented installation evidence", () => {
 		const { port, ctx, store, clock, aliases, agents, deps } = fixture();
 		const reports = agents(10, "healthy");
 		value(await port.record(window, reports, ctx));
-		clock.advance(85001);
+		clock.advance(84999);
+		expect(value(await port.read(window, ctx)).state).toBe("active");
+		clock.advance(1);
 		const stale = value(await port.read(window, ctx));
 		expect(stale.state).toBe("stale");
 		expect(stale.health).toBeUndefined();
@@ -343,7 +345,7 @@ describe("consented installation evidence", () => {
 			evaluateReleaseHealth(target, stale.health ? [stale.health] : [], ctx)
 				.action,
 		).toBe("hold");
-		clock.advance(89999);
+		clock.advance(90000);
 		const expired = value(await port.read(window, ctx));
 		expect(expired.state).toBe("expired");
 		expect(expired.health).toBeUndefined();
