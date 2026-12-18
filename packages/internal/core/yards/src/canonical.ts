@@ -31,10 +31,25 @@ export const CREDENTIAL_KEY_PATTERN =
 export function findCredentialKey(
 	record: Readonly<JsonObject>,
 ): string | undefined {
-	for (const key of Object.keys(record)) {
+	for (const [key, value] of Object.entries(record)) {
 		if (CREDENTIAL_KEY_PATTERN.test(key)) return key;
+		const nested = findNestedCredentialKey(value);
+		if (nested !== undefined) return `${key}.${nested}`;
 	}
 	return undefined;
+}
+
+function findNestedCredentialKey(
+	value: JsonValue | undefined,
+): string | undefined {
+	if (Array.isArray(value)) {
+		for (const [index, entry] of value.entries()) {
+			const nested = findNestedCredentialKey(entry);
+			if (nested !== undefined) return `${index}.${nested}`;
+		}
+		return undefined;
+	}
+	return isPlainObject(value) ? findCredentialKey(value) : undefined;
 }
 
 export function assertNoCredentials(
@@ -59,10 +74,8 @@ export function canonicalizeStringList(
 export function canonicalizeLabels(
 	labels: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
-	const keys = Object.keys(labels).sort();
-	const out: Record<string, string> = {};
-	for (const key of keys) {
-		const value = labels[key];
+	const out: Record<string, string> = Object.create(null);
+	for (const [key, value] of sortedEntries(labels)) {
 		if (!isJsonString(value)) {
 			throw new TypeError(`label ${key} must be a string`);
 		}
@@ -75,12 +88,19 @@ export function canonicalizeProperties(
 	input: Readonly<JsonObject>,
 	subject = "yard properties",
 ): Readonly<Record<string, JsonValue>> {
-	const keys = Object.keys(input).sort();
-	const out: Record<string, JsonValue> = {};
-	for (const key of keys) {
-		out[key] = toJsonValue(input[key], subject);
+	const out: Record<string, JsonValue> = Object.create(null);
+	for (const [key, value] of sortedEntries(input)) {
+		out[key] = toJsonValue(value, subject);
 	}
 	return Object.freeze(out);
+}
+
+function sortedEntries<V>(
+	record: Readonly<Record<string, V>>,
+): readonly (readonly [string, V])[] {
+	return Object.entries(record).sort(([left], [right]) =>
+		left < right ? -1 : left > right ? 1 : 0,
+	);
 }
 
 function toJsonValue(value: JsonValue | undefined, subject: string): JsonValue {

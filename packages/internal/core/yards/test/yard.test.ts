@@ -146,6 +146,32 @@ describe("yard() — owns provider; zero camps allowed", () => {
 			}),
 		).toThrow(/credentials/);
 	});
+
+	it("rejects a credential-like key nested two levels deep", () => {
+		expect(() =>
+			yard("bad", {
+				provider: "atlas",
+				properties: { database: { connection: { password: "hunter2" } } },
+			}),
+		).toThrow(/forbidden key: database\.connection\.password/);
+	});
+
+	it("keeps __proto__ and constructor property keys as data", () => {
+		const y = yard("proto-keys", {
+			provider: "atlas",
+			properties: JSON.parse(
+				'{"__proto__":{"region":"x"},"constructor":"kept"}',
+			),
+			labels: JSON.parse('{"__proto__":"label"}'),
+		});
+		expect(Object.getPrototypeOf(y.properties)).toBeNull();
+		expect(Object.hasOwn(y.properties, "__proto__")).toBe(true);
+		expect(Object.entries(y.properties)).toEqual([
+			["__proto__", { region: "x" }],
+			["constructor", "kept"],
+		]);
+		expect(Object.entries(y.labels)).toEqual([["__proto__", "label"]]);
+	});
 });
 
 describe("yard() — capability binding rows", () => {

@@ -200,7 +200,7 @@ function parseProperties(
 	profile: string,
 	value: Readonly<JsonObject> | undefined,
 ): Readonly<JsonObject> {
-	if (value === undefined) return Object.freeze({});
+	if (value === undefined) return canonicalizeProperties({});
 	if (!isPlainObject(value)) {
 		throw new TypeError(
 			`yard binding properties must be an object (profile ${profile})`,
