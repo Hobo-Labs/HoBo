@@ -782,6 +782,12 @@ files or secret manager:
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
 
+The service answers through `guardLoopbackRequests` from `@hobo/core/loopback`.
+It accepts a loopback `Host` on its own port or the host of its public origin,
+and an `Origin` that is absent or matches that host. Any other `Host` gets 421
+and any other `Origin` gets 403. A proxy in front of a non-loopback listen
+address must preserve the public `Host`.
+
 The control-token file uses generated `@hobo/ci-core` protobuf JSON:
 
 ```json

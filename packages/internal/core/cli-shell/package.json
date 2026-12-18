@@ -17,6 +17,10 @@
 		"./errors": {
 			"types": "./dist/errors.d.ts",
 			"default": "./dist/errors.js"
+		},
+		"./verbs": {
+			"types": "./dist/verbs.d.ts",
+			"default": "./dist/verbs.js"
 		}
 	},
 	"dependencies": {
