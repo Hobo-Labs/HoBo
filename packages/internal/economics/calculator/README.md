@@ -1010,3 +1010,5 @@ EligibilityReplay compares the compiled journal with the replay window, repeatin
 CommercialWinner derives feasibility from the compiled breach and unit guards. The new leaf can have zero units, exceed the breach limit or finish without a score. Only an existing winner and previously admitted rivals carry the eligibility invariant. Every replacement preserves that invariant and the earliest minimum across all six objectives.
 
 ScoreAdmission supplies the compiled breach and unit guards to the winner, frontier and first receipt proofs. An unscored or rejected leaf cannot replace a valid representative. A cheaper policy above the breach allowance cannot dominate an eligible one. Zero units exclude unit pricing while preserving eligibility under scalar objectives.
+
+DecimalText now includes zero coefficients at every nonnegative scale. A single raw zero digit pads to one integer digit and exactly the requested fractional width. At scale four this proves the six characters used by the routing projection before trimming.
