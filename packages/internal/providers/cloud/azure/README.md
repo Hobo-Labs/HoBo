@@ -143,6 +143,9 @@ idempotent, which genuinely helps — but *only* because the name is
 deterministic, so the second `PUT` addresses the same id as the first. Running
 reconcile twice yields the same `physicalId`, one resource, and exactly one
 create call. `delete()` treats 404 as success.
+Fields of a parsed ARM response are read as own properties only, and a Service
+Bus update carries the observed properties forward on a null-prototype record,
+so a property named `__proto__` stays data instead of replacing the prototype.
 
 `"replace"` is never emitted. Immutable drift — Service Bus `requiresSession`,
 duplicate detection, partitioning; Cosmos capacity mode; Key Vault tenant; a
