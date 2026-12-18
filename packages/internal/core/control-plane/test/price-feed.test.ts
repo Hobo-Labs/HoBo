@@ -196,6 +196,19 @@ describe("currency", () => {
 });
 
 describe("rejecting unusable observations", () => {
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+		"drops an observation whose timestamp is %s instead of serving it as fresh",
+		(observedAtMs) => {
+			const book = buildPriceBook([
+				observation({ minorUnits: 999, observedAtMs }),
+				observation({ minorUnits: 104, observedAtMs: NOW - HOUR }),
+			]);
+			const found = lookupPrice(book, query());
+			expect(found.minorUnits).toBe(104);
+			expect(found.ageMs).toBe(HOUR);
+		},
+	);
+
 	it("drops a negative price rather than indexing it", () => {
 		const book = buildPriceBook([observation({ minorUnits: -1 })]);
 		expect(lookupPrice(book, query()).status).toBe("unpriced");
