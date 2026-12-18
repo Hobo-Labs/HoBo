@@ -2,6 +2,11 @@ import path from "node:path";
 
 import { UsageError } from "./errors.js";
 import {
+	parseSecretSource,
+	refuseSecretOnCommandLine,
+	STANDARD_INPUT_SECRET_SOURCE,
+} from "./secret-source.js";
+import {
 	acceptedOptions,
 	resolveSubcommand,
 	type SubcommandOptions,
@@ -49,6 +54,7 @@ export interface CliFlags {
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
 	readonly token: string | null;
+	readonly tokenFile?: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -118,6 +124,7 @@ export function parseArgv(
 		anonymous: false,
 		temporary: false,
 		token: null,
+		tokenFile: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -276,7 +283,11 @@ function takeSubcommandOption(
 	const equals = token.indexOf("=");
 	const name = token.slice(2, equals === -1 ? undefined : equals);
 	const kind = verbTable.options.get(name);
-	if (kind === undefined) return undefined;
+	if (kind === undefined) {
+		if (verbTable.options.get(`${name}-file`) === "secret")
+			throw refuseSecretOnCommandLine(`--${name}`, `--${name}-file`);
+		return undefined;
+	}
 	if (kind === "switch") {
 		if (equals !== -1)
 			throw new UsageError(`Option "--${name}" takes no value.`, [
@@ -284,6 +295,16 @@ function takeSubcommandOption(
 			]);
 		into.set(name, true);
 		return index;
+	}
+	if (kind === "secret") {
+		const raw =
+			equals === -1
+				? argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
+					? STANDARD_INPUT_SECRET_SOURCE
+					: takeValue(argv, index, token)
+				: token.slice(equals + 1);
+		into.set(name, parseSecretSource(`--${name}`, raw));
+		return equals === -1 ? index + 1 : index;
 	}
 	if (equals === -1) {
 		into.set(name, takeValue(argv, index, token));
@@ -408,6 +429,7 @@ type VerbScopedOption =
 			verbs: readonly string[];
 			key: ValueOptionKey;
 			value: true;
+			standardInput?: true;
 			validate?: (value: string) => void;
 	  }>
 	| Readonly<{
@@ -496,6 +518,10 @@ const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
 	["--anonymous", { verbs: ["up"], key: "anonymous", value: false }],
 	["--temporary", { verbs: ["up"], key: "temporary", value: false }],
 	["--token", { verbs: ["claim"], key: "token", value: true }],
+	[
+		"--token-file",
+		{ verbs: ["claim"], key: "tokenFile", value: true, standardInput: true },
+	],
 ]);
 
 function parseVerbScopedOption(
@@ -509,7 +535,10 @@ function parseVerbScopedOption(
 	if (option === undefined || verb === null || !option.verbs.includes(verb))
 		throw unknownOption(token, verb);
 	if (option.value) {
-		const value = takeValue(argv, index, token);
+		const value =
+			option.standardInput && argv[index + 1] === "-"
+				? "-"
+				: takeValue(argv, index, token);
 		option.validate?.(value);
 		flags[option.key] = value;
 		return index + 1;
