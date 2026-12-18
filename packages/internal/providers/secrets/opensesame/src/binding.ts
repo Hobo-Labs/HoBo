@@ -169,7 +169,7 @@ function invalid(where: string, rule: string): OpenSesameAdapterError {
 }
 
 function str(record: JsonObject, key: string, where: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value)) {
 		throw invalid(where, `${key} must be a string`);
 	}
@@ -177,7 +177,7 @@ function str(record: JsonObject, key: string, where: string): string {
 }
 
 function strings(record: JsonObject, key: string, where: string): string[] {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonArray(value) || value.length === 0) {
 		throw invalid(
 			where,
