@@ -1,3 +1,10 @@
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 /**
  * Trust evidence: what was actually tested against a provider adapter, when,
  * and by whom.
@@ -166,7 +173,7 @@ function sortedChecks(
 	checks: Readonly<Record<string, EvidenceCheckOutcome>>,
 ): Readonly<Record<string, EvidenceCheckOutcome>> {
 	const entries = Object.keys(checks)
-		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+		.sort(compareCodeUnits)
 		.map((key) => [key, checks[key] as EvidenceCheckOutcome] as const);
 	return Object.fromEntries(entries);
 }
@@ -174,10 +181,20 @@ function sortedChecks(
 function sortedSources(
 	sources: readonly EvidenceSourceRef[],
 ): readonly EvidenceSourceRef[] {
-	return [...sources].sort(
-		(a, b) =>
-			a.url.localeCompare(b.url) || a.checkedAt.localeCompare(b.checkedAt),
-	);
+	return [...sources].sort(compareEvidenceSources);
+}
+
+function evidenceSourceKey(source: EvidenceSourceRef): KeyTuple {
+	return source.note === undefined
+		? keyTuple(source.url, source.checkedAt, 0)
+		: keyTuple(source.url, source.checkedAt, 1, source.note);
+}
+
+export function compareEvidenceSources(
+	a: EvidenceSourceRef,
+	b: EvidenceSourceRef,
+): Ordering {
+	return compareKeyTuples(evidenceSourceKey(a), evidenceSourceKey(b));
 }
 
 /**

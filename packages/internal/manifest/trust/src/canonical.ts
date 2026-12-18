@@ -6,6 +6,7 @@
  * a statement about content.
  */
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "@hobo/core/order";
 import { isBooleanValue, isNumberValue, isTextValue } from "./json.js";
 
 export type CanonicalValue =
@@ -48,7 +49,7 @@ export function canonicalize(value: CanonicalValue): string {
 	};
 	const keys = Object.keys(record)
 		.filter((key) => record[key] !== undefined)
-		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+		.sort(compareCodeUnits);
 	return `{${keys
 		.map(
 			(key) =>

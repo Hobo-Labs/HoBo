@@ -1,4 +1,9 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
+import {
+	compareEvidenceSources,
+	type EvidenceSourceRef,
+} from "../src/evidence.js";
 
 import {
 	canonicalize,
@@ -108,5 +113,34 @@ describe("parseTrustEvidence", () => {
 		expect(
 			tryParseTrustEvidence(baseInput({ claimActionCount: -1 })),
 		).toBeUndefined();
+	});
+});
+
+describe("evidence source order", () => {
+	it("is a total order on url, checkedAt and note", () => {
+		const source = fc
+			.tuple(
+				fc.constantFrom(
+					"https://a.example/x",
+					"https://a.example/X",
+					"https://b.example/",
+				),
+				fc.constantFrom("2026-08-08", "2026-08-09", "2026-08-08T00:00:00Z"),
+				fc.option(fc.constantFrom("", "docs", "Docs"), { nil: undefined }),
+			)
+			.map(
+				([url, checkedAt, note]): EvidenceSourceRef =>
+					note === undefined ? { url, checkedAt } : { url, checkedAt, note },
+			);
+		assertTotalOrder(compareEvidenceSources, source);
+	});
+
+	it("keeps the digest independent of the order of sources that differ only by note", () => {
+		const url = "https://developers.cloudflare.com/workers/";
+		const first = { url, checkedAt: "2026-08-08", note: "limits" };
+		const second = { url, checkedAt: "2026-08-08", note: "pricing" };
+		expect(
+			computeEvidenceDigest(baseInput({ sourceRefs: [first, second] })),
+		).toBe(computeEvidenceDigest(baseInput({ sourceRefs: [second, first] })));
 	});
 });

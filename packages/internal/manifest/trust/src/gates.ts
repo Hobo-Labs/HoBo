@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type { TrustPolicy } from "@hobo/manifest-profiles";
 
 import { sha256Of } from "./canonical.js";
@@ -123,7 +124,7 @@ export function evaluateTrustBundle(
 	const verifier = input.verifier ?? UNVERIFIED_EVIDENCE_VERIFIER;
 	const seen = new Set<string>();
 	const ordered = [...input.subjects].sort((a, b) =>
-		a.subjectId.localeCompare(b.subjectId),
+		compareCodeUnits(a.subjectId, b.subjectId),
 	);
 
 	const subjects: TrustBundleSubjectVerdict[] = [];
@@ -154,9 +155,9 @@ export function evaluateTrustBundle(
 
 	const sortedReasons = [...reasons].sort(
 		(a, b) =>
-			a.subjectId.localeCompare(b.subjectId) ||
-			a.code.localeCompare(b.code) ||
-			a.detail.localeCompare(b.detail),
+			compareCodeUnits(a.subjectId, b.subjectId) ||
+			compareCodeUnits(a.code, b.code) ||
+			compareCodeUnits(a.detail, b.detail),
 	);
 	const bundleDigest = sha256Of({
 		schemaVersion: TRUST_BUNDLE_SCHEMA_VERSION,
