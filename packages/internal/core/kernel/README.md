@@ -283,7 +283,7 @@ and projected integer costs for CI and hosting. Strict admission requires a
 native-bound label supplied by the caller; the caller must authenticate that
 evidence. Omitted constraints mean none; an explicit non-array constraints
 value, including `null`, is refused. The
-[verification skill](../../../../.agents/skills/verify-shared-budget-policy/SKILL.md)
+[verification skill](../../../../.agents/skills/verify-shared-budget-policy/)
 records generated implementation tests, the bounded state model, the
 unbounded arithmetic obligations, and their assumptions.
 
