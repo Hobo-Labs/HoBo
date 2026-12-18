@@ -2470,14 +2470,14 @@ async function hasVerifiedBatchCapacity(
 	} catch {
 		return false;
 	}
-	const checkedAt = now();
+	const checkedAtMs = now();
 	return (
 		capacityHeld &&
 		Number.isSafeInteger(startedAt) &&
 		startedAt > 0 &&
-		Number.isSafeInteger(checkedAt) &&
-		checkedAt >= startedAt &&
-		checkedAt < scope.decisionDeadlineMs
+		Number.isSafeInteger(checkedAtMs) &&
+		checkedAtMs >= startedAt &&
+		checkedAtMs < scope.decisionDeadlineMs
 	);
 }
 
@@ -2857,15 +2857,15 @@ export async function main(
 				// An unavailable or stale authority cannot admit the fleet.
 			}
 		}
-		const checkedAt = now();
+		const checkedAtMs = now();
 		if (
 			capacityHeld &&
 			scope &&
 			Number.isSafeInteger(startedAt) &&
 			startedAt > 0 &&
-			Number.isSafeInteger(checkedAt) &&
-			checkedAt >= startedAt &&
-			checkedAt < scope.decisionDeadlineMs
+			Number.isSafeInteger(checkedAtMs) &&
+			checkedAtMs >= startedAt &&
+			checkedAtMs < scope.decisionDeadlineMs
 		)
 			return publish(
 				{

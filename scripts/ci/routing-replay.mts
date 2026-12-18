@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
+import {
+	compareInstants,
+	parseInstant,
+} from "../../packages/internal/core/kernel/src/order.ts";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
 	type divertSaturatedPrBatch,
@@ -838,7 +842,7 @@ export function replaySweep(recording: Recording): SweepDetection[] {
 			}
 	}
 	return detections.sort((left, right) =>
-		left.queuedAt.localeCompare(right.queuedAt),
+		compareInstants(parseInstant(left.queuedAt), parseInstant(right.queuedAt)),
 	);
 }
 
@@ -1468,7 +1472,10 @@ export function capture(input: {
 		config,
 		runs: runs.sort((left, right) => left.id - right.id),
 		decisions: decisions.sort((left, right) =>
-			left.decidedAt.localeCompare(right.decidedAt),
+			compareInstants(
+				parseInstant(left.decidedAt),
+				parseInstant(right.decidedAt),
+			),
 		),
 	};
 }
