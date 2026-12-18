@@ -16,6 +16,9 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   It returns a refusal on denial or throttling and `undefined` on success.
 - `src/server.ts` — `listTools()` / `callTool(name, input, auth)` dispatching
   through an injected `HoboCli` (wired to a `YardRuntime`).
+  A tool call must answer, so `serve` and `dev --serve` are refused with
+  `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
+  Their `--help` still runs.
 - `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
   `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule.
 

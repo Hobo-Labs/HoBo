@@ -372,6 +372,28 @@ export function createHoboMcpServer(
 				record(scoped.event);
 				return { ...result, tool: tool.name, decision: scoped };
 			}
+			if (runsUntilStopped(tool.verb, input)) {
+				const refused = denyToolDecision(decision, "long_running");
+				record(refused.event);
+				const command = ["hobo", tool.verb, ...(input.args ?? [])].join(" ");
+				const output = {
+					ok: false,
+					status: "refused",
+					code: "HOBO_MCP_LONG_RUNNING",
+					message: `${command} runs until it is stopped, so a tool call cannot wait for it.`,
+					remediation: [
+						`Run \`${command}\` in a terminal and stop it with Ctrl+C.`,
+					],
+				};
+				return {
+					ok: false,
+					tool: tool.name,
+					status: output.status,
+					code: output.code,
+					output,
+					decision: refused,
+				};
+			}
 			if (!auth.monitoring) record(decision.event);
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
@@ -478,6 +500,13 @@ function operationEnvelope(value: string | undefined) {
 	} catch {
 		return false;
 	}
+}
+
+function runsUntilStopped(verb: string, input: ToolCallInput): boolean {
+	const args = input.args ?? [];
+	if (args.includes("--help") || args.includes("-h")) return false;
+	if (verb === "serve") return true;
+	return verb === "dev" && args.includes("--serve");
 }
 
 function buildArgv(verb: string, input: ToolCallInput): string[] {
