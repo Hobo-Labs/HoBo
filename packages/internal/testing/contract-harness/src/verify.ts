@@ -1,6 +1,6 @@
 import { isJsonObject, type JsonObject } from "./json.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
-import { isRecursiveSubset } from "./subset.js";
+import { matchesPactBody } from "./subset.js";
 
 export interface ProviderStub {
 	readonly name: string;
@@ -64,7 +64,7 @@ export async function verifyPact(
 		}
 
 		if (expected.body !== undefined) {
-			if (!isRecursiveSubset(expected.body, actual.body)) {
+			if (!matchesPactBody(expected.body, actual.body)) {
 				const mismatch = findBodyMismatch(expected.body, actual.body);
 				failures.push({
 					description: interaction.description,
@@ -88,7 +88,7 @@ function findBodyMismatch<Expected, Actual>(
 	actual: Actual,
 	path = "$",
 ): string | undefined {
-	if (isRecursiveSubset(expected, actual, path)) {
+	if (matchesPactBody(expected, actual, path)) {
 		return undefined;
 	}
 
@@ -101,16 +101,16 @@ function findBodyMismatch<Expected, Actual>(
 	}
 
 	const expectedRecord: JsonObject = expected;
-	const actualFields = new Map(Object.entries(actual));
+	const actualRecord: JsonObject = actual;
 
-	for (const [key, expectedValue] of Object.entries(expectedRecord)) {
+	for (const key of Object.keys(expectedRecord)) {
 		const childPath = `${path}.${key}`;
-		if (!actualFields.has(key)) {
+		if (!Object.hasOwn(actualRecord, key)) {
 			return `body field ${childPath} is missing`;
 		}
 		const nested = findBodyMismatch(
-			expectedValue,
-			actualFields.get(key),
+			expectedRecord[key],
+			actualRecord[key],
 			childPath,
 		);
 		if (nested) {
