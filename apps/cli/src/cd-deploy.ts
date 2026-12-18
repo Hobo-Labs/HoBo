@@ -1276,7 +1276,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll (enrolls as hobo fleet enroll does; refuses --token and --jwk-file)",
+				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> [--jwk-file <path>]",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
