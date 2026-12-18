@@ -326,6 +326,10 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
   under `devDependencies` *and* no file under `src/` imports it: one sighting
   under `src/` makes it a runtime edge, whatever the manifest says. A type-only
   import in `src/` is still a runtime edge.
+- **Provider adapters may reach the test harnesses from tests.** An adapter
+  may declare `@hobo/testing-contract-harness` or `@hobo/testing-core` (whose
+  `pactBackedTransport` and `chaosTransport` replay a pact) as a test-only edge.
+  A runtime edge to either is still refused.
 
 ## Boundaries
 
