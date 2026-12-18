@@ -8,6 +8,7 @@ import type {
 } from "@hobo/core";
 import { emit } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	CLOUD_EVENTS,
 	type ResourceReconciledData,
@@ -425,7 +426,7 @@ function recoveryRecord(
 	const failure = events.find((event) => event.id === claim.failureEventId);
 	if (
 		failure === undefined ||
-		failure.seq >= record.seq ||
+		compareSequences(sequence(failure.seq), sequence(record.seq)) >= 0 ||
 		failure.tenant !== claim.tenant ||
 		failure.type !== CLOUD_EVENTS.ResourceFailed ||
 		!isJsonObject(failure.data) ||
