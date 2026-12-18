@@ -874,7 +874,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
