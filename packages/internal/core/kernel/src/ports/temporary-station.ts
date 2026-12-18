@@ -95,7 +95,8 @@ export function assertTemporaryEnvironmentStationResult(
 		"expiresAt",
 		"providerId",
 	] as const) {
-		if (!isJsonString(obj[key]) || obj[key].length === 0) {
+		const field = Object.hasOwn(obj, key) ? obj[key] : undefined;
+		if (!isJsonString(field) || field.length === 0) {
 			throw new Error(
 				`temporary Environment Station result missing string field ${key}`,
 			);

@@ -1,4 +1,4 @@
-import type { JsonObject } from "../json.js";
+import type { JsonObject, JsonValue } from "../json.js";
 import { isJsonArray } from "../json-value.js";
 export interface YardSignal<Provider extends string> {
 	readonly providerId: Provider;
@@ -12,13 +12,16 @@ export interface NormalizedYardEvent {
 	readonly occurredAt?: string;
 }
 type NativeFields = readonly (readonly [name: string, fallback?: string])[];
+function ownField(payload: JsonObject, name: string): JsonValue | undefined {
+	return Object.hasOwn(payload, name) ? payload[name] : undefined;
+}
 function references(payload: JsonObject, fields: NativeFields): JsonObject {
 	return Object.fromEntries(
 		fields.map(([name, fallback]) => [
 			name,
 			String(
-				payload[name] ??
-					(fallback === undefined ? undefined : payload[fallback]) ??
+				ownField(payload, name) ??
+					(fallback === undefined ? undefined : ownField(payload, fallback)) ??
 					"",
 			),
 		]),
@@ -79,7 +82,7 @@ export function createYardEventFold<
 				},
 			];
 		if (signal.kind === config.ready) {
-			const yardId = String(p.yardId ?? p[config.readyId] ?? "");
+			const yardId = String(p.yardId ?? ownField(p, config.readyId) ?? "");
 			return [
 				{
 					type: "yard.Registered",
@@ -144,7 +147,7 @@ export function createYardEventFold<
 
 	function yardFromPayload(p: JsonObject) {
 		const yardId = String(
-			p.yardId ?? p[config.readyId] ?? `yard:${providerId}`,
+			p.yardId ?? ownField(p, config.readyId) ?? `yard:${providerId}`,
 		);
 		const now = new Date().toISOString();
 		return {
@@ -166,9 +169,10 @@ export function createYardEventFold<
 				componentHosts: [],
 				labels: {},
 				properties: Object.fromEntries(
-					config.properties.flatMap((name) =>
-						p[name] ? [[`${providerId}.${name}`, p[name]]] : [],
-					),
+					config.properties.flatMap((name) => {
+						const value = ownField(p, name);
+						return value ? [[`${providerId}.${name}`, value]] : [];
+					}),
 				),
 				camps: [],
 			},

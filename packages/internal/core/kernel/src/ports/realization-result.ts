@@ -144,10 +144,7 @@ function requireString(
 
 function sortedRecord<T>(entries: readonly (readonly [string, T])[]) {
 	const sorted = [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-	const record: { [key: string]: T } = {};
-	for (const [key, value] of sorted) {
-		record[key] = value;
-	}
+	const record: { [key: string]: T } = Object.fromEntries(sorted);
 	return record;
 }
 
@@ -361,8 +358,8 @@ export function fromIacOutputs(
 		};
 	});
 
-	const secrets: JsonBag = {};
-	const values: JsonBag = {};
+	const secrets: JsonBag = Object.create(null);
+	const values: JsonBag = Object.create(null);
 	for (const [key, value] of Object.entries(outputs.stackOutputs ?? {})) {
 		if (looksLikeSecretKey(key) && isSecretRefString(value)) {
 			secrets[key] = { secretRef: value };
@@ -443,7 +440,7 @@ export function fromRecipeOutputs(
 		};
 	});
 
-	const secrets: JsonBag = {};
+	const secrets: JsonBag = Object.create(null);
 	for (const [name, ref] of Object.entries(outputs.secrets ?? {})) {
 		if (isJsonString(ref)) {
 			secrets[name] = { secretRef: ref };
