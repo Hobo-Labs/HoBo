@@ -855,7 +855,10 @@ export class SqliteJournal implements SqliteSnapshotStore {
 	}
 
 	enqueueMessage(input: QueueEnqueueInput): EnqueueMessageResult {
-		const now = this.clock.now();
+		const availableAt = parseInstant(
+			input.availableAt ?? this.clock.now(),
+			"availableAt",
+		);
 		const messageId =
 			input.messageId ??
 			createDeterministicId("msg", [input.queueName, input.idempotencyKey]);
@@ -885,7 +888,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 				input.idempotencyKey,
 				DEFAULT_PAYLOAD_CODEC,
 				encodePayload(DEFAULT_PAYLOAD_CODEC, input.body),
-				input.availableAt ?? now,
+				availableAt,
 			);
 		return { messageId, deduped: false };
 	}
@@ -907,9 +910,13 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		leaseExpiresAt: string;
 		deliveryAttempt: number;
 	}> {
-		const now = input.now ?? this.clock.now();
-		const nowMs = Date.parse(now);
-		const expiresAt = new Date(nowMs + input.visibilityTimeoutMs).toISOString();
+		const maxMessages = requirePositiveInt(input.maxMessages, "maxMessages");
+		const now = parseInstant(input.now ?? this.clock.now(), "now");
+		const expiresAt = instantAfter(
+			now,
+			input.visibilityTimeoutMs,
+			"visibilityTimeoutMs",
+		);
 		const leased: Array<{
 			messageId: string;
 			queueName: string;
@@ -939,7 +946,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
            ORDER BY available_at ASC, message_id ASC
            LIMIT ?`,
 				)
-				.all(input.queueName, now, input.maxMessages);
+				.all(input.queueName, now, maxMessages);
 
 			for (const row of candidates) {
 				const messageId = asText(row.message_id, "message_id");
@@ -1012,10 +1019,13 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		leaseFence: bigint;
 		deliveryAttempt: number;
 	}> {
-		const now = this.clock.now();
-		const expiresAt = new Date(
-			Date.parse(now) + input.visibilityTimeoutMs,
-		).toISOString();
+		const limit = requirePositiveInt(input.limit, "limit");
+		const now = parseInstant(this.clock.now(), "now");
+		const expiresAt = instantAfter(
+			now,
+			input.visibilityTimeoutMs,
+			"visibilityTimeoutMs",
+		);
 		const claimed: Array<{
 			outboxId: string;
 			destination: string;
@@ -1043,7 +1053,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
            ORDER BY available_at ASC, outbox_id ASC
            LIMIT ?`,
 				)
-				.all(now, input.limit);
+				.all(now, limit);
 			for (const row of rows) {
 				const outboxId = asText(row.outbox_id, "outbox_id");
 				const deliveryAttempt = nextDeliveryAttempt(
@@ -1118,7 +1128,8 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		dueAt: string;
 		payload: JsonValue;
 	}> {
-		const now = input.now ?? this.clock.now();
+		const limit = requirePositiveInt(input.limit, "limit");
+		const now = parseInstant(input.now ?? this.clock.now(), "now");
 		const rows = this.db
 			.prepare(
 				`SELECT timer_id, timer_kind, subject_id, idempotency_key, due_at,
@@ -1128,7 +1139,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
          ORDER BY due_at ASC, timer_id ASC
          LIMIT ?`,
 			)
-			.all(now, input.limit);
+			.all(now, limit);
 		return rows.map((row) => ({
 			timerId: asText(row.timer_id, "timer_id"),
 			timerKind: asText(row.timer_kind, "timer_kind"),
@@ -1145,7 +1156,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 	}
 
 	markTimerFired(timerId: string, firedAt?: string): boolean {
-		const at = firedAt ?? this.clock.now();
+		const at = parseInstant(firedAt ?? this.clock.now(), "firedAt");
 		const result = this.db
 			.prepare(
 				`UPDATE durable_timers SET fired_at = ? WHERE timer_id = ? AND fired_at IS NULL`,
@@ -1236,7 +1247,10 @@ export class SqliteJournal implements SqliteSnapshotStore {
 					body: effect.body,
 				};
 				if (effect.availableAt !== undefined) {
-					queueInput.availableAt = effect.availableAt;
+					queueInput.availableAt = parseInstant(
+						effect.availableAt,
+						"availableAt",
+					);
 				}
 				if (effect.actorKey !== undefined) {
 					queueInput.actorKey = effect.actorKey;
@@ -1305,7 +1319,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 						effect.timerKind,
 						effect.subjectId,
 						effect.idempotencyKey,
-						effect.dueAt,
+						parseInstant(effect.dueAt, "dueAt"),
 						DEFAULT_PAYLOAD_CODEC,
 						encodePayload(DEFAULT_PAYLOAD_CODEC, effect.payload ?? {}),
 						createdPosition > 0n ? createdPosition : null,
@@ -1332,8 +1346,8 @@ export class SqliteJournal implements SqliteSnapshotStore {
 						)
 						.run(
 							effect.everyMs,
-							effect.startAt,
-							effect.nextFireAt,
+							parseInstant(effect.startAt, "startAt"),
+							parseInstant(effect.nextFireAt, "nextFireAt"),
 							effect.occurrence ?? 0,
 							now,
 							effect.scheduleId,
@@ -1354,8 +1368,8 @@ export class SqliteJournal implements SqliteSnapshotStore {
 					.run(
 						effect.scheduleId,
 						effect.everyMs,
-						effect.startAt,
-						effect.nextFireAt,
+						parseInstant(effect.startAt, "startAt"),
+						parseInstant(effect.nextFireAt, "nextFireAt"),
 						effect.occurrence ?? 0,
 						now,
 					);
@@ -1403,7 +1417,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 							DEFAULT_METADATA_CODEC,
 							asJsonObject(effect.headers ?? {}),
 						),
-						effect.availableAt ?? now,
+						parseInstant(effect.availableAt ?? now, "availableAt"),
 						createdPosition > 0n ? createdPosition : null,
 					);
 				return {
@@ -1565,6 +1579,54 @@ function requireNonNegInt<T>(value: T, field: string): number {
 		throw new TypeError(`${field} must be a non-negative safe integer`);
 	}
 	return value;
+}
+
+function requirePositiveInt(value: number, field: string): number {
+	if (!Number.isSafeInteger(value) || value < 1) {
+		throw new RangeError(`${field} must be a positive safe integer`);
+	}
+	return value;
+}
+
+type Instant = string & { readonly __brand: "Instant" };
+
+const ISO_INSTANT =
+	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+const CANONICAL_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+function isCanonicalInstant(value: string): value is Instant {
+	return CANONICAL_INSTANT.test(value);
+}
+
+function instantAt(ms: number, field: string): Instant {
+	const date = new Date(ms);
+	const canonical = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+	if (!isCanonicalInstant(canonical)) {
+		throw new RangeError(
+			`${field} must be an instant between 0000-01-01T00:00:00.000Z and 9999-12-31T23:59:59.999Z`,
+		);
+	}
+	return canonical;
+}
+
+function parseInstant(value: string, field: string): Instant {
+	if (!isJsonString(value) || !ISO_INSTANT.test(value)) {
+		throw new TypeError(
+			`${field} must be an ISO-8601 instant with a Z or ±HH:MM offset`,
+		);
+	}
+	return instantAt(Date.parse(value), field);
+}
+
+function instantAfter(
+	start: Instant,
+	durationMs: number,
+	field: string,
+): Instant {
+	if (!Number.isFinite(durationMs)) {
+		throw new RangeError(`${field} must be a finite number of milliseconds`);
+	}
+	return instantAt(Date.parse(start) + durationMs, field);
 }
 
 function nextDeliveryAttempt<T>(value: T, field: string): number {

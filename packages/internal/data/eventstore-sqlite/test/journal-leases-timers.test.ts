@@ -285,6 +285,46 @@ describe("durable timers", () => {
 		}
 	});
 
+	it("claims a timer whose second-precision dueAt has already passed", async () => {
+		const clock = movableClock();
+		const j = journal(clock);
+		try {
+			await withTimer(j, "2026-07-27T12:00:00Z");
+			clock.set("2026-07-27T12:00:00.900Z");
+			const due = j.claimDueTimers({ limit: 10 });
+			expect(due).toHaveLength(1);
+			expect(due[0]?.dueAt).toBe("2026-07-27T12:00:00.000Z");
+		} finally {
+			j.close();
+		}
+	});
+
+	it("refuses a dueAt that is not an ISO-8601 instant", async () => {
+		const clock = movableClock();
+		const j = journal(clock);
+		try {
+			await expect(withTimer(j, "tomorrow")).rejects.toThrowError(
+				/dueAt must be an ISO-8601 instant/u,
+			);
+			expect(j.claimDueTimers({ limit: 10 })).toEqual([]);
+		} finally {
+			j.close();
+		}
+	});
+
+	it("refuses a claim limit SQLite would treat as unbounded", async () => {
+		const clock = movableClock();
+		const j = journal(clock);
+		try {
+			await withTimer(j, clock.now());
+			expect(() => j.claimDueTimers({ limit: -1 })).toThrowError(
+				/limit must be a positive safe integer/u,
+			);
+		} finally {
+			j.close();
+		}
+	});
+
 	it("orders due timers by due time, then id", async () => {
 		const clock = movableClock();
 		const j = journal(clock);

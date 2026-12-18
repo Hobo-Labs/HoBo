@@ -206,6 +206,51 @@ describe("outbox effects", () => {
 		}
 	});
 
+	it("claims a row whose availableAt names the current instant with an offset", async () => {
+		const j = journal();
+		try {
+			await commit(j, [
+				outboxEffect({ availableAt: "2026-07-27T13:00:00.000+01:00" }),
+			]);
+			expect(claim(j)).toHaveLength(1);
+		} finally {
+			j.close();
+		}
+	});
+
+	it("refuses an availableAt that is not an ISO-8601 instant", async () => {
+		const j = journal();
+		try {
+			for (const availableAt of [
+				"not-a-date",
+				"2026-07-27 12:00",
+				"July 27, 2026",
+			]) {
+				await expect(
+					commit(j, [outboxEffect({ availableAt })]),
+				).rejects.toThrowError(/availableAt must be an ISO-8601 instant/u);
+			}
+			expect(claim(j)).toEqual([]);
+		} finally {
+			j.close();
+		}
+	});
+
+	it("refuses a claim limit SQLite would treat as unbounded", async () => {
+		const j = journal();
+		try {
+			await commit(j, [outboxEffect()]);
+			for (const limit of [-1, 0, 1.5, Number.NaN]) {
+				expect(() => claim(j, limit)).toThrowError(
+					/limit must be a positive safe integer/u,
+				);
+			}
+			expect(claim(j)).toHaveLength(1);
+		} finally {
+			j.close();
+		}
+	});
+
 	it("stages nothing when the commit is refused", async () => {
 		const j = journal();
 		try {
