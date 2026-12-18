@@ -90,6 +90,17 @@ function sdkFixture(changeOnSecondRead = false, duplicatePassword = false) {
 }
 
 describe("1Password SDK bridge", () => {
+	it("refuses an update that names one field twice, even with the same value", async () => {
+		const fx = sdkFixture();
+		const item = await fx.client.items.get(VAULT, "b".repeat(26));
+		const password = item.fields.find((field) => field.id === "password");
+		if (password === undefined) throw new Error("fixture has a password field");
+		await expect(
+			fx.client.items.put({ ...item, fields: [password, { ...password }] }),
+		).rejects.toThrow("1Password item has ambiguous fields");
+		expect(fx.writes).toEqual([]);
+	});
+
 	it.each(["ci", "cd"] as const)(
 		"opens the %s owner store using a privately held service account",
 		async (family) => {

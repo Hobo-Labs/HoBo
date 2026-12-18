@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	ONE_PASSWORD_VALUE_FIELD,
 	OnePasswordError,
@@ -206,14 +207,14 @@ export function createOnePasswordConnectClient(
 					).length !== 1
 				)
 					throw new OnePasswordError("update secret", "invalid-response");
-				const pending = new Map(
-					item.fields.map((field) => [
-						JSON.stringify([field.id, field.sectionId ?? null]),
-						field,
-					]),
+				const fieldsByKey = collectUnique(
+					item.fields,
+					(field) => JSON.stringify([field.id, field.sectionId ?? null]),
+					() => false,
 				);
-				if (pending.size !== item.fields.length)
+				if (fieldsByKey.kind === "conflict")
 					throw new OnePasswordError("update secret", "invalid-response");
+				const pending = new Map(fieldsByKey.entries);
 				let value: string | undefined;
 				for (const field of current.fields) {
 					const key = JSON.stringify([field.id, field.sectionId ?? null]);

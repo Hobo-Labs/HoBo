@@ -177,6 +177,36 @@ describe("1Password Connect", () => {
 		expect(writes).toEqual([]);
 	});
 
+	it("refuses an update that names one field twice, even with the same value", async () => {
+		const writes: string[] = [];
+		const item = {
+			id: "item-id",
+			title: "HOBO_CD_SETTINGS",
+			category: "PASSWORD",
+			vault: { id: VAULT },
+			version: 3,
+			fields: [
+				{ id: "password", type: "CONCEALED", value: "before" },
+				{ id: "notes", type: "STRING", value: "kept" },
+			],
+		};
+		const client = createOnePasswordConnectClient({
+			host: CONNECT_HOST,
+			token: "connect-token",
+			fetch: async (_input, init) => {
+				if (init?.method !== "GET") writes.push(init?.method ?? "");
+				return Response.json(item);
+			},
+		});
+		const old = await client.items.get(VAULT, item.id);
+		const password = old.fields.find((field) => field.id === "password");
+		if (password === undefined) throw new Error("fixture has a password field");
+		await expect(
+			client.items.put({ ...old, fields: [password, { ...password }] }),
+		).rejects.toMatchObject({ code: "invalid-response" });
+		expect(writes).toEqual([]);
+	});
+
 	it("reads as denied, not missing, until the owner's token reaches the request", async () => {
 		const port = createOnePasswordSecretsPort({
 			client: createOnePasswordConnectClient({
