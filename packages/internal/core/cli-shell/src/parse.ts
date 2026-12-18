@@ -2,6 +2,11 @@ import path from "node:path";
 
 import { UsageError } from "./errors.js";
 import {
+	parseSecretSource,
+	refuseSecretOnCommandLine,
+	STANDARD_INPUT_SECRET_SOURCE,
+} from "./secret-source.js";
+import {
 	acceptedOptions,
 	resolveSubcommand,
 	type SubcommandOptions,
@@ -278,7 +283,11 @@ function takeSubcommandOption(
 	const equals = token.indexOf("=");
 	const name = token.slice(2, equals === -1 ? undefined : equals);
 	const kind = verbTable.options.get(name);
-	if (kind === undefined) return undefined;
+	if (kind === undefined) {
+		if (verbTable.options.get(`${name}-file`) === "secret")
+			throw refuseSecretOnCommandLine(`--${name}`, `--${name}-file`);
+		return undefined;
+	}
 	if (kind === "switch") {
 		if (equals !== -1)
 			throw new UsageError(`Option "--${name}" takes no value.`, [
@@ -286,6 +295,16 @@ function takeSubcommandOption(
 			]);
 		into.set(name, true);
 		return index;
+	}
+	if (kind === "secret") {
+		const raw =
+			equals === -1
+				? argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
+					? STANDARD_INPUT_SECRET_SOURCE
+					: takeValue(argv, index, token)
+				: token.slice(equals + 1);
+		into.set(name, parseSecretSource(`--${name}`, raw));
+		return equals === -1 ? index + 1 : index;
 	}
 	if (equals === -1) {
 		into.set(name, takeValue(argv, index, token));

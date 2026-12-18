@@ -218,7 +218,7 @@ export async function serveBindleOnLocalYard(options: {
 	});
 
 	const endpoints: ComponentEndpoint[] = [];
-	const serviceDiscovery: Record<string, string> = {};
+	const discoveryEntries: [string, string][] = [];
 
 	for (const entry of privateEntries) {
 		const url = internalRouterBase(definition.name, entry.name);
@@ -231,7 +231,7 @@ export async function serveBindleOnLocalYard(options: {
 			external: false,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		emit(`hobo dev: private ${entry.kind}:${entry.name} → ${url} (no TCP)`);
 	}
@@ -264,7 +264,7 @@ export async function serveBindleOnLocalYard(options: {
 			external: true,
 			serviceDiscoveryKey: key,
 		});
-		serviceDiscovery[key] = url;
+		discoveryEntries.push([key, url]);
 		process.env[key] = url;
 		servers.push(server);
 		emit(`hobo dev: Yard exposed ${entry.kind}:${entry.name} at ${url}`);
@@ -293,9 +293,10 @@ export async function serveBindleOnLocalYard(options: {
 	});
 	// Overlay named discovery keys onto services__* (prefer named when portless).
 	for (const [key, value] of Object.entries(named.serviceDiscovery)) {
-		serviceDiscovery[key] = value;
+		discoveryEntries.push([key, value]);
 		process.env[key] = value;
 	}
+	const serviceDiscovery = Object.fromEntries(discoveryEntries);
 
 	emit(
 		`hobo dev: Camp injected discovery [${Object.keys(serviceDiscovery).join(", ")}] ` +
