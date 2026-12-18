@@ -6,6 +6,7 @@ import {
 	hkdfSync,
 } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { describe, expect, it } from "vitest";
 import {
 	KeyPurpose,
@@ -49,7 +50,7 @@ describe("seal and openSealedWith (§7.4)", () => {
 		const a = seal(r.ref, secret, ORDER_SECRET_CONTEXT, ad);
 		const b = seal(r.ref, secret, ORDER_SECRET_CONTEXT, ad);
 		expect(a.ephemeralPublicKey).not.toBe(b.ephemeralPublicKey);
-		expect(Buffer.from(a.nonce).equals(Buffer.from(b.nonce))).toBe(false);
+		expect(constantTimeEqual(a.nonce, b.nonce)).toBe(false);
 	});
 
 	it("follows the exact parameters: X25519, HKDF-SHA-256 salt eph‖recipient, info context, ChaCha20-Poly1305 with context‖0x00‖ad", () => {
