@@ -95,6 +95,18 @@ function cacheBytes(): number {
 	);
 }
 
+function packageLintScript(): string {
+	const manifest = JSON.parse(
+		readFileSync(
+			path.join(root, path.dirname(path.dirname(probe)), "package.json"),
+			"utf8",
+		),
+	) as { scripts?: { lint?: string } };
+	const script = manifest.scripts?.lint;
+	if (script === undefined) throw new Error(`no lint script beside ${probe}`);
+	return script;
+}
+
 function packageLintScripts(): number {
 	const manifests = execFileSync("git", ["ls-files", "*package.json"], {
 		cwd: root,
@@ -120,17 +132,13 @@ try {
 	restore();
 	timed(lint);
 	const packageLint = measure(
-		`cd packages/internal/core/patterns && ${lint.replace("scripts/", "../../../scripts/")} --engine=biome --here`,
+		`cd ${path.dirname(path.dirname(probe))} && ${packageLintScript()}`,
 	);
+	const metrics = { cold, seededCold, warm, oneEdit, precommit, packageLint };
 	console.log(
 		JSON.stringify(
 			{
-				cold,
-				seededCold,
-				warm,
-				oneEdit,
-				precommit,
-				packageLint,
+				...metrics,
 				cacheBytes: cacheBytes(),
 				packageLintScripts: packageLintScripts(),
 			},
@@ -138,6 +146,13 @@ try {
 			2,
 		),
 	);
+	const failed = Object.entries(metrics)
+		.filter(([, metric]) => metric.statuses.some((status) => status !== 0))
+		.map(([name]) => name);
+	if (failed.length > 0) {
+		console.error(`lint:bench: ${failed.join(", ")} exited non-zero`);
+		process.exitCode = 1;
+	}
 } finally {
 	restore();
 	clear();

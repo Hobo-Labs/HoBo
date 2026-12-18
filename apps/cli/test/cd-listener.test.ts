@@ -7,7 +7,11 @@ import {
 	randomBytes,
 } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { IncomingMessage, ServerResponse } from "node:http";
+import {
+	request as httpRequest,
+	IncomingMessage,
+	ServerResponse,
+} from "node:http";
 import { request as httpsRequest } from "node:https";
 import { createServer as createTcpServer, Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,6 +25,7 @@ import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type CdListenerAccess,
+	loopbackHostHeader,
 	sendCdResponse,
 	startCdListener,
 } from "../src/cd-listener.js";
@@ -154,6 +159,32 @@ async function unusedPort(): Promise<number> {
 		server.close((error) => (error ? reject(error) : resolve())),
 	);
 	return address.port;
+}
+
+class ScriptedResponse extends ServerResponse {
+	writes = 0;
+	ends = 0;
+	destroys = 0;
+	readonly #accepts: (write: number) => boolean;
+	constructor(accepts: (write: number) => boolean) {
+		super(new IncomingMessage(new Socket()));
+		this.#accepts = accepts;
+	}
+	override writeHead(): this {
+		return this;
+	}
+	override write(): boolean {
+		this.writes += 1;
+		return this.#accepts(this.writes);
+	}
+	override end(): this {
+		this.ends += 1;
+		return this;
+	}
+	override destroy(): this {
+		this.destroys += 1;
+		return this;
+	}
 }
 
 describe("CD listener", () => {
@@ -393,6 +424,53 @@ describe("CD listener", () => {
 		}
 	});
 
+	it("answers a loopback listener only under a loopback Host", async () => {
+		const f = fixture();
+		const server = await startCdListener({
+			host: "127.0.0.1",
+			port: 0,
+			access: { kind: "loopback" },
+			service: f.service,
+			api: f.api,
+			simulated: true,
+			refusals: [],
+		});
+		const get = (path: string, host: string) =>
+			new Promise<number>((resolve, reject) => {
+				const req = httpRequest(
+					{ host: "127.0.0.1", port: server.port, path, headers: { host } },
+					(res) => {
+						res.resume();
+						res.on("end", () => resolve(res.statusCode ?? 0));
+					},
+				);
+				req.on("error", reject);
+				req.end();
+			});
+		try {
+			for (const path of ["/readyz", "/v1/cd/releases"])
+				expect(await get(path, `rebound.example:${server.port}`)).toBe(421);
+			expect(f.api.handle).not.toHaveBeenCalled();
+			expect(await get("/readyz", `localhost:${server.port}`)).toBe(200);
+		} finally {
+			await server.close();
+		}
+	});
+
+	it.each([
+		["127.0.0.1:8791", true],
+		["localhost:8791", true],
+		["[::1]:8791", true],
+		["LOCALHOST:8791", true],
+		["127.0.0.1:8792", false],
+		["127.0.0.1", false],
+		["rebound.example:8791", false],
+		["127.0.0.1.rebound.example:8791", false],
+		["", false],
+	])("treats Host %s as loopback: %s", (header, expected) => {
+		expect(loopbackHostHeader(header, 8791)).toBe(expected);
+	});
+
 	it("returns only aggregate readiness publicly and fails readiness for conductor refusals", async () => {
 		const f = fixture();
 		const server = await startCdListener({
@@ -455,13 +533,11 @@ describe("CD listener", () => {
 	});
 
 	it("stops pulling a stream while the response is backpressured and closes on disconnect", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
 		let notifyFirst: () => void = () => {};
 		const firstWrite = new Promise<void>((resolve) => {
 			notifyFirst = resolve;
 		});
-		vi.spyOn(response, "write").mockImplementation(() => {
+		const response = new ScriptedResponse(() => {
 			notifyFirst();
 			return false;
 		});
@@ -495,10 +571,7 @@ describe("CD listener", () => {
 	});
 
 	it("destroys a response when a backpressured client never drains", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
-		vi.spyOn(response, "write").mockReturnValue(false);
-		const destroy = vi.spyOn(response, "destroy").mockReturnThis();
+		const response = new ScriptedResponse(() => false);
 		let released = false;
 		await sendCdResponse(
 			response,
@@ -515,24 +588,20 @@ describe("CD listener", () => {
 			},
 			10,
 		);
-		expect(destroy).toHaveBeenCalledOnce();
+		expect(response.destroys).toBe(1);
 		expect(released).toBe(true);
 	});
 
 	it("resumes pulling after a backpressured response drains", async () => {
-		const response = new ServerResponse(new IncomingMessage(new Socket()));
-		vi.spyOn(response, "writeHead").mockReturnThis();
 		let notifyFirst: () => void = () => {};
 		const firstWrite = new Promise<void>((resolve) => {
 			notifyFirst = resolve;
 		});
-		vi.spyOn(response, "write")
-			.mockImplementationOnce(() => {
-				notifyFirst();
-				return false;
-			})
-			.mockReturnValue(true);
-		const end = vi.spyOn(response, "end").mockReturnThis();
+		const response = new ScriptedResponse((write) => {
+			if (write > 1) return true;
+			notifyFirst();
+			return false;
+		});
 		let produced = 0;
 		const writing = sendCdResponse(
 			response,
@@ -553,7 +622,7 @@ describe("CD listener", () => {
 		response.emit("drain");
 		await writing;
 		expect(produced).toBe(2);
-		expect(end).toHaveBeenCalledOnce();
+		expect(response.ends).toBe(1);
 	});
 
 	it("cleans up a listener after service startup fails", async () => {
