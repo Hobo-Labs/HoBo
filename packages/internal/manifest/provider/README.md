@@ -234,7 +234,8 @@ and its `registry-catalog` projection builds the materialized view.
   quote-engine financial state yet.
 - Client and MCP generation reads OpenAPI 3.0/3.1 only, resolves only local
   `#/components/parameters` references, and does not type request or response
-  bodies.
+  bodies. A reference resolves only to a parameter the spec declares, so
+  `#/components/parameters/constructor` is reported as unresolvable.
 - A manifest declares; it does not realize. A data-only provider can be
   discovered, authenticated against, ranked, and quoted, but provisioning
   resources still needs a `realize()` implementation or a Resource Pack.

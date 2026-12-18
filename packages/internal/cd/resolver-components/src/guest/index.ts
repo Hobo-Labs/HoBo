@@ -73,3 +73,10 @@ export function properties(
 	const parsed: Record<string, string | number | boolean> = JSON.parse(json);
 	return parsed;
 }
+
+export async function contentDigest(content: string): Promise<string> {
+	const bytes = new Uint8Array(
+		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content)),
+	);
+	return `sha256:${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
