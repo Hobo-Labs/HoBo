@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
-	compareForwardReverse,
 	extractWitContract,
+	forwardReverseParity,
 	parseInterfacePin,
 	parseToolchainLock,
 } from "../src/index.js";
@@ -25,8 +25,8 @@ world app {
 			result: "string",
 		},
 	]);
-	expect(compareForwardReverse(declared, declared).ok).toBe(true);
-	expect(compareForwardReverse(declared, synchronous)).toMatchObject({
+	expect(forwardReverseParity(declared, declared).ok).toBe(true);
+	expect(forwardReverseParity(declared, synchronous)).toMatchObject({
 		ok: false,
 		report: { parity: "drifted", driftedSignatures: ["messaging"] },
 	});

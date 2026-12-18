@@ -99,6 +99,9 @@ roundtrip parity check likewise parses generated binding surfaces into derived c
 records rather than validating raw text. Wire forms for the lock, pins, surfaces, and parity
 reports live in `data-models/` as protobuf with CUE constraints.
 
+`surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
+are not orderings, so they no longer carry a `compare` name.
+
 ## Position in the event architecture
 
 `@hobo/runtime-wit` is build-time tooling: it defines the WIT membrane that runtime actors' commands and

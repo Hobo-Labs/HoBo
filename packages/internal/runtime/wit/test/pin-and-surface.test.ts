@@ -1,32 +1,12 @@
-/**
- * Interface pins, lock parsing, and surface parity.
- *
- * The WIT layer is where HoBo's component contracts stop being a claim and
- * start being checkable, so its refusals are the point:
- *
- * **A pin is fully qualified or it is not a pin.** Namespace, package,
- * interface, an exact three-part version, and a stability tier — all five, or
- * the parse fails. A pin missing its version would resolve to whatever happened
- * to be vendored, which is the opposite of pinning.
- *
- * **The lock's schema, package and canonical generator are fixed values.** They
- * are not defaults with an override; a lock naming a different generator
- * describes a different toolchain, and accepting it would let two machines
- * produce different bindings from the same lock.
- *
- * **Parity is symmetric and drift is enumerated.** `compareSurfaces` reports
- * *what* drifted rather than a boolean, because "the component does not match
- * its contract" is unactionable without the list.
- */
 import { describe, expect, it } from "vitest";
 
 import {
-	compareSurfaces,
 	digestSource,
 	extractWitContract,
 	interfaceRefFromPin,
 	parseInterfacePin,
 	parseToolchainLock,
+	surfaceParityReport,
 	vendorFileName,
 } from "../src/index.js";
 
@@ -291,15 +271,18 @@ describe("extractWitContract", () => {
 	});
 });
 
-describe("compareSurfaces", () => {
+describe("surfaceParityReport", () => {
 	it("reports parity when both sides agree", () => {
 		const s = surface(["wasi:io/streams"], ["hobo:sdk/handler"]);
-		expect(compareSurfaces(s, s).parity).toBe("matched");
+		expect(surfaceParityReport(s, s).parity).toBe("matched");
 	});
 
 	it("reports an import the component does not have", () => {
 		// "Does not match" without the list is unactionable.
-		const report = compareSurfaces(surface(["wasi:io/streams"]), surface([]));
+		const report = surfaceParityReport(
+			surface(["wasi:io/streams"]),
+			surface([]),
+		);
 		expect(report.parity).toBe("drifted");
 		expect(report.driftedImports).toContain("wasi:io/streams");
 	});
@@ -307,12 +290,15 @@ describe("compareSurfaces", () => {
 	it("reports an import the component has but the contract does not declare", () => {
 		// An undeclared import is the more dangerous direction: the component
 		// reaches for something its contract never promised it would.
-		const report = compareSurfaces(surface([]), surface(["wasi:sockets/tcp"]));
+		const report = surfaceParityReport(
+			surface([]),
+			surface(["wasi:sockets/tcp"]),
+		);
 		expect(report.driftedImports).toContain("wasi:sockets/tcp");
 	});
 
 	it("reports export drift separately from import drift", () => {
-		const report = compareSurfaces(
+		const report = surfaceParityReport(
 			surface([], ["hobo:sdk/handler"]),
 			surface([], []),
 		);
@@ -321,7 +307,7 @@ describe("compareSurfaces", () => {
 	});
 
 	it("reports both directions at once rather than stopping at the first", () => {
-		const report = compareSurfaces(
+		const report = surfaceParityReport(
 			surface(["a"], ["x"]),
 			surface(["b"], ["y"]),
 		);
@@ -330,18 +316,22 @@ describe("compareSurfaces", () => {
 	});
 
 	it("matches two empty surfaces", () => {
-		expect(compareSurfaces(surface(), surface()).parity).toBe("matched");
+		expect(surfaceParityReport(surface(), surface()).parity).toBe("matched");
 	});
 
 	it("freezes the report", () => {
-		expect(Object.isFrozen(compareSurfaces(surface(), surface()))).toBe(true);
+		expect(Object.isFrozen(surfaceParityReport(surface(), surface()))).toBe(
+			true,
+		);
 	});
 
 	it("is symmetric in its verdict", () => {
 		// Parity is a property of the pair, not of which side was asked first.
 		const a = surface(["wasi:io/streams"]);
 		const b = surface([]);
-		expect(compareSurfaces(a, b).parity).toBe(compareSurfaces(b, a).parity);
+		expect(surfaceParityReport(a, b).parity).toBe(
+			surfaceParityReport(b, a).parity,
+		);
 	});
 });
 
