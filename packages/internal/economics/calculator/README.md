@@ -286,7 +286,7 @@ both bigint constants from the emitted expression and proves the exact
 lower and upper bounds. The quotient fits a JavaScript array length, so
 conversion to a number and subtraction of one are exact.
 
-A measurement selects a source and aggregates its samples at the current
+A measurement selects a source and aggregates its `MarketSample` values at the current
 checkpoint or in the trailing interval `(at - seconds, at]`. Optional event
 rounding follows multiplication. Use `sum`, `peak`, `count`, `unique` by key,
 `latest` in input order, or `percentile` with nearest rank in basis points.
@@ -1006,3 +1006,21 @@ PrecisionReplay checks arbitrary normalized coefficients against the emitted ove
 BalanceReplay combines compiled lot expiry and accrual with the independent account total, presence and receipt checks. The prefix invariant distinguishes an exhausted active lot from an absent account. A skipped credit adds neither value nor presence. Starting generated credits at zero in the replay window is safe because subsequent reads cannot predate issuance.
 
 EligibilityReplay compares the compiled journal with the replay window, repeating phase and usage ceiling. For every admitted time and count a condition error reaches the solver exactly when execution reaches that error. Disabled repeats, closed windows and exhausted limits cannot force a predicate read. An accepted execution stays within its limit.
+
+CommercialWinner derives feasibility from the compiled breach and unit guards. The new leaf can have zero units, exceed the breach limit or finish without a score. Only an existing winner and previously admitted rivals carry the eligibility invariant. Every replacement preserves that invariant and the earliest minimum across all six objectives.
+
+ScoreAdmission supplies the compiled breach and unit guards to the winner, frontier and first receipt proofs. An unscored or rejected leaf cannot replace a valid representative. A cheaper policy above the breach allowance cannot dominate an eligible one. Zero units exclude unit pricing while preserving eligibility under scalar objectives.
+
+DecimalText now includes zero coefficients at every nonnegative scale. A single raw zero digit pads to one integer digit and exactly the requested fractional width. At scale four this proves the six characters used by the routing projection before trimming.
+
+WorkReplay binds the certificate wallet loop and the emitted purchase guards. For each purchase prefix the pending charge can interrupt before selecting a stage, and the reward charge can interrupt before issuing credits. Both implementations agree on the first interruption, stage threshold, remaining work and exact exhaustion at the boundary.
+
+GrantReplay compares the compiled funding guards with wallet replay over arbitrary stage prefixes. It checks duplicate, schedule, order and window error priority, including the initial stage omitted from the pairwise certificate. Active grants preserve the amount and the existence of a zero balance even at the last uint32 time.
+
+DemandReplay joins the emitted adjustment and credit operations with the invoice terms and concrete demand replay. For any settlement asset, the three folds retain the same signed balance and key presence. The final negative balance scan preserves refund rejection across assets, including offsetting lines and cash-only charges.
+
+RecordReplay binds the certificate record matcher and checks the union of value, presence and report keys for an arbitrary probe. An explicit presence flag overrides a default value entry. The comparison rejects missing, extra and unequal fields while preserving earlier failures and accepting present zero amounts.
+
+OrderReplay binds the report verifier to the compiled provider comparator. For distinct admitted identifiers, every adjacent check agrees with strict order. Transitivity extends an accepted prefix to every earlier offer, including equal negative estimates and unresolved offers. Affordability of a later estimate implies affordability of each earlier one.
+
+RemainingReplay binds the certificate setup and final witness to the compiled deficit and balance operations. For each asset, the funding test includes reserves and settlement spends only usage. A zero purchase may introduce a symbolic amount without issuing a balance. Every accepted record retains the exact reserve and distinguishes missing assets from zero balances.

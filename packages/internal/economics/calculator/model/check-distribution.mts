@@ -1198,8 +1198,23 @@ const advanceScan = successor.slice(
 	successor.indexOf("(define-fun done"),
 );
 ok(advanceScan.includes("(define-fun latest"));
+const acceptsScore = riskDomain.match(
+	/^\(define-fun admitted \(\) Bool (.*)\)$/m,
+)?.[1];
+ok(acceptsScore);
+const assumedAdmission = order.indexOf("(assert (and (admitted a)");
+ok(assumedAdmission > 0);
+const scoredOrder =
+	order.slice(0, assumedAdmission) +
+	read("ScoreAdmission.smt2").replace(
+		"@admission",
+		acceptsScore
+			.replaceAll(/\bviolations\b/g, "(breach s)")
+			.replaceAll(/\bunit\b/g, "(= objective 5)")
+			.replaceAll(/\bunits\b/g, "(units s)"),
+	);
 const winner = [
-	order.slice(0, order.indexOf("(check-sat)")),
+	scoredOrder,
 	successor
 		.split("(check-sat)")[0]
 		?.replace("(set-logic QF_LIA)", "")
@@ -1214,7 +1229,7 @@ const winner = [
 ].join("\n");
 strictEqual(
 	check(winner),
-	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
 	["(< probe planEnd)", "(<= probe planEnd)"],
@@ -1225,6 +1240,10 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
+	["(and scored (accepts a))", "(accepts a)"],
+	["(= (units s) 0)", "false"],
+	["(> (breach s) bound)", "false"],
+	["(=> seen (eligibleScore b))", "true"],
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
 	["(ite replaceWinner position incumbent)", "position"],
@@ -1742,14 +1761,14 @@ for (const [from, to] of [
 console.log(
 	"Signal-first history agrees with the parent-first verifier on every edge",
 );
-const commercialFrontier =
-	order.slice(0, order.indexOf("(check-sat)")) +
-	read("CommercialFrontier.smt2");
+const commercialFrontier = scoredOrder + read("CommercialFrontier.smt2");
 strictEqual(
 	check(commercialFrontier),
-	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
+	["(and scored (accepts a))", "scored"],
+	["(eligibleScore b) (eligibleScore c)", "true (eligibleScore c)"],
 	["(and feasible (not blocked))", "feasible"],
 	["(and feasible (not blocked))", "(not blocked)"],
 	["(not (covers a b))", "(not (covers b a))"],
@@ -2504,10 +2523,12 @@ for (const [id, name] of [
 		atoms.set(`${id}.${field}`, `(${field} ${name})`);
 }
 const replayChoice =
-	order.slice(0, order.indexOf("(check-sat)")) +
+	scoredOrder +
 	read("ReplaySelection.smt2").replace("@better", emit(improvement));
-strictEqual(check(replayChoice), "unsat\nsat\nsat\nsat\nsat");
+strictEqual(check(replayChoice), "unsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	["admittedChoice () Bool feasible", "admittedChoice () Bool scored"],
+	["(=> priorWinner (eligibleScore b))", "true"],
 	["better () Bool (<", "better () Bool (<="],
 	["(weight b)", "(weight a)"],
 	["(and same admittedChoice (or (not priorWinner) better))", "better"],

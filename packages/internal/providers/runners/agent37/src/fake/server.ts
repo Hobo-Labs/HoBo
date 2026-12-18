@@ -302,12 +302,12 @@ function addressPort(address: string | AddressInfo | null): number | null {
 }
 
 function stringField(object: JsonObject, name: string): string | null {
-	const value = object[name];
+	const value = Object.hasOwn(object, name) ? object[name] : undefined;
 	return isJsonString(value) ? value : null;
 }
 
 function integerField(object: JsonObject, name: string): number | null {
-	const value = object[name];
+	const value = Object.hasOwn(object, name) ? object[name] : undefined;
 	return isJsonNumber(value) && Number.isInteger(value) ? value : null;
 }
 

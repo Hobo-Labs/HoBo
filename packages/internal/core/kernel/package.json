@@ -48,6 +48,10 @@
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
 		},
+		"./loopback": {
+			"types": "./dist/loopback.d.ts",
+			"default": "./dist/loopback.js"
+		},
 		"./job": {
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"
@@ -72,6 +76,10 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./contained-path": {
+			"types": "./dist/contained-path.d.ts",
+			"default": "./dist/contained-path.js"
+		},
 		"./untrusted-record": {
 			"types": "./dist/untrusted-record.d.ts",
 			"default": "./dist/untrusted-record.js"
@@ -91,6 +99,14 @@
 		"./iac-program": {
 			"types": "./dist/ports/iac-program.d.ts",
 			"default": "./dist/ports/iac-program.js"
+		},
+		"./order": {
+			"types": "./dist/order.d.ts",
+			"default": "./dist/order.js"
+		},
+		"./order-laws": {
+			"types": "./dist/order-laws.d.ts",
+			"default": "./dist/order-laws.js"
 		},
 		"./provider-mapping": {
 			"types": "./dist/ports/provider-mapping.d.ts",
@@ -122,5 +138,13 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0"
+	},
+	"peerDependencies": {
+		"fast-check": "^4.3.0"
+	},
+	"peerDependenciesMeta": {
+		"fast-check": {
+			"optional": true
+		}
 	}
 }
