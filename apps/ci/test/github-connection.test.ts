@@ -336,7 +336,7 @@ describe("createGithubConnectFlow", () => {
 		expect(store.names()).toEqual(["HOBO_CI_GITHUB_APP_ID"]);
 	});
 
-	it("refuses a callback whose state does not match, storing nothing", async () => {
+	it("ignores a callback whose state does not match, storing nothing", async () => {
 		const store = memoryStore();
 		const flow = createGithubConnectFlow({
 			relayUrl: RELAY,
@@ -356,7 +356,7 @@ describe("createGithubConnectFlow", () => {
 			new URLSearchParams({ code: "one-time-code", state: "forged" }),
 			started.step,
 		);
-		expect(done?.step.kind).toBe("failed");
+		expect(done?.step).toEqual(started.step);
 		expect(store.names()).toEqual([]);
 	});
 
