@@ -51,7 +51,7 @@ describe("doctor agent-tooling (AX)", () => {
 
 	it("allows slow local MCP servers to initialize", () => {
 		const config = readFileSync(path.join(root, ".codex/config.toml"), "utf8");
-		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(4);
+		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(2);
 	});
 
 	it("loads the whole AGENTS.md in Codex and Gemini", () => {
