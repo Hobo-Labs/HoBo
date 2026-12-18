@@ -121,6 +121,17 @@ describe("relay job records", () => {
 		]);
 		expect(request.repository).toBe("octo/app");
 		expect(request.private).toBe(true);
+		expect(request.fork).toBeUndefined();
+		expect(
+			relayRouteRequest(
+				parseRelayJobMessage(
+					JSON.stringify({
+						...JSON.parse(fixture("valid/message.json")),
+						fork: false,
+					}),
+				),
+			).fork,
+		).toBe(false);
 		expect(relayJobInput(message, "first")).toBe("github");
 		expect(relayJobInput(message, "size")).toBeUndefined();
 	});

@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 The repository-wide rules at the start of [AGENTS.md](AGENTS.md) apply to Claude
 and every plugin or skill. Preserve training input comments.
 Track outstanding work in HoBo Linear. Keep planning and design documents
@@ -24,7 +26,7 @@ This repo is wired with the agent tools listed in the docs/development/agent-too
 - **impeccable** (`pbakaus/impeccable`) — design skill (23 commands: `/impeccable shape|critique|audit|polish`, dials like `bolder`/`quieter`). **Always-on for UI/TUI/dashboard work** — do not wait to be asked (see **AGENTS.md “Visual quality”**). `PRODUCT.md` holds product truth; visual tokens and components live in source. Do not run commands that write design documents into the repository. Its daily phone-home (from `scripts/context.mjs` run as a command — the hook does **not** fetch) is disabled by `IMPECCABLE_NO_UPDATE_CHECK=1` in `.claude/settings.json`, which covers Claude Code sessions; the config-file opt-out is cwd-relative and misses subdirectories; it installs a per-edit hook for Codex/Cursor/Copilot only.
 - **Higgsfield MCP** — official hosted image/video generation (`mcp__higgsfield__*`); account OAuth, no key in-repo, needs human approval before use.
 - **ponytail** — minimalist-solution skill (YAGNI/stdlib-first); `/ponytail`, `/ponytail-review`, `/ponytail-audit` (invocation-based, no keys).
-- **headroom** — MCP server compressing context fed to the model (`mcp__headroom__*`).
+- **headroom** and **Serena** — opt-in MCP servers, not in the committed configs (see AGENTS.md “MCP wiring”).
 - **gbrain** — MCP server for knowledge-graph memory (needs `gbrain init` + an embedding key; **sends content to that provider**).
 
 Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
