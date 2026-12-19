@@ -6562,6 +6562,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/componentize
