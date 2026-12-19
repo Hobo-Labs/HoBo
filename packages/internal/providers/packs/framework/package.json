@@ -26,8 +26,9 @@
 	},
 	"devDependencies": {
 		"@hobo/control-plane": "workspace:*",
-		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},

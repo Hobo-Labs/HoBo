@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { mustGet } from "@hobo/core/total-access";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CLOUDFLARE_REMOTE_HANDLER_UNBOUND,
@@ -27,17 +31,29 @@ const serveCtx = (
 	...overrides,
 });
 
-function activeTokenFetch(calls: { url: string; init?: RequestInit }[]) {
-	// SAFETY: assertion required at this I/O or test boundary.
-	return (async (input: URL | RequestInfo, init?: RequestInit) => {
-		calls.push({ url: String(input), ...(init ? { init } : undefined) });
-		return Response.json({
-			success: true,
-			errors: [],
-			messages: [],
-			result: { id: "t1", status: "active" },
-		});
-	}) as typeof fetch;
+const CLOUD_NATIVE_HOST_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-cloudflare-cloud-native-host.pact.json",
+		import.meta.url,
+	),
+);
+const CLOUD_NATIVE_HOST_PACT = parsePactDocument(
+	JSON.parse(readFileSync(CLOUD_NATIVE_HOST_PACT_PATH, "utf8")),
+	CLOUD_NATIVE_HOST_PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function pactWorld(): PactWorld {
+	const world = pactBackedTransport(CLOUD_NATIVE_HOST_PACT);
+	worlds.push(world);
+	return world;
 }
 
 describe("cloudflare cloud-native provider: credential gate", () => {
@@ -99,32 +115,20 @@ describe("cloudflare cloud-native provider: credential gate", () => {
 	});
 });
 
-describe("cloudflare cloud-native provider: token verify (injected fetch)", () => {
-	const credentials = { accountId: "acct-1", apiToken: "tok-1" };
-
-	it("forms the verify request (URL + bearer header) and reports ready", async () => {
-		const calls: { url: string; init?: RequestInit }[] = [];
-		const provider = createCloudflareCloudNativeProvider({
-			...credentials,
-			fetchImpl: activeTokenFetch(calls),
+describe("cloudflare cloud-native provider: token verify against the hand-authored pact", () => {
+	const provider = (apiToken: string, world: PactWorld) =>
+		createCloudflareCloudNativeProvider({
+			accountId: "acct-1",
+			apiToken,
+			fetchImpl: world.fetchImpl,
 		});
-		const result = await provider.ensure(ensureCtx);
-		expect(calls).toHaveLength(1);
-		const verifyCall = calls[0];
-		if (verifyCall === undefined) {
-			throw new Error("expected token verify fetch");
-		}
-		expect(verifyCall.url).toBe(CLOUDFLARE_TOKEN_VERIFY_URL);
-		expect(verifyCall.init?.method).toBe("GET");
-		const headers = verifyCall.init?.headers;
-		if (
-			headers === undefined ||
-			Array.isArray(headers) ||
-			headers instanceof Headers
-		) {
-			throw new Error("expected authorization headers bag");
-		}
-		expect(headers.authorization).toBe("Bearer tok-1");
+
+	it("sends the recorded verify request and reports ready", async () => {
+		const world = pactWorld();
+		const result = await provider("tok-active-0001", world).ensure(ensureCtx);
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			`GET ${new URL(CLOUDFLARE_TOKEN_VERIFY_URL).pathname}`,
+		]);
 		expect(result.ready).toBe(true);
 		expect(result.details).toEqual({
 			provider: "cloudflare",
@@ -133,46 +137,50 @@ describe("cloudflare cloud-native provider: token verify (injected fetch)", () =
 		});
 	});
 
-	it("throws a typed error on an inactive token", async () => {
-		const provider = createCloudflareCloudNativeProvider({
-			...credentials,
-			// SAFETY: assertion required at this I/O or test boundary.
-			fetchImpl: (async () =>
-				Response.json({
-					success: true,
-					result: { id: "t1", status: "disabled" },
-				})) as typeof fetch,
-		});
-		await expect(provider.ensure(ensureCtx)).rejects.toThrow(
-			CloudflareCloudNativeError,
-		);
-		await expect(provider.ensure(ensureCtx)).rejects.toThrow(
-			/not active \(status: disabled\)/,
-		);
-	});
+	it.each([
+		["tok-disabled-0001", "disabled"],
+		["tok-expired-0001", "expired"],
+	])(
+		"throws a typed error for a token answered as %s",
+		async (token, status) => {
+			const failure = await provider(token, pactWorld())
+				.ensure(ensureCtx)
+				.catch((error) => error);
+			expect(failure).toBeInstanceOf(CloudflareCloudNativeError);
+			expect(failure.message).toContain(`not active (status: ${status})`);
+		},
+	);
 
-	it("throws a typed error on a malformed payload", async () => {
-		const provider = createCloudflareCloudNativeProvider({
-			...credentials,
-			// SAFETY: assertion required at this I/O or test boundary.
-			fetchImpl: (async () => Response.json({ nope: 1 })) as typeof fetch,
-		});
-		await expect(provider.ensure(ensureCtx)).rejects.toThrow(
-			CloudflareCloudNativeError,
-		);
-	});
-
-	it("throws a typed error with remediation on a non-ok response", async () => {
-		const provider = createCloudflareCloudNativeProvider({
-			...credentials,
-			// SAFETY: assertion required at this I/O or test boundary.
-			fetchImpl: (async () =>
-				new Response("nope", { status: 403 })) as typeof fetch,
-		});
-		const failure = await provider.ensure(ensureCtx).catch((error) => error);
+	it("throws a typed error with remediation when Cloudflare refuses the token", async () => {
+		const failure = await provider("tok-invalid-0001", pactWorld())
+			.ensure(ensureCtx)
+			.catch((error) => error);
 		expect(failure).toBeInstanceOf(CloudflareCloudNativeError);
-		expect(failure.message).toMatch(/HTTP 403/);
+		expect(failure.message).toMatch(/HTTP 401/);
 		expect(failure.remediation).toMatch(/API Token/i);
+	});
+
+	it("reports a token the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(CLOUD_NATIVE_HOST_PACT);
+		await provider("tok-unrecorded", world)
+			.ensure(ensureCtx)
+			.catch(() => undefined);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
+	});
+});
+
+describe("cloudflare cloud-native provider: token verify payload outside the contract", () => {
+	it("throws a typed error on a payload without Cloudflare's envelope", async () => {
+		const provider = createCloudflareCloudNativeProvider({
+			accountId: "acct-1",
+			apiToken: "tok-1",
+			fetchImpl: async () => Response.json({ nope: 1 }),
+		});
+		await expect(provider.ensure(ensureCtx)).rejects.toThrow(
+			CloudflareCloudNativeError,
+		);
 	});
 });
 

@@ -18,7 +18,7 @@ interface RecordedQuery {
 	}[];
 }
 
-function loadPullFlowPact(name: string): PactDocument {
+export function loadGitopsPact(name: string): PactDocument {
 	const file = fileURLToPath(
 		new URL(`../../contracts/pacts/${name}.pact.json`, import.meta.url),
 	);
@@ -42,8 +42,8 @@ function loadPullFlowPact(name: string): PactDocument {
 	};
 }
 
-const GITHUB_PACT = loadPullFlowPact("cd_gitops_pull_flow_github");
-const ARGOCD_PACT = loadPullFlowPact("cd_gitops_pull_flow_argocd");
+const GITHUB_PACT = loadGitopsPact("cd_gitops_pull_flow_github");
+const ARGOCD_PACT = loadGitopsPact("cd_gitops_pull_flow_argocd");
 
 const MAIN = "GET /repos/acme/gitops/git/ref/heads/main";
 const MOVE_MAIN = "PATCH /repos/acme/gitops/git/refs/heads/main";

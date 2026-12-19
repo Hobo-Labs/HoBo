@@ -176,15 +176,15 @@ it("checks interval bounds at millisecond precision", () => {
 			fc.integer({ min: 0, max: 999 }),
 			fc.integer({ min: 0, max: 999 }),
 			fc.integer({ min: 0, max: 999 }),
-			(start, at, end, horizon) => {
+			(startMs, atMs, endMs, horizonMs) => {
 				const time = (fraction: number) =>
 					`2026-01-01T00:00:00.${String(fraction).padStart(3, "0")}Z`;
 				const interval = create(EffectiveIntervalSchema, {
-					start: time(start),
-					end: time(end),
+					start: time(startMs),
+					end: time(endMs),
 				});
-				expect(intervalCovers(interval, time(at), time(horizon))).toBe(
-					start <= at && end >= horizon,
+				expect(intervalCovers(interval, time(atMs), time(horizonMs))).toBe(
+					startMs <= atMs && endMs >= horizonMs,
 				);
 			},
 		),

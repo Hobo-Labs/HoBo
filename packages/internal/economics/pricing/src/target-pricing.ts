@@ -1,4 +1,5 @@
 import { clone, create, fromJson, toJson } from "@bufbuild/protobuf";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type QuoteScenario,
 	QuoteScenarioSchema,
@@ -333,9 +334,6 @@ function validName(value: string): boolean {
 		value.trim() === value &&
 		!/[\p{Cc}]/u.test(value)
 	);
-}
-function compareName(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }
 function refuse(code: string, reason: string): TargetPricingQuote {
 	return { ok: false, code, reason };
@@ -723,7 +721,7 @@ export function assessTargetPricing(
 			groups.set(resource.providerId, rows);
 		}
 		const providers: TargetProviderPricingCoverage[] = [...groups.entries()]
-			.sort(([a], [b]) => compareName(a, b))
+			.sort(([a], [b]) => compareCodeUnits(a, b))
 			.map(([providerId, rows]) => {
 				const resources: TargetProviderPricingCoverage["resources"] = rows
 					.map(({ resourceId, productId, providerAccountRef }) => {
@@ -752,7 +750,7 @@ export function assessTargetPricing(
 						}
 						return { resourceId, productId, providerAccountRef, binding };
 					})
-					.sort((a, b) => compareName(a.resourceId, b.resourceId));
+					.sort((a, b) => compareCodeUnits(a.resourceId, b.resourceId));
 				if (quote.ok)
 					return {
 						providerId,

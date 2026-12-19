@@ -1,3 +1,4 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 import { SelectionStrategy } from "../../src/_generated/cd_pb.js";
 import {
@@ -53,6 +54,57 @@ describe("semver", () => {
 		expect(range(">=1.2.0-0 <1.2").test("1.2.0-0")).toBe(false);
 		expect(range(">=1.2.0-0 <1.3").test("1.2.0-1")).toBe(true);
 		expect(parseSemverRange("^^1").ok).toBe(false);
+	});
+});
+
+const versionText = fc.oneof(
+	fc
+		.record({
+			prefix: fc.constantFrom("", "v"),
+			core: fc.tuple(fc.nat(3), fc.nat(3), fc.nat(3)),
+			prerelease: fc.constantFrom(
+				"",
+				"-alpha",
+				"-alpha.1",
+				"-beta.2",
+				"-beta.11",
+				"-rc.1",
+				"-0",
+				"-9007199254740992",
+				"-9007199254740993",
+			),
+			build: fc.constantFrom("", "+b1", "+b2"),
+		})
+		.map(
+			({ prefix, core, prerelease, build }) =>
+				`${prefix}${core.join(".")}${prerelease}${build}`,
+		),
+	fc.constantFrom("latest", "main", "", "1.0", "01.2.3"),
+	fc.string({ maxLength: 4 }),
+);
+
+describe("version order", () => {
+	it("is a total order under the semver strategy", () => {
+		assertTotalOrder(
+			(left: string, right: string) =>
+				compareVersions(SelectionStrategy.SEMVER, left, right),
+			versionText,
+		);
+	});
+
+	it("is a total order under the lexical strategy", () => {
+		assertTotalOrder(
+			(left: string, right: string) =>
+				compareVersions(SelectionStrategy.LEXICAL, left, right),
+			versionText,
+		);
+	});
+
+	it("keeps numeric prerelease identifiers beyond 2^53 distinct", () => {
+		const exact = parseSemverRange("=1.0.0-9007199254740993");
+		if (!exact.ok) throw new Error("range must parse");
+		expect(exact.value.test("1.0.0-9007199254740993")).toBe(true);
+		expect(exact.value.test("1.0.0-9007199254740992")).toBe(false);
 	});
 });
 

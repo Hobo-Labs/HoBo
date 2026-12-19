@@ -5,6 +5,13 @@ import {
 	type RelaySetupWriter,
 } from "@hobo/ci-gh-actions";
 import {
+	providerIssuedId,
+	type RevocationOutcome,
+	requireAccessEnded,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
+import {
 	createInfisicalClient,
 	InfisicalError,
 	type ParsedInfisicalBinding,
@@ -137,17 +144,33 @@ export function createInfisicalRelaySetupWriter(
 			retry: { attempts: 1 },
 			...(options.fetch === undefined ? undefined : { fetch: options.fetch }),
 		});
+		let refusal: RelaySetupWriteRefusal | undefined;
 		try {
 			await client.signIn();
 			for (const [name, value] of entries) await client.putSecret(name, value);
 		} catch (error) {
-			const refusal: RelaySetupWriteRefusal =
+			refusal =
 				error instanceof InfisicalError && REFUSED_CODES.has(error.code)
 					? "writer-refused"
 					: "store-unavailable";
-			throw new RelaySetupWriteError(refusal);
-		} finally {
-			await client.revoke().catch(() => undefined);
 		}
+		requireAccessEnded(await endWriterSession(client, credential.clientId));
+		if (refusal !== undefined) throw new RelaySetupWriteError(refusal);
 	};
+}
+
+async function endWriterSession(
+	client: Readonly<{ revoke(): Promise<void> }>,
+	clientId: string,
+): Promise<RevocationOutcome> {
+	try {
+		await client.revoke();
+		return revoked(providerIssuedId(clientId));
+	} catch (error) {
+		return revocationUnknown(
+			error instanceof InfisicalError
+				? `infisical refused the writer token revoke (${error.code})`
+				: "infisical writer token revoke failed",
+		);
+	}
 }
