@@ -6,6 +6,14 @@ import {
 	createAgent37Client,
 	redactAgent37Text,
 } from "../src/index.js";
+import {
+	AGENT37_PACT_API_KEY,
+	AGENT37_PACT_REVOKED_API_KEY,
+	replaceFirstAnswers,
+	trackAgent37PactWorlds,
+} from "./support/pact-agent37.js";
+
+const pactWorld = trackAgent37PactWorlds();
 
 function expectNoCredential(
 	outputs: readonly string[],
@@ -36,19 +44,22 @@ describe("Agent37 redaction", () => {
 	});
 
 	it("redacts provider error bodies in messages, stacks, and JSON", async () => {
-		const apiKey = generateAgent37TestApiKey();
+		const apiKey = AGENT37_PACT_API_KEY;
+		const world = pactWorld();
 		const client = createAgent37Client({
 			apiKey,
-			fetchImpl: async () =>
-				new Response(
-					JSON.stringify({
-						error: {
-							code: "invalid_request",
-							message: `upstream echoed ${apiKey}`,
-						},
-					}),
-					{ status: 400 },
-				),
+			fetchImpl: replaceFirstAnswers(world, [
+				() =>
+					new Response(
+						JSON.stringify({
+							error: {
+								code: "invalid_request",
+								message: `upstream echoed ${apiKey}`,
+							},
+						}),
+						{ status: 400 },
+					),
+			]),
 		});
 		const failure = await client.listInstances().catch((error: Error) => error);
 		expect(failure).toBeInstanceOf(Agent37Error);
@@ -56,6 +67,25 @@ describe("Agent37 redaction", () => {
 		expectNoCredential(
 			[failure.message, failure.stack ?? "", JSON.stringify(failure)],
 			apiKey,
+		);
+	});
+
+	it("redacts the documented revoked-key refusal", async () => {
+		const world = pactWorld();
+		const client = createAgent37Client({
+			apiKey: AGENT37_PACT_REVOKED_API_KEY,
+			fetchImpl: world.fetchImpl,
+		});
+		const failure = await client.listInstances().catch((error: Error) => error);
+		expect(failure).toBeInstanceOf(Agent37Error);
+		expect(failure).toMatchObject({
+			status: 401,
+			providerCode: "invalid_api_key",
+			retryable: false,
+		});
+		expectNoCredential(
+			[failure.message, failure.stack ?? "", JSON.stringify(failure)],
+			AGENT37_PACT_REVOKED_API_KEY,
 		);
 	});
 
@@ -95,11 +125,13 @@ describe("Agent37 redaction", () => {
 	});
 
 	it("does not echo credentials in schema failures", async () => {
-		const apiKey = generateAgent37TestApiKey();
+		const apiKey = AGENT37_PACT_API_KEY;
+		const world = pactWorld();
 		const client = createAgent37Client({
 			apiKey,
-			fetchImpl: async () =>
-				new Response(JSON.stringify({ data: [{ id: apiKey }] })),
+			fetchImpl: replaceFirstAnswers(world, [
+				() => new Response(JSON.stringify({ data: [{ id: apiKey }] })),
+			]),
 		});
 		const failure = await client.listInstances().catch((error: Error) => error);
 		expectNoCredential(

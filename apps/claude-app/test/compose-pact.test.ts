@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import pact from "../contracts/compose.pact.json" with { type: "json" };
 import { requestDashboard, type Sampler } from "../src/index.js";
 
-const library = createWidgetLibrary(() => new Map());
+const library = createWidgetLibrary();
 
 type Scripted =
 	(typeof pact.interactions)[number]["request"]["contents"]["content"];
@@ -31,7 +31,12 @@ describe("Claude app compose Pact", () => {
 				sampler,
 				library,
 				content.request,
-				content.servedTools,
+				{
+					sources: content.servedTools,
+					...("commandTools" in content
+						? { commands: content.commandTools }
+						: undefined),
+				},
 			);
 			const observed =
 				outcome.kind === "composed"
@@ -53,6 +58,8 @@ describe("Claude app compose Pact", () => {
 					: { ...outcome, samples: sampler.prompts.length };
 			expect(observed).toEqual(answer.contents.content);
 			for (const prompt of sampler.prompts.slice(1))
-				expect(prompt).toContain("unavailable: monitoring-secrets");
+				expect(prompt).toContain(
+					"HoBo refused it for these problems:\n\n- unavailable:",
+				);
 		});
 });
