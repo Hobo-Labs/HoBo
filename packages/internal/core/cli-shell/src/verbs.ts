@@ -2,7 +2,12 @@ export interface Verb {
 	readonly name: string;
 	readonly role: string;
 	readonly summary: string;
+	readonly usage?: readonly string[];
+	readonly examples?: readonly string[];
 }
+
+const ISOLATION_CLASSES =
+	"production|staging|development|preview|ephemeral|local-dev";
 
 export const CANONICAL_VERBS: readonly Verb[] = [
 	{
@@ -27,6 +32,12 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		role: "identity",
 		summary:
 			"Manage durable Connections (create/authorize/list/get/revoke/rotate)",
+		usage: [
+			"hobo connection list [global flags]",
+			"hobo connection create <provider>",
+			"hobo connection authorize|get|revoke|rotate <id-or-alias>",
+		],
+		examples: ["hobo connection list", "hobo connection create asana"],
 	},
 	{
 		name: "identity",
@@ -39,18 +50,48 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		role: "migration",
 		summary:
 			"Observe Trails status/plan/inspect (continuous migration; identity hands-off)",
+		usage: [
+			"hobo trails [status|plan] [global flags] [--target <target>]",
+			"hobo trails inspect [trail-id]",
+		],
+		examples: [
+			"hobo trails status",
+			"hobo trails plan --target local-dev",
+			"hobo trails inspect app.checkout.migrate",
+		],
 	},
 	{
 		name: "access",
 		role: "identity",
 		summary:
 			"Request elevated/cross-env access or break-glass (short-lived capability; audited)",
+		usage: [
+			"hobo access [status] [global flags]",
+			`hobo access request <${ISOLATION_CLASSES}>`,
+			`hobo access break-glass <${ISOLATION_CLASSES}>`,
+			"hobo access operate <request-json>",
+		],
+		examples: ["hobo access status", "hobo access request staging"],
 	},
 	{
 		name: "feature",
 		role: "delivery",
 		summary:
 			"OpenFeature flags / canary / experiment status (list|eval|set|kill)",
+		usage: [
+			"hobo feature [list|status]",
+			"hobo feature eval <key> [--tenant <id>] [--subject <id>] [--env <env>]",
+			"hobo feature set <key> [--state ENABLED|DISABLED] [--percent <0-100>]",
+			"hobo feature kill <key> [--actor <id>]",
+			"hobo feature canary status",
+			"hobo feature experiment status",
+		],
+		examples: [
+			"hobo feature list",
+			"hobo feature eval example-feature",
+			"hobo feature set example-feature --percent 25",
+			"hobo feature canary status",
+		],
 	},
 	{
 		name: "deploy",
@@ -74,47 +115,121 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		role: "control plane",
 		summary:
 			"Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)",
+		usage: [
+			"hobo fleet login [--provider <id>] [--device] [--tenant <id>]",
+			"hobo fleet logout",
+			"hobo fleet enroll (--token-file <path|-> | --oidc <path|-> | --fleet <id>) [--name <n>] [--display-name <n>] [--class personal|dedicated|ephemeral] [--role executor|dispatcher|observer|reconciler|junction]... [--region <r>] [--provider <id>] [--device]",
+			"hobo fleet run [--fleets <a,b>]",
+			"hobo fleet service install|uninstall|status",
+			"hobo fleet status [--fleet <id>]",
+			"hobo fleet doctor",
+			"hobo fleet token create --fleet <id> [--name <n>] [--display-name <n>] [--class <c>] [--role <r>]... [--ttl <seconds>] | list | revoke <hash>",
+			"hobo fleet member list [--fleet <id>] | show <id> | declare --fleet <id> --kind backend|target --name <n> ... | approve|accept|reject|suspend|resume|unlock|revoke <id> [--reason <r>] [--fleets <a,b>] | assign <id> --fleet <id> --name <n> [--role <r>]... | rotate",
+			"hobo fleet fleet list | show <id> | apply <policy.json> | verdict <id> --label <label>",
+			"hobo fleet connect <member> --order <id> [--forward <local>:<remote>]",
+			"hobo fleet cp <member>:<sha256:hex> <path> --order <id>",
+			"hobo fleet submit --fleet <id> --image <ref> --digest <sha256:hex> [--egress <host>]... [--ttl <seconds>] -- <args>",
+			"hobo fleet work show|logs <submission>",
+			"hobo fleet audit verify [--trust <file>] [--journal <file>] | export [--out <file>]",
+			"hobo fleet leave",
+			"hobo fleet ops provision [--replicas 1|3] | ceremony | rotate-key <key> | backup <archive> | restore <archive>  --config <path>",
+		],
+		examples: [
+			"hobo fleet doctor",
+			"hobo fleet status",
+			"hobo fleet login --device",
+		],
 	},
 	{
 		name: "incident",
 		role: "delivery",
 		summary: "CD failure disposition: A2H handoff or sandboxed self-heal",
+		usage: [
+			"hobo incident [status] [--camp <a,b>] [--format json|text] [--simulate] [--yard <file,...>]",
+			"hobo incident open --camp <camp> --signal slo-burn|apply-failed|verification-failed [--reason <text>]",
+		],
+		examples: [
+			"hobo incident status --simulate",
+			"hobo incident open --camp staging --signal slo-burn --simulate",
+		],
 	},
 	{
 		name: "claim",
 		role: "identity",
 		summary: "Bind an anonymous deployment to an account",
+		usage: [
+			"hobo claim <account> [global flags] [--home <path>]",
+			"hobo claim --to <account>",
+			"hobo claim <account> --broker <uri> --token-file <path|->",
+			"hobo claim status",
+			"hobo claim open|finalize <item>",
+		],
+		examples: [
+			"hobo claim status",
+			"hobo claim acme",
+			"hobo claim acme --broker https://broker.example --token-file -",
+		],
 	},
 	{
 		name: "recipes",
 		role: "read-only",
 		summary: "List and inspect deployment recipes and their claim terms",
+		usage: [
+			"hobo recipes [list] [global flags]",
+			"hobo recipes show <recipe-id>",
+		],
+		examples: [
+			"hobo recipes list",
+			"hobo recipes show recipe.cloudflare-neon.portable-sql-api/v1",
+		],
 	},
 	{
 		name: "offer",
 		role: "read-only",
 		summary: "Compile a deployment offer and its consent requirements",
+		usage: ["hobo offer <recipe-id> [global flags]"],
+		examples: [
+			"hobo offer recipe.cloudflare-neon.portable-sql-api/v1",
+			"hobo offer recipe.cloudflare.claimable-webhook-inbox/v1 --json",
+		],
 	},
 	{ name: "plan", role: "read-only", summary: "Dry-run the up decision" },
 	{
 		name: "verify",
 		role: "read-only",
 		summary: "Run the unified Gatekeeper preflight",
+		usage: ["hobo verify [global flags] [--region <region>]"],
+		examples: ["hobo verify --json", "hobo verify --region eu-west-1"],
 	},
 	{
 		name: "can-deploy",
 		role: "read-only",
 		summary: "Diagnose producer/consumer compatibility",
+		usage: ["hobo can-deploy [global flags]"],
+		examples: ["hobo can-deploy --json"],
 	},
 	{
 		name: "inspect",
 		role: "read-only",
 		summary: "Render projections and time-travel views",
+		usage: [
+			"hobo inspect [global flags]",
+			"hobo inspect graph",
+			"hobo inspect source [root=<dir>] [kind=<kind>] [manager=<manager>] [output=<dir>] [environment=<env>] [port=<port>]",
+			"hobo inspect source image=<ref@sha256:digest> port=<port>",
+		],
+		examples: [
+			"hobo inspect --json",
+			"hobo inspect graph",
+			"hobo inspect source",
+		],
 	},
 	{
 		name: "logs",
 		role: "read-only",
 		summary: "Live-tail Camp runtime streams",
+		usage: ["hobo logs [global flags]"],
+		examples: ["hobo logs --json"],
 	},
 	{
 		name: "doctor",
@@ -125,6 +240,16 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		name: "messaging",
 		role: "diagnostics",
 		summary: "Inspect messaging capability and delivery-guarantee readiness",
+		usage: [
+			"hobo messaging [status] [global flags]",
+			"hobo messaging component-yaml|dry-run-yaml [binding]",
+			"hobo messaging realize [topic]",
+		],
+		examples: [
+			"hobo messaging status",
+			"hobo messaging component-yaml",
+			"hobo messaging realize events",
+		],
 	},
 	{
 		name: "codegen",
@@ -150,78 +275,148 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		name: "drift",
 		role: "diagnostics",
 		summary: "Report drift and governed remediation paths",
+		usage: ["hobo drift [global flags]"],
+		examples: ["hobo drift --json"],
 	},
 	{
 		name: "add",
 		role: "distribution",
 		summary: "Install a provider or listing",
+		usage: ["hobo add <provider> [global flags] [--hold]"],
+		examples: ["hobo add local", "hobo add local --hold"],
 	},
 	{
 		name: "registry",
 		role: "distribution",
 		summary: "Administer registry artifacts",
+		usage: [
+			"hobo registry [global flags]",
+			"hobo registry add <provider-manifest.json>",
+		],
+		examples: ["hobo registry --json"],
 	},
 	{
 		name: "import",
 		role: "migration",
 		summary: "Adopt existing estate in place",
+		usage: ["hobo import [global flags]"],
+		examples: ["hobo import --json"],
 	},
 	{
 		name: "generate",
 		role: "generation",
 		summary: "Request provider generation",
+		usage: ["hobo generate <name> [port...] [global flags]"],
+		examples: ["hobo generate my-provider kv objectStore"],
 	},
 	{
 		name: "sandbox",
 		role: "test loop",
 		summary: "Run a contract-backed isolated lane",
+		usage: ["hobo sandbox [global flags]"],
+		examples: ["hobo sandbox --json"],
 	},
 	{
 		name: "test",
 		role: "test loop",
 		summary: "Alias for the sandbox test lane",
+		usage: ["hobo test [global flags]"],
+		examples: ["hobo test --json"],
 	},
 	{
 		name: "attest",
 		role: "governance",
 		summary: "Produce signed external evidence exports",
+		usage: ["hobo attest [global flags]"],
+		examples: ["hobo attest --json"],
 	},
 	{
 		name: "erase",
 		role: "governance",
 		summary: "Request crypto-shred erasure",
+		usage: [
+			"hobo erase <subject> [global flags]",
+			"hobo erase --target <subject>",
+		],
+		examples: ["hobo erase user:alice"],
 	},
 	{
 		name: "broker",
 		role: "governance",
 		summary: "Resolve placements through the broker (the Conductor)",
+		usage: [
+			"hobo broker [up] [global flags] [--config <file>]",
+			"hobo broker config [--config <file>] [--init]",
+			"hobo broker resolve --policies <file> --request <file>",
+			"hobo broker matrix",
+		],
+		examples: [
+			"hobo broker matrix",
+			"hobo broker config",
+			"hobo broker config --init",
+		],
 	},
 	{
 		name: "station",
 		role: "control plane",
 		summary:
 			"Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb",
+		usage: [
+			"hobo station init [global flags]",
+			"hobo station [status|up|down]",
+			"hobo station rails [list|status]",
+			"hobo station rails publish <rail-doc.json>",
+			"hobo station rails approve|activate <rail-id-or-hash>",
+		],
+		examples: [
+			"hobo station init",
+			"hobo station status",
+			"hobo station rails list",
+		],
 	},
 	{
 		name: "serve",
 		role: "control plane",
 		summary: "Serve the local control-plane HTTP and SSE API",
+		usage: [
+			"hobo serve [control] [global flags] [--port <port>] [--host <host>] [--home <path>]",
+			"hobo serve cd [--port <port>] [--host <host>] [--home <path>] [--simulate] [--yard <file,...>]",
+		],
+		examples: ["hobo serve control --port 8790", "hobo serve cd --simulate"],
 	},
 	{
 		name: "replay",
 		role: "observability",
 		summary:
 			"Session Replay list/get/open/summarize/retention/doctor (privacy-first; distinct from event-log replay)",
+		usage: [
+			"hobo replay [list] [global flags]",
+			"hobo replay get|open|summarize <session-id>",
+			"hobo replay retention",
+			"hobo replay doctor",
+		],
+		examples: [
+			"hobo replay list",
+			"hobo replay doctor",
+			"hobo replay retention",
+		],
 	},
 	{
 		name: "derivative",
 		role: "extensibility",
 		summary: "Manage derived HoBo implementations",
+		usage: [
+			"hobo derivative [read] [global flags]",
+			"hobo derivative upgrade [version]",
+		],
+		examples: ["hobo derivative read", "hobo derivative upgrade"],
 	},
 	{
 		name: "runbook",
 		role: "SRE",
 		summary: "Execute or replay incident runbooks",
+		usage: ["hobo runbook <file> [global flags]"],
+		examples: ["hobo runbook runbook.json"],
 	},
 ] as const;
 
@@ -664,18 +859,20 @@ Example:
 `;
 	}
 
-	const body =
-		options.implemented === true
-			? `This shell dispatches ${verb.name} to the handler wired by the composition root.`
-			: `${verb.name} is not yet implemented: this shell dispatches through the shared command registry, and un-wired compositions serve the intentional stub envelope (exit non-zero) until the owning slice injects a handler.`;
+	const usage = verb.usage ?? [`hobo ${verb.name} [global flags]`];
+	const examples = verb.examples ?? [];
+	const examplesSection =
+		examples.length === 0
+			? ""
+			: `\nExamples:\n${examples.map((line) => `  ${line}`).join("\n")}\n`;
 
 	return `HoBo ${verb.name}
 
 Usage:
-  hobo ${verb.name} [global flags] [args]
+${usage.map((line) => `  ${line}`).join("\n")}
 
 Role: ${verb.role}
 ${statusLine}
-${body}
-`;
+${verb.summary}.
+${examplesSection}`;
 }
