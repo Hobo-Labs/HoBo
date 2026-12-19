@@ -324,6 +324,17 @@ kubectl rollout status deployment/hobo-ci
 kubectl get pods -l app=hobo-ci
 ```
 
+The container's memory limit is 1Gi. Measured on Linux x64 with Node 24, a
+loopback fixture App, a box configuration of one account and one connection,
+and no jobs: `hobo ci serve` from the staged `hobo-ci-serve` bundle held
+238.5 MiB at P50 and 259.1 MiB at P95 (5 runs of 60 s, 1,200 samples), and
+`hobo ci serve --with-worker` from a checkout, relay and isolated worker
+together, held 547.2 MiB at P50 and 548.9 MiB at P95, with short-lived child
+processes reaching 767.6 MiB. 1Gi leaves 87% over that P95 and 33% over the
+largest sample. Those runs had no Docker daemon, so the worker's Docker calls
+were answered by a stand-in and no job ran; jobs add the supervisor's
+per-container state, while each container's own memory is outside the pod.
+
 The Service is `ClusterIP` on port 8787. Configure your cluster's existing TLS
 Ingress or Gateway to route the public origin to that Service, using its managed
 certificate. There is no NodePort or plaintext public LoadBalancer in this
