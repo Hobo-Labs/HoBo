@@ -139,7 +139,12 @@ describe("hobo build", () => {
 			);
 			const bindlePath = join(projectRoot, "hobo.bindle.json");
 			const bindle = JSON.parse(await readFile(bindlePath, "utf8"));
-			await writeFile(bindlePath, JSON.stringify({ ...bindle, services: [] }));
+			await writeFile(
+				bindlePath,
+				JSON.stringify(
+					Object.assign(Object.create(null), bindle, { services: [] }),
+				),
+			);
 
 			const result = await createFixtureCli().run(["build", "--json"], {
 				cwd: projectRoot,
