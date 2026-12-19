@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import {
 	type AlchemyIacProviderOptions,
 	alchemyTarget,
@@ -250,13 +251,13 @@ export async function withPlanDirectory(
 	run: (directory: string) => Promise<void>,
 ) {
 	const dir = mkdtempSync(join(tmpdir(), prefix));
-	const prior = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = join(dir, "auth");
+	const environment = environmentOverlay().open({
+		ALCHEMY_HOME: join(dir, "auth"),
+	});
 	try {
 		await run(dir);
 	} finally {
-		if (prior === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = prior;
+		environment.close();
 		rmSync(dir, { recursive: true, force: true });
 	}
 }

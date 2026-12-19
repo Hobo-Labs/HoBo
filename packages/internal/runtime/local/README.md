@@ -27,6 +27,14 @@ CLI version gate).
 **Out:** wRPC cross-process transport, fuel/epoch limits, real `.wasm` byte execution,
 OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 
+## Local runtime host
+
+`createLocalRuntimeHost()` serves private components in process. Each
+`servePrivate` session opens its Bindle env as an `environmentOverlay()` from
+`@hobo/core/scoped-overlay`: while sessions overlap, a key takes the value of the
+most recently opened open session, whatever order they close in, and once every
+session has closed `process.env` holds its original values again.
+
 ## Usage
 
 ```ts
