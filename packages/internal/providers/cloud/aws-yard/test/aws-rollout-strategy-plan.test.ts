@@ -1,12 +1,12 @@
 import { DeploymentStrategy } from "@alchemy.run/aws/AppConfig";
 import { Providers } from "@alchemy.run/aws/Providers";
+import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	expectPricingCoverage,
 	previewMappedResources,
