@@ -268,7 +268,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
-  a whole-workspace affected plan keeps the full install. Unrecognized install
+  a whole-workspace affected plan keeps the full install. Two workspaces that
+  share a directory or a package name stop the planner with a
+  `DuplicateKeyConflict` instead of the later one replacing the earlier one.
+  Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
@@ -774,6 +777,8 @@ Workspace shard batches share one prerequisite build even with a single test wor
 Each remaining shard runs against those build outputs with isolated scratch space
 and with Turbo test-result replay disabled. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
+A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
+elicitation eval is fenced with the MCP cold start and the owner ceremony.
 The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
 and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
 while the other runs, and takes the next unrelated command instead. Two engines on one runner

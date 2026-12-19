@@ -5,12 +5,26 @@ import {
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import {
+	PathEscapeError,
+	resolveInside,
+} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 import { liveSession } from "../src/lib/examples/live/session.js";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));
+
+function servedFile(relative: string): string | undefined {
+	if (relative === "") return resolve(root);
+	try {
+		return resolveInside(root, relative);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
+}
 const port = Number(process.env.HOBO_EXAMPLES_PORT ?? 4321);
 const local = "127.0.0.1:" + port;
 const origin = process.env.HOBO_EXAMPLES_ORIGIN ?? "http://" + local;
@@ -149,12 +163,8 @@ createServer(
 					return;
 				}
 				if (!url.pathname.startsWith("/HoBo/")) return stop(res, 404);
-				let file = resolve(root, decodeURIComponent(url.pathname.slice(6)));
-				if (
-					(file !== root && !file.startsWith(root + sep)) ||
-					!existsSync(file)
-				)
-					return stop(res, 404);
+				let file = servedFile(decodeURIComponent(url.pathname.slice(6)));
+				if (file === undefined || !existsSync(file)) return stop(res, 404);
 				if (statSync(file).isDirectory()) file = resolve(file, "index.html");
 				if (!existsSync(file)) return stop(res, 404);
 				res.writeHead(200, {

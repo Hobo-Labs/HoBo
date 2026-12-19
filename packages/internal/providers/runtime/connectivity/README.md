@@ -266,19 +266,23 @@ pnpm --filter @hobo/fleet-connectivity test
 pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
-The Tailscale minter tests (`test/minters/minters.test.ts`) and the Stripe
-provider tests (`test/pure/billing-provider.test.ts`) answer from the same
-pacts the consumer contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+The overlay minter tests (`test/minters/minters.test.ts`), the NetBird join
+case of `test/overlay-join-credential.test.ts` and the Stripe provider tests
+(`test/pure/billing-provider.test.ts`) answer from the same pacts the consumer
+contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+`test/minters/pacts/netbird-setup-keys.pact.json`,
+`contracts/pacts/netbird-management-api.pact.json`,
 `contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
-and `fetchFromTransport` from `@hobo/testing-core`. Failure paths inject
+and `fetchFromTransport` from `@hobo/testing-core`. Transport failures inject
 `chaosTransport` faults over that pact world rather than scripting replies.
 After every test, no request may fall outside the pact
 (`countUnmatched() === 0`), every request must honour its recorded path,
 headers and body (`fidelityViolations()` empty) and every scheduled fault
 must have fired. The Stripe tests decode the form-encoded body into the field
-map the pact records before matching. Two replies the contracts rule out
-stay scripted: a Tailscale `200` without a key, and a Stripe error body longer
-than the provider quotes.
+map the pact records before matching. Replies the contracts rule out are
+substituted after the pact world has checked the request: a Tailscale `200`
+without a key, a NetBird `200` setup key without a key, NetBird `401` and `422`
+refusals, and a Stripe `500` whose body is longer than the provider quotes.
 
 | Scenario | Expectation |
 |----------|-------------|
@@ -296,6 +300,10 @@ contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
 response the provider reads is a recorded interaction; network errors and
 truncated bodies come from `chaosTransport` faults over that pact. Each test
 fails if a request matched no interaction or broke the recorded contract.
+The pact also records a truncated listing for hosted zone `ZPAGED`: its first
+page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
+consumer contract reads the second page by that cursor and reports the records
+of both pages.
 
 ## Next-step surfaces (landed)
 

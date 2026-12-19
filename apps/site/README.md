@@ -559,6 +559,8 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
+  (request paths resolve inside `dist/` through `resolveInside` from
+  `@hobo/core/contained-path`; an escaping path is a 404)
   (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
   download, checks that no host frame remains, then retries and expects one
   live host. It rejects any broker or provider request or HTTP 404 in the

@@ -14,7 +14,8 @@ Each resource gets a DNS-1123 Kubernetes name. Two resources that map to the
 same name are refused, and whatever was already scheduled is rolled back. The handler forwards
 the request body of every method except `GET` and `HEAD`. When kubectl is
 missing, `ensureKubectlBinary` downloads the pinned release and installs it
-only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform.
+only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform, through
+`fetchPinned` from `@hobo/core/fetch-pinned`; nothing unverified reaches disk.
 
 ## Kubectl transport (PACT boundary)
 
