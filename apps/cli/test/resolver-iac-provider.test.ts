@@ -16,6 +16,7 @@ import {
 	type ResourcePlan,
 } from "@hobo/control-plane";
 import {
+	type CloudProvider,
 	createResolverRegistry,
 	type HttpTransport,
 	RESOLVER_CONTRACT,
@@ -818,6 +819,39 @@ describe("selectIacProvider: exact artifacts for live providers", () => {
 				deps({ HOBO_DEPLOY_RESOLVERS: "1", VERCEL_TOKEN: FAKE_TOKEN }),
 			).id,
 		).toBe(`resolver-backed:${RESOLVER_CONTRACT}+secret-refs`);
+	});
+
+	function cloudProvider(id: string): CloudProvider {
+		const unused = (): never => {
+			throw new Error("unused");
+		};
+		return {
+			id,
+			regions: [],
+			capabilities: [],
+			realize: unused,
+			capabilityManifest: unused,
+			client: unused,
+		};
+	}
+
+	it("accepts one cloud provider registered twice for the Pulumi default", () => {
+		const cloudflare = cloudProvider("cloudflare");
+		expect(
+			selectIacProvider({ ...deps({}), providers: [cloudflare, cloudflare] })
+				.id,
+		).toMatch(/^pulumi-backed:/u);
+	});
+
+	it("refuses two different cloud providers that share an id", () => {
+		expect(() =>
+			selectIacProvider({
+				...deps({}),
+				providers: [cloudProvider("cloudflare"), cloudProvider("cloudflare")],
+			}),
+		).toThrow(
+			"Two different cloud providers are registered with the id cloudflare.",
+		);
 	});
 
 	it("leaves an explicit Pulumi adapter override untouched by the opt-in", () => {

@@ -77,6 +77,24 @@ describe("queue planner", () => {
 		]);
 	});
 
+	it("reads one pair reported twice alike once and refuses two different verdicts for one pair", () => {
+		const entries = [{ number: 1 }, { number: 2 }, { number: 3 }];
+		expect(
+			plan(entries, [conflict(1, 2), conflict(2, 1), conflict(1, 3)]),
+		).toEqual(plan(entries, [conflict(1, 2), conflict(1, 3)]));
+		expect(() =>
+			plan(entries, [
+				conflict(1, 2),
+				create(PairVerdictSchema, {
+					first: 2,
+					second: 1,
+					verdict: "clean",
+					paths: [],
+				}),
+			]),
+		).toThrow(/share the key 1:2/u);
+	});
+
 	it("never moves an entry whose checks have started", () => {
 		const result = plan(
 			[{ number: 1, started: true }, { number: 2 }, { number: 3 }],

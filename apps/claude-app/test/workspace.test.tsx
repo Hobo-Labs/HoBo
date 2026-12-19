@@ -175,11 +175,11 @@ check = ToolAction("check", "Compare the deployed resources with the Bindle", "C
 	});
 	expect(prompt).toContain("one of these commands: doctor, drift");
 	expect(prompt).not.toMatch(/observation tools: [^.]*\bdeploy\b/);
-	fireEvent.click(await screen.findByRole("button", { name: "Check drift" }));
-	expect(
-		(await screen.findByRole("heading", { level: 2, name: "hobo drift" }))
-			.textContent,
-	).toBe("hobo drift");
+	const heading = await vi.waitFor(() => {
+		fireEvent.click(screen.getByRole("button", { name: "Check drift" }));
+		return screen.getByRole("heading", { level: 2, name: "hobo drift" });
+	});
+	expect(heading.textContent).toBe("hobo drift");
 	expect(callTool).not.toHaveBeenCalled();
 });
 

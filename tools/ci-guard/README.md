@@ -5,7 +5,7 @@ Production package for [HOBO-586](https://linear.app/quickdeploy-ai/issue/HOBO-5
 
 ## Surface
 
-- `createHoboCiFabricContract()` / `parseCiFabricContract(JsonValue)` / `validateCiFabricContract(contract, workflows)`
+- `createHoboCiFabricContract()` / `parseCiFabricContract(JsonValue)` / `validateCiFabricContract(contract, workflows)`; overrides merge the e2e `env` map through `Object.fromEntries`, so a key such as `__proto__` stays data
 - `loadWorkflowFiles()` reads committed `.github/workflows/*.yml`; `loadLaneFiles()` reads the pull request lanes in
   `scripts/ci/lanes/*.{sh,json}` (see [`docs/ci/lanes.md`](../../docs/ci/lanes.md)). The guard, secret scan,
   `agent:check` and affected Turbo checks must live in lanes that run on `pull_request`, and `hobo-ci.yml` must run

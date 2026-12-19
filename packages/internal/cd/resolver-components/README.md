@@ -37,7 +37,7 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
 | Limits: 128 MiB, 30 s, 10⁹ fuel per call (CD_DEFAULTS caps; a manifest may only lower them). Fuel and memory are charged at host-observable points, so a limit trips at the same point on every run; time is read from the injected clock at every boundary and backstopped by an injected timer. A trapped instance is torn down and the next call gets a fresh one. | `src/limits.ts` |
 | `describe()` runs once per (wasm digest, manifest digest) through a shared cache and must equal the signed manifest's classes. | `src/runtime.ts` |
 | Any denial during a call fails the call closed, even if the component swallowed the error. | `src/runtime.ts` |
-| `read` attributes are trimmed to the class's `observe_fields` ∩ the Camp's `observe_fields`, bounded to 16 KiB; retained fields (D22) are reported in `retained` and never as drift. | `src/resolver.ts` |
+| `read` attributes are trimmed to the class's `observe_fields` ∩ the Camp's `observe_fields`, bounded to 16 KiB and built from entries so a `__proto__` field stays data; retained fields (D22) are reported in `retained` and never as drift. | `src/resolver.ts` |
 | Drift compares only keys the component reported as own properties of the observed attributes, so a desired key named like an `Object.prototype` member never matches an inherited value. | `src/resolver.ts` |
 
 ## Authoring a component

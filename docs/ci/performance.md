@@ -315,6 +315,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `workspace-timings.jsonl` with the same worker count and compare the last
   finish across all groups. The manual `dependent-tests` property check covers
   ordering and one queue entry per command. No wire or provider contracts change.
+- **CLI slice weights.** `apps/cli` runs each Vitest slice serially (`fileParallelism: false`,
+  one worker), so a slice's wall time is the sum of its files. PR run 50422638349 measured four
+  slices at 268, 240, 189 and 55 s (761 s) against a 310 s table entry, and only 42 of 312 files
+  had per-file weights, the rest defaulting to 0.2 s. `workspace-test-durations.json` now carries
+  761 s for `apps/cli`, and `cli-shard-seconds.json` lists every file of 1 s or more from a 4-core
+  JSON-reporter run scaled to that total, so slices and the shards that carry them balance on
+  measured cost. Refresh both from the same run when the CLI suite changes shape.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).

@@ -113,6 +113,18 @@ export default defineConfig({
 			},
 		},
 		{
+			files: ["packages/**/src/**", "apps/**/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-codegen",
+					specifier: "./tools/oxlint/anti-slop/codegen/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-codegen/no-unsafe-source-interpolation": "error",
+			},
+		},
+		{
 			files: ["packages/**/src/**", "apps/*/src/**", "tools/*/src/**"],
 			jsPlugins: [
 				{

@@ -1,4 +1,5 @@
 import type { ResourcePlan } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { JsonObject } from "@hobo/core/json";
 import { isJsonString } from "@hobo/core/json-value";
 import {
@@ -187,8 +188,19 @@ export function realizeResourcePlans(
 	if (plans.length === 0) {
 		throw new Error("cannot realize an empty deployment plan");
 	}
+	const plansByName = collectUnique(
+		plans,
+		(plan) => plan.name,
+		() => false,
+	);
+	if (plansByName.kind === "conflict") {
+		throw new Error(
+			`two deployment plans share the resource name ${plansByName.error.key}`,
+			{ cause: plansByName.error },
+		);
+	}
 	const classOf = new Map(
-		plans.flatMap((plan) =>
+		[...plansByName.entries.values()].flatMap((plan) =>
 			CLOUDFLARE_PLAN_PROVIDERS.has(plan.provider) &&
 			isRealizablePort(plan.port)
 				? [[plan.name, resolveEquivalence(plan.port).resourceClass] as const]
