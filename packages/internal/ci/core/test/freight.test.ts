@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { LeaseSchema, PipelineResultSchema } from "../src/_generated/ci_pb.js";
 import {
@@ -367,10 +368,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 
 describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 	const workflow = readFileSync(
-		join(
-			import.meta.dirname,
-			"../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
-		),
+		repoPath(import.meta.url, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 		"utf8",
 	);
 	const jobBlock = (id: string) => {
