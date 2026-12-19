@@ -9,13 +9,6 @@
  *                          two HTTP backends and a routing proxy)
  *   --provider=vercel      Vercel Rolling Release canary (credential-gated)
  *   --provider=cloudflare  Cloudflare LB pools (credential-gated)
- *
- * Credential gates (fail closed, exit 2 — nothing is stubbed or simulated):
- *   vercel:      VERCEL_TOKEN, VERCEL_PROJECT, VERCEL_DEPLOYMENT_A/B,
- *                HOBO_STAGING_PROBE_URL
- *   cloudflare:  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID,
- *                CLOUDFLARE_ACCOUNT_ID, HOBO_STAGING_BACKEND_A/B,
- *                HOBO_STAGING_PROBE_URL
  */
 
 import { randomUUID } from "node:crypto";
@@ -24,6 +17,16 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
+import {
+	machineRunner,
+	type OwnerChannel,
+	whichOnPath,
+} from "../../apps/ci/src/index.js";
+import {
+	createOwnerStoreSessions,
+	OWNER_CREDENTIAL_SCHEME,
+	ownerChannelSignIn,
+} from "../../apps/cli/src/owner-store-session.js";
 import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 import {
 	allowDecision,
@@ -104,6 +107,54 @@ function requireEnv(name: string, gate: string[]): string {
 	const value = process.env[name]?.trim();
 	if (!value) gate.push(name);
 	return value ?? "";
+}
+
+const ownerConsole: OwnerChannel = {
+	async openUrl(url, message) {
+		process.stderr.write(`${message}\n${url}\n`);
+	},
+	async captureSecret() {
+		return undefined;
+	},
+	holds() {
+		return false;
+	},
+};
+
+async function requireOwnerEntry(
+	name: string,
+	gate: string[],
+): Promise<string> {
+	const ref = `${OWNER_CREDENTIAL_SCHEME}${name}`;
+	const sessions = createOwnerStoreSessions({
+		signIn: ownerChannelSignIn({
+			owner: ownerConsole,
+			deps: {
+				runCommand: machineRunner(),
+				which: (bin) => whichOnPath(bin),
+			},
+		}),
+		useCiStore: () => false,
+	});
+	const cwd = process.cwd();
+	try {
+		const established = await sessions.establish(cwd, "cd");
+		const value =
+			established.status === "established"
+				? (
+						await sessions
+							.credentials(cwd, "cd")
+							.resolve(ref, "staging-cutover")
+					).token?.trim()
+				: undefined;
+		if (!value) gate.push(ref);
+		return value ?? "";
+	} catch {
+		gate.push(ref);
+		return "";
+	} finally {
+		await sessions.close();
+	}
 }
 
 const tenantId = parseTenantId("tenant-staging");
@@ -333,14 +384,14 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 /** Vercel Rolling Release: weighted canary between two mapped deployments. */
 async function bindVercel(): Promise<ProviderBinding> {
 	const gate: string[] = [];
-	const token = requireEnv("VERCEL_TOKEN", gate);
+	const token = await requireOwnerEntry("VERCEL_TOKEN", gate);
 	const project = requireEnv("VERCEL_PROJECT", gate);
 	const deploymentA = requireEnv("VERCEL_DEPLOYMENT_A", gate);
 	const deploymentB = requireEnv("VERCEL_DEPLOYMENT_B", gate);
 	const probeUrl = requireEnv("HOBO_STAGING_PROBE_URL", gate);
 	if (gate.length > 0) {
 		fail(
-			`vercel staging lane is credential-gated; missing env: ${gate.join(", ")}`,
+			`vercel staging lane is credential-gated; missing: ${gate.join(", ")}`,
 			2,
 		);
 	}
@@ -399,7 +450,7 @@ async function bindVercel(): Promise<ProviderBinding> {
 /** Cloudflare LB pools with per-step pool health observation. */
 async function bindCloudflare(): Promise<ProviderBinding> {
 	const gate: string[] = [];
-	const apiToken = requireEnv("CLOUDFLARE_API_TOKEN", gate);
+	const apiToken = await requireOwnerEntry("CLOUDFLARE_API_TOKEN", gate);
 	const zoneId = requireEnv("CLOUDFLARE_ZONE_ID", gate);
 	const accountId = requireEnv("CLOUDFLARE_ACCOUNT_ID", gate);
 	const backendA = requireEnv("HOBO_STAGING_BACKEND_A", gate);
@@ -407,7 +458,7 @@ async function bindCloudflare(): Promise<ProviderBinding> {
 	const probeUrl = requireEnv("HOBO_STAGING_PROBE_URL", gate);
 	if (gate.length > 0) {
 		fail(
-			`cloudflare staging lane is credential-gated; missing env: ${gate.join(", ")}`,
+			`cloudflare staging lane is credential-gated; missing: ${gate.join(", ")}`,
 			2,
 		);
 	}
