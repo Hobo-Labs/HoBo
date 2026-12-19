@@ -318,12 +318,12 @@ function stringRecord(value: JsonValue | undefined): {
 } | null {
 	if (value === undefined) return {};
 	if (!isJsonObject(value)) return null;
-	const result: { [key: string]: string } = {};
+	const result: Array<[string, string]> = [];
 	for (const [key, item] of Object.entries(value)) {
 		if (!isJsonString(item)) return null;
-		result[key] = item;
+		result.push([key, item]);
 	}
-	return result;
+	return Object.fromEntries(result);
 }
 
 function instanceType(

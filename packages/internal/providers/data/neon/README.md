@@ -180,7 +180,8 @@ the bad case:
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
-  `SecretRef` and has no way to ask for the material.
+  `SecretRef` and has no way to ask for the material. Query parameters are
+  returned through `Object.fromEntries`, so a `__proto__` parameter stays data.
 - `endpointsFor` / `toDirectHost` produce `NeonEndpoints`, whose hosts are bare
   hostnames by construction, so no later code path has to remember to strip a
   scheme or userinfo.
@@ -324,6 +325,8 @@ The anonymous create API provides no server-side idempotency key. A production
 `IdempotencyStore` must implement atomic `claim(record)` and persist the claim before
 network I/O. Concurrent losers observe or refuse; they do not issue a second POST.
 The included in-memory store provides local CAS for tests and single-process use.
+A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
+instead of keeping the last.
 Ambiguous creates retain their intent. Reads honor `Retry-After` using the injected
 clock, and the fetch adapter uses core's streaming byte cap and total deadline.
 
