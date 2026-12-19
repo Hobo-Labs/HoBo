@@ -11,10 +11,12 @@ substituting the `runs-on` substrate of the GitHub Actions job model.
   `RunnerResult`.
 - **BuildMachineProvider** (`hobo:build-machine`) — `execute(build)` runs
   the build workflow (default `hobo-build-blacksmith.yml`) on a Blacksmith
-  fast machine with sticky-disk Docker-layer caching, resolves the
-  published GHCR digest into a pullable `ImageRef`, and surfaces a
+  fast machine with sticky-disk Docker-layer caching, resolves the GHCR
+  image that run published into a pullable `ImageRef`, and surfaces a
   `build.CacheLaneObserved` fact. Over-budget builds throw the typed
-  `credit.exhausted` failure before any dispatch.
+  `credit.exhausted` failure before any dispatch. The build workflow must
+  tag the image it pushes `run-${{ github.run_id }}`: the provider takes the
+  package version carrying the dispatched run's tag, never the newest one.
 
 ## Economics
 

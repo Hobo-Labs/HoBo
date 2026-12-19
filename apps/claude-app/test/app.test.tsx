@@ -63,6 +63,23 @@ it("reads the local monitor only and shows its page", async () => {
 	expect(asked).toEqual(["host:hobo-monitor"]);
 });
 
+it("redraws a widget in place when its next page arrives", async () => {
+	let send: ((event: WatchEvent) => void) | undefined;
+	const mcp: ObservationWatcher = {
+		watchTool(_server, _tool, _input, handler) {
+			send = handler;
+			return () => {};
+		},
+	};
+	render(
+		<HoboApp mcp={mcp} servedTools={["monitoring-health"]} program={program} />,
+	);
+	const title = await screen.findByRole("heading", { name: "Overview" });
+	send?.(healthy);
+	expect(await screen.findByText("1 healthy")).toBeTruthy();
+	expect(screen.getByRole("heading", { name: "Overview" })).toBe(title);
+});
+
 it("shows how to connect when the monitor is not running, and checks again", async () => {
 	const offline: WatchEvent = {
 		type: "error",

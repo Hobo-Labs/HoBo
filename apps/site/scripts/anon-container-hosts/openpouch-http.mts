@@ -18,9 +18,17 @@ export async function gzipTarballOfDir(workDir: string): Promise<Buffer> {
 	const outFile = path.join(staging, "bundle.tgz");
 	try {
 		const code = await new Promise<number>((resolve, reject) => {
-			const child = spawn("tar", ["czf", outFile, "-C", workDir, "."], {
-				stdio: ["ignore", "ignore", "pipe"],
-			});
+			const child = spawn(
+				"tar",
+				[
+					"--create",
+					"--gzip",
+					`--file=${outFile}`,
+					`--directory=${workDir}`,
+					".",
+				],
+				{ stdio: ["ignore", "ignore", "pipe"] },
+			);
 			let err = "";
 			child.stderr?.on("data", (c) => {
 				err += String(c);

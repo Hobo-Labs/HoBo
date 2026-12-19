@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { resolveInside } from "../../../packages/internal/core/kernel/src/contained-path.ts";
 import { PinsError } from "../../lib/pins.ts";
 import { memberDigest } from "../../lib/pins-archive.ts";
 import { scratch, sha256Hex } from "./pins-support.ts";
@@ -71,7 +72,7 @@ export async function tarLeaves(
 	mkdirSync(into);
 	const args = ["-xzf", path, "-C", into, ...(named ? [member] : [])];
 	const status = await tarStatus(args);
-	const found = leftAt(join(into, member));
+	const found = leftAt(resolveInside(into, member));
 	return status === 0 ? found : `${label(found)} (tar exit ${status})`;
 }
 

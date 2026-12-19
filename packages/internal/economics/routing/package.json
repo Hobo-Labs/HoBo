@@ -28,6 +28,7 @@
     "@hobo/economics-calculator": "workspace:*"
   },
   "devDependencies": {
+    "@hobo/repo-root": "workspace:*",
     "@types/node": "^22.15.29",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

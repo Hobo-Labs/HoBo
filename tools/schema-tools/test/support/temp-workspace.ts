@@ -11,10 +11,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
-export const REPO_ROOT = fileURLToPath(
-	new URL("../../../../packages/..", import.meta.url),
-);
+export const REPO_ROOT = repoRoot(import.meta.url);
 
 export const FIXTURE_WORKSPACE = fileURLToPath(
 	new URL("../fixtures/workspace", import.meta.url),
