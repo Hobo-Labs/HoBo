@@ -97,7 +97,9 @@ export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 		};
 	}
 
-	const fallback = scored[1];
+	const fallback = scored.find(
+		(entry) => entry.offer.target !== best.offer.target,
+	);
 	return {
 		selected: best.offer,
 		fallback: fallback?.offer,
