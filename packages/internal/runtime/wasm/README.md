@@ -26,7 +26,10 @@ application fetch handler runs.
 Those headers reach the guest only from the bare-metal mesh router, which
 mints them with `mintReservedHeaders` from `@hobo/core/reserved-headers` and
 strips every reserved header a caller sent; `invoke` forwards the router's
-headers unchanged.
+headers unchanged. The guest applies them (`meshEnvFrom` in `src/mesh-env.ts`) only
+when the request authority is a loopback address with a port, so a page that
+reaches the guest's port through DNS rebinding cannot set its environment.
+`test/mesh-env.test.ts` boots a real guest and checks both paths.
 
 Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
 The digest covers the resource name and the guest bytes, not the temporary path
