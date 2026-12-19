@@ -3,8 +3,13 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
-import { adoTarget } from "../../contracts/fixtures/pact-broker.js";
+import {
+	adoOwnerCredentials,
+	adoTarget,
+} from "../../contracts/fixtures/pact-broker.js";
+import { runAdoCli } from "../../src/cli.js";
 
 const exec = promisify(execFile);
 const cli = resolve(import.meta.dirname, "../../dist/cli.js");
@@ -127,6 +132,40 @@ describe("CLI admission edges", () => {
 			code: 1,
 			stderr: expect.stringContaining("invalid live Azure"),
 		});
+	});
+	it("refuses live verification without an injected owner credential resolver", async () => {
+		const f = await fixture();
+		await writeFile(join(f.root, "target.json"), JSON.stringify(adoTarget));
+		await expect(
+			f.run(["live", "ci.json", "target.json"]),
+		).rejects.toMatchObject({
+			code: 1,
+			stderr: expect.stringContaining(
+				"needs the owner session's credential resolver for owner://ADO_TEST_PAT",
+			),
+		});
+	});
+	it("hands the injected owner credential resolver to live verification", async () => {
+		const f = await fixture();
+		const target = join(f.root, "target.json");
+		await writeFile(target, JSON.stringify(adoTarget));
+		const owner = adoOwnerCredentials({});
+		await expect(
+			runAdoCli(
+				[
+					"live",
+					"packages/internal/providers/ci/ado/examples/ci.json",
+					target,
+					repoRoot(import.meta.url),
+				],
+				{ credentials: owner.credentials },
+			),
+		).rejects.toThrow(
+			/authentication is not configured: owner:\/\/ADO_TEST_PAT$/,
+		);
+		expect(owner.calls).toEqual([
+			{ ref: "owner://ADO_TEST_PAT", scope: "ci.ado.live" },
+		]);
 	});
 	it("runs from a workspace containing spaces and preserves literal shell metacharacters", async () => {
 		const f = await fixture();
