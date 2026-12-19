@@ -35,12 +35,12 @@ export function parseDepsBuildTelemetry(
 		return undefined;
 	}
 	if (!isObject(value)) return undefined;
-	const telemetry: { [field in TelemetryField]?: number } = {};
+	const telemetry: [TelemetryField, number][] = [];
 	for (const [key, entry] of Object.entries(value)) {
 		if (!isTelemetryField(key) || !isNonNegativeInt(entry)) return undefined;
-		telemetry[key] = entry;
+		telemetry.push([key, entry]);
 	}
-	return telemetry;
+	return Object.fromEntries(telemetry);
 }
 
 function parsePositiveInt(

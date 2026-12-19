@@ -347,6 +347,34 @@ non-negative minor currency units), and `quantity` / `positiveQuantity` →
 `Quantity` / `PositiveQuantity`. Each parser throws `RangeError`; arithmetic
 on a brand yields a plain `number` that must be parsed again.
 
+### Input values and keyed collections
+
+`@hobo/core/input` reads environment variables, CLI flags and configuration
+values through generated CUE parsers. `readInput(text, check, encoding)` and
+`readEnvironment(env, name, check, encoding)` return one of three outcomes:
+`missing`, `invalid` (with the CUE violations) or `present` (the branded
+value). `readEnvironment` treats an empty variable as missing, like an unset
+one. `inputOrDefault(name, reading, fallback)` gives the fallback only to a
+missing value and throws `InvalidInputError` for an invalid one, so an invalid
+value never takes the default. The `number` encoding decodes plain decimal text
+before the check; anything else reaches the integer schema as text and is
+refused. `@hobo/core/input` has no runtime imports, so repository scripts can
+import it under plain Node type stripping. The shared schemas live in
+`data-models/input_value.cue` (`#InputText`: non-blank and trimmed,
+`#PortNumber`, `#PositiveInteger`, `#NonNegativeInteger`), and
+`@hobo/core/input-schemas` exports their generated checks.
+`test/input.property.test.ts` holds the property that an invalid value never
+yields the default.
+
+`@hobo/core/collect-unique` exports `collectUnique(items, key, equivalent)`,
+which returns `ok`, `identical-duplicate` (with the repeated keys) or
+`conflict` (a `DuplicateKeyConflict` naming the key and both entries). Build a
+keyed map from input with it, never with `new Map(entries)`, which keeps the
+last of two entries silently. `test/collect-unique.property.test.ts` checks it
+over generated lists that contain duplicates. The `hobo/no-input-default-coercion`
+and `hobo/no-unchecked-map-entries` Oxlint rules (`tools/oxlint/hobo`) flag
+code that skips either helper.
+
 ## Ordered values
 
 `@hobo/core/order` gives each ordered domain type one constructor and one
