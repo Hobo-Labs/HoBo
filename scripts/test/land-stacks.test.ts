@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
 	allowedMethod,
 	type Gh,
+	github,
 	land,
 	type MergeMethod,
 	type Pull,
@@ -288,6 +289,79 @@ describe("GitHub refusals", () => {
 		]);
 		land(gh, { apply: true });
 		assert.deepEqual(calls, ["#4 squash", "#4 queue"]);
+	});
+});
+
+describe("layer merges through git", () => {
+	const recorded = (tips: Record<string, string>) => {
+		const calls: string[][] = [];
+		let fetched = "";
+		const run = (command: string, ...args: string[]) => {
+			calls.push([command, ...args]);
+			if (args[0] === "fetch") fetched = String(args.at(-1));
+			if (args[0] === "rev-parse") return `${tips[fetched] ?? ""}\n`;
+			if (args[0] === "merge-tree") return "tree1\n";
+			if (args[0] === "config")
+				return args[1] === "user.name" ? "Claude\n" : "noreply@anthropic.com\n";
+			if (args[0] === "commit-tree") return "merge1\n";
+			if (command === "gh") return "true\n";
+			return "";
+		};
+		return { gh: github(run, "o/r"), calls };
+	};
+	const layer = pull(2, "layer-1");
+
+	it("pushes a signed merge commit of the reviewed head onto the layer below, without the REST merge GitHub refuses for stacked PRs", () => {
+		const { gh, calls } = recorded({
+			"refs/heads/layer-2": layer.head,
+			"refs/heads/layer-1": "b".repeat(40),
+		});
+		assert.deepEqual(gh.mergeLayer?.(layer), {
+			status: "merged",
+			message: "pushed merge1",
+		});
+		assert.deepEqual(
+			calls.find((call) => call[1] === "commit-tree"),
+			[
+				"git",
+				"commit-tree",
+				"tree1",
+				"-p",
+				"b".repeat(40),
+				"-p",
+				layer.head,
+				"-m",
+				"Merge layer-2 into layer-1 (#2)",
+				"-m",
+				"Signed-off-by: Claude <noreply@anthropic.com>",
+			],
+		);
+		assert.deepEqual(
+			calls.find((call) => call[1] === "push"),
+			[
+				"git",
+				"push",
+				"--quiet",
+				"https://github.com/o/r",
+				"merge1:refs/heads/layer-1",
+			],
+		);
+		assert.equal(
+			calls.some((call) => call.some((arg) => arg.endsWith("/merge"))),
+			false,
+		);
+	});
+
+	it("refuses a layer whose branch moved past its reviewed head", () => {
+		const { gh, calls } = recorded({ "refs/heads/layer-2": "c".repeat(40) });
+		assert.deepEqual(gh.mergeLayer?.(layer), {
+			status: "failed",
+			message: "Head branch was modified",
+		});
+		assert.equal(
+			calls.some((call) => call[1] === "push"),
+			false,
+		);
 	});
 });
 
