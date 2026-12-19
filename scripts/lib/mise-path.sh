@@ -84,6 +84,6 @@ mise_install_project_tools() {
 	(
 		cd "$root"
 		mise_trust_hobo_root "$root"
-		mise_install_tools_with_retry "${@:2}"
+		MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml mise_install_tools_with_retry --locked "${@:2}"
 	)
 }

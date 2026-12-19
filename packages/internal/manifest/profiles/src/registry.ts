@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "@hobo/core/order";
 
 import {
 	type CapabilityProfileDescriptor,
@@ -37,7 +38,7 @@ function digestOf(profiles: readonly ParsedCapabilityProfile[]): string {
 						? [...feature.enumValues].sort()
 						: undefined,
 				}))
-				.sort((a, b) => a.key.localeCompare(b.key)),
+				.sort((a, b) => compareCodeUnits(a.key, b.key)),
 			guarantees: [...profile.guarantees]
 				.map((guarantee) => ({
 					key: guarantee.key,
@@ -46,10 +47,10 @@ function digestOf(profiles: readonly ParsedCapabilityProfile[]): string {
 						? [...guarantee.enumValues].sort()
 						: undefined,
 				}))
-				.sort((a, b) => a.key.localeCompare(b.key)),
+				.sort((a, b) => compareCodeUnits(a.key, b.key)),
 			conformanceSuiteRef: profile.conformanceSuiteRef,
 		}))
-		.sort((a, b) => a.id.localeCompare(b.id));
+		.sort((a, b) => compareCodeUnits(a.id, b.id));
 	return `sha256:${createHash("sha256").update(JSON.stringify(summary)).digest("hex")}`;
 }
 
@@ -112,7 +113,7 @@ export function createCapabilityProfileRegistry(
 	const BLACK = 2;
 	const colour = new Map<ProfileId, number>();
 	for (const id of parsed.keys()) colour.set(id, WHITE);
-	for (const root of [...parsed.keys()].sort((a, b) => a.localeCompare(b))) {
+	for (const root of [...parsed.keys()].sort(compareCodeUnits)) {
 		if (colour.get(root) !== WHITE) continue;
 		const stack: { id: ProfileId; index: number }[] = [{ id: root, index: 0 }];
 		colour.set(root, GREY);
@@ -155,13 +156,13 @@ export function createCapabilityProfileRegistry(
 			if (node === undefined) continue;
 			for (const parent of node.refines) queue.push(parent);
 		}
-		const result = [...seen].sort((a, b) => a.localeCompare(b));
+		const result = [...seen].sort(compareCodeUnits);
 		closures.set(id, result);
 		return result;
 	};
 
 	const profiles = [...parsed.values()].sort((a, b) =>
-		a.id.localeCompare(b.id),
+		compareCodeUnits(a.id, b.id),
 	);
 
 	const registry: CapabilityProfileRegistry = {
@@ -211,7 +212,7 @@ export function createCapabilityProfileRegistry(
 				if (node === undefined) continue;
 				for (const guarantee of node.guarantees) keys.add(guarantee.key);
 			}
-			return [...keys].sort((a, b) => a.localeCompare(b));
+			return [...keys].sort(compareCodeUnits);
 		},
 	};
 
