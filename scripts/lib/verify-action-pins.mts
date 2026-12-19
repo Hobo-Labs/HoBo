@@ -68,7 +68,7 @@ export function verifyActionPinViaGitLsRemote(
 	sha: string,
 ): VerifyOutcome {
 	const url = `https://github.com/${repo}.git`;
-	const result = spawnSync("git", ["ls-remote", url, sha], {
+	const result = spawnSync("git", ["ls-remote", "--end-of-options", url, sha], {
 		encoding: "utf8",
 		timeout: 120_000,
 	});

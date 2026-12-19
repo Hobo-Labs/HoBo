@@ -13,7 +13,10 @@ append-only credential-audit event stream, and a per-deploy token broker.
   OIDC `discovery()` / `jwks()`. TTL defaults to 900s, renewal grace 300s.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
-  / `token.Revoked`.
+  / `token.Revoked`. Its `federation` option pairs a provider STS with an
+  `OidcAssertionSigner`: `mintOidcFederationAssertion` signs an RS256 JWT with a
+  KMS key, and `createInMemoryProviderStsExchange` accepts it only through
+  `verifyJwt` against the trusted `issuer` and `jwks`.
 - **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
   and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
   only their issuer can mint; each carries a frozen `authority` of subject,
@@ -265,7 +268,9 @@ svc.start({
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
-  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks`.
+  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
+  through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
+  `kid`, `alg` and `use`).
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through
@@ -284,7 +289,7 @@ svc.start({
 
 ## Connection revocation
 
-Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection.
+Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection. Replay never moves a connection back: it ignores a line whose `seq` is not newer than the connection's, so a redelivered or stale line cannot restore an older credential reference, and a health report can only mark a connection `needs-reauth` or `expired`. Authorization or rotation makes it active again.
 
 Connection IDs and aliases share the lookup namespace. Creation and replay
 reject a new connection when its alias conflicts with an existing ID or alias,

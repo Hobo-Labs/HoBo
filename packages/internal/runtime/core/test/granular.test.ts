@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, test } from "vitest";
 import {
 	defineGrounding,
@@ -18,8 +18,9 @@ import {
 } from "../src/index.js";
 import type { JsonValue } from "../src/json.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 afterEach(() => {

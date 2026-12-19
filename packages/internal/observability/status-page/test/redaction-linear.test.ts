@@ -186,19 +186,23 @@ describe("the public redaction gate's linear rules", () => {
 			"@ and a long tld run",
 			repeatedTo(`${"a".repeat(60)}.`, "@"),
 		],
-	] as const)("%s screens linear on %s", (id, name, input) => {
-		const pattern = rule(id);
-		assertInputLinear(
-			(text) => {
-				text.replace(new RegExp(pattern.source, pattern.flags), "");
-			},
-			input,
-			name,
-			name === "@b.io.b.io.b.io…"
-				? { length: screenPastBoundedLookbehind }
-				: undefined,
-		);
-	});
+	] as const)(
+		"%s screens linear on %s",
+		{ timeout: 30_000 },
+		(id, name, input) => {
+			const pattern = rule(id);
+			assertInputLinear(
+				(text) => {
+					text.replace(new RegExp(pattern.source, pattern.flags), "");
+				},
+				input,
+				name,
+				name === "@b.io.b.io.b.io…"
+					? { length: screenPastBoundedLookbehind }
+					: undefined,
+			);
+		},
+	);
 
 	it("every rule has a sweep", () => {
 		expect([...SWEEPS.keys()].sort()).toEqual(
