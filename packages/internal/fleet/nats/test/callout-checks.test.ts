@@ -79,6 +79,30 @@ describe("the callout's seven checks (§6.7)", () => {
 		});
 	});
 
+	it("ends the admission at the ticket expiry, or at the key bundle expiry when that comes first", async () => {
+		const tenant = await createTenant();
+		const keys = await tenant.device();
+		const issuedAtMs = tenant.now();
+		const short = await mintConnectToken(
+			keys,
+			await tenant.ticket(keys, { expiresInMs: 10 * 60_000 }),
+			encoder.encode(NONCE),
+		);
+		expect(await checkConnect(inputOf(tenant, short))).toMatchObject({
+			ok: true,
+			expiresAtMs: issuedAtMs + 10 * 60_000,
+		});
+		const long = await mintConnectToken(
+			keys,
+			await tenant.ticket(keys, { expiresInMs: 120 * 60_000 }),
+			encoder.encode(NONCE),
+		);
+		expect(await checkConnect(inputOf(tenant, long))).toMatchObject({
+			ok: true,
+			expiresAtMs: issuedAtMs + 60 * 60_000,
+		});
+	});
+
 	it("1. refuses a request whose server signature does not verify", async () => {
 		const tenant = await createTenant();
 		const keys = await tenant.device();
