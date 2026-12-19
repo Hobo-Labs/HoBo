@@ -136,8 +136,10 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   (`deployment_failed`, `_cancelled`, `_attempt_error`, `_lost`), or a
   `succeed` deployment that another deployment has since replaced as live. A
   deployment of the tree still in flight is observed, not repeated, whether or
-  not the caller kept the last outcome. A status GitHub does not show is
-  reported `null`, never assumed.
+  not the caller kept the last outcome. After a `POST`, the status read is of
+  the deployment id that `POST` returned, never of the build version, which an
+  earlier deployment of the same tree also carries. A status GitHub does not
+  show is reported `null`, never assumed.
 - **Converged only when observed (I5).** `ready` is true only when the
   published tree id equals the Freight's **and** the latest Pages build is
   `built` for that head commit (branch), or the live github-pages deployment
