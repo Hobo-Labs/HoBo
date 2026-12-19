@@ -38,10 +38,24 @@ export function checkPrScope(
 			.split("\0")
 			.filter(Boolean);
 	}
+	function automaticMerge(first: string, second: string) {
+		const result = spawnSync(
+			"git",
+			["merge-tree", "--write-tree", "--no-messages", first, second],
+			{ cwd, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
+		);
+		if (result.status !== 0 && result.status !== 1)
+			throw new Error(`git merge-tree failed: ${result.stderr}`);
+		return result.stdout.split("\n")[0] ?? "";
+	}
 	let resolution: string[] = [];
 	if (staged) {
-		let stagedPaths = pathsFrom();
-		for (const parent of parents) {
+		const [only, ...more] = parents;
+		let stagedPaths =
+			only && !more.length
+				? pathsFrom(automaticMerge("HEAD", only))
+				: pathsFrom();
+		for (const parent of only && !more.length ? [] : parents) {
 			const relativeToParent = new Set(pathsFrom(parent));
 			stagedPaths = stagedPaths.filter((path) => relativeToParent.has(path));
 		}
@@ -94,7 +108,21 @@ export function checkPrScope(
 				}).status === 0,
 		);
 	}
-	function commitPaths(commit: string, merge: boolean) {
+	function commitPaths(commit: string, parents: readonly string[]) {
+		const [first, second, ...more] = parents;
+		if (first && second && !more.length)
+			return git(
+				"diff",
+				"--no-renames",
+				"--name-only",
+				"-z",
+				automaticMerge(first, second),
+				commit,
+				"--",
+			)
+				.split("\0")
+				.filter(Boolean);
+		const merge = parents.length > 1;
 		return git(
 			"diff-tree",
 			"-r",
@@ -118,8 +146,25 @@ export function checkPrScope(
 			.split("\0");
 		return email === "noreply@github.com" && /\(#\d+\)$/u.test(subject);
 	}
-	function foldedLayers(tip: string, floor: readonly string[]) {
-		const layers: { tip: string; from: string; paths: Set<string> }[] = [];
+	function splitShared(paths: readonly string[], ours: string, theirs: string) {
+		const start = git("merge-base", ours, theirs).trim();
+		const both = new Set(namesBetween(start, ours));
+		const changed = new Set(
+			namesBetween(start, theirs).filter((path) => both.has(path)),
+		);
+		return [
+			new Set(paths.filter((path) => changed.has(path))),
+			paths.filter((path) => !changed.has(path)),
+		] as const;
+	}
+	function namesBetween(from: string, to: string) {
+		return git("diff", "--no-renames", "--name-only", "-z", from, to, "--")
+			.split("\0")
+			.filter(Boolean);
+	}
+	type Layer = { tip: string; from: string; paths: Set<string> };
+	function foldedLayers(tip: string, floor: readonly string[]): Layer[] {
+		const layers: Layer[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
 		layers.push(own);
 		const history = git(
@@ -133,30 +178,60 @@ export function checkPrScope(
 			.trim()
 			.split("\n")
 			.filter(Boolean);
+		const lower: string[] = [];
+		let folded = false;
 		for (const line of history) {
 			const [commit = "", first = "", ...others] = line.split(" ");
-			const paths = commitPaths(commit, others.length > 0);
+			if (lower.length && isAncestor(commit, lower)) break;
+			const paths = commitPaths(commit, [first, ...others]);
 			if (!others.length && isSquashedLayer(commit)) {
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });
 				continue;
 			}
+			const [incoming] = others;
+			if (incoming && isAncestor(incoming, floor.slice(0, 1))) {
+				const [shared, rest] = splitShared(paths, first, incoming);
+				if (shared.size)
+					layers.push({ tip: commit, from: first, paths: shared });
+				for (const path of rest) own.paths.add(path);
+				continue;
+			}
 			for (const path of paths) own.paths.add(path);
-			for (const other of others)
-				if (!isAncestor(other, [...floor, first]))
+			for (const other of others) {
+				const counted = isAncestor(other, [...floor, first]);
+				if (!counted && isAncestor(first, [other])) {
+					folded = true;
 					layers.push(...foldedLayers(other, [...floor, first]));
+				} else if (
+					!folded &&
+					floor.length > 1 &&
+					!isAncestor(other, floor.slice(0, 1))
+				) {
+					own.paths = new Set(namesBetween(other, tip));
+					return counted ? layers : [...layers, ...foldedLayers(other, floor)];
+				} else if (!counted && !isAncestor(other, lower)) {
+					layers.push(...foldedLayers(other, floor));
+					lower.push(other);
+				}
+			}
 		}
 		return layers;
 	}
 	for (const { scope, from, paths } of diffs) {
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
-		const folding = !staged || parents.length > 0;
-		if (packages.size > 1 && scope === "PR" && folding && base !== undefined) {
+		if (packages.size > 1 && scope === "PR" && base !== undefined) {
 			const layers = foldedLayers("HEAD", [base]);
 			for (const parent of parents)
 				if (!isAncestor(parent, [base, "HEAD"]))
 					layers.push(...foldedLayers(parent, [base, "HEAD"]));
-			for (const path of resolution) layers[0]?.paths.add(path);
+			const [incoming, ...more] = parents;
+			if (incoming && !more.length && isAncestor(incoming, [base])) {
+				const [shared, rest] = splitShared(resolution, "HEAD", incoming);
+				if (shared.size)
+					layers.push({ tip: incoming, from: "HEAD", paths: shared });
+				for (const path of rest) layers[0]?.paths.add(path);
+			} else for (const path of resolution) layers[0]?.paths.add(path);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,

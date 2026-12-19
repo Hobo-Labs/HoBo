@@ -7,7 +7,9 @@ import { after, describe, it } from "node:test";
 
 const root = join(import.meta.dirname, "../..");
 const fixtures = join(import.meta.dirname, "fixtures/no-argv-option-injection");
-const configDirectory = mkdtempSync(join(tmpdir(), "no-argv-option-injection-"));
+const configDirectory = mkdtempSync(
+	join(tmpdir(), "no-argv-option-injection-"),
+);
 const config = join(configDirectory, ".oxlintrc.json");
 writeFileSync(
 	config,
