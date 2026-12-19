@@ -3220,6 +3220,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -4055,6 +4058,13 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/browser-wasm:
     dependencies:
@@ -4136,6 +4146,9 @@ importers:
       '@hobo/testing-core':
         specifier: workspace:*
         version: link:../../../testing/core
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/providers/cloud/cloudflare-yard:
     dependencies:
@@ -4336,6 +4349,13 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/github:
     dependencies:
@@ -4522,6 +4542,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/railway:
     dependencies:
@@ -5302,6 +5329,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5709,6 +5739,12 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
