@@ -6,13 +6,16 @@ import type { Plan } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
+	dockerRuns,
+	hostedOnlyParts,
 	independentPricingGroups,
 	keepsSplit,
 	partQueueSeconds,
 	receiptBinding,
+	splitsValidation,
 	validateReceipt,
-	validationGroups,
 	validationPart,
+	validationPartition,
 	verifyAssignments,
 	yieldsToMergeGroups,
 } from "./validation-pool.mts";
@@ -199,9 +202,9 @@ export function checkpointScope(
 	verifiedImpact: boolean,
 	remaining: () => string,
 ): string {
-	if (!verifiedImpact && !validationGroups(lanes).length) return "";
+	if (!verifiedImpact && !validationPartition(lanes).length) return "";
 	const pending = remaining();
-	if (validationGroups(pending.split(",")).length)
+	if (validationPartition(pending.split(",")).length)
 		return verifiedImpact || pending !== lanes.join(",")
 			? "redistribute=true\npartial=true\n"
 			: "redistribute=true\n";
@@ -292,7 +295,7 @@ async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
-	const planned = validationGroups(selected.planned);
+	const planned = validationPartition(selected.planned);
 	const workerEvidence = Boolean(
 		event === "pull_request" &&
 			process.env.GITHUB_REPOSITORY &&
@@ -306,10 +309,15 @@ async function distribute(): Promise<void> {
 			])
 		: [undefined, 0];
 	const yields = yieldsToMergeGroups(event, mergeGroups);
-	const groups =
-		!yields && keepsSplit(selected.planned, planned, workerEvidence, queued)
-			? planned
-			: [];
+	const docker = dockerRuns(selected.planned).length > 0;
+	const groups = splitsValidation(
+		selected.planned,
+		planned,
+		yields,
+		keepsSplit(selected.planned, planned, workerEvidence, queued),
+	)
+		? planned
+		: [];
 	if (planned.length) {
 		const estimate = distributionCost(
 			selected.planned,
@@ -318,7 +326,7 @@ async function distribute(): Promise<void> {
 			partQueueSeconds(queued ?? 0),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? (docker ? "splitting so Docker lanes run on a GitHub-hosted runner" : "splitting") : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
 	}
 	if (workerEvidence && groups.length)
@@ -326,7 +334,7 @@ async function distribute(): Promise<void> {
 	if (groups.length)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
+			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\nhosted-parts=${JSON.stringify(hostedOnlyParts(groups))}\n`,
 		);
 }
 

@@ -894,6 +894,10 @@ export function relayIf(relay: string): string {
 	return `\${{ !cancelled() && needs.${relay}.result == 'success' }}`;
 }
 
+export function hostedPartsRunsOn(relay: string): string {
+	return `\${{ contains(fromJSON(needs.validate.outputs.hosted-parts || '[]'), matrix.part) && 'ubuntu-latest' || needs.${relay}.outputs.runner }}`;
+}
+
 export function gateRelayRunsOn(relay: string): string {
 	return `\${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`;
 }
@@ -1066,7 +1070,11 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 
 		const runsOn =
-			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+			file === "hobo-ci.yml" && id === "validate-parts"
+				? hostedPartsRunsOn(relay)
+				: gate && !relayOnly(file)
+					? gateRelayRunsOn(relay)
+					: relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		const jobIf = asText(job.if) ?? "";
 		const relayConditionOk =

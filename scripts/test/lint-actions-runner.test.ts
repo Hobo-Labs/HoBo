@@ -16,6 +16,7 @@ import {
 	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
+	hostedPartsRunsOn,
 	LANE_BUCKET_FILE,
 	lintActionsRepository,
 	lintCompositeStepFields,
@@ -72,7 +73,12 @@ function relayed({
 		condition === undefined ? "" : `    if: ${condition}\n`;
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
-	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+	const runsOn =
+		id === "validate-parts"
+			? hostedPartsRunsOn(relay)
+			: gate
+				? gateRelayRunsOn(relay)
+				: relayRunsOn(relay);
 	const requestLines = request
 		.split("\n")
 		.map((line) => `      ${line}\n`)
@@ -345,6 +351,27 @@ describe("Actions runner policy", () => {
 			request: "os: linux\ncpus: 4\ngithub: ubuntu-latest",
 		};
 		assert.equal(await lintCi(relayed(heavy)), 0);
+		assert.notEqual(
+			await lintCi(
+				relayed(heavy).replace(
+					hostedPartsRunsOn("relay-validate-parts"),
+					relayRunsOn("relay-validate-parts"),
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			await lintCi(
+				relayed({
+					id: "validate",
+					request: osLinuxRequest + "\ngithub: ubuntu-latest",
+				}).replace(
+					relayRunsOn("relay-validate"),
+					hostedPartsRunsOn("relay-validate"),
+				),
+			),
+			0,
+		);
 		assert.notEqual(await lintCi(relayed({ ...heavy, id: "validate" })), 0);
 		for (const extra of ["8", "'4'", "4\nlabels: hobo"]) {
 			assert.notEqual(

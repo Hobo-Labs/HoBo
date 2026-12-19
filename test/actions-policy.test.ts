@@ -14,6 +14,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
+	hostedPartsRunsOn,
 	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
@@ -520,7 +521,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${file === "hobo-ci.yml" && id === "validate-parts" ? hostedPartsRunsOn(relay) : gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

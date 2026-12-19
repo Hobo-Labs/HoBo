@@ -9,6 +9,7 @@ import {
 	type LaneResult,
 	loadLanes,
 	NOT_NEEDED,
+	relayRequest,
 } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
@@ -207,6 +208,48 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	return groups;
 }
 
+function laneId(run: string): string {
+	return run.split(":")[0] ?? run;
+}
+
+let dockerLanes: ReadonlySet<string> | undefined;
+
+export function dockerRuns(planned: readonly string[]): string[] {
+	dockerLanes ??= new Set(
+		loadLanes()
+			.filter((lane) => lane.needs.docker)
+			.map((lane) => lane.id),
+	);
+	const docker = dockerLanes;
+	return planned.filter((run) => docker.has(laneId(run)));
+}
+
+export function validationPartition(planned: readonly string[]): string[][] {
+	const groups = validationGroups(planned);
+	if (groups.length) return groups;
+	const docker = new Set(dockerRuns(planned));
+	if (!docker.size) return [];
+	const rest = planned.filter((run) => !docker.has(run));
+	return [rest, [...docker]].filter((group) => group.length);
+}
+
+export function hostedOnlyParts(groups: readonly string[][]): number[] {
+	return groups.flatMap((group, index) =>
+		"github" in relayRequest(dockerRuns(group).length > 0) ? [index] : [],
+	);
+}
+
+export function splitsValidation(
+	planned: readonly string[],
+	groups: readonly string[][],
+	yields: boolean,
+	keeps: boolean,
+): boolean {
+	return (
+		groups.length > 0 && (dockerRuns(planned).length > 0 || (!yields && keeps))
+	);
+}
+
 export function independentPricingGroups(groups: readonly string[][]): boolean {
 	const lanes = groups.flat();
 	return (
@@ -240,7 +283,7 @@ export function validationPart(
 	if (!index && !env.HOBO_CI_GROUPS) return undefined;
 	if (!index || !/^(?:0|[1-9]\d*)$/u.test(index))
 		throw new Error("Missing validation group");
-	const groups = validationGroups(planned);
+	const groups = validationPartition(planned);
 	const group = groups[Number(index)];
 	if (
 		!group ||

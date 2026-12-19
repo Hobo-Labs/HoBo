@@ -59,7 +59,10 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `indexes` and runs nothing else. A pull request never splits while a
   merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
-  per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
+  per group, on a 4-CPU relay. Each part uploads `validation-part-N`. A plan
+  with a Docker lane always splits, and the groups listed in `hosted-parts`
+  (those holding a Docker lane) run on `ubuntu-latest`, which no box pool
+  registers.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
 - Recovery: `validation-probe` runs when a validation job or its relay fails.

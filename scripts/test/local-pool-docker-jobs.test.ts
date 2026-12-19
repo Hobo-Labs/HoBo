@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
-import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
+import {
+	hostedPartsRunsOn,
+	LANE_BUCKET_FILE,
+	relayRunsOn,
+} from "../checks/lint-actions.ts";
+import { asObject, asText } from "../ci/attestation.mts";
+import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
+import {
+	hostedOnlyParts,
+	splitsValidation,
+	validationPartition,
+} from "../ci/validation-pool.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const WORKFLOWS = join(ROOT, ".github/workflows");
@@ -31,7 +42,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
-	relayImage?: string | undefined;
+	relayInputs?: RelayInputs | undefined;
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -126,8 +137,146 @@ const laneJob = workflowJobs.find(
 	(job) => job.workflow === LANE_BUCKET_FILE && job.id === "lane",
 );
 assert.ok(laneJob, `${LANE_BUCKET_FILE} runs no lane job`);
-const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
-	const request = relayRequest(lane.needs.docker);
+type RelayInputs = Readonly<Record<string, string>>;
+type Decision = (
+	planned: readonly string[],
+	groups: readonly string[][],
+	yields: boolean,
+	keeps: boolean,
+) => boolean;
+
+const VALIDATION_EVENTS = ["pull_request", "merge_group"];
+const BOX_LABELS = new Set<string>(JOB_MATCHERS.local.labelsAny);
+const fabricText = readFileSync(join(WORKFLOWS, "hobo-ci.yml"), "utf8");
+
+const parsedJobs = new Map<string, ReturnType<typeof asObject>>();
+
+function fabricJob(workflow: string, id: string) {
+	let jobs = parsedJobs.get(workflow);
+	if (jobs === undefined) {
+		jobs = asObject(workflowDocument(workflow).jobs);
+		parsedJobs.set(workflow, jobs);
+	}
+	return asObject(jobs?.[id]);
+}
+
+function relayInputs(workflow: string, relay: string): RelayInputs {
+	const job = fabricJob(workflow, relay);
+	return Object.fromEntries(
+		Object.entries(asObject(job?.with) ?? {}).map(([key, value]) => [
+			key,
+			asText(value) ?? String(value),
+		]),
+	);
+}
+
+function partRequest(
+	workflow: string,
+	part: number,
+	hosted: readonly number[],
+) {
+	const job = fabricJob(workflow, "validate-parts");
+	const runsOn = asText(job?.["runs-on"]);
+	if (runsOn === hostedPartsRunsOn("relay-validate-parts"))
+		return hosted.includes(part)
+			? { github: "ubuntu-latest" }
+			: relayInputs(workflow, "relay-validate-parts");
+	if (runsOn === relayRunsOn("relay-validate-parts"))
+		return relayInputs(workflow, "relay-validate-parts");
+	throw new Error(`validate-parts runs on an unknown label: ${runsOn}`);
+}
+
+function laneRequests(
+	planned: readonly string[],
+	{ workflow = fabricText, decide = splitsValidation as Decision } = {},
+): Map<string, RelayInputs> {
+	const groups = validationPartition(planned);
+	const requests = new Map<string, RelayInputs>();
+	for (const [yields, keeps] of [
+		[true, false],
+		[false, false],
+		[false, true],
+		[true, true],
+	] as const) {
+		const split = decide(planned, groups, yields, keeps);
+		const hosted = hostedOnlyParts(groups);
+		const answers: [string, RelayInputs][] = split
+			? groups.flatMap((group, part) =>
+					group.map((run): [string, RelayInputs] => [
+						run,
+						partRequest(workflow, part, hosted),
+					]),
+				)
+			: planned.map((run) => [run, relayInputs(workflow, "relay-validate")]);
+		for (const [run, request] of answers) {
+			const seen = requests.get(run);
+			if (seen === undefined || boxSafe(seen)) requests.set(run, request);
+		}
+	}
+	return requests;
+}
+
+function boxSafe(request: RelayInputs): boolean {
+	const keys = Object.keys(request);
+	return (
+		keys.length === 1 &&
+		keys[0] === "github" &&
+		request.github !== undefined &&
+		!BOX_LABELS.has(request.github)
+	);
+}
+
+function validationRun(lane: Lane): string | undefined {
+	if (!lane.events.some((event) => VALIDATION_EVENTS.includes(event)))
+		return undefined;
+	return lane.shards === undefined ? lane.id : `${lane.id}:0/${lane.shards}`;
+}
+
+const lanes = loadLanes(join(ROOT, LANE_DIR));
+const dockerValidationRuns = lanes
+	.filter((lane) => lane.needs.docker)
+	.flatMap((lane) => validationRun(lane) ?? []);
+const BROAD_PLAN = [
+	...Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`),
+	"pricing-gate:0/2",
+	"pricing-gate:1/2",
+	"aws-emulator",
+	"cloudflare-workerd",
+	"cloudflare-container",
+	"pr-affected",
+	"pr-gate-validation",
+	"data-live",
+	"pr-offpath",
+	"release-integration:0/1",
+];
+const dockerPlans: readonly (readonly string[])[] = [
+	...dockerValidationRuns.map((run) => [run]),
+	...dockerValidationRuns.map((run) => ["pr-gate-validation", run]),
+	["workspace-tests:0/1", "aws-emulator"],
+	["workspace-tests:0/1", "aws-emulator", "data-live", "pr-affected"],
+	BROAD_PLAN,
+];
+
+function boxAnswerableDockerRuns(
+	options?: Parameters<typeof laneRequests>[1],
+): string[] {
+	const docker = new Set(dockerValidationRuns);
+	return dockerPlans.flatMap((plan) =>
+		[...laneRequests(plan, options)]
+			.filter(([run, request]) => docker.has(run) && !boxSafe(request))
+			.map(
+				([run, request]) =>
+					`${plan.join(",")} -> ${run}: ${JSON.stringify(request)}`,
+			),
+	);
+}
+
+const manualRelay = relayInputs(
+	readFileSync(join(WORKFLOWS, "verification.yml"), "utf8"),
+	"relay-verify",
+);
+const laneJobs = lanes.map((lane): WorkflowJob => {
+	const run = validationRun(lane);
 	return {
 		workflow: "lanes",
 		id: lane.id,
@@ -135,7 +284,7 @@ const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
 		runsOn: laneJob.runsOn,
 		body: `${LANE_DIR}/${lane.id}.sh`,
 		mintsToken: false,
-		relayImage: "github" in request ? request.github : undefined,
+		relayInputs: run === undefined ? manualRelay : laneRequests([run]).get(run),
 	};
 });
 const allJobs: readonly WorkflowJob[] = [
@@ -163,19 +312,61 @@ describe("local pool and Docker-dependent jobs", () => {
 	});
 
 	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
-		const lanes = new Map(
-			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
-		);
+		const byId = new Map(lanes.map((lane) => [lane.id, lane]));
 		assert.deepEqual(
 			dockerJobs
 				.filter((job) => job.workflow === "lanes")
-				.filter((job) => lanes.get(job.id)?.needs.docker !== true)
+				.filter((job) => byId.get(job.id)?.needs.docker !== true)
 				.map((job) => job.id),
 			[],
 		);
 		assert.match(
 			laneJob.body,
 			/^ {6}- name: Log in to GHCR for image lanes\n {8}if: inputs\.docker\n/mu,
+		);
+	});
+
+	it("gives every validation Docker lane a relay request no box pool registers", () => {
+		assert.ok(dockerValidationRuns.length >= 4, dockerValidationRuns.join());
+		assert.deepEqual(boxAnswerableDockerRuns(), []);
+		for (const plan of dockerPlans)
+			for (const [run, request] of laneRequests(plan))
+				if (dockerValidationRuns.includes(run))
+					assert.deepEqual(request, { github: "ubuntu-latest" }, run);
+	});
+
+	it("keeps lanes without Docker on the relays that box pools may answer", () => {
+		const requests = laneRequests(["pr-gate-validation"]);
+		assert.deepEqual(requests.get("pr-gate-validation"), {
+			os: "linux",
+			github: "ubuntu-latest",
+		});
+		const broad = laneRequests(BROAD_PLAN);
+		assert.deepEqual(broad.get("workspace-tests:0/8"), {
+			os: "linux",
+			cpus: "4",
+			github: "ubuntu-latest",
+		});
+	});
+
+	it("reports Docker lanes sent to a box-answerable relay by the unguarded workflow", () => {
+		const unguarded = fabricText.replace(
+			hostedPartsRunsOn("relay-validate-parts"),
+			relayRunsOn("relay-validate-parts"),
+		);
+		assert.notEqual(unguarded, fabricText);
+		const costOnly: Decision = (_planned, groups, yields, keeps) =>
+			groups.length > 0 && !yields && keeps;
+		for (const options of [
+			{ workflow: unguarded },
+			{ decide: costOnly },
+			{ workflow: unguarded, decide: costOnly },
+		])
+			assert.notDeepEqual(boxAnswerableDockerRuns(options), []);
+		assert.ok(
+			boxAnswerableDockerRuns({ decide: costOnly }).some((finding) =>
+				finding.endsWith(': {"os":"linux","github":"ubuntu-latest"}'),
+			),
 		);
 	});
 
@@ -238,8 +429,8 @@ describe("local pool and Docker-dependent jobs", () => {
 		assert.deepEqual(
 			guarded
 				.filter((job) => {
-					if (job.relayImage !== undefined)
-						return boxLabels.has(job.relayImage);
+					if (job.relayInputs !== undefined)
+						return !boxSafe(job.relayInputs) && job.relayInputs.os !== "linux";
 					const relay = relayOf(job);
 					if (relay === undefined) return true;
 					const request = allJobs.find(

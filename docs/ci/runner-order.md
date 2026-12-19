@@ -149,7 +149,13 @@ aws-emulator:
   split validation this way. `pnpm run actions:lint` rejects a relay with `needs`
   whose `if` lacks the guard.
 - HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
-  ask the relay for `os: linux`. RelayRunner picks the runner from the
+  ask the relay for `os: linux`. A box pool may answer that request, so a
+  Fabric plan with a Docker lane never runs on `validate`: it splits, and
+  each `validate-parts` worker whose group holds a Docker lane runs on
+  `ubuntu-latest` (`hosted-parts`, see `docs/ci/lanes.md`). A relay input
+  cannot be left out conditionally (`cpus` is a number), so the worker's
+  `runs-on` picks `ubuntu-latest`, the answer to `github: ubuntu-latest`;
+  `actions:lint` allows that `runs-on` on `validate-parts` alone. RelayRunner picks the runner from the
   **runner order on the RelayRunner dashboard** for this repository (ADR-0183);
   `.hobo/ci.json` remains the in-repo contract for the routing engine and
   replay tests, not the live order source.

@@ -48,6 +48,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
+      hosted-parts: ${{ steps.distribute.outputs.hosted-parts }}
       worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
@@ -340,7 +341,7 @@ jobs:
     name: Validate group ${{ matrix.part }}
     needs: [relay-validate-parts, validate]
     if: ${{ !cancelled() && needs.relay-validate-parts.result == 'success' }}
-    runs-on: ${{ needs.relay-validate-parts.outputs.runner }}
+    runs-on: ${{ contains(fromJSON(needs.validate.outputs.hosted-parts || '[]'), matrix.part) && 'ubuntu-latest' || needs.relay-validate-parts.outputs.runner }}
     timeout-minutes: *validation-timeout
     permissions: &validation-permissions
       actions: read

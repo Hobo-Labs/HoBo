@@ -146,6 +146,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
+  - A plan with a Docker lane (`needs.docker`) always splits, whatever the
+    cost forecast or the merge-group queue says, because `relay-validate`
+    asks for `os: linux` and the box's Docker-less just-in-time pool can
+    answer that. When the cost split keeps no groups, the Docker lanes form
+    their own group beside the rest (`validationPartition` in
+    `scripts/ci/validation-pool.mts`). `validate` outputs `hosted-parts`, the
+    indexes of the groups holding a Docker lane, and those workers run on
+    `ubuntu-latest`, the runner a `github: ubuntu-latest` request answers and
+    a label no box pool registers; the other groups keep the relay's runner.
+    `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
+    effective request from `hobo-ci.yml` and the planner.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. When `validate` passed a focused
