@@ -5256,6 +5256,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -6481,6 +6484,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
