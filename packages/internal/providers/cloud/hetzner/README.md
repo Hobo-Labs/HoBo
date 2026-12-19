@@ -124,7 +124,8 @@ verify the served artifact. Explicit non-sensitive `userData` can bootstrap a se
 
 Static catalog prices are marked `pricingStatus: "estimate"`; production budgets
 require current account-scoped bounds. The lifecycle regression suite and actual
-`#CostFact` CUE fixtures protect these identity, state and financial boundaries.
+`#CostFact` CUE fixtures protect these identity, state and financial boundaries. `test/hosting-price-schema.test.ts` vets them with the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 Hetzner's collections accept an exact `?name=` filter, so "does my resource
 already exist" is one bounded call rather than a paged scan — a nicer property
@@ -169,6 +170,16 @@ load-bearing.
 | `hetzner.load-balancer/v1` | `GET/POST/DELETE /v1/load_balancers`, `POST …/actions/change_algorithm` |
 | `hetzner.volume/v1` | `GET/POST/DELETE /v1/volumes`, `POST …/actions/resize` |
 | `hetzner.object-storage/v1` | `HEAD/PUT/DELETE /{bucket}` on `<location>.your-objectstorage.com` (SigV4) |
+
+A bucket reconcile checks `HEAD /{bucket}` and creates the bucket only on a
+404. When the create answers 409, the resolver reads the `<Code>` of S3's Error
+XML once and acts on it:
+
+| S3 code | Meaning | Result |
+|---|---|---|
+| `BucketAlreadyOwnedByYou` | another reconcile created the bucket after the check | the bucket is adopted |
+| `BucketAlreadyExists` | another account holds the name | `RESOLVER_PROVIDER_REJECTED` |
+| any other code, or none | unknown | `RESOLVER_PROVIDER_REJECTED` |
 
 ## Tests
 

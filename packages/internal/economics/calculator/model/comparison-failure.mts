@@ -48,11 +48,10 @@ export function verifyComparisonFailure(
 		}
 	}
 	function unique(keys: string[], message: string) {
-		const sorted = keys.slice().sort();
-		const ids = new Map([...new Set(keys)].map((key, i) => [key, i]));
+		const ids = new Map(keys.map((key, i) => [key, i]));
 		guard(
 			message,
-			sorted.some((x, i) => i > 0 && x === sorted[i - 1]),
+			keys.some((key, i) => ids.get(key) !== i),
 			keys.length < 2
 				? "false"
 				: `(not (distinct ${keys.map((k) => ids.get(k)).join(" ")}))`,
