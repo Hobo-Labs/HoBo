@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import pact from "../contracts/composition.pact.json" with { type: "json" };
 import { composeDashboard, createWidgetLibrary } from "../src/index.js";
 
-const library = createWidgetLibrary(() => new Map());
+const library = createWidgetLibrary();
 
 describe("Claude app dashboard composition Pact", () => {
 	for (const interaction of pact.interactions)

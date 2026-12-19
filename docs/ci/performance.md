@@ -42,7 +42,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
   The emulator suite uses up to four Vitest workers within the runner's memory budget.
 - **Hosted disk headroom.** Release jobs on GitHub-hosted machines run `.github/actions/hosted-disk-headroom`, which removes the preinstalled Android, .NET, GHC, CodeQL, Boost and PowerShell trees, in parallel, only when `/` has less free space than the job needs: `HOBO_CI_RUNNER_DISK_HEADROOM_GB` (12 GiB by default), plus the deps rebuild reserve and its inodes for jobs that may rebuild deps (`scripts/ci/hosted-disk-headroom.mts`). Removing them unconditionally cost 64 to 217 seconds per job on machines that already had enough room.
-- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_KEY` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
+- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_DIGEST` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box
@@ -486,6 +486,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   re-runs the same tree), and `pr-offpath` diffs the PR merge commit against its first parent: when
   `affected-lanes.mts` prints nothing and no pin, submodule or package-boundary path changed, it skips
   install, the ts-autocode surface tests and `build:packages` and frees its slot in seconds.
+- **A merge group that left the queue ends without a failure.** The preflight's liveness step
+  (`merge-group-live.sh`) writes `gates-nothing=true` and exits 0 when the group's queue ref is gone
+  without landing or names another SHA, with a `::notice` instead of an `::error`. The validation
+  steps after `id: preflight` and the PR impact gate (`needs.validate.outputs.gates-nothing`) then
+  skip, so the run concludes success with that notice rather than failing every required check name.
+  `LIVENESS_ENDS` maps each liveness kind to `continue` or `gates-nothing`, and
+  `scripts/test/merge-group-live.test.ts` holds that no kind exits non-zero or reports an error.
 - **Live data engines.** `data-live` runs the data packages' suites against a real PostgreSQL 16 and a
   real MongoDB 8 replica set (`pnpm run test:data-live`). A fleet job is a container on the host
   engine, so `scripts/ci/data-live-servers.mts` starts the two servers as *sibling* containers on the
