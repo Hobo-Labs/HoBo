@@ -3995,6 +3995,21 @@ importers:
       '@emulators/core':
         specifier: 0.15.0
         version: 0.15.0
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../../core/bindles
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../../economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
+      '@hobo/runtime-wit':
+        specifier: workspace:*
+        version: link:../../../runtime/wit
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
