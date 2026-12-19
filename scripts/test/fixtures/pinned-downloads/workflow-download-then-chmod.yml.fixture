@@ -1,0 +1,7 @@
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          wget -O /tmp/tool https://example.invalid/tool
+          chmod +x /tmp/tool

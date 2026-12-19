@@ -234,7 +234,7 @@ export function verificationInstallDirs(
 ): string[] | undefined {
 	const files = execFileSync(
 		"git",
-		["diff", "--name-only", "-z", base, "HEAD"],
+		["diff", "--name-only", "-z", "--end-of-options", base, "HEAD"],
 		{
 			encoding: "utf8",
 		},

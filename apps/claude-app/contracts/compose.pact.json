@@ -45,6 +45,88 @@
 		},
 		{
 			"type": "Synchronous/Messages",
+			"description": "Let an action name a HoBo command that no widget reads",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"request": "Deployments with a drift check",
+						"servedTools": [
+							"monitoring-releases",
+							"monitoring-incidents"
+						],
+						"answer": {
+							"text": "root = Dashboard(\"Release watch\", [releases], [check])\nreleases = Widget(\"releases\", \"table\", \"monitoring-releases\", \"Deployments\", 2)\ncheck = ToolAction(\"check\", \"Compare the deployed resources with the Bindle\", \"Check drift\", \"drift\")",
+							"truncated": false
+						},
+						"commandTools": [
+							"doctor",
+							"drift"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"kind": "composed",
+							"ok": true,
+							"widgetIds": [
+								"releases"
+							],
+							"samples": 1
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Refuse an action that names an observation tool instead of a command",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"request": "Deployments with a drift check",
+						"servedTools": [
+							"monitoring-releases",
+							"monitoring-incidents"
+						],
+						"answer": {
+							"text": "root = Dashboard(\"Release watch\", [releases], [check])\nreleases = Widget(\"releases\", \"table\", \"monitoring-releases\", \"Deployments\", 2)\ncheck = ToolAction(\"check\", \"Compare the deployed resources with the Bindle\", \"Check drift\", \"monitoring-releases\")",
+							"truncated": false
+						},
+						"commandTools": [
+							"doctor",
+							"drift"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"kind": "composed",
+							"ok": false,
+							"problems": [
+								"unavailable: monitoring-releases"
+							],
+							"samples": 2
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
 			"description": "Reject an answer that still reads a tool HoBo does not serve after one correction",
 			"request": {
 				"contents": {
