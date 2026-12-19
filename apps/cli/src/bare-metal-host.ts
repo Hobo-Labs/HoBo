@@ -1,6 +1,12 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import { loadBindleDefinition } from "@hobo/commands";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import {
+	type CallerHeaders,
+	mintReservedHeaders,
+	stripReservedHeaders,
+	type TrustedHeaders,
+} from "@hobo/core/reserved-headers";
 import { sanitizeDnsLabel } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import type { BindleDefinition } from "@hobo-labs/sdk";
@@ -70,28 +76,23 @@ export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
 // public-contract: wire header carrying the whole bindle env as one JSON map.
 export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
 
-export function withoutHoboMeshEnvHeaders(headers: Headers): Headers {
-	const next = new Headers(headers);
-	for (const name of [...next.keys()])
-		if (
-			name.startsWith(HOBO_ENV_HEADER_PREFIX) ||
-			name === HOBO_BINDLE_ENV_HEADER
-		)
-			next.delete(name);
-	return next;
+function hoboMeshEnvHeaders(bindleEnv: Readonly<Record<string, string>>) {
+	return {
+		...Object.fromEntries(
+			Object.entries(bindleEnv).map(([key, value]) => [
+				`${HOBO_ENV_HEADER_PREFIX}${key.toLowerCase()}`,
+				value,
+			]),
+		),
+		[HOBO_BINDLE_ENV_HEADER]: JSON.stringify(bindleEnv),
+	};
 }
 
-/** Apply HoBo bindle env onto Headers for a mesh hop into a private component. */
 export function applyHoboMeshEnvHeaders(
-	headers: Headers,
+	headers: CallerHeaders | undefined,
 	bindleEnv: Readonly<Record<string, string>>,
-): Headers {
-	const next = withoutHoboMeshEnvHeaders(headers);
-	for (const [key, value] of Object.entries(bindleEnv)) {
-		next.set(`${HOBO_ENV_HEADER_PREFIX}${key.toLowerCase()}`, value);
-	}
-	next.set(HOBO_BINDLE_ENV_HEADER, JSON.stringify(bindleEnv));
-	return next;
+): TrustedHeaders {
+	return mintReservedHeaders(headers, hoboMeshEnvHeaders(bindleEnv));
 }
 
 export interface ComponentEndpoint {
@@ -230,17 +231,12 @@ export function installInternalRouter(
 		const restPath = `/${segments.slice(1).join("/")}${url.search}`;
 		const method =
 			input instanceof Request ? input.method : (init?.method ?? "GET");
-		const baseHeaders =
-			input instanceof Request
-				? new Headers(input.headers)
-				: init?.headers !== undefined
-					? new Headers(init.headers)
-					: new Headers();
-		// Camp mesh injects bindle `.with({ option: "env" })` values for private hops.
+		const callerHeaders =
+			input instanceof Request ? input.headers : new Headers(init?.headers);
 		const headers =
 			Object.keys(bindleEnv).length > 0
-				? applyHoboMeshEnvHeaders(baseHeaders, bindleEnv)
-				: withoutHoboMeshEnvHeaders(baseHeaders);
+				? applyHoboMeshEnvHeaders(callerHeaders, bindleEnv)
+				: stripReservedHeaders(callerHeaders);
 		let body: BodyInit | null | undefined;
 		if (input instanceof Request && method !== "GET" && method !== "HEAD") {
 			body = input.body;
@@ -268,6 +264,25 @@ export function installInternalRouter(
 	};
 }
 
+export function webRequestFromNode(
+	req: IncomingMessage,
+	body: Buffer,
+	port: number,
+): Request {
+	const requestPath =
+		req.url?.startsWith("http://") || req.url?.startsWith("https://")
+			? `${new URL(req.url).pathname}${new URL(req.url).search}`
+			: (req.url ?? "/");
+	const method = req.method ?? "GET";
+	return new Request(new URL(requestPath, `http://127.0.0.1:${port}`), {
+		method,
+		headers: stripReservedHeaders(req.headers),
+		...(["GET", "HEAD"].includes(method) || body.length === 0
+			? undefined
+			: { body: new Uint8Array(body) }),
+	});
+}
+
 async function listen(handler: FetchHandler, port: number): Promise<Server> {
 	const server = createServer(
 		guardLoopbackRequests((req, res) => {
@@ -278,23 +293,9 @@ async function listen(handler: FetchHandler, port: number): Promise<Server> {
 			req.on("end", () => {
 				void (async () => {
 					try {
-						const requestPath =
-							req.url?.startsWith("http://") || req.url?.startsWith("https://")
-								? `${new URL(req.url).pathname}${new URL(req.url).search}`
-								: (req.url ?? "/");
-						const url = new URL(requestPath, `http://127.0.0.1:${port}`);
-						const body = Buffer.concat(chunks);
-						const method = req.method ?? "GET";
-						const init: RequestInit = {
-							method,
-							// SAFETY: assertion required at this I/O or test boundary.
-							headers: req.headers as HeadersInit,
-						};
-						if (!["GET", "HEAD"].includes(method) && body.length > 0) {
-							init.body = body;
-						}
-						const request = new Request(url, init);
-						const response = await handler(request);
+						const response = await handler(
+							webRequestFromNode(req, Buffer.concat(chunks), port),
+						);
 						res.writeHead(
 							response.status,
 							Object.fromEntries(response.headers.entries()),

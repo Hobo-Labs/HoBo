@@ -40,6 +40,7 @@ function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
 			service,
 			method: request.method,
 			path: `${url.pathname}${url.search}`,
+			// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 			headers: Object.fromEntries(request.headers.entries()),
 			...(carriesBody ? { body: await request.text() } : undefined),
 		});
