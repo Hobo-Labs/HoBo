@@ -60,7 +60,8 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
 - `schema.ts`: only when the package's `package.json` sets
   `"hobo": { "cueJsonSchema": true }`, the package's JSON Schema as
   `definitions`, for consumers such as a form or a generative UI library that
-  read JSON Schema rather than TypeScript;
+  read JSON Schema rather than TypeScript (its `$defs` are built with
+  `Object.fromEntries`, so a definition named like `__proto__` stays data);
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 
@@ -94,6 +95,11 @@ pnpm --filter @hobo/schema-tools run test
 Offline failure tests mock `fetch`; they never depend on a real CUE download
 failing on the host. Toolchain selection requires a successful version probe
 with the pinned CUE version.
+
+The package tests run codegen against a temporary copy of
+`test/fixtures/codegen-packages`, never the live checkout, so a test in another
+package writing generated files at the same time cannot show up as drift.
+Repository-wide drift is the job of `pnpm run codegen:check`.
 
 ## Parse, don't validate
 

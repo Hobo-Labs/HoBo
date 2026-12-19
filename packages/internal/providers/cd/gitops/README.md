@@ -7,7 +7,7 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 only from the engine's own status API.
 
 Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). The
-Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher.
+Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher. `createPublisherRegistry` throws `gitops-publisher-duplicate` when two different publishers share one name; the same publisher listed twice is registered once.
 
 ## Layout written to Git
 

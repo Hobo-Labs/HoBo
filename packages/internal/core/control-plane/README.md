@@ -327,6 +327,7 @@ composition, and failure disposition.
    Live mode fails closed without injected IaC/Executor.
 3. **Secret-free status/diff** — references only (`secretRef:` / `valueRef:`); closes
    ServerSideDiff-class leaks. Status after apply returns recorded scrubbed projections.
+   Output keys such as `__proto__` stay data in the secret-free outputs record.
 4. **Progressive composition** via Harness OpenDelivery (flag ramp ± gateway weight ±
    auto-rollback on SLO/Golden). Rollback zeros flag percent, gateway weight, and
    activates kill-switch. Optional residual analysis adapters (Flagger/Argo-shaped HTTP)

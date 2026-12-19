@@ -77,6 +77,7 @@ type EsbuildBuildOptions = {
 	logLevel: "info";
 	alias: Readonly<Record<string, string>>;
 	external: readonly string[];
+	define: Readonly<Record<string, string>>;
 	banner: { readonly js: string };
 };
 
@@ -233,6 +234,38 @@ function removeStaleOutputs(
 	}
 }
 
+export async function bundleHoboMcp(outfile: string): Promise<boolean> {
+	const result = await esbuild.build({
+		entryPoints: [entry],
+		bundle: true,
+		platform: "node",
+		format: "esm",
+		target: "node22",
+		outfile,
+		allowOverwrite: true,
+		sourcemap: false,
+		legalComments: "none",
+		logLevel: "info",
+		alias: {
+			"@bitwarden/sdk-napi": path.join(
+				repoRoot,
+				"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
+			),
+		},
+		external: [
+			"typescript",
+			"@effect/platform-bun/*",
+			"react-devtools-core",
+			"@earendil-works/pi-coding-agent",
+		],
+		define: { "process.env.HOBO_CI_RELEASE_BUILD": '"1"' },
+		banner: {
+			js: 'import { createRequire as __hoboCreateRequire } from "node:module";const require = __hoboCreateRequire(import.meta.url);',
+		},
+	});
+	return result.errors.length === 0;
+}
+
 export async function buildAgentPlugin(
 	targetPluginRoot = pluginRoot,
 ): Promise<void> {
@@ -269,34 +302,7 @@ export async function buildAgentPlugin(
 	}
 	removeStaleOutputs(targetPluginRoot, targetOutfile, targetFixtures);
 	mkdirSync(targetOutdir, { recursive: true });
-	const result = await esbuild.build({
-		entryPoints: [entry],
-		bundle: true,
-		platform: "node",
-		format: "esm",
-		target: "node22",
-		outfile: targetOutfile,
-		allowOverwrite: true,
-		sourcemap: false,
-		legalComments: "none",
-		logLevel: "info",
-		alias: {
-			"@bitwarden/sdk-napi": path.join(
-				repoRoot,
-				"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
-			),
-		},
-		external: [
-			"typescript",
-			"@effect/platform-bun/*",
-			"react-devtools-core",
-			"@earendil-works/pi-coding-agent",
-		],
-		banner: {
-			js: 'import { createRequire as __hoboCreateRequire } from "node:module";const require = __hoboCreateRequire(import.meta.url);',
-		},
-	});
-	if (result.errors.length > 0) {
+	if (!(await bundleHoboMcp(targetOutfile))) {
 		rmSync(targetOutfile, { force: true });
 		process.exitCode = 1;
 		return;
