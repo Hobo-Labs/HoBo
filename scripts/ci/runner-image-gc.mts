@@ -127,7 +127,7 @@ const tagsForDeletion =
 		? selectWorkerImageTagsForDeletion(inventoryWithUsage, version)
 		: selectWorkerImagesForDeletion(inventoryWithUsage, currentDepsTag);
 for (const tag of tagsForDeletion) {
-	await exec("docker", ["image", "rm", "--no-prune", tag], {
+	await exec("docker", ["image", "rm", "--no-prune", "--", tag], {
 		timeout: 120_000,
 		maxBuffer: 1024 * 1024,
 	});
