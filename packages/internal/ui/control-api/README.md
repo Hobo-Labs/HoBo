@@ -27,6 +27,8 @@ cannot change or read the owner's local state.
 
 PACT: `contracts/pacts/control-api.pact.json`
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Project operations
 
 Supply a `projects` reader when starting the control server. For each request,
