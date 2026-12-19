@@ -2391,6 +2391,9 @@ importers:
 
   packages/internal/data/postgres:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../core
