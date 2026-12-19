@@ -2302,6 +2302,9 @@ importers:
         specifier: 8.22.0
         version: 8.22.0
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
