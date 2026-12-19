@@ -75,12 +75,11 @@ export function parseKafkaClusterSpec(input: JsonValue): KafkaClusterSpec {
 		}
 	}
 	const labels = isJsonObject(src.labels) ? src.labels : undefined;
-	const labelMap: { [key: string]: string } = {};
-	if (labels !== undefined) {
-		for (const [key, entry] of Object.entries(labels)) {
-			if (isJsonString(entry)) labelMap[key] = entry;
-		}
-	}
+	const labelMap: { [key: string]: string } = Object.fromEntries(
+		Object.entries(labels ?? {}).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 	return Object.freeze({
 		name: nonEmpty(src.name, "name"),
 		tenantId: nonEmpty(src.tenantId ?? src.tenant_id, "tenantId"),

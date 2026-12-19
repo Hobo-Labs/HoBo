@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { loadBindleDefinition } from "@hobo/commands";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { sanitizeDnsLabel } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import type { BindleDefinition } from "@hobo-labs/sdk";
@@ -267,51 +268,49 @@ export function installInternalRouter(
 	};
 }
 
-async function listen(
-	handler: FetchHandler,
-	port: number,
-	host = "127.0.0.1",
-): Promise<Server> {
-	const server = createServer((req, res) => {
-		const chunks: Buffer[] = [];
-		req.on("data", (chunk: Buffer) => {
-			chunks.push(chunk);
-		});
-		req.on("end", () => {
-			void (async () => {
-				try {
-					const requestPath =
-						req.url?.startsWith("http://") || req.url?.startsWith("https://")
-							? `${new URL(req.url).pathname}${new URL(req.url).search}`
-							: (req.url ?? "/");
-					const url = new URL(requestPath, `http://${host}:${port}`);
-					const body = Buffer.concat(chunks);
-					const method = req.method ?? "GET";
-					const init: RequestInit = {
-						method,
-						// SAFETY: assertion required at this I/O or test boundary.
-						headers: req.headers as HeadersInit,
-					};
-					if (!["GET", "HEAD"].includes(method) && body.length > 0) {
-						init.body = body;
+async function listen(handler: FetchHandler, port: number): Promise<Server> {
+	const server = createServer(
+		guardLoopbackRequests((req, res) => {
+			const chunks: Buffer[] = [];
+			req.on("data", (chunk: Buffer) => {
+				chunks.push(chunk);
+			});
+			req.on("end", () => {
+				void (async () => {
+					try {
+						const requestPath =
+							req.url?.startsWith("http://") || req.url?.startsWith("https://")
+								? `${new URL(req.url).pathname}${new URL(req.url).search}`
+								: (req.url ?? "/");
+						const url = new URL(requestPath, `http://127.0.0.1:${port}`);
+						const body = Buffer.concat(chunks);
+						const method = req.method ?? "GET";
+						const init: RequestInit = {
+							method,
+							// SAFETY: assertion required at this I/O or test boundary.
+							headers: req.headers as HeadersInit,
+						};
+						if (!["GET", "HEAD"].includes(method) && body.length > 0) {
+							init.body = body;
+						}
+						const request = new Request(url, init);
+						const response = await handler(request);
+						res.writeHead(
+							response.status,
+							Object.fromEntries(response.headers.entries()),
+						);
+						res.end(Buffer.from(await response.arrayBuffer()));
+					} catch (error) {
+						res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+						res.end(String(error));
 					}
-					const request = new Request(url, init);
-					const response = await handler(request);
-					res.writeHead(
-						response.status,
-						Object.fromEntries(response.headers.entries()),
-					);
-					res.end(Buffer.from(await response.arrayBuffer()));
-				} catch (error) {
-					res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-					res.end(String(error));
-				}
-			})();
-		});
-	});
+				})();
+			});
+		}),
+	);
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(port, host, () => resolve());
+		server.listen(port, "127.0.0.1", () => resolve());
 	});
 	return server;
 }

@@ -191,6 +191,24 @@ describe("what the runner refuses to assume", () => {
 		).rejects.toThrow(KvRedisCompatibleError);
 	});
 
+	it("refuses two cases with one id before running either", async () => {
+		const executor = createReferenceRedisStore({
+			maxValueBytes: MAX_VALUE_BYTES,
+		});
+		const [first, second] = KV_REDIS_CONFORMANCE_CASES;
+		if (first === undefined || second === undefined)
+			throw new Error("the suite has fewer than two cases");
+		await expect(
+			runKvRedisConformance({
+				executor,
+				transport: "in-process",
+				limits: { maxValueBytes: MAX_VALUE_BYTES },
+				cases: [first, { ...second, id: first.id }],
+			}),
+		).rejects.toMatchObject({ code: "INVALID_CONFORMANCE_CASE" });
+		expect(executor.commands).toEqual([]);
+	});
+
 	it("refuses a key prefix that could address arbitrary keys", async () => {
 		await expect(
 			runKvRedisConformance({

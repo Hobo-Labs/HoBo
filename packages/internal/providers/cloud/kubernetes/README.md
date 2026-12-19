@@ -187,6 +187,7 @@ the bad case:
 - Apiserver JSON and kubeconfig fields are read as own properties only, and the
   slot factories copy option bags into null-prototype records, so a key such as
   `__proto__` or `constructor` stays data instead of reaching `Object.prototype`.
+  Placement labels are built with `Object.fromEntries` once each key is checked.
 
 `data-models/provider_kubernetes.proto` is the design-time wire view of these
 shapes and `data-models/provider_kubernetes.cue` carries the invariants the

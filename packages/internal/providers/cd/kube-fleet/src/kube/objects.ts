@@ -169,9 +169,11 @@ function refuse(
 
 function stringMap(value: JsonValue | undefined): StringMap {
 	if (!isJsonObject(value)) return {};
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(value)) if (isJsonString(v)) out[k] = v;
-	return out;
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 function kindInfoFor(

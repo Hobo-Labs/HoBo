@@ -32,6 +32,7 @@ import {
 	createShadowRecorder,
 	evaluateCamp,
 	governingRailDigest,
+	PostureJournalError,
 } from "../../src/posture/index.js";
 import { decode, isJsonObject } from "../../src/posture/journal.js";
 import {
@@ -44,7 +45,7 @@ import {
 	railFreight,
 	T0,
 } from "./fakes.js";
-import { type PostureHarness, postureHarness } from "./harness.js";
+import { type PostureHarness, postureHarness, TLS_PACK } from "./harness.js";
 
 const PROD = camp("prod-1");
 const OLD_RAIL = digest("a");
@@ -340,5 +341,33 @@ describe("Rail inform → enforce journey", () => {
 			});
 			expect(replayed.record).toEqual(record);
 		}
+	});
+});
+
+describe("evaluateCamp pack identity", () => {
+	const evaluate = (packs: ReturnType<typeof parsePosturePack>[]) =>
+		evaluateCamp({
+			campId: PROD,
+			railDigest: digest("a"),
+			candidate: false,
+			packs,
+			modes: resolvePostureBindings([
+				{ pack: "tls-baseline", remediation: "inform" },
+			]),
+			observation: create(ReconcileObservationRecordSchema, {}),
+			position: "1",
+			resolved: undefined,
+			management: CampManagement.MANAGED,
+			evaluatedAt: new Date(T0).toISOString(),
+		});
+
+	it("refuses two different packs under one name and evaluates a pack listed twice once", () => {
+		const pack = parsePosturePack(TLS_PACK);
+		const narrowed = parsePosturePack({
+			...TLS_PACK,
+			rules: (TLS_PACK.rules as JsonObject[]).slice(1),
+		});
+		expect(() => evaluate([pack, narrowed])).toThrow(PostureJournalError);
+		expect(evaluate([pack, pack]).record).toEqual(evaluate([pack]).record);
 	});
 });
