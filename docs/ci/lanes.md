@@ -133,8 +133,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The evidence job loads preflight and its pinned sjq installer from the sparse
   checkout of the tested merge so it can avoid a second repository download.
   The planner still packs lanes into buckets, which the jobs below run in
-  order. The reusable `lane-bucket.yml` workflow is no longer called by any
-  workflow; only its tests and `actions:lint` read it.
+  order inside their own validation steps; no reusable workflow runs a bucket.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.

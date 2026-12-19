@@ -82,7 +82,6 @@ const allowedEnabled = new Set([
 	vercelEvidenceFile,
 	"hobo-ci.yml",
 	"verification.yml",
-	"lane-bucket.yml",
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
@@ -915,11 +914,8 @@ function relayRequest(job: Record<string, JsonValue>): string {
 		.join(", ");
 }
 
-export const LANE_BUCKET_FILE = "lane-bucket.yml";
-
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
 	),
@@ -936,9 +932,7 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 export const GITHUB_HOSTED_RELAY_REQUEST = "github: ubuntu-latest";
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
-		file,
-	);
+	return ["hobo-ci.yml", "merge-queue-reaper.yml"].includes(file);
 }
 
 const GITHUB_HOSTED_RELAYS = new Set([

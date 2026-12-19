@@ -16,7 +16,6 @@ import {
 	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LANE_BUCKET_FILE,
 	lintActionsRepository,
 	lintCompositeStepFields,
 	relayIf,
@@ -134,13 +133,6 @@ describe("Actions runner policy", () => {
 			await lintJobs(relayed({ request: "github: ubuntu-latest" })),
 			0,
 		);
-		const bucket = (request: string) =>
-			lintFile(
-				LANE_BUCKET_FILE,
-				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
-			);
-		assert.equal(await bucket(""), 0);
-		assert.equal(await bucket("os: linux"), 0);
 		assert.equal(
 			await lintJobs(
 				`${routeJob}${relayed({

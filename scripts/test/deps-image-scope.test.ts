@@ -23,9 +23,6 @@ const workflow = parse(
 const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
 );
-const laneBucket = parse(
-	readFileSync(join(root, ".github/workflows/lane-bucket.yml"), "utf8"),
-);
 const laneDir = join(root, "scripts/ci/lanes");
 const lanes = loadLanes(laneDir);
 const depsLane = lanes.find((lane) => lane.id === "ci-deps-image");
@@ -33,8 +30,6 @@ const depsScript = readFileSync(join(laneDir, "ci-deps-image.sh"), "utf8");
 const depsLayerAction = parse(
 	readFileSync(join(root, ".github/actions/deps-layer/action.yml"), "utf8"),
 );
-const bucket = laneBucket.jobs.lane;
-const bucketRelay = laneBucket.jobs["relay-lane"];
 const route = workflow.jobs.route;
 const lanesJob = workflow.jobs.lanes;
 const privilegedLanesJob = workflow.jobs["lanes-privileged"];
@@ -165,21 +160,6 @@ describe("CI deps image push scope", () => {
 		expect(depsScript).not.toContain("--cache-to");
 	});
 
-	it("logs in to GHCR read-only before an image lane runs", () => {
-		const names = bucket.steps.map((step: Step) => step.name);
-		const login = bucket.steps.find(
-			(step: Step) => step.name === "Log in to GHCR for image lanes",
-		);
-		expect(login.if).toBe("inputs.docker");
-		expect(bucket.env.GHCR_TOKEN).toBe("${{ github.token }}");
-		expect(login.run).toContain("docker login ghcr.io");
-		expect(login.run).toContain("--password-stdin");
-		expect(names.indexOf("Log in to GHCR for image lanes")).toBeLessThan(
-			names.indexOf("Run lanes"),
-		);
-		expect(depsScript).not.toContain("docker login");
-	});
-
 	it("publishes separately from relayed PR validation", () => {
 		expect(publisher.on.workflow_run).toEqual({
 			workflows: ["HoBo CI Fabric"],
@@ -204,7 +184,6 @@ describe("CI deps image push scope", () => {
 		});
 		expect(job["timeout-minutes"]).toBe(40);
 
-		expect(bucket["runs-on"]).toBe(relayRunsOn("relay-lane"));
 		expect(lanesJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).toBe(relayRunsOn("relay-publish"));
 		expect(job.if).toBe(relayIf("relay-publish"));
@@ -233,7 +212,6 @@ describe("CI deps image push scope", () => {
 	});
 
 	it("routes the PR deps image through RelayRunner without promoting it", () => {
-		expect(bucketRelay.with).toBeUndefined();
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with).not.toHaveProperty("relay-github");
 		expect(depsScript).toContain("build-deps.sh --no-promote");
@@ -318,7 +296,6 @@ describe("CI deps image push scope", () => {
 		);
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["ci-base"]).toBe("${{ needs.route.outputs.ci-base }}");
-		expect(bucket.env.CI_BASE).toBe("${{ inputs.ci-base }}");
 	});
 });
 
@@ -329,33 +306,30 @@ describe("exact deps layer matches", () => {
 				(step: Step) => step.uses === "$/.github/actions/deps-layer",
 			),
 		).toHaveLength(1);
-		for (const steps of [bucket.steps, depsLayerAction.runs.steps]) {
-			const payload = steps.find(
-				(step: Step) => step.name === "Link deps layer",
-			);
-			const report = steps.find(
-				(step: Step) => step.name === "Check deps layer match",
-			);
-			const links = steps.find(
-				(step: Step) => step.name === "Verify deps layer sibling links",
-			);
-			const install = steps.find(
-				(step: Step) => step.name === "Install dependencies",
-			);
-			expect(payload.run).toBe(
-				"node --experimental-strip-types scripts/ci/deps-layer.mts link",
-			);
-			expect(report.id).toBe("deps-layer");
-			expect(report.run).toBe(
-				"node --experimental-strip-types scripts/ci/deps-layer.mts check",
-			);
-			expect(links.if).toContain("steps.deps-layer.outputs.match == 'true'");
-			expect(links.run).toBe("node scripts/dev/ensure-ts-autocode-links.mts");
-			expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
-			expect(install.run).toBe(
-				"node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false",
-			);
-		}
+		const steps = depsLayerAction.runs.steps;
+		const payload = steps.find((step: Step) => step.name === "Link deps layer");
+		const report = steps.find(
+			(step: Step) => step.name === "Check deps layer match",
+		);
+		const links = steps.find(
+			(step: Step) => step.name === "Verify deps layer sibling links",
+		);
+		const install = steps.find(
+			(step: Step) => step.name === "Install dependencies",
+		);
+		expect(payload.run).toBe(
+			"node --experimental-strip-types scripts/ci/deps-layer.mts link",
+		);
+		expect(report.id).toBe("deps-layer");
+		expect(report.run).toBe(
+			"node --experimental-strip-types scripts/ci/deps-layer.mts check",
+		);
+		expect(links.if).toContain("steps.deps-layer.outputs.match == 'true'");
+		expect(links.run).toBe("node scripts/dev/ensure-ts-autocode-links.mts");
+		expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
+		expect(install.run).toBe(
+			"node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false",
+		);
 	});
 
 	it("keeps the daily scheduled Main gate as the install verifier", () => {

@@ -9,13 +9,6 @@ import { REPO_ROOT } from "./support/pins-support.ts";
 const read = (path: string): string =>
 	readFileSync(join(REPO_ROOT, path), "utf8");
 
-function jobText(workflow: string, job: string): string {
-	const lines = workflow.split("\n");
-	const rest = lines.slice(lines.indexOf(`  ${job}:`) + 1);
-	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
-	return rest.slice(0, end === -1 ? rest.length : end).join("\n");
-}
-
 const BOOTSTRAP =
 	"node --experimental-strip-types scripts/dev/bootstrap-siblings.mts";
 
@@ -43,28 +36,6 @@ describe("pins wiring", () => {
 		assert.doesNotMatch(
 			cli,
 			/git submodule update --init external\/ts-autocode/,
-		);
-	});
-
-	it("PR lane bucket jobs check the pins after checkout and before installing or running lanes", () => {
-		const fabric = read("scripts/test/fixtures/legacy-hobo-fabric.yml");
-		for (const name of ["lanes", "lanes-privileged"])
-			assert.match(
-				jobText(fabric, name),
-				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
-				`${name}: runs the lane bucket workflow`,
-			);
-		const job = jobText(read(".github/workflows/lane-bucket.yml"), "lane");
-		const checkout = job.indexOf("actions/checkout@");
-		const status = job.indexOf(`run: ${BOOTSTRAP} --status --offline`);
-		const install = job.indexOf("scripts/ci/pnpm-install.mts");
-		const lanes = job.indexOf("scripts/ci/ci-lanes.mts run");
-		assert.ok(checkout >= 0 && status > checkout, "status follows checkout");
-		assert.ok(install > status, "status precedes pnpm install");
-		assert.ok(lanes > install, "lanes run after the install");
-		assert.ok(
-			job.includes("runs-on: ${{ needs.relay-lane.outputs.runner }}"),
-			"the bucket runs on its relay runner",
 		);
 	});
 

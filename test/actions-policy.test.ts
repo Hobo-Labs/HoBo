@@ -385,7 +385,6 @@ function withBlock(lines: readonly string[]): RegExp {
 test("CI and release jobs use their relay except independent Fabric recovery and reporting", async () => {
 	for (const file of [
 		"hobo-ci.yml",
-		"lane-bucket.yml",
 		"examples-e2e.yml",
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
@@ -471,7 +470,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					);
 				} else if (
 					[
-						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
@@ -503,13 +501,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 						at,
 					);
 				}
-				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
-				continue;
-			}
-			if (
-				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/m.test(block)
-			) {
-				assert.equal(file, "hobo-ci.yml", at);
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}
