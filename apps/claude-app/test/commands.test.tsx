@@ -171,6 +171,21 @@ describe("owner hand-offs", () => {
 		return outcome.reply;
 	};
 
+	it("reads no hand-off into help text that names an owner tool", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message:
+						"HoBo CI\n\nUsage:\n  hobo ci app create   credentials go through choose_secret_store",
+				})}
+			/>,
+		);
+		expect(screen.queryByText("Continue in a chat")).toBeNull();
+	});
+
 	it("lets only long unbroken values such as hashes wrap mid-token", () => {
 		render(
 			<ReplyView
