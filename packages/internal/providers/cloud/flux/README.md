@@ -27,9 +27,16 @@ single-component app reports `artifactDigest`; a multi-component app reports
 `componentDigests` only (sorted by component and built with `Object.fromEntries`),
 so an artifact-gated transition fails closed. Outputs
 are constrained by `#FluxAppOutputs` (`data-models/app_resolver.cue`). The PACT
-is `contracts/provider-flux-apps.pact.json`; the fixtures replay it.
-The CUE checks in `test/support/cue-vet.ts` run the pinned cue v0.18.0 from
-`cueBinary()` in `@hobo/repo-root` and fail when it is missing.
+is `contracts/provider-flux-apps.pact.json`. `test/app-resolver.test.ts` drives
+the resolver through `pactBackedTransport` from `@hobo/testing-core`: lifecycle
+states pick the recorded one-instance location, another owner's specification
+and a two-component specification, and every test requires no unmatched request
+and no fidelity violation. Replies the pact cannot hold (a specification of
+another app, one missing its compose, a node listed twice) are substituted only
+after the pact world has matched the request, and the server error comes from a
+`chaosTransport` fault. The CUE checks run the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` (`HOBO_CUE_BIN`, then `.tools`, then `PATH`,
+each version-checked) and fail when it is missing.
 
 Live lane (read-only, public API; skipped with a visible reason unless all are
 set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,
