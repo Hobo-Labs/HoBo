@@ -3,9 +3,23 @@ import {
 	createInMemoryMeteringSink,
 	createSimpleTrafficRouting,
 } from "@hobo/fleet-network";
-import { isJsonString } from "@hobo/fleet-network/json";
+import type { ChaosInjection } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import { createCloudflareTrafficRouting } from "../../src/traffic-routing/cloudflare.js";
+import { checkedReplays, loadPact, replay } from "../support/pact-world.js";
+
+const cloudflareApi = checkedReplays(
+	loadPact("traffic-routing-cloudflare.pact.json"),
+);
+
+function cloudflare(...faults: ChaosInjection[]) {
+	return cloudflareApi(faults);
+}
+
+const MAPPED_POOLS = {
+	"backend:primary": "pool-primary",
+	"backend:canary": "pool-canary",
+};
 
 function plan(
 	weightStrategy: "static" | "prefer-healthy" | "locality" = "static",
@@ -212,49 +226,17 @@ describe("Cloudflare traffic routing", () => {
 	});
 
 	it("applies, observes, and revokes one provider route without leaking credentials", async () => {
-		const token = "cf-secret-token";
+		const token = "test-token";
 		const sink = createInMemoryMeteringSink();
-		const requests: {
-			url: string;
-			method: string;
-			headers: Headers;
-			body?: string;
-		}[] = [];
+		const { calls, fetchImpl } = cloudflare();
 		const routing = createCloudflareTrafficRouting({
 			apiToken: token,
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
 			apiBase: "https://cloudflare.example.test/client/v4",
 			metering: createMeteringBus([sink]),
-			fetchImpl: async (input, init) => {
-				requests.push({
-					url: String(input),
-					method: init?.method ?? "GET",
-					headers: new Headers(init?.headers),
-					...(isJsonString(init?.body) ? { body: init.body } : undefined),
-				});
-				if (init?.method === "DELETE") {
-					return Response.json({ success: true });
-				}
-				return Response.json({
-					success: true,
-					result: {
-						id: "load-balancer-a",
-						enabled: true,
-						name: "checkout.example.test",
-						default_pools: ["pool-primary", "pool-canary"],
-						fallback_pool: "pool-primary",
-						steering_policy: "random",
-						random_steering: {
-							pool_weights: { "pool-canary": 0.2, "pool-primary": 0.8 },
-						},
-					},
-				});
-			},
+			fetchImpl,
 		});
 		const routingPlan = plan();
 
@@ -273,17 +255,13 @@ describe("Cloudflare traffic routing", () => {
 			ok: true,
 			notes: [],
 		});
-		expect(requests.map(({ method }) => method)).toEqual([
-			"PUT",
-			"GET",
-			"DELETE",
-		]);
-		expect(requests[0]?.url).toBe(
-			"https://cloudflare.example.test/client/v4/zones/zone-a/load_balancers/load-balancer-a",
+		expect(calls.map(({ method }) => method)).toEqual(["PUT", "GET", "DELETE"]);
+		expect(calls[0]?.url).toBe(
+			"https://cloudflare.example.test/client/v4/zones/zone-a/load_balancers/lb-weighted",
 		);
-		expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${token}`);
-		expect(requests[0]?.body).not.toContain(token);
-		expect(JSON.parse(requests[0]?.body ?? "null")).toMatchObject({
+		expect(calls[0]?.headers.authorization).toBe(`Bearer ${token}`);
+		expect(calls[0]?.body).not.toContain(token);
+		expect(JSON.parse(calls[0]?.body ?? "null")).toMatchObject({
 			default_pools: ["pool-primary", "pool-canary"],
 			fallback_pool: "pool-primary",
 			steering_policy: "random",
@@ -298,40 +276,13 @@ describe("Cloudflare traffic routing", () => {
 
 	it("observe.health reads pool health for applied pool map", async () => {
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
 			accountId: "account-a",
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
+			poolIdsByBackend: MAPPED_POOLS,
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
 			apiBase: "https://cloudflare.example.test/client/v4",
-			fetchImpl: async (input, init) => {
-				const url = String(input);
-				const method = init?.method ?? "GET";
-				if (url.includes("/health") && method === "GET") {
-					const healthy = url.includes("pool-primary");
-					return Response.json({
-						success: true,
-						result: { healthy },
-					});
-				}
-				return Response.json({
-					success: true,
-					result: {
-						id: "load-balancer-a",
-						enabled: true,
-						name: "checkout.example.test",
-						default_pools: ["pool-primary", "pool-canary"],
-						fallback_pool: "pool-primary",
-						steering_policy: "random",
-						random_steering: {
-							pool_weights: { "pool-primary": 0.8, "pool-canary": 0.2 },
-						},
-					},
-				});
-			},
+			fetchImpl: cloudflare().fetchImpl,
 		});
 		await routing.apply(plan());
 		const observations = await routing.observeHealth("plan:checkout");
@@ -352,80 +303,21 @@ describe("Cloudflare traffic routing", () => {
 	});
 
 	it("creates pools and load balancer when mappings are absent (lifecycle)", async () => {
-		const methods: string[] = [];
-		const paths: string[] = [];
+		const { calls, fetchImpl } = cloudflare();
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
 			accountId: "account-a",
 			apiBase: "https://cloudflare.example.test/client/v4",
-			fetchImpl: async (input, init) => {
-				const url = String(input);
-				const method = init?.method ?? "GET";
-				methods.push(method);
-				paths.push(url);
-				if (url.includes("/pools") && method === "POST") {
-					// SAFETY: assertion required at this I/O or test boundary.
-					const body = JSON.parse(String(init?.body ?? "{}")) as {
-						name?: string;
-					};
-					const id = body.name?.includes("canary")
-						? "pool-created-canary"
-						: "pool-created-primary";
-					// names are hobo-backend-primary / hobo-backend-canary
-					return Response.json({ success: true, result: { id } });
-				}
-				if (url.endsWith("/load_balancers") && method === "POST") {
-					return Response.json({
-						success: true,
-						result: {
-							id: "lb-created",
-							enabled: true,
-							name: "checkout.example.test",
-							default_pools: ["pool-created-primary", "pool-created-canary"],
-							fallback_pool: "pool-created-primary",
-							steering_policy: "random",
-							random_steering: {
-								pool_weights: {
-									"pool-created-primary": 0.8,
-									"pool-created-canary": 0.2,
-								},
-							},
-						},
-					});
-				}
-				if (method === "DELETE") {
-					return Response.json({ success: true });
-				}
-				if (method === "GET") {
-					return Response.json({
-						success: true,
-						result: {
-							id: "lb-created",
-							enabled: true,
-							name: "checkout.example.test",
-							default_pools: ["pool-created-primary", "pool-created-canary"],
-							fallback_pool: "pool-created-primary",
-							steering_policy: "random",
-							random_steering: {
-								pool_weights: {
-									"pool-created-primary": 0.8,
-									"pool-created-canary": 0.2,
-								},
-							},
-						},
-					});
-				}
-				return Response.json({ success: false }, { status: 500 });
-			},
+			fetchImpl,
 		});
 		const routingPlan = plan();
 		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
 			realized: "full",
 			appliedRules: 1,
 		});
-		expect(methods.filter((method) => method === "POST")).toHaveLength(3);
-		expect(paths.some((path) => path.includes("/accounts/account-a/"))).toBe(
+		expect(calls.filter(({ method }) => method === "POST")).toHaveLength(3);
+		expect(calls.some(({ url }) => url.includes("/accounts/account-a/"))).toBe(
 			true,
 		);
 		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
@@ -436,15 +328,11 @@ describe("Cloudflare traffic routing", () => {
 
 	it("does not claim health-aware routing without configured pool monitors", async () => {
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			fetchImpl: async () =>
-				Response.json({ success: true, result: { id: "load-balancer-a" } }),
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: cloudflare().fetchImpl,
 		});
 
 		await expect(routing.apply(plan("prefer-healthy"))).resolves.toMatchObject({
@@ -456,15 +344,11 @@ describe("Cloudflare traffic routing", () => {
 
 	it("reports a provider-safe partial result for unsupported locality routing", async () => {
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			fetchImpl: async () =>
-				Response.json({ success: true, result: { id: "load-balancer-a" } }),
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: cloudflare().fetchImpl,
 		});
 
 		await expect(routing.apply(plan("locality"))).resolves.toMatchObject({
@@ -475,15 +359,12 @@ describe("Cloudflare traffic routing", () => {
 	});
 
 	it("refuses to post when a backend has no pool mapping and no accountId for create", async () => {
-		let fetches = 0;
+		const { calls, fetchImpl } = cloudflare();
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
 			poolIdsByBackend: { "backend:primary": "pool-primary" },
-			fetchImpl: async () => {
-				fetches += 1;
-				return Response.json({ success: true });
-			},
+			fetchImpl,
 		});
 
 		await expect(routing.apply(plan())).resolves.toMatchObject({
@@ -491,25 +372,23 @@ describe("Cloudflare traffic routing", () => {
 			appliedRules: 0,
 			unmet: expect.arrayContaining(["pool:backend:canary", "accountId"]),
 		});
-		expect(fetches).toBe(0);
+		expect(calls).toHaveLength(0);
 	});
 
 	it("fails closed on a Cloudflare error envelope without echoing provider details", async () => {
 		const token = "cf-secret-token";
+		const successFalseWithAnId: typeof fetch = async () =>
+			Response.json({
+				success: false,
+				result: { id: "must-not-accept" },
+				errors: [{ message: `provider echoed ${token}` }],
+			});
 		const routing = createCloudflareTrafficRouting({
 			apiToken: token,
 			zoneId: "zone-a",
 			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			fetchImpl: async () =>
-				Response.json({
-					success: false,
-					result: { id: "must-not-accept" },
-					errors: [{ message: `provider echoed ${token}` }],
-				}),
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: successFalseWithAnId,
 		});
 
 		const result = await routing.apply(plan());
@@ -521,66 +400,69 @@ describe("Cloudflare traffic routing", () => {
 		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
-	it("reuses an active plan id and rejects duplicate pool mappings", async () => {
-		let fetches = 0;
+	it("fails closed when Cloudflare refuses the request", async () => {
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: cloudflare({ at: 0, fault: "server-error" }).fetchImpl,
+		});
+
+		await expect(routing.apply(plan())).resolves.toMatchObject({
+			realized: "none",
+			appliedRules: 0,
+			unmet: ["provider-api"],
+			notes: ["Cloudflare apply failed (HTTP 500)"],
+		});
+	});
+
+	it("reuses an active plan id and rejects duplicate pool mappings", async () => {
+		const duplicated = cloudflare();
+		const routing = createCloudflareTrafficRouting({
+			apiToken: "test-token",
+			zoneId: "zone-a",
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
 			poolIdsByBackend: {
 				"backend:primary": "pool-shared",
 				"backend:canary": "pool-shared",
 			},
-			fetchImpl: async () => {
-				fetches += 1;
-				return Response.json({ success: true, result: { id: "lb-a" } });
-			},
+			fetchImpl: duplicated.fetchImpl,
 		});
 
 		await expect(routing.apply(plan())).resolves.toMatchObject({
 			realized: "none",
 			unmet: ["duplicate-pool:pool-shared"],
 		});
-		expect(fetches).toBe(0);
+		expect(duplicated.calls).toHaveLength(0);
 
+		const reused = cloudflare();
 		const idempotent = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			fetchImpl: async () => {
-				fetches += 1;
-				return Response.json({ success: true, result: { id: "lb-a" } });
-			},
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: reused.fetchImpl,
 		});
 		const routingPlan = plan();
 		await idempotent.apply(routingPlan);
 		await idempotent.apply(routingPlan);
-		expect(fetches).toBe(2);
+		expect(reused.calls).toHaveLength(2);
 	});
 
 	it("does not turn a completed Cloudflare apply into failure when metering fails", async () => {
-		let fetches = 0;
+		const { calls, fetchImpl } = cloudflare();
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
 			metering: {
 				emit() {
 					throw new Error("meter unavailable");
 				},
 			},
-			fetchImpl: async () => {
-				fetches += 1;
-				return Response.json({ success: true, result: { id: "lb-a" } });
-			},
+			fetchImpl,
 		});
 		const routingPlan = plan();
 
@@ -588,42 +470,16 @@ describe("Cloudflare traffic routing", () => {
 			realized: "full",
 		});
 		await routing.apply(routingPlan);
-		expect(fetches).toBe(2);
+		expect(calls).toHaveLength(2);
 	});
 
 	it("degrades status when Cloudflare changes the steering policy", async () => {
-		let method = "PUT";
 		const routing = createCloudflareTrafficRouting({
-			apiToken: "cf-token",
+			apiToken: "test-token",
 			zoneId: "zone-a",
-			loadBalancerIdsByPlan: { "plan:checkout": "load-balancer-a" },
-			poolIdsByBackend: {
-				"backend:primary": "pool-primary",
-				"backend:canary": "pool-canary",
-			},
-			fetchImpl: async (_input, init) => {
-				method = init?.method ?? "GET";
-				return Response.json({
-					success: true,
-					result:
-						method === "PUT"
-							? { id: "lb-a" }
-							: {
-									id: "lb-a",
-									enabled: true,
-									name: "checkout.example.test",
-									default_pools: ["pool-primary", "pool-canary"],
-									fallback_pool: "pool-primary",
-									steering_policy: "dynamic_latency",
-									random_steering: {
-										pool_weights: {
-											"pool-primary": 0.8,
-											"pool-canary": 0.2,
-										},
-									},
-								},
-				});
-			},
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-drifted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: cloudflare().fetchImpl,
 		});
 		const routingPlan = plan();
 		await routing.apply(routingPlan);
@@ -632,5 +488,24 @@ describe("Cloudflare traffic routing", () => {
 			active: true,
 			realized: "partial",
 		});
+	});
+
+	it("reports a request the pact does not record", async () => {
+		const unchecked = replay(loadPact("traffic-routing-cloudflare.pact.json"));
+		const routing = createCloudflareTrafficRouting({
+			apiToken: "another-token",
+			zoneId: "zone-a",
+			loadBalancerIdsByPlan: { "plan:checkout": "lb-weighted" },
+			poolIdsByBackend: MAPPED_POOLS,
+			fetchImpl: unchecked.fetchImpl,
+		});
+		await routing.apply(plan());
+		expect(unchecked.world.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				kind: "header-mismatch",
+				method: "PUT",
+				path: "/client/v4/zones/zone-a/load_balancers/lb-weighted",
+			}),
+		]);
 	});
 });

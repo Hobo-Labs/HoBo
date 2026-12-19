@@ -13,6 +13,7 @@
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-alchemy-rivet": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-rivet": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",

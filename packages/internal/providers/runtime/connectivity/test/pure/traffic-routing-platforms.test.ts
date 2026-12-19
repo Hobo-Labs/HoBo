@@ -5,11 +5,28 @@ import {
 	parseRoutingPlan,
 } from "@hobo/core";
 import { createInMemoryMeteringSink } from "@hobo/fleet-network";
-import { isJsonString } from "@hobo/fleet-network/json";
 import { describe, expect, it } from "vitest";
 import { createFunnelTrafficRouting } from "../../src/traffic-routing/funnel.js";
 import { createLakebedTrafficRouting } from "../../src/traffic-routing/lakebed.js";
 import { createVercelTrafficRouting } from "../../src/traffic-routing/vercel.js";
+import { checkedReplays, loadPact } from "../support/pact-world.js";
+
+const vercelApi = checkedReplays(loadPact("traffic-routing-vercel.pact.json"));
+
+const ROLLING_BACKENDS = [
+	{
+		id: "backend:stable",
+		service: "checkout-stable",
+		weight: 75,
+		endpoint: "http://127.0.0.1:7071",
+	},
+	{
+		id: "backend:canary",
+		service: "checkout-canary",
+		weight: 25,
+		endpoint: "http://127.0.0.1:7072",
+	},
+];
 
 function plan(backends = 1) {
 	const entries = Array.from({ length: backends }, (_, index) => ({
@@ -150,10 +167,61 @@ describe("Funnel traffic routing", () => {
 		const routing = createFunnelTrafficRouting({
 			overlay: overlay([], "checkout.example.ts.net", false),
 		});
+		const routingPlan = plan();
 
-		await expect(routing.apply(plan())).resolves.toMatchObject({
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
 			realized: "none",
 			unmet: ["funnel-unconfirmed"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: false,
+			notes: ["overlay does not expose Funnel revoke"],
+		});
+	});
+
+	it("does not report a revoke after a publish that failed midway", async () => {
+		const routing = createFunnelTrafficRouting({
+			overlay: {
+				...overlay([]),
+				async publishGateway() {
+					throw new Error("tailscale exited after enabling Funnel");
+				},
+			},
+		});
+		const routingPlan = plan();
+
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["provider-error"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: false,
+			notes: ["overlay does not expose Funnel revoke"],
+		});
+	});
+
+	it("ends nothing when the overlay refused the publish", async () => {
+		const routing = createFunnelTrafficRouting({
+			overlay: {
+				...overlay([]),
+				async publishGateway() {
+					return {
+						enabled: false,
+						gatewayHostname: null,
+						notes: ["Funnel not enabled in the tailnet policy"],
+					};
+				},
+			},
+		});
+		const routingPlan = plan();
+
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["funnel-unavailable"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: true,
+			notes: ["the overlay refused the Funnel publish"],
 		});
 	});
 
@@ -183,6 +251,10 @@ describe("Funnel traffic routing", () => {
 			unmet: ["backend-target"],
 		});
 		expect(published).toEqual([]);
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: true,
+			notes: ["no Funnel publish was attempted"],
+		});
 	});
 });
 
@@ -204,40 +276,23 @@ describe("Vercel traffic routing (production)", () => {
 	});
 
 	it("realizes rolling release with mapped deployments", async () => {
-		const calls: Array<{ url: string; method: string; body?: unknown }> = [];
-		const fetchImpl: typeof fetch = async (input, init) => {
-			const url = String(input);
-			const method = (init?.method ?? "GET").toUpperCase();
-			const body = isJsonString(init?.body) ? JSON.parse(init.body) : undefined;
-			calls.push({ url, method, body });
-			if (url.includes("/rolling-release/config") && method === "PATCH") {
-				return Response.json({
-					rollingRelease: { target: "production", stages: body.stages },
-				});
-			}
-			if (url.includes("/rolling-release/start") && method === "POST") {
-				return Response.json({
-					rollingRelease: {
-						state: "ACTIVE",
-						canaryDeployment: { id: body.canaryDeploymentId },
-					},
-				});
-			}
-			if (url.endsWith("/rolling-release") && method === "GET") {
-				return Response.json({ rollingRelease: { state: "ACTIVE" } });
-			}
-			if (url.includes("/rolling-release/config") && method === "DELETE") {
-				return Response.json({ rollingRelease: null });
-			}
-			return Response.json({ error: "unexpected" }, { status: 500 });
-		};
-		const routingPlan = plan(2);
+		const { calls, fetchImpl } = vercelApi();
+		const routingPlan = parseRoutingPlan({
+			planId: "plan:vercel:rolling",
+			intent: {
+				service: "checkout",
+				tenantId: "tenant-a",
+				rules: [{ weightStrategy: "static", backends: ROLLING_BACKENDS }],
+			},
+			backends: ROLLING_BACKENDS,
+			createdAt: "2026-08-03T15:00:00.000Z",
+		});
 		const routing = createVercelTrafficRouting({
-			token: "tok",
+			token: "test-token",
 			projectIdOrName: "prj_checkout",
 			deploymentIdsByBackend: {
-				"backend:1": "dpl_stable",
-				"backend:2": "dpl_canary",
+				"backend:stable": "dpl_stable",
+				"backend:canary": "dpl_canary",
 			},
 			mode: "rolling-release",
 			fetchImpl,
@@ -263,49 +318,9 @@ describe("Vercel traffic routing (production)", () => {
 	});
 
 	it("realizes path rewrites via project routes stage+promote", async () => {
-		const fetchImpl: typeof fetch = async (input, init) => {
-			const url = String(input);
-			const method = (init?.method ?? "GET").toUpperCase();
-			const body = isJsonString(init?.body) ? JSON.parse(init.body) : undefined;
-			if (url.endsWith("/routes") && method === "PUT") {
-				return Response.json({
-					version: {
-						id: body.routes.length === 0 ? "ver_empty" : "ver_1",
-						s3Key: "k",
-						lastModified: 1,
-						createdBy: "t",
-					},
-				});
-			}
-			if (url.endsWith("/routes/versions") && method === "POST") {
-				return Response.json({
-					version: {
-						id: body.id,
-						s3Key: "k",
-						lastModified: 2,
-						createdBy: "t",
-						isLive: true,
-					},
-				});
-			}
-			if (url.endsWith("/routes") && method === "GET") {
-				return Response.json({
-					routes: [
-						{
-							id: "hobo-plan-vercel-rewrite-0",
-							enabled: true,
-							route: {
-								src: "/api/:path*",
-								dest: "https://api.example.test/:path*",
-							},
-						},
-					],
-				});
-			}
-			return Response.json({ error: "unexpected" }, { status: 500 });
-		};
+		const { calls, fetchImpl } = vercelApi();
 		const routingPlan = parseRoutingPlan({
-			planId: "plan:vercel:rewrite",
+			planId: "plan:checkout:rewrites",
 			intent: {
 				service: "checkout",
 				tenantId: "tenant-a",
@@ -334,7 +349,7 @@ describe("Vercel traffic routing (production)", () => {
 			createdAt: "2026-08-03T15:00:00.000Z",
 		});
 		const routing = createVercelTrafficRouting({
-			token: "tok",
+			token: "test-token",
 			projectIdOrName: "prj_checkout",
 			mode: "rewrites",
 			fetchImpl,
@@ -351,6 +366,13 @@ describe("Vercel traffic routing (production)", () => {
 			ok: true,
 			notes: [],
 		});
+		expect(calls.map(({ method }) => method)).toEqual([
+			"PUT",
+			"POST",
+			"GET",
+			"PUT",
+			"POST",
+		]);
 	});
 });
 
