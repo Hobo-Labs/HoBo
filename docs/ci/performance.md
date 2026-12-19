@@ -1135,13 +1135,12 @@ Two script tests were wrong about the tree they guard:
   failure. The test now loads the configs with `CI` set and accepts both forms, written with
   `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
   The test imports the configs through `scripts/lib/ts-loader.mts`, because the core configs
-  re-export `scripts/ci/vitest-core.js`, which exists only as `vitest-core.ts`: Vitest resolves that
-  specifier and plain Node did not, so the test failed with `ERR_MODULE_NOT_FOUND` before checking a pin.
+  re-export the root `vitest.core.config.ts` and the loader resolves its TypeScript imports.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
 
-The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. `scripts/ci/vitest-core.ts` re-exports the root file until the package configs that import it move over.
+The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`.
 
 ## Running the scripts tests
 
