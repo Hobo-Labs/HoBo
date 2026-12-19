@@ -17,6 +17,7 @@ import {
 	type RouteDecision,
 } from "../ci/route-runner.mts";
 import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const rawConfig = readFileSync(join(root, ".hobo/ci.json"), "utf8");
@@ -26,19 +27,21 @@ if (!committedRouting)
 	throw new Error("the committed .hobo/ci.json has no readable runnerRouting");
 const { maxWaitSeconds } = committedRouting.queue;
 const routing = (pin: string) =>
-	JSON.stringify({
-		...config,
-		runnerRouting: { ...config.runnerRouting, pin },
-	});
+	JSON.stringify(
+		withFields(config, {
+			runnerRouting: { ...config.runnerRouting, pin },
+		}),
+	);
 const routingWithTrunkLend = (trunkLend: 0 | 1) =>
-	JSON.stringify({
-		...config,
-		runnerRouting: {
-			...config.runnerRouting,
-			pin: "auto",
-			box: { ...config.runnerRouting.box, trunkLend },
-		},
-	});
+	JSON.stringify(
+		withFields(config, {
+			runnerRouting: {
+				...config.runnerRouting,
+				pin: "auto",
+				box: { ...config.runnerRouting.box, trunkLend },
+			},
+		}),
+	);
 const env = {
 	GITHUB_WORKSPACE: root,
 	GITHUB_EVENT_NAME: "pull_request",
@@ -358,14 +361,15 @@ describe("PR batch routing", () => {
 					GITHUB_OUTPUT: output,
 				},
 				{
-					routingConfig: JSON.stringify({
-						...config,
-						runnerRouting: {
-							...config.runnerRouting,
-							pin: "auto",
-							boxRunner: true,
-						},
-					}),
+					routingConfig: JSON.stringify(
+						withFields(config, {
+							runnerRouting: {
+								...config.runnerRouting,
+								pin: "auto",
+								boxRunner: true,
+							},
+						}),
+					),
 					fetch: readPublic,
 				},
 			);
@@ -1210,7 +1214,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validation-evidence\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, stack-top\]$/mu,
 		);
 		assert.match(
 			report,
@@ -1224,12 +1228,34 @@ describe("PR batch routing", () => {
 			report,
 			/needs\.validate\.outputs\.groups != '' && needs\.validate-parts\.result == 'success' &&/u,
 		);
-		assert.match(report, /needs\.validation-evidence\.result == 'success'/u);
+		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
+		);
+		assert.match(report, /^ {8}run: \*report-gate$/mu);
+		const gate =
+			validate.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		assert.match(gate, /^ {8}id: gate$/mu);
+		assert.match(gate, /^ {8}continue-on-error: true$/mu);
+		assert.match(
+			gate,
+			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == '' && \(github\.event_name == 'merge_group' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)$/mu,
+		);
+		assert.match(gate, /^ {10}GATE: "true"$/mu);
+		assert.match(gate, /^ {10}REPORT_GATE_JOB: PR impact gate$/mu);
+		assert.match(
+			gate,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
-		assert.match(report, /\[ "\$conclusion" = success \]/u);
+		assert.match(gate, /\[ "\$conclusion" = success \]/u);
+		assert.match(
+			validate,
+			/^ {6}reported: \$\{\{ steps\.gate\.outputs\.reported \}\}$/mu,
+		);
+		assert.match(validate, /^ {6}checks: write$/mu);
 		const record =
 			validate.split(
 				"      - name: Record the successfully tested PR tree\n",
@@ -1249,28 +1275,34 @@ describe("PR batch routing", () => {
 			workflow.split(
 				"      - name: Report the gate under the required check names\n",
 			)[1] ?? "";
-		const shell = report.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
+		const shell = report
+			.split("        run: &report-gate |\n")[1]
+			?.split("\n\n")[0]
+			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-report-required-checks-"),
 		);
 		try {
 			const log = join(directory, "checks.jsonl");
+			const output = join(directory, "github-output");
 			writeFileSync(
 				join(directory, "curl"),
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
-			for (const [gate, failedReport] of [
-				["true", ""],
-				["false", ""],
-				["failure", ""],
-				["true", "Secret scan"],
+			for (const [gate, failedReport, gateJob] of [
+				["true", "", ""],
+				["false", "", ""],
+				["failure", "", ""],
+				["true", "Secret scan", ""],
+				["true", "", "PR impact gate"],
 			]) {
 				writeFileSync(log, "");
+				writeFileSync(output, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
 					"bash",
-					["-c", shell],
+					["--noprofile", "--norc", "-c", shell],
 					{
 						encoding: "utf8",
 						env: {
@@ -1282,6 +1314,8 @@ describe("PR batch routing", () => {
 							GITHUB_REPOSITORY: "local/fabric",
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
+							REPORT_GATE_JOB: gateJob,
+							GITHUB_OUTPUT: output,
 						},
 					},
 				);
@@ -1290,6 +1324,10 @@ describe("PR batch routing", () => {
 					gate === "true" && !failedReport ? 0 : 1,
 					result.stderr,
 				);
+				assert.equal(
+					readFileSync(output, "utf8"),
+					gate === "true" && !failedReport ? "reported=true\n" : "",
+				);
 				const checks = readFileSync(log, "utf8")
 					.trim()
 					.split("\n")
@@ -1297,6 +1335,7 @@ describe("PR batch routing", () => {
 				assert.deepEqual(checks.map((check) => check.name).sort(), [
 					"CI fabric contract guard",
 					"CI runner image (mise oci)",
+					...(gateJob ? [gateJob] : []),
 					"Secret scan",
 					"artifact signing and install verification",
 					"hobo dev cold loop (offline <=60s)",
