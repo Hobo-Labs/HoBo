@@ -175,9 +175,8 @@ capacity. It contains no credential material, so a bundler may persist it.
   `latest`, which would hand credential minting to an unreviewed program chosen
   at runtime). The child gets a deliberately small environment, not
   `process.env`.
-- **Narrow, fail-closed parsing.** `--json` is the default and is parsed as
-  exactly one JSON document. The `human-v1` fallback reads the documented
-  labels and refuses anything else — no scraping a URI from wherever it appears,
+- **Narrow, fail-closed parsing.** The CLI always runs with `--json`, and its
+  stdout is parsed as exactly one JSON document; anything else is refused,
   because a parser that keeps "working" after the format changes is worse than
   one that stops. Host checks are by **equality**, so
   `create-db.prisma.io.attacker.example` is rejected even though it starts with
@@ -217,11 +216,12 @@ The CLI hands this package a document it did not write, and the document
 carries a credential. So there is exactly one parser boundary, and everything
 past it works on **derived domain types** that cannot hold the rejected case:
 
-- `parseCreateDbJson` / `parseCreateDbHumanV1` turn stdout into a
+- `parseCreateDbJson` turns stdout into a
   `PrismaCreateResult` — a `proj_…` project id, a region from the documented
   six, a `deletionDate` instant, and the connection string. A document that is
   merely close is `PROVIDER_CONTRACT_CHANGED`; there is no partially trusted
-  result to pass along.
+  result to pass along. Its fields are read as own properties only, so a key
+  such as `constructor` is missing rather than an `Object.prototype` member.
 - `assertAllowedProviderUrl` / `assertAllowedDatabaseHost` and
   `parsePostgresConnectionUri` are the only places a provider-supplied URL is
   read. Hosts are compared by equality

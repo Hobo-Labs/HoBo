@@ -5,6 +5,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import { URL } from "node:url";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	brokerStatus,
 	connectionAuthorize,
@@ -161,16 +162,36 @@ function sendJson(res: ServerResponse, status: number, body: JsonBody): void {
 	res.writeHead(status, {
 		"content-type": "application/json; charset=utf-8",
 		"cache-control": "no-store",
-		"access-control-allow-origin": "*",
-		"access-control-allow-headers":
-			"content-type, x-hobo-principal, x-hobo-tenant",
-		"access-control-allow-methods": "GET, POST, OPTIONS",
+		"x-content-type-options": "nosniff",
 	});
 	res.end(payload);
 }
 
 function queryOf(url: URL) {
 	return Object.fromEntries(url.searchParams.entries());
+}
+
+function localRequestRefusal(
+	req: IncomingMessage,
+): { status: number; code: string; message: string } | undefined {
+	const fetchSite = req.headers["sec-fetch-site"];
+	if (fetchSite !== undefined && !["none", "same-origin"].includes(fetchSite))
+		return {
+			status: 403,
+			code: "forbidden-origin",
+			message: "the control API answers only same-origin loopback requests",
+		};
+	if (
+		req.method === "POST" &&
+		req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !==
+			"application/json"
+	)
+		return {
+			status: 415,
+			code: "unsupported-media-type",
+			message: "POST bodies must be application/json",
+		};
+	return undefined;
 }
 
 export function createActionListener(mount: CdActionMount | undefined) {
@@ -187,107 +208,110 @@ export async function createControlApiServer(
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
 	const commands = createActionListener(options.cdActions);
-	const server = createServer(async (req, res) => {
-		try {
-			if (!req.url || !req.method) {
-				sendJson(res, 400, {
+	const publicOrigin = () =>
+		options.operations?.origin ?? options.cdActions?.origin;
+	const server = createServer(
+		guardLoopbackRequests(async (req, res) => {
+			try {
+				if (!req.url || !req.method) {
+					sendJson(res, 400, {
+						ok: false,
+						code: "bad-request",
+						message: "missing url",
+					});
+					return;
+				}
+				if (
+					req.url === "/operations" ||
+					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/stack"
+				) {
+					const { operationRoute } = await import("./operations.js");
+					await operationRoute(req, res, options.operations, options.projects);
+					return;
+				}
+				const url = new URL(req.url, `http://${host}`);
+				const path = url.pathname;
+				if (await commands(req, res, path)) return;
+				const refusal = localRequestRefusal(req);
+				if (refusal !== undefined) {
+					sendJson(res, refusal.status, {
+						ok: false,
+						code: refusal.code,
+						message: refusal.message,
+					});
+					return;
+				}
+
+				const q = queryOf(url);
+
+				// Health
+				if (req.method === "GET" && path === "/health") {
+					sendJson(res, 200, { ok: true, service: "@hobo/ui-control-api" });
+					return;
+				}
+
+				// OpenAPI-ish surface description (plus the mounted CD routes).
+				if (req.method === "GET" && path === "/v1/openapi.json") {
+					sendJson(
+						res,
+						200,
+						// SAFETY: both OpenAPI documents are JSON literals (no functions, no bigints).
+						mergeOpenApi(
+							controlApiDocument(
+								options.cdActions !== undefined,
+								options.operations,
+							),
+							mergeSurface(
+								options.cd?.openapi?.() ?? EMPTY_DOCUMENT,
+								options.cdActions?.endpoint.openapi(),
+							),
+							options.projects
+								? (await import("./projects.js")).projectsApi()
+								: undefined,
+						) as JsonObject,
+					);
+					return;
+				}
+
+				// CD read API, SSE stream and delivery feed.
+				if (options.cd && path.startsWith(options.cd.pathPrefix)) {
+					await handleCd(options.cd, req, res);
+					return;
+				}
+
+				if (
+					options.projects &&
+					(path.startsWith("/projects/") || path.startsWith("/v1/projects/"))
+				) {
+					const { handleProject } = await import("./projects.js");
+					await handleProject(options.projects, req, res, url);
+					return;
+				}
+				if (req.method === "GET" && path === "/v1/yard/stream") {
+					handleYardSse(res, context, q, streamIntervalMs);
+					return;
+				}
+
+				const result = await dispatch(req.method, path, q, req, context);
+				if (result === null) {
+					sendJson(res, 404, {
+						ok: false,
+						code: "not-found",
+						message: `no route ${req.method} ${path}`,
+					});
+					return;
+				}
+				sendJson(res, result.ok ? 200 : 400, result);
+			} catch (err) {
+				sendJson(res, 500, {
 					ok: false,
-					code: "bad-request",
-					message: "missing url",
+					code: "internal",
+					message: err instanceof Error ? err.message : String(err),
 				});
-				return;
 			}
-			if (
-				req.url === "/operations" ||
-				req.url === "/v1/operations" ||
-				req.url === "/v1/operations/stack"
-			) {
-				const { operationRoute } = await import("./operations.js");
-				await operationRoute(req, res, options.operations, options.projects);
-				return;
-			}
-			const url = new URL(req.url, `http://${host}`);
-			const path = url.pathname;
-			if (await commands(req, res, path)) return;
-			if (req.method === "OPTIONS") {
-				res.writeHead(204, {
-					"access-control-allow-origin": "*",
-					"access-control-allow-headers":
-						"content-type, x-hobo-principal, x-hobo-tenant",
-					"access-control-allow-methods": "GET, POST, OPTIONS",
-				});
-				res.end();
-				return;
-			}
-
-			const q = queryOf(url);
-
-			// Health
-			if (req.method === "GET" && path === "/health") {
-				sendJson(res, 200, { ok: true, service: "@hobo/ui-control-api" });
-				return;
-			}
-
-			// OpenAPI-ish surface description (plus the mounted CD routes).
-			if (req.method === "GET" && path === "/v1/openapi.json") {
-				sendJson(
-					res,
-					200,
-					// SAFETY: both OpenAPI documents are JSON literals (no functions, no bigints).
-					mergeOpenApi(
-						controlApiDocument(
-							options.cdActions !== undefined,
-							options.operations,
-						),
-						mergeSurface(
-							options.cd?.openapi?.() ?? EMPTY_DOCUMENT,
-							options.cdActions?.endpoint.openapi(),
-						),
-						options.projects
-							? (await import("./projects.js")).projectsApi()
-							: undefined,
-					) as JsonObject,
-				);
-				return;
-			}
-
-			// CD read API, SSE stream and delivery feed.
-			if (options.cd && path.startsWith(options.cd.pathPrefix)) {
-				await handleCd(options.cd, req, res);
-				return;
-			}
-
-			if (
-				options.projects &&
-				(path.startsWith("/projects/") || path.startsWith("/v1/projects/"))
-			) {
-				const { handleProject } = await import("./projects.js");
-				await handleProject(options.projects, req, res, url);
-				return;
-			}
-			if (req.method === "GET" && path === "/v1/yard/stream") {
-				handleYardSse(res, context, q, streamIntervalMs);
-				return;
-			}
-
-			const result = await dispatch(req.method, path, q, req, context);
-			if (result === null) {
-				sendJson(res, 404, {
-					ok: false,
-					code: "not-found",
-					message: `no route ${req.method} ${path}`,
-				});
-				return;
-			}
-			sendJson(res, result.ok ? 200 : 400, result);
-		} catch (err) {
-			sendJson(res, 500, {
-				ok: false,
-				code: "internal",
-				message: err instanceof Error ? err.message : String(err),
-			});
-		}
-	});
+		}, publicOrigin),
+	);
 
 	await new Promise<void>((resolve) => {
 		server.listen(port, host, () => resolve());
@@ -496,7 +520,6 @@ function handleYardSse(
 		"content-type": "text/event-stream; charset=utf-8",
 		"cache-control": "no-cache, no-transform",
 		connection: "keep-alive",
-		"access-control-allow-origin": "*",
 	});
 	res.write(": control-api yard stream\n\n");
 
@@ -618,7 +641,6 @@ async function handleCd(
 		controller.signal,
 	);
 	res.writeHead(response.status, {
-		"access-control-allow-origin": "*",
 		...response.headers,
 	});
 	if (isBytes(response.body)) {

@@ -1126,6 +1126,37 @@ try {
 		}
 	});
 
+	it("refuses whiteouts that name the payload, its directory or its parent", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-deps-whiteout-"));
+		try {
+			for (const whiteout of [".wh.", ".wh..", ".wh...", "sub/.wh.."]) {
+				const tree = join(root, `tree-${whiteout.length}`);
+				const payload = join(tree, "opt", "hobo-deps");
+				mkdirSync(payload, { recursive: true });
+				writeFileSync(join(payload, "w"), "");
+				const archive = join(root, `whiteout-${whiteout.length}.tar`);
+				writeFileSync(
+					archive,
+					gnuTar(tree, ["opt/hobo-deps/w"], false, [
+						"--transform",
+						`s,^opt/hobo-deps/w$,opt/hobo-deps/${whiteout},`,
+					]),
+				);
+				const target = join(root, `target-${whiteout.length}`, "payload");
+				mkdirSync(target, { recursive: true });
+				writeFileSync(join(target, "keep.txt"), "keep\n");
+				mkdirSync(join(target, "sub"));
+				await assert.rejects(
+					extractDepsTar(createReadStream(archive), target),
+					whiteout,
+				);
+				assert.equal(readFileSync(join(target, "keep.txt"), "utf8"), "keep\n");
+			}
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("refuses members that descend through a payload symlink", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-deps-symlink-"));
 		try {
@@ -1143,8 +1174,11 @@ try {
 				gnuTar(linkTree, ["opt/hobo-deps/evil"], false),
 			);
 			const linkPayload = join(root, "link-payload");
-			await extractDepsTar(createReadStream(linkArchive), linkPayload);
-			assert.equal(readlinkSync(join(linkPayload, "evil")), outside);
+			await assert.rejects(
+				extractDepsTar(createReadStream(linkArchive), linkPayload),
+				{ name: "PathEscapeError", reason: "link-escape" },
+			);
+			assert.equal(existsSync(join(linkPayload, "evil")), false);
 			assert.equal(snapshotTree(outside), before);
 
 			const rejectThrough = async (
@@ -1157,7 +1191,7 @@ try {
 				const tree = join(root, label);
 				const payload = join(tree, "opt", "hobo-deps");
 				mkdirSync(payload, { recursive: true });
-				symlinkSync(outside, join(payload, "evil"));
+				symlinkSync("inside", join(payload, "evil"));
 				const spec = prepare(payload);
 				const archive = join(root, `${label}.tar`);
 				writeFileSync(
@@ -2386,7 +2420,7 @@ describe("materialize CLI and main build cache job", () => {
 		};
 		for (const [id, next] of [
 			["release-oci-build-tag", "release-oci-build-cli"],
-			["release-oci-build-cli", "release-oci-build-mcp"],
+			["release-oci-build-cli", "relay-release-publish"],
 		] as const) {
 			const block = job(id, next);
 			const fetchAt = block.indexOf("pnpm run pins:fetch ts-autocode");
@@ -2404,8 +2438,10 @@ describe("materialize CLI and main build cache job", () => {
 			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
-		const mcp = job("release-oci-build-mcp", "relay-release-publish");
-		assert.match(mcp, /Download verified hobo-cli OCI layout/);
+		const cli = job("release-oci-build-cli", "relay-release-publish");
+		const mcp = cli.slice(cli.indexOf("- name: Load hobo-cli candidate"));
+		assert.match(mcp, /build-release-oci-image\.mts hobo-mcp/);
 		assert.doesNotMatch(mcp, /ci-deps-recovery|deps-layer|pins:fetch/);
+		assert.equal(release.includes("\n  release-oci-build-mcp:\n"), false);
 	});
 });

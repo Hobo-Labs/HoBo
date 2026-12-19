@@ -19,6 +19,8 @@ import {
 	relayIf,
 	relayRunsOn,
 } from "../scripts/checks/lint-actions.ts";
+import { asObject, asText } from "../scripts/ci/attestation.mts";
+import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const template = await readFile(
 	new URL(
@@ -179,10 +181,32 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
-			"(needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||",
-			"needs.validation-evidence.result == 'success')))) }}",
+			"needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}",
 		].join(" "),
 	);
+});
+
+test("every Fabric job after another states its status condition, so a skipped stack-top never skips it", async () => {
+	const jobs = asObject(
+		workflowDocument(
+			await readFile(
+				new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+				"utf8",
+			),
+		).jobs,
+	);
+	assert.ok(jobs);
+	const implicit = Object.entries(jobs)
+		.map(([id, job]) => ({ id, job: asObject(job) }))
+		.filter(
+			({ job }) =>
+				job?.needs !== undefined &&
+				!/\b(?:always|cancelled|failure|success)\(\)/u.test(
+					asText(job.if) ?? "",
+				),
+		)
+		.map(({ id }) => id);
+	assert.deepEqual(implicit, []);
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -400,6 +424,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					"direct-probe",
 					"required-checks",
 					"validate-retry",
+					"stack-top",
 				].includes(id)
 			) {
 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);
@@ -425,7 +450,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 						"cd-site.yml:relay-candidate",
 						"cd-site.yml:relay-publish",
 						"release-hobo.yml:relay-release-publish",
-						"release-hobo.yml:relay-release-attest",
+						"release-hobo.yml:relay-release-publish-cli",
 						"release-hobo.yml:relay-release-service-images",
 						"release-hobo.yml:relay-release-npm",
 						"release-hobo.yml:relay-release-tag",
@@ -500,12 +525,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 				),
 				at,
 			);
-			const condition =
-				at === "hobo-ci.yml:validation-evidence"
-					? "${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}"
-					: gate
-						? gateRelayIf(relay)
-						: relayIf(relay);
+			const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 			assert.ok(header.includes(`    if: ${condition}`), at);
 			assert.match(
 				block,

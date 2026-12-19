@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { createReservationLedger } from "../src/dispatcher.js";
+import { ownedLedger, ownerRecord } from "./fixtures/reservation-principals.js";
 
 type ConsumptionFixture = {
 	freeHeadroom?: number;
@@ -27,6 +27,7 @@ const snapshot = (consumption: ConsumptionFixture, units = 1) => ({
 	reservations: [
 		{
 			reservationId: "r",
+			owner: ownerRecord,
 			providerId: "p",
 			dimension: "runner.minutes",
 			units,
@@ -65,13 +66,11 @@ it.each([
 ])(
 	"rejects an imported reservation with invalid consumption: %j",
 	(consumption) => {
-		expect(() => createReservationLedger(snapshot(consumption))).toThrow(
-			/consumption/i,
-		);
+		expect(() => ownedLedger(snapshot(consumption))).toThrow(/consumption/i);
 	},
 );
 it("restores a valid reserved quantity once", () => {
-	const ledger = createReservationLedger(
+	const ledger = ownedLedger(
 		snapshot({
 			freeHeadroom: 1,
 			rateUnits: 1,
@@ -106,9 +105,9 @@ it("rejects generated consumption greater than its reservation", () => {
 						credits: [{ creditId: "c", units: units + excess }],
 					},
 				])
-					expect(() =>
-						createReservationLedger(snapshot(consumption, units)),
-					).toThrow(/consumption/i);
+					expect(() => ownedLedger(snapshot(consumption, units))).toThrow(
+						/consumption/i,
+					);
 			},
 		),
 		{ seed: 614474, numRuns: 100 },
@@ -126,7 +125,7 @@ it("reimports generated fractional credit consumption produced by the ledger", (
 			amount,
 			fc.array(amount, { minLength: 1, maxLength: 6 }),
 			(units, grants) => {
-				const ledger = createReservationLedger({
+				const ledger = ownedLedger({
 					view: "CreditLedgerView",
 					seq: 0,
 					asOf: "2026-07-01T00:00:00.000Z",
@@ -151,7 +150,7 @@ it("reimports generated fractional credit consumption produced by the ledger", (
 					expectedSeq: 0,
 				});
 				expect(result.ok).toBe(true);
-				expect(() => createReservationLedger(ledger.snapshot())).not.toThrow();
+				expect(() => ownedLedger(ledger.snapshot())).not.toThrow();
 			},
 		),
 		{ seed: 614475, numRuns: 300 },

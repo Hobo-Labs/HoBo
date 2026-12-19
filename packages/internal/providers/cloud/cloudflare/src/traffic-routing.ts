@@ -675,7 +675,11 @@ function sameNumberRecord(
 	const expectedKeys = Object.keys(expected);
 	return (
 		Object.keys(observed).length === expectedKeys.length &&
-		expectedKeys.every((key) => observed[key] === expected[key])
+		expectedKeys.every(
+			(key) =>
+				(Object.hasOwn(observed, key) ? observed[key] : undefined) ===
+				expected[key],
+		)
 	);
 }
 

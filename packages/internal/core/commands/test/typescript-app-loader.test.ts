@@ -151,13 +151,15 @@ describe("TypeScript HTTP application deployment loader", () => {
 				for (const path of [relative(project, outsideFile), "../escape.txt"]) {
 					await writeFile(
 						manifestPath,
-						JSON.stringify({
-							...manifest,
-							externalSourceDigests: {
-								...manifest.externalSourceDigests,
-								[path]: `sha256:${"0".repeat(64)}`,
-							},
-						}),
+						JSON.stringify(
+							Object.assign(Object.create(null), manifest, {
+								externalSourceDigests: Object.assign(
+									Object.create(null),
+									manifest.externalSourceDigests,
+									{ [path]: `sha256:${"0".repeat(64)}` },
+								),
+							}),
+						),
 					);
 					await expect(loadBindleDefinition(project)).rejects.toThrow(
 						"escapes the configured workspace",
