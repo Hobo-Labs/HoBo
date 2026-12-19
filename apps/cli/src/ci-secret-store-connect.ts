@@ -392,8 +392,12 @@ export async function runCiSecretStoreConnect(
 			trust,
 		},
 	] as const;
-	const ownerToken = input.env.INFISICAL_TOKEN ?? "";
-	const repairToken = ownerToken || lookup.session || "";
+	let repairToken = lookup.session ?? "";
+	if (repairToken === "" && input.ownerInfisicalSession !== undefined) {
+		const signedIn = await input.ownerInfisicalSession();
+		if (!signedIn.ok) return refusedConnect(signedIn.code, signedIn.message);
+		repairToken = signedIn.session;
+	}
 	if (repairToken !== "") {
 		const updated: string[] = [];
 		for (const update of trustUpdates)

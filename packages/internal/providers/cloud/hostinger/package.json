@@ -27,5 +27,10 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
-	"description": "HoBo Hostinger CloudProvider: VPS/Web Hosting/managed MySQL behind the agnostic ports."
+	"description": "HoBo Hostinger CloudProvider: VPS/Web Hosting/managed MySQL behind the agnostic ports.",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	}
 }

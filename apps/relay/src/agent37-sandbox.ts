@@ -4,6 +4,14 @@ import {
 	type PositiveQuantity,
 } from "@hobo/core/measure";
 import {
+	type ProviderIssuedId,
+	providerIssuedId,
+	type RevocationOutcome,
+	requireAccessEnded,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
+import {
 	AGENT37_COST_FACTS,
 	type Agent37Client,
 	Agent37Error,
@@ -102,8 +110,8 @@ function resourcesOf(
 	};
 }
 
-function startOf(instance: Agent37Instance | undefined): EpochMs | undefined {
-	if (instance?.created_at === undefined) return undefined;
+function startOf(instance: Agent37Instance): EpochMs | undefined {
+	if (instance.created_at === undefined) return undefined;
 	try {
 		return epochMs(Date.parse(instance.created_at));
 	} catch {
@@ -149,6 +157,21 @@ function verifyReusableInstance(
 		!sameNetwork(instance, pool)
 	)
 		throw new Error("agent37 instance does not match the requested lease");
+}
+
+async function deleteInstance(
+	client: Agent37Client,
+	id: ProviderIssuedId,
+): Promise<RevocationOutcome> {
+	try {
+		await client.deleteInstance(id);
+		return revoked(id);
+	} catch (error) {
+		if (!(error instanceof Agent37Error)) throw error;
+		return revocationUnknown(
+			`agent37 answered ${error.status ?? "without a status"} deleting ${id}`,
+		);
+	}
 }
 
 async function findInstance(
@@ -367,25 +390,19 @@ export function createAgent37SandboxDriver(
 			return { commandId, exitCode: null, terminal: true };
 		},
 		async stop(_name, sessionId) {
-			let instance: Agent37Instance | undefined;
-			try {
-				instance = await client.getInstance(sessionId);
-			} catch (error) {
-				if (!(error instanceof Agent37Error) || error.status !== 404)
-					throw error;
-			}
+			const instance = await client.getInstance(sessionId);
 			const stoppedAt = now();
 			const startedAt = startOf(instance);
 			const durationMs =
 				startedAt !== undefined && startedAt <= stoppedAt
 					? stoppedAt - startedAt
 					: 0;
-			const vcpus = instance?.resources.cpu ?? pool.cpu ?? 2;
+			const vcpus = instance.resources.cpu ?? pool.cpu ?? 2;
 			const usage: SandboxUsage = {
 				cpuMs: durationMs * vcpus,
 				durationMs,
 				memoryMb:
-					(instance?.resources.memory ??
+					(instance.resources.memory ??
 						pool.memory ??
 						smallestMemory(pool, vcpus)) * 1024,
 				vcpus,
@@ -394,12 +411,9 @@ export function createAgent37SandboxDriver(
 				creations: creations.get(sessionId) ?? 0,
 				stoppedAt,
 			};
-			try {
-				await client.deleteInstance(sessionId);
-			} catch (error) {
-				if (!(error instanceof Agent37Error) || error.status !== 404)
-					throw error;
-			}
+			requireAccessEnded(
+				await deleteInstance(client, providerIssuedId(instance.id)),
+			);
 			creations.delete(sessionId);
 			return usage;
 		},

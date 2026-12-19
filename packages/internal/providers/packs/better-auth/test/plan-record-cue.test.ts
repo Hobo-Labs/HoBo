@@ -8,17 +8,16 @@ import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
 } from "@hobo/manifest-profiles";
+import { cueBinary, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	planBetterAuthBundle,
 	toBetterAuthBundlePlanRecord,
 } from "../src/index.js";
-import { cueBinary } from "./helpers/cue-binary.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = join(here, "..", "..", "..", "..", "..", "..");
 const dataModels = join(here, "..", "data-models");
-const cueBin = cueBinary(process.env);
+const cueBin = cueBinary();
 
 const CONFIG_INPUT = {
 	basePath: "/api/auth",
@@ -164,8 +163,8 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 						packFile,
 					],
 					[
-						join(
-							repoRoot,
+						repoPath(
+							import.meta.url,
 							"packages/internal/providers/identity/better-auth-contract/data-models",
 						),
 						"auth_adapter_contract.cue",
@@ -267,8 +266,8 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 						packFile,
 					],
 					[
-						join(
-							repoRoot,
+						repoPath(
+							import.meta.url,
 							"packages/internal/providers/identity/better-auth-contract/data-models",
 						),
 						"auth_adapter_contract.cue",

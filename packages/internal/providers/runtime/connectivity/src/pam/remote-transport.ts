@@ -1,200 +1,206 @@
-/**
- * HTTP transports for remote PAM control planes.
- * Complete clients — not stubs. When endpoint is unset, callers use local mint.
- * Never embeds JumpServer/Teleport/Boundary binaries (GPLv3/proprietary stay out-of-process).
- */
-
-import type { IsolationClass } from "@hobo/fleet-network";
 import {
-	cloneAsJson,
-	isJsonObject,
+	isJsonNumber,
+	isJsonString,
 	type JsonObject,
+	type JsonValue,
 	parseJsonObject,
 } from "@hobo/fleet-network/json";
 import type { PamKind, SessionHandle } from "./types.js";
 
+export type RemotePamKind = Extract<PamKind, "boundary" | "jumpserver">;
+
+export function isRemotePamKind(kind: PamKind): kind is RemotePamKind {
+	return kind === "boundary" || kind === "jumpserver";
+}
+
 export type RemoteSessionResult = Readonly<{
 	remoteSessionId: string;
-	/** Opaque remote authorization payload (not a long-lived password). */
 	authorization: string;
 	expiresAt: string;
 }>;
 
+export type RemoteSessionRequest = Readonly<{
+	subject: string;
+	target: string;
+	ttlSeconds: number;
+}>;
+
 export type RemoteTransport = {
-	readonly kind: PamKind;
+	readonly kind: RemotePamKind;
 	readonly endpoint: string;
-	authorizeSession(input: {
-		readonly subject: string;
-		readonly target: string;
-		readonly isolationClass: IsolationClass;
-		readonly ttlSeconds: number;
-		readonly elevatedToken?: string;
-		readonly reason?: string;
-	}): Promise<RemoteSessionResult>;
+	authorizeSession(input: RemoteSessionRequest): Promise<RemoteSessionResult>;
 	revokeSession(remoteSessionId: string): Promise<void>;
 };
 
+const JUMPSERVER_INPUT_ACCOUNT = "@INPUT";
+const JUMPSERVER_CONNECT_METHOD = "web_cli";
+
+type RemoteResponse = Readonly<{
+	status: number;
+	text: string;
+	json: JsonObject;
+}>;
+
+function remoteError(
+	kind: RemotePamKind,
+	what: string,
+	status: number,
+	detail: string,
+): Error {
+	return Object.assign(
+		new Error(
+			`pam remote ${kind} ${what} failed (${status}): ${detail.slice(0, 200)}`,
+		),
+		{ code: "pam-remote-error", status },
+	);
+}
+
+function ownField(json: JsonObject, field: string): JsonValue | undefined {
+	return Object.hasOwn(json, field) ? json[field] : undefined;
+}
+
+function requiredString(
+	kind: RemotePamKind,
+	what: string,
+	json: JsonObject,
+	field: string,
+): string {
+	const value = ownField(json, field);
+	if (isJsonString(value) && value.length > 0) return value;
+	throw Object.assign(
+		new Error(`pam remote ${kind} ${what} answered without ${field}`),
+		{ code: "pam-remote-error", status: 200 },
+	);
+}
+
 export function createRemoteTransport(input: {
-	readonly kind: PamKind;
+	readonly kind: RemotePamKind;
 	readonly endpoint: string;
 	readonly authToken: string;
 	readonly fetchImpl?: typeof fetch;
 }): RemoteTransport {
 	const fetchImpl = input.fetchImpl ?? fetch;
 	const base = input.endpoint.replace(/\/$/, "");
-	const auth = input.authToken;
+	const kind = input.kind;
 
-	async function post<T>(path: string, body: T): Promise<JsonObject> {
+	async function call(
+		method: "GET" | "POST" | "PATCH",
+		path: string,
+		body?: JsonObject,
+	): Promise<RemoteResponse> {
 		const res = await fetchImpl(`${base}${path}`, {
-			method: "POST",
+			method,
 			headers: {
-				authorization: `Bearer ${auth}`,
+				authorization: `Bearer ${input.authToken}`,
 				accept: "application/json",
-				"content-type": "application/json",
+				...(body !== undefined
+					? { "content-type": "application/json" }
+					: undefined),
 			},
-			body: JSON.stringify(cloneAsJson(body)),
+			...(body !== undefined ? { body: JSON.stringify(body) } : undefined),
 		});
-		const text = await res.text();
-		const parsed = text.length > 0 ? parseJsonObject(text) : {};
-		const json = isJsonObject(parsed) ? parsed : { raw: text };
-		if (!res.ok) {
-			throw Object.assign(
-				new Error(
-					`pam remote ${input.kind} ${path} failed (${res.status}): ${text.slice(0, 200)}`,
-				),
-				{ code: "pam-remote-error", status: res.status },
-			);
+		const text = await res.text().catch(() => "");
+		if (!res.ok && res.status !== 404) {
+			throw remoteError(kind, `${method} ${path}`, res.status, text);
 		}
-		return json;
+		return { status: res.status, text, json: parseJsonObject(text) };
 	}
 
-	async function del(path: string): Promise<void> {
-		const res = await fetchImpl(`${base}${path}`, {
-			method: "DELETE",
-			headers: {
-				authorization: `Bearer ${auth}`,
-				accept: "application/json",
+	async function authorizeOrThrow(
+		path: string,
+		body: JsonObject,
+	): Promise<JsonObject> {
+		const res = await call("POST", path, body);
+		if (res.status === 404) {
+			throw remoteError(kind, `POST ${path}`, 404, res.text);
+		}
+		return res.json;
+	}
+
+	function fallbackExpiry(ttlSeconds: number): string {
+		return new Date(Date.now() + ttlSeconds * 1000).toISOString();
+	}
+
+	function statedExpiry(
+		json: JsonObject,
+		field: string,
+		ttlSeconds: number,
+	): string {
+		const value = ownField(json, field);
+		const stated = isJsonString(value) ? Date.parse(value) : Number.NaN;
+		return Number.isNaN(stated)
+			? fallbackExpiry(ttlSeconds)
+			: new Date(stated).toISOString();
+	}
+
+	async function authorizeBoundary(
+		req: RemoteSessionRequest,
+	): Promise<RemoteSessionResult> {
+		const what = "authorize-session";
+		const json = await authorizeOrThrow(
+			`/v1/targets/${encodeURIComponent(req.target)}:authorize-session`,
+			{},
+		);
+		return {
+			remoteSessionId: requiredString(kind, what, json, "session_id"),
+			authorization: requiredString(kind, what, json, "authorization_token"),
+			expiresAt: statedExpiry(json, "expiration", req.ttlSeconds),
+		};
+	}
+
+	async function authorizeJumpServer(
+		req: RemoteSessionRequest,
+	): Promise<RemoteSessionResult> {
+		const what = "connection-token";
+		const json = await authorizeOrThrow(
+			"/api/v1/authentication/connection-token/",
+			{
+				asset: req.target,
+				account: JUMPSERVER_INPUT_ACCOUNT,
+				input_username: req.subject,
+				connect_method: JUMPSERVER_CONNECT_METHOD,
 			},
-		});
-		if (!res.ok && res.status !== 404) {
-			const text = await res.text().catch(() => "");
+		);
+		return {
+			remoteSessionId: requiredString(kind, what, json, "id"),
+			authorization: requiredString(kind, what, json, "value"),
+			expiresAt: statedExpiry(json, "date_expired", req.ttlSeconds),
+		};
+	}
+
+	async function revokeBoundary(remoteSessionId: string): Promise<void> {
+		const path = `/v1/sessions/${encodeURIComponent(remoteSessionId)}`;
+		const session = await call("GET", path);
+		if (session.status === 404) return;
+		const version = session.json.version;
+		if (!isJsonNumber(version)) {
 			throw Object.assign(
-				new Error(
-					`pam remote ${input.kind} DELETE ${path} failed (${res.status}): ${text.slice(0, 200)}`,
-				),
-				{ code: "pam-remote-error", status: res.status },
+				new Error(`pam remote boundary GET ${path} answered without version`),
+				{ code: "pam-remote-error", status: session.status },
 			);
 		}
+		await call("POST", `${path}:cancel`, { version });
+	}
+
+	async function revokeJumpServer(remoteSessionId: string): Promise<void> {
+		await call(
+			"PATCH",
+			`/api/v1/authentication/connection-token/${encodeURIComponent(remoteSessionId)}/expire/`,
+		);
 	}
 
 	return {
-		kind: input.kind,
+		kind,
 		endpoint: base,
-		async authorizeSession(req) {
-			const ttl = req.ttlSeconds;
-			const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
-			switch (input.kind) {
-				case "teleport": {
-					// Teleport-compatible cert request shape (webapi).
-					const body = await post("/v1/webapi/ssh/certs", {
-						user: req.subject,
-						login: req.subject,
-						key_id: req.target,
-						ttl: { seconds: ttl },
-						compatibility: "hobo",
-						elevated_token: req.elevatedToken,
-						env: req.isolationClass,
-						reason: req.reason,
-					});
-					return {
-						remoteSessionId: String(
-							body.session_id ?? body.id ?? `tp-${Date.now()}`,
-						),
-						authorization: String(
-							body.cert ?? body.ssh_cert ?? body.token ?? "",
-						),
-						expiresAt: String(body.expires_at ?? expiresAt),
-					};
-				}
-				case "boundary": {
-					const body = await post(
-						`/v1/targets/${encodeURIComponent(req.target)}:authorize-session`,
-						{
-							user_id: req.subject,
-							ttl: `${ttl}s`,
-							elevated_token: req.elevatedToken,
-							scope: req.isolationClass,
-							reason: req.reason,
-						},
-					);
-					const item =
-						// SAFETY: assertion required at this I/O or test boundary.
-						(body.item as JsonObject | undefined) ?? body;
-					return {
-						remoteSessionId: String(
-							item.authorization_token_id ?? item.id ?? `bd-${Date.now()}`,
-						),
-						authorization: String(item.authorization_token ?? item.token ?? ""),
-						expiresAt: String(item.expiration_time ?? expiresAt),
-					};
-				}
-				case "jumpserver": {
-					// JumpServer runs out-of-process; we only speak its REST API.
-					const body = await post("/api/v1/authentication/connection-token/", {
-						user: req.subject,
-						asset: req.target,
-						input_username: req.subject,
-						ttl,
-						elevated_token: req.elevatedToken,
-						system_user: req.subject,
-						comment: req.reason,
-						env: req.isolationClass,
-					});
-					return {
-						remoteSessionId: String(
-							body.id ?? body.token ?? `js-${Date.now()}`,
-						),
-						authorization: String(body.value ?? body.token ?? body.id ?? ""),
-						expiresAt: String(body.date_expired ?? expiresAt),
-					};
-				}
-				default: {
-					const body = await post("/v1/sessions", {
-						subject: req.subject,
-						target: req.target,
-						ttl_seconds: ttl,
-						elevated_token: req.elevatedToken,
-						isolation_class: req.isolationClass,
-						reason: req.reason,
-					});
-					return {
-						remoteSessionId: String(
-							body.session_id ?? body.id ?? `nv-${Date.now()}`,
-						),
-						authorization: String(body.token ?? body.authorization ?? ""),
-						expiresAt: String(body.expires_at ?? expiresAt),
-					};
-				}
-			}
+		authorizeSession(req) {
+			return kind === "boundary"
+				? authorizeBoundary(req)
+				: authorizeJumpServer(req);
 		},
-		async revokeSession(remoteSessionId) {
-			switch (input.kind) {
-				case "teleport":
-					await del(
-						`/v1/webapi/sessions/${encodeURIComponent(remoteSessionId)}`,
-					);
-					return;
-				case "boundary":
-					await del(`/v1/sessions/${encodeURIComponent(remoteSessionId)}`);
-					return;
-				case "jumpserver":
-					await del(
-						`/api/v1/authentication/connection-token/${encodeURIComponent(remoteSessionId)}/`,
-					);
-					return;
-				default:
-					await del(`/v1/sessions/${encodeURIComponent(remoteSessionId)}`);
-			}
+		revokeSession(remoteSessionId) {
+			return kind === "boundary"
+				? revokeBoundary(remoteSessionId)
+				: revokeJumpServer(remoteSessionId);
 		},
 	};
 }
@@ -205,7 +211,6 @@ export function mergeRemoteIntoHandle(input: {
 }): SessionHandle {
 	return Object.freeze({
 		...input.local,
-		// Keep local signed sessionToken; bind remote id into credentialRef.
 		credentialRef: `${input.local.credentialRef}?remote=${encodeURIComponent(input.remote.remoteSessionId)}`,
 		expiresAt:
 			Date.parse(input.remote.expiresAt) < Date.parse(input.local.expiresAt)

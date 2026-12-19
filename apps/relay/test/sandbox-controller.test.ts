@@ -603,37 +603,40 @@ describe("isolated runner lifecycle", () => {
 		expect(f.read().state).toBe("uncertain");
 		expect(f.pending).toHaveLength(0);
 	});
-	it("scans runner pages and retains the reservation when deletion is unconfirmed", async () => {
-		const f = fixture();
-		f.github.request.mockRejectedValueOnce(new Error("connection lost"));
-		f.github.request.mockResolvedValueOnce(Response.json({ runners: [] }));
-		await f.controller.launch(id);
-		f.github.request.mockResolvedValueOnce(
-			Response.json({
-				runners: Array.from({ length: 100 }, (_, i) => ({
-					id: i + 100,
-					name: `other-${i}`,
-				})),
-			}),
-		);
-		f.github.request.mockResolvedValueOnce(
-			Response.json({ runners: [{ id: 31, name: `hobo-${id}` }] }),
-		);
-		f.github.request.mockResolvedValueOnce(new Response(null, { status: 503 }));
-		await expect(f.controller.reconcile(id, true)).rejects.toThrow(
-			"runner cleanup unconfirmed",
-		);
-		expect(f.github.request).toHaveBeenCalledWith(
-			2,
-			"/repos/example/repo/actions/runners?per_page=100&page=2",
-		);
-		expect(f.read()).toMatchObject({
-			state: "uncertain",
-			runnerId: 31,
-			runnerDeletionConfirmed: false,
-		});
-		expect(f.pending).toHaveLength(0);
-	});
+	it.each([404, 503])(
+		"scans runner pages and retains the reservation when deletion answers %i",
+		async (status) => {
+			const f = fixture();
+			f.github.request.mockRejectedValueOnce(new Error("connection lost"));
+			f.github.request.mockResolvedValueOnce(Response.json({ runners: [] }));
+			await f.controller.launch(id);
+			f.github.request.mockResolvedValueOnce(
+				Response.json({
+					runners: Array.from({ length: 100 }, (_, i) => ({
+						id: i + 100,
+						name: `other-${i}`,
+					})),
+				}),
+			);
+			f.github.request.mockResolvedValueOnce(
+				Response.json({ runners: [{ id: 31, name: `hobo-${id}` }] }),
+			);
+			f.github.request.mockResolvedValueOnce(new Response(null, { status }));
+			await expect(f.controller.reconcile(id, true)).rejects.toMatchObject({
+				code: "revocation-unconfirmed",
+			});
+			expect(f.github.request).toHaveBeenCalledWith(
+				2,
+				"/repos/example/repo/actions/runners?per_page=100&page=2",
+			);
+			expect(f.read()).toMatchObject({
+				state: "uncertain",
+				runnerId: 31,
+				runnerDeletionConfirmed: false,
+			});
+			expect(f.pending).toHaveLength(0);
+		},
+	);
 	it("accounts for the actual job and requeues the original when a different job takes the runner", async () => {
 		const f = fixture();
 		await f.controller.launch(id);

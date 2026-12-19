@@ -2,8 +2,11 @@
   "consumer": { "name": "HoBoCiInstallationOwnerVerifier" },
   "provider": { "name": "GitHubUserApi" },
   "interactions": [
-    { "description": "identify the authenticated GitHub user", "request": { "method": "GET", "path": "/user" }, "response": { "status": 200, "body": { "id": 7 } } },
-    { "description": "verify active organization administrator membership", "request": { "method": "GET", "path": "/user/memberships/orgs/test-org" }, "response": { "status": 200, "body": { "role": "admin", "state": "active" } } }
+    { "description": "identify the authenticated GitHub user", "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer test-user-token", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } }, "response": { "status": 200, "body": { "login": "test-user", "id": 7, "type": "User" } } },
+    { "description": "verify active organization administrator membership", "request": { "method": "GET", "path": "/user/memberships/orgs/test-org", "headers": { "authorization": "Bearer test-user-token", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } }, "response": { "status": 200, "body": { "state": "active", "role": "admin", "organization": { "login": "test-org", "id": 12 }, "user": { "login": "test-user", "id": 7 } } } },
+    { "description": "identify a GitHub user who does not own the installation", "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer other-user-token", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } }, "response": { "status": 200, "body": { "login": "other-user", "id": 8, "type": "User" } } },
+    { "description": "identify an organization member", "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer member-token", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } }, "response": { "status": 200, "body": { "login": "member-user", "id": 9, "type": "User" } } },
+    { "description": "an active organization membership without the admin role", "request": { "method": "GET", "path": "/user/memberships/orgs/test-org", "headers": { "authorization": "Bearer member-token", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } }, "response": { "status": 200, "body": { "state": "active", "role": "member", "organization": { "login": "test-org", "id": 12 }, "user": { "login": "member-user", "id": 9 } } } }
   ],
   "metadata": { "pactSpecification": { "version": "3.0.0" } }
 }

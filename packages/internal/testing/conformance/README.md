@@ -25,10 +25,13 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   (`hobo.cd.delivery-records/v1`). A pipeline that repeats a node name fails
   `nodeNamesAreUnique` and every graph assertion, because its upstream graph
   is ambiguous; no node is silently dropped from the closure.
+- The provider-lifecycle suite sorts resource ids and canonical JSON keys with
+  `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
-  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter).
+  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
+  which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so

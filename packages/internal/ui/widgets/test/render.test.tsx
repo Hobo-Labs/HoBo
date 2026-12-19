@@ -22,15 +22,16 @@ it("renders a composed dashboard from the views the app supplies, as text", () =
 		],
 		["releases", parseWidgetView({ observedAtMs: 0, items: [] })],
 	]);
-	const library = createWidgetLibrary(() => views);
 	render(
-		<Renderer
-			library={library}
-			response={`root = Dashboard("Release health", [incidents, releases, health])
+		<WidgetDataProvider views={views}>
+			<Renderer
+				library={createWidgetLibrary()}
+				response={`root = Dashboard("Release health", [incidents, releases, health])
 releases = Widget("releases", "table", "monitoring-releases", "Deployments")
 incidents = Widget("incidents", "table", "monitoring-incidents", "Open incidents", 2)
 health = Widget("health", "status", "monitoring-health", "Service health")`}
-		/>,
+			/>
+		</WidgetDataProvider>,
 	);
 	expect(screen.getByRole("heading", { name: "Release health" })).toBeTruthy();
 	expect(screen.getByText("<b>checkout</b> 5xx")).toBeTruthy();
@@ -43,14 +44,16 @@ it("renders an action as a button that hands the parsed action to the app", () =
 	const program = `root = Dashboard("Release control", [releases], [drift])
 releases = Widget("releases", "table", "monitoring-releases", "Deployments")
 drift = ToolAction("check-drift", "Compare the deployed Bindle with its declared state.", "Check drift", "drift", {camp: "prod"})`;
+	const library = createWidgetLibrary();
 	const { rerender } = render(
-		<Renderer
-			library={createWidgetLibrary(
-				() => new Map(),
-				(action) => requested.push(`${action.tool} ${action.input?.camp}`),
-			)}
-			response={program}
-		/>,
+		<WidgetDataProvider
+			views={new Map()}
+			onAction={(action) =>
+				requested.push(`${action.tool} ${action.input?.camp}`)
+			}
+		>
+			<Renderer library={library} response={program} />
+		</WidgetDataProvider>,
 	);
 	const button = screen.getByRole("button", { name: "Check drift" });
 	expect(button.getAttribute("title")).toBe(
@@ -58,12 +61,7 @@ drift = ToolAction("check-drift", "Compare the deployed Bindle with its declared
 	);
 	fireEvent.click(button);
 	expect(requested).toEqual(["drift prod"]);
-	rerender(
-		<Renderer
-			library={createWidgetLibrary(() => new Map())}
-			response={program}
-		/>,
-	);
+	rerender(<Renderer library={library} response={program} />);
 	expect(
 		screen
 			.getByRole("button", { name: "Check drift" })
