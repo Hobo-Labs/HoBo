@@ -2845,6 +2845,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -5390,6 +5393,9 @@ importers:
       '@hobo/identity-auth-md':
         specifier: workspace:*
         version: link:../../../identity/auth-md
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../../identity/core
       '@hobo/identity-secret-store-claim':
         specifier: workspace:*
         version: link:../../../identity/secret-store-claim

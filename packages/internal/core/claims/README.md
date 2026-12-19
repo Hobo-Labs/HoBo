@@ -88,10 +88,9 @@ does not require a deploy.
 
 ## One-time actions
 
-A claim URL is bearer authority. `createOneTimeActionStore` encrypts it at rest,
-binds it to tenant, project, session, and audience, redeems it once, and expires
-or revokes it independently. `createOwnedOneTimeActionStore` binds the action
-to an `@hobo/identity-core` `OwnerPrincipal` instead of strings the redeemer
+A claim URL is bearer authority. `createOwnedOneTimeActionStore` encrypts it at
+rest, redeems it once, expires or revokes it independently, and binds it to an
+`@hobo/identity-core` `OwnerPrincipal` rather than strings the redeemer
 supplies: `put` takes the current `owner` and records its subject, tenant and
 namespace; `redeem` takes `{ id, principal, audience, now }` and refuses, as an
 unavailable action, unless the store's owner authority holds the principal as
@@ -99,6 +98,9 @@ current and `authorizeUse` matches it to the recorded owner. A copied, ended or
 expired principal, another owner, another tenant or another namespace is
 refused. `authorizeOwnedAction` is that check on its own, for a durable store
 that keeps the recorded owner and expiry itself (the CLI's file store).
+Every time it takes is whole milliseconds: `put` refuses an unknown, infinite or
+fractional `now` or `expiresAt`, and `redeem` and `expire` refuse an unknown
+clock with `ONE_TIME_ACTION_EXPIRED` instead of matching nothing.
 The package re-exports `createOwnerAuthority` and the `OwnerAuthority` and
 `OwnerPrincipal` types, so a provider adapter that
 passes an owner through, and its tests, name them from `@hobo/claims`.
