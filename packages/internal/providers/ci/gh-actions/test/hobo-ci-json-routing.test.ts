@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { parseCiProjectConfig } from "../src/project-config.js";
@@ -11,14 +11,16 @@ import {
 } from "../src/relay-routing.js";
 
 describe("committed .hobo/ci.json routing", () => {
-	const repoRoot = fileURLToPath(new URL("../../../../../..", import.meta.url));
-	const raw = readFileSync(`${repoRoot}/.hobo/ci.json`, "utf8");
+	const raw = readFileSync(repoPath(import.meta.url, ".hobo/ci.json"), "utf8");
 	const document = CiProjectDocumentSchema.parse(JSON.parse(raw));
 	const selection = parseCiProjectSelection(document);
 	const hoboRelay = z
 		.object({ relay: z.object({ origin: z.string() }) })
-		.parse(JSON.parse(readFileSync(`${repoRoot}/.hobo/hobo.json`, "utf8")))
-		.relay.origin;
+		.parse(
+			JSON.parse(
+				readFileSync(repoPath(import.meta.url, ".hobo/hobo.json"), "utf8"),
+			),
+		).relay.origin;
 	const config = parseCiProjectConfig(raw, undefined, hoboRelay);
 
 	it("loads every committed environment, each relay billing a distinct account", () => {

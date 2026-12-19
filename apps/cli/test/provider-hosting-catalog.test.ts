@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { AWS_LAMBDA_PRODUCT_ID } from "@hobo/cloud-aws";
 import { AZURE_CONTAINER_APPS_PRODUCT_ID } from "@hobo/cloud-azure";
 import { CLOUDFLARE_WORKERS_PRODUCT_ID } from "@hobo/cloud-cloudflare";
@@ -55,6 +56,7 @@ import {
 	UPSTASH_DEFINITION_ID,
 	createInMemoryIdempotencyStore as upstashStore,
 } from "@hobo/data-upstash";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -874,9 +876,11 @@ async function browserWasmRegistry(): Promise<
 	// @hobo/hobo does not depend on browser-wasm; the composition root binds it.
 	// SAFETY: the provider entry point exports browserWasmResolverRegistry.
 	const module = (await import(
-		new URL(
-			"../../../packages/internal/providers/cloud/browser-wasm/src/index.ts",
-			import.meta.url,
+		pathToFileURL(
+			repoPath(
+				import.meta.url,
+				"packages/internal/providers/cloud/browser-wasm/src/index.ts",
+			),
 		).href
 	)) as {
 		browserWasmResolverRegistry: () => {

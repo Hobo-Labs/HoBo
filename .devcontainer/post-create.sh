@@ -13,4 +13,3 @@ pnpm install --frozen-lockfile --config.confirmModulesPurge=false
 pnpm exec turbo run build --filter=@hobo/ci-gh-actions --concurrency=100%
 node packages/internal/providers/ci/gh-actions/scripts/act-install.ts --directory .tools/ci
 bash scripts/agent/setup-tools.sh --common-only --no-gbrain
-INSTALL_DEST="${HOME}/.local/bin" bash .github/actions/install-sjq/install-pinned-sjq.sh

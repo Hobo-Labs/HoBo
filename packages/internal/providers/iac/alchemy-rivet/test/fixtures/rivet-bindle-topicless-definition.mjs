@@ -1,9 +1,8 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { createRivetDurableQueueActor } from "@hobo/runtime-rivet";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../../core/bindles/src/bindle.ts";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
 import {
 	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,

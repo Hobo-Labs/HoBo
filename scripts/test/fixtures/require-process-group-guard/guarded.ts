@@ -29,3 +29,9 @@ type GroupLeaderPid = number & { readonly brand: "GroupLeaderPid" };
 export function stopLeader(group: GroupLeaderPid): void {
 	process.kill(-group, "SIGTERM");
 }
+
+export function stopOptionalLeader(child: { pid?: number }): void {
+	const leader: GroupLeaderPid | undefined =
+		child.pid === undefined ? undefined : (child.pid as GroupLeaderPid);
+	if (leader) process.kill(-leader, "SIGTERM");
+}

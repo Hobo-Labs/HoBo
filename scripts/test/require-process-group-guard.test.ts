@@ -53,10 +53,11 @@ describe("require-process-group-guard", () => {
 			`${FIXTURES}/unguarded.ts:24:2`,
 			`${FIXTURES}/unguarded.ts:28:28`,
 			`${FIXTURES}/unguarded.ts:34:2`,
+			`${FIXTURES}/unguarded.ts:40:2`,
 		]);
 	});
 
-	it("accepts a spawned child's pid, a GroupLeaderPid, a pid checked against 2 and child.kill", () => {
+	it("accepts a spawned child's pid, a GroupLeaderPid (optionally nullable), a pid checked against 2 and child.kill", () => {
 		assert.deepEqual(findings("guarded.ts"), []);
 	});
 

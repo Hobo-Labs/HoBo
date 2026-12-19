@@ -174,12 +174,26 @@ function typedAsLeaderPid(
 		const name = definition.name;
 		const annotation =
 			"typeAnnotation" in name ? name.typeAnnotation?.typeAnnotation : null;
-		return (
-			annotation?.type === "TSTypeReference" &&
-			annotation.typeName.type === "Identifier" &&
-			annotation.typeName.name === LEADER_PID_BRAND
-		);
+		return annotation != null && namesLeaderPid(annotation);
 	});
+}
+
+function namesLeaderPid(annotation: ESTree.TSType): boolean {
+	if (annotation.type === "TSUnionType")
+		return (
+			annotation.types.some(namesLeaderPid) &&
+			annotation.types.every(
+				(member) =>
+					member.type === "TSUndefinedKeyword" ||
+					member.type === "TSNullKeyword" ||
+					namesLeaderPid(member),
+			)
+		);
+	return (
+		annotation.type === "TSTypeReference" &&
+		annotation.typeName.type === "Identifier" &&
+		annotation.typeName.name === LEADER_PID_BRAND
+	);
 }
 
 function guardedGroup(

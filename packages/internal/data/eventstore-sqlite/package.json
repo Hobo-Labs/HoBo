@@ -26,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@hobo/fleet-core": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"typescript": "^6.0.3",

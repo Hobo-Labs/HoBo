@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	openSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -173,7 +174,9 @@ export function killCodeMutants(options: {
 	env?: (scratch: string) => Record<string, string>;
 	timeoutMs?: number;
 }): void {
-	const directory = mkdtempSync(path.join(os.tmpdir(), "hobo-code-mutants-"));
+	const directory = realpathSync(
+		mkdtempSync(path.join(os.tmpdir(), "hobo-code-mutants-")),
+	);
 	try {
 		const scratch = path.join(directory, options.pkg);
 		const pkg = path.join(REPO_ROOT, options.pkg);
@@ -210,15 +213,12 @@ export function killCodeMutants(options: {
 				[
 					path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"),
 					"run",
-					test,
-					"--root",
-					scratch,
-					"--config",
-					options.config,
+					path.join(scratch, test),
+					`--root=${scratch}`,
+					`--config=${options.config}`,
 					"--maxWorkers=1",
 					"--no-file-parallelism",
-					"--testNamePattern",
-					pattern,
+					`--testNamePattern=${pattern}`,
 				],
 				{
 					cwd: REPO_ROOT,

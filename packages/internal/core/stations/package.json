@@ -19,6 +19,10 @@
 		"./station": {
 			"types": "./dist/station.d.ts",
 			"default": "./dist/station.js"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
 		}
 	},
 	"publishConfig": {

@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type {
 	ActualCost,
 	CostReconciliationInput,
@@ -81,9 +82,6 @@ function invalidSign(item: Allocation & Pick<EstimatedCost, "minorUnits">) {
 	return item.category === "refund" || item.category === "discount"
 		? item.minorUnits > 0
 		: item.minorUnits < 0;
-}
-function compareText(a: string, b: string) {
-	return a < b ? -1 : a > b ? 1 : 0;
 }
 function scopeOf(event: Scope) {
 	return JSON.stringify([
@@ -211,7 +209,7 @@ function readPeriod(period: PlacementPeriod, asOf: number) {
 	const observed = new Map<string, { minorUnits: number; count: number }>();
 	const metered = new Set<string>();
 	for (const [id, charge] of [...unique].sort(([a], [b]) =>
-		compareText(a, b),
+		compareCodeUnits(a, b),
 	)) {
 		const meterKey = charge.usageId?.trim()
 			? key(charge.provider, charge.usageId)
@@ -343,7 +341,7 @@ export function reviewPlacementCosts(
 		.sort(
 			(a, b) =>
 				Math.abs(b.delta) - Math.abs(a.delta) ||
-				compareText(a.resource, b.resource),
+				compareCodeUnits(a.resource, b.resource),
 		);
 	let savingsMinorUnits: number | null = null;
 	const previous = baseline && readPeriod(baseline, asOfMs);

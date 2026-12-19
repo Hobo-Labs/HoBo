@@ -1,5 +1,6 @@
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { compareInstants, instant } from "@hobo/core/order";
 import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -50,7 +51,11 @@ export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				compareInstants(instant(r.observedAt + n.maxAge), instant(n.now)) < 0,
+		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
 	if (stale.length) {

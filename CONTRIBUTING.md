@@ -143,11 +143,18 @@ can commit the merge against the bottom PR's base without overriding
 lands as one commit with a `(#N)` subject; CI checks that commit as its own
 layer too. A layer that already contains its parent is checked by its net
 diff against that parent, so a stack folded into the bottom PR in one merge
-is still checked layer by layer. When you merge `main` into a stack, resolving
+is still checked layer by layer. That holds when the parent is merged up
+into a layer that already holds folded layers above it: each folded layer
+keeps its own check. When you merge `main` into a stack, resolving
 a file that both `main` and the stack changed counts as its own layer.
+Files git cannot merge on its own are checked one package at a time, together
+with any other change the merge makes inside those packages.
 The hook checks an ordinary commit on the bottom PR of a folded stack the same
 way, layer by layer.
 CI checks the PR merged into `main` with the same layers as the PR itself.
+A layer counts only the files the PR still changes against its base, so the
+commits of a parent layer that was squash-merged into `main` stop counting once
+`main` is merged into the stack.
 
 ## Pull request expectations
 
@@ -170,7 +177,11 @@ for one stack and `--max=N` to cap the layers. A draft layer holds itself and
 everything above it. When a layer is not a descendant of the layer below it,
 `stack:land` lands the layers under it first, and that layer becomes the
 bottom of the remaining stack. Any other refusal stops before queueing and
-names the layer to fix. It merges with merge commits only once both the repository settings and
+names the layer to fix. An open PR that belongs to no stack is reported rather
+than skipped: `orphaned` when the branch under it is neither `main` nor an open
+PR's branch (usually the branch of a layer that already merged, which GitHub
+keeps as the base until it is deleted), and `held` when its stack forks. With
+`--pr=N` on such a PR, `stack:land` lands nothing and exits 1. It merges with merge commits only once both the repository settings and
 the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
 requires squashing, it merges each layer into the one below with a merge commit
 itself, top down, and then queues the `main`-based PR alone. GitHub refuses its

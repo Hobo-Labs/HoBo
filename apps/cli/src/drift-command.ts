@@ -1,6 +1,6 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
-import type { CommandModule, YardRuntime } from "@hobo/commands";
+import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import {
 	DEFAULT_TENANT,
 	deploymentIdFor,
@@ -9,7 +9,6 @@ import {
 import {
 	collectStream,
 	currentFenceToken,
-	deploymentViewProjection,
 	type IacProgram,
 } from "@hobo/control-plane";
 import type { CloudProvider, EventInput, PrincipalRef } from "@hobo-labs/core";
@@ -24,12 +23,19 @@ import {
 	selectPulumiEstateAdapter,
 } from "./compose.js";
 import { describeDeployTarget } from "./deploy-preflight.js";
+import {
+	type DeploymentRecord,
+	type DeploymentRecords,
+	isLiveDeployment,
+	liveDeploymentKeys,
+	unhandledDeploymentMode,
+} from "./deployment-records.js";
+import { openDeploymentRecords } from "./deployment-records-adapter.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 
 export interface DriftCommandDeps {
 	readonly runtime?: YardRuntime;
-	// The realize()-capable CloudProviders the IaC bridge drives. Defaults to the
-	// same @hobo/provider-cloudflare the default runtime registers.
+	readonly records?: DeploymentRecords;
 	readonly providers?: readonly CloudProvider[];
 	readonly env?: Record<string, string | undefined>;
 	readonly adapter?: PulumiAutomationAdapter;
@@ -40,8 +46,7 @@ export interface DriftCommandDeps {
 export const DRIFT_CHECKED_EVENT = "drift.Checked";
 export const DRIFT_DETECTED_EVENT = "drift.Detected";
 
-// domain-view: one per-resource drift verdict derived by comparing the declared
-// manifest against the state the IaC backend actually holds.
+// domain-view:
 export type DriftKind = "missing" | "orphaned" | "diverged";
 
 interface ResourceDrift {
@@ -55,6 +60,50 @@ function isEngineUnavailable(error: Error): error is Error & { code: string } {
 	return (
 		error instanceof Error && error.name === "PulumiEngineUnavailableError"
 	);
+}
+
+function withoutIacState(
+	record: DeploymentRecord,
+	data: {
+		readonly command: string;
+		readonly backend: string;
+		readonly deploymentId: string;
+		readonly checked: number;
+		readonly live: readonly string[];
+	},
+): CommandResult {
+	switch (record.mode) {
+		case "yard":
+			return {
+				ok: true,
+				status: "no_deployment",
+				code: "HOBO_OK",
+				message: `hobo drift: deployment "${data.deploymentId}" holds no resources to compare.`,
+				data,
+			};
+		case "local":
+			return {
+				ok: true,
+				status: "local",
+				code: "HOBO_OK",
+				message: `hobo drift: ${record.receipt.bindleName} runs locally at ${record.receipt.primaryUrl}; a local deployment holds no IaC state to compare.`,
+				data: { ...data, mode: "local", primaryUrl: record.receipt.primaryUrl },
+			};
+		case "promotion":
+			return {
+				ok: true,
+				status: "promotion",
+				code: "HOBO_OK",
+				message: `hobo drift: HoBo CD promotion ${record.promotion.promotionId} holds this deployment; run \`hobo cd status\` for its state.`,
+				data: {
+					...data,
+					mode: "promotion",
+					promotionId: record.promotion.promotionId,
+				},
+			};
+		default:
+			return unhandledDeploymentMode(record);
+	}
 }
 
 export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
@@ -96,11 +145,11 @@ export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
 
 			const deploymentId = deploymentIdFor(projectDir);
 			const stream = `deployment:${deploymentId}`;
-			const snapshot = await deploymentViewProjection.rebuildFromZero(
-				runtime.store,
-				stream,
-			);
-			const row = deploymentViewProjection.get(snapshot, deploymentId);
+			const records =
+				deps.records ?? openDeploymentRecords({ store: runtime.store });
+			const set = await records.read(projectDir, deploymentId);
+			const live = liveDeploymentKeys(set.records);
+			const row = set.records.find((record) => record.mode === "yard")?.view;
 
 			const adapter = selectPulumiEstateAdapter({
 				store: runtime.store,
@@ -151,29 +200,24 @@ export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
 			const held = new Map(estate.map((state) => [state.resource, state]));
 
 			if (held.size === 0 && Object.keys(row?.resources ?? {}).length === 0) {
-				const { readLocalDeployment } = await import("./local-deployment.js");
-				const local = await readLocalDeployment(projectDir);
-				if (local)
-					return {
-						ok: true,
-						status: "local",
-						code: "HOBO_OK",
-						message: `hobo drift: ${local.bindleName} runs locally at ${local.primaryUrl}; a local deployment holds no IaC state to compare.`,
-						data: {
-							command: "drift",
-							backend,
-							deploymentId,
-							checked: 0,
-							mode: "local",
-							primaryUrl: local.primaryUrl,
-						},
-					};
+				const data = {
+					command: "drift",
+					backend,
+					deploymentId,
+					checked: 0,
+					live,
+				};
+				const other =
+					set.records.find(
+						(record) => record.mode !== "yard" && isLiveDeployment(record),
+					) ?? set.records.find((record) => record.mode !== "yard");
+				if (other) return withoutIacState(other, data);
 				return {
 					ok: true,
 					status: "no_deployment",
 					code: "HOBO_OK",
 					message: `hobo drift: nothing deployed for "${deploymentId}" — run \`hobo up\` (or \`hobo import\`) first.`,
-					data: { command: "drift", backend, deploymentId, checked: 0 },
+					data,
 				};
 			}
 
@@ -318,6 +362,7 @@ export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
 					command: "drift",
 					backend,
 					deploymentId,
+					live,
 					checked: results.length,
 					drifted,
 					missing,

@@ -24,6 +24,8 @@ jobs:
       contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      github: ubuntu-latest
 
   publish:
     name: Publish local deps image (non-blocking)
@@ -60,6 +62,8 @@ jobs:
       contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      github: ubuntu-latest
 
   runner-image:
     name: Publish worker image if GHCR lacks it (non-blocking)

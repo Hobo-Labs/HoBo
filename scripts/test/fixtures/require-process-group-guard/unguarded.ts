@@ -33,3 +33,9 @@ type LeaderPid = number & { readonly brand: "LeaderPid" };
 export function stopOtherBrand(group: LeaderPid): void {
 	process.kill(-group, "SIGTERM");
 }
+
+type GroupLeaderPid = number & { readonly brand: "GroupLeaderPid" };
+
+export function stopWidenedLeader(group: number | GroupLeaderPid): void {
+	process.kill(-group, "SIGTERM");
+}

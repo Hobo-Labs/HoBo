@@ -24,6 +24,10 @@ import {
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import {
+	handLocalControlToken,
+	LOCAL_DEPLOYMENT_WORKER_STDIO,
+} from "../src/local-control-token.js";
+import {
 	readLocalDeployment,
 	startLocalDeployment,
 } from "../src/local-deployment.js";
@@ -287,11 +291,11 @@ export default bindle('sample', b => ({web: b.web(() => () => new Response('appr
 			[],
 			{
 				cwd,
-				stdio: ["ignore", "ignore", "ignore", "ipc"],
+				stdio: LOCAL_DEPLOYMENT_WORKER_STDIO,
 				execArgv: ["--import", typescriptLoaderFile()],
-				env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: "fixture-token" },
 			},
 		);
+		handLocalControlToken(worker, "fixture-token");
 		const exited = once(worker, "exit").catch(() => undefined);
 		try {
 			const message = once(worker, "message", {
@@ -351,11 +355,11 @@ it("the persistent worker refuses a corrupted approved snapshot", async () => {
 			[],
 			{
 				cwd,
-				stdio: ["ignore", "ignore", "ignore", "ipc"],
+				stdio: LOCAL_DEPLOYMENT_WORKER_STDIO,
 				execArgv: ["--import", typescriptLoaderFile()],
-				env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: "fixture-token" },
 			},
 		);
+		handLocalControlToken(worker, "fixture-token");
 		const exited = once(worker, "exit").catch(() => undefined);
 		try {
 			const message = once(worker, "message", {
