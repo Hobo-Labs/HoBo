@@ -399,6 +399,9 @@ and carry the service's header placeholder, or no `Authorization` header when
 the proxy adds the credential. The route is renewed five minutes before the
 session expires. When the MCP server or the owner's store session closes,
 HoBo revokes the session, stops the proxy and deletes its data directory.
+The close fails with `RevocationUnconfirmedError` (`revocation-unconfirmed`)
+when Infisical did not answer a session revoke with success, including a
+`404`, so a session that may still be live is never reported as ended.
 
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and
@@ -820,7 +823,9 @@ policy naming `main`. A missing environment, API error, or different settings
 fail the job. The deploy job selects only `reader` in
 `hobo-ci-deploy`; the app-credentials job selects only `writer` in
 `hobo-ci-app-credentials`. Without `--identity`, local verification retains all
-applicable checks.
+applicable checks. Each check revokes the access token it signed in with; a
+revoke Infisical does not answer with `200` fails that check and adds the
+revoke failure to its detail, keeping the check's own finding.
 
 Each selected verify command must finish before the summary step runs
 (`|| status=$?` under bash `-e`); otherwise a non-zero exit hides the JSON. The
@@ -906,7 +911,9 @@ the form, opened in the `hobo-mcp` process and written with a one-use
 `capture_secret`, `secret_capture_status`, `end_secret_capture`, and the
 form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`, and sent with the form token the capture result gives
-the view in `_meta`). `HOBO_SECRET_STORE_PROJECT` names the relay project
+the view in `_meta`). A writer session revoke that Infisical does not
+confirm fails `end_secret_capture`, the next writer authorization, or a write
+after the session lapses with the revoke's code, instead of being dropped. `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).

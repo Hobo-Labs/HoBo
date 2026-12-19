@@ -6,6 +6,14 @@ import {
 	type OwnerAgentVault,
 } from "@hobo/ci";
 import {
+	type ProviderIssuedId,
+	providerIssuedId,
+	type RevocationOutcome,
+	RevocationUnconfirmedError,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
+import {
 	type AgentVaultService,
 	type AgentVaultSessionService,
 	InfisicalError,
@@ -92,7 +100,7 @@ type Discovered = Readonly<{
 
 type Opened = Readonly<{
 	services: readonly string[];
-	sessionId: string;
+	sessionId: ProviderIssuedId;
 	credentials: ReadonlyMap<string, ServiceCredential>;
 	proxy: AgentVaultProxyProcess;
 	transport: HttpTransport;
@@ -187,6 +195,20 @@ export function createAgentVaultBroker(
 	let opened: Opened | undefined;
 	let queue: Promise<unknown> = Promise.resolve();
 	let closed = false;
+	const unconfirmed: string[] = [];
+
+	async function revokeSession(
+		sessionId: ProviderIssuedId,
+	): Promise<RevocationOutcome> {
+		try {
+			await api.revokeSession(sessionId);
+			return revoked(sessionId);
+		} catch (error) {
+			const reason = `Infisical did not confirm the revoke of Agent Vault session ${sessionId} (${error instanceof InfisicalError ? error.code : "request failed"})`;
+			unconfirmed.push(reason);
+			return revocationUnknown(reason);
+		}
+	}
 
 	async function discover(): Promise<Discovered> {
 		const projects = await api.listProjects();
@@ -220,7 +242,7 @@ export function createAgentVaultBroker(
 	async function shut(current: Opened | undefined): Promise<void> {
 		if (current === undefined) return;
 		await current.closeFetch();
-		await api.revokeSession(current.sessionId).catch(() => undefined);
+		await revokeSession(current.sessionId);
 		await current.proxy.stop().catch(() => undefined);
 	}
 
@@ -229,12 +251,13 @@ export function createAgentVaultBroker(
 		services: ReadonlySet<string>,
 	): Promise<Opened> {
 		const serviceNames = [...services];
-		const session = await api.createSession({
+		const created = await api.createSession({
 			projectId: project.projectId,
 			services: serviceNames,
 			ttl: SESSION_TTL,
 			label: SESSION_LABEL,
 		});
+		const session = { ...created, id: providerIssuedId(created.id) };
 		let proxy: AgentVaultProxyProcess | undefined;
 		try {
 			const described = await api.sessionServices(session.token);
@@ -300,7 +323,7 @@ export function createAgentVaultBroker(
 			});
 		} catch (error) {
 			await proxy?.stop().catch(() => undefined);
-			await api.revokeSession(session.id).catch(() => undefined);
+			await revokeSession(session.id);
 			throw error;
 		}
 	}
@@ -408,6 +431,8 @@ export function createAgentVaultBroker(
 			const current = opened;
 			opened = undefined;
 			await shut(current);
+			if (unconfirmed.length > 0)
+				throw new RevocationUnconfirmedError(unconfirmed.join("; "));
 		},
 	};
 	return Object.freeze(broker);
