@@ -498,3 +498,7 @@ requires an explicit unpriced policy and authenticated exclusive scope; the
 result discloses `bypassed` budget evaluation and an unbounded held exposure,
 never a numeric rank or cap. An ambiguous result retains that exposure and
 stops execution until reconciliation.
+
+## Ordering
+
+Candidate rankings and decision vectors are total orders, identifiers sort by UTF-16 code units from `@hobo/core/order`, and route recovery compares expiry and observation times as instants rather than raw numbers.
