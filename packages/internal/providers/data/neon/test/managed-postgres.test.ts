@@ -386,6 +386,16 @@ describe("account-owned Neon PostgreSQL", () => {
 
 	it("serializes concurrent create attempts with different retry keys for one resource", async () => {
 		const f = fixture();
+		const claim = f.options.journal.claim.bind(f.options.journal);
+		let firstClaimed: () => void = () => undefined;
+		const firstClaim = new Promise<void>((resolve) => {
+			firstClaimed = resolve;
+		});
+		f.options.journal.claim = async (input) => {
+			const outcome = await claim(input);
+			firstClaimed();
+			return outcome;
+		};
 		const resolver = createNeonManagedPostgresResolver(f.options);
 		const changed = {
 			...request,
@@ -393,7 +403,7 @@ describe("account-owned Neon PostgreSQL", () => {
 		};
 		const results = await Promise.allSettled([
 			resolver.reconcile(request, f.transport),
-			resolver.reconcile(changed, f.transport),
+			firstClaim.then(() => resolver.reconcile(changed, f.transport)),
 		]);
 		expect(
 			results.filter((result) => result.status === "fulfilled"),
