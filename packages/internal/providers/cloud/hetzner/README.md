@@ -124,7 +124,8 @@ verify the served artifact. Explicit non-sensitive `userData` can bootstrap a se
 
 Static catalog prices are marked `pricingStatus: "estimate"`; production budgets
 require current account-scoped bounds. The lifecycle regression suite and actual
-`#CostFact` CUE fixtures protect these identity, state and financial boundaries.
+`#CostFact` CUE fixtures protect these identity, state and financial boundaries. `test/hosting-price-schema.test.ts` vets them with the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 Hetzner's collections accept an exact `?name=` filter, so "does my resource
 already exist" is one bounded call rather than a paged scan — a nicer property
