@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	createInfisicalClient,
+	type InfisicalClient,
+	InfisicalError,
 	oidcAuth,
 	parseInfisicalBinding,
 } from "../src/index.js";
@@ -31,8 +33,30 @@ function sequences(length: number): Unconfirmed[][] {
 }
 
 const CASES = [0, 1, 2, 3].flatMap(sequences);
+const FIRST_CALLS = ["revoke", "signOut"] as const;
+type Call = (typeof FIRST_CALLS)[number];
 
-async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
+async function endSession(
+	runtime: InfisicalClient,
+	call: Call,
+): Promise<InfisicalError | undefined> {
+	if (call === "signOut") {
+		const ended = await runtime.signOut();
+		return ended.signedOut ? undefined : ended.error;
+	}
+	try {
+		await runtime.revoke();
+		return undefined;
+	} catch (error) {
+		expect(error).toBeInstanceOf(InfisicalError);
+		return error instanceof InfisicalError ? error : undefined;
+	}
+}
+
+async function revokeUntilConfirmed(
+	answers: readonly Unconfirmed[],
+	first: Call,
+) {
 	const fake = createFakeInfisical();
 	fake.identities.push({
 		kind: "oidc",
@@ -93,32 +117,33 @@ async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
 	const [token] = fake.issuedTokens;
 	let calls = 0;
 	for (;;) {
+		const call = FIRST_CALLS[(FIRST_CALLS.indexOf(first) + calls) % 2] ?? first;
 		calls++;
 		expect(calls).toBeLessThanOrEqual(answers.length + 1);
-		try {
-			await runtime.revoke();
-			break;
-		} catch {
-			expect(fake.revokedTokens).toEqual([]);
-		}
+		if ((await endSession(runtime, call)) === undefined) break;
+		expect(fake.revokedTokens).toEqual([]);
 	}
 	const sentBeforeSettled = presented.length;
-	await runtime.revoke();
+	expect(await endSession(runtime, "signOut")).toBeUndefined();
+	expect(await endSession(runtime, "revoke")).toBeUndefined();
 	return { token, presented, sentBeforeSettled, fake };
 }
 
 describe("an Infisical token revoke that the server has not confirmed", () => {
-	it(`keeps and re-sends the token until a 200, for all ${CASES.length} answer sequences`, async () => {
-		for (const answers of CASES) {
-			const { token, presented, sentBeforeSettled, fake } =
-				await revokeUntilConfirmed(answers);
-			expect(presented, JSON.stringify(answers)).toEqual(
-				Array(answers.length + 1).fill(token),
-			);
-			expect(fake.revokedTokens, JSON.stringify(answers)).toEqual([token]);
-			expect(presented, JSON.stringify(answers)).toHaveLength(
-				sentBeforeSettled,
-			);
-		}
+	it(`keeps and re-sends the token until a 200, for all ${CASES.length} answer sequences through revoke and signOut`, async () => {
+		for (const answers of CASES)
+			for (const first of FIRST_CALLS) {
+				const { token, presented, sentBeforeSettled, fake } =
+					await revokeUntilConfirmed(answers, first);
+				expect(presented, JSON.stringify([first, answers])).toEqual(
+					Array(answers.length + 1).fill(token),
+				);
+				expect(fake.revokedTokens, JSON.stringify([first, answers])).toEqual([
+					token,
+				]);
+				expect(presented, JSON.stringify([first, answers])).toHaveLength(
+					sentBeforeSettled,
+				);
+			}
 	});
 });

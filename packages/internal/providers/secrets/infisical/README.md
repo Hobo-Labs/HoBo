@@ -46,9 +46,11 @@ take it explicitly.
   `revoke()` ends a token the client obtained by logging in (never one its
   owner supplied) and forgets it only after Infisical's documented 200, so a
   failed revoke throws, keeps the token and sends the request again on the
-  next call (`test/revoke-retry.model.test.ts` checks every sequence of up to
-  three unconfirmed answers: 401, 403, 404, 429, 500, 503, a network error or a
-  timeout); `forBinding(binding)` binds the same sign-in to another
+  next call. `signOut()` sends the same revoke and returns
+  `{ signedOut: false, error }` instead of throwing; no call forgets a token
+  without that 200 (`test/revoke-retry.model.test.ts` checks every sequence of
+  up to three unconfirmed answers, 401, 403, 404, 429, 500, 503, a network
+  error or a timeout, through both calls); `forBinding(binding)` binds the same sign-in to another
   project or folder on the same origin. The `hobo-mcp` secret capture uses all
   three for its one-use writer session: a Universal Auth client secret with
   `numUsesLimit: 1` spent by one login, writes to the relay's folder and the
@@ -59,7 +61,9 @@ take it explicitly.
   host revalidates the exact lease and reserves and claims each request. The
   project response must name the enrolled organization. The host independently
   verifies that organization's root, because Infisical returns the caller's
-  root-org plan.
+  root-org plan. Each observation ends with a funded revoke of its access
+  token; when that revoke is not confirmed the observation rejects, the token
+  is kept, and the next observation reuses it and revokes it again.
   The returned limits are provider reports with freshness unverified: Infisical
   may serve a cached or fallback plan without identifying it. This observation
   does not establish available shared-IP capacity, pricing, final usage, or
