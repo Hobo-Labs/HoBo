@@ -81,7 +81,7 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**", "apps/**"],
+			files: ["packages/**", "apps/**", "scripts/**"],
 			jsPlugins: [
 				{
 					name: "anti-slop-hobo",

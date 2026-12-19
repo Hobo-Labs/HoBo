@@ -20,7 +20,12 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import {
+	createServer,
+	type IncomingMessage,
+	type Server,
+	type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
@@ -33,6 +38,7 @@ import {
 	type RoutingPlanId,
 	type TrafficRoutingPort,
 } from "../../packages/internal/core/kernel/src/index.js";
+import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
@@ -190,12 +196,15 @@ function startUptimeProbe(
 	};
 }
 
-function listen(server: Server): Promise<string> {
+function listen(
+	handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+): Promise<Readonly<{ server: Server; url: string }>> {
+	const server = createServer(guardLoopbackRequests(handler));
 	return new Promise((resolve) => {
 		server.listen(0, "127.0.0.1", () => {
 			// SAFETY: assertion to `ddress() as AddressInfo; res` is required at this boundary.
 			const { port } = server.address() as AddressInfo;
-			resolve(`http://127.0.0.1:${port}`);
+			resolve({ server, url: `http://127.0.0.1:${port}` });
 		});
 	});
 }
@@ -224,7 +233,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 	const checkout = checkoutApplication.entrypoint("web")?.();
 	if (!checkout) throw new Error("Checkout requires its web entry point");
 	const backend = (version: string) =>
-		createServer(async (req, res) => {
+		listen(async (req, res) => {
 			const response = checkout(
 				new Request(new URL(req.url ?? "/", "http://checkout.invalid"), {
 					method: req.method ?? "GET",
@@ -234,10 +243,10 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 			res.statusCode = response.status;
 			res.end(await response.text());
 		});
-	const backendA = backend("A");
-	const backendB = backend("B");
-	const backendAUrl = `${await listen(backendA)}/checkout`;
-	const backendBUrl = `${await listen(backendB)}/checkout`;
+	const { server: backendA, url: backendAOrigin } = await backend("A");
+	const { server: backendB, url: backendBOrigin } = await backend("B");
+	const backendAUrl = `${backendAOrigin}/checkout`;
+	const backendBUrl = `${backendBOrigin}/checkout`;
 
 	const port = createSimpleTrafficRouting();
 	let activePlanId: RoutingPlanId | undefined;
@@ -255,7 +264,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 		select: port.select.bind(port),
 	};
 
-	const proxy = createServer(async (req, res) => {
+	const { server: proxy, url: proxyOrigin } = await listen(async (req, res) => {
 		try {
 			if (!activePlanId) throw new Error("no active routing plan");
 			const sample = req.headers["x-hobo-fixture-sample"];
@@ -272,7 +281,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 			res.end(String(error));
 		}
 	});
-	const probeUrl = `${await listen(proxy)}/checkout`;
+	const probeUrl = `${proxyOrigin}/checkout`;
 
 	const topology: RoutingTopology = {
 		service: "staging-site",
