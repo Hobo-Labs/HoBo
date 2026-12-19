@@ -238,3 +238,7 @@ the VM-plus-block-storage form can be declared and assessed. They are catalog
 only: both ids are in `GCP_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
 nothing here provisions either. `GCP_HOST_FORMS` cites the vendor's
 documentation for the VM and for the attached volume.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.
