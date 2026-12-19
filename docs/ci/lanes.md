@@ -163,7 +163,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     which only GitHub-hosted runners answer. The job reuses the validation
     steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
     `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
-    differ from the planner's, and uploads `validation-part-docker`, which
+    differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
+    unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
     finishes, so in a plan that does not split the Docker lanes run after
     the other lanes rather than beside them.
