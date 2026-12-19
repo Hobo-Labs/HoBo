@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
@@ -142,7 +143,11 @@ export function reach(
 	entries: readonly string[],
 	tree: Tree,
 ): { files: Set<string>; dirs: Set<string> } | { unscoped: string } {
-	const byName = new Map(tree.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		tree.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const byDepth = [...tree.workspaces].sort(
 		(a, b) => b.dir.length - a.dir.length,
 	);

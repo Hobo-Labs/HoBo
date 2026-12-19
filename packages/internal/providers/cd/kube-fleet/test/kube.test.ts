@@ -267,6 +267,23 @@ describe("plan resource → Kubernetes object", () => {
 		});
 	});
 
+	it("keeps a label named __proto__ as data", () => {
+		const resolved = resolvedSet("camp-a", [
+			{
+				name: "cfg",
+				productId: "configmap",
+				params: {
+					data: { LOG: "info" },
+					labels: JSON.parse('{"__proto__":"web"}'),
+				},
+			},
+		]);
+		const [object] = renderObjects(resolved, "default");
+		expect(JSON.stringify(object?.body)).toContain(
+			'"labels":{"__proto__":"web"}',
+		);
+	});
+
 	it("strips status and server-managed metadata from a manifest", () => {
 		const resolved = resolvedSet("camp-a", [
 			{
