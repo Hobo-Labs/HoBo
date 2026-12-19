@@ -553,4 +553,21 @@ describe("installInternalRouter", () => {
 		expect(outer.seen).toHaveLength(1);
 		disposeOuter();
 	});
+
+	it("keeps the open router when an earlier router is disposed first", async () => {
+		const before = globalThis.fetch;
+		const outer = echo();
+		const inner = echo();
+		const disposeOuter = installInternalRouter(
+			new Map([["api", outer.handler]]),
+		);
+		const disposeInner = installInternalRouter(
+			new Map([["api", inner.handler]]),
+		);
+		disposeOuter();
+		await fetch(`http://a.${INTERNAL_ROUTER_HOST}/api`);
+		expect(inner.seen).toHaveLength(1);
+		disposeInner();
+		expect(globalThis.fetch).toBe(before);
+	});
 });

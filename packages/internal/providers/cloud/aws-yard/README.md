@@ -674,3 +674,9 @@ admission, while the bounded model checks selection and accounting under its
 stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
+
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
