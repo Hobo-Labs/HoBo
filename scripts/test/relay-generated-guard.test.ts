@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { isSchemaToolsOutput } from "../checks/generated-output-paths.mts";
+
 const guard = fileURLToPath(
 	new URL("../checks/generated-files.mts", import.meta.url),
 );
@@ -62,4 +64,22 @@ it("permits a regenerated relay catalog with its offer source", () => {
 	assert.equal(runGuard([input, output]), 0);
 	assert.notEqual(runGuard([output]), 0);
 	assert.notEqual(runGuard([input, output, relayOutput]), 0);
+});
+
+it("lets codegen confirm schema-tools output under every discovery root", () => {
+	for (const file of [
+		"packages/core/src/_generated/cue/parse.ts",
+		"packages/internal/core/kernel/src/_generated/a_pb.ts",
+		"packages/internal/providers/ci/vercel/src/_generated/a_pb.ts",
+		"apps/relay/src/_generated/a_pb.ts",
+		"examples/ci-runner-balancing/src/_generated/cue/data_models/parse.ts",
+		"tools/schema-tools/src/_generated/a_pb.ts",
+	])
+		assert.equal(isSchemaToolsOutput(file), true, file);
+	for (const file of [
+		"examples/a/b/src/_generated/a_pb.ts",
+		"other/src/_generated/a_pb.ts",
+		"examples/a/_generated/a_pb.ts",
+	])
+		assert.equal(isSchemaToolsOutput(file), false, file);
 });

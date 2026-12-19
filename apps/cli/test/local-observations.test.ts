@@ -93,6 +93,35 @@ it("orders releases by request time, pages them and keeps only failures as incid
 	]);
 });
 
+it("lists the running local lease among the deployments by its start time", async () => {
+	const started = create(LocalDeploymentReceiptSchema, {
+		...receipt,
+		startedAt: "2026-12-17T10:02:30Z",
+	});
+	const releases = await host({ deployment: async () => started })[
+		"monitoring-releases"
+	]?.(request());
+	expect(releases?.rows.map((row) => [row.seq, row.state])).toEqual([
+		[1, "healthy"],
+		[2, "failed"],
+		[3, "healthy"],
+		[4, "running"],
+	]);
+	expect(releases?.rows[2]).toMatchObject({
+		metric: "deployment",
+		observedAtMs: Date.parse("2026-12-17T10:02:30Z"),
+	});
+	const stopped = await host({
+		deployment: async () => started,
+		alive: () => false,
+	})["monitoring-releases"]?.(request());
+	expect(stopped?.rows[2]?.state).toBe("unhealthy");
+	const incidents = await host({ deployment: async () => started })[
+		"monitoring-incidents"
+	]?.(request());
+	expect(incidents?.rows).toHaveLength(1);
+});
+
 it("refuses reads for another project and surfaces an unavailable journal", async () => {
 	const projections = host({
 		promotions: async () => {

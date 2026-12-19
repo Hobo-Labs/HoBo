@@ -72,7 +72,8 @@ rejects malformed traceparents, `parseCapturedSpan` rejects unfinished spans,
 pre-epoch or end-before-start timestamps, bad ids, and unknown kinds (all as
 `TrajectoryCaptureParseError`), and `assembleTrajectory` re-parses every span
 record before the result round-trips core's generated `Trajectory` shape via
-`parseTrajectory`.
+`parseTrajectory`. Span attributes are built with `Object.fromEntries`, so an
+attribute named `__proto__` stays data.
 
 ## Position in the event architecture
 

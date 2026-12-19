@@ -97,13 +97,16 @@ describe("presence, the thing a proto3 default silently eats", () => {
 	type JsonValue = string | number | boolean | null | JsonValue[] | JsonRecord;
 	type JsonRecord = { readonly [key: string]: JsonValue };
 	function encodeUnderImplicitPresence(intent: JsonRecord) {
-		const out: JsonRecord = {};
-		for (const [key, value] of Object.entries(intent)) {
-			if (value === "" || value === 0 || value === false) continue;
-			if (Array.isArray(value) && value.length === 0) continue;
-			if (value === undefined) continue;
-			out[key] = value;
-		}
+		const out: JsonRecord = Object.fromEntries(
+			Object.entries(intent).filter(
+				([, value]) =>
+					value !== "" &&
+					value !== 0 &&
+					value !== false &&
+					!(Array.isArray(value) && value.length === 0) &&
+					value !== undefined,
+			),
+		);
 		return out;
 	}
 

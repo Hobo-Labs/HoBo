@@ -10,6 +10,10 @@ import {
 	createInspectCommand,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
+import {
+	RUNNING_LOCAL_DEPLOYMENT,
+	writeRunningLocalDeployment,
+} from "./helpers/local-deployment-receipt.js";
 
 const HELLO_BINDLE = {
 	schema: "hobo.manifest/v1",
@@ -176,6 +180,48 @@ describe("createInspectCommand", () => {
 			expect(inspect.ok).toBe(true);
 			expect(inspect.status).toBe("no_history");
 			expect(inspect.data.found).toBe(false);
+		});
+	});
+
+	it("renders the running local deployment that `hobo up` recorded in the project", async () => {
+		await withProject(async (cwd) => {
+			const cli = createComposedHoboCli();
+			await writeRunningLocalDeployment(cwd);
+
+			const inspect = envelope(
+				(await cli.run(["inspect", "--json"], { cwd })).stdout,
+			);
+			expect(inspect.ok).toBe(true);
+			expect(inspect.status).toBe("deployed");
+			expect(inspect.data).toMatchObject({
+				...RUNNING_LOCAL_DEPLOYMENT,
+				found: true,
+				mode: "local",
+				deploymentStatus: "deployed",
+			});
+		});
+	});
+
+	it("says a running local deployment has no recorded topology graph", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd);
+			const graph = envelope(
+				(
+					await createComposedHoboCli().run(["inspect", "graph", "--json"], {
+						cwd,
+					})
+				).stdout,
+			);
+			expect(graph).toMatchObject({
+				ok: true,
+				status: "local",
+				data: {
+					mode: "graph",
+					found: false,
+					local: true,
+					primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+				},
+			});
 		});
 	});
 

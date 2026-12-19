@@ -291,4 +291,23 @@ describe("what production serves, and what a Freight staged", () => {
 		expect(url.searchParams.get("limit")).toBe("100");
 		expect(url.searchParams.get("teamId")).toBe(TEAM);
 	});
+
+	it("keeps a __proto__ meta key as data", async () => {
+		const transport = scripted([
+			reply(200, {
+				deployments: [
+					{
+						uid: "dpl_staged",
+						meta: JSON.parse('{"__proto__":"x","hoboFreight":"frt_1"}'),
+					},
+				],
+			}),
+		]);
+		const client = createVercelClient({ token: TOKEN, fetch: transport.fetch });
+		const [found] = await client.listProjectDeployments({ project: PROJECT });
+		expect(Object.entries(found?.meta ?? {})).toEqual([
+			["__proto__", "x"],
+			["hoboFreight", "frt_1"],
+		]);
+	});
 });
