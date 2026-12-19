@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { propertyOverlay } from "../../packages/internal/core/kernel/src/scoped-overlay.ts";
 import {
 	asList,
 	asObject,
@@ -1516,14 +1517,14 @@ export async function lintActionsRepository(
 
 	const stdout: string[] = [];
 	const stderr: string[] = [];
-	const previousLog = console.log;
-	const previousError = console.error;
-	console.log = (...parts: unknown[]) => {
-		stdout.push(parts.map(String).join(" "));
-	};
-	console.error = (...parts: unknown[]) => {
-		stderr.push(parts.map(String).join(" "));
-	};
+	const capture = propertyOverlay(console).open({
+		log: (...parts: unknown[]) => {
+			stdout.push(parts.map(String).join(" "));
+		},
+		error: (...parts: unknown[]) => {
+			stderr.push(parts.map(String).join(" "));
+		},
+	});
 	try {
 		if (errors.length > 0) {
 			for (const error of errors) console.error(`ERR ${error}`);
@@ -1542,8 +1543,7 @@ export async function lintActionsRepository(
 			stderr: stderr.join("\n"),
 		};
 	} finally {
-		console.log = previousLog;
-		console.error = previousError;
+		capture.close();
 	}
 }
 
