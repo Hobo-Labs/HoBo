@@ -834,6 +834,11 @@ label {
 	text-align: left;
 	vertical-align: top;
 	border-bottom: 1px solid var(--ui-muted-foreground);
+	overflow-wrap: break-word;
+}
+
+[data-slot="data-table"] [data-token="long"] {
+	overflow-wrap: anywhere;
 }
 
 [data-slot="data-table"] th {
@@ -903,7 +908,6 @@ label {
 		gap: 0.75rem;
 		padding: 0.125rem 0;
 		border-bottom: none;
-		overflow-wrap: anywhere;
 	}
 
 	[data-slot="data-table"] td::before {
