@@ -217,6 +217,22 @@ describe("slot accumulation", () => {
 });
 
 describe("determinism", () => {
+	it("keeps a __proto__ label as data on Yards and Camps", () => {
+		const yard = buildYard("birch", "prod-eu", (y) => {
+			y.region("westeurope").web(containerApps);
+			y.label("__proto__", "polluted").label("tier", "public");
+			y.camp("api", (c) => c.production().label("__proto__", "camp"));
+		});
+		expect(Object.entries(yard.labels)).toEqual([
+			["__proto__", "polluted"],
+			["tier", "public"],
+		]);
+		const camp = buildCamp("api", (c) =>
+			c.production().label("__proto__", "camp"),
+		);
+		expect(Object.entries(camp.labels ?? {})).toEqual([["__proto__", "camp"]]);
+	});
+
 	it("does not let declaration order reach the Yard record", () => {
 		const forward = buildYard("birch", "prod-eu", (y) => {
 			y.region("westeurope").region("northeurope");

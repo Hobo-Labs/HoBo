@@ -66,35 +66,53 @@ function releaseState(state: PromotionState): Row["state"] {
 	}
 }
 
-function promotionRows(
-	promotions: readonly PromotionRecord[],
-	incidents: boolean,
-): readonly Row[] {
-	return promotions
-		.map((promotion) => ({
-			promotion,
-			observedAtMs: Date.parse(promotion.requestedAt),
-		}))
+type Unsequenced = Omit<Row, "seq">;
+
+function sequenced(rows: readonly Unsequenced[]): readonly Row[] {
+	return rows
 		.filter(
-			({ promotion, observedAtMs }) =>
-				Number.isSafeInteger(observedAtMs) &&
-				observedAtMs >= 0 &&
-				(!incidents || INCIDENT_STATES.includes(promotion.state)),
+			({ observedAtMs }) =>
+				Number.isSafeInteger(observedAtMs) && observedAtMs >= 0,
 		)
 		.sort(
 			(a, b) =>
-				a.observedAtMs - b.observedAtMs ||
-				a.promotion.promotionId.localeCompare(b.promotion.promotionId),
+				a.observedAtMs - b.observedAtMs || a.evidence.localeCompare(b.evidence),
 		)
-		.map(({ promotion, observedAtMs }, index) => ({
-			seq: index + 1,
-			observedAtMs,
+		.map((row, index) => ({ ...row, seq: index + 1 }));
+}
+
+function promotionRows(
+	promotions: readonly PromotionRecord[],
+	incidents: boolean,
+): readonly Unsequenced[] {
+	return promotions
+		.filter(
+			(promotion) => !incidents || INCIDENT_STATES.includes(promotion.state),
+		)
+		.map((promotion) => ({
+			observedAtMs: Date.parse(promotion.requestedAt),
 			evidence: digest("promotion", promotion.promotionId),
 			state: releaseState(promotion.state),
 			metric: "deployment",
 			revisionRef: digest("freight", promotion.freightId),
 			...(incidents ? { severity: "error" } : undefined),
 		}));
+}
+
+function leaseRows(
+	receipt: LocalDeploymentReceipt | undefined,
+	alive: (pid: number) => boolean,
+): readonly Unsequenced[] {
+	if (!receipt) return [];
+	return [
+		{
+			observedAtMs: Date.parse(receipt.startedAt),
+			evidence: digest("lease", receipt.leaseId, String(receipt.pid)),
+			state: alive(receipt.pid) ? "healthy" : "unhealthy",
+			metric: "deployment",
+			serviceRef: digest("service", receipt.primaryUrl),
+		},
+	];
 }
 
 export function createLocalObservationProjections(
@@ -129,10 +147,13 @@ export function createLocalObservationProjections(
 			];
 		}),
 		"monitoring-releases": bound(async ({ signal }) =>
-			promotionRows(await promotions(signal), false),
+			sequenced([
+				...promotionRows(await promotions(signal), false),
+				...leaseRows(await deployment(), alive),
+			]),
 		),
 		"monitoring-incidents": bound(async ({ signal }) =>
-			promotionRows(await promotions(signal), true),
+			sequenced(promotionRows(await promotions(signal), true)),
 		),
 	});
 }

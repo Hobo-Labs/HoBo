@@ -133,6 +133,23 @@ describe("bindings say what they point at", () => {
 		]);
 	});
 
+	it("refuses two plans with one resource name instead of typing a binding from either", () => {
+		assert.throws(
+			() =>
+				realizeResourcePlans([
+					{ name: "api", port: "compute", provider: "cloudflare" },
+					{ name: "api", port: "queue", provider: "cloudflare" },
+					{
+						name: "tick",
+						port: "schedule",
+						provider: "cloudflare",
+						deps: ["api"],
+					},
+				]),
+			/two deployment plans share the resource name api/u,
+		);
+	});
+
 	it("types each dependency with its sibling's resource class", () => {
 		const plans: ResourcePlan[] = [
 			{ name: "api", port: "compute", provider: "cloudflare" },
