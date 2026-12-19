@@ -45,7 +45,6 @@
 		"@hobo/data-wasm-sqlite": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*",
 		"@hobo/manifest-recipes": "workspace:*",
-		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-browser": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/sdk": "workspace:*",
@@ -56,6 +55,7 @@
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
 		"@hobo/example-try-site": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@noble/hashes": "2.4.0",
 		"rehype-autolink-headings": "^7.1.0",
 		"rehype-slug": "^6.0.0",

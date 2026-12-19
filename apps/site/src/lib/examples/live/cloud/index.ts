@@ -1,6 +1,4 @@
-import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { repoPath } from "@hobo/repo-root";
 import {
 	type CloudReceipt,
 	type CloudSource,
@@ -38,8 +36,9 @@ export async function deployCloud(
 					? []
 					: [
 							"--import",
-							pathToFileURL(
-								repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
+							new URL(
+								"../../../../../../../scripts/lib/ts-loader.mts",
+								import.meta.url,
 							).href,
 						],
 				workerData: input,

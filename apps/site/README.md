@@ -303,10 +303,12 @@ tests for UI changes; raw CSS output is not its own approval.
   original dark fill in both modes. Source art for the walk lives in `src/assets/`.
   The four original clouds still come from `public/parallax/clouds/`.
 - **No new JS-family files:** repo policy (AGENTS.md) — config is `astro.config.ts`, not `.mjs`.
-- **Repository files:** the site's config, scripts, tests and dev-only live-example
-  code reach files outside `apps/site` through `repoRoot` and `repoPath` from
-  [`@hobo/repo-root`](../../tools/repo-root), and the Try-site greeting handlers
-  through the `@hobo/example-try-site` package, never by counting `..` levels.
+- **Repository files:** the site's config, scripts and tests outside `src/` reach
+  files outside `apps/site` through `repoRoot` and `repoPath` from
+  [`@hobo/repo-root`](../../tools/repo-root), a dev dependency, and the Try-site
+  greeting handlers through the `@hobo/example-try-site` package, never by
+  counting `..` levels. Code under `src/` keeps its module-relative paths,
+  because the package boundary check refuses a runtime import of tooling.
 - **Single lockfile:** never add a `apps/site/pnpm-lock.yaml`; the architecture guard rejects
   nested lockfiles. Dependencies resolve through the root workspace lockfile.
 
