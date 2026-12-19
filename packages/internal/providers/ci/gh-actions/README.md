@@ -2245,7 +2245,9 @@ no minute and runs no job code. Relay mode never routes: routing happens in
 HoBo CI, never in a workflow, and a job on the relay label that asks to be
 routed is failed. A rescue poll answers relay jobs whose webhook never
 arrived, and a sweep deletes leftover `hobo-relay-*` runners and reports each
-removal GitHub did not confirm with a 204 as `unconfirmed`. Of a repository
+removal GitHub did not confirm with a 204 as `unconfirmed`. A stale offline
+runner whose delete was not confirmed keeps its offline time, so the next
+sweep deletes it again without a new wait. Of a repository
 it reads only `.hobo/ci.json`. It is built, not proven: it is tested against
 the GitHub simulator and the hand-authored pacts
 [`contracts/relay-answer.pact.json`](contracts/relay-answer.pact.json) and

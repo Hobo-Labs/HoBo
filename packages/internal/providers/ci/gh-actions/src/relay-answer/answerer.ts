@@ -698,10 +698,13 @@ class Answerer {
 		connections: readonly RelayConnection[],
 	): Promise<RelaySweepSummary> {
 		const deleted: string[] = [];
-		const unconfirmed = new Map(this.unconfirmedRemovals);
-		this.unconfirmedRemovals.clear();
+		const carried = new Map(this.unconfirmedRemovals);
+		const unconfirmed = new Map(carried);
 		let failedReads = 0;
-		if (!this.on) return { deleted, unconfirmed: [], failedReads };
+		if (!this.on) {
+			this.forgetReported(carried);
+			return { deleted, unconfirmed: [], failedReads };
+		}
 		const scopes = new Map<string, RelayConnection[]>();
 		for (const connection of connections)
 			for (const scope of [
@@ -733,23 +736,30 @@ class Answerer {
 					!this.staleOffline(key, runner)
 				)
 					continue;
-				this.offlineSince.delete(key);
 				const removal = await this.deleteRunner(first.installationId, {
 					id: runner.id,
 					scope,
 				});
 				if (accessEnded(removal)) {
+					this.offlineSince.delete(key);
 					deleted.push(runner.name);
 					unconfirmed.delete(runner.name);
 				} else unconfirmed.set(runner.name, removal.reason);
 			}
 		}
 		if (this.offlineSince.size > REMEMBERED_JOBS) this.offlineSince.clear();
+		this.forgetReported(carried);
 		return {
 			deleted,
 			unconfirmed: [...unconfirmed].map(([name, reason]) => ({ name, reason })),
 			failedReads,
 		};
+	}
+
+	private forgetReported(reported: ReadonlyMap<string, string>): void {
+		for (const [name, reason] of reported)
+			if (this.unconfirmedRemovals.get(name) === reason)
+				this.unconfirmedRemovals.delete(name);
 	}
 
 	private staleOffline(
