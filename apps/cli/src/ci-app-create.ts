@@ -56,6 +56,7 @@ import { z } from "zod";
 import { openBrowser } from "./ci-github-connect.js";
 import {
 	loadSecretStoreBinding,
+	type OwnerInfisicalSession,
 	SECRET_STORE_SESSION_REQUIRED,
 	SecretStoreBindingRefusal,
 	type SecretStoreBindingStore,
@@ -88,6 +89,7 @@ export type AppCreateOptions = Readonly<{
 	replace: boolean;
 	interactive: boolean;
 	env: Readonly<Record<string, string | undefined>>;
+	ownerInfisicalSession?: (() => Promise<OwnerInfisicalSession>) | undefined;
 	emitProgress: (message: string) => void;
 	fetch?: typeof fetch | undefined;
 	openBrowser?: ((url: string) => void) | undefined;
@@ -364,27 +366,28 @@ type ConfigServiceResolution =
 	  }>
 	| Readonly<{ ok: false; message: string }>;
 
-/** Build the config service from the owner's environment, or explain what is missing. */
-function configServiceFromEnv(
+export const OWNER_HAND_OFF_REQUIRED =
+	"hobo ci app create signs in to Infisical only through the owner hand-off: connect HoBo MCP, choose your secret store (choose_secret_store), then run it again.";
+
+async function configServiceFromOwnerHandOff(
 	env: AppCreateOptions["env"],
+	ownerInfisicalSession: AppCreateOptions["ownerInfisicalSession"],
 	send: typeof fetch | undefined,
-): ConfigServiceResolution {
+): Promise<ConfigServiceResolution> {
+	if (ownerInfisicalSession === undefined)
+		return { ok: false, message: OWNER_HAND_OFF_REQUIRED };
+	const signedIn = await ownerInfisicalSession();
+	if (!signedIn.ok) return { ok: false, message: signedIn.message };
 	let auth: ReturnType<typeof ownerAuthFromEnv>;
 	try {
-		auth = ownerAuthFromEnv(env);
+		auth = ownerAuthFromEnv({ INFISICAL_TOKEN: signedIn.session });
 	} catch {
 		return {
 			ok: false,
-			message:
-				"INFISICAL_TOKEN, or INFISICAL_UNIVERSAL_AUTH_CLIENT_ID with INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET, is malformed.",
+			message: "The owner hand-off returned a malformed Infisical session.",
 		};
 	}
-	if (!auth)
-		return {
-			ok: false,
-			message:
-				"Sign in to Infisical first: set INFISICAL_UNIVERSAL_AUTH_CLIENT_ID and INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET for an identity that may write the relay's folder, or INFISICAL_TOKEN from `infisical login --method=universal-auth --silent --plain`. See apps/relay/CONFIG-SERVICE.md.",
-		};
+	if (!auth) return { ok: false, message: OWNER_HAND_OFF_REQUIRED };
 	try {
 		const client = createInfisicalClient({
 			binding: infisicalBindingFromEnv(env),
@@ -592,7 +595,11 @@ export async function runCiAppCreate(
 		? undefined
 		: options.configService
 			? { ok: true, service: options.configService }
-			: configServiceFromEnv(options.env, options.fetch);
+			: await configServiceFromOwnerHandOff(
+					options.env,
+					options.ownerInfisicalSession,
+					options.fetch,
+				);
 	if (resolution !== undefined && !resolution.ok)
 		return failed("HOBO_CI_CONFIG_SERVICE_UNCONFIGURED", resolution.message);
 	const service = resolution?.ok === true ? resolution.service : undefined;
