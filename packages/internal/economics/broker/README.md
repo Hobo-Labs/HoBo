@@ -358,6 +358,12 @@ Refusals are `CueConstraintError`s that name the protobuf field path. The
 TypeScript keeps only what CUE cannot state: residency tag semantics, duplicate
 resource IDs and labels, canonical property text, sorted lists and the digest.
 
+The tests vet receipts against these schemas with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the
+`.tools` cache, then `PATH`) and fail when it is missing. They reach the
+TypeScript loader and the pricing corpus through `repoPath`, so they read the
+same files wherever the package sits in the checkout.
+
 Exact Yard or Camp selection requires a nonblank ID, and supplied IDs,
 environment types and requirement entries must be nonblank. A request must name
 its `objective` and `ownerTenantId`; the parser no longer assumes `min-cost`
