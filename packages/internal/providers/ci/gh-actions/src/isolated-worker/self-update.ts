@@ -176,7 +176,11 @@ export function createSelfUpdater(options: SelfUpdaterOptions) {
 				() =>
 					options.run(
 						"pnpm",
-						["install", "--frozen-lockfile"],
+						[
+							"install",
+							"--frozen-lockfile",
+							"--config.confirmModulesPurge=false",
+						],
 						dir,
 						options.env,
 					),
