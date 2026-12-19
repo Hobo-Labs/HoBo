@@ -68,6 +68,10 @@
 			"types": "./dist/measure.d.ts",
 			"default": "./dist/measure.js"
 		},
+		"./reserved-headers": {
+			"types": "./dist/reserved-headers.d.ts",
+			"default": "./dist/reserved-headers.js"
+		},
 		"./loopback": {
 			"types": "./dist/loopback.d.ts",
 			"default": "./dist/loopback.js"
