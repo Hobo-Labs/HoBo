@@ -104,9 +104,15 @@ function withoutRepeatsOf(
 }
 
 function fieldsOf(entries: readonly (readonly [string, DataNode])[]): DataNode {
+	const values = entries.filter(([, node]) => node.kind === "text");
+	const records = entries.filter(([, node]) => node.kind !== "text");
 	return {
 		kind: "fields",
-		entries: entries.map(([key, node]) => ({ key, label: labelOf(key), node })),
+		entries: [...values, ...records].map(([key, node]) => ({
+			key,
+			label: labelOf(key),
+			node,
+		})),
 	};
 }
 
