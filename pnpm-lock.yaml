@@ -4193,6 +4193,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/lakebed:
     dependencies:
