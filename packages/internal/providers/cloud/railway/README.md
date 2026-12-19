@@ -200,6 +200,18 @@ interaction by interaction against the real provider in
 `test/boundary.contract.test.ts` — and the protobuf + CUE boundary shapes in
 `data-models/`.
 
+`contracts/provider-railway-hosting.pact.json` is a hand-authored pact of the
+Railway public GraphQL operations the deployment client sends (project token
+scope, service ownership, service instance, deployment read, deploy, stop),
+written from Railway's public API guides and the CLI's published schema. No
+provider has verified this pact. `test/resolvers.test.ts` drives the client
+through `pactBackedTransport` and requires every request to match a recorded
+interaction by token header and GraphQL document; each deployment state it
+reads (every `DeploymentStatus`, stopped instances, null or other-commit
+metadata, pruned history, no public URL) is a recorded deployment id. Payloads
+Railway does not produce (a foreign identity, an unsafe URL, a non-SHA commit,
+partial data) and lost replies stay inline in that file.
+
 ## Host forms for self-hosted data stores
 
 `RAILWAY_HOST_FORMS` (`src/host-forms.ts`) states, for compute products this
