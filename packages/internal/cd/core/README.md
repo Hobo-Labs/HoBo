@@ -214,3 +214,12 @@ Approve the recovery plan separately and enable the `restore` capability for
 the target. An incident operator runs `recover`. A failed health check allows
 recovery from the affected deployment. Only a healthy deployment can be the
 destination. Keep observing the restored revision until its health gate passes.
+
+### Ordering
+
+Grants, plans and evidence expire by instant through `compareInstants` from
+`@hobo/core/order`, and journal positions compare as sequences. SemVer
+subscriptions order versions with the core `compareSemver`, so numeric
+prerelease identifiers stay exact beyond 2^53. Freight timelines, failover
+lists and compliance rollups order ISO-8601 timestamps by instant, not by
+text, so fractional seconds and offsets sort correctly.
