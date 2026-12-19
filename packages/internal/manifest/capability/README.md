@@ -38,7 +38,8 @@ the mapping the tests actually drive:
   listed by hand.
 - `test/round-trip.test.ts` drives fixtures that **already exist in this repo**
   through the codec. Inventing fixtures is how a schema passes its own test
-  while failing on real data.
+  while failing on real data. It names each fixture by its path from the
+  repository root and reads it through `repoPath` from `@hobo/repo-root`.
 - `test/conformance.test.ts` asserts each refusal by the message fragment
   unique to its branch. A matcher that a neighbouring refusal also satisfies is
   worthless.

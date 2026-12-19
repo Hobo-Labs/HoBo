@@ -202,6 +202,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -1512,8 +1518,11 @@ same table as the fleet board (`deploy/runner-fleet/README.md`).
 (`deploy/runner-fleet/agent.runner-host.json.example`); `hobo` imports it from
 the light `@hobo/ci-gh-actions/runner-host` entry, which also carries the
 fleet's Rail (`runnerFleetRail`) and `createCliDockerDriver`, whose `pull`
-(`docker pull <ref>`, option-shaped references refused) completes the
-container port.
+(`docker pull -- <ref>`, option-shaped references refused) completes the
+container port. Every container id, name and image the driver passes to
+`docker` follows `--`, and `--name`, `--user` and `--env` values are bound
+with `=`, so a value that starts with `-` is never read as a flag. The
+controller supervisor starts a release as `node -- <entry> ...args`.
 
 **Job ports from the worker's data directory.** The agent and the box worker
 are separate processes; they meet in the directory of the worker's journal
@@ -2210,8 +2219,10 @@ and day each was read.
   whose reading is over three hours old, falls back to the ledger.
 
 `contracts/depot-usage.pact.json`, `namespace-usage.pact.json` and
-`warpbuild-usage.pact.json` hold one reading and one refused token each;
-`contracts/provider-usage.consumer.test.ts` drives each reader through them.
+`warpbuild-usage.pact.json` hold one reading and one refused token each,
+and Depot's also an empty month and an internal error. They are hand-authored;
+no provider has verified these pacts. `contracts/provider-usage.consumer.test.ts`
+drives each reader through them over `pactBackedTransport`.
 No reader has called a vendor and the relay does not construct the spend
 reader yet: built, not proven.
 
