@@ -89,7 +89,7 @@ resolver at all and are declared in `GCP_UNRESOLVED_PRODUCT_IDS`.
 | Product id | Host | Read | Create | Update | Delete |
 | --- | --- | --- | --- | --- | --- |
 | `gcp.cloud-storage/v1` | `storage.googleapis.com` | `GET /storage/v1/b/{bucket}` | `POST /storage/v1/b?project=` | `PATCH /storage/v1/b/{bucket}` | `DELETE /storage/v1/b/{bucket}` |
-| `gcp.pubsub-topic/v1` | `pubsub.googleapis.com` | `GET /v1/projects/{p}/topics/{t}` | `PUT /v1/projects/{p}/topics/{t}` | `PATCH …?updateMask=messageRetentionDuration` | `DELETE /v1/projects/{p}/topics/{t}` |
+| `gcp.pubsub-topic/v1` | `pubsub.googleapis.com` | `GET /v1/projects/{p}/topics/{t}` | `PUT /v1/projects/{p}/topics/{t}` | `PATCH /v1/projects/{p}/topics/{t}` (mask in the body) | `DELETE /v1/projects/{p}/topics/{t}` |
 | `gcp.secret-manager/v1` | `secretmanager.googleapis.com` | `GET /v1/projects/{p}/secrets/{id}` | `POST /v1/projects/{p}/secrets?secretId=` | — (replication is immutable) | `DELETE /v1/projects/{p}/secrets/{id}` |
 | `gcp.cloud-tasks/v1` | `cloudtasks.googleapis.com` | `GET /v2/projects/{p}/locations/{l}/queues/{q}` | `POST …/queues` | `PATCH …/queues/{q}?updateMask=` | `DELETE …/queues/{q}` |
 | `gcp.cloud-sql-postgres/v1`, `gcp.cloud-sql-mysql/v1` | `sqladmin.googleapis.com` | `GET /v1/projects/{p}/instances/{i}` | `POST /v1/projects/{p}/instances` → Operation | `PATCH …/instances/{i}` → Operation | `DELETE …/instances/{i}` → Operation |
@@ -213,7 +213,15 @@ A completed operation with a missing post-read remains unconfirmed. Capacity dri
 cannot become ready merely because the artifact annotation matches. Updates use an
 observed `etag`; retirement verifies an independent absent read after terminal deletion.
 
-`test/hosting-lifecycle.test.ts` covers these observations and negative controls.
+`test/hosting-lifecycle.test.ts` covers these observations and negative controls
+against `contracts/provider-gcp-cloud-run-hosting.pact.json`, a hand-authored
+pact written from the Cloud Run Admin API v2 reference (service get, create and
+delete, the `Service` resource and its long-running `Operation`). Each observed
+service state is a recorded service name, and the tests replay the pact through
+`pactBackedTransport` with no unmatched request and no fidelity violation. No
+provider has verified this pact. Payloads Cloud Run does not return (a foreign
+resource or operation name, credentials in the URI, a non-`run.app` URI,
+non-numeric generations) stay inline in that file.
 Static list-price signals are tagged `estimate`; placeholder zero is `unknown`.
 Current bounded quotes and authoritative account usage are supplied independently of
 those hints. These modeled-API tests do not replace isolated live-project acceptance.
