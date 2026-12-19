@@ -30,6 +30,7 @@ import {
 	parseRoutingPlan,
 	parseRoutingStatus,
 } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -232,9 +233,9 @@ async function fixture(
 		HostingTransitionPlanSchema,
 		JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
 				),
 				"utf8",
 			),
