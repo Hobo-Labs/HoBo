@@ -4,9 +4,9 @@ import {
 	quoteHashOf,
 	RATING_ALGORITHM_VERSION,
 } from "@hobo/economics-pricing";
+import { defineResource } from "@hobo/sdk";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { defineResource } from "../../../core/sdk/src/resource.js";
 import { ResolutionReceiptSchema } from "../src/_generated/broker_pb.js";
 import { type BrokerQuoteContext, createBroker } from "../src/broker.js";
 import { createBrokerHttpHandler } from "../src/http.js";

@@ -46,9 +46,11 @@
 	},
 	"devDependencies": {
 		"@hobo/cloud-catalog": "workspace:*",
+		"@hobo/control-plane": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
+		"@hobo/sdk": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@tanstack/oracles": "^0.0.1",
 		"@types/node": "^22.15.29",
