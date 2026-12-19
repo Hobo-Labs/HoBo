@@ -28,7 +28,9 @@ The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
 environment to have the launcher take provider credentials from OpenSesame
-(`OPENSESAME_CREDENTIALS` in `src/handshake.ts` is that value).
+(`HOBO_MCP_HANDSHAKE` and `OPENSESAME_CREDENTIALS` in `src/handshake.ts` are
+the name and the value; import them from `@hobo/mcp/handshake` instead of
+spelling either one).
 
 ## Inspect a failed deployment and request review
 
@@ -292,6 +294,16 @@ median/p95 projection latency of 0.43/0.91 ms for five comparison rows
 used zero network requests and zero model tokens. Measure transport and
 collector charges separately at onboarding. For rollback, revoke the grant,
 remove these projections and retain deterministic HoBo CD checks and alerts.
+
+## Source checkout start
+
+Started from a source checkout, the server installs the locked dependencies
+when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
+`@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
+store recorded in `node_modules/.modules.yaml` through `npm_config_store_dir`.
+A host environment that names another store, or none, would otherwise make
+pnpm ask to purge `node_modules`, and with no terminal to answer that prompt
+the install fails with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`.
 
 ## Scripts
 
