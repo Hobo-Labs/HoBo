@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../../scripts/ci/vitest-max-workers.mts";
+import { capVitestWorkers } from "../../../../vitest.config.ts";
 
 export default defineConfig({
 	test: {
