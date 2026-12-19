@@ -10,11 +10,16 @@ export type LocalDateTime = Readonly<{
 export type CivilDate = Readonly<{ year: number; month: number; day: number }>;
 
 const DAY_MS = 86_400_000;
+const FORMATTER_LIMIT = 64;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(timeZone: string): Intl.DateTimeFormat {
 	const cached = formatters.get(timeZone);
-	if (cached) return cached;
+	if (cached) {
+		formatters.delete(timeZone);
+		formatters.set(timeZone, cached);
+		return cached;
+	}
 	const created = new Intl.DateTimeFormat("en-US", {
 		timeZone,
 		hourCycle: "h23",
@@ -25,6 +30,10 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
 		minute: "2-digit",
 		second: "2-digit",
 	});
+	if (formatters.size >= FORMATTER_LIMIT) {
+		const oldest = formatters.keys().next().value;
+		if (oldest !== undefined) formatters.delete(oldest);
+	}
 	formatters.set(timeZone, created);
 	return created;
 }

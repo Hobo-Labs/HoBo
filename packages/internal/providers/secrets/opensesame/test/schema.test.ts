@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +9,7 @@ import {
 	type ParsedCredentialBinding,
 } from "../src/binding.js";
 import { OpenSesameAdapterError } from "../src/errors.js";
-import { renderEnvSchema } from "../src/schema.js";
+import { compareBindingsByEnvName, renderEnvSchema } from "../src/schema.js";
 import { onlyBinding, parsed, vercelRecord } from "./fixtures/bindings.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -127,5 +128,24 @@ describe("renderEnvSchema", () => {
 
 	it("renders nothing for no bindings but the header, so a run with no credentials is still a schema", () => {
 		expect(renderEnvSchema([])).toBe("# @defaultSensitive=false\n# ---\n");
+	});
+});
+
+describe("compareBindingsByEnvName", () => {
+	it("is a total order on the envName key", () => {
+		const binding = fc
+			.tuple(
+				fc.constantFrom("AB_TOKEN", "A_BTOKEN", "VERCEL_TOKEN", "ZETA_TOKEN"),
+				fc.constantFrom("alpha", "beta"),
+			)
+			.map(([envName, name]) =>
+				onlyBinding({
+					env_name: envName,
+					locator: `hobo-token://vercel/${name}`,
+				}),
+			);
+		assertTotalOrder(compareBindingsByEnvName, binding, {
+			equals: (left, right) => left.envName === right.envName,
+		});
 	});
 });

@@ -4,7 +4,8 @@ The application build engine accepts a project directory, target runtime and
 source date epoch. It verifies generated output, prepares Node application
 artifacts or declared services, and writes the build manifest. The output
 contracts live in `data-models/`. The published commands SDK bundles this
-private workspace.
+private workspace. Manifest JSON is written with sorted keys into
+null-prototype records, so a key named `__proto__` is kept as data.
 
 The commands package owns argument parsing, exit codes, remediation and
 deployment handoff. Its loader uses the same project path checks and source

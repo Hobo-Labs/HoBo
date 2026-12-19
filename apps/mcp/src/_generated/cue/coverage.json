@@ -85,7 +85,7 @@
       "supported": true
     },
     {
-      "name": "Observation",
+      "name": "ObservationRow",
       "file": "observation_page.cue",
       "line": 5,
       "supported": true

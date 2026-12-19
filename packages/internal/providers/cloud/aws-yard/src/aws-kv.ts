@@ -10,7 +10,6 @@ import { createAwsRuntimeBoundary } from "./aws-runtime-boundary.js";
 export const AWS_KV_MAX_KEY_BYTES = 2048;
 export const AWS_KV_MAX_VALUE_BYTES = 256 * 1024;
 export const AWS_KV_MAX_IN_FLIGHT = 32;
-export const AWS_KV_DEADLINE_MS = 10_000;
 const apply = Reflect.apply;
 const includes = Array.prototype.includes;
 const push = Array.prototype.push;

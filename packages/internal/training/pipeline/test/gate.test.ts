@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { expect, test } from "vitest";
 import pact from "../contracts/pacts/promotion_gate.pact.json" with {
 	type: "json",
 };
-import { PromotionDecisionSchema } from "../src/_generated/promotion_decision_pb.js";
+import {
+	EvalResultSchema,
+	PromotionDecisionSchema,
+} from "../src/_generated/promotion_decision_pb.js";
 
 import {
+	aggregateEvalResults,
 	evaluatePromotionGate,
 	PromotionGateParseError,
 	PromotionOutcome,
@@ -104,21 +108,69 @@ test("refuses when conformance or policy blocks even with passing eval", () => {
 	assert.equal(policyBlocked.passed?.policy, false);
 });
 
-test("reports a metric named in the floors but missing from the eval result", () => {
+test.each(["accuracy", "constructor", "toString"])(
+	"reports floor metric %s missing from the eval result",
+	(metric) => {
+		const decision = evaluatePromotionGate({
+			candidateId: "candidate-6",
+			conformance: true,
+			policy: true,
+			evalResult: parseEvalResult({
+				rubricRef: "rubric://support/classification@1.0.0",
+				scores: { latency: 0.9 },
+				sampleCount: 128,
+				source: "live-eval",
+			}),
+			thresholds: parsePromotionThresholds({
+				metricFloors: { [metric]: 0.85 },
+				minSamples: 100,
+			}),
+		});
+		assert.equal(decision.outcome, PromotionOutcome.REFUSE);
+		assert.deepEqual(decision.failures, [
+			`eval: metric ${metric} missing from eval result`,
+		]);
+	},
+);
+
+test("refuses a floor metric scored on fewer than the minimum samples", () => {
+	const samples = Array.from({ length: 200 }, (_, index) => ({
+		scores: index === 0 ? { accuracy: 0.9, safety: 1 } : { accuracy: 0.9 },
+	}));
 	const decision = evaluatePromotionGate({
-		candidateId: "candidate-6",
+		candidateId: "candidate-8",
 		conformance: true,
 		policy: true,
-		evalResult: parseEvalResult({
+		evalResult: aggregateEvalResults(samples, {
 			rubricRef: "rubric://support/classification@1.0.0",
-			scores: { latency: 0.9 },
+			source: "live-eval",
+		}),
+		thresholds: parsePromotionThresholds({
+			metricFloors: { accuracy: 0.85, safety: 0.95 },
+			minSamples: 100,
+		}),
+	});
+	assert.equal(decision.outcome, PromotionOutcome.REFUSE);
+	assert.deepEqual(decision.failures, [
+		"eval: metric safety scored on 1 samples below min 100",
+	]);
+});
+
+test("refuses a floor metric whose unparsed score is not finite", () => {
+	const decision = evaluatePromotionGate({
+		candidateId: "candidate-7",
+		conformance: true,
+		policy: true,
+		evalResult: create(EvalResultSchema, {
+			rubricRef: "rubric://support/classification@1.0.0",
+			scores: { accuracy: Number.NaN },
 			sampleCount: 128,
 			source: "live-eval",
 		}),
 		thresholds,
 	});
 	assert.equal(decision.outcome, PromotionOutcome.REFUSE);
-	assert.ok(decision.failures.some((f) => f.includes("missing")));
+	assert.equal(decision.passed?.eval, false);
 });
 
 test("rejects an eval score outside the unit interval at the parse boundary", () => {
@@ -133,6 +185,26 @@ test("rejects an eval score outside the unit interval at the parse boundary", ()
 		PromotionGateParseError,
 	);
 });
+
+test.each([
+	[{ latency: 10 }, "evalResult.metricSampleCounts.latency"],
+	[{ accuracy: 11 }, "evalResult.metricSampleCounts.accuracy"],
+])(
+	"rejects metric sample counts %o at the parse boundary",
+	(metricSampleCounts, path) => {
+		assert.throws(
+			() =>
+				parseEvalResult({
+					rubricRef: "rubric://x@1.0.0",
+					scores: { accuracy: 0.9 },
+					sampleCount: 10,
+					source: "live-eval",
+					metricSampleCounts,
+				}),
+			{ name: "PromotionGateParseError", path },
+		);
+	},
+);
 
 test.each(pact.interactions)("$description", ({ request, response }) => {
 	const input = request.body;

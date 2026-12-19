@@ -159,6 +159,15 @@ describe("CD rendering", () => {
 		expect(wire).not.toHaveProperty("skip");
 	});
 
+	it("keeps prototype member names from parsed input as data", () => {
+		const wire = cdWire(
+			JSON.parse('{"__proto__":{"polluted":true},"constructor":"c"}'),
+		);
+		expect(JSON.stringify(wire)).toBe(
+			'{"__proto__":{"polluted":true},"constructor":"c"}',
+		);
+	});
+
 	it("a refusal without remediation still names a next step", () => {
 		const out = cdRefused({
 			reasons: refusal("x", "").reasons,

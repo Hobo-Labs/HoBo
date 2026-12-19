@@ -444,16 +444,37 @@ function verifyRejectionRank(run: (body: string) => string) {
 		ts.ScriptKind.TS,
 	);
 	const positions = new Map<string, string>([
-		["first.set", "first.set(c.rule, BigInt(visit) * width + BigInt(i))"],
+		["row.cursor", "row.cursor = BigInt(visit) * width + i"],
 		[
-			"group.push",
-			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`",
+			"failure",
+			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`",
 		],
+	]);
+	const counters = new Map([
+		["const row", "i"],
+		["const { c, cursor }", "index"],
 	]);
 	let seed = false,
 		advance = false;
 	let width = false,
-		loops = 0;
+		pushes = 0;
+	function updates(node: ts.Node, name: string): number {
+		const own =
+			((ts.isPostfixUnaryExpression(node) ||
+				ts.isPrefixUnaryExpression(node)) &&
+				node.operand.getText() === name) ||
+			(ts.isBinaryExpression(node) &&
+				node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+				node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+				node.left.getText() === name)
+				? 1
+				: 0;
+		let nested = 0;
+		ts.forEachChild(node, (child) => {
+			nested += updates(child, name);
+		});
+		return own + nested;
+	}
 	function inspect(node: ts.Node) {
 		if (ts.isVariableDeclaration(node) && node.name.getText() === "rank") {
 			ok(!seed);
@@ -480,29 +501,51 @@ function verifyRejectionRank(run: (body: string) => string) {
 			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
 		) {
 			ok(!width);
-			deepStrictEqual(
-				node.initializer?.getText(),
-				"BigInt(model.checks.length)",
-			);
+			deepStrictEqual(node.initializer?.getText(), "model.checks.length");
 			width = true;
 		}
 		if (
 			ts.isForOfStatement(node) &&
-			node.expression.getText() === "model.checks.entries()"
-		) {
-			deepStrictEqual(node.initializer.getText(), "const [i, c]");
-			loops++;
+			node.expression.getText() === "model.checks"
+		)
+			deepStrictEqual(
+				node.getText(),
+				"for (const c of model.checks) failures.push({ c });",
+			);
+		if (ts.isForOfStatement(node) && node.expression.getText() === "failures") {
+			const counter = counters.get(node.initializer.getText());
+			ok(counter);
+			counters.delete(node.initializer.getText());
+			ok(ts.isBlock(node.parent) && ts.isBlock(node.statement));
+			const statements = node.parent.statements;
+			deepStrictEqual(
+				statements[statements.indexOf(node) - 1]?.getText(),
+				`let ${counter} = 0n;`,
+			);
+			deepStrictEqual(
+				node.statement.statements.at(-1)?.getText(),
+				`${counter}++;`,
+			);
+			deepStrictEqual(updates(node.statement, counter), 1);
 		}
-		if (ts.isCallExpression(node)) {
-			const key = node.expression.getText();
-			if (key === "first.set" || key === "group.push") {
-				const expected = positions.get(key);
-				ok(expected);
-				const actual = key === "first.set" ? node : node.arguments[0];
-				ok(actual);
-				deepStrictEqual(actual.getText(), expected);
-				positions.delete(key);
-			}
+		if (
+			ts.isCallExpression(node) &&
+			node.expression.getText() === "failures.push"
+		)
+			pushes++;
+		const site =
+			ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			node.left.getText() === "row.cursor"
+				? { key: "row.cursor", text: node.getText() }
+				: ts.isVariableDeclaration(node) && node.name.getText() === "failure"
+					? { key: "failure", text: node.initializer?.getText() }
+					: undefined;
+		if (site) {
+			const expected = positions.get(site.key);
+			ok(expected);
+			deepStrictEqual(site.text, expected);
+			positions.delete(site.key);
 		}
 		ts.forEachChild(node, inspect);
 	}
@@ -510,7 +553,8 @@ function verifyRejectionRank(run: (body: string) => string) {
 	ok(seed && advance);
 	deepStrictEqual(positions.size, 0);
 	ok(width);
-	deepStrictEqual(loops, 2);
+	deepStrictEqual(counters.size, 0);
+	deepStrictEqual(pushes, 1);
 	const rank = read("RejectionRank.smt2");
 	deepStrictEqual(run(rank), "unsat\nunsat\nsat\nsat\nsat");
 	for (const [from, to] of [
