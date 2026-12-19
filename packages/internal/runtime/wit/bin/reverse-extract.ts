@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import {
 	buildComponentManifest,
-	compareForwardReverse,
 	extractWitContract,
+	forwardReverseParity,
 } from "../src/index.js";
 
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -33,7 +33,7 @@ async function main() {
 		exports: string[];
 	};
 	const manifest = buildComponentManifest(declared, artifact);
-	const report = compareForwardReverse(declared, manifest);
+	const report = forwardReverseParity(declared, manifest);
 	const adoptionReport = {
 		artifact: artifact.artifact ?? args.artifact,
 		ok: report.ok,

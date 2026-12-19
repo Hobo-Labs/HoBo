@@ -1,0 +1,52 @@
+{
+  "consumer": {
+    "name": "HoboCiGithubOidcVerifier"
+  },
+  "provider": {
+    "name": "GithubActionsOidcIssuer"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored consumer expectation of the JSON Web Key Set the GitHub Actions OIDC issuer publishes at https://token.actions.githubusercontent.com/.well-known/jwks, from GitHub's OpenID Connect documentation (docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect, read 2026-12-19): RS256 signing keys with kty, alg, use, kid, n and e. GitHub rotates its keys, so the key id and modulus are matched by type, not by value; the recorded ones are a synthetic public key whose private half was discarded. No provider has verified this pact."
+  },
+  "interactions": [
+    {
+      "description": "read the issuer's signing keys",
+      "providerState": "the GitHub Actions OIDC issuer publishes one RS256 signing key",
+      "request": {
+        "method": "GET",
+        "path": "/.well-known/jwks"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "keys": [
+            {
+              "kty": "RSA",
+              "alg": "RS256",
+              "use": "sig",
+              "kid": "synthetic-github-actions-oidc-key",
+              "n": "tHYTmy91PwraIK6zhq2GtrJjfXi5D7q4DwqLIRSnwfO4U9l3dBaNgoZ8C5_4JnEWNthixNohk0_E_lXesjfQkGUHeuq2oYvTnWdkUnNLEs6K9ZaekCSr-kCPCDRwjjQhyxC51vOvQwYb5INBavsT6pKnIuOBQ9LxPrc_Xw4YQJiLrFtZVVp48VXUlMYB82XYHPZDGhzZ7SjgYuNMKGglpd_R_xLl9D_EtpScOCtMQY6ZHgVy5snFzu0wuVQP2hCryJ3MOZ5Zk7QtYAKvu23CVOLyt7FQVi6nFvcW_8xQzOplP4kD3CPRO4Fh9Z3nqVoTf4iiP_uHPSchiu-TmwIR6Q",
+              "e": "AQAB"
+            }
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.keys[*].kid": {
+              "matchers": [{ "match": "type" }]
+            },
+            "$.keys[*].n": {
+              "matchers": [{ "match": "type" }]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

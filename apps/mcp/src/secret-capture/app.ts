@@ -981,7 +981,24 @@ export function createSecretCaptureApp(
 				});
 				sweep();
 				if (ticket.state !== "awaiting-owner") {
-					await options.connector.endWriterSession().catch(() => "none");
+					try {
+						await options.connector.endWriterSession();
+					} catch (error) {
+						const code =
+							error instanceof SecretStoreConnectorError
+								? error.code
+								: "unavailable";
+						return failed(
+							ticket,
+							new SecretCaptureError(
+								"SECRET_STORE_WRITER_NOT_ENDED",
+								`${ticket.spec.name}'s capture closed while its writer session was being authorized, and the secret store did not confirm that session ended (${code}).`,
+								`Call ${END_SECRET_CAPTURE_TOOL} to end the writer session.`,
+							),
+							"secret.CaptureRefused",
+							code,
+						);
+					}
 					return closed();
 				}
 				state = "authorized";

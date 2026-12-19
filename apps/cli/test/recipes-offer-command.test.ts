@@ -1,11 +1,13 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { must } from "@hobo/core/total-access";
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
 } from "@hobo/manifest-profiles";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createOfferCommand,
@@ -352,9 +354,11 @@ it("lists a project recipe installed with a native Yard and refuses a serialized
 	const dir = await tempDir("hobo-project-recipes-");
 	const authored = path.join(dir, ".hobo");
 	await mkdir(authored, { recursive: true });
-	const example = new URL(
-		"../../../packages/internal/manifest/recipes/examples/edge-cache.mjs",
-		import.meta.url,
+	const example = pathToFileURL(
+		repoPath(
+			import.meta.url,
+			"packages/internal/manifest/recipes/examples/edge-cache.mjs",
+		),
 	);
 	await writeFile(
 		path.join(authored, "recipes.mjs"),

@@ -16,6 +16,7 @@ import {
 	type PrincipalRef,
 	parseEventPosition,
 } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import type { CanonicalRecord, DatasetSchema } from "../canonical.js";
 import { schemaDigest } from "../canonical.js";
 import { compareDigests, DEFAULT_DIGEST_BUCKETS } from "../digest.js";
@@ -822,7 +823,8 @@ export async function runStreamHandoff(
 				cursor = item.position;
 				const head = await targetHead(event.streamId);
 				// Already handed off: an earlier run, or a retry after a crash.
-				if (event.seq <= head) continue;
+				if (compareSequences(sequence(event.seq), sequence(head)) <= 0)
+					continue;
 				if (event.seq !== head + 1) {
 					throw new DataCoreError(
 						"VERIFICATION_FAILED",

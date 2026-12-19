@@ -1,0 +1,2147 @@
+{
+	"consumer": {
+		"name": "HoboHetznerResolvers"
+	},
+	"provider": {
+		"name": "HetznerApi"
+	},
+	"interactions": [
+		{
+			"description": "no server is named api-1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=api-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "server api-1 is initializing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=api-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [
+						{
+							"id": 42,
+							"name": "api-1",
+							"status": "initializing",
+							"server_type": {
+								"name": "cx22"
+							},
+							"datacenter": {
+								"location": {
+									"name": "fsn1"
+								}
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.42"
+								}
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "server api-1 is running in fsn1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=api-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [
+						{
+							"id": 42,
+							"name": "api-1",
+							"status": "running",
+							"server_type": {
+								"name": "cx22"
+							},
+							"datacenter": {
+								"location": {
+									"name": "fsn1"
+								}
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.42"
+								}
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "server api-1 is running in ash",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=api-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [
+						{
+							"id": 42,
+							"name": "api-1",
+							"status": "running",
+							"server_type": {
+								"name": "cx22"
+							},
+							"datacenter": {
+								"location": {
+									"name": "ash"
+								}
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.42"
+								}
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "listing servers is rejected with a token-shaped message",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=api-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "invalid_input",
+						"message": "request abcdefghij0123456789ABCDEFGHIJ0123456789 was rejected",
+						"details": {
+							"fields": []
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create server api-1",
+			"request": {
+				"method": "POST",
+				"path": "/v1/servers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "api-1",
+					"server_type": "cx22",
+					"image": "ubuntu-24.04",
+					"location": "fsn1",
+					"labels": {}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"server": {
+						"id": 42,
+						"name": "api-1",
+						"status": "initializing",
+						"server_type": {
+							"name": "cx22"
+						},
+						"datacenter": {
+							"location": {
+								"name": "fsn1"
+							}
+						},
+						"public_net": {
+							"ipv4": {
+								"ip": "203.0.113.42"
+							}
+						}
+					},
+					"action": {
+						"id": 900,
+						"command": "create_server",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 42,
+								"type": "server"
+							}
+						],
+						"error": null
+					},
+					"next_actions": [],
+					"root_password": null
+				}
+			}
+		},
+		{
+			"description": "server 42 is initializing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers/42",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"server": {
+						"id": 42,
+						"name": "api-1",
+						"status": "initializing",
+						"server_type": {
+							"name": "cx22"
+						},
+						"datacenter": {
+							"location": {
+								"name": "fsn1"
+							}
+						},
+						"public_net": {
+							"ipv4": {
+								"ip": "203.0.113.42"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "delete server 42",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/servers/42",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 901,
+						"command": "delete_server",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 42,
+								"type": "server"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "no load balancer is named public-lb",
+			"request": {
+				"method": "GET",
+				"path": "/v1/load_balancers?name=public-lb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancer public-lb uses round robin",
+			"request": {
+				"method": "GET",
+				"path": "/v1/load_balancers?name=public-lb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [
+						{
+							"id": 7,
+							"name": "public-lb",
+							"load_balancer_type": {
+								"name": "lb11"
+							},
+							"algorithm": {
+								"type": "round_robin"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.80"
+								}
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancer public-lb uses least connections",
+			"request": {
+				"method": "GET",
+				"path": "/v1/load_balancers?name=public-lb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [
+						{
+							"id": 7,
+							"name": "public-lb",
+							"load_balancer_type": {
+								"name": "lb11"
+							},
+							"algorithm": {
+								"type": "least_connections"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.80"
+								}
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create load balancer public-lb",
+			"request": {
+				"method": "POST",
+				"path": "/v1/load_balancers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "public-lb",
+					"load_balancer_type": "lb11",
+					"location": "fsn1"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancer": {
+						"id": 7,
+						"name": "public-lb",
+						"load_balancer_type": {
+							"name": "lb11"
+						},
+						"algorithm": {
+							"type": "round_robin"
+						},
+						"location": {
+							"name": "fsn1"
+						},
+						"public_net": {
+							"ipv4": {
+								"ip": "203.0.113.80"
+							}
+						}
+					},
+					"action": {
+						"id": 910,
+						"command": "create_load_balancer",
+						"status": "success",
+						"progress": 100,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": "2026-08-19T12:00:01+00:00",
+						"resources": [
+							{
+								"id": 7,
+								"type": "load_balancer"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "change load balancer 7 to least connections",
+			"request": {
+				"method": "POST",
+				"path": "/v1/load_balancers/7/actions/change_algorithm",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "least_connections"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 911,
+						"command": "change_algorithm",
+						"status": "success",
+						"progress": 100,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": "2026-08-19T12:00:01+00:00",
+						"resources": [
+							{
+								"id": 7,
+								"type": "load_balancer"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "no volume is named data-1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=data-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "volume data-1 is being created",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=data-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": 500,
+							"name": "data-1",
+							"size": 10,
+							"status": "creating",
+							"location": {
+								"name": "fsn1"
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "volume data-1 holds 10 GB",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=data-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": 500,
+							"name": "data-1",
+							"size": 10,
+							"status": "available",
+							"location": {
+								"name": "fsn1"
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "volume data-1 holds 50 GB",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=data-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": 500,
+							"name": "data-1",
+							"size": 50,
+							"status": "available",
+							"location": {
+								"name": "fsn1"
+							}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create volume data-1",
+			"request": {
+				"method": "POST",
+				"path": "/v1/volumes",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "data-1",
+					"size": 10,
+					"location": "fsn1"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volume": {
+						"id": 500,
+						"name": "data-1",
+						"size": 10,
+						"status": "creating",
+						"location": {
+							"name": "fsn1"
+						}
+					},
+					"action": {
+						"id": 920,
+						"command": "create_volume",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 500,
+								"type": "volume"
+							}
+						],
+						"error": null
+					},
+					"next_actions": []
+				}
+			}
+		},
+		{
+			"description": "resize volume 500 to 50 GB",
+			"request": {
+				"method": "POST",
+				"path": "/v1/volumes/500/actions/resize",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"size": 50
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 921,
+						"command": "resize_volume",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 500,
+								"type": "volume"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "no storage box is named backups",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=backups",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box backups is active as bx11",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=backups",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 42,
+							"name": "backups",
+							"status": "active",
+							"storage_box_type": {
+								"name": "bx11"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u123456",
+							"server": "u123456.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box backups is active as bx21",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=backups",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 42,
+							"name": "backups",
+							"status": "active",
+							"storage_box_type": {
+								"name": "bx21"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u123456",
+							"server": "u123456.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box backups is still initializing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=backups",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 42,
+							"name": "backups",
+							"status": "initializing",
+							"storage_box_type": {
+								"name": "bx11"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u123456",
+							"server": "u123456.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create storage box backups",
+			"request": {
+				"method": "POST",
+				"path": "/v1/storage_boxes",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "backups",
+					"location": "fsn1",
+					"storage_box_type": "bx11"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_box": {
+						"id": 42,
+						"name": "backups",
+						"status": "active",
+						"storage_box_type": {
+							"name": "bx11"
+						},
+						"location": {
+							"name": "fsn1"
+						},
+						"username": "u123456",
+						"server": "u123456.your-storagebox.de",
+						"access_settings": {},
+						"snapshot_plan": null,
+						"protection": {
+							"delete": false
+						},
+						"labels": {},
+						"stats": {},
+						"created": "2026-08-19T12:00:00+00:00"
+					},
+					"action": {
+						"id": 900,
+						"command": "create_storage_box",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 42,
+								"type": "storage_box"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "change storage box 42 to bx21",
+			"request": {
+				"method": "POST",
+				"path": "/v1/storage_boxes/42/actions/change_type",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_box_type": "bx21"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 901,
+						"command": "change_type",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 42,
+								"type": "storage_box"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "delete storage box 42",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/storage_boxes/42",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 902,
+						"command": "delete_storage_box",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 42,
+								"type": "storage_box"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "no server is named thing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "server thing is running in fsn1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [
+						{
+							"id": 16,
+							"name": "thing",
+							"status": "running",
+							"server_type": {
+								"name": "cx22"
+							},
+							"datacenter": {
+								"location": {
+									"name": "fsn1"
+								}
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.16"
+								},
+								"ipv6": {
+									"ip": "2001:db8::/64"
+								}
+							},
+							"labels": {}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "server thing is initializing in fsn1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"servers": [
+						{
+							"id": 16,
+							"name": "thing",
+							"status": "initializing",
+							"server_type": {
+								"name": "cx22"
+							},
+							"datacenter": {
+								"location": {
+									"name": "fsn1"
+								}
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.16"
+								},
+								"ipv6": {
+									"ip": "2001:db8::/64"
+								}
+							},
+							"labels": {}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "listing servers named thing is refused as invalid input",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "invalid_input",
+						"message": "invalid input in field 'name'",
+						"details": {
+							"fields": []
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "the token listing servers named thing is rejected",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "unauthorized",
+						"message": "unable to authenticate",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "listing servers named thing fails inside Hetzner",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "server_error",
+						"message": "Error within the API backend",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "listing servers named thing meets maintenance",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "maintenance",
+						"message": "Cannot perform operation due to maintenance",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "server 16 is running",
+			"request": {
+				"method": "GET",
+				"path": "/v1/servers/16",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"server": {
+						"id": 16,
+						"name": "thing",
+						"status": "running",
+						"server_type": {
+							"name": "cx22"
+						},
+						"datacenter": {
+							"location": {
+								"name": "fsn1"
+							}
+						},
+						"public_net": {
+							"ipv4": {
+								"ip": "203.0.113.16"
+							},
+							"ipv6": {
+								"ip": "2001:db8::/64"
+							}
+						},
+						"labels": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "create server thing",
+			"request": {
+				"method": "POST",
+				"path": "/v1/servers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "thing",
+					"server_type": "cx22",
+					"image": "ubuntu-24.04",
+					"location": "fsn1",
+					"labels": {}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"server": {
+						"id": 16,
+						"name": "thing",
+						"status": "initializing",
+						"server_type": {
+							"name": "cx22"
+						},
+						"datacenter": {
+							"location": {
+								"name": "fsn1"
+							}
+						},
+						"public_net": {
+							"ipv4": {
+								"ip": "203.0.113.16"
+							},
+							"ipv6": {
+								"ip": "2001:db8::/64"
+							}
+						},
+						"labels": {}
+					},
+					"action": {
+						"id": 900,
+						"command": "create_server",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 16,
+								"type": "server"
+							}
+						],
+						"error": null
+					},
+					"next_actions": [],
+					"root_password": null
+				}
+			}
+		},
+		{
+			"description": "delete server 16",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/servers/16",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 901,
+						"command": "delete_server",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 16,
+								"type": "server"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "server 16 is already deleted",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/servers/16",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "server with ID '16' not found",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "no load balancer is named thing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/load_balancers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancer thing uses round robin",
+			"request": {
+				"method": "GET",
+				"path": "/v1/load_balancers?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [
+						{
+							"id": 21,
+							"name": "thing",
+							"load_balancer_type": {
+								"name": "lb11"
+							},
+							"algorithm": {
+								"type": "round_robin"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"public_net": {
+								"ipv4": {
+									"ip": "203.0.113.21"
+								}
+							},
+							"labels": {}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "change load balancer 21 to least connections",
+			"request": {
+				"method": "POST",
+				"path": "/v1/load_balancers/21/actions/change_algorithm",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "least_connections"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 911,
+						"command": "change_algorithm",
+						"status": "success",
+						"progress": 100,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": "2026-08-19T12:00:00+00:00",
+						"resources": [
+							{
+								"id": 21,
+								"type": "load_balancer"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancer 21 is already deleted",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/load_balancers/21",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "load_balancer with ID '21' not found",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "no volume is named thing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "volume thing holds 10 GB in fsn1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": 22,
+							"name": "thing",
+							"size": 10,
+							"status": "available",
+							"server": null,
+							"location": {
+								"name": "fsn1"
+							},
+							"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_22",
+							"labels": {}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "volume thing holds 50 GB in fsn1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/volumes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": 22,
+							"name": "thing",
+							"size": 50,
+							"status": "available",
+							"server": null,
+							"location": {
+								"name": "fsn1"
+							},
+							"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_22",
+							"labels": {}
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "resize volume 22 to 50 GB",
+			"request": {
+				"method": "POST",
+				"path": "/v1/volumes/22/actions/resize",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"size": 50
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"action": {
+						"id": 921,
+						"command": "resize_volume",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 22,
+								"type": "volume"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "volume 22 is already deleted",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/volumes/22",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "volume with ID '22' not found",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "deleting volume 22 is refused while it is locked",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/volumes/22",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 423,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "locked",
+						"message": "The item you are trying to access is locked (there is already an Action running)",
+						"details": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "no storage box is named thing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box thing is active as bx11",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 24,
+							"name": "thing",
+							"status": "active",
+							"storage_box_type": {
+								"name": "bx11"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u1",
+							"server": "u1.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box thing is still initializing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 24,
+							"name": "thing",
+							"status": "initializing",
+							"storage_box_type": {
+								"name": "bx11"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u1",
+							"server": "u1.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box thing is locked",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage_boxes?name=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_boxes": [
+						{
+							"id": 24,
+							"name": "thing",
+							"status": "locked",
+							"storage_box_type": {
+								"name": "bx11"
+							},
+							"location": {
+								"name": "fsn1"
+							},
+							"username": "u1",
+							"server": "u1.your-storagebox.de",
+							"access_settings": {},
+							"snapshot_plan": null,
+							"protection": {
+								"delete": false
+							},
+							"labels": {},
+							"stats": {},
+							"created": "2026-08-19T12:00:00+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"per_page": 25,
+							"previous_page": null,
+							"next_page": null,
+							"last_page": 1,
+							"total_entries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create storage box thing",
+			"request": {
+				"method": "POST",
+				"path": "/v1/storage_boxes",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "thing",
+					"location": "fsn1",
+					"storage_box_type": "bx11"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"storage_box": {
+						"id": 24,
+						"name": "thing",
+						"status": "initializing",
+						"storage_box_type": {
+							"name": "bx11"
+						},
+						"location": {
+							"name": "fsn1"
+						},
+						"username": "u1",
+						"server": "u1.your-storagebox.de",
+						"access_settings": {},
+						"snapshot_plan": null,
+						"protection": {
+							"delete": false
+						},
+						"labels": {},
+						"stats": {},
+						"created": "2026-08-19T12:00:00+00:00"
+					},
+					"action": {
+						"id": 930,
+						"command": "create_storage_box",
+						"status": "running",
+						"progress": 0,
+						"started": "2026-08-19T12:00:00+00:00",
+						"finished": null,
+						"resources": [
+							{
+								"id": 24,
+								"type": "storage_box"
+							}
+						],
+						"error": null
+					}
+				}
+			}
+		},
+		{
+			"description": "storage box 24 is already deleted",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/storage_boxes/24",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "storage_box with ID '24' not found",
+						"details": {}
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored consumer expectations from the Hetzner Cloud API reference for servers (https://docs.hetzner.cloud/reference/cloud#servers), load balancers and their change_algorithm action (https://docs.hetzner.cloud/reference/cloud#load-balancers), volumes and their resize action (https://docs.hetzner.cloud/reference/cloud#volumes), the actions model and errors (https://docs.hetzner.cloud/reference/cloud#actions, https://docs.hetzner.cloud/reference/cloud#errors) and pagination (https://docs.hetzner.cloud/reference/cloud#pagination), and from the Hetzner API reference for Storage Boxes on api.hetzner.com (https://docs.hetzner.cloud/reference/hetzner#storage-boxes). The create bodies record the fields every caller sends; the Storage Box password is checked by the test, not recorded here. Ids, the project token and the token-shaped text in one error message are synthetic. No provider has verified this pact; it is not captured traffic."
+	}
+}

@@ -8,6 +8,7 @@
  * And it gives every always-on test a second engine to move data to and from
  * without a server. It is not a store anyone should keep data in.
  */
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type CanonicalRecord,
 	type DatasetSchema,
@@ -233,7 +234,7 @@ export function createReferenceEngine(
 	);
 	const datasets = new Map<string, StoredDataset>();
 	const subscriptions = new Map<string, ReferenceSubscription>();
-	let sequence = 0;
+	let journalHead = 0;
 	let writes = 0;
 	let fenceCounter = 0;
 
@@ -308,11 +309,11 @@ export function createReferenceEngine(
 			} else {
 				stored.rows.delete(at);
 			}
-			sequence += 1;
+			journalHead += 1;
 			stored.journal.push({
-				seq: sequence,
+				seq: journalHead,
 				write: writes,
-				envelope: envelopeOf(stored.schema, mutation, String(sequence)),
+				envelope: envelopeOf(stored.schema, mutation, String(journalHead)),
 			});
 		}
 	};
@@ -343,7 +344,7 @@ export function createReferenceEngine(
 	if (link !== undefined) {
 		link.origins.set(originId, {
 			publications: nativePublications,
-			head: () => sequence,
+			head: () => journalHead,
 			rows: (scope) =>
 				[...dataset(scope.dataset).rows.values()]
 					.filter((row) => inScope(scope, row.tenant))
@@ -357,7 +358,8 @@ export function createReferenceEngine(
 				dataset(scope.dataset)
 					.journal.filter(
 						(entry) =>
-							entry.seq > after && inScope(scope, entry.envelope.tenant),
+							compareSequences(sequence(entry.seq), sequence(after)) > 0 &&
+							inScope(scope, entry.envelope.tenant),
 					)
 					.map((entry) => ({
 						tenant: entry.envelope.tenant,
@@ -397,7 +399,7 @@ export function createReferenceEngine(
 			if (!nativePublications.has(ref.transfer)) {
 				nativePublications.set(ref.transfer, {
 					scope: ref.scope,
-					confirmed: sequence,
+					confirmed: journalHead,
 					subscriber: undefined,
 				});
 			}
@@ -480,7 +482,7 @@ export function createReferenceEngine(
 		},
 		mark(ref): Position {
 			if (!nativePublications.has(ref.transfer)) throw lost(ref);
-			return String(sequence);
+			return String(journalHead);
 		},
 		reached(request): boolean {
 			const publication = nativePublications.get(request.transfer);
@@ -545,7 +547,7 @@ export function createReferenceEngine(
 				const stored = dataset(request.dataset);
 				commit(stored, request.mutations, request.fenceToken);
 				return {
-					position: String(sequence),
+					position: String(journalHead),
 					applied: request.mutations.length,
 				};
 			},
@@ -611,7 +613,7 @@ export function createReferenceEngine(
 								return existing.start;
 							}
 							dataset(request.scope.dataset);
-							const position = String(sequence);
+							const position = String(journalHead);
 							subscriptions.set(request.subscription, {
 								scope: request.scope,
 								start: position,
@@ -623,10 +625,10 @@ export function createReferenceEngine(
 							const stored = dataset(request.scope.dataset);
 							const after = positionOf(request.after, request.subscription);
 							const floor = subscriptions.get(request.subscription)?.floor ?? 0;
-							if (after > sequence || after < floor) {
+							if (after > journalHead || after < floor) {
 								throw new CapturePositionError(
 									request.subscription,
-									after > sequence
+									after > journalHead
 										? "the position is past the head of the journal; this engine never minted it"
 										: "changes before the acknowledged position were released and cannot be read again",
 								);
@@ -651,7 +653,7 @@ export function createReferenceEngine(
 							return {
 								changes: page.map((entry) => entry.envelope),
 								position: caughtUp
-									? String(sequence)
+									? String(journalHead)
 									: String(last?.seq ?? after),
 								caughtUp,
 							};
@@ -661,7 +663,7 @@ export function createReferenceEngine(
 								request.position,
 								request.subscription,
 							);
-							if (position > sequence) {
+							if (position > journalHead) {
 								throw new CapturePositionError(
 									request.subscription,
 									"a position past the head of the journal cannot be acknowledged; nothing was read there",
