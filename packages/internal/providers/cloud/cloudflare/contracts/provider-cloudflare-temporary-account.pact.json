@@ -1,0 +1,244 @@
+{
+	"consumer": {
+		"name": "HoboCloudflareTemporaryStation"
+	},
+	"provider": {
+		"name": "CloudflareTemporaryAccountsApi"
+	},
+	"interactions": [
+		{
+			"description": "request a preview account challenge",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/provisioning/previews/challenge",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"challengeToken": "chal-token-0001",
+						"seed": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+						"k": 2,
+						"g": 2
+					}
+				}
+			}
+		},
+		{
+			"description": "create a preview account after accepting the terms",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/provisioning/previews",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"termsOfService": "https://www.cloudflare.com/terms/",
+					"privacyPolicy": "https://www.cloudflare.com/privacypolicy/",
+					"acceptTermsOfService": "yes",
+					"challengeToken": "chal-token-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"account": {
+							"id": "0123456789abcdef0123456789abcdef",
+							"name": "Preview account",
+							"type": "standard",
+							"apiToken": "preview-api-token-0001",
+							"tokenId": "preview-token-id-0001",
+							"expiresAt": "2026-12-22T00:00:00Z"
+						},
+						"claim": {
+							"token": "claim-token-0001",
+							"url": "https://dash.cloudflare.com/claim-preview?claimToken=claim-token-0001",
+							"expiresAt": "2026-12-22T00:00:00Z"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "upload the station worker script",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/hobo-env-station-pact",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "hobo-env-station-pact",
+						"etag": "etag-0001",
+						"handlers": [
+							"fetch"
+						],
+						"compatibility_date": "2024-11-01",
+						"usage_model": "standard"
+					}
+				}
+			}
+		},
+		{
+			"description": "enable the script's workers.dev route",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/hobo-env-station-pact/subdomain",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001",
+					"content-type": "application/json"
+				},
+				"body": {
+					"enabled": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"enabled": true,
+						"previews_enabled": true
+					}
+				}
+			}
+		},
+		{
+			"description": "read the account's workers.dev subdomain",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/subdomain",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"subdomain": "hobo-preview"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete the station worker script",
+			"request": {
+				"method": "DELETE",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/hobo-env-station-pact",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "read the settings of a worker that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/hobo-env-station-pact/settings",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 10007,
+							"message": "workers.api.error.script_not_found"
+						}
+					],
+					"messages": [],
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "read the settings of a deployed worker",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/hobo-env-station-pact/settings",
+				"headers": {
+					"authorization": "Bearer preview-api-token-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"compatibility_date": "2024-11-01",
+						"compatibility_flags": [],
+						"bindings": [],
+						"usage_model": "standard"
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

@@ -95,8 +95,14 @@ it("says once that the page is not allowed to read", async () => {
 	);
 });
 
-it("lists the problems when no served tool backs a widget", () => {
+it("says what to do when no served tool backs a widget, with the problems folded", () => {
 	render(<HoboApp mcp={watcher({})} servedTools={[]} program={program} />);
+	expect(
+		screen.getByText(
+			"It reads or acts through tools that this HoBo does not serve now. Unpin it and ask for the dashboard again.",
+		),
+	).toBeTruthy();
+	expect(screen.getByText("What HoBo refused").tagName).toBe("SUMMARY");
 	expect(screen.getByText("unavailable: monitoring-health")).toBeTruthy();
 });
 

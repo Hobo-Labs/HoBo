@@ -15,8 +15,8 @@ import { messagingBudget } from "./support/messaging-budget.js";
 
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -101,25 +101,24 @@ try {
 				"../../../../runtime/core/dist/bindle-kv-grants.js",
 			].map((path) => fileURLToPath(new URL(path, import.meta.url)))
 		: [];
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-			queueRuntime,
-			queueHost,
-			localQueueHost,
-			remoteQueueHost,
-			compositionSource,
-			boundedArray,
-			...kvSources,
-		]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([
+		main,
+		definition,
+		runtime,
+		journal,
+		reducer,
+		synchronousResult,
+		topicLog,
+		actorSynchronousResult,
+		queueRuntime,
+		queueHost,
+		localQueueHost,
+		remoteQueueHost,
+		compositionSource,
+		boundedArray,
+		...kvSources,
+	]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const mappers = createRivetBindleMessagingMappers({
@@ -134,15 +133,16 @@ try {
 				sourceDigest,
 				environmentDigest,
 				proofRef: "host:source",
-				verify: () => hashSources() === sourceDigest,
+				verify: () => trackedSources.unchanged(),
 			},
 			registry,
 			binding: application.http,
 			verifySource: (claim) =>
-				claim.main === main &&
-				claim.registry === registry &&
-				claim.binding === application.http &&
-				hashSources() === sourceDigest,
+				trackedSources.verifyClaim({
+					main: claim.main === main,
+					registry: claim.registry === registry,
+					binding: claim.binding === application.http,
+				}),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,

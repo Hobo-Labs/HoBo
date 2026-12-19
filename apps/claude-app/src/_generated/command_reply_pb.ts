@@ -11,7 +11,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file command_reply.proto.
  */
 export const file_command_reply: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb21tYW5kX3JlcGx5LnByb3RvEg9ob2JvLmNsYXVkZV9hcHAikwEKDENvbW1hbmRSZXBseRIKCgJvaxgBIAEoCBIOCgZzdGF0dXMYAiABKAkSDAoEY29kZRgDIAEoCRIPCgdtZXNzYWdlGAQgASgJEhMKC3JlbWVkaWF0aW9uGAUgAygJEioKBGRhdGEYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0SACIAQFCBwoFX2RhdGEiMAoPQ29tbWFuZFNldHRpbmdzEg8KB3Byb2plY3QYASABKAkSDAoEY2FtcBgCIAEoCWIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChNjb21tYW5kX3JlcGx5LnByb3RvEg9ob2JvLmNsYXVkZV9hcHAikwEKDENvbW1hbmRSZXBseRIKCgJvaxgBIAEoCBIOCgZzdGF0dXMYAiABKAkSDAoEY29kZRgDIAEoCRIPCgdtZXNzYWdlGAQgASgJEhMKC3JlbWVkaWF0aW9uGAUgAygJEioKBGRhdGEYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0SACIAQFCBwoFX2RhdGEiMAoPQ29tbWFuZFNldHRpbmdzEg8KB3Byb2plY3QYASABKAkSDAoEY2FtcBgCIAEoCSKcAQoLQ2FsbEZhaWx1cmUSDAoEY29kZRgBIAEoCRIUCgdtZXNzYWdlGAIgASgJSACIAQESFgoJcmV0cnlhYmxlGAMgASgISAGIAQESLAoGcmVzdWx0GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgCiAEBQgoKCF9tZXNzYWdlQgwKCl9yZXRyeWFibGVCCQoHX3Jlc3VsdGIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
  * @generated from message hobo.claude_app.CommandReply
@@ -76,4 +76,36 @@ export type CommandSettings = Message<"hobo.claude_app.CommandSettings"> & {
  */
 export const CommandSettingsSchema: GenMessage<CommandSettings> = /*@__PURE__*/
   messageDesc(file_command_reply, 1);
+
+/**
+ * @generated from message hobo.claude_app.CallFailure
+ */
+export type CallFailure = Message<"hobo.claude_app.CallFailure"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+
+  /**
+   * @generated from field: optional string message = 2;
+   */
+  message?: string | undefined;
+
+  /**
+   * @generated from field: optional bool retryable = 3;
+   */
+  retryable?: boolean | undefined;
+
+  /**
+   * @generated from field: optional google.protobuf.Struct result = 4;
+   */
+  result?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message hobo.claude_app.CallFailure.
+ * Use `create(CallFailureSchema)` to create a new message.
+ */
+export const CallFailureSchema: GenMessage<CallFailure> = /*@__PURE__*/
+  messageDesc(file_command_reply, 2);
 
