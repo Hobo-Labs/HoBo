@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
 import {
 	createTargetPricingInventory,
 	quoteTargetPricing,
 	targetPricingModel,
 	targetPricingUnavailable,
-} from "../../../../economics/pricing/src/target-pricing.js";
+} from "@hobo/economics-pricing";
+import { describe, expect, it, vi } from "vitest";
 import {
 	makeScenario,
 	perUnitCharge,

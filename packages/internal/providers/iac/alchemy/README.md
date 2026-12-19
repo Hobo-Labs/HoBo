@@ -844,6 +844,8 @@ bounded `HttpUiMapping` model checks source attestation, disabled replay and one
 requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
 admission predicates and does not prove the implementations or providers.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:

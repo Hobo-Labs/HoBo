@@ -2,6 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
+import {
 	type AlchemyIacProviderOptions,
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -12,10 +16,6 @@ import * as Provider from "alchemy/Provider";
 import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import { expect } from "vitest";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
 import {
 	makeScenario,
 	perUnitCharge,

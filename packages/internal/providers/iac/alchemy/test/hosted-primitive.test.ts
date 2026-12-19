@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
+import { bindle } from "@hobo/bindles";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import { describeAlchemyPrimitiveSupport } from "../src/bindle-contract.js";

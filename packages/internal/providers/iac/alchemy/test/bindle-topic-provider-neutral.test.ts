@@ -1,21 +1,17 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { DURABLE_MESSAGING_LIMITS, type DurableMessaging } from "@hobo/core";
+import {
+	createBindleTopicWitHost,
+	createDurableMessagingLifecycle,
+	createDurableMessagingLimitsGrant,
+} from "@hobo/runtime-core/durable-messaging-host";
 import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import type { Stack } from "alchemy/Stack";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import type { BindleEntrypoint } from "../../../../core/bindles/src/types.js";
-import {
-	DURABLE_MESSAGING_LIMITS,
-	type DurableMessaging,
-} from "../../../../core/kernel/src/index.js";
-import {
-	createBindleTopicWitHost,
-	createDurableMessagingLifecycle,
-	createDurableMessagingLimitsGrant,
-} from "../../../../runtime/core/src/durable-messaging-host.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import type { AlchemyPrimitiveMapper } from "../src/bindle-contract.js";
 

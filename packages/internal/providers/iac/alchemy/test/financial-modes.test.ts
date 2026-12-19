@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { hostingQuoteDigest } from "@hobo/economics-broker";
 import type {
 	FinancialDecision,
 	FinancialPlan,
@@ -24,7 +25,6 @@ import {
 	EntitlementClaimSchema,
 	IacTargetAdmissionDecisionSchema,
 } from "../../../../economics/broker/src/_generated/yard_placement_pb.js";
-import { hostingQuoteDigest } from "../../../../economics/broker/src/index.js";
 import {
 	alchemyTarget,
 	captureAlchemyProgram,

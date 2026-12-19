@@ -1,9 +1,9 @@
+import { bindle } from "@hobo/bindles";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
 import type { AlchemyBindleMapping } from "../src/bindle-contract.js";
 import {

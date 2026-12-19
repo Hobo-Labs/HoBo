@@ -2,12 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { inMemoryState, type Resource, Stack } from "alchemy";
-import * as Alchemist from "alchemy/Alchemist";
-import type * as Provider from "alchemy/Provider";
-import * as Effect from "effect/Effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { bindle } from "@hobo/bindles";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -20,10 +15,17 @@ import {
 	type IacUnpricedAuthorizationInput,
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/index.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import { inMemoryState, type Resource, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
+import type * as Provider from "alchemy/Provider";
+import * as Effect from "effect/Effect";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	makeScenario,
 	perUnitCharge,
