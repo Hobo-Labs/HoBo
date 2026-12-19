@@ -1032,6 +1032,15 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.12
         version: 0.9.12(prettier@3.9.6)(typescript@6.0.3)
+      '@hobo/cloud-lakebed':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/lakebed
+      '@hobo/cloud-netlify':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/netlify
+      '@hobo/cloud-webernetes':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/webernetes
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site
