@@ -43,7 +43,7 @@ import { slotProduct } from "@hobo/core/provider-mapping";
  * swallow it, which is exactly the kind of quiet drop this repo refuses.
  */
 function present<T extends object>(options: T): JsonObject {
-	const out: JsonBag = {};
+	const out: JsonBag = Object.create(null);
 	for (const [key, value] of Object.entries(options)) {
 		if (value === undefined) {
 			continue;
