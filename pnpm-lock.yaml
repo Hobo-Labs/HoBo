@@ -3366,6 +3366,9 @@ importers:
         specifier: workspace:*
         version: link:../../../fleet/core
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
