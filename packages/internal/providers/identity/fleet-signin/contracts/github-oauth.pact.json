@@ -1,0 +1,142 @@
+{
+	"consumer": {
+		"name": "FleetGithubSignInProvider"
+	},
+	"provider": {
+		"name": "GithubOauthAndRestApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored from GitHub's OAuth app web flow (https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#2-users-are-redirected-back-to-your-site-by-github), its token error responses (https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors#bad-verification-code), GET /user (https://docs.github.com/en/rest/users/users#get-the-authenticated-user) and GET /user/orgs (https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-the-authenticated-user). No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "exchange the code for a user access token",
+			"providerStates": [
+				{
+					"name": "the code is valid"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/login/oauth/access_token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "client_id=Iv1&client_secret=s&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "gho_x",
+					"scope": "read:org",
+					"token_type": "bearer"
+				}
+			}
+		},
+		{
+			"description": "refuse a code that is wrong or has expired",
+			"providerStates": [
+				{
+					"name": "the code is wrong or has expired"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/login/oauth/access_token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "client_id=Iv1&client_secret=s&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "bad_verification_code",
+					"error_description": "The code passed is incorrect or expired.",
+					"error_uri": "https://docs.github.com/apps/managing-oauth-apps/troubleshooting-oauth-app-access-token-request-errors/#bad-verification-code"
+				}
+			}
+		},
+		{
+			"description": "read the signed-in user",
+			"providerStates": [
+				{
+					"name": "the code is valid"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/user",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer gho_x",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"login": "octo",
+					"id": 7,
+					"node_id": "MDQ6VXNlcjc=",
+					"type": "User",
+					"site_admin": false,
+					"name": "Octo Cat"
+				}
+			}
+		},
+		{
+			"description": "list the signed-in user's organisations",
+			"providerStates": [
+				{
+					"name": "the code is valid"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/user/orgs?per_page=100",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer gho_x",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"login": "acme",
+						"id": 1001,
+						"node_id": "MDEyOk9yZ2FuaXphdGlvbjEwMDE=",
+						"url": "https://api.github.com/orgs/acme",
+						"description": null
+					},
+					{
+						"login": "hobo",
+						"id": 1002,
+						"node_id": "MDEyOk9yZ2FuaXphdGlvbjEwMDI=",
+						"url": "https://api.github.com/orgs/hobo",
+						"description": null
+					}
+				]
+			}
+		}
+	]
+}
