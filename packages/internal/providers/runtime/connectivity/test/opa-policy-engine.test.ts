@@ -16,12 +16,8 @@
  * The rego-lite fallback is covered separately for its own two rules: the
  * `require:*` resource-tag check and the `*.admin` action guard.
  */
-import type {
-	JsonObject,
-	JsonValue,
-	PolicyRequest,
-	UsageEvent,
-} from "@hobo/core";
+import type { JsonObject, PolicyRequest, UsageEvent } from "@hobo/core";
+import type { ChaosInjection } from "@hobo/testing-core";
 import { describe, expect, test } from "vitest";
 import {
 	createOpaPolicyEngine,
@@ -29,6 +25,7 @@ import {
 	OPA_POLICY_ENGINE_ID,
 	SAMPLE_HOBO_AUTHZ_REGO,
 } from "../src/policy/opa-engine.js";
+import { checkedReplays, loadPact } from "./support/pact-world.js";
 
 function request(
 	overrides: {
@@ -67,34 +64,36 @@ function request(
 	} as PolicyRequest;
 }
 
-type RecordedFetch = typeof fetch & {
-	calls: Array<{ url: string; init?: RequestInit }>;
-};
+const opa = checkedReplays(loadPact("opa-policy-api.pact.json"));
 
-/** A fetch stub that records calls and answers with a fixed response. */
-function stubFetch(response: {
-	ok?: boolean;
-	status?: number;
-	json?: () => Promise<JsonValue>;
-}): RecordedFetch {
-	const calls: RecordedFetch["calls"] = [];
-	const impl: typeof fetch = async (url, init) => {
-		calls.push({ url: String(url), ...(init !== undefined && { init }) });
-		const status = response.status ?? (response.ok === false ? 500 : 200);
-		return Object.assign(new Response(null, { status }), {
-			json: response.json ?? (async () => ({})),
-		});
-	};
-	return Object.assign(impl, { calls });
+type OpaRule =
+	| "allow"
+	| "locked"
+	| "decision"
+	| "refusal"
+	| "partial"
+	| "stringly"
+	| "missing"
+	| "nothing"
+	| "word"
+	| "count"
+	| "broken";
+
+function ruleUrl(rule: OpaRule): string {
+	return `http://127.0.0.1:8181/v1/data/hobo/authz/${rule}`;
 }
 
-const OPA_URL = "http://127.0.0.1:8181/v1/data/hobo/authz/allow";
+const OPA_URL = ruleUrl("allow");
+
+function answeredBy(...faults: ChaosInjection[]) {
+	return opa(faults);
+}
 
 describe("the HTTP rung", () => {
 	test("a boolean true result allows", async () => {
 		const engine = createOpaPolicyEngine({
 			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ json: async () => ({ result: true }) }),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.effect).toBe("allow");
@@ -103,8 +102,8 @@ describe("the HTTP rung", () => {
 
 	test("a boolean false result denies", async () => {
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ json: async () => ({ result: false }) }),
+			opaUrl: ruleUrl("locked"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.effect).toBe("deny");
@@ -115,16 +114,8 @@ describe("the HTTP rung", () => {
 		// The reasons are what an operator reads to understand a decision; a
 		// mapping that dropped them would leave every allow unexplained.
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => ({
-					result: {
-						allow: true,
-						reasons: ["same-tenant"],
-						obligations: ["log"],
-					},
-				}),
-			}),
+			opaUrl: ruleUrl("decision"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.effect).toBe("allow");
@@ -134,12 +125,8 @@ describe("the HTTP rung", () => {
 
 	test("an object result with allow false denies with its reasons", async () => {
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => ({
-					result: { allow: false, reasons: ["cross-tenant"] },
-				}),
-			}),
+			opaUrl: ruleUrl("refusal"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.effect).toBe("deny");
@@ -150,10 +137,8 @@ describe("the HTTP rung", () => {
 		// Absent is not permission. Only an explicit `allow === true` allows,
 		// which is what keeps a partially-written policy from opening access.
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => ({ result: { reasons: ["x"] } }),
-			}),
+			opaUrl: ruleUrl("partial"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		expect((await engine.evaluate(request())).effect).toBe("deny");
 	});
@@ -162,10 +147,8 @@ describe("the HTTP rung", () => {
 		// `allow: "true"` from a mis-typed policy must not be coerced — the check
 		// is `=== true` and this pins that it stays that way.
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => ({ result: { allow: "true" } }),
-			}),
+			opaUrl: ruleUrl("stringly"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		expect((await engine.evaluate(request())).effect).toBe("deny");
 	});
@@ -175,8 +158,8 @@ describe("the HTTP rung", () => {
 		// typo'd policy path. Denying with a distinguishable reason is what lets
 		// an operator tell that apart from a policy that genuinely said no.
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ json: async () => ({}) }),
+			opaUrl: ruleUrl("missing"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.effect).toBe("deny");
@@ -184,10 +167,10 @@ describe("the HTTP rung", () => {
 	});
 
 	test("a null or string result denies", async () => {
-		for (const result of [null, "yes", 42]) {
+		for (const rule of ["nothing", "word", "count"] as const) {
 			const engine = createOpaPolicyEngine({
-				opaUrl: OPA_URL,
-				fetchImpl: stubFetch({ json: async () => ({ result }) }),
+				opaUrl: ruleUrl(rule),
+				fetchImpl: answeredBy().fetchImpl,
 			});
 			expect((await engine.evaluate(request())).effect).toBe("deny");
 		}
@@ -198,8 +181,8 @@ describe("the HTTP rung", () => {
 		// ladder exists so the next rung supplies one.
 		let fallbackCalls = 0;
 		const engine = createOpaPolicyEngine({
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ ok: false, status: 500 }),
+			opaUrl: ruleUrl("broken"),
+			fetchImpl: answeredBy().fetchImpl,
 			fallback: (req) => {
 				fallbackCalls += 1;
 				return {
@@ -219,9 +202,7 @@ describe("the HTTP rung", () => {
 		// instead of degrading to the local policy.
 		const engine = createOpaPolicyEngine({
 			opaUrl: OPA_URL,
-			fetchImpl: async () => {
-				throw new Error("ECONNREFUSED");
-			},
+			fetchImpl: answeredBy({ at: 0, fault: "network-error" }).fetchImpl,
 		});
 		const decision = await engine.evaluate(request());
 		expect(decision.engineId).toBe(OPA_POLICY_ENGINE_ID);
@@ -231,20 +212,12 @@ describe("the HTTP rung", () => {
 	test("a body that is not JSON falls through", async () => {
 		const engine = createOpaPolicyEngine({
 			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => {
-					throw new SyntaxError("unexpected token");
-				},
-			}),
+			fetchImpl: answeredBy({ at: 0, fault: "malformed-body" }).fetchImpl,
 		});
 		let fell = false;
 		const withFallback = createOpaPolicyEngine({
 			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({
-				json: async () => {
-					throw new SyntaxError("unexpected token");
-				},
-			}),
+			fetchImpl: answeredBy({ at: 0, fault: "malformed-body" }).fetchImpl,
 			fallback: (req) => {
 				fell = true;
 				return {
@@ -262,31 +235,37 @@ describe("the HTTP rung", () => {
 
 	test("with no OPA url configured the HTTP rung is skipped entirely", async () => {
 		// The common offline case: no network call should be attempted at all.
-		const fetchImpl = stubFetch({ json: async () => ({ result: true }) });
-		const engine = createOpaPolicyEngine({ fetchImpl });
+		const opened = answeredBy();
+		const engine = createOpaPolicyEngine({ fetchImpl: opened.fetchImpl });
 		await engine.evaluate(request());
-		expect(fetchImpl.calls).toHaveLength(0);
+		expect(opened.calls).toHaveLength(0);
 	});
 
 	test("the request is posted as JSON under an input key", async () => {
 		// OPA's document API expects `{ input }`; sending the request bare would
 		// make every policy see an undefined input and deny everything.
-		const fetchImpl = stubFetch({ json: async () => ({ result: true }) });
-		const engine = createOpaPolicyEngine({ opaUrl: OPA_URL, fetchImpl });
+		const opened = answeredBy();
+		const engine = createOpaPolicyEngine({
+			opaUrl: OPA_URL,
+			fetchImpl: opened.fetchImpl,
+		});
 		await engine.evaluate(request());
-		const call = fetchImpl.calls[0];
+		const call = opened.calls[0];
 		expect(call?.url).toBe(OPA_URL);
-		expect(call?.init?.method).toBe("POST");
-		const body = JSON.parse(String(call?.init?.body));
+		expect(call?.method).toBe("POST");
+		const body = JSON.parse(String(call?.body));
 		expect(body.input).toBeDefined();
 	});
 });
 
 describe("the OPA input mapping", () => {
 	async function inputFor(req: PolicyRequest) {
-		const fetchImpl = stubFetch({ json: async () => ({ result: true }) });
-		await createOpaPolicyEngine({ opaUrl: OPA_URL, fetchImpl }).evaluate(req);
-		return JSON.parse(String(fetchImpl.calls[0]?.init?.body)).input as Record<
+		const opened = answeredBy();
+		await createOpaPolicyEngine({
+			opaUrl: OPA_URL,
+			fetchImpl: opened.fetchImpl,
+		}).evaluate(req);
+		return JSON.parse(String(opened.calls[0]?.body)).input as Record<
 			string,
 			JsonObject
 		>;
@@ -537,7 +516,7 @@ describe("metering", () => {
 		const engine = createOpaPolicyEngine({
 			metering: bus as never,
 			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ json: async () => ({ result: true }) }),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		await engine.evaluate(request({ action: "database.read" }));
 		expect(emitted).toHaveLength(1);
@@ -553,8 +532,8 @@ describe("metering", () => {
 		const { bus, emitted } = meteringBus();
 		const engine = createOpaPolicyEngine({
 			metering: bus as never,
-			opaUrl: OPA_URL,
-			fetchImpl: stubFetch({ json: async () => ({ result: false }) }),
+			opaUrl: ruleUrl("locked"),
+			fetchImpl: answeredBy().fetchImpl,
 		});
 		await engine.evaluate(request());
 		expect(emitted[0]?.metadata?.effect).toBe("deny");

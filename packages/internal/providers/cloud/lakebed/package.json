@@ -30,5 +30,9 @@
 	"dependencies": {
 		"@hobo/core": "workspace:*"
 	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	},
 	"description": "HoBo Lakebed deploy-target CloudProvider: Capsule hosting behind the agnostic ports with honest-partial capability verdicts (HOBO-714, ADR-0127)."
 }

@@ -5,24 +5,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(root, "..", "wit");
+const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const componentize = requireFromWit.resolve("componentize-qjs");
 const jcoTranspile = requireFromWit.resolve("@bytecodealliance/jco-transpile");
-const loader = join(
-	root,
-	"..",
-	"..",
-	"..",
-	"..",
-	"scripts",
-	"lib",
-	"ts-loader.mts",
-);
+const loader = repoPath(import.meta.url, "scripts/lib/ts-loader.mts");
 const socketInterface = "hobo:websocket/sockets@0.1.0";
 const handlerInterface = "hobo:websocket/handler@0.1.0";
 

@@ -29,6 +29,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/cd-package-registries": "workspace:*"
+		"@hobo/cd-package-registries": "workspace:*",
+		"@hobo/repo-root": "workspace:*"
 	}
 }
