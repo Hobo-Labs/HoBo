@@ -1,10 +1,3 @@
-/**
- * Tailscale control-plane API helpers (MagicDNS split DNS, device status).
- * Auth: TS_API_KEY or options.apiKey (OAuth client credentials also accepted
- * via access token). Never logs the key.
- *
- * Docs: https://tailscale.com/api
- */
 import { cloneAsJson, type JsonValue } from "@hobo/fleet-network/json";
 
 export interface TailscaleApiOptions {

@@ -38,6 +38,22 @@ are accepted from release metadata.
   digest with a 512 MiB maximum. A temporary absence raises `SOURCE_PENDING`.
   Retry the original pin and respect `retryAfterMs` when present.
 
+`test/release-assets.test.ts` drives the reader through
+`pactBackedTransport` over the hand-authored
+`contracts/provider-github-releases.pact.json` (consumer
+`HoBoCdReleaseSource`, provider `GitHubRestApi`). No provider has verified
+this pact. It is written from GitHub's REST documentation for repositories,
+releases, release assets, pagination and rate limits, and a `PactLifecycle`
+selects which recorded answer each scenario reads: a mutable release, a
+digestless or oversized asset, a replaced upload, a newer release in the
+list, or a rate-limited binary request. Every world must end with no
+unmatched call and no fidelity violation, and a request carrying a token the
+pact does not record is reported as a header mismatch. Inline doubles remain
+only for answers GitHub does not document: an expired signed-URL 403 from the
+download host, a foreign or plain-HTTP redirect, a bodiless 404 or 429 with
+`retry-after`, truncated, altered or misdeclared bytes, a transport throw and
+a body read cancelled mid-stream.
+
 ## Pages binding
 
 The host binds everything a plan must not choose:
@@ -204,8 +220,8 @@ mismatch is a refusal, not a repair).
 through `pactBackedTransport`, so every response body comes from the pact,
 and each test ends by asserting that no request went unmatched and none broke
 the contract; the release asset tests replay
-`contracts/provider-github-releases.pact.json` the same way
-(`test/support/release-world.ts`). The pact's git object ids are the ones
+`contracts/provider-github-releases.pact.json` the same way, as "Reading
+release assets" describes. The pact's git object ids are the ones
 `git hash-object` and `git mktree` give for the fixture files. The CUE lane resolves the pinned `cue`
 v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
 The live lane is read-only and skips visibly unless

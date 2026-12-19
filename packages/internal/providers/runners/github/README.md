@@ -44,7 +44,9 @@ registered host once exhausted.
 
 - **Replay lane (default):** the `fetch` transport is injected; tests
   exercise exact request formation + response parsing against the
-  PACT-recorded responses with no network.
+  PACT-recorded responses with no network. The cost-routing tests in
+  `test/dispatch.test.ts` select a host without sending a request, so their
+  client refuses any `fetch` or token call instead of answering one.
 - **Live lane (credential-gated):** a caller holding the owner store session
   passes `githubAppTokenProvider(credentials, { owner, repo })`, which resolves
   `github-app://<owner>/<repo>`: the session mints a short-lived installation

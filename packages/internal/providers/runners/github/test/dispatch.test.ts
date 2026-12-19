@@ -51,13 +51,12 @@ function githubRunner() {
 		client: createGithubActionsClient({
 			owner: "hobo-dev",
 			repo: "hobo-jobs",
-			token: async () => "unused-in-selection",
-			fetch: async () => ({
-				ok: true,
-				status: 200,
-				text: async () => "",
-				json: async () => ({}),
-			}),
+			token: async () => {
+				throw new Error("selecting an execution host needs no token");
+			},
+			fetch: async () => {
+				throw new Error("selecting an execution host sends no request");
+			},
 		}),
 	});
 }

@@ -1,710 +1,608 @@
 {
- "consumer": {
-  "name": "HoBoCdReleaseSource"
- },
- "provider": {
-  "name": "GitHubRestApi"
- },
- "metadata": {
-  "pactSpecification": {
-   "version": "3.0.0"
-  },
-  "provenance": "Hand-authored consumer contract for an authorized installation reading a pinned release asset, written from the GitHub REST API documentation linked on each interaction. Not provider-verified and not captured traffic.",
-  "matching": "The release asset tests replay these interactions through pactBackedTransport. The first interaction declared for a request answers unless a scenario names another by description. Binary bodies are Latin-1 strings, one character per byte. The signed download URL is the release-assets.githubusercontent.com location GitHub returns from Get a release asset."
- },
- "interactions": [
-  {
-   "description": "Read the repository identity",
-   "providerState": "The installation can read north/shop",
-   "documentation": "https://docs.github.com/en/rest/repos/repos#get-a-repository",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": {
-     "id": 42,
-     "full_name": "north/shop"
-    }
-   }
-  },
-  {
-   "description": "List releases with a draft and a prerelease",
-   "providerState": "north/shop has release 10, draft 11 and prerelease 12",
-   "documentation": "https://docs.github.com/en/rest/releases/releases#list-releases",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 10,
-      "tag_name": "v2",
-      "draft": false,
-      "prerelease": false,
-      "immutable": true,
-      "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-      "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-     },
-     {
-      "id": 11,
-      "tag_name": "v2",
-      "draft": true,
-      "prerelease": false,
-      "immutable": true,
-      "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-      "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-     },
-     {
-      "id": 12,
-      "tag_name": "v2",
-      "draft": false,
-      "prerelease": true,
-      "immutable": true,
-      "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-      "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-     }
-    ]
-   }
-  },
-  {
-   "description": "List releases after release 10 left the first page",
-   "providerState": "Release 99 is the only release on the first page",
-   "documentation": "https://docs.github.com/en/rest/releases/releases#list-releases",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 99,
-      "tag_name": "v2",
-      "draft": false,
-      "prerelease": false,
-      "immutable": true,
-      "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-      "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read the release by numeric ID",
-   "providerState": "Release 10 is immutable",
-   "documentation": "https://docs.github.com/en/rest/releases/releases#get-a-release",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": {
-     "id": 10,
-     "tag_name": "v2",
-     "draft": false,
-     "prerelease": false,
-     "immutable": true,
-     "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-     "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-    }
-   }
-  },
-  {
-   "description": "Read a mutable release by numeric ID",
-   "providerState": "Release 10 is mutable",
-   "documentation": "https://docs.github.com/en/rest/releases/releases#get-a-release",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": {
-     "id": 10,
-     "tag_name": "v2",
-     "draft": false,
-     "prerelease": false,
-     "immutable": false,
-     "zipball_url": "https://api.github.com/repos/north/shop/zipball/v2",
-     "tarball_url": "https://api.github.com/repos/north/shop/tarball/v2"
-    }
-   }
-  },
-  {
-   "description": "Read the first page of uploaded assets",
-   "providerState": "Release 10 has two pages of assets",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "link": "<https://api.github.com/repos/north/shop/releases/10/assets?per_page=100&page=2>; rel=\"next\""
-    },
-    "body": [
-     {
-      "id": 71,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     },
-     {
-      "id": 70,
-      "name": "site.zip",
-      "state": "starter",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read uploaded assets",
-   "providerState": "The release has a single published asset",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 72,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read an uploaded asset without a digest",
-   "providerState": "Asset 72 was uploaded before GitHub recorded digests",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 72,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": null
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read an uploaded asset over the download limit",
-   "providerState": "Asset 72 is one byte over 512 MiB",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 72,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 536870913,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read the second page of uploaded assets",
-   "providerState": "Release 10 has two pages of assets",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=2",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 72,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read the second page after a same-name upload replaced asset 72",
-   "providerState": "Asset 73 replaced asset 72 under the same name",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/10/assets",
-    "query": "per_page=100&page=2",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 73,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read the draft release's assets",
-   "providerState": "Draft release 11 has asset 11",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/11/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 11,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Read the prerelease's assets",
-   "providerState": "Prerelease 12 has asset 12",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#list-release-assets",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/12/assets",
-    "query": "per_page=100&page=1",
-    "headers": {
-     "accept": "application/vnd.github+json",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json; charset=utf-8"
-    },
-    "body": [
-     {
-      "id": 12,
-      "name": "site.zip",
-      "state": "uploaded",
-      "size": 5,
-      "digest": "sha256:4be72cf29a33b5f223067ab9d5dd9567e0c14978e6ed54e2d556ddc9e2cc6038"
-     }
-    ]
-   }
-  },
-  {
-   "description": "Request the selected binary and follow the signed redirect",
-   "providerState": "Asset 72 is stored behind a signed URL",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 302,
-    "headers": {
-     "location": "https://release-assets.githubusercontent.com/github-production-release-asset/42/item?sig=7d1f0c2e-fixture-signature"
-    }
-   }
-  },
-  {
-   "description": "Request the selected binary",
-   "providerState": "The installation is rate limited",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 429,
-    "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "retry-after": "45"
-    },
-    "body": {
-     "message": "Please retry later",
-     "status": "429"
-    }
-   }
-  },
-  {
-   "description": "Request a binary that is not visible yet",
-   "providerState": "Asset 72 is still propagating",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 404,
-    "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "retry-after": "30"
-    },
-    "body": {
-     "message": "Not Found",
-     "documentation_url": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-     "status": "404"
-    }
-   }
-  },
-  {
-   "description": "Request a binary while rate limited for thirty seconds",
-   "providerState": "The installation is rate limited for thirty seconds",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 429,
-    "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "retry-after": "30"
-    },
-    "body": {
-     "message": "Please retry later",
-     "status": "429"
-    }
-   }
-  },
-  {
-   "description": "Request a binary redirected to an unrelated host",
-   "providerState": "A redirect names a host outside GitHub",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 302,
-    "headers": {
-     "location": "https://example.org/file?sig=7d1f0c2e-fixture-signature"
-    }
-   }
-  },
-  {
-   "description": "Request a binary redirected to a foreign object store path",
-   "providerState": "A redirect names another object store",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 302,
-    "headers": {
-     "location": "https://objects.githubusercontent.com/foreign?sig=7d1f0c2e-fixture-signature"
-    }
-   }
-  },
-  {
-   "description": "Request a binary redirected over plain http",
-   "providerState": "A redirect downgrades to http",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 302,
-    "headers": {
-     "location": "http://release-assets.githubusercontent.com/github-production-release-asset/42/a?sig=7d1f0c2e-fixture-signature"
-    }
-   }
-  },
-  {
-   "description": "Stream a truncated binary directly",
-   "providerState": "The stream lost its first byte",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/octet-stream"
-    },
-    "body": "ÿ\u0001\u0002\u0003"
-   }
-  },
-  {
-   "description": "Stream an oversized binary directly",
-   "providerState": "The stream carries six bytes",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/octet-stream"
-    },
-    "body": "\u0000\u0000\u0000\u0000\u0000\u0000"
-   }
-  },
-  {
-   "description": "Stream an altered binary directly",
-   "providerState": "The stream carries five other bytes",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/octet-stream"
-    },
-    "body": "\u0000\u0000\u0000\u0000\u0000"
-   }
-  },
-  {
-   "description": "Stream a binary that declares a shorter length",
-   "providerState": "The stream declares four bytes",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/repos/north/shop/releases/assets/72",
-    "headers": {
-     "accept": "application/octet-stream",
-     "authorization": "Bearer <github-token>",
-     "x-github-api-version": "2022-11-28"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/octet-stream",
-     "content-length": "4"
-    },
-    "body": "\u0000ÿ\u0001\u0002\u0003"
-   }
-  },
-  {
-   "description": "Download the binary from the signed URL",
-   "providerState": "The signed URL is current",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/github-production-release-asset/42/item",
-    "query": "sig=7d1f0c2e-fixture-signature",
-    "headers": {
-     "accept": "application/octet-stream"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/octet-stream"
-    },
-    "body": "\u0000ÿ\u0001\u0002\u0003"
-   }
-  },
-  {
-   "description": "Download the binary from an expired signed URL",
-   "providerState": "The signed URL expired",
-   "documentation": "https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
-   "request": {
-    "method": "GET",
-    "path": "/github-production-release-asset/42/item",
-    "query": "sig=7d1f0c2e-fixture-signature",
-    "headers": {
-     "accept": "application/octet-stream"
-    }
-   },
-   "response": {
-    "status": 403,
-    "headers": {
-     "content-type": "application/xml"
-    },
-    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AuthenticationFailed</Code></Error>"
-   }
-  }
- ]
+	"consumer": {
+		"name": "HoBoCdReleaseSource"
+	},
+	"provider": {
+		"name": "GitHubRestApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer contract for an authorized GitHub App installation reading a pinned release asset. No provider has verified this pact.",
+		"sources": [
+			"https://docs.github.com/en/rest/repos/repos#get-a-repository",
+			"https://docs.github.com/en/rest/releases/releases#list-releases",
+			"https://docs.github.com/en/rest/releases/releases#get-a-release",
+			"https://docs.github.com/en/rest/releases/assets#list-release-assets",
+			"https://docs.github.com/en/rest/releases/assets#get-a-release-asset",
+			"https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api",
+			"https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api"
+		]
+	},
+	"interactions": [
+		{
+			"description": "read the repository identity",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": {
+					"id": 42,
+					"node_id": "R_kgDOAAAAKg",
+					"name": "shop",
+					"full_name": "north/shop",
+					"private": true
+				}
+			}
+		},
+		{
+			"description": "list releases, newest first",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/10",
+						"html_url": "https://github.com/north/shop/releases/tag/v2",
+						"assets_url": "https://api.github.com/repos/north/shop/releases/10/assets",
+						"id": 10,
+						"node_id": "RE_kwDOAAAAKs4AAAA10",
+						"tag_name": "v2",
+						"target_commitish": "main",
+						"name": "v2",
+						"draft": false,
+						"prerelease": false,
+						"immutable": true,
+						"created_at": "2026-01-01T00:00:00Z",
+						"published_at": "2026-01-01T00:05:00Z",
+						"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+						"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+					},
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/11",
+						"html_url": "https://github.com/north/shop/releases/tag/v2",
+						"assets_url": "https://api.github.com/repos/north/shop/releases/11/assets",
+						"id": 11,
+						"node_id": "RE_kwDOAAAAKs4AAAA11",
+						"tag_name": "v2",
+						"target_commitish": "main",
+						"name": "v2",
+						"draft": true,
+						"prerelease": false,
+						"immutable": true,
+						"created_at": "2026-01-01T00:00:00Z",
+						"published_at": null,
+						"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+						"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+					},
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/12",
+						"html_url": "https://github.com/north/shop/releases/tag/v2",
+						"assets_url": "https://api.github.com/repos/north/shop/releases/12/assets",
+						"id": 12,
+						"node_id": "RE_kwDOAAAAKs4AAAA12",
+						"tag_name": "v2",
+						"target_commitish": "main",
+						"name": "v2",
+						"draft": false,
+						"prerelease": true,
+						"immutable": true,
+						"created_at": "2026-01-01T00:00:00Z",
+						"published_at": "2026-01-01T00:05:00Z",
+						"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+						"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+					}
+				]
+			}
+		},
+		{
+			"description": "list releases after a newer release was published",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/99",
+						"html_url": "https://github.com/north/shop/releases/tag/v2",
+						"assets_url": "https://api.github.com/repos/north/shop/releases/99/assets",
+						"id": 99,
+						"node_id": "RE_kwDOAAAAKs4AAAA99",
+						"tag_name": "v2",
+						"target_commitish": "main",
+						"name": "v2",
+						"draft": false,
+						"prerelease": false,
+						"immutable": true,
+						"created_at": "2026-01-01T00:00:00Z",
+						"published_at": "2026-01-01T00:05:00Z",
+						"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+						"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+					}
+				]
+			}
+		},
+		{
+			"description": "read an immutable release by numeric id",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": {
+					"url": "https://api.github.com/repos/north/shop/releases/10",
+					"html_url": "https://github.com/north/shop/releases/tag/v2",
+					"assets_url": "https://api.github.com/repos/north/shop/releases/10/assets",
+					"id": 10,
+					"node_id": "RE_kwDOAAAAKs4AAAA10",
+					"tag_name": "v2",
+					"target_commitish": "main",
+					"name": "v2",
+					"draft": false,
+					"prerelease": false,
+					"immutable": true,
+					"created_at": "2026-01-01T00:00:00Z",
+					"published_at": "2026-01-01T00:05:00Z",
+					"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+					"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+				}
+			}
+		},
+		{
+			"description": "read a mutable release by numeric id",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": {
+					"url": "https://api.github.com/repos/north/shop/releases/10",
+					"html_url": "https://github.com/north/shop/releases/tag/v2",
+					"assets_url": "https://api.github.com/repos/north/shop/releases/10/assets",
+					"id": 10,
+					"node_id": "RE_kwDOAAAAKs4AAAA10",
+					"tag_name": "v2",
+					"target_commitish": "main",
+					"name": "v2",
+					"draft": false,
+					"prerelease": false,
+					"immutable": false,
+					"created_at": "2026-01-01T00:00:00Z",
+					"published_at": "2026-01-01T00:05:00Z",
+					"tarball_url": "https://api.github.com/repos/north/shop/tarball/v2",
+					"zipball_url": "https://api.github.com/repos/north/shop/zipball/v2"
+				}
+			}
+		},
+		{
+			"description": "list the first page of the release's assets",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"link": "<https://api.github.com/repositories/42/releases/10/assets?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/42/releases/10/assets?per_page=100&page=2>; rel=\"last\""
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/71",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 71,
+						"node_id": "RA_kwDOAAAAKs4AAAA71",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					},
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/70",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 70,
+						"node_id": "RA_kwDOAAAAKs4AAAA70",
+						"name": "site.zip",
+						"label": null,
+						"state": "open",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the release's only uploaded asset",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/72",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 72,
+						"node_id": "RA_kwDOAAAAKs4AAAA72",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the release's only asset, published without a digest",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/72",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 72,
+						"node_id": "RA_kwDOAAAAKs4AAAA72",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": null,
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the release's only asset, larger than the download limit",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/72",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 72,
+						"node_id": "RA_kwDOAAAAKs4AAAA72",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 536870913,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the second page of the release's assets",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"link": "<https://api.github.com/repositories/42/releases/10/assets?per_page=100&page=1>; rel=\"prev\", <https://api.github.com/repositories/42/releases/10/assets?per_page=100&page=1>; rel=\"first\""
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/72",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 72,
+						"node_id": "RA_kwDOAAAAKs4AAAA72",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the second page after the asset was replaced by a new upload of the same name",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/10/assets?per_page=100&page=2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/73",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 73,
+						"node_id": "RA_kwDOAAAAKs4AAAA73",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the draft release's assets",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/11/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/11",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 11,
+						"node_id": "RA_kwDOAAAAKs4AAAA11",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "list the prerelease's assets",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/12/assets?per_page=100&page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28"
+				},
+				"body": [
+					{
+						"url": "https://api.github.com/repos/north/shop/releases/assets/12",
+						"browser_download_url": "https://github.com/north/shop/releases/download/v2/site.zip",
+						"id": 12,
+						"node_id": "RA_kwDOAAAAKs4AAAA12",
+						"name": "site.zip",
+						"label": null,
+						"state": "uploaded",
+						"content_type": "application/zip",
+						"size": 5,
+						"digest": "sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53",
+						"download_count": 0,
+						"created_at": "2026-01-01T00:01:00Z",
+						"updated_at": "2026-01-01T00:02:00Z",
+						"uploader": null
+					}
+				]
+			}
+		},
+		{
+			"description": "request the selected binary and be redirected to its signed location",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/assets/72",
+				"headers": {
+					"accept": "application/octet-stream",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 302,
+				"headers": {
+					"location": "https://release-assets.githubusercontent.com/github-production-release-asset/42/item?sig=synthetic-signature-0001"
+				}
+			}
+		},
+		{
+			"description": "request the selected binary while the installation is rate limited",
+			"request": {
+				"method": "GET",
+				"path": "/repos/north/shop/releases/assets/72",
+				"headers": {
+					"accept": "application/octet-stream",
+					"authorization": "Bearer installation-token-0001",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"retry-after": "45",
+					"x-ratelimit-remaining": "0"
+				},
+				"body": {
+					"message": "API rate limit exceeded for installation ID 90.",
+					"documentation_url": "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api",
+					"status": "429"
+				}
+			}
+		},
+		{
+			"description": "download the binary from its signed location",
+			"request": {
+				"method": "GET",
+				"path": "/github-production-release-asset/42/item?sig=synthetic-signature-0001",
+				"headers": {
+					"accept": "application/octet-stream"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/octet-stream"
+				},
+				"body": "site\n"
+			}
+		}
+	]
 }
