@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { OptimisticSequenceConflictError } from "@hobo/core";
 import { continuityFleetPlan } from "@hobo/economics-backend-routing";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createPostgresEventStore,
@@ -29,8 +28,6 @@ import {
 } from "../src/index.js";
 import { planLane } from "./support/postgres-lane.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
 describe("configuration (parse, don't validate)", () => {
 	it("fills every default and mirrors the CD_DEFAULTS Postgres values", () => {
 		const config = parsePostgresStoreConfig({
@@ -49,7 +46,7 @@ describe("configuration (parse, don't validate)", () => {
 		});
 		expect(Object.isFrozen(config)).toBe(true);
 		const events = readFileSync(
-			join(here, "../../../cd/core/src/events.ts"),
+			repoPath(import.meta.url, "packages/internal/cd/core/src/events.ts"),
 			"utf8",
 		);
 		expect(events).toContain(
