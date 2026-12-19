@@ -78,7 +78,9 @@ pnpm --filter @hobo/ci-cf local:run \
 
 A finished receipt is revalidated and returned. An interrupted admission is
 **uncertain**: recovery stops the verified old process group and owned containers
-and exits 2 without replaying commands. Start a new run explicitly after assessing
+and exits 2 without replaying commands. It refuses a recorded group id below 2,
+because kill(2) reads 0 as its own process group and -1 as every process it may
+signal. Start a new run explicitly after assessing
 side effects. A durable R2 admission marker inside each native step also refuses
 automatic repetition of an interrupted callback if the dev runtime restarts.
 This conservative behavior does not claim exactly-once external effects.
