@@ -274,6 +274,14 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
+
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
 
 ## Next-step surfaces (landed)
 
@@ -351,7 +359,7 @@ const invoice = billing.closePeriod({
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
-| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents |
+| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
 
 ## Rego-lite decisions
 
@@ -440,4 +448,13 @@ const session = await gw.brokerSession({
   elevatedToken: elev.token,
 });
 // session.sessionToken is short-lived and verifiable; audit drained to Yard sink
+const renewed = await gw.renewSession(session.sessionId, {
+  subject: "user:alice",
+  elevatedToken: elev.token,
+});
 ```
+
+Only the subject that brokered a session can renew it. A production or
+capability-required renewal presents a valid elevated token again. A renewal
+never grants a longer lifetime than the session was brokered with, and a
+remotely authorized session keeps its remote binding in the renewed token.

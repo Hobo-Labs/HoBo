@@ -22,6 +22,7 @@ import {
 	type JsonValue,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	InfisicalOidcLoginRequestSchema,
 	InfisicalProjectIdentityListResponseSchema,
@@ -394,7 +395,7 @@ function createInfisicalClientInternal(
 				method === "GET" &&
 				auth.method !== "access-token"
 			) {
-				if (cached?.token === token) cached = undefined;
+				if (constantTimeEqual(cached?.token, token)) cached = undefined;
 				continue;
 			}
 			return answer;
