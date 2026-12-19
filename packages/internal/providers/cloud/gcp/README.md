@@ -213,7 +213,15 @@ A completed operation with a missing post-read remains unconfirmed. Capacity dri
 cannot become ready merely because the artifact annotation matches. Updates use an
 observed `etag`; retirement verifies an independent absent read after terminal deletion.
 
-`test/hosting-lifecycle.test.ts` covers these observations and negative controls.
+`test/hosting-lifecycle.test.ts` covers these observations and negative controls
+against `contracts/provider-gcp-cloud-run-hosting.pact.json`, a hand-authored
+pact written from the Cloud Run Admin API v2 reference (service get, create and
+delete, the `Service` resource and its long-running `Operation`). Each observed
+service state is a recorded service name, and the tests replay the pact through
+`pactBackedTransport` with no unmatched request and no fidelity violation. No
+provider has verified this pact. Payloads Cloud Run does not return (a foreign
+resource or operation name, credentials in the URI, a non-`run.app` URI,
+non-numeric generations) stay inline in that file.
 Static list-price signals are tagged `estimate`; placeholder zero is `unknown`.
 Current bounded quotes and authoritative account usage are supplied independently of
 those hints. These modeled-API tests do not replace isolated live-project acceptance.
