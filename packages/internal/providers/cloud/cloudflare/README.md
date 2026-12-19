@@ -15,6 +15,12 @@ Capability Manifest.
   `cloudflare:cron-trigger`)
 - `CLOUDFLARE_TRAFFIC_ROUTING_PROFILE` — declared TrafficRouting offerings
   (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching
+- `createCloudflareTrafficRouting()` sends a route split as Load Balancing
+  `random_steering.pool_weights`, each the backend's share of the summed route
+  weights. Each created pool holds one origin with weight 1, its whole pool.
+  Both are `UnitFraction` values (0 to 1, `data-models/load_balancing.cue`):
+  Cloudflare documents that range for origin weights and for
+  `random_steering.default_weight`, and reads pool weights as relative.
 - `createCloudflareProvider()` implementing the `CloudProvider` contract:
   `id`, `regions`, `capabilities`, `realize(plan)`, `capabilityManifest()`,
   `client(port, outputs)`
