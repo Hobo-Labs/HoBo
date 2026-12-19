@@ -6286,6 +6286,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
