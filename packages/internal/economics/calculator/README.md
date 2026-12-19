@@ -171,7 +171,7 @@ slicing retain their standard ECMAScript meanings.
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
-The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
+The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `prorateSlice(consumedBefore, consumed, acquisition, face)` prices one draw on a credit as the difference of two cumulative prorations, so the draws of a fully consumed credit sum exactly to its acquisition; repeated `prorate` calls round each draw and can exceed it. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
 ### Nested validation
 
@@ -739,8 +739,9 @@ binary64 encodings. Reservation.smt2 checks bracket preservation, strict
 progress and the ceiling against a persisted reservation. A wire value means
 the exact decimal spelling that survives JSON serialization. The search
 uses the wire order proved by WireOrder and the infinity encoding as
-an exclusive sentinel. The numeric adapter only accepts safe integer prices
-and rejects charges above the safe integer range.
+an exclusive sentinel. The numeric adapter takes its price as `MinorUnits`
+from `@hobo/core/measure`, so a raw, fractional or non-finite price does not
+compile, and it rejects charges above the safe integer range.
 
 ValuationRefinement.smt2 compares the symbolic manifest evaluator with the translated adjustment function over arbitrary resolved quantities. It checks all 32 combinations of price, divisor, deduction, floor and cap. Invalid divisors and inverted bounds are excluded by the same validity conditions. Division uses the verified 18-place rounding rule.
 

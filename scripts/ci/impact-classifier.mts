@@ -300,20 +300,28 @@ export function loadTokenizer(): CodeTokenizer | undefined {
 function cliVersionReader(baseRef: string): ReadVersions {
 	let mergeBase = baseRef;
 	try {
-		mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
+		mergeBase = execFileSync(
+			"git",
+			["merge-base", "--end-of-options", baseRef, "HEAD"],
+			{
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+		).trim();
 	} catch {}
 	if (mergeBase === "") mergeBase = baseRef;
 	return (path, side) => {
 		try {
 			return side === "head"
 				? readFileSync(path, "utf8")
-				: execFileSync("git", ["show", `${mergeBase}:${path}`], {
-						encoding: "utf8",
-						stdio: ["ignore", "pipe", "ignore"],
-					});
+				: execFileSync(
+						"git",
+						["show", "--end-of-options", `${mergeBase}:${path}`],
+						{
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+						},
+					);
 		} catch {
 			return undefined;
 		}

@@ -111,7 +111,11 @@ export function allocationQuote(available, consumed, minutes, price) {
     const paid = bill(duration, wireDecimal(reservedFree), BigInt(price));
     if ($unsafe)
         throw new RangeError("unsafe settlement cost");
-    return { free: project(free), reservedFree, paid: Number(paid) };
+    return {
+        free: project(free),
+        reservedFree,
+        paid: Number(paid),
+    };
 }
 `),
 	parse(read("../dist/allocation.js")),
@@ -125,6 +129,11 @@ export function difference(candidate, baseline, clamp = false) {
 }
 export function prorate(consumed, acquisition, face) {
     return divideDecimal(multiplyDecimal(consumed, acquisition), face);
+}
+export function prorateSlice(consumedBefore, consumed, acquisition, face) {
+    const through = prorate(addDecimal(consumedBefore, consumed), acquisition, face);
+    const before = prorate(consumedBefore, acquisition, face);
+    return through && before && subtractDecimal(through, before);
 }
 export function settle(line, available, basis = zero) {
     const consumed = $consumed;

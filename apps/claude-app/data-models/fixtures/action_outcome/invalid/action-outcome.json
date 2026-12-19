@@ -1,6 +1,0 @@
-{
-	"actionId": "Check Drift",
-	"tool": "drift",
-	"state": "retried",
-	"text": "No drift found."
-}

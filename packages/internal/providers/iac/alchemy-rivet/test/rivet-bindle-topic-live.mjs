@@ -16,8 +16,8 @@ import { createRivetBindleTopicBusMappers } from "../src/rivet-http-topic-bus.ts
 import { testStateOwnership } from "./route-fixture.ts";
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -70,18 +70,17 @@ try {
 	const actorSynchronousResult = asset(
 		"../../../runtime/rivet/dist/synchronous-result.js",
 	);
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-		]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([
+		main,
+		definition,
+		runtime,
+		journal,
+		reducer,
+		synchronousResult,
+		topicLog,
+		actorSynchronousResult,
+	]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const mappers = createRivetBindleTopicBusMappers({
@@ -96,15 +95,16 @@ try {
 				sourceDigest,
 				environmentDigest: bus.semanticDigest,
 				proofRef: "host:source",
-				verify: () => hashSources() === sourceDigest,
+				verify: () => trackedSources.unchanged(),
 			},
 			registry,
 			binding: application.http,
 			verifySource: (claim) =>
-				claim.main === main &&
-				claim.registry === registry &&
-				claim.binding === application.http &&
-				hashSources() === sourceDigest,
+				trackedSources.verifyClaim({
+					main: claim.main === main,
+					registry: claim.registry === registry,
+					binding: claim.binding === application.http,
+				}),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
