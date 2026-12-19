@@ -36,6 +36,37 @@
         "body": { "timeRange": { "startAt": "2026-11-01T00:00:00.000Z", "endAt": "2026-11-17T12:00:00.000Z" } }
       },
       "response": { "status": 401, "body": { "code": "unauthenticated", "message": "invalid token" } }
+    },
+    {
+      "description": "a month with no GitHub Actions usage omits the zero cost",
+      "providerState": "the organization ran no Depot GitHub Actions jobs this month",
+      "request": {
+        "method": "POST",
+        "path": "/depot.core.v1.GithubActionsService/GetGithubActionsUsageProjection",
+        "headers": { "authorization": "Bearer depot-idle-token", "connect-protocol-version": "1", "content-type": "application/json" },
+        "body": { "timeRange": { "startAt": "2026-11-01T00:00:00.000Z", "endAt": "2026-11-17T12:00:00.000Z" } }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "periodStart": "2026-11-01T00:00:00Z",
+          "periodEnd": "2026-11-17T12:00:00Z",
+          "dataThrough": "2026-11-17T11:55:00Z",
+          "currency": "USD",
+          "methodology": "Actual usage through dataThrough at the published list rate; the projection extends the average daily rate."
+        }
+      }
+    },
+    {
+      "description": "an internal error is answered with the Connect error envelope",
+      "providerState": "the usage service fails internally",
+      "request": {
+        "method": "POST",
+        "path": "/depot.core.v1.GithubActionsService/GetGithubActionsUsageProjection",
+        "headers": { "authorization": "Bearer depot-internal-token", "connect-protocol-version": "1", "content-type": "application/json" },
+        "body": { "timeRange": { "startAt": "2026-11-01T00:00:00.000Z", "endAt": "2026-11-17T12:00:00.000Z" } }
+      },
+      "response": { "status": 500, "body": { "code": "internal", "message": "internal error" } }
     }
   ],
   "metadata": { "pactSpecification": { "version": "3.0.0" } }
