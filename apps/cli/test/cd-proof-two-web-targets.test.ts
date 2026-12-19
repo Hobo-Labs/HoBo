@@ -167,9 +167,11 @@ describe("two web destinations on a loopback machine and fixture provider transp
 					return res.writeHead(404).end();
 				res.setHeader("x-hobo-freight", active.freight);
 				if (path === "healthz") return res.writeHead(200).end();
-				if (!active.files?.some((f) => f.path === path))
-					return res.writeHead(404).end();
-				return res.end(await readFile(join(dirname(active.entry), path)));
+				const served = active.files?.find((f) => f.path === path);
+				if (served === undefined) return res.writeHead(404).end();
+				return res.end(
+					await readFile(join(dirname(active.entry), served.path)),
+				);
 			} catch {
 				return res.writeHead(500).end();
 			}

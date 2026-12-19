@@ -4,10 +4,12 @@ import {
 	decideRunnerRoute,
 	machineCandidate,
 	NO_ROUTE_FACTS,
+	RunnerRelayInputSchema,
 	RunnerRouteRequestSchema,
 } from "@hobo/ci-core";
 import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
-import { describe, expect, it } from "vitest";
+import type { PactLifecycle, PactWorld } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	ADOPTED_RUNNER_SIGNER,
 	adoptionLabel,
@@ -16,142 +18,86 @@ import {
 	listAdoptableRunners,
 	RunnerAdoptionError,
 	type RunnerAdoptionGithub,
-	type RunnerLabelsBody,
 	releaseRunner,
 	runnerAdopter,
 } from "../src/runner-adoption.js";
 import { DEFAULT_RUNNER_ORDER } from "../src/runner-order-catalog.js";
 import { testRouteRequest } from "../src/runner-order-testing.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
 
-type FakeRunner = {
-	id: number;
-	name: string;
-	os: string;
-	status: "online" | "offline";
-	busy: boolean;
-	labels: string[];
-	groupId?: number;
-};
+const pact = loadPackagePact("github-runner-labels.pact.json");
 
-class FakeGithubRunners implements RunnerAdoptionGithub {
-	readonly requests: string[] = [];
-	privateRepository = true;
-	ownerType = "Organization";
-	orgForbidden = false;
-	readonly repoRunners: FakeRunner[] = [
-		{
-			id: 11,
-			name: "build-box",
-			os: "Linux",
-			status: "online",
-			busy: true,
-			labels: ["self-hosted", "Linux", "X64", "gpu"],
+const REPOSITORY = "GET /repos/octo/app";
+const REPO_RUNNERS = "GET /repos/octo/app/actions/runners?per_page=100&page=1";
+const ORG_RUNNERS = "GET /orgs/octo/actions/runners?per_page=100&page=1";
+const GROUPS =
+	"GET /orgs/octo/actions/runner-groups?visible_to_repository=app&per_page=100";
+const ADOPT_11 = "POST /repos/octo/app/actions/runners/11/labels";
+const ADOPT_21 = "POST /orgs/octo/actions/runners/21/labels";
+const RELEASE_11 =
+	"DELETE /repos/octo/app/actions/runners/11/labels/hobo-runner-f4c4d042";
+const RELEASE_21 =
+	"DELETE /orgs/octo/actions/runners/21/labels/hobo-runner-3e66ccd3";
+
+type Answers = Readonly<Record<string, string>>;
+
+function labelLifecycle(
+	answers: Readonly<Record<string, Answers>> = {},
+	transitions: Readonly<Record<string, string>> = {},
+): PactLifecycle {
+	return {
+		initial: "start",
+		created: "repo-adopted",
+		creates: [ADOPT_11, ADOPT_21],
+		identity: "client-supplied",
+		answers: {
+			"repo-adopted": {
+				[REPO_RUNNERS]: "list the repository's runners, one adopted",
+			},
+			...answers,
 		},
-	];
-	readonly orgRunners: FakeRunner[] = [
-		{
-			id: 21,
-			name: "mac-mini",
-			os: "macOS",
-			status: "offline",
-			busy: false,
-			labels: ["self-hosted", "macOS", "ARM64"],
-			groupId: 1,
+		transitions: {
+			[ADOPT_11]: "repo-adopted",
+			[RELEASE_11]: "start",
+			...transitions,
 		},
-		{
-			id: 22,
-			name: "secret-team",
-			os: "Linux",
-			status: "online",
-			busy: false,
-			labels: ["self-hosted", "Linux", "X64"],
-			groupId: 7,
-		},
-	];
-	readonly visibleGroups = [1];
-
-	private runnersOf(path: string): FakeRunner[] | undefined {
-		if (path.startsWith("/repos/octo/app/actions/runners"))
-			return this.repoRunners;
-		if (path.startsWith("/orgs/octo/actions/runners")) return this.orgRunners;
-		return undefined;
-	}
-
-	private shown(runner: FakeRunner) {
-		return {
-			id: runner.id,
-			name: runner.name,
-			os: runner.os,
-			status: runner.status,
-			busy: runner.busy,
-			ephemeral: false,
-			runner_group_id: runner.groupId ?? 1,
-			labels: runner.labels.map((name, index) => ({
-				id: index + 1,
-				name,
-				type: index < 3 ? "read-only" : "custom",
-			})),
-		};
-	}
-
-	async request(
-		method: "GET" | "POST" | "DELETE",
-		path: string,
-		body: RunnerLabelsBody | undefined,
-	): Promise<Response> {
-		this.requests.push(`${method} ${path}`);
-		if (method === "GET" && path === "/user")
-			return Response.json({ id: 42, login: "octocat" });
-		if (method === "GET" && path === "/repos/octo/app")
-			return Response.json({
-				private: this.privateRepository,
-				owner: { login: "octo", type: this.ownerType },
-			});
-		if (path.startsWith("/orgs/") && this.orgForbidden)
-			return Response.json(
-				{ message: "Must have admin rights" },
-				{ status: 403 },
-			);
-		if (
-			method === "GET" &&
-			path ===
-				"/orgs/octo/actions/runner-groups?visible_to_repository=app&per_page=100"
-		)
-			return Response.json({
-				total_count: this.visibleGroups.length,
-				runner_groups: this.visibleGroups.map((id) => ({
-					id,
-					name: `group-${id}`,
-					visibility: "selected",
-				})),
-			});
-		const runners = this.runnersOf(path);
-		if (!runners) return notFound();
-		if (method === "GET" && path.endsWith("/runners?per_page=100&page=1"))
-			return Response.json({
-				total_count: runners.length,
-				runners: runners.map((runner) => this.shown(runner)),
-			});
-		const match = /\/runners\/(\d+)\/labels(?:\/([^/]+))?$/u.exec(path);
-		const runner = runners.find((each) => each.id === Number(match?.[1]));
-		if (!match || !runner) return notFound();
-		if (method === "POST" && body) {
-			for (const label of body.labels)
-				if (!runner.labels.includes(label)) runner.labels.push(label);
-		} else if (method === "DELETE" && match[2]) {
-			const at = runner.labels.indexOf(match[2]);
-			if (at < 0) return notFound();
-			runner.labels.splice(at, 1);
-		} else return notFound();
-		return Response.json({
-			total_count: runner.labels.length,
-			labels: this.shown(runner).labels,
-		});
-	}
+	};
 }
 
-function notFound(): Response {
-	return Response.json({ message: "Not Found" }, { status: 404 });
+const worlds = pactWorlds();
+afterEach(() => worlds.assertHonoured());
+
+function githubOver(world: PactWorld): RunnerAdoptionGithub {
+	return {
+		request: (method, path, body) =>
+			world.fetchImpl(new URL(path, "https://api.github.com"), {
+				method,
+				...(body !== undefined && {
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+			}),
+	};
+}
+
+function openGithub(lifecycle: PactLifecycle = labelLifecycle()) {
+	const world = worlds.open(pact, lifecycle);
+	return {
+		github: githubOver(world),
+		requests: () => world.calls.map(requestLine),
+		writes: () =>
+			world.calls
+				.filter((call) => call.method !== "GET")
+				.map((call) => ({ line: requestLine(call), body: call.body })),
+	};
+}
+
+function startingWith(answers: Answers): PactLifecycle {
+	return labelLifecycle({ start: answers });
 }
 
 const adopter = { id: "42", login: "octocat" };
@@ -166,7 +112,7 @@ const adoptInput = (runnerId: number) => ({
 
 describe("listAdoptableRunners", () => {
 	it("offers the repository's runners and the organization runners its groups admit", async () => {
-		const github = new FakeGithubRunners();
+		const { github } = openGithub();
 		const listing = await listAdoptableRunners(github, "octo/app");
 		expect(listing.runners.map((runner) => runner.id)).toEqual([11, 21]);
 		expect(listing.runners[0]).toMatchObject({
@@ -184,47 +130,55 @@ describe("listAdoptableRunners", () => {
 	});
 
 	it("offers a public repository nothing", async () => {
-		const github = new FakeGithubRunners();
-		github.privateRepository = false;
+		const { github, requests } = openGithub(
+			startingWith({ [REPOSITORY]: "read a public repository" }),
+		);
 		await expect(
 			listAdoptableRunners(github, "octo/app"),
 		).rejects.toMatchObject({ problem: "public_repository" });
-		expect(github.requests).toEqual(["GET /repos/octo/app"]);
+		expect(requests()).toEqual([REPOSITORY]);
 	});
 
 	it("reads no organization for a personal repository", async () => {
-		const github = new FakeGithubRunners();
-		github.ownerType = "User";
+		const { github, requests } = openGithub(
+			startingWith({ [REPOSITORY]: "read a repository a user owns" }),
+		);
 		const listing = await listAdoptableRunners(github, "octo/app");
 		expect(listing.runners.map((runner) => runner.id)).toEqual([11]);
-		expect(github.requests.some((line) => line.includes("/orgs/"))).toBe(false);
+		expect(requests().some((line) => line.includes("/orgs/"))).toBe(false);
 	});
 
 	it("keeps the repository's runners with a warning when the organization cannot be read", async () => {
-		const github = new FakeGithubRunners();
-		github.orgForbidden = true;
+		const { github } = openGithub(
+			startingWith({
+				[GROUPS]:
+					"list the runner groups without organization administrator access",
+			}),
+		);
 		const listing = await listAdoptableRunners(github, "octo/app");
 		expect(listing.runners.map((runner) => runner.id)).toEqual([11]);
 		expect(listing.warnings[0]).toContain("organization administrator");
 	});
 
 	it("refuses a name that is not owner/name before asking GitHub", async () => {
-		const github = new FakeGithubRunners();
+		const { github, requests } = openGithub();
 		await expect(
 			listAdoptableRunners(github, "../octo"),
 		).rejects.toBeInstanceOf(RunnerAdoptionError);
-		expect(github.requests).toEqual([]);
+		expect(requests()).toEqual([]);
 	});
 });
 
 describe("adoptRunner", () => {
 	it("adds one hobo-runner label and returns a host-isolated one-slot advert", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub();
 		const adoption = await adoptRunner(github, adoptInput(11));
 		expect(adoption.changed).toBe(true);
 		expect(isAdoptionLabel(adoption.label)).toBe(true);
 		expect(adoption.label).toBe(adoptionLabel("repository", "octo/app", 11));
-		expect(github.repoRunners[0]?.labels).toContain(adoption.label);
+		expect(writes()).toEqual([
+			{ line: ADOPT_11, body: { labels: [adoption.label] } },
+		]);
 		expect(adoption.advert).toMatchObject({
 			id: "github-runner-11",
 			accountId: "acct-1",
@@ -247,33 +201,32 @@ describe("adoptRunner", () => {
 			"self-hosted",
 			"Linux",
 			"X64",
-			"gpu",
 			adoption.label,
 		]);
 		expect(Object.isFrozen(adoption.advert)).toBe(true);
 	});
 
 	it("is safe to repeat: a second adopt writes nothing and returns the same label", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub();
 		const first = await adoptRunner(github, adoptInput(11));
-		const writes = github.requests.filter((line) => line.startsWith("POST"));
+		const written = writes();
 		const second = await adoptRunner(github, adoptInput(11));
 		expect(second.changed).toBe(false);
 		expect(second.label).toBe(first.label);
-		expect(github.requests.filter((line) => line.startsWith("POST"))).toEqual(
-			writes,
-		);
+		expect(writes()).toEqual(written);
 	});
 
 	it("adopts an organization runner through the organization's labels call", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub(
+			startingWith({
+				[ORG_RUNNERS]: "list the organization's runners, the macOS one offline",
+			}),
+		);
 		const adoption = await adoptRunner(github, {
 			...adoptInput(21),
 			sharing: "anyone",
 		});
-		expect(github.requests).toContain(
-			"POST /orgs/octo/actions/runners/21/labels",
-		);
+		expect(writes().map((write) => write.line)).toEqual([ADOPT_21]);
 		expect(adoption.advert).toMatchObject({
 			os: "macos",
 			arch: "arm64",
@@ -285,50 +238,48 @@ describe("adoptRunner", () => {
 	});
 
 	it("does not offer a runner whose group leaves the repository out", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub();
 		await expect(adoptRunner(github, adoptInput(22))).rejects.toMatchObject({
 			problem: "not_offered",
 		});
-		expect(github.orgRunners[1]?.labels.some(isAdoptionLabel)).toBe(false);
+		expect(writes()).toEqual([]);
 	});
 
 	it("refuses an unknown runner", async () => {
-		const github = new FakeGithubRunners();
+		const { github } = openGithub();
 		await expect(adoptRunner(github, adoptInput(99))).rejects.toMatchObject({
 			problem: "not_found",
 		});
 	});
 
 	it("rejects an invalid advert before changing GitHub labels", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub();
 		await expect(
 			adoptRunner(github, { ...adoptInput(11), accountId: "" }),
 		).rejects.toThrow();
-		expect(github.requests.some((line) => line.startsWith("POST"))).toBe(false);
+		expect(writes()).toEqual([]);
 	});
 
 	it("rejects a runner at the label limit before changing GitHub labels", async () => {
-		const github = new FakeGithubRunners();
-		const runner = github.repoRunners[0];
-		if (runner === undefined) throw new Error("fixture runner missing");
-		runner.labels = [
-			"self-hosted",
-			"Linux",
-			"X64",
-			...Array.from({ length: 29 }, (_, index) => `extra-${index}`),
-		];
+		const { github, writes } = openGithub(
+			startingWith({
+				[REPO_RUNNERS]: "list the repository's runners, one at the label limit",
+			}),
+		);
 		await expect(adoptRunner(github, adoptInput(11))).rejects.toMatchObject({
 			problem: "unsupported_runner",
 		});
-		expect(github.requests.some((line) => line.startsWith("POST"))).toBe(false);
+		expect(writes()).toEqual([]);
 	});
 
 	it("never reuses another runner's adoption label", async () => {
-		const github = new FakeGithubRunners();
-		const runner = github.repoRunners[0];
-		if (runner === undefined) throw new Error("fixture runner missing");
 		const otherLabel = adoptionLabel("organization", "octo", 21);
-		runner.labels.push(otherLabel);
+		const { github } = openGithub(
+			startingWith({
+				[REPO_RUNNERS]:
+					"list the repository's runners, one carrying runner 21's adoption label",
+			}),
+		);
 		const adoption = await adoptRunner(github, adoptInput(11));
 		expect(adoption.changed).toBe(true);
 		expect(adoption.label).toBe(adoptionLabel("repository", "octo/app", 11));
@@ -336,30 +287,35 @@ describe("adoptRunner", () => {
 	});
 
 	it("refuses a derived label already present on another offered runner", async () => {
-		const github = new FakeGithubRunners();
-		const other = github.orgRunners[0];
-		if (other === undefined) throw new Error("fixture runner missing");
-		other.labels.push(adoptionLabel("repository", "octo/app", 11));
+		const { github, writes } = openGithub(
+			startingWith({
+				[ORG_RUNNERS]:
+					"list the organization's runners, the macOS one carrying runner 11's adoption label",
+			}),
+		);
 		await expect(adoptRunner(github, adoptInput(11))).rejects.toMatchObject({
 			problem: "unsupported_runner",
 		});
-		expect(github.requests.some((line) => line.startsWith("POST"))).toBe(false);
+		expect(writes()).toEqual([]);
 	});
 
 	it("refuses a runner it cannot advertise before writing a label", async () => {
-		const github = new FakeGithubRunners();
-		const runner = github.repoRunners[0];
-		if (runner) runner.labels = ["self-hosted", "Linux"];
+		const { github, writes } = openGithub(
+			startingWith({
+				[REPO_RUNNERS]:
+					"list the repository's runners, one without an architecture label",
+			}),
+		);
 		await expect(adoptRunner(github, adoptInput(11))).rejects.toMatchObject({
 			problem: "unsupported_runner",
 		});
-		expect(github.requests.some((line) => line.startsWith("POST"))).toBe(false);
+		expect(writes()).toEqual([]);
 	});
 });
 
 describe("releaseRunner", () => {
 	it("takes the hobo-runner label off and is safe to repeat", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub();
 		const { label } = await adoptRunner(github, adoptInput(11));
 		const released = await releaseRunner(github, {
 			repository: "octo/app",
@@ -367,56 +323,73 @@ describe("releaseRunner", () => {
 		});
 		expect(released.removed).toEqual([label]);
 		expect(released.runner.adoptedLabel).toBeUndefined();
-		expect(github.repoRunners[0]?.labels).toEqual([
-			"self-hosted",
-			"Linux",
-			"X64",
-			"gpu",
-		]);
+		expect(released.runner.labels).toEqual(["self-hosted", "Linux", "X64"]);
 		const again = await releaseRunner(github, {
 			repository: "octo/app",
 			runnerId: 11,
 		});
 		expect(again.removed).toEqual([]);
+		expect(writes().map((write) => write.line)).toEqual([ADOPT_11, RELEASE_11]);
 	});
 
 	it("leaves another runner's unrelated adoption label alone", async () => {
-		const github = new FakeGithubRunners();
-		const runner = github.repoRunners[0];
-		if (runner === undefined) throw new Error("fixture runner missing");
 		const otherLabel = adoptionLabel("organization", "octo", 21);
-		runner.labels.push(otherLabel);
+		const { github, writes } = openGithub(
+			labelLifecycle({
+				start: {
+					[REPO_RUNNERS]:
+						"list the repository's runners, one carrying runner 21's adoption label",
+				},
+				"repo-adopted": {
+					[REPO_RUNNERS]:
+						"list the repository's runners, one adopted and carrying runner 21's adoption label",
+					[RELEASE_11]:
+						"remove the adoption label from a repository runner that keeps runner 21's adoption label",
+				},
+			}),
+		);
 		const { label } = await adoptRunner(github, adoptInput(11));
 		const released = await releaseRunner(github, {
 			repository: "octo/app",
 			runnerId: 11,
 		});
 		expect(released.removed).toEqual([label]);
-		expect(runner.labels).toContain(otherLabel);
+		expect(released.runner.labels).toContain(otherLabel);
+		expect(writes().map((write) => write.line)).toEqual([ADOPT_11, RELEASE_11]);
 	});
 
 	it("releases a runner whose group no longer admits the repository", async () => {
-		const github = new FakeGithubRunners();
+		const { github, writes } = openGithub(
+			labelLifecycle(
+				{
+					"org-adopted-group-gone": {
+						[ORG_RUNNERS]: "list the organization's runners, one adopted",
+						[GROUPS]: "list the runner groups when none admits the repository",
+					},
+				},
+				{ [ADOPT_21]: "org-adopted-group-gone", [RELEASE_21]: "start" },
+			),
+		);
 		await adoptRunner(github, adoptInput(21));
-		github.visibleGroups.splice(0);
 		const released = await releaseRunner(github, {
 			repository: "octo/app",
 			runnerId: 21,
 		});
 		expect(released.removed).toHaveLength(1);
-		expect(github.orgRunners[0]?.labels.some(isAdoptionLabel)).toBe(false);
+		expect(released.runner.labels.some(isAdoptionLabel)).toBe(false);
+		expect(writes().map((write) => write.line)).toEqual([ADOPT_21, RELEASE_21]);
 	});
 });
 
 describe("runnerAdopter", () => {
 	it("reads the signed-in user as the owner", async () => {
-		expect(await runnerAdopter(new FakeGithubRunners())).toEqual(adopter);
+		expect(await runnerAdopter(openGithub().github)).toEqual(adopter);
 	});
 });
 
 describe("M10: an existing runner is adopted with no change on its machine", () => {
 	it("routes the next relay job to the adopted runner's label", async () => {
-		const github = new FakeGithubRunners();
+		const { github } = openGithub();
 		const { advert, label } = await adoptRunner(github, adoptInput(11));
 		const registry = new InMemoryMachineRegistry();
 		await registry.put(advert);
@@ -425,7 +398,9 @@ describe("M10: an existing runner is adopted with no change on its machine", () 
 		);
 		const request = create(RunnerRouteRequestSchema, {
 			...testRouteRequest("octo/app"),
-			inputs: [{ key: "machine", labels: [label] }],
+			inputs: [
+				create(RunnerRelayInputSchema, { key: "machine", labels: [label] }),
+			],
 			actorId: "42",
 			triggeringActorId: "42",
 		});
@@ -440,12 +415,23 @@ describe("M10: an existing runner is adopted with no change on its machine", () 
 	});
 
 	it("asks GitHub only for runner lists, groups and labels: nothing reaches the machine", async () => {
-		const github = new FakeGithubRunners();
+		const { github, requests } = openGithub(
+			labelLifecycle(
+				{
+					both: {
+						[REPO_RUNNERS]: "list the repository's runners, one adopted",
+						[ORG_RUNNERS]: "list the organization's runners, one adopted",
+					},
+				},
+				{ [ADOPT_21]: "both", [RELEASE_11]: "repo-released" },
+			),
+		);
 		await listAdoptableRunners(github, "octo/app");
 		await adoptRunner(github, adoptInput(11));
 		await adoptRunner(github, adoptInput(21));
 		await releaseRunner(github, { repository: "octo/app", runnerId: 11 });
 		await runnerAdopter(github);
+		expect(requests()).toContain(RELEASE_11);
 		const allowed = [
 			/^GET \/user$/u,
 			/^GET \/repos\/octo\/app$/u,
@@ -454,7 +440,7 @@ describe("M10: an existing runner is adopted with no change on its machine", () 
 			/^POST \/(?:repos\/octo\/app|orgs\/octo)\/actions\/runners\/\d+\/labels$/u,
 			/^DELETE \/(?:repos\/octo\/app|orgs\/octo)\/actions\/runners\/\d+\/labels\/hobo-runner-[0-9a-f]{8}$/u,
 		];
-		for (const line of github.requests)
+		for (const line of requests())
 			expect(
 				allowed.some((pattern) => pattern.test(line)),
 				line,
