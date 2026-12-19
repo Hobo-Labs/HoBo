@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createHoboCli, createLifecycleFamilyCommand } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	type ConnectPage,
@@ -335,7 +336,7 @@ describe("createGithubConnectFlow", () => {
 		expect(store.names()).toEqual(["HOBO_CI_GITHUB_APP_ID"]);
 	});
 
-	it("refuses a callback whose state does not match, storing nothing", async () => {
+	it("ignores a callback whose state does not match, storing nothing", async () => {
 		const store = memoryStore();
 		const flow = createGithubConnectFlow({
 			relayUrl: RELAY,
@@ -355,7 +356,7 @@ describe("createGithubConnectFlow", () => {
 			new URLSearchParams({ code: "one-time-code", state: "forged" }),
 			started.step,
 		);
-		expect(done?.step.kind).toBe("failed");
+		expect(done?.step).toEqual(started.step);
 		expect(store.names()).toEqual([]);
 	});
 
@@ -440,7 +441,7 @@ function signedIn(store: OpenedSecretStore, token = "session-token") {
 		_coordinates: Readonly<Record<string, string | undefined>>,
 		signIn: { reveal(name: string): string | undefined },
 	) =>
-		signIn.reveal("INFISICAL_TOKEN") === token
+		constantTimeEqual(signIn.reveal("INFISICAL_TOKEN") ?? "", token)
 			? ({ ok: true, store } as const)
 			: ({
 					ok: false,

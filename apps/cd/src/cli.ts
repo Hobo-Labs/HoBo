@@ -3,14 +3,11 @@ import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { forwardedArgs } from "./forwarded-args.js";
 import { cdProjectDir } from "./project.js";
 
 const args = process.argv.slice(2);
-const lifecycle = new Set(["up", "down", "plan", "status"]);
-const forwarded =
-	args[0] !== undefined && lifecycle.has(args[0]) && !args.includes("--project")
-		? ["cd", ...args, "--project", cdProjectDir()]
-		: ["cd", ...args];
+const forwarded = forwardedArgs("cd", args, cdProjectDir);
 function cliCommand(): [string, string[]] {
 	if (process.env.HOBO_BIN) return [process.env.HOBO_BIN, forwarded];
 	try {
