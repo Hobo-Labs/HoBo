@@ -109,6 +109,14 @@ describe("CloudEvents webhook sink (D17)", () => {
 		expect(() => verify({ now: () => NOW + 301_000 })).toThrow(
 			/webhook-timestamp-stale/,
 		);
+		expect(() => verify({ now: () => NOW + 299_999 })).not.toThrow();
+		expect(() => verify({ now: () => NOW + 300_000 })).toThrow(
+			/webhook-timestamp-stale/,
+		);
+		expect(() => verify({ now: () => NOW - 300_000 })).not.toThrow();
+		expect(() => verify({ now: () => NOW - 300_001 })).toThrow(
+			/webhook-timestamp-stale/,
+		);
 		expect(() =>
 			verify({
 				headers: { ...request.headers, "webhook-signature": "v1,AAAA" },
