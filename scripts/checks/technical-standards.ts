@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import {
+	PINNED_FETCH_HELPER,
+	trackedPinnedDownloadFindings,
+} from "./pinned-downloads.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 
 type Mode = "worktree" | "staged";
@@ -25,7 +29,9 @@ Enforces HoBo's compile-time-first technical standards on changed files:
   and PACT guidance present.
 - Repository-wide data-model catalogs stay forbidden; CUE-backed data models
   live beside the package/project that owns the type.
-- No tracked file depends on or runs the tsx runner.`);
+- No tracked file depends on or runs the tsx runner.
+- No tracked file downloads a file and then executes, extracts or installs it
+  without checking a pinned sha256 digest.`);
 		process.exit(0);
 	}
 }
@@ -281,6 +287,18 @@ if (tsxFindings.length > 0) {
 		[
 			"HoBo does not use the tsx runner. Run TypeScript with plain `node` (type stripping), or `node --import ./scripts/lib/ts-loader.mts` when a file needs a transform (enums, parameter properties, namespaces, decorators, `.js` specifiers for `.ts` files); Vitest runs tests itself:",
 			...tsxFindings.map(
+				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
+			),
+		].join("\n"),
+	);
+}
+
+const pinnedDownloadFindings = trackedPinnedDownloadFindings(mode === "staged");
+if (pinnedDownloadFindings.length > 0) {
+	fail(
+		[
+			`Downloads that are executed, extracted or installed must be checked against a pinned sha256 digest first. In TypeScript use ${PINNED_FETCH_HELPER}; in shell, Dockerfiles and workflows download to a file and run \`sha256sum -c\` against the pinned digest before using it; never pipe a download into a shell or archive tool:`,
+			...pinnedDownloadFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
 			),
 		].join("\n"),

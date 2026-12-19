@@ -61,11 +61,172 @@
 						{
 							"id": "n1",
 							"name": "junction-1",
+							"hostname": "junction-1-host",
 							"addresses": ["100.64.0.2"],
 							"tags": ["tag:junction"]
+						},
+						{
+							"id": "n2",
+							"name": "laptop-1",
+							"hostname": "laptop-1",
+							"addresses": ["100.64.0.3"]
 						}
 					]
 				}
+			}
+		},
+		{
+			"description": "patch split dns map moving hobo.test to another nameserver",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v2/tailnet/example.com/dns/split-dns",
+				"body": { "hobo.test": ["100.100.100.101"] }
+			},
+			"response": {
+				"status": 200,
+				"body": { "hobo.test": ["100.100.100.101"] }
+			}
+		},
+		{
+			"description": "get dns preferences for a tailnet named with a space and a slash",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/tailnet/a%20b%2Fc/dns/preferences"
+			},
+			"response": {
+				"status": 200,
+				"body": { "magicDNS": true }
+			}
+		},
+		{
+			"description": "get split dns map of a fresh tailnet",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/tailnet/fresh.example.com/dns/split-dns"
+			},
+			"response": {
+				"status": 200,
+				"body": {}
+			}
+		},
+		{
+			"description": "patch two domains into a fresh tailnet",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v2/tailnet/fresh.example.com/dns/split-dns",
+				"body": { "a.hobo.test": ["100.100.100.100"], "b.hobo.test": ["100.100.100.100"] }
+			},
+			"response": {
+				"status": 200,
+				"body": { "a.hobo.test": ["100.100.100.100"], "b.hobo.test": ["100.100.100.100"] }
+			}
+		},
+		{
+			"description": "patch a dot-prefixed domain into a fresh tailnet",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v2/tailnet/fresh.example.com/dns/split-dns",
+				"body": { ".hobo.test": ["100.100.100.100"] }
+			},
+			"response": {
+				"status": 200,
+				"body": { ".hobo.test": ["100.100.100.100"] }
+			}
+		},
+		{
+			"description": "list devices of a fresh tailnet",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/tailnet/fresh.example.com/devices"
+			},
+			"response": {
+				"status": 200,
+				"body": {}
+			}
+		},
+		{
+			"description": "get split dns map of a shared tailnet",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/tailnet/shared.example.com/dns/split-dns"
+			},
+			"response": {
+				"status": 200,
+				"body": { "other.internal": ["100.64.0.9"] }
+			}
+		},
+		{
+			"description": "patch hobo.test into a shared tailnet beside its other domain",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v2/tailnet/shared.example.com/dns/split-dns",
+				"body": {
+					"other.internal": ["100.64.0.9"],
+					"hobo.test": ["100.100.100.100"]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"other.internal": ["100.64.0.9"],
+					"hobo.test": ["100.100.100.100"]
+				}
+			}
+		},
+		{
+			"description": "get split dns map of a tailnet whose api answers writes without a body",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/tailnet/legacy.example.com/dns/split-dns"
+			},
+			"response": {
+				"status": 200,
+				"body": { "hobo.test": ["100.100.100.100"] }
+			}
+		},
+		{
+			"description": "patch split dns map answered without a body",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v2/tailnet/legacy.example.com/dns/split-dns",
+				"body": { "hobo.test": ["100.100.100.100"] }
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "put the full split dns map answered without a body",
+			"request": {
+				"method": "PUT",
+				"path": "/api/v2/tailnet/legacy.example.com/dns/split-dns",
+				"body": { "hobo.test": ["100.100.100.100"] }
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "set dns preferences answered with no content",
+			"request": {
+				"method": "POST",
+				"path": "/api/v2/tailnet/legacy.example.com/dns/preferences",
+				"body": { "magicDNS": true }
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "set dns preferences that the tailnet clamps",
+			"request": {
+				"method": "POST",
+				"path": "/api/v2/tailnet/clamped.example.com/dns/preferences",
+				"body": { "magicDNS": true }
+			},
+			"response": {
+				"status": 200,
+				"body": { "magicDNS": false }
 			}
 		}
 	],
