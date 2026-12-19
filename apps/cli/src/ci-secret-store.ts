@@ -29,7 +29,6 @@ import { deploymentIdFor } from "@hobo/commands";
 import { parseSessionBinding } from "@hobo/identity-auth-md";
 import {
 	attachInfisicalCloud,
-	claimScopeFor,
 	DEFAULT_SECRET_STORE_OFFERS,
 	formatSecretStoreBinding,
 	type ParsedSecretStoreBinding,
@@ -62,7 +61,10 @@ import {
 } from "./ci-secret-store-github.js";
 import { applyClaimCommand, rebuildClaimState } from "./claim-plane.js";
 import { isJsonString } from "./json.js";
-import { createFileOneTimeActionStore } from "./one-time-action-store-file.js";
+import {
+	claimOwnerScope,
+	createFileOneTimeActionStore,
+} from "./one-time-action-store-file.js";
 import {
 	OwnerCredentialUnavailable,
 	type OwnerStoreEntries,
@@ -511,7 +513,9 @@ export async function runCiSecretStore(
 	const deploymentRef = deploymentIdFor(input.cwd);
 	const home = text(input.values, "home") ?? defaultHoboHome({ ...input.env });
 	const store = createFileOneTimeActionStore({ home });
-	const scope = claimScopeFor(deploymentRef, input.env);
+	const owner = store.owner(
+		claimOwnerScope(deploymentRef, input.env, now.getTime()),
+	);
 	const send = input.fetch ?? fetch;
 	try {
 		let bundle: ClaimBundle | undefined;
@@ -561,7 +565,7 @@ export async function runCiSecretStore(
 					layout: await layoutOf(),
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 					fetch: send,
 					...(input.allowLoopback === true
@@ -623,7 +627,7 @@ export async function runCiSecretStore(
 						: undefined,
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 				})
 			).bundle;
@@ -641,15 +645,15 @@ export async function runCiSecretStore(
 					discovery,
 					binding: parseSessionBinding({
 						sessionId: deploymentRef,
-						tenantId: scope.tenantId,
-						projectId: scope.projectId,
+						tenantId: owner.authority.tenant,
+						projectId: input.env.HOBO_PROJECT ?? deploymentRef,
 						audience: resource,
 						service: resource,
 					}),
 					requestedScopes: discovery.effectiveScopes,
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 				})
 			).bundle;
@@ -732,12 +736,13 @@ export function secretStoreOwnershipVerifier(deps: {
 				`no provider verifier is built for ${input.item.providerId} claims yet`,
 			);
 		const deploymentRef = input.deploymentRef ?? "";
+		const store = createFileOneTimeActionStore({
+			home: input.home ?? defaultHoboHome({ ...deps.env }),
+		});
 		return verifySelfHostedInfisicalClaim({
 			item: input.item,
-			store: createFileOneTimeActionStore({
-				home: input.home ?? defaultHoboHome({ ...deps.env }),
-			}),
-			scope: claimScopeFor(deploymentRef, deps.env),
+			store,
+			owner: store.owner(claimOwnerScope(deploymentRef, deps.env, input.nowMs)),
 			nowMs: input.nowMs,
 			...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
 		});

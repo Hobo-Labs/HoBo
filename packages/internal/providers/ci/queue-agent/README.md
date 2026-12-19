@@ -238,6 +238,10 @@ The callback must check the same account, role, model and billing grant on
 each invocation. Supply an owner-store broker scoped to that grant. Each
 turn uses bare print mode, private temporary home and working directories,
 no tools, and a single-use API key helper over a private Unix socket.
+The model, instructions and settings reach the CLI as `--name=value`
+arguments, so instructions that start with `-` stay one option value.
+The relay names the clone directory by its absolute path and sets
+`remote.origin.url` after `--end-of-options`.
 The runner supplies the key through the helper's output and sends the
 prompt over stdin. It supports no subscription login, continuation, model
 fallback or endpoint override. The host must isolate the executable,
