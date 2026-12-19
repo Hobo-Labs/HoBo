@@ -283,6 +283,19 @@ describe("feedProviderHealth (R09)", () => {
 		});
 		expect(providerOutcomeOfJob(cancelled, T0 + 20 * MINUTE)).toBeUndefined();
 	});
+
+	it("dates a miss of a job queued after now no later than now", () => {
+		const ahead = queued(3, T0 + 10 * MINUTE);
+		expect(providerOutcomeOfJob(ahead, T0)).toEqual({
+			atMs: T0,
+			started: false,
+		});
+		const overdue = queued(4, T0);
+		expect(providerOutcomeOfJob(overdue, T0 + 20 * MINUTE)).toEqual({
+			atMs: T0 + PROVIDER_HEALTH_DEFAULTS.missedAfterMs,
+			started: false,
+		});
+	});
 });
 
 describe("recordProviderOutcome window (R09)", () => {

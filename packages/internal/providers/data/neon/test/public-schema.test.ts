@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -15,26 +15,28 @@ import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { toProviderFacts, toProvisionReceipt } from "../src/receipt.js";
 import {
 	createStubCustody,
-	createStubTransport,
 	FIXTURE_NOW_MS,
-	fixture,
+	neonApi,
+	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
+afterEach(verifyNeonApisHonouredPact);
+
+const VENDORED_CUE = fileURLToPath(
+	new URL(
+		`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
+		import.meta.url,
+	),
+);
 const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+	process.env.HOBO_CUE_BIN || (existsSync(VENDORED_CUE) ? VENDORED_CUE : "cue");
 const schema = fileURLToPath(
 	new URL("../data-models/provider_neon.cue", import.meta.url),
 );
 function wire(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(wire);
 	if (isJsonObject(value)) {
-		const result: Record<string, JsonValue> = {};
+		const result: Record<string, JsonValue> = Object.create(null);
 		for (const [key, entry] of Object.entries(value))
 			result[key.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)] =
 				wire(entry);
@@ -59,9 +61,7 @@ async function example() {
 	const clock = () => FIXTURE_NOW_MS;
 	const driver = createNeonClaimableDatabaseDriver({
 		client: createNeonClient({
-			transport: createStubTransport([
-				{ status: 200, body: fixture("create-database.unclaimed.json") },
-			]),
+			transport: neonApi().transport,
 			store: createInMemoryIdempotencyStore(),
 			clock,
 		}),
