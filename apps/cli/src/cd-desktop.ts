@@ -13,7 +13,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
@@ -93,17 +93,19 @@ function verify(data: z.infer<typeof signed>, target: Target | Update) {
 async function checkInstaller(file: string, target: Target | Update) {
 	const run = promisify(execFile);
 	const opts = { timeout: 30000, windowsHide: true, maxBuffer: 65536 };
+	const installer = resolve(file);
 	if (file.endsWith(".pkg") || file.endsWith(".dmg")) {
 		if (process.platform !== "darwin")
 			throw new Error("A macOS signing host is required.");
-		await run("/usr/bin/xcrun", ["stapler", "validate", file], opts);
+		await run("/usr/bin/xcrun", ["stapler", "validate", installer], opts);
 		if (file.endsWith(".pkg"))
-			await run("/usr/sbin/pkgutil", ["--check-signature", file], opts);
-		else await run("/usr/bin/codesign", ["--verify", "--strict", file], opts);
+			await run("/usr/sbin/pkgutil", ["--check-signature", installer], opts);
+		else
+			await run("/usr/bin/codesign", ["--verify", "--strict", installer], opts);
 	} else if (file.endsWith(".exe") || file.endsWith(".msi")) {
 		if (process.platform !== "win32" || !target.signTool)
 			throw new Error("The Windows SDK signing tool is required.");
-		await run(target.signTool, ["verify", "/pa", "/all", file], opts);
+		await run(target.signTool, ["verify", "/pa", "/all", installer], opts);
 	}
 }
 

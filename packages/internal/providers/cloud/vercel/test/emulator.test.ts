@@ -1,71 +1,88 @@
-/** Exercise the real project resolver against Vercel Labs' stateful API emulator. */
-import { createServer } from "@emulators/core";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { ResolveRequest } from "@hobo/core";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import {
-	getVercelStore,
-	seedFromConfig,
-	vercelPlugin,
-} from "@emulators/vercel";
-import type {
-	HttpTransport,
-	ResolveRequest,
-	TransportRequest,
-} from "@hobo/core";
-import { describe, expect, it } from "vitest";
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
 	VERCEL_PROJECT_PRODUCT_ID,
 	vercelResolverRegistry,
 } from "../src/index.js";
 
-const token = "local-emulator-token";
-const origin = "https://api.vercel.com";
+const TOKEN = "local-emulator-token";
+const TEAM = "team_fixture_hobo";
+const OTHER_TEAM = "team_fixture_other";
+const PROJECT = "prj_fixture_storefront";
+const PROJECT_BY_ID = `GET /v9/projects/${PROJECT}?teamId=${TEAM}`;
+const NEW_PROJECT_BY_NAME = `GET /v9/projects/new-project?teamId=${TEAM}`;
+const CREATE_PROJECT = `POST /v11/projects?teamId=${TEAM}`;
 
-function fixture() {
-	const { app, store } = createServer(vercelPlugin, {
-		baseUrl: origin,
-		tokens: { [token]: { login: "admin", id: 1 } },
-	});
-	vercelPlugin.seed?.(store, origin);
-	seedFromConfig(store, origin, {
-		teams: [{ slug: "hobo" }, { slug: "other" }],
-		projects: [{ name: "storefront", team: "hobo", framework: "nextjs" }],
-	});
-	const state = getVercelStore(store);
-	const team = state.teams.findOneBy("slug", "hobo");
-	const otherTeam = state.teams.findOneBy("slug", "other");
-	const project = state.projects.findOneBy("name", "storefront");
-	if (!team || !otherTeam || !project) throw new Error("emulator seed failed");
+const PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-emulator-projects.pact.json",
+		import.meta.url,
+	),
+);
+const PACT = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
 
-	const calls: TransportRequest[] = [];
-	const transport: HttpTransport = async (request) => {
-		calls.push(request);
-		// The resolver's real guard still checks api.vercel.com. Dispatch only
-		// to the in-process emulator; never let this test make a network call.
-		const init: RequestInit = {
-			method: request.method,
-			headers: request.headers,
-		};
-		if (request.body !== undefined) init.body = request.body;
-		const response = await app.fetch(new Request(request.url, init));
-		return {
-			status: response.status,
-			headers: Object.fromEntries(response.headers),
-			body: await response.text(),
-		};
-	};
+const PROJECT_LIFECYCLE: PactLifecycle = {
+	initial: "seeded",
+	created: "created",
+	creates: [CREATE_PROJECT],
+	answers: {
+		updated: {
+			[PROJECT_BY_ID]:
+				"find the storefront project by id after its build command was updated",
+		},
+		deleted: {
+			[PROJECT_BY_ID]: "find the storefront project by id after it was deleted",
+		},
+		created: {
+			[NEW_PROJECT_BY_NAME]:
+				"find new-project by name after creation, linked to a different repository",
+		},
+	},
+	transitions: {
+		[`PATCH /v9/projects/${PROJECT}?teamId=${TEAM}`]: "updated",
+		[`DELETE /v9/projects/${PROJECT}?teamId=${TEAM}`]: "deleted",
+		[CREATE_PROJECT]: "created",
+	},
+};
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function projectWorld(): PactWorld {
+	return pactBackedTransport(PACT, { lifecycle: PROJECT_LIFECYCLE });
+}
+
+function fixture(world: PactWorld = projectWorld(), token = TOKEN) {
 	const resolverFor = (teamId: string, authorized = true) => {
 		const resolver = vercelResolverRegistry({
 			teamId,
 			resolveCredential: async () => token,
 			verifyProjectControl: async (scope) =>
 				authorized &&
-				scope.teamId === team.uid &&
-				scope.projectId === project.uid &&
+				scope.teamId === TEAM &&
+				scope.projectId === PROJECT &&
 				scope.operationId === "emulator-op",
 			verifyProjectDeletion: async (scope) =>
 				authorized &&
-				scope.teamId === team.uid &&
-				scope.projectId === project.uid &&
+				scope.teamId === TEAM &&
+				scope.projectId === PROJECT &&
 				scope.operationId === "emulator-op",
 			mutationJournal: {
 				persistence: "durable-cas",
@@ -86,16 +103,26 @@ function fixture() {
 		desired: { framework: "nextjs", operationId: "emulator-op" },
 		credentialRef: "hobo-token://vercel/emulator",
 	};
-	return { calls, otherTeam, project, request, resolverFor, team, transport };
+	const pinned: ResolveRequest = {
+		...request,
+		ref: { ...request.ref, physicalId: PROJECT },
+	};
+	return { world, transport: world.transport, request, pinned, resolverFor };
 }
 
-describe("Vercel project resolver with the Vercel Labs emulator", () => {
+function contractFixture() {
+	const f = fixture();
+	worlds.push(f.world);
+	return f;
+}
+
+describe("Vercel project resolver against the documented project API", () => {
 	it("adopts, updates, reads and deletes the same scoped project", async () => {
-		const f = fixture();
-		const resolver = f.resolverFor(f.team.uid);
+		const f = contractFixture();
+		const resolver = f.resolverFor(TEAM);
 		const adopted = await resolver.reconcile(f.request, f.transport);
 		expect(adopted.action).toBe("adopt");
-		expect(adopted.physicalId).toBe(f.project.uid);
+		expect(adopted.physicalId).toBe(PROJECT);
 
 		const pinned = {
 			...f.request,
@@ -108,8 +135,8 @@ describe("Vercel project resolver with the Vercel Labs emulator", () => {
 		expect((await resolver.reconcile(pinned, f.transport)).action).toBe("noop");
 		expect((await resolver.read?.(pinned, f.transport))?.outputs).toMatchObject(
 			{
-				id: f.project.uid,
-				accountId: f.team.uid,
+				id: PROJECT,
+				accountId: TEAM,
 				buildCommand: "pnpm build",
 			},
 		);
@@ -117,60 +144,80 @@ describe("Vercel project resolver with the Vercel Labs emulator", () => {
 		await resolver.delete(pinned, f.transport);
 		expect(await resolver.read?.(pinned, f.transport)).toBeUndefined();
 		await resolver.delete(pinned, f.transport);
-		expect(f.calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
-		expect(f.calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
+		expect(
+			f.world.calls.filter((call) => call.method === "PATCH"),
+		).toHaveLength(1);
+		expect(
+			f.world.calls.filter((call) => call.method === "DELETE"),
+		).toHaveLength(1);
+		expect(f.world.state()).toBe("deleted");
 	});
 
 	it("refuses adoption and deletion without independent authorization", async () => {
-		const f = fixture();
-		const resolver = f.resolverFor(f.team.uid, false);
+		const f = contractFixture();
+		const resolver = f.resolverFor(TEAM, false);
 		await expect(resolver.reconcile(f.request, f.transport)).rejects.toThrow(
 			/project control authorization/u,
 		);
-		const pinned = {
-			...f.request,
-			ref: { ...f.request.ref, physicalId: f.project.uid },
-		};
-		await expect(resolver.delete(pinned, f.transport)).rejects.toThrow(
+		await expect(resolver.delete(f.pinned, f.transport)).rejects.toThrow(
 			/independent deletion authorization/u,
 		);
-		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
+		expect(f.world.calls.every((call) => call.method === "GET")).toBe(true);
 		expect(
-			await f.resolverFor(f.team.uid).read?.(pinned, f.transport),
+			await f.resolverFor(TEAM).read?.(f.pinned, f.transport),
 		).toBeDefined();
 	});
 
 	it("refuses to claim a Git-linked creation when readback has an incompatible link", async () => {
-		const f = fixture();
+		const f = contractFixture();
 		const request: ResolveRequest = {
 			...f.request,
 			ref: { ...f.request.ref, logicalId: "new-project" },
 			desired: { ...f.request.desired, repository: "hobo/example" },
 		};
-		const resolver = f.resolverFor(f.team.uid);
+		const resolver = f.resolverFor(TEAM);
 		await expect(resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/different Git repository/u,
 		);
 		await expect(resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/different Git repository/u,
 		);
-		const posts = f.calls.filter((call) => call.method === "POST");
+		const posts = f.world.calls.filter((call) => call.method === "POST");
 		expect(posts).toHaveLength(1);
-		expect(new URL(posts[0]?.url ?? "").pathname).toBe("/v11/projects");
+		expect(
+			new URL(posts[0]?.path ?? "", "https://api.vercel.com").pathname,
+		).toBe("/v11/projects");
+		expect(f.world.countCreates()).toBe(1);
 	});
 
 	it("does not mutate a project belonging to another team", async () => {
+		const f = contractFixture();
+		const resolver = f.resolverFor(OTHER_TEAM);
+		await expect(resolver.reconcile(f.pinned, f.transport)).rejects.toThrow();
+		await resolver.delete(f.pinned, f.transport);
+		expect(f.world.calls.every((call) => call.method === "GET")).toBe(true);
+		expect(
+			await f.resolverFor(TEAM).read?.(f.pinned, f.transport),
+		).toBeDefined();
+	});
+
+	it("reports a request carrying a credential the contract does not record", async () => {
+		const f = fixture(projectWorld(), "unrecorded-token");
+		await f.resolverFor(TEAM).read?.(f.pinned, f.transport);
+		expect(f.world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "header-mismatch", method: "GET" }),
+		]);
+	});
+
+	it("reports an update body the contract does not record", async () => {
 		const f = fixture();
 		const pinned = {
-			...f.request,
-			ref: { ...f.request.ref, physicalId: f.project.uid },
+			...f.pinned,
+			desired: { ...f.pinned.desired, buildCommand: "npm run build" },
 		};
-		const resolver = f.resolverFor(f.otherTeam.uid);
-		await expect(resolver.reconcile(pinned, f.transport)).rejects.toThrow();
-		await resolver.delete(pinned, f.transport);
-		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
-		expect(
-			await f.resolverFor(f.team.uid).read?.(pinned, f.transport),
-		).toBeDefined();
+		await f.resolverFor(TEAM).reconcile(pinned, f.transport);
+		expect(f.world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "body-mismatch", method: "PATCH" }),
+		]);
 	});
 });

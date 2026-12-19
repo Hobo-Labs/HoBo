@@ -37,7 +37,7 @@ export function netGitWatched(
 	const ms = netTimeoutMs();
 	const child = spawn(
 		process.execPath,
-		["-e", UNDER_DEADLINE, String(ms), ...netArgs(args)],
+		[`--eval=${UNDER_DEADLINE}`, "--", String(ms), ...netArgs(args)],
 		{
 			cwd,
 			stdio: ["ignore", "inherit", "pipe"],

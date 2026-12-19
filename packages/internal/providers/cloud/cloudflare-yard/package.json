@@ -2,7 +2,9 @@
 	"name": "@hobo/yard-cloudflare",
 	"version": "0.0.1",
 	"license": "MIT",
-	"publishConfig": { "access": "public" },
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
 	"description": "Alchemy Yard configuration and resource mappings for cloudflare.",
 	"files": [
@@ -109,6 +111,7 @@
 		"@alchemy.run/cloudflare-runtime": "2.0.0-beta.88",
 		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
 		"@effect/platform-node": "4.2.1",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1",
