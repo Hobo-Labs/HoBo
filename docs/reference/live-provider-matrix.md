@@ -169,11 +169,16 @@ observation at 50% and verify that traffic returns to the incumbent within
 60 seconds. The report records where the fault was injected and how long
 the observed return took. The flag requires the loopback provider.
 
+The Vercel and Cloudflare lanes read their tokens from the owner store
+session (run HoBo MCP's `choose_secret_store` first), never from the
+environment. Their other gates are plain settings in the environment. A
+missing token or setting stops the run with exit 2; nothing is stubbed.
+
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
 | `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |
-| `--provider=vercel` | Rolling Release canary between two mapped deployments | `VERCEL_TOKEN`, `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without env |
-| `--provider=cloudflare` | LB pools + health checks on a staging zone | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without env |
+| `--provider=vercel` | Rolling Release canary between two mapped deployments | `owner://VERCEL_TOKEN`; settings `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
+| `--provider=cloudflare` | LB pools + health checks on a staging zone | `owner://CLOUDFLARE_API_TOKEN`; settings `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
 
 Success requires `reapplied` **and** zero failed probe samples; any probe
 failure exits non-zero and the archived evidence names the failing samples.
