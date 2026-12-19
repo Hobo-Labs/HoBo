@@ -1,6 +1,7 @@
 // Accept: "The realizers pass the Realizer conformance suite."
 import type { HttpTransport, JsonObject } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type KubeImageChange,
 	karmadaRealizer,
@@ -11,6 +12,7 @@ import { parseJsonText, stringAt } from "../src/json.js";
 import { FakeKarmada, FakeOcmHub } from "./fake-hub.js";
 import { credentials, ctx, karmadaConfig, ocmConfig } from "./fixtures.js";
 import { describeRealizerConformance } from "./realizer-conformance.js";
+import { loadKubeFleetPact } from "./support/pact-world.js";
 
 describeRealizerConformance("ocmRealizer", () => {
 	const hub = new FakeOcmHub();
@@ -252,6 +254,143 @@ function imageFixture() {
 	return { state, requests, patches, grants, profiles, realizer };
 }
 
+describe("Deployment image realizer against the hand-authored member-cluster pact", () => {
+	const DEPLOYMENT = "/apis/apps/v1/namespaces/shop/deployments/web";
+	const MEMBER_PACT = loadKubeFleetPact("cd_kube_fleet_member_deployments", [
+		"member cluster cluster-a",
+		"Deployment web runs the previous image",
+		"Deployment web runs the approved image",
+		"Deployment web was restored",
+	]);
+	const READS = {
+		before: { [`GET ${DEPLOYMENT}`]: "read the Deployment before the rollout" },
+		"rolled-out": {
+			[`GET ${DEPLOYMENT}`]: "read the Deployment after the rollout",
+		},
+		restored: {
+			[`GET ${DEPLOYMENT}`]: "read the Deployment after the restore",
+		},
+	};
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+	function member(initial: string, afterPatch: string) {
+		const world = pactBackedTransport(MEMBER_PACT, {
+			lifecycle: {
+				initial,
+				created: afterPatch,
+				creates: [],
+				identity: "client-supplied",
+				answers: READS,
+				transitions: { [`PATCH ${DEPLOYMENT}`]: afterPatch },
+			},
+		});
+		worlds.push(world);
+		const grants: string[] = [];
+		const realizer = kubeImageRealizer({
+			tenant: ctx.tenant,
+			http: world.transport,
+			profiles: {
+				async access(campId) {
+					if (campId !== change.campId) throw new Error("unmapped Camp");
+					return {
+						server: change.server,
+						headers: { authorization: "fixture-session" },
+					};
+				},
+			},
+			async authorize(action, request) {
+				grants.push(action);
+				return (
+					request.campId === change.campId &&
+					request.namespace === change.namespace
+				);
+			},
+		});
+		return { world, grants, realizer };
+	}
+	const patches = (world: PactWorld) =>
+		world.calls.filter((call) => call.method === "PATCH");
+
+	it("pins the approved image in the reviewed slot and observes it available", async () => {
+		const { world, grants, realizer } = member("before", "rolled-out");
+		const proposal = await realizer.propose(change, ctx);
+		expect(proposal).toMatchObject({
+			state: "proposed",
+			weightedTraffic: false,
+			patch: [
+				{ op: "test", path: "/metadata/uid", value: change.uid },
+				{ op: "test", path: "/metadata/resourceVersion", value: "10" },
+				{
+					op: "test",
+					path: "/spec/template/spec/containers/1/name",
+					value: "app",
+				},
+				{
+					op: "test",
+					path: "/spec/template/spec/containers/1/image",
+					value: change.previousImage,
+				},
+				{
+					op: "replace",
+					path: "/spec/template/spec/containers/1/image",
+					value: change.image,
+				},
+			],
+		});
+		expect(JSON.stringify(proposal)).not.toContain("fixture-session");
+		expect(patches(world)).toEqual([]);
+		if (proposal.state !== "proposed")
+			throw new Error("Missing scoped proposal");
+		expect(proposal.actions.map((action) => action.operation)).toEqual([
+			"inspect",
+			"deploy",
+			"restore",
+		]);
+		for (const capability of proposal.actions)
+			expect(capability).toMatchObject({
+				type: "oci",
+				unit: "assignments",
+				percentages: [100],
+				arch: "x64",
+				recovery: "restore",
+			});
+		expect(await realizer.apply(proposal.change, ctx)).toEqual({
+			state: "accepted",
+			image: change.image,
+			resourceVersion: "11",
+		});
+		expect(patches(world)).toHaveLength(1);
+		expect(grants).toEqual(["propose", "apply", "apply"]);
+		expect(
+			await realizer.observe({ ...change, resourceVersion: "11" }, ctx),
+		).toMatchObject({
+			state: "available",
+			ready: true,
+			image: change.image,
+			exposure: { state: "complete", numerator: 1, denominator: 1 },
+		});
+	});
+
+	it("restores the previous image only under the version it observed", async () => {
+		const { world, realizer } = member("rolled-out", "restored");
+		await expect(realizer.restore(change, "10", ctx)).rejects.toMatchObject({
+			code: "kube-conflict",
+		});
+		expect(patches(world)).toEqual([]);
+		expect(await realizer.restore(change, "11", ctx)).toMatchObject({
+			state: "accepted",
+			image: change.previousImage,
+			resourceVersion: "12",
+		});
+		expect(patches(world)).toHaveLength(1);
+	});
+});
+
 describe("Deployment image realizer", () => {
 	it("does not resolve a cluster until a scoped operation is authorized", async () => {
 		const { realizer, profiles, requests } = imageFixture();
@@ -277,90 +416,6 @@ describe("Deployment image realizer", () => {
 			code: "kube-name-invalid",
 		});
 		expect(profiles).toEqual([]);
-	});
-
-	it("pins exactly the reviewed slot on one cluster, rechecks grants and restores under a fresh version", async () => {
-		const { realizer, state, requests, patches, profiles, grants } =
-			imageFixture();
-		const proposal = await realizer.propose(change, ctx);
-		const expected = [
-			{ op: "test", path: "/metadata/uid", value: change.uid },
-			{ op: "test", path: "/metadata/resourceVersion", value: "10" },
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/name",
-				value: "app",
-			},
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.previousImage,
-			},
-			{
-				op: "replace",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.image,
-			},
-		];
-		expect(proposal).toMatchObject({
-			state: "proposed",
-			weightedTraffic: false,
-			patch: expected,
-		});
-		expect(patches).toEqual([]);
-		if (proposal.state !== "proposed")
-			throw new Error("Missing scoped proposal");
-		expect(proposal.actions.map((a) => a.operation)).toEqual([
-			"inspect",
-			"deploy",
-			"restore",
-		]);
-		for (const capability of proposal.actions)
-			expect(capability).toMatchObject({
-				type: "oci",
-				unit: "assignments",
-				percentages: [100],
-				arch: "x64",
-				recovery: "restore",
-			});
-		expect(JSON.stringify(proposal)).not.toContain("fixture-session");
-		expect(await realizer.apply(proposal.change, ctx)).toEqual({
-			state: "accepted",
-			image: change.image,
-			resourceVersion: "11",
-		});
-		expect(requests.filter((entry) => entry.startsWith("PATCH "))).toEqual([
-			"PATCH https://a.example/apis/apps/v1/namespaces/shop/deployments/web",
-		]);
-		expect(new Set(profiles)).toEqual(new Set(["camp-a"]));
-		expect(grants).toEqual(["propose", "apply", "apply"]);
-		expect(state.seenAccess).toBe(true);
-		expect(parseJsonText(patches[0] ?? "")).toEqual(expected);
-		await expect(realizer.restore(change, "10", ctx)).rejects.toMatchObject({
-			code: "kube-conflict",
-		});
-		expect(patches).toHaveLength(1);
-		expect(await realizer.restore(change, "11", ctx)).toMatchObject({
-			state: "accepted",
-			image: change.previousImage,
-			resourceVersion: "12",
-		});
-		expect(parseJsonText(patches[1] ?? "")).toEqual([
-			expected[0],
-			{ op: "test", path: "/metadata/resourceVersion", value: "11" },
-			expected[2],
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.image,
-			},
-			{
-				op: "replace",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.previousImage,
-			},
-		]);
-		expect(state.image).toBe(change.previousImage);
 	});
 
 	it.each([

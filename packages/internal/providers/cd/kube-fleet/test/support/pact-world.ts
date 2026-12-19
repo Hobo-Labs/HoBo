@@ -31,7 +31,8 @@ const pactsDir = path.resolve(
 export type KubeFleetPact =
 	| "cd_kube_fleet_ocm"
 	| "cd_kube_fleet_karmada"
-	| "cd_kube_fleet_cluster_profiles";
+	| "cd_kube_fleet_cluster_profiles"
+	| "cd_kube_fleet_member_deployments";
 
 export function loadKubeFleetPact(
 	name: KubeFleetPact,
