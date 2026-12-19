@@ -15,7 +15,7 @@ the lane.
 | `fleet-bus.ts` | Every port of `FleetBus` and `AuthorityBus` over a `BusWire` |
 | `registry-view.ts` | The verifying `RegistryView` and the device and authority trust pins (signed envelope) |
 | `connect-token.ts` | The `ConnectToken` codec and minting |
-| `callout-checks.ts` | The seven checks of the connect sequence |
+| `callout-checks.ts` | The seven checks of the connect sequence. An admission ends at the ticket's `expires_at` or the device key bundle's `not_after`, whichever comes first (`boundedExpiryMs` from `@hobo/core/freshness`), so a credential derived from it cannot outlive the key that proved the connection; the ticket's replay claim still lasts until the ticket expires |
 | `callout.ts` | One sealed callout exchange: open, verify, check, answer |
 | `nats-jwt.ts` | Tenant keys, account, static-user, device-user and response JWTs |
 | `topology.ts` | Stream and bucket configurations and their idempotent creation |
