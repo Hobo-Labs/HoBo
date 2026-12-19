@@ -34,7 +34,7 @@ const schema = fileURLToPath(
 function snake(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(snake);
 	if (isJsonObject(value)) {
-		const mapped: { [key: string]: JsonValue } = {};
+		const mapped: { [key: string]: JsonValue } = Object.create(null);
 		for (const [key, entry] of Object.entries(value))
 			mapped[
 				key.replace(/[A-Z]/gu, (character) => `_${character.toLowerCase()}`)
