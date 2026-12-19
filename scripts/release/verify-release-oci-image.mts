@@ -17,7 +17,7 @@ export const LIVE_DOCKER_TEST_TIMEOUT_MS = DOCKER_COMMAND_TIMEOUT_MS + 30_000;
 export function dockerInspectConfig(tag: string): DockerInspectConfig {
 	const result = spawnSync(
 		"docker",
-		["inspect", "--format", "{{json .Config}}", tag],
+		["inspect", "--format={{json .Config}}", "--", tag],
 		{ encoding: "utf8", timeout: DOCKER_COMMAND_TIMEOUT_MS },
 	);
 	if (result.status !== 0 || result.error) {
@@ -39,10 +39,9 @@ export function dockerRunVersion(tag: string, probe: string[]) {
 			"--rm",
 			"--init",
 			"--sig-proxy=false",
-			"--name",
-			name,
-			"--entrypoint",
-			"",
+			`--name=${name}`,
+			"--entrypoint=",
+			"--",
 			tag,
 			...probe,
 		],

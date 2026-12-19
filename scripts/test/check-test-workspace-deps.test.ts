@@ -1024,6 +1024,23 @@ describe("checkTestWorkspaceDeps", () => {
 		);
 	});
 
+	it("joins repoPath's segments into one path from a computed root", () => {
+		const repoPath = 'import { repoPath } from "@hobo/repo-root";\n';
+		within(
+			grouped({
+				"packages/app/test/rooted.test.ts": `${SPAWN}${repoPath}spawn(process.execPath, [repoPath(import.meta.url, "packages", "runtimes", "rt", "dist", "x.js")]);\n`,
+			}),
+			(dir) =>
+				assert.deepEqual(unmodelledIn(dir), [
+					reaching(
+						"packages/app/test/rooted.test.ts",
+						"@s/rt",
+						"*/packages/runtimes/rt/dist/x.js",
+					),
+				]),
+		);
+	});
+
 	it("counts a path that ends at another package's directory after `..` or a computed root, where the file links or loads by a computed path", () => {
 		const symlink = 'import { symlinkSync } from "node:fs";\n';
 		within(
