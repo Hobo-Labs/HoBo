@@ -180,7 +180,8 @@ the bad case:
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
-  `SecretRef` and has no way to ask for the material.
+  `SecretRef` and has no way to ask for the material. Query parameters are
+  returned through `Object.fromEntries`, so a `__proto__` parameter stays data.
 - `endpointsFor` / `toDirectHost` produce `NeonEndpoints`, whose hosts are bare
   hostnames by construction, so no later code path has to remember to strip a
   scheme or userinfo.

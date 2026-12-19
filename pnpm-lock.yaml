@@ -1127,6 +1127,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -2391,6 +2394,9 @@ importers:
 
   packages/internal/data/postgres:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../core
@@ -2988,6 +2994,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../core/claims
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../bindings
@@ -3010,9 +3019,6 @@ importers:
       '@hobo/cloud-defaults':
         specifier: workspace:*
         version: link:../../providers/cloud/defaults
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex

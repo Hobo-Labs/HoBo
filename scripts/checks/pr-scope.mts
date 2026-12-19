@@ -146,6 +146,17 @@ export function checkPrScope(
 			.split("\0");
 		return email === "noreply@github.com" && /\(#\d+\)$/u.test(subject);
 	}
+	function splitShared(paths: readonly string[], ours: string, theirs: string) {
+		const start = git("merge-base", ours, theirs).trim();
+		const both = new Set(namesBetween(start, ours));
+		const changed = new Set(
+			namesBetween(start, theirs).filter((path) => both.has(path)),
+		);
+		return [
+			new Set(paths.filter((path) => changed.has(path))),
+			paths.filter((path) => !changed.has(path)),
+		] as const;
+	}
 	function namesBetween(from: string, to: string) {
 		return git("diff", "--no-renames", "--name-only", "-z", from, to, "--")
 			.split("\0")
@@ -175,6 +186,14 @@ export function checkPrScope(
 			const paths = commitPaths(commit, [first, ...others]);
 			if (!others.length && isSquashedLayer(commit)) {
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });
+				continue;
+			}
+			const [incoming] = others;
+			if (incoming && isAncestor(incoming, floor.slice(0, 1))) {
+				const [shared, rest] = splitShared(paths, first, incoming);
+				if (shared.size)
+					layers.push({ tip: commit, from: first, paths: shared });
+				for (const path of rest) own.paths.add(path);
 				continue;
 			}
 			for (const path of paths) own.paths.add(path);
@@ -207,7 +226,13 @@ export function checkPrScope(
 			for (const parent of parents)
 				if (!isAncestor(parent, [base, "HEAD"]))
 					layers.push(...foldedLayers(parent, [base, "HEAD"]));
-			for (const path of resolution) layers[0]?.paths.add(path);
+			const [incoming, ...more] = parents;
+			if (incoming && !more.length && isAncestor(incoming, [base])) {
+				const [shared, rest] = splitShared(resolution, "HEAD", incoming);
+				if (shared.size)
+					layers.push({ tip: incoming, from: "HEAD", paths: shared });
+				for (const path of rest) layers[0]?.paths.add(path);
+			} else for (const path of resolution) layers[0]?.paths.add(path);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,

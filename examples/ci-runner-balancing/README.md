@@ -204,7 +204,8 @@ boundary (`src/parse.ts`) and come out as **derived types**
 (`ParsedRegistry`, generated records) whose invariants mirror the CUE
 constraints, so invalid values are unrepresentable downstream. JSON fixtures,
 PACT inputs, and GitHub HTTP responses likewise cross explicit JSON/shape
-parsers before use; optional fields are added only when present.
+parsers before use; optional fields are added only when present. Parsed
+records are built with `Object.fromEntries`, so a `__proto__` key stays data.
 
 The flow is event-driven CQRS: `RebalanceRequested` is the **command**; the
 rebalance **actor** collects usage and appends `meter.UsageRecorded`,
@@ -214,6 +215,9 @@ rebalance **actor** collects usage and appends `meter.UsageRecorded`,
 and hard-block evidence, pinned at `seq` so decisions replay
 deterministically); and the `RebalancePlan` **snapshot** in the **read store**
 answers "what is routing where right now" without touching the write path.
+The ledger takes one usage snapshot per provider: a repeated identical
+snapshot is read once, and two different snapshots for one provider are
+refused with `DuplicateKeyConflict` instead of keeping either.
 The actor never mutates the read model directly. The billing-read and
 variable-write service boundaries are pinned by the executable PACTs in
 `contracts/pacts/`, exercised by `contracts/consumer/`.
