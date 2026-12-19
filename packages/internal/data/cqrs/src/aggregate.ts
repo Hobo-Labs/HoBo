@@ -184,6 +184,12 @@ export function defineAggregate<S, C>(
 					};
 				}
 
+				if (stagedEffects.length > 0 && !isDurableEventStore(deps.store)) {
+					throw new TypeError(
+						`aggregate ${definition.name} staged ${stagedEffects.length} durable effect(s) on stream ${streamId}, but the event store has no commit; use a durable event store`,
+					);
+				}
+
 				const appendOptions: AppendOptions = {
 					expectedSeq: outcome.seq,
 					actor: context.actor,

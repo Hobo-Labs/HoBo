@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { isFresh } from "@hobo/core/freshness";
 import {
 	type MachineAdvert,
 	MachineAdvertSchema,
@@ -136,7 +137,12 @@ export function verifyMachineAdvert(signed: SignedMachineAdvert): boolean {
 }
 
 export function machineOnline(advert: MachineAdvert, nowMs: number): boolean {
-	return nowMs - advert.lastSeenMs <= MACHINE_ADVERT_TTL_MS;
+	return isFresh(
+		advert.lastSeenMs,
+		nowMs,
+		MACHINE_ADVERT_TTL_MS,
+		MACHINE_ADVERT_TTL_MS,
+	);
 }
 
 function refused(
@@ -212,10 +218,10 @@ export async function receiveMachineAdvert(
 			"wrong_owner",
 			`The advert for machine ${advert.id} names another owner than ${context.ownerLogin}, who sent it.`,
 		);
-	if (Math.abs(context.nowMs - advert.lastSeenMs) > MACHINE_ADVERT_TTL_MS)
+	if (!machineOnline(advert, context.nowMs))
 		return refused(
 			"stale",
-			`The advert for machine ${advert.id} is more than ${MACHINE_ADVERT_TTL_MS / 1000} s from this node's clock.`,
+			`The advert for machine ${advert.id} is not within ${MACHINE_ADVERT_TTL_MS / 1000} s of this node's clock.`,
 		);
 	const kept = await findMachine(registry, advert.accountId, advert.id);
 	if (kept && kept.signerKeyId !== advert.signerKeyId)

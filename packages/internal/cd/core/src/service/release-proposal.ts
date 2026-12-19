@@ -1,3 +1,4 @@
+import { isFresh } from "@hobo/core/freshness";
 import { parseDigest } from "../artifacts/digest.js";
 import type { ReleaseAuthorityDeps } from "../authz/release.js";
 import type { CdContext, Digest } from "../ports.js";
@@ -13,6 +14,7 @@ import type {
 } from "./release-actions.js";
 import type { ReleaseReadDetails } from "./release-views.js";
 
+const observationTtlMs = 60_000;
 type Snapshot = Readonly<{
 	current: ReleasePlanInput;
 	observed: NonNullable<ReleaseReadDetails["observed"]>;
@@ -59,8 +61,7 @@ export async function readProposal(
 		promotions.length > 16 ||
 		promotions.some((item) => !isText(item) || !parseDigest(item)) ||
 		!Number.isSafeInteger(observed.observedAt) ||
-		observed.observedAt > ctx.now() ||
-		ctx.now() - observed.observedAt > 60000
+		!isFresh(observed.observedAt, ctx.now(), observationTtlMs, 0)
 	)
 		return refuseProposal("INSUFFICIENT_EVIDENCE");
 	const checked = inspectReleasePlan(current, ctx);
@@ -106,8 +107,7 @@ export async function readProposal(
 		!Number.isSafeInteger(proof.expiresAt) ||
 		proof.expiresAt <= now ||
 		now >= plan.expiresAt ||
-		now < observed.observedAt ||
-		now - observed.observedAt > 60000
+		!isFresh(observed.observedAt, now, observationTtlMs, 0)
 	)
 		return refuseProposal("STALE_PLAN");
 	const context = Object.freeze({

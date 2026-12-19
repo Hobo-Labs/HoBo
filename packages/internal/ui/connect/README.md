@@ -76,7 +76,11 @@ and finished steps show references from that store.
 
 `startConnectPage` binds `127.0.0.1` on an ephemeral port under an unguessable
 per-session path (`/s/<token>/`), plus an optional fixed `callbackPath` for a
-provider whose redirect URL is registered.
+provider whose redirect URL is registered. Every request passes the shared
+`guardLoopbackRequests` from `@hobo/core/loopback`: a `Host` other than a
+loopback name on its own port gets 421 and a foreign `Origin` gets 403, so a
+web page that rebinds its domain to the loopback address cannot read the
+session path from the callback's redirect or drive the flow.
 - `GET view` returns the generated view.
 - `POST action` accepts only `{ action, params: string map }` for the four
   actions (`connect.submit`, `connect.chooseStore`, `connect.start`,

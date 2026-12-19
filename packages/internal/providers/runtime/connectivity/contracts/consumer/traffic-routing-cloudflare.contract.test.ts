@@ -1,11 +1,18 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRoutingPlan } from "@hobo/core";
-import { loadPactDirectory } from "@hobo/testing-contract-harness";
+import {
+	createMockProviderFromPact,
+	loadPactDirectory,
+	type PactRequest,
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 import { createCloudflareTrafficRouting } from "../../src/index.js";
-import { createPactFetch } from "../helpers/pact-fetch.js";
+import {
+	createFetchFromProvider,
+	createPactFetch,
+} from "../helpers/pact-fetch.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -50,6 +57,8 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 			],
 			createdAt: "2026-08-03T15:00:00.000Z",
 		});
+		const mock = createMockProviderFromPact(pact);
+		const received: PactRequest[] = [];
 		const routing = createCloudflareTrafficRouting({
 			apiToken: "test-token",
 			zoneId: "zone-a",
@@ -57,7 +66,13 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 				"plan:checkout:pact": "load-balancer-a",
 			},
 			poolIdsByBackend: { "backend:primary": "pool-primary" },
-			fetchImpl: createPactFetch(pact),
+			fetchImpl: createFetchFromProvider({
+				name: mock.name,
+				handle: (request) => {
+					received.push(request);
+					return mock.handle(request);
+				},
+			}),
 		});
 
 		await expect(routing.apply(plan)).resolves.toMatchObject({
@@ -73,6 +88,9 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 			ok: true,
 			notes: [],
 		});
+		expect(received.map((request) => request.headers?.authorization)).toEqual(
+			received.map(() => "Bearer test-token"),
+		);
 	});
 
 	it("creates pool and load balancer through the Pact mock when unmapped", async () => {
