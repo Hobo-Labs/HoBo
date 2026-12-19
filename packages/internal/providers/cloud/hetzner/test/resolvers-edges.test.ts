@@ -1680,6 +1680,68 @@ describe("object storage", () => {
 		).toContain("somebody else's bucket");
 	});
 
+	it("adopts a bucket a concurrent reconcile created after the existence check", async () => {
+		const outcome = await resolverFor(
+			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+		).reconcile(
+			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+			bucket({
+				[BUCKET_HEAD]: "bucket thing is absent",
+				[BUCKET_PUT]: "bucket thing already belongs to this account",
+			}),
+		);
+		expect(outcome.action).toBe("adopt");
+		expect(outcome.outputs).toMatchObject({
+			bucketName: "thing",
+			endpoint: "https://thing.fsn1.your-objectstorage.com",
+		});
+		expect(outcome.diagnostics.join(" ")).toContain("BucketAlreadyOwnedByYou");
+	});
+
+	it("refuses a create conflict whose S3 code claims no owner", async () => {
+		expect(
+			await messageOf(() =>
+				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
+					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]:
+							"creating bucket thing conflicts with an operation in progress",
+					}),
+				),
+			),
+		).toContain("the error code OperationAborted");
+	});
+
+	it.each([
+		["an empty body", ""],
+		["a body that is not S3 Error XML", "conflict"],
+		[
+			"an Error with no Code",
+			'<?xml version="1.0" encoding="UTF-8"?><Error><Message>Conflict</Message></Error>',
+		],
+		[
+			"an owned code outside the Error element",
+			"<Note><Code>BucketAlreadyOwnedByYou</Code></Note>",
+		],
+	])("refuses a create conflict with %s", async (_answer, body) => {
+		const refusal = await messageOf(() =>
+			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
+				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+				withRaw(
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]: "bucket thing already belongs to this account",
+					}),
+					BUCKET_PUT,
+					409,
+					body,
+				),
+			),
+		);
+		expect(refusal).toContain("no readable error code");
+	});
+
 	it("refuses a create the provider rejected for another reason", async () => {
 		expect(
 			await codeOf(() =>
