@@ -406,11 +406,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		}
 		for (const event of ["pull_request", "merge_group"])
 			assert.ok(plannedLanes(event).has("secret-scan"), event);
-		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		assert.match(
-			fabric,
-			/summary="Result of PR impact gate\. Developer verification runs on demand\."/u,
-		);
 	});
 
 	it("decides from the event's base whether state-machine verification is needed and keeps it on any doubt", () => {

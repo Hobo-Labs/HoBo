@@ -48,16 +48,6 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
-- `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
-  pull request into a branch other than `main`. It reports `below=true` when
-  an open pull request uses this one's head branch as its base; validation and
-  the gate then skip, so a stack runs CI once, on its top layer. On the top
-  layer it lists the heads of the layers below that the top's head contains
-  (`layers`), and both steps that report the gate (in `validate` and in
-  `required-checks`) post the required checks on each of them too.
-  It is skipped on every other run, so every job with `needs` must start its
-  `if` with `!cancelled()`; an implicit `success()` skips it.
-
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
@@ -86,16 +76,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   checks the results against the plan and records the tested tree. Doing this
   in the gate saves a second runner wait after the last group. The gate
   passes when `validate-retry` or `validate-direct` succeeded, or `validate`
-  did, together with every group and that evidence check. It posts that
-  result under the five legacy required check names.
-- When `validate` runs the whole plan itself and passes, its last step
-  (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
-  the five legacy names for merge groups and same-repository PRs, then sets
-  the `reported` output. `required-checks` then skips
-  (`needs.validate.outputs.reported != 'true'`), so a passing focused run
-  needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. Both jobs share the `&report-gate` script. Only `validate`
-  has `checks: write`; the other validation jobs use `&validation-permissions`.
+  did, together with every group and that evidence check. It is the only
+  check the `main` ruleset requires; no job posts check runs through the API.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
 step list (`&validation-steps`), so a step change reaches all four.
@@ -171,8 +153,7 @@ for real ones. Known pins:
   `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
 - A job that needs a job with an `if` (directly or through others) uses
   `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
-  false when any job up its `needs` chain was skipped, so a skipped
-  `stack-top` would skip it too. Read `needs.X.result` wherever you read
+  false when any job up its `needs` chain was skipped. Read `needs.X.result` wherever you read
   `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
   runs with `always()` for merge groups and reads every `needs.*.result`.
   `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
@@ -350,12 +331,8 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
-  stack against `main`; validate lower layers locally. The `stack-top` job
-  skips a pull request into another branch when an open pull request is
-  stacked on its head branch. The top layer plans and checks from its merge
-  base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
-  on its head and on every lower layer's head it contains. A pull request into `main` always runs CI. Land stacks with
+- `hobo-ci.yml` runs on every ready pull request, including each layer of a
+  stack, against its own base. Land stacks with
   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them

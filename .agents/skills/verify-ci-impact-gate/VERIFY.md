@@ -90,14 +90,13 @@ when estimating elapsed time for a CPU request.
 impact gate. Each job ends `success`, `failure`, `cancelled` or `skipped`. A
 job whose `if` has no status function gets an implicit `success()`, which is
 false when any job it needs, directly or through others, did not succeed. So a
-skipped `stack-top` skips every such job below it, unless that job uses
+skipped job skips every such job below it, unless that job uses
 `always()` or `!cancelled()`. `GateSound` requires the gate to report on every
 merge group and every pull request it is required for, and to pass exactly when
 every selected lane succeeded; groups that `validate` did not plan are
 deselected, not missing. A merge group reports even when it is cancelled.
-When `validate` passes on one runner it reports the gate's checks itself and
-the gate job is skipped; `GateSound` then requires that every selected lane
-succeeded.
+The gate is a job on every ready pull request, including each layer of a
+stack, and on every merge group; nothing posts its result through the API.
 Five mutations must fail: the split relay without a status function (the bug
 that failed every merge group on 2026-12-17), the gate without a status
 function, the gate with `!cancelled()` instead of `always()` for merge groups,

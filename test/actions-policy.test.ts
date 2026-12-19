@@ -186,7 +186,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	);
 });
 
-test("every Fabric job after another states its status condition, so a skipped stack-top never skips it", async () => {
+test("every Fabric job after another states its status condition, so a skipped upstream job never skips it", async () => {
 	const jobs = asObject(
 		workflowDocument(
 			await readFile(
@@ -424,7 +424,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					"direct-probe",
 					"required-checks",
 					"validate-retry",
-					"stack-top",
 				].includes(id)
 			) {
 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);

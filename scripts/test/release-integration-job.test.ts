@@ -150,6 +150,12 @@ function scopeRepository(changed = "README.md") {
 		"scripts/ci/affected-lanes.mts",
 		"scripts/lib/read-stdin.mts",
 		"scripts/lib/workspace-packages.mts",
+		"scripts/lib/input-schemas.mts",
+		"packages/internal/core/kernel/src/input.ts",
+		"packages/internal/core/kernel/src/collect-unique.ts",
+		"packages/internal/core/kernel/src/cue.ts",
+		"packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts",
+		"packages/internal/core/kernel/src/_generated/cue/data_models/types.ts",
 		`${LANE}.scope.sh`,
 	])
 		copy(root, path);

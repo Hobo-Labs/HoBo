@@ -68,7 +68,6 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"stack-top",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
@@ -114,7 +113,6 @@ describe("HoBo CI Fabric concurrency", () => {
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
 			actions: "read",
-			checks: "write",
 			contents: "read",
 		});
 		assert.ok(jobs["required-checks"]);
