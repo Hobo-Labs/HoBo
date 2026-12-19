@@ -2106,6 +2106,9 @@ importers:
       '@hobo/camps':
         specifier: workspace:*
         version: link:../camps
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../runtime/core
