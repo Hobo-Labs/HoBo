@@ -31,9 +31,9 @@ export function createLocalRuntimeHost(): HoboRuntimeHost {
 				}
 				handlers.set(component.resourceName, component.handler);
 			}
-			const previous: Record<string, string | undefined> = {};
+			const previous = new Map<string, string | undefined>();
 			for (const [key, value] of Object.entries(ctx.bindleEnv ?? {})) {
-				previous[key] = process.env[key];
+				previous.set(key, process.env[key]);
 				process.env[key] = value;
 			}
 			return {
@@ -45,7 +45,7 @@ export function createLocalRuntimeHost(): HoboRuntimeHost {
 					details: { privateHandlers: handlers.size },
 				},
 				close: async () => {
-					for (const [key, value] of Object.entries(previous)) {
+					for (const [key, value] of previous) {
 						if (value === undefined) delete process.env[key];
 						else process.env[key] = value;
 					}

@@ -70,11 +70,13 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
      "anti-slop/no-reflect-apply": "error",
      "anti-slop/no-reflect-get": "error",
      "anti-slop/no-runtime-typeof": "error",
+     "anti-slop/no-secret-argv": "error",
      "anti-slop/no-shape-in-symbol-names": "error",
      "anti-slop/no-unknown-parameters": "error",
      "anti-slop/no-unknown-returns": "error",
      "anti-slop/no-unknown-type-aliases": "error",
      "anti-slop/no-unsafe-dictionary-type": "error",
+     "anti-slop/no-variable-time-secret-comparison": "error",
      "anti-slop/no-widen-then-assert": "error"
    }
    ```
@@ -107,4 +109,4 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
 
 ## Migration guidance
 
-When replacing an older local copy, compare its rules and diagnostics before overwriting. Keep project-specific rules in their own plugin. The default anti-slop plugin is intentionally generic; framework-specific policy belongs in an explicit opt-in group such as `anti-slop-effect`. Prefer inference, `as const`, `satisfies`, named owner contracts, and boundary parsing when resolving findings.
+When replacing an older local copy, compare its rules and diagnostics before overwriting. Keep project-specific rules in their own plugin. The default anti-slop plugin is intentionally generic; framework-specific policy belongs in an explicit opt-in group such as `anti-slop-effect` or `anti-slop-codegen` (template literals reaching file-write or eval sinks in generator code). Prefer inference, `as const`, `satisfies`, named owner contracts, and boundary parsing when resolving findings.

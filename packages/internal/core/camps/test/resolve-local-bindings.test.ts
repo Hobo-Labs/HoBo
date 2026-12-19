@@ -31,6 +31,39 @@ describe("resolveLocalBindings", () => {
 		expect(env.PLAIN).toBe("value");
 	});
 
+	it("keeps a __proto__ env key as data", async () => {
+		const localCamp = attachCampToYard(
+			camp("dev", { envType: "development" }),
+			{
+				yardId: "local",
+				providerId: "local",
+			},
+		);
+		const env = await resolveLocalBindings(
+			{
+				schemaVersion: "hobo.wiring-manifest/v1",
+				resources: {
+					api: {
+						kind: "api",
+						name: "api",
+						env: JSON.parse('{"__proto__":"value","PLAIN":"x"}'),
+					},
+				},
+			} as never,
+			localCamp,
+			{
+				async resolve() {
+					return { value: "bound" };
+				},
+			} as never,
+		);
+		expect(Object.entries(env)).toEqual([
+			["__proto__", "value"],
+			["PLAIN", "x"],
+		]);
+		expect(Object.getPrototypeOf(env)).toBe(Object.prototype);
+	});
+
 	it("rejects non-local derived provider", async () => {
 		const prod = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "aws-prod",

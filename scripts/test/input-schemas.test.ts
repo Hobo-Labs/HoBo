@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { describe, it } from "node:test";
+
+const root = join(import.meta.dirname, "..", "..");
+const kernel = "packages/internal/core/kernel/src/";
+
+function runtimeImports(path: string): string[] {
+	const source = readFileSync(join(root, path), "utf8");
+	return [
+		...source.matchAll(
+			/^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+"([^"]+)";$/gms,
+		),
+	].map((match) => match[1] ?? "");
+}
+
+describe("scripts/lib/input-schemas.mts", () => {
+	it("loads only kernel sources that import nothing at run time, so it runs before pnpm install", () => {
+		const modules = runtimeImports("scripts/lib/input-schemas.mts").map(
+			(specifier) =>
+				relative(root, join(root, dirname("scripts/lib/x"), specifier)),
+		);
+		assert.ok(modules.length > 0);
+		for (const module of modules) {
+			assert.ok(module.startsWith(kernel), module);
+			assert.deepEqual(runtimeImports(module), [], module);
+		}
+	});
+});

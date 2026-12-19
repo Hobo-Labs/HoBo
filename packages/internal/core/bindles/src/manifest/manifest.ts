@@ -156,25 +156,21 @@ export interface AspireFallbackEnv {
 }
 
 export function aspireFallbackEnv(manifest: HoboManifest): AspireFallbackEnv {
-	const aspireEnv: AspireFallbackEnv = {};
+	const aspireEnv: [string, string[]][] = [];
 
 	for (const [id, resource] of Object.entries(manifest.value.resources)) {
 		if (!isRecord(resource.env)) {
 			continue;
 		}
 
-		for (const key of Object.keys(resource.env)) {
-			if (
-				key.startsWith("ConnectionStrings__") ||
-				key.startsWith("services__")
-			) {
-				aspireEnv[id] ??= [];
-				aspireEnv[id].push(key);
-			}
-		}
+		const keys = Object.keys(resource.env).filter(
+			(key) =>
+				key.startsWith("ConnectionStrings__") || key.startsWith("services__"),
+		);
+		if (keys.length > 0) aspireEnv.push([id, keys]);
 	}
 
-	return aspireEnv;
+	return Object.fromEntries(aspireEnv);
 }
 
 function parseManifestRecord(input: JsonValue): ManifestRecord {
@@ -198,10 +194,12 @@ function parseManifestRecord(input: JsonValue): ManifestRecord {
 		);
 	}
 
-	const resources: Record<string, ResourceRecord> = {};
-	for (const [id, resource] of resourceEntries) {
-		resources[id] = validateResource(id, resource);
-	}
+	const resources: Record<string, ResourceRecord> = Object.fromEntries(
+		resourceEntries.map(([id, resource]) => [
+			id,
+			validateResource(id, resource),
+		]),
+	);
 
 	const aspireScratch: Record<string, string[]> = {};
 	for (const [id, resource] of Object.entries(resources)) {

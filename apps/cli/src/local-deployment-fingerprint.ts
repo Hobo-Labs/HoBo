@@ -19,6 +19,7 @@ import {
 	resolve,
 	sep,
 } from "node:path";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { readStaticAsset, type StaticSite } from "./static-site.js";
 
 const IGNORED_DIRECTORIES = new Set([".git", "node_modules", ".cache"]);
@@ -75,7 +76,17 @@ async function withExtendedConfigs(
 	project: string,
 	inputs: readonly DeploymentInput[],
 ): Promise<readonly DeploymentInput[]> {
-	const byName = new Map(inputs.map((input) => [input.path, input]));
+	const collected = collectUnique(
+		inputs,
+		(input) => input.path,
+		(first, second) =>
+			first.mode === second.mode && first.bytes.equals(second.bytes),
+	);
+	if (collected.kind === "conflict")
+		throw new Error(
+			`${collected.error.key} was collected twice with different contents`,
+		);
+	const byName = new Map(collected.entries);
 	const copies = new Map<string, string>();
 	function add(path: string, bytes: Buffer): void {
 		const existing = byName.get(path);
