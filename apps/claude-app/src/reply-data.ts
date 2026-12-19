@@ -29,13 +29,78 @@ export const MAX_ROWS = 50;
 const MAX_COLUMNS = 6;
 const HIDDEN_KEYS: ReadonlySet<string> = new Set(["command", "subcommand"]);
 
+const WORD_SPELLINGS: ReadonlyMap<string, string> = new Map([
+	["adr", "ADR"],
+	["api", "API"],
+	["cd", "CD"],
+	["ci", "CI"],
+	["dir", "directory"],
+	["dns", "DNS"],
+	["http", "HTTP"],
+	["iac", "IaC"],
+	["id", "ID"],
+	["ids", "IDs"],
+	["json", "JSON"],
+	["oci", "OCI"],
+	["pid", "PID"],
+	["slo", "SLO"],
+	["ttl", "TTL"],
+	["uri", "URI"],
+	["url", "URL"],
+	["urls", "URLs"],
+]);
+
 export function labelOf(key: string): string {
 	const words = key
 		.replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
 		.replace(/[_-]+/gu, " ")
 		.trim()
-		.toLowerCase();
+		.toLowerCase()
+		.split(/\s+/u)
+		.map((word) => WORD_SPELLINGS.get(word) ?? word)
+		.join(" ");
 	return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function isCollection(node: DataNode): boolean {
+	switch (node.kind) {
+		case "fields":
+			return node.entries.length > 0;
+		case "list":
+			return node.items.length > 0;
+		case "table":
+			return node.table.rows.length > 0;
+		case "text":
+			return false;
+	}
+}
+
+function withoutRepeatsOf(
+	shown: ReadonlySet<string>,
+	node: DataNode,
+): DataNode {
+	switch (node.kind) {
+		case "fields":
+			return {
+				kind: "fields",
+				entries: node.entries
+					.filter((field) => !shown.has(JSON.stringify(field.node)))
+					.map((field) => ({
+						...field,
+						node: withoutRepeatsOf(shown, field.node),
+					})),
+			};
+		case "list":
+			return {
+				kind: "list",
+				items: node.items.map((item) => ({
+					...item,
+					node: withoutRepeatsOf(shown, item.node),
+				})),
+			};
+		default:
+			return node;
+	}
 }
 
 function fieldsOf(entries: readonly (readonly [string, DataNode])[]): DataNode {
@@ -124,5 +189,18 @@ export function replyData(
 	const parsed = DataNodeSchema.safeParse(visible);
 	if (!parsed.success) return undefined;
 	const node = parsed.data;
-	return node.kind === "fields" && node.entries.length === 0 ? undefined : node;
+	if (node.kind !== "fields") return node;
+	if (node.entries.length === 0) return undefined;
+	const shown = new Set(
+		node.entries
+			.filter((field) => isCollection(field.node))
+			.map((field) => JSON.stringify(field.node)),
+	);
+	return {
+		kind: "fields",
+		entries: node.entries.map((field) => ({
+			...field,
+			node: withoutRepeatsOf(shown, field.node),
+		})),
+	};
 }

@@ -62,8 +62,11 @@ dashboard. Pressing Compose sends `library.prompt()` from `@hobo/ui-widgets`,
 the names of the tools the viewer's servers serve, and the request to
 `sample`. It calls only when the person presses the button. The answer must be
 an OpenUI program. `composeDashboard` parses it against the widget catalog and
-CUE, and refuses unknown components or tools the servers do not serve. The
-page lists the problems and keeps the current dashboard. Widgets only read. A
+CUE, and refuses unknown components or tools the servers do not serve. A
+refused program goes back to `sample` once, with the problems listed, for a
+corrected program. If that one is refused too, the page says so in plain
+words, folds the problems under "What HoBo refused" and keeps the current
+dashboard. Widgets only read. A
 dashboard may list up to 8 `ToolAction`s, and only for tools the servers serve.
 
 A `not_granted` or `sampling_disabled` rejection hides the box. Other
@@ -108,7 +111,10 @@ Run calls `mcp.callTool("host:hobo", <verb>, {cwd, camp, args})` once, with
 record (`data-models/command_reply.cue`) at `data/users/<id>/commands`, which
 is private to the viewer. HoBo's reply envelope is parsed as a `CommandReply`
 and shown as its state, code, message, steps and details; arrays of records
-become tables and nested records fold away. A `tool_error` rejection carries
+become tables and nested records fold away. Labels spell acronyms the usual way
+(`primaryUrl` reads "Primary URL"), a nested value that repeats a top-level one
+is shown once, only long unbroken values such as hashes wrap mid-token, and a text value over
+280 characters (a served page body, say) opens folded behind a one-line preview. A `tool_error` rejection carries
 the same envelope in its `result`, and a result marked `isError` counts as a
 failure. Help comes back as `{"raw": …}` and shows as plain text; a refusal
 with only `code` and `message` shows as a failed reply. Stop aborts the call. A declined call, a
@@ -203,7 +209,7 @@ pnpm --filter @hobo/claude-app exec vitest run
 `contracts/observations.pact.json` records the connector behavior: a live
 page, the monitor not running, a tool the page may not call, denial, keeping
 the last page, and an invalid answer. `contracts/actions.pact.json` records
-that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers and
+that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers, how many times it is asked, and
 rejections turn into a dashboard, a hidden box or a note.
 `contracts/pins.pact.json` records the `db` paths and records for listing,
 pinning and unpinning. `contracts/commands.pact.json` records the verb calls:

@@ -110,7 +110,11 @@ function materialOf(
 		const bytes = Buffer.from(secret, "base64url");
 		return bytes.length >= MIN_HMAC_SECRET_BYTES ? bytes : undefined;
 	}
-	if (ASYMMETRIC_PRIVATE_MEMBERS.some((member) => json[member] !== undefined))
+	if (
+		ASYMMETRIC_PRIVATE_MEMBERS.some(
+			(member) => Object.hasOwn(json, member) && json[member] !== undefined,
+		)
+	)
 		return undefined;
 	try {
 		const key = createPublicKey({ key: { ...json }, format: "jwk" });

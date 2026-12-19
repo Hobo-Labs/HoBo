@@ -41,6 +41,8 @@ engine payload. The metric matches an example to a recorded trajectory by
 reading the example's own fields only, so an input field named like an
 `Object.prototype` member is compared as absent rather than as an inherited
 value.
+Examples are built from a trajectory's entries, so a field named `__proto__`
+reaches the optimizer as data.
 
 ## Position in the event architecture
 

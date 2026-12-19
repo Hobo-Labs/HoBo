@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OptimisticSequenceConflictError } from "@hobo/core";
+import { continuityFleetPlan } from "@hobo/economics-backend-routing";
 import { describe, expect, it } from "vitest";
 import {
 	createPostgresEventStore,
+	createPostgresFleetEventStore,
 	eventIdFor,
 	isRetryableTransactionError,
 	MIGRATIONS,
@@ -117,6 +119,39 @@ describe("configuration (parse, don't validate)", () => {
 				HOBO_STORE_POSTGRES_POOL_SIZE: "ten",
 			}),
 		).toThrow(/non-negative integer/u);
+	});
+
+	it("refuses a fleet whose member and witness share an id before opening a pool", () => {
+		const opened: string[] = [];
+		let caught: unknown;
+		try {
+			createPostgresFleetEventStore({
+				members: [{ id: "a", connectionString: "postgresql://a/db" }],
+				witnesses: [{ id: "a", connectionString: "postgresql://w/db" }],
+				plan: continuityFleetPlan({
+					tier: "standard",
+					onLoss: "restore",
+					recoveryPointMs: 5 * 60_000,
+					failoverAfterMs: 1_000,
+					standbys: 0,
+					migration: "continuous",
+					backupEveryMs: 0,
+					backupsKept: 0,
+				}),
+				decidedBy: "unit",
+				pool: (member) => {
+					opened.push(member.id);
+					throw new Error("no pool in a unit test");
+				},
+			});
+		} catch (error) {
+			caught = error;
+		}
+		expect(caught).toMatchObject({ failure: "invalid-config" });
+		expect(caught instanceof Error ? caught.message : "").toContain(
+			"a is used twice",
+		);
+		expect(opened).toEqual([]);
 	});
 
 	it("requires a connection string unless a pool is injected", () => {

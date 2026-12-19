@@ -81,6 +81,7 @@ let loader:
 	| {
 			kind: RelayConfigSource["kind"];
 			binding: RelayConfigSource["binding"];
+			read: RelayConfigSource["read"];
 			config: RelayRuntimeConfigLoader;
 	  }
 	| undefined;
@@ -103,6 +104,7 @@ function configLoader() {
 	loader = {
 		kind: source.kind,
 		binding: source.binding,
+		read: tracked.read,
 		config: createRelayRuntimeConfigLoader({
 			source: tracked,
 			onRefreshFailed: (error) => {
@@ -191,7 +193,7 @@ let startup: ReturnType<typeof composeStatelessRelay> | undefined;
 function application() {
 	startup ??= Promise.resolve()
 		.then(async () => {
-			const { kind, config } = configLoader();
+			const { kind, binding, read, config } = configLoader();
 			const scoped =
 				kind === "bitwarden-oidc" ? await config.load() : undefined;
 			if (scoped) startup = undefined;
@@ -203,6 +205,14 @@ function application() {
 				configService: kind,
 				configStaleSince: () => configStaleSince,
 				send,
+				...(kind === "infisical" && binding !== undefined
+					? {
+							ownerSignOut: {
+								read,
+								write: createInfisicalRelaySetupWriter(binding),
+							},
+						}
+					: undefined),
 			});
 		})
 		.catch((error) => {

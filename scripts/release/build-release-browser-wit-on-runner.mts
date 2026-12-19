@@ -2,10 +2,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-
 import { parseBrowserWitComponentizeProof } from "../lib/browser-wit-componentize-proof.mts";
 import { browserWitComponentizeProofPath } from "../lib/browser-wit-work-root.mts";
 import { assertReleasePagesBrowserRuntimeWit } from "../lib/release-pages-wit.mts";
+import { releaseCheckoutRef } from "../lib/release-version.mts";
 import { exitSpawnFailClosed } from "../lib/spawn-sync-fail-closed.mts";
 import { releaseSitePrebuildTurboArgs } from "./build-release-site-prebuild.mts";
 
@@ -50,7 +50,7 @@ function assertComponentizeProof(repoRoot: string): void {
 }
 
 function main(): void {
-	const checkoutRef = process.env.HOBO_RELEASE_CHECKOUT_REF?.trim() || "HEAD";
+	const checkoutRef = releaseCheckoutRef(process.env);
 	process.stderr.write(
 		`browser-wit: release runner smoke HOBO_RELEASE_CHECKOUT_REF=${checkoutRef}\n`,
 	);

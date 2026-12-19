@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { fetchPinned } from "@hobo/core/fetch-pinned";
 
 import {
 	evaluateRegistrationGuard,
@@ -132,7 +133,8 @@ function parseRunnerAssets(value: JsonValue): RunnerAsset[] {
 			!isJsonString(entry.os) ||
 			!isJsonString(entry.architecture) ||
 			!isJsonString(entry.download_url) ||
-			!isJsonString(entry.filename)
+			!isJsonString(entry.filename) ||
+			!isJsonString(entry.sha256_checksum)
 		) {
 			throw new TypeError(`runner download ${index} has an invalid shape`);
 		}
@@ -141,6 +143,7 @@ function parseRunnerAssets(value: JsonValue): RunnerAsset[] {
 			architecture: entry.architecture,
 			download_url: entry.download_url,
 			filename: entry.filename,
+			sha256_checksum: entry.sha256_checksum,
 		};
 	});
 }
@@ -194,12 +197,9 @@ async function ensureRunnerInstalled(
 	}
 	mkdirSync(dir, { recursive: true });
 	console.log(`downloading ${asset.filename} ...`);
-	const tarball = await fetch(asset.download_url);
-	if (!tarball.ok) {
-		throw new Error(`runner download failed with ${tarball.status}`);
-	}
+	const tarball = await fetchPinned(asset.download_url, asset.sha256_checksum);
 	const archivePath = path.join(dir, asset.filename);
-	writeFileSync(archivePath, Buffer.from(await tarball.arrayBuffer()));
+	writeFileSync(archivePath, tarball);
 	await run("tar", ["xzf", archivePath], dir);
 	console.log(`runner installed in ${dir}`);
 }

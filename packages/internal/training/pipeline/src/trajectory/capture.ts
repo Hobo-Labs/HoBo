@@ -209,14 +209,14 @@ function stringAttributes(
 	if (!isJsonObject(value)) {
 		fail(path, "string map", value);
 	}
-	const attributes: SpanAttributeBag = {};
+	const attributes: [string, string][] = [];
 	for (const [key, attribute] of Object.entries(value)) {
 		if (!isJsonString(attribute)) {
 			fail(`${path}.${key}`, "string attribute value", attribute);
 		}
-		attributes[key] = attribute;
+		attributes.push([key, attribute]);
 	}
-	return attributes;
+	return Object.fromEntries(attributes);
 }
 
 /**
