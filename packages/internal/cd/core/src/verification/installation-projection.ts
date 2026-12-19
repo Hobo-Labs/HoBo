@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { stableDigest } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import { compareInstants, parseInstant } from "@hobo/core/order";
 import {
 	checkInstallationClosedRecord,
@@ -163,7 +164,7 @@ export function project(
 			? "deleted"
 			: projection.closed
 				? "expired"
-				: now - end > REQUEST_CANARY_DEFAULTS.maxAgeMs
+				: !isFresh(end, now, REQUEST_CANARY_DEFAULTS.maxAgeMs, 0)
 					? "stale"
 					: "active";
 	const read = (metric: Metric) =>

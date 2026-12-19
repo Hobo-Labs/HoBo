@@ -3,6 +3,7 @@ import {
 	type PrincipalRef,
 	parseFenceToken,
 } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
 	PromotionState,
@@ -500,8 +501,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 					(at) =>
 						positive(at) &&
 						compareInstants(instant(at), instant(last.atMs)) > 0 &&
-						compareInstants(instant(at), instant(now)) <= 0 &&
-						now - at < 60000,
+						isFresh(at, now, 60000, 0),
 				)
 			)
 				return "accepted";
