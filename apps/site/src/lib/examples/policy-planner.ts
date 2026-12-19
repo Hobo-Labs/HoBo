@@ -194,12 +194,6 @@ export function resolveDeployPlan(
 	};
 }
 
-export function describeRouting(
-	plan: Pick<DeployPlan, "policy" | "provision">,
-): string {
-	return describeRoutingParts(plan.provision, plan.policy.routing);
-}
-
 function rankTargets(
 	candidates: readonly StationTarget[],
 	policy: BudgetPolicy,

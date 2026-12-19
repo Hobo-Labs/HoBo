@@ -10,7 +10,7 @@ import {
 	type ReleaseMode,
 } from "../release-enable.js";
 import {
-	projectReleaseUpgrade,
+	createReleaseUpgradeProjector,
 	type ReleaseUpgradeInput,
 	selectReleaseReader,
 	type UpgradeCheckpoint,
@@ -105,6 +105,7 @@ export function createReleaseCutover(
 			throw new Error("Worker approval required");
 		},
 	});
+	const project = createReleaseUpgradeProjector(tenant, store);
 	function valid(cohort: ReleaseCohort, ctx: CdContext) {
 		return (
 			!!tenant &&
@@ -117,9 +118,7 @@ export function createReleaseCutover(
 		);
 	}
 	async function compare(cohort: ReleaseCohort, ctx: CdContext) {
-		const projected = await projectReleaseUpgrade({
-			tenant,
-			store,
+		const projected = await project({
 			...(authority.resolve ? { resolve: authority.resolve } : undefined),
 			...(authority.verifyNormalized
 				? { verifyNormalized: authority.verifyNormalized }
