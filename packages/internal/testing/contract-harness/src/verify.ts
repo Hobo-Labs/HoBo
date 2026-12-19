@@ -98,16 +98,11 @@ function findBodyMismatch<Expected, Actual>(
 	const expectedRecord: JsonObject = expected;
 	const actualRecord: JsonObject = actual;
 
-	for (const key of Object.keys(expectedRecord)) {
+	for (const [key, expectedValue] of Object.entries(expectedRecord)) {
 		const childPath = `${path}.${key}`;
-		if (!Object.hasOwn(actualRecord, key)) {
-			return `body field ${childPath} is missing`;
-		}
-		const nested = findBodyMismatch(
-			expectedRecord[key],
-			actualRecord[key],
-			childPath,
-		);
+		const nested = Object.hasOwn(actualRecord, key)
+			? findBodyMismatch(expectedValue, actualRecord[key], childPath)
+			: `body field ${childPath} is missing`;
 		if (nested) {
 			return nested;
 		}
