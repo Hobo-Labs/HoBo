@@ -278,7 +278,7 @@ function canonicalizeProperties(
 	input: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, JsonValue>> {
 	const keys = Object.keys(input).sort();
-	const out: Record<string, JsonValue> = {};
+	const out: [string, JsonValue][] = [];
 	for (const key of keys) {
 		if (key === "resolverId") continue;
 		if (
@@ -291,9 +291,9 @@ function canonicalizeProperties(
 				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
-		out[key] = toJsonValue(input[key]);
+		out.push([key, toJsonValue(input[key])]);
 	}
-	return Object.freeze(out);
+	return Object.freeze(Object.fromEntries(out));
 }
 
 function canonicalizeStringList(values: readonly string[]): readonly string[] {
@@ -305,7 +305,7 @@ function canonicalizeLabels(
 ): Readonly<Record<string, string>> {
 	const source = labels ?? {};
 	const keys = Object.keys(source).sort();
-	const out: Record<string, string> = {};
+	const out: [string, string][] = [];
 	for (const key of keys) {
 		const value = must(source[key], `labels.${key}`);
 		if (/^(provider|providerId|resolverId)$/i.test(key)) {
@@ -314,9 +314,9 @@ function canonicalizeLabels(
 				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
-		out[key] = value;
+		out.push([key, value]);
 	}
-	return Object.freeze(out);
+	return Object.freeze(Object.fromEntries(out));
 }
 
 export function requireCampEnvironmentType(value: unknown): string {

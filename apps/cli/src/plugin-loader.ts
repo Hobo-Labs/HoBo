@@ -122,15 +122,16 @@ function parseRegistrableProvider(
 			) {
 				return invalidProvider(packageName, declaration);
 			}
-			const published: Record<string, string> = {};
+			const publishedEntries: [string, string][] = [];
 			for (const [documentPath, document] of Object.entries(
 				manifest.published,
 			)) {
 				if (!isJsonString(document)) {
 					return invalidProvider(packageName, declaration);
 				}
-				published[documentPath] = document;
+				publishedEntries.push([documentPath, document]);
 			}
+			const published = Object.fromEntries(publishedEntries);
 			return {
 				providerId: manifest.providerId,
 				published,
@@ -146,7 +147,9 @@ function providerFactoryFrom(
 	declaration: PluginExtensionDeclaration,
 	moduleExports: JsonObject,
 ) {
-	const candidate = moduleExports[declaration.export];
+	const candidate = Object.hasOwn(moduleExports, declaration.export)
+		? moduleExports[declaration.export]
+		: undefined;
 	if (!(candidate instanceof Function)) {
 		throw new PluginLoadError(
 			"HOBO_PLUGIN_EXPORT_MISSING",
