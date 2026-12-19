@@ -1,9 +1,46 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { createNetlifyClient } from "../src/client.js";
 import { createNetlifyProvider } from "../src/provider.js";
-import { createFetchTransport } from "../src/transport.js";
+import {
+	createFetchTransport,
+	type NetlifyTransport,
+} from "../src/transport.js";
+
+const API_TRANSPORT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-netlify-api-transport.pact.json",
+		import.meta.url,
+	),
+);
+const API_TRANSPORT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(API_TRANSPORT_PACT_PATH, "utf8")),
+	API_TRANSPORT_PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+const tokenRef = parseSecretRef("hobo-secret://netlify/account");
+
+function client(transport: NetlifyTransport) {
+	return createNetlifyClient({
+		transport,
+		resolver: {
+			resolve: async (ref) => new SecretValue(ref, "<redacted-claiming-token>"),
+		},
+	});
+}
 
 describe("Netlify production boundary", () => {
 	it("does not treat static zero hints as verified zero-cost hosting", () => {
@@ -12,23 +49,31 @@ describe("Netlify production boundary", () => {
 				capability.estimateCost({ port: capability.port }).pricingStatus,
 			).toBe("unknown");
 	});
+	it("accepts the recorded response for the site it asked for", async () => {
+		const world = pactBackedTransport(API_TRANSPORT_PACT);
+		worlds.push(world);
+		const site = await client({ request: world.transport }).readSite({
+			siteId: "site-claimed-demo",
+			tokenRef,
+		});
+		expect(site).toMatchObject({
+			id: "site-claimed-demo",
+			accountId: "team-claiming",
+		});
+	});
 	it("rejects a response for a different site before reporting access or ownership", async () => {
-		const tokenRef = parseSecretRef("hobo-secret://netlify/account");
-		const client = createNetlifyClient({
-			transport: {
-				request: async () => ({
-					status: 200,
-					headers: {},
-					body: JSON.stringify({ id: "foreign", account_id: "account" }),
-				}),
-			},
-			resolver: { resolve: async (ref) => new SecretValue(ref, "material") },
+		const foreign = client({
+			request: async () => ({
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ id: "foreign", account_id: "account" }),
+			}),
 		});
 		await expect(
-			client.readSite({ siteId: "expected", tokenRef }),
+			foreign.readSite({ siteId: "expected", tokenRef }),
 		).rejects.toThrow(/different site/);
 		await expect(
-			client.probeSiteAccess({ siteId: "expected", tokenRef }),
+			foreign.probeSiteAccess({ siteId: "expected", tokenRef }),
 		).rejects.toThrow(/different site/);
 	});
 	it("bounds a stalled body and keeps its mutation outcome ambiguous", async () => {

@@ -1,0 +1,76 @@
+{
+  "consumer": {
+    "name": "HoboCiMachineWorkerRunnerProgram"
+  },
+  "provider": {
+    "name": "GithubReleaseAssetDownload"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored consumer expectations of the actions/runner release archives the machine worker downloads, from GitHub's release documentation (docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases and docs.github.com/en/rest/releases/assets, whose browser_download_url is https://github.com/{owner}/{repo}/releases/download/{tag}/{name}) and the actions/runner v2.338.2 release page, read 2026-12-19. GitHub answers the download URL with a redirect to its release asset host, which Fetch follows; each interaction records the answer the program reads after that redirect. The archive bodies are synthetic placeholder bytes, so their SHA-256 is not the checksum the release notes publish. No provider has verified this pact."
+  },
+  "interactions": [
+    {
+      "description": "download the Linux x64 runner archive",
+      "providerState": "actions/runner release v2.338.2 publishes actions-runner-linux-x64-2.338.2.tar.gz",
+      "request": {
+        "method": "GET",
+        "path": "/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "synthetic actions-runner-linux-x64-2.338.2 archive bytes"
+      }
+    },
+    {
+      "description": "download the Linux arm64 runner archive",
+      "providerState": "actions/runner release v2.338.2 publishes actions-runner-linux-arm64-2.338.2.tar.gz",
+      "request": {
+        "method": "GET",
+        "path": "/actions/runner/releases/download/v2.338.2/actions-runner-linux-arm64-2.338.2.tar.gz"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "synthetic actions-runner-linux-arm64-2.338.2 archive bytes"
+      }
+    },
+    {
+      "description": "download the macOS x64 runner archive",
+      "providerState": "actions/runner release v2.338.2 publishes actions-runner-osx-x64-2.338.2.tar.gz",
+      "request": {
+        "method": "GET",
+        "path": "/actions/runner/releases/download/v2.338.2/actions-runner-osx-x64-2.338.2.tar.gz"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "synthetic actions-runner-osx-x64-2.338.2 archive bytes"
+      }
+    },
+    {
+      "description": "download the macOS arm64 runner archive",
+      "providerState": "actions/runner release v2.338.2 publishes actions-runner-osx-arm64-2.338.2.tar.gz",
+      "request": {
+        "method": "GET",
+        "path": "/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "synthetic actions-runner-osx-arm64-2.338.2 archive bytes"
+      }
+    }
+  ]
+}

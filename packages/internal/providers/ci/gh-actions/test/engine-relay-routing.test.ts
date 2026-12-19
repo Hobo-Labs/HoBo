@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { toJsonString } from "@bufbuild/protobuf";
 import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci-core";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	inventoryCiEnginesFromRepository,
@@ -109,10 +109,9 @@ describe("engine-aware CI routing", () => {
 	});
 
 	it("includes repo ci-* packages in inventory", async () => {
-		const repoRoot = fileURLToPath(
-			new URL("../../../../../..", import.meta.url),
+		const engines = await inventoryCiEnginesFromRepository(
+			repoRoot(import.meta.url),
 		);
-		const engines = await inventoryCiEnginesFromRepository(repoRoot);
 		expect(engines).toContain("gh-actions");
 		expect(engines).toContain("vercel");
 		expect(engines.length).toBeGreaterThan(1);
