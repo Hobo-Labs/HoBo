@@ -5,8 +5,6 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { setup } from "rivetkit";
-import { setupTest } from "rivetkit/test";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -14,7 +12,9 @@ import {
 	createDurableMessagingWitHost,
 	DURABLE_MESSAGING_WIT_INTERFACE,
 	instantiateDurableMessagingAsync,
-} from "../../../../../runtime/core/src/durable-messaging-host.ts";
+} from "@hobo/runtime-core/durable-messaging-host";
+import { setup } from "rivetkit";
+import { setupTest } from "rivetkit/test";
 import {
 	createRivetDurableTopicBusActor,
 	isRivetDurableTopicBusBinding,
