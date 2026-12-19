@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { z } from "zod";
 import {
 	CONNECT_ACTIONS,
@@ -240,108 +241,110 @@ export async function startConnectPage(
 			directive,
 		});
 
-	const server = createServer((req, res) => {
-		void (async () => {
-			const url = new URL(req.url ?? "/", "http://127.0.0.1");
-			const fixedCallback =
-				options.callbackPath !== undefined &&
-				url.pathname === options.callbackPath;
-			if (!fixedCallback && !url.pathname.startsWith(base))
-				return send(res, 404, "text/plain", "not found");
-			const route = fixedCallback
-				? "callback"
-				: url.pathname.slice(base.length);
-			if (req.method === "GET" && route === "")
-				return send(
-					res,
-					200,
-					"text/html; charset=utf-8",
-					renderConnectPageShell(base),
-					[...formOrigins].join(" ") || "'none'",
-				);
-			if (
-				req.method === "GET" &&
-				(route === "connect.js" || route === "connect.css")
-			)
-				return send(
-					res,
-					200,
-					route.endsWith(".js") ? "text/javascript" : "text/css",
-					await readFile(path.join(assetsDir, route)),
-				);
-			if (req.method === "GET" && route === "view") {
-				const body = await view();
-				send(res, 200, "application/json", body);
-				if (isTerminalStep(step)) terminalShown();
-				return;
-			}
-			if (req.method === "POST" && route === "action") {
-				// Bind an in-flight request to the step it was sent for. A queued
-				// double submit must not be replayed against a later setup step.
-				const observedStep = step;
-				const parsed = parseActionBody(await readBody(req));
-				if (parsed === undefined)
+	const server = createServer(
+		guardLoopbackRequests((req, res) => {
+			void (async () => {
+				const url = new URL(req.url ?? "/", "http://127.0.0.1");
+				const fixedCallback =
+					options.callbackPath !== undefined &&
+					url.pathname === options.callbackPath;
+				if (!fixedCallback && !url.pathname.startsWith(base))
+					return send(res, 404, "text/plain", "not found");
+				const route = fixedCallback
+					? "callback"
+					: url.pathname.slice(base.length);
+				if (req.method === "GET" && route === "")
 					return send(
 						res,
-						400,
-						"application/json",
-						'{"error":"invalid action"}',
+						200,
+						"text/html; charset=utf-8",
+						renderConnectPageShell(base),
+						[...formOrigins].join(" ") || "'none'",
 					);
-				await transition(async () => {
-					// A flow may return a fresh object for the same handoff step.
-					// Reuse its directive for requests queued against either object.
-					if (
-						parsed.action === "connect.start" &&
-						pendingHandoff?.step === step &&
-						(observedStep === pendingHandoff.previousStep ||
-							observedStep === step)
-					)
-						return { step, directive: pendingHandoff.directive };
-					if (
-						step !== observedStep ||
-						!stepView(step).actions.some(
-							(action) => action.action === parsed.action,
+				if (
+					req.method === "GET" &&
+					(route === "connect.js" || route === "connect.css")
+				)
+					return send(
+						res,
+						200,
+						route.endsWith(".js") ? "text/javascript" : "text/css",
+						await readFile(path.join(assetsDir, route)),
+					);
+				if (req.method === "GET" && route === "view") {
+					const body = await view();
+					send(res, 200, "application/json", body);
+					if (isTerminalStep(step)) terminalShown();
+					return;
+				}
+				if (req.method === "POST" && route === "action") {
+					// Bind an in-flight request to the step it was sent for. A queued
+					// double submit must not be replayed against a later setup step.
+					const observedStep = step;
+					const parsed = parseActionBody(await readBody(req));
+					if (parsed === undefined)
+						return send(
+							res,
+							400,
+							"application/json",
+							'{"error":"invalid action"}',
+						);
+					await transition(async () => {
+						// A flow may return a fresh object for the same handoff step.
+						// Reuse its directive for requests queued against either object.
+						if (
+							parsed.action === "connect.start" &&
+							pendingHandoff?.step === step &&
+							(observedStep === pendingHandoff.previousStep ||
+								observedStep === step)
 						)
-					)
-						return { step };
-					const previous = step;
-					const result = await options.flow.onAction(
-						parsed.action,
-						parsed.params,
-						step,
-					);
-					pendingHandoff =
-						parsed.action === "connect.start" &&
-						result.step.kind === previous.kind &&
-						result.step.provider === previous.provider &&
-						result.directive !== undefined &&
-						result.directive.kind !== "none"
-							? {
-									previousStep: previous,
-									step: result.step,
-									directive: result.directive,
-								}
-							: undefined;
-					return result;
-				});
-				return send(res, 200, "application/json", await view());
-			}
-			if (req.method === "GET" && route === "callback") {
-				const onCallback = options.flow.onCallback;
-				if (onCallback !== undefined)
-					await transition(() => {
-						pendingHandoff = undefined;
-						return onCallback(url.searchParams, step);
+							return { step, directive: pendingHandoff.directive };
+						if (
+							step !== observedStep ||
+							!stepView(step).actions.some(
+								(action) => action.action === parsed.action,
+							)
+						)
+							return { step };
+						const previous = step;
+						const result = await options.flow.onAction(
+							parsed.action,
+							parsed.params,
+							step,
+						);
+						pendingHandoff =
+							parsed.action === "connect.start" &&
+							result.step.kind === previous.kind &&
+							result.step.provider === previous.provider &&
+							result.directive !== undefined &&
+							result.directive.kind !== "none"
+								? {
+										previousStep: previous,
+										step: result.step,
+										directive: result.directive,
+									}
+								: undefined;
+						return result;
 					});
-				// Back to the page, which renders the step the callback produced.
-				res.writeHead(303, { location: base, "cache-control": "no-store" });
-				return res.end();
-			}
-			return send(res, 404, "text/plain", "not found");
-		})().catch(() => {
-			if (!res.headersSent) send(res, 500, "text/plain", "internal error");
-		});
-	});
+					return send(res, 200, "application/json", await view());
+				}
+				if (req.method === "GET" && route === "callback") {
+					const onCallback = options.flow.onCallback;
+					if (onCallback !== undefined)
+						await transition(() => {
+							pendingHandoff = undefined;
+							return onCallback(url.searchParams, step);
+						});
+					// Back to the page, which renders the step the callback produced.
+					res.writeHead(303, { location: base, "cache-control": "no-store" });
+					return res.end();
+				}
+				return send(res, 404, "text/plain", "not found");
+			})().catch(() => {
+				if (!res.headersSent) send(res, 500, "text/plain", "internal error");
+			});
+		}),
+	);
 
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);

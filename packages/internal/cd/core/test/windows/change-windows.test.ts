@@ -108,6 +108,22 @@ describe("define", () => {
 		}
 	});
 
+	it("refuses calendar-impossible timestamps instead of rolling them over", async () => {
+		const { windows, ctx } = setup();
+		for (const [startsAt, endsAt] of [
+			["2026-02-30T00:00:00Z", "2026-03-05T00:00:00Z"],
+			["2026-04-31T09:00:00+02:00", "2026-05-05T00:00:00Z"],
+			["2026-01-01T24:00:00Z", "2026-01-03T00:00:00Z"],
+			["2026-01-01T10:00:00Z", "2026-01-01T12:60:00Z"],
+		] as const) {
+			const result = await windows.define(
+				window({ name: "freeze", startsAt, endsAt }),
+				ctx,
+			);
+			expect(result.ok, `${startsAt} .. ${endsAt}`).toBe(false);
+		}
+	});
+
 	it("is governed: a proposal-only agent cannot define, a denied action is refused", async () => {
 		const { windows, c, authorizer } = setup();
 		const w = window({

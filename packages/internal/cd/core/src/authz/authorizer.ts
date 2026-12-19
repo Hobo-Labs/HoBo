@@ -9,7 +9,6 @@
 // recorded `policy.Decided` event on the resource's decision stream is its
 // only effect. `readDecisions` is the read-side projection over the event
 // store (no snapshot is needed: decision streams are per resource and short).
-import { createHash } from "node:crypto";
 import {
 	evaluatePolicyPack,
 	type PolicyDecisionRequest,
@@ -31,6 +30,7 @@ import type {
 	Outcome,
 	TelemetrySink,
 } from "../ports.js";
+import { sha256Hex } from "../sources/json.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import { CD_METRICS } from "../telemetry/semconv.js";
 import { authzRefusal } from "./errors.js";
@@ -107,10 +107,6 @@ function canonical(value: JsonValue | undefined): string {
 		.join(",")}}`;
 }
 
-function sha256Hex(text: string): string {
-	return createHash("sha256").update(text).digest("hex");
-}
-
 /** A subject with secret-looking members removed, and their paths. */
 type ScrubbedSubject = Readonly<{ clean: JsonObject; redacted: string[] }>;
 
@@ -124,18 +120,18 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 		if (Array.isArray(value))
 			return value.map((v, i) => walk(v, `${path}[${i}]`));
 		if (!isJsonObject(value)) return value;
-		const out: Record<string, JsonValue> = {};
+		const entries: [string, JsonValue][] = [];
 		for (const key of Object.keys(value).sort()) {
-			const member = value[key];
+			const member = Object.hasOwn(value, key) ? value[key] : undefined;
 			if (member === undefined) continue;
 			const at = path === "" ? key : `${path}.${key}`;
 			if (SECRET_MEMBER.test(key)) {
 				redacted.push(at);
 				continue;
 			}
-			out[key] = walk(member, at);
+			entries.push([key, walk(member, at)]);
 		}
-		return out;
+		return Object.fromEntries(entries);
 	};
 	const clean = walk(subject, "");
 	return { clean: isJsonObject(clean) ? clean : {}, redacted };
@@ -143,7 +139,7 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 
 function resourceOf(s: CdActionSpec, subject: JsonObject): GovernedResource {
 	for (const key of s.resourceKeys) {
-		const value = subject[key];
+		const value = Object.hasOwn(subject, key) ? subject[key] : undefined;
 		if (isText(value) && value !== "")
 			return { kind: s.resourceKind, id: value };
 	}
@@ -158,8 +154,11 @@ function grantedScopes(
 	grants: AgentGrants | undefined,
 	principal: PrincipalRef,
 ): string[] {
-	const actions = grants?.[principal.id] ?? [];
-	return actions.map((a) => agentGrantScope(a));
+	const actions =
+		grants !== undefined && Object.hasOwn(grants, principal.id)
+			? grants[principal.id]
+			: undefined;
+	return (actions ?? []).map((a) => agentGrantScope(a));
 }
 
 export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {

@@ -604,16 +604,37 @@ describe("the AWS Secrets Manager live transport", () => {
 		expect(result.status).toBe("denied");
 	});
 
-	test("a write goes through the transport and is mirrored locally", async () => {
-		// The local mirror is what keeps listVersions and offline reads working
-		// after a live write.
-		const fetchImpl = stubFetch({ json: async () => ({}) });
+	test("a write goes through the transport and records the service's version id", async () => {
+		const fetchImpl = stubFetch({
+			json: async () => ({ VersionId: "aws-v-1" }),
+		});
 		const port = createAwsSecretsManagerPort({ fetch: fetchImpl });
 		const { versionId } = await port.put("DB", "value-1");
 		expect(fetchImpl.calls[0]?.init?.headers?.["X-Amz-Target"]).toBe(
 			"secretsmanager.PutSecretValue",
 		);
-		expect(await port.listVersions("DB")).toEqual([versionId]);
+		expect(versionId).toBe("aws-v-1");
+		expect(await port.listVersions("DB")).toEqual(["aws-v-1"]);
+	});
+
+	test("a refused write throws without the value and caches nothing", async () => {
+		const port = createAwsSecretsManagerPort({
+			fetch: stubFetch({ ok: false, status: 403 }),
+		});
+		const failure = await port.put("DB", "value-1").catch((e: Error) => e);
+		expect(failure).toBeInstanceOf(Error);
+		expect(String(failure)).toContain("403");
+		expect(String(failure)).not.toContain("value-1");
+		expect(await port.listVersions("DB")).toEqual([]);
+	});
+
+	test("a write response without a version id is refused", async () => {
+		const port = createAwsSecretsManagerPort({
+			fetch: stubFetch({ json: async () => ({}) }),
+		});
+		await expect(port.put("DB", "value-1")).rejects.toThrow(
+			"aws-sm put response",
+		);
 	});
 
 	test("a custom endpoint is used verbatim", async () => {
@@ -729,15 +750,40 @@ describe("the Azure Key Vault live transport", () => {
 		expect((await port.accessVersion("DB", "v1")).status).toBe("denied");
 	});
 
-	test("a write PUTs through the transport and mirrors locally", async () => {
-		const fetchImpl = stubFetch({ json: async () => ({}) });
+	test("a write PUTs through the transport and records the vault's version id", async () => {
+		const fetchImpl = stubFetch({
+			json: async () => ({
+				id: "https://kv.vault.azure.net/secrets/DB/abc123",
+			}),
+		});
 		const port = createAzureKeyVaultPort({ vaultName: "kv", fetch: fetchImpl });
 		const { versionId } = await port.put("DB", "value-1");
 		expect(fetchImpl.calls[0]?.init?.method).toBe("PUT");
 		expect(JSON.parse(String(fetchImpl.calls[0]?.init?.body))).toEqual({
 			value: "value-1",
 		});
-		expect(await port.listVersions("DB")).toEqual([versionId]);
+		expect(versionId).toBe("abc123");
+		expect(await port.listVersions("DB")).toEqual(["abc123"]);
+	});
+
+	test("a refused write throws without the value and caches nothing", async () => {
+		const port = createAzureKeyVaultPort({
+			fetch: stubFetch({ ok: false, status: 500 }),
+		});
+		const failure = await port.put("DB", "value-1").catch((e: Error) => e);
+		expect(failure).toBeInstanceOf(Error);
+		expect(String(failure)).toContain("500");
+		expect(String(failure)).not.toContain("value-1");
+		expect(await port.listVersions("DB")).toEqual([]);
+	});
+
+	test("a write response without a version id is refused", async () => {
+		const port = createAzureKeyVaultPort({
+			fetch: stubFetch({ json: async () => ({}) }),
+		});
+		await expect(port.put("DB", "value-1")).rejects.toThrow(
+			"azure-kv put response",
+		);
 	});
 
 	test("an explicit vault url overrides the derived one", async () => {
