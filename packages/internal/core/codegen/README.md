@@ -11,7 +11,10 @@ With `check: true`, the same engine compares the current tree with its expected
 output and raises `HOBO_CODEGEN_DRIFT` on a mismatch. Contract examples merged
 from schema variants keep only own keys, so an inherited name such as
 `constructor` is never read into an example. The build freshness gate
-and stub command can also select the engine directly.
+and stub command can also select the engine directly. Writes and checks both
+refuse two artifacts with one normalized path (`HOBO_CODEGEN_UNSAFE_PATH`), and
+declaration emit refuses two program sources with different text at one
+resolved path (`HOBO_CODEGEN_SOURCE_PARSE`) instead of keeping the last.
 
 The CLI adapters, argument validation, exit codes and user-facing output live
 in [@hobo/commands](../commands/README.md). The published commands SDK bundles

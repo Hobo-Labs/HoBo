@@ -316,7 +316,8 @@ segments whose complete FQN round-trips through that encoding. Stack and stage
 must be single portable path segments. The host authenticates the mapping from
 the logical program name, including names containing `/`, to the physical stack
 and its exclusive state owner. Case-insensitive resource-key collisions in one
-target are rejected. After a stack has been evaluated, the adapter checks its
+target are rejected. The provider indexes the target's resource types once, by resource
+id, when it is created; a drift scan is checked against that index. After a stack has been evaluated, the adapter checks its
 compiled state service for plan, destroy and drift; a stored row whose own FQN
 differs from its key,
 an unsafe rename, or an unavailable/inconsistent scan stops execution. FQNs and scope segments
