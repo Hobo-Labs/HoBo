@@ -1508,8 +1508,11 @@ same table as the fleet board (`deploy/runner-fleet/README.md`).
 (`deploy/runner-fleet/agent.runner-host.json.example`); `hobo` imports it from
 the light `@hobo/ci-gh-actions/runner-host` entry, which also carries the
 fleet's Rail (`runnerFleetRail`) and `createCliDockerDriver`, whose `pull`
-(`docker pull <ref>`, option-shaped references refused) completes the
-container port.
+(`docker pull -- <ref>`, option-shaped references refused) completes the
+container port. Every container id, name and image the driver passes to
+`docker` follows `--`, and `--name`, `--user` and `--env` values are bound
+with `=`, so a value that starts with `-` is never read as a flag. The
+controller supervisor starts a release as `node -- <entry> ...args`.
 
 **Job ports from the worker's data directory.** The agent and the box worker
 are separate processes; they meet in the directory of the worker's journal
