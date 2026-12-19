@@ -10,6 +10,10 @@ The client creates a missing HoBo home through `ensureHoboHome`
 `parseRail` and the StationService fold build records from entries, so a key
 such as `__proto__` in Rail metadata, a guardrail envelope or the rails map stays data.
 
+## Test support
+
+`@hobo/stations/testing` exports `observation(input, healthy)`, which builds a cutover health observation for a `CutoverHealthGate` call. Packages that test the traffic-routing cutover import it by package name; `test/fixtures/cutover-health.ts` re-exports it for this package's own tests.
+
 ## Install / consume
 
 Workspace package. Prefer importing from `@hobo/stations` after monorepo build:

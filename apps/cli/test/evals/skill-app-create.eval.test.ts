@@ -1,11 +1,9 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 const SKILL = readFileSync(
-	fileURLToPath(
-		new URL("../../../../.claude/skills/hobo-deploy/SKILL.md", import.meta.url),
-	),
+	repoPath(import.meta.url, ".claude/skills/hobo-deploy/SKILL.md"),
 	"utf8",
 );
 const APP = SKILL.slice(

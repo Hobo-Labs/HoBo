@@ -28,8 +28,10 @@ type Probe = "failure" | "stop" | "retryHere" | "retryElsewhere";
 
 type Scenario = Readonly<{
 	event: Event;
+	below: boolean;
 	attempt: 1 | 2;
 	groups: boolean;
+	docker: boolean;
 	runCancelled: boolean;
 	failed: ReadonlySet<string>;
 	validationProbe: Probe;
@@ -38,6 +40,7 @@ type Scenario = Readonly<{
 
 const PRIMARY = ["relay-validate", "validate"];
 const SPLIT = ["relay-validate-parts", "validate-parts"];
+const DOCKER = ["relay-validate-docker", "validate-docker"];
 const RUNNERS = [...PRIMARY, ...SPLIT, "validate-direct", "validate-retry"];
 
 function subsets<T>(items: readonly T[]): T[][] {
@@ -49,10 +52,12 @@ function subsets<T>(items: readonly T[]): T[][] {
 
 function* scenarios(): Generator<Scenario> {
 	for (const event of ["stackPr", "mainPr", "mergeGroup", "push"] as const)
+		for (const below of event === "stackPr" ? [false, true] : [false])
 			for (const attempt of [1, 2] as const)
 				for (const groups of [false, true])
+					for (const docker of [false, true])
 					for (const runCancelled of [false, true])
-						for (const failed of subsets(RUNNERS))
+						for (const failed of subsets(docker ? [...RUNNERS, ...DOCKER] : RUNNERS))
 							for (const validationProbe of [
 								"failure",
 								"stop",
@@ -62,8 +67,10 @@ function* scenarios(): Generator<Scenario> {
 								for (const directProbe of ["failure", "stop", "retryElsewhere"] as const)
 									yield {
 										event,
+										below,
 										attempt,
 										groups,
+										docker,
 										runCancelled,
 										failed: new Set(failed),
 										validationProbe,
@@ -104,14 +111,20 @@ function probeOutcome(probe: Probe | Scenario["directProbe"]): JobOutcome {
 }
 
 function outcome(scenario: Scenario) {
+	const dockerLanes = scenario.docker ? '["data-live"]' : "";
 	return (id: string): JobOutcome => {
 		if (id === "validation-probe") return probeOutcome(scenario.validationProbe);
 		if (id === "direct-probe") return probeOutcome(scenario.directProbe);
 		const result = scenario.failed.has(id) ? "failure" : "success";
+		if (id === "stack-top")
+			return { result: "success", outputs: { below: String(scenario.below) } };
+		if (id === "validate-direct")
+			return { result, outputs: { "docker-lanes": dockerLanes } };
 		if (id === "validate")
 			return {
 				result,
 				outputs: {
+					"docker-lanes": dockerLanes,
 					groups: scenario.groups ? "workspace" : "",
 					indexes: scenario.groups ? "[0]" : "[]",
 					local: scenario.groups ? "" : "success",
@@ -131,10 +144,19 @@ function gateSound(scenario: Scenario): boolean {
 	const ran = (id: string) => !scenario.failed.has(id);
 	if (scenario.runCancelled) return false;
 	if (scenario.attempt === 2) return ran("validate-retry");
-	const selected = scenario.groups ? [...PRIMARY, ...SPLIT] : PRIMARY;
+	const selected = [
+		...PRIMARY,
+		...(scenario.groups ? SPLIT : []),
+		...(scenario.docker ? DOCKER : []),
+	];
 	if (selected.every(ran)) return true;
 	if (scenario.validationProbe === "retryHere") {
-		if (ran("validate-direct")) return true;
+		if (ran("validate-direct"))
+			return (
+				!scenario.docker ||
+				[...PRIMARY, ...DOCKER].every(ran) ||
+				ran("validate-retry")
+			);
 		return scenario.directProbe === "retryElsewhere" && ran("validate-retry");
 	}
 	return scenario.validationProbe === "retryElsewhere" && ran("validate-retry");
@@ -158,7 +180,11 @@ function gateVerdict(
 	const source = String((step?.env as Record<string, ExprValue>).GATE)
 		.trim()
 		.replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1");
-	const evidence = settled.get("validate-parts")?.result === "success" ? "success" : "failure";
+	const evidence =
+		settled.get("validate-parts")?.result === "success" &&
+		(!scenario.docker || settled.get("validate-docker")?.result === "success")
+			? "success"
+			: "failure";
 	const lookup = needsLookup(settled, (path) =>
 		path === "steps.tested.outcome" ? evidence : context(scenario)(path),
 	);
@@ -197,7 +223,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 
 function describe(mismatch: Mismatch): string {
 	const { scenario } = mismatch;
-	return `${scenario.event} attempt ${scenario.attempt} groups=${scenario.groups} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
+	return `${scenario.event} below=${scenario.below} attempt ${scenario.attempt} groups=${scenario.groups} docker=${scenario.docker} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
 }
 
 const gates = [...REQUIRED_CHECK_GATES].map((entry) => entry.split(":") as [string, string]);
@@ -220,6 +246,26 @@ assert.ok(
 			verdict === "fail",
 	),
 	"the workflow from before the fix must fail a clean split merge group",
+);
+assert.ok(
+	broken.mismatches.some(
+		({ scenario, verdict }) =>
+			scenario.event === "stackPr" &&
+			scenario.below &&
+			!scenario.runCancelled &&
+			verdict === "skipped",
+	),
+	"a workflow that skips a ready stacked layer with a layer above it must break GateSound",
+);
+assert.ok(
+	broken.mismatches.some(
+		({ scenario, verdict }) =>
+			scenario.docker &&
+			!scenario.runCancelled &&
+			scenario.failed.has("validate-docker") &&
+			verdict === "pass",
+	),
+	"a gate that passes without the Docker lanes' own job must break GateSound",
 );
 console.log(
 	`Expected counterexample: the workflow from before the fix breaks GateSound in ${broken.mismatches.length} scenarios`,

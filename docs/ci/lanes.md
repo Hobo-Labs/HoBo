@@ -134,7 +134,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout of the tested merge so it can avoid a second repository download.
   The planner still packs lanes into buckets, which the jobs below run in
   order. The reusable `lane-bucket.yml` workflow is no longer called by any
-  workflow; only its tests and `actions:lint` read it.
+  workflow; only its tests and `actions:lint` read it. Its `lane` job's
+  checks now run as lanes or `hobo-ci.yml` steps: the offline sibling-pin
+  check (`bootstrap-siblings.mts --status --offline`) is the `pins-status`
+  lane, selected when `tools/pins/siblings.json`, `.gitmodules`, a gitlink or
+  the pins scripts change. `scripts/test/pins-wiring.test.ts` lists the seven
+  repository programs that job ran and fails when one is no longer run by `hobo-ci.yml`, its
+  composite actions, `ci:verify` or a pull request lane.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
@@ -144,7 +150,25 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
-    runs whenever `validate` succeeds with groups.
+    runs whenever `validate` succeeds with groups, even when another job up
+    its `needs` chain was skipped.
+  - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+    (`needs.docker`). `validate` and `validate-parts` ask the relay for
+    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
+    `distribute` takes the Docker lanes out of the plan before the cost
+    split and writes them to `validate`'s `docker-lanes` output. The split
+    and its rule that a pull request never splits while a merge group is
+    queued see only the other lanes. `relay-validate-docker` runs when
+    `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
+    which only GitHub-hosted runners answer. The job reuses the validation
+    steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
+    `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
+    differ from the planner's, and uploads `validation-part-docker`, which
+    the gate checks with the split's receipts. It starts after `validate`
+    finishes, so in a plan that does not split the Docker lanes run after
+    the other lanes rather than beside them.
+    `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
+    jobs and relay request from `hobo-ci.yml` and the planner.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -157,6 +181,31 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
   The four validation jobs share one step list, so a step change reaches all
   of them.
+
+  On a merge group, every validation job except `validate-parts` first runs
+  `scripts/ci/merge-group-head.mts` (step `group-head`), right after checkout
+  and before preflight, the verified-tree lookup and the install. It reads
+  the pull request number from the `gh-readonly-queue/main/pr-<n>-<sha>` ref,
+  reads that pull request's current `head.sha` from REST
+  `repos/{owner}/{repo}/pulls/<n>` with the job's `GITHUB_TOKEN`
+  (`pull-requests: read`, which the validation jobs already hold), and
+  fails unless the group's tree equals
+  `git merge-tree --write-tree <group base> <current head>`. The failure names
+  the current head and the stale PR-side commit: the second parent of a
+  merge-commit group, or, for a squash-style group with only the base as
+  parent, every commit among the last 20 first-parent ancestors of the
+  current head that merges to the group's tree. Merge commits from `main`
+  often merge to the same tree, so a squash-style failure can name several.
+  This catches a group GitHub built from a head older than the pull request's
+  latest push, as merge group `a18022b718` was for #5792 (built from
+  `5740a32158` one second after `f5dd19bfe2` was pushed), on every enqueue
+  path: the UI, auto-merge and `stack:land`. Each queue entry has its own
+  merge group whose base already contains the entries ahead of it, so the
+  ref names one pull request and the check compares that one; the entries
+  ahead are checked by their own groups. It is a workflow step rather than a
+  lane because lanes run inside `ci:verify` after preflight and the install,
+  and a split plan runs them only on a second runner. The check cannot see a
+  pull request record that still lags when the job reads it.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
@@ -350,7 +399,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   the current Fabric workflow alongside the standalone workflows.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
-  check timeout, leaving time for the gate job. The queue deadline bounds each merge
+  check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
   group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
   order or inputs change. The status check timeout applies to each group, while the PR's displayed
   queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
@@ -399,7 +448,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
   ledger-vouched provider is skipped). Pull requests keep every provider. If
   capacity is unknown, no provider qualifies or the direct worker fails to
-  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  start, GitHub runs the same validation steps on Ubuntu. The direct attempt
+  leaves the Docker lanes out, since the provider it picks may be a box
+  without Docker; when they did not pass in `validate-docker`, GitHub runs the
+  whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge

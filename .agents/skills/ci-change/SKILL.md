@@ -48,13 +48,23 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
+- `relay-validate` picks the runner for `validate` on every run's first
+  attempt. Every ready pull request validates, each layer of a stack included:
+  GitHub's stacked merge requires the gate's checks on every layer, so a layer
+  that skipped CI made the whole stack unlandable.
+
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
   `indexes` and runs nothing else. A pull request never splits while a
   merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
-  per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
+  per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
+  lanes are never in a group.
+- `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+  (`validate`'s `docker-lanes` output) after `validate`, on a relay that asks
+  for `github: ubuntu-latest` alone, which no box pool answers. It uploads
+  `validation-part-docker`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
 - Recovery: `validation-probe` runs when a validation job or its relay fails.
@@ -66,7 +76,9 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `validate-direct` ("Validate directly") runs on that provider. When no
   provider is free or in the tier, or
   `validate-direct` is interrupted the same way (`direct-probe`),
-  `validate-retry` runs on `ubuntu-latest`. A
+  `validate-retry` runs on `ubuntu-latest`. `validate-direct` leaves the
+  Docker lanes out, because the probe may pick a box; when they did not pass
+  in `validate-docker`, `validate-retry` runs the whole plan after it. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
   to `validate-retry`.
 - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
@@ -75,13 +87,17 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   (`worker-evidence`), it first downloads every `validation-part-*` artifact,
   checks the results against the plan and records the tested tree. Doing this
   in the gate saves a second runner wait after the last group. The gate
-  passes when `validate-retry` or `validate-direct` succeeded, or `validate`
-  did, together with every group and that evidence check. It is the only
-  check the `main` ruleset requires; no job posts check runs through the API. It skips when the preflight found
-  the merge group gone (`needs.validate.outputs.gates-nothing`).
+  passes when `validate-retry` succeeded, or `validate-direct` or `validate`
+  did, together with `validate-docker` when the plan has Docker lanes and,
+  for `validate`, every group and that evidence check. It is the only check
+  the `main` ruleset requires; no job posts check runs through the API. It
+  skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`).
 
-`validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
-step list (`&validation-steps`), so a step change reaches all four.
+`validate`, `validate-parts`, `validate-docker`, `validate-direct` and
+`validate-retry` share one step list (`&validation-steps`), so a step change
+reaches all five. `HOBO_CI_DOCKER` tells each which of the plan's lanes are
+its own.
 
 ## 2. A new or changed check is a lane, not a job
 
@@ -157,7 +173,8 @@ for real ones. Known pins:
   `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
 - A job that needs a job with an `if` (directly or through others) uses
   `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
-  false when any job up its `needs` chain was skipped. Read `needs.X.result` wherever you read
+  false when any job up its `needs` chain was skipped, so a skipped ancestor
+  would skip it too. Read `needs.X.result` wherever you read
   `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
   runs with `always()` for merge groups and reads every `needs.*.result`.
   `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
@@ -341,6 +358,9 @@ ones already on `main`.
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
+  `stack:land` refuses a stack whose branch tip differs from the head GitHub
+  reports, which happens for a few seconds after a push; run it again once
+  GitHub shows the push (`docs/ci/stack-landing.md`).
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
   names any setting on GitHub that differs from it.

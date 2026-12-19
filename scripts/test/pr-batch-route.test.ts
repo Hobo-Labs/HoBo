@@ -1214,11 +1214,11 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validate-docker\]$/mu,
 		);
 		assert.match(
 			report,
-			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\| needs\.validate-direct\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
+			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\|\s+\(needs\.validate-direct\.result == 'success' &&\s+\(needs\.validate-direct\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'\)\) \|\|\s+\(needs\.validate\.result == 'success' &&\s+\(needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'\) &&/u,
 		);
 		assert.match(
 			report,
@@ -1258,7 +1258,7 @@ describe("PR batch routing", () => {
 			writeFileSync(
 				join(directory, "scripts/ci/ci-lanes.mts"),
 				`if (process.argv[2] === "plan") {
-	console.log(JSON.stringify({ buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+	console.log(JSON.stringify({ planned: ${JSON.stringify(plan.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
 } else {
 	console.log(process.argv[3]);
 }
