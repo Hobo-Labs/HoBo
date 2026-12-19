@@ -74,6 +74,7 @@ import {
 	leaseIdFromBoxRunnerName,
 	runnerCustody,
 } from "./job-runner-custody.js";
+import { compareLeaseCreation } from "./lease-order.js";
 import {
 	leaseOccupiesMergeGroupCap,
 	leaseOccupiesWorkerMemory,
@@ -1418,10 +1419,7 @@ export class HostedRelay {
 					lease.hostRunId === 0 &&
 					general.has(lease.id),
 			)
-			.sort(
-				(a, b) =>
-					b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
-			)[0];
+			.sort((a, b) => compareLeaseCreation(b, a))[0];
 		if (!lease) return false;
 		await this.options.store.cancelAndRequeue(
 			lease.id,

@@ -12,6 +12,9 @@ From the installed repository root, run `pnpm hobo --help` to check the
 for the commands below. **Do not run `npx hobo`.** It selects another
 project’s npm package.
 
+`hobo <verb> --help` prints the verb’s usage lines, its summary and runnable
+examples. Required arguments appear as `<name>` and optional ones as `[name]`.
+
 The first-level verbs of the `hobo` binary. `npm run docs:cli-lint` reads both
 tables: fenced command examples may use only canonical verbs, and package
 summaries may not list a retired or rejected one.

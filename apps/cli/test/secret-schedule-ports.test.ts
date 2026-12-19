@@ -1,6 +1,7 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { compileProjectManifest } from "@hobo/commands";
 import { createRegistryFromProviders, plan } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { installableProvidersFor } from "../src/add-command.js";
@@ -8,7 +9,7 @@ import "../src/cli.js";
 import { toRegistrableProvider } from "../src/compose.js";
 import { createSecretStoreProvider } from "../src/secret-store-providers.js";
 
-const CI_PROJECT = new URL("../../ci/", import.meta.url).pathname;
+const CI_PROJECT = repoPath(import.meta.url, "apps/ci/");
 
 describe("the secretRef and schedule ports", () => {
 	it("every secret store is installable for secretRef", () => {

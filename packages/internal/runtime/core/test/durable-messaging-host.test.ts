@@ -1,11 +1,11 @@
 import { performance } from "node:perf_hooks";
+import { bindle } from "@hobo/bindles";
 import {
 	DURABLE_MESSAGING_LIMITS,
 	type DurableMessaging,
 	durableMessagingOperation,
 } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../core/bindles/src/bindle.js";
 import {
 	composeDurableMessagingWitHosts,
 	createBindleTopicPreparation,

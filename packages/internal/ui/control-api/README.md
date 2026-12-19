@@ -27,6 +27,8 @@ cannot change or read the owner's local state.
 
 PACT: `contracts/pacts/control-api.pact.json`
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Project operations
 
 Supply a `projects` reader when starting the control server. For each request,
@@ -40,6 +42,9 @@ The handler rejects promises, missing grants and scope changes. It rechecks
 access before reading inventory, when opening a stream and before sending
 a response, including redirects and downloads. Keep this server behind
 authenticated ingress. An absent mount serves no project data.
+
+An archived revision's window is bounded by fact sequence and observed time,
+compared with `compareSequences` and `compareInstants` from `@hobo/core/order`.
 
 Use `projectOperations` source facts and an `IncidentStream` per authorized
 scope from `@hobo/management/operations`. Feed only verified inventory labels

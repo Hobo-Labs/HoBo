@@ -1,5 +1,6 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { ControlCredential } from "@hobo/ci-core";
+import { compareInstants, type Instant, instant } from "@hobo/core/order";
 import {
 	accessEnded,
 	providerIssuedId,
@@ -100,15 +101,16 @@ export type RelayOwnerLogin = Readonly<{
 }>;
 
 function processSessionFamilies(now: () => number): RelaySessionFamilies {
-	const spent = new Map<string, number>();
+	const spent = new Map<string, Instant>();
 	const revokedFamilies = new Set<string>();
 	return {
 		async spend(grant, id, expiresAt) {
-			const at = now();
-			for (const [key, expiry] of spent) if (expiry <= at) spent.delete(key);
+			const at = instant(now());
+			for (const [key, expiry] of spent)
+				if (compareInstants(expiry, at) <= 0) spent.delete(key);
 			const key = `${grant}:${id}`;
 			if (spent.has(key)) return "replayed";
-			spent.set(key, expiresAt);
+			spent.set(key, instant(expiresAt));
 			return "first";
 		},
 		async revoke(family) {
