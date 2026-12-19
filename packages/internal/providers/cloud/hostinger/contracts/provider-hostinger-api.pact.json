@@ -1,0 +1,1299 @@
+{
+	"consumer": {
+		"name": "HoboCloudHostinger"
+	},
+	"provider": {
+		"name": "HostingerApi"
+	},
+	"interactions": [
+		{
+			"description": "an account with no virtual machine lists none",
+			"providerStates": [
+				{
+					"name": "vps empty"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": []
+			}
+		},
+		{
+			"description": "the account lists its running api-1 machine",
+			"providerStates": [
+				{
+					"name": "vps api-1 running"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"id": 12345,
+						"hostname": "api-1",
+						"state": "running",
+						"actions_lock": "unlocked",
+						"plan": "KVM 2",
+						"data_center_id": 4,
+						"template": {
+							"id": 1002,
+							"name": "ubuntu-24-04"
+						},
+						"ipv4": [
+							{
+								"id": 52,
+								"address": "203.0.113.9",
+								"ptr": null
+							}
+						],
+						"created_at": "2026-08-19T12:00:00Z"
+					}
+				]
+			}
+		},
+		{
+			"description": "the running api-1 machine reads by its id",
+			"providerStates": [
+				{
+					"name": "vps api-1 running"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/12345",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 12345,
+					"hostname": "api-1",
+					"state": "running",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the machine pinned by id now carries another hostname",
+			"providerStates": [
+				{
+					"name": "vps api-1 renamed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/12345",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 12345,
+					"hostname": "renamed",
+					"state": "running",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the pinned machine is still being created",
+			"providerStates": [
+				{
+					"name": "vps api-1 creating"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/12345",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 12345,
+					"hostname": "api-1",
+					"state": "creating",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the pinned machine is stopped",
+			"providerStates": [
+				{
+					"name": "vps api-1 stopped"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/12345",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 12345,
+					"hostname": "api-1",
+					"state": "stopped",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "two machines share the api-1 hostname",
+			"providerStates": [
+				{
+					"name": "vps duplicate hostnames"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"id": 12345,
+						"hostname": "api-1",
+						"state": "running",
+						"actions_lock": "unlocked",
+						"plan": "KVM 2",
+						"data_center_id": 4,
+						"template": {
+							"id": 1002,
+							"name": "ubuntu-24-04"
+						},
+						"ipv4": [
+							{
+								"id": 52,
+								"address": "203.0.113.9",
+								"ptr": null
+							}
+						],
+						"created_at": "2026-08-19T12:00:00Z"
+					},
+					{
+						"id": 12346,
+						"hostname": "api-1",
+						"state": "running",
+						"actions_lock": "unlocked",
+						"plan": "KVM 2",
+						"data_center_id": 4,
+						"template": {
+							"id": 1002,
+							"name": "ubuntu-24-04"
+						},
+						"ipv4": [
+							{
+								"id": 52,
+								"address": "203.0.113.9",
+								"ptr": null
+							}
+						],
+						"created_at": "2026-08-19T12:00:00Z"
+					}
+				]
+			}
+		},
+		{
+			"description": "the account lists a bought machine that was never set up",
+			"providerStates": [
+				{
+					"name": "vps 999 unprovisioned"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"id": 999,
+						"hostname": "srv999.hstgr.cloud",
+						"state": "initial",
+						"actions_lock": "unlocked",
+						"plan": "KVM 2",
+						"data_center_id": 4,
+						"template": null,
+						"ipv4": [],
+						"created_at": "2026-08-19T12:00:00Z"
+					}
+				]
+			}
+		},
+		{
+			"description": "the unprovisioned machine reads by its id",
+			"providerStates": [
+				{
+					"name": "vps 999 unprovisioned"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/999",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 999,
+					"hostname": "srv999.hstgr.cloud",
+					"state": "initial",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": null,
+					"ipv4": [],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "setup installs the template on the unprovisioned machine with an uploaded key",
+			"providerStates": [
+				{
+					"name": "vps 999 unprovisioned"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/999/setup",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"hostname": "api-1",
+					"template_id": 1002,
+					"data_center_id": 4,
+					"public_key": {
+						"id": 7
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 999,
+					"hostname": "api-1",
+					"state": "creating",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the machine reads as creating after setup",
+			"providerStates": [
+				{
+					"name": "vps 999 set up"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/999",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 999,
+					"hostname": "api-1",
+					"state": "creating",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the account lists a provisioned machine named old-name",
+			"providerStates": [
+				{
+					"name": "vps 999 provisioned as old-name"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"id": 999,
+						"hostname": "old-name",
+						"state": "running",
+						"actions_lock": "unlocked",
+						"plan": "KVM 2",
+						"data_center_id": 4,
+						"template": {
+							"id": 1002,
+							"name": "ubuntu-24-04"
+						},
+						"ipv4": [
+							{
+								"id": 52,
+								"address": "203.0.113.9",
+								"ptr": null
+							}
+						],
+						"created_at": "2026-08-19T12:00:00Z"
+					}
+				]
+			}
+		},
+		{
+			"description": "the provisioned machine reads by its id with its old name",
+			"providerStates": [
+				{
+					"name": "vps 999 provisioned as old-name"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/999",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 999,
+					"hostname": "old-name",
+					"state": "running",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the hostname update renames the provisioned machine",
+			"providerStates": [
+				{
+					"name": "vps 999 provisioned as old-name"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/api/vps/v1/virtual-machines/999/hostname",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"hostname": "api-1"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123712,
+					"name": "set_hostname",
+					"state": "sent",
+					"created_at": "2026-08-19T12:00:00Z",
+					"updated_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the provisioned machine reads back under its new name",
+			"providerStates": [
+				{
+					"name": "vps 999 renamed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines/999",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 999,
+					"hostname": "api-1",
+					"state": "running",
+					"actions_lock": "unlocked",
+					"plan": "KVM 2",
+					"data_center_id": 4,
+					"template": {
+						"id": 1002,
+						"name": "ubuntu-24-04"
+					},
+					"ipv4": [
+						{
+							"id": 52,
+							"address": "203.0.113.9",
+							"ptr": null
+						}
+					],
+					"created_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the fleet lists the account's machines",
+			"providerStates": [
+				{
+					"name": "fleet"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/vps/v1/virtual-machines",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingerfleettoken0123456789abcdef"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"id": 1201,
+						"hostname": "hobo-arc-1.example.test",
+						"state": "stopped",
+						"plan": "KVM 2",
+						"actions_lock": "unlocked",
+						"ipv4": [
+							{
+								"id": 1,
+								"address": "203.0.113.20"
+							}
+						],
+						"subscription_id": "sub-not-printed"
+					},
+					{
+						"id": 1202,
+						"hostname": "hobo-arc-2.example.test",
+						"state": "running",
+						"plan": "KVM 4",
+						"actions_lock": "locked"
+					}
+				]
+			}
+		},
+		{
+			"description": "the fleet starts an owned stopped machine",
+			"providerStates": [
+				{
+					"name": "fleet"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/1201/start",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingerfleettoken0123456789abcdef"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123712,
+					"name": "start",
+					"state": "sent",
+					"created_at": "2026-08-19T12:00:00Z",
+					"updated_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the fleet restarts an owned machine",
+			"providerStates": [
+				{
+					"name": "fleet"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/1201/restart",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingerfleettoken0123456789abcdef"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123712,
+					"name": "restart",
+					"state": "sent",
+					"created_at": "2026-08-19T12:00:00Z",
+					"updated_at": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "the zone already holds the authored A record",
+			"providerStates": [
+				{
+					"name": "dns current"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"ttl": 300,
+						"records": [
+							{
+								"content": "203.0.113.9"
+							}
+						],
+						"type": "A",
+						"name": "@"
+					}
+				]
+			}
+		},
+		{
+			"description": "the zone holds an outdated A record",
+			"providerStates": [
+				{
+					"name": "dns stale"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"name": "@",
+						"type": "A",
+						"ttl": 300,
+						"records": [
+							{
+								"content": "198.51.100.1"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"description": "the zone is replaced in full with the authored records",
+			"providerStates": [
+				{
+					"name": "dns stale"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"overwrite": true,
+					"zone": [
+						{
+							"name": "@",
+							"type": "A",
+							"ttl": 300,
+							"records": [
+								{
+									"content": "203.0.113.9"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
+		},
+		{
+			"description": "the zone reads back the authored A record",
+			"providerStates": [
+				{
+					"name": "dns replaced"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"name": "@",
+						"type": "A",
+						"ttl": 300,
+						"records": [
+							{
+								"content": "203.0.113.9"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"description": "deleting the zone's records resets it",
+			"providerStates": [
+				{
+					"name": "dns held"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
+		},
+		{
+			"description": "deleting records of a domain the account does not hold is not found",
+			"providerStates": [
+				{
+					"name": "dns not held"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/api/dns/v1/zones/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Domain not found",
+					"correlation_id": "corr-0001"
+				}
+			}
+		},
+		{
+			"description": "the create of a site inside an owned order is accepted",
+			"providerStates": [
+				{
+					"name": "website absent"
+				},
+				{
+					"name": "website neighbour"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/hosting/v1/websites",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"domain": "example.com",
+					"order_id": 8675309
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
+		},
+		{
+			"description": "no site is listed for the domain",
+			"providerStates": [
+				{
+					"name": "website absent"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/websites?domain=example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "the site created inside the order is listed for the domain",
+			"providerStates": [
+				{
+					"name": "website created"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/websites?domain=example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [
+						{
+							"domain": "example.com",
+							"vhost_type": "main",
+							"is_enabled": true,
+							"username": "u123456",
+							"client_id": 1,
+							"order_id": 8675309,
+							"created_at": "2026-08-19T12:00:00Z",
+							"root_directory": "public_html",
+							"website_type": "other"
+						}
+					],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "the substring domain filter lists only a neighbouring subdomain",
+			"providerStates": [
+				{
+					"name": "website neighbour"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/websites?domain=example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [
+						{
+							"domain": "staging.example.com",
+							"vhost_type": "subdomain",
+							"is_enabled": true,
+							"username": "u123456",
+							"client_id": 1,
+							"order_id": 8675309,
+							"created_at": "2026-08-19T12:00:00Z",
+							"root_directory": "public_html",
+							"website_type": "other"
+						}
+					],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "the domain's site is listed but suspended",
+			"providerStates": [
+				{
+					"name": "website disabled"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/websites?domain=example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [
+						{
+							"domain": "example.com",
+							"vhost_type": "main",
+							"is_enabled": false,
+							"username": "u123456",
+							"client_id": 1,
+							"order_id": 8675309,
+							"created_at": "2026-08-19T12:00:00Z",
+							"root_directory": "public_html",
+							"website_type": "other"
+						}
+					],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "the create of a database assigned to the site is accepted",
+			"providerStates": [
+				{
+					"name": "database absent"
+				},
+				{
+					"name": "database neighbour"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/hosting/v1/accounts/u123456/databases",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "appdb",
+					"user": "appuser",
+					"password": "c0rrect-horse-battery-staple",
+					"website_domain": "example.com"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
+		},
+		{
+			"description": "no database matches the name",
+			"providerStates": [
+				{
+					"name": "database absent"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "the created database is listed under its name",
+			"providerStates": [
+				{
+					"name": "database created"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [
+						{
+							"name": "appdb",
+							"user": "appuser",
+							"domain": "example.com",
+							"permissions": {},
+							"created_at": "2026-08-19T12:00:00Z",
+							"updated_at": "2026-08-19T12:00:00Z",
+							"disk_usage_mb": 0,
+							"max_size_mb": 1024,
+							"host": "mysql.hostinger.com",
+							"port": 3306
+						}
+					],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "deleting the database by name is accepted",
+			"providerStates": [
+				{
+					"name": "database created"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/api/hosting/v1/accounts/u123456/databases/appdb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
+		},
+		{
+			"description": "the name search lists only a database whose name contains the wanted one",
+			"providerStates": [
+				{
+					"name": "database neighbour"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"data": [
+						{
+							"name": "appdb_staging",
+							"user": "appuser",
+							"domain": "example.com",
+							"permissions": {},
+							"created_at": "2026-08-19T12:00:00Z",
+							"updated_at": "2026-08-19T12:00:00Z",
+							"disk_usage_mb": 0,
+							"max_size_mb": 1024,
+							"host": "mysql.hostinger.com",
+							"port": 3306
+						}
+					],
+					"meta": {
+						"current_page": 1,
+						"per_page": 15,
+						"total": 1
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"note": "Hand-authored from Hostinger's published OpenAPI document (https://developers.hostinger.com/openapi/openapi.json, read 2026-12-19): VPS.V1.VirtualMachine.VirtualMachineCollection and VirtualMachineResource for GET /api/vps/v1/virtual-machines and /{virtualMachineId}, SetupRequest, HostnameUpdateRequest and VPS.V1.Action.ActionResource for setup, hostname, start and restart, DNS.V1.Zone.RecordCollection and UpdateRequest for /api/dns/v1/zones/{domain} with its documented 404 on DELETE, Hosting.V1.Websites.WebsiteCollection with PaginationMetaSchema and the case-insensitive substring domain filter, CreateWebsiteRequest, Hosting.V1.Databases.DatabaseCollection with the search filter, CreateDatabaseRequest, and Common.SuccessEmptyResource for the accepted writes. providerStates name the account each world starts in. Ids, tokens, the password and addresses are synthetic. No provider has verified this pact."
+	}
+}

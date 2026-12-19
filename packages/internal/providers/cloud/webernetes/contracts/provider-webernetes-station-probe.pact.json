@@ -1,0 +1,55 @@
+{
+	"consumer": {
+		"name": "HoboWebernetesPodResolver"
+	},
+	"provider": {
+		"name": "HoboExamplesAnonStationHost"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"notes": "Hand-authored. The readiness probe webernetes.pod/v1 sends to the parsed local station URL: a GET with accept */* and no credential. The responses are what the Examples dev server's anonymous host route answers (apps/site/scripts/vite-temporary-station-api.mts with serveAnonHostFile in apps/site/scripts/anon-provider-host-lib.mts): the station's index.html with cache-control no-store while the host is live, and a host-not-found JSON 404 once its metadata has expired. No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "probe a running station",
+			"request": {
+				"method": "GET",
+				"path": "/api/anon/host/shop/",
+				"headers": {
+					"accept": "*/*"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=utf-8",
+					"cache-control": "no-store"
+				},
+				"body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"/><title>webernetes agent host</title></head>\n<body data-hobo-station=\"webernetes\">\n<p>webernetes same-origin agent Environment Station.</p>\n</body></html>"
+			}
+		},
+		{
+			"description": "probe a station whose host has expired",
+			"request": {
+				"method": "GET",
+				"path": "/api/anon/host/shop/",
+				"headers": {
+					"accept": "*/*"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "no-store"
+				},
+				"body": {
+					"ok": false,
+					"error": "host-not-found"
+				}
+			}
+		}
+	]
+}

@@ -37,7 +37,17 @@ const cases: readonly (readonly [string, string, string])[] = [
 	],
 	[
 		"late-revocation",
-		"\t\tif (\n\t\t\texisting.status === \"revoked\" &&\n\t\t\t(event.type === CONNECTION_EVENTS.Authorized ||\n\t\t\t\tevent.type === CONNECTION_EVENTS.HealthChanged ||\n\t\t\t\tevent.type === CONNECTION_EVENTS.NeedsReauth ||\n\t\t\t\tevent.type === CONNECTION_EVENTS.Rotated)\n\t\t)\n\t\t\treturn;",
+		"\t\tif (existing.status === \"revoked\") return;\n",
+		""
+	],
+	[
+		"stale-line",
+		"event.type !== CONNECTION_EVENTS.Revoked && event.seq <= existing.seq",
+		"false"
+	],
+	[
+		"health-lifts-status",
+		"if (status !== \"needs-reauth\" && status !== \"expired\") return;",
 		""
 	]
 ];

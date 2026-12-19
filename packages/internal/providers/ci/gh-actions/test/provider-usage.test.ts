@@ -3,7 +3,7 @@ import {
 	InMemorySpendReader,
 	spendReaderConformance,
 } from "@hobo/ci-core/runner-order/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	DepotUsageReader,
 	namespacePeriod,
@@ -21,6 +21,11 @@ import {
 	type UsageReadRequest,
 	type UsageSyncProvider,
 } from "../src/provider-usage/index.js";
+import {
+	USAGE_PACT_ORIGINS,
+	type UsagePactWorlds,
+	usagePactWorlds,
+} from "./support/provider-usage-pact.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const MONTH = monthStartMs(NOW);
@@ -170,18 +175,31 @@ describe("namespacePeriod", () => {
 type DepotReply = Readonly<{ actualCost?: number | string; currency?: string }>;
 
 describe("DepotUsageReader", () => {
-	const read = async (body: DepotReply, status = 200) =>
-		new DepotUsageReader({
-			fetch: async () => Response.json(body, { status }),
-			timeoutMs: 1000,
-			baseUrl: "https://depot.test/",
-		}).spentUsd({
+	const opened: UsagePactWorlds[] = [];
+	afterEach(() => {
+		for (const { worlds } of opened.splice(0))
+			for (const world of worlds.values()) {
+				expect(world.countUnmatched()).toBe(0);
+				expect(world.fidelityViolations()).toEqual([]);
+			}
+	});
+	const spent = (fetch: typeof fetch, token: string, baseUrl: string) =>
+		new DepotUsageReader({ fetch, timeoutMs: 1000, baseUrl }).spentUsd({
 			window: { startMs: MONTH, endMs: NOW },
-			token: "t",
+			token,
 			region: undefined,
 		});
+	const recorded = (token: string) => {
+		const pacts = usagePactWorlds(["depot"]);
+		opened.push(pacts);
+		return spent(pacts.fetch, token, `${USAGE_PACT_ORIGINS.depot}/`);
+	};
+	const read = (body: DepotReply) =>
+		spent(async () => Response.json(body), "t", "https://depot.test/");
 
 	it("reads cents of US dollars, numeric or string", async () => {
+		expect(await recorded("depot-usage-token")).toBe(123.45);
+		expect(await recorded("depot-idle-token")).toBe(0);
 		expect(await read({ actualCost: 250, currency: "USD" })).toBe(2.5);
 		expect(await read({ actualCost: "250", currency: "usd" })).toBe(2.5);
 		expect(await read({})).toBe(0);
@@ -192,7 +210,8 @@ describe("DepotUsageReader", () => {
 		expect(await read({ actualCost: 250 })).toBeUndefined();
 		expect(await read({ actualCost: "lots" })).toBeUndefined();
 		expect(await read({ actualCost: -5, currency: "USD" })).toBeUndefined();
-		expect(await read({}, 500)).toBeUndefined();
+		expect(await recorded("depot-revoked-token")).toBeUndefined();
+		expect(await recorded("depot-internal-token")).toBeUndefined();
 	});
 
 	it("never throws when the network does", async () => {
