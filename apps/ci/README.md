@@ -79,7 +79,10 @@ locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
-even if another credential is available. Owner-selection currency is checked
+even if another credential is available. Its loopback redirect listener answers
+through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
+a non-loopback `Host`, another port or a foreign `Origin` cannot complete the
+sign-in. Owner-selection currency is checked
 again after reading the locator. A selection change immediately after a store
 mutation marks that write uncertain instead of hiding its committed outcome.
 A failed write is marked uncertain only when the provider may have taken it

@@ -296,6 +296,10 @@ contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
 response the provider reads is a recorded interaction; network errors and
 truncated bodies come from `chaosTransport` faults over that pact. Each test
 fails if a request matched no interaction or broke the recorded contract.
+The pact also records a truncated listing for hosted zone `ZPAGED`: its first
+page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
+consumer contract reads the second page by that cursor and reports the records
+of both pages.
 
 The Tailscale and NetBird API client tests (`test/pure/tailscale-api.test.ts`,
 `test/pure/netbird-api.test.ts`) replay
