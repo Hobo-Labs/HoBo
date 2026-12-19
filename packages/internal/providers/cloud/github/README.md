@@ -136,8 +136,10 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   (`deployment_failed`, `_cancelled`, `_attempt_error`, `_lost`), or a
   `succeed` deployment that another deployment has since replaced as live. A
   deployment of the tree still in flight is observed, not repeated, whether or
-  not the caller kept the last outcome. A status GitHub does not show is
-  reported `null`, never assumed.
+  not the caller kept the last outcome. After a `POST`, the status read is of
+  the deployment id that `POST` returned, never of the build version, which an
+  earlier deployment of the same tree also carries. A status GitHub does not
+  show is reported `null`, never assumed.
 - **Converged only when observed (I5).** `ready` is true only when the
   published tree id equals the Freight's **and** the latest Pages build is
   `built` for that head commit (branch), or the live github-pages deployment
@@ -199,8 +201,8 @@ mismatch is a refusal, not a repair).
 `pnpm --filter @hobo/cloud-github test` runs offline against a recorded
 GitHub world (`test/support/world.ts`) that builds real git object ids
 independently of `src/`; the git ids are also pinned to known answers recorded
-from `git hash-object`/`git write-tree`. The CUE lane needs the pinned `cue`
-binary (`.tools/cue/v0.18.0` or `HOBO_CUE_BIN`) and skips visibly without it.
+from `git hash-object`/`git write-tree`. The CUE lane resolves the pinned `cue`
+v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
 The live lane is read-only and skips visibly unless
 `HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO`,
 `HOBO_GITHUB_PAGES_LIVE_BRANCH` and `HOBO_GITHUB_PAGES_LIVE_TOKEN` are set.

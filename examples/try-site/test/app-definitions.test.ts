@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import hello, { runtime } from "../apps/hello-world/app.js";
@@ -11,8 +12,9 @@ import * as tally from "../apps/tally/app.js";
 import todosMeta from "../apps/todo-api/meta.json" with { type: "json" };
 import * as waitlist from "../apps/waitlist/app.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 describe("try-site app definitions", () => {

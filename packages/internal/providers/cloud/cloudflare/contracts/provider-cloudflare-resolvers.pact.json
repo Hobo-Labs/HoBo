@@ -1,0 +1,404 @@
+{
+	"consumer": {"name": "HoboCloudflareResolvers"},
+	"provider": {"name": "CloudflareAccountResourcesApi"},
+	"interactions": [
+		{
+			"description": "r2: get an EU bucket before it exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary", "headers": {"cf-r2-jurisdiction": "eu"}},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10006, "message": "The specified bucket does not exist."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "r2: create an EU bucket",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/r2/buckets", "headers": {"cf-r2-jurisdiction": "eu"}, "body": {"name": "app-primary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"name": "app-primary", "creation_date": "2026-01-01T00:00:00.000Z", "location": "WEUR", "storage_class": "Standard", "jurisdiction": "eu"}}}
+		},
+		{
+			"description": "r2: get a bucket with a revoked token",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary", "headers": {"authorization": "Bearer cf-token-revoked"}},
+			"response": {"status": 403, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10000, "message": "Authentication error"}], "messages": [], "result": null}}
+		},
+		{
+			"description": "r2: get a bucket before it exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10006, "message": "The specified bucket does not exist."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "r2: get a bucket",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"name": "app-primary", "creation_date": "2026-01-01T00:00:00.000Z", "location": "WNAM", "storage_class": "Standard"}}}
+		},
+		{
+			"description": "r2: create a bucket",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/r2/buckets", "body": {"name": "app-primary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"name": "app-primary", "creation_date": "2026-01-01T00:00:00.000Z", "location": "WNAM", "storage_class": "Standard"}}}
+		},
+		{"description": "r2: delete a bucket", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {}}}},
+		{
+			"description": "r2: delete a bucket that does not exist",
+			"request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/r2/buckets/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10006, "message": "The specified bucket does not exist."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "d1: find a database before it exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/d1/database?name=app-primary"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [], "result_info": {"page": 1, "per_page": 100, "count": 0, "total_count": 0, "total_pages": 1}}}
+		},
+		{
+			"description": "d1: find a database without read replication",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/d1/database?name=app-primary"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": [{"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "disabled"}}], "result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}}
+			}
+		},
+		{
+			"description": "d1: find a database with automatic read replication",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/d1/database?name=app-primary"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": [{"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "auto"}}], "result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}}
+			}
+		},
+		{
+			"description": "d1: create a database",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/d1/database", "body": {"name": "app-primary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "disabled"}}}}
+		},
+		{
+			"description": "d1: turn on read replication",
+			"request": {"method": "PATCH", "path": "/client/v4/accounts/acct-1234/d1/database/uuid-app-primary", "body": {"read_replication": {"mode": "auto"}}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "auto"}}}}
+		},
+		{"description": "d1: delete a database", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/d1/database/uuid-app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": null}}},
+		{
+			"description": "kv: list namespaces before one exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces?page=1&per_page=100"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [], "result_info": {"page": 1, "per_page": 100, "count": 0, "total_count": 0, "total_pages": 1}}}
+		},
+		{
+			"description": "kv: list namespaces",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces?page=1&per_page=100"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [{"id": "ns-app-primary", "title": "app-primary", "supports_url_encoding": true}], "result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}}}
+		},
+		{
+			"description": "kv: list namespaces page 1 of 2",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces?page=1&per_page=100"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{"id": "ns-filler-0", "title": "filler-0", "supports_url_encoding": true},
+						{"id": "ns-filler-1", "title": "filler-1", "supports_url_encoding": true},
+						{"id": "ns-filler-2", "title": "filler-2", "supports_url_encoding": true},
+						{"id": "ns-filler-3", "title": "filler-3", "supports_url_encoding": true},
+						{"id": "ns-filler-4", "title": "filler-4", "supports_url_encoding": true},
+						{"id": "ns-filler-5", "title": "filler-5", "supports_url_encoding": true},
+						{"id": "ns-filler-6", "title": "filler-6", "supports_url_encoding": true},
+						{"id": "ns-filler-7", "title": "filler-7", "supports_url_encoding": true},
+						{"id": "ns-filler-8", "title": "filler-8", "supports_url_encoding": true},
+						{"id": "ns-filler-9", "title": "filler-9", "supports_url_encoding": true},
+						{"id": "ns-filler-10", "title": "filler-10", "supports_url_encoding": true},
+						{"id": "ns-filler-11", "title": "filler-11", "supports_url_encoding": true},
+						{"id": "ns-filler-12", "title": "filler-12", "supports_url_encoding": true},
+						{"id": "ns-filler-13", "title": "filler-13", "supports_url_encoding": true},
+						{"id": "ns-filler-14", "title": "filler-14", "supports_url_encoding": true},
+						{"id": "ns-filler-15", "title": "filler-15", "supports_url_encoding": true},
+						{"id": "ns-filler-16", "title": "filler-16", "supports_url_encoding": true},
+						{"id": "ns-filler-17", "title": "filler-17", "supports_url_encoding": true},
+						{"id": "ns-filler-18", "title": "filler-18", "supports_url_encoding": true},
+						{"id": "ns-filler-19", "title": "filler-19", "supports_url_encoding": true},
+						{"id": "ns-filler-20", "title": "filler-20", "supports_url_encoding": true},
+						{"id": "ns-filler-21", "title": "filler-21", "supports_url_encoding": true},
+						{"id": "ns-filler-22", "title": "filler-22", "supports_url_encoding": true},
+						{"id": "ns-filler-23", "title": "filler-23", "supports_url_encoding": true},
+						{"id": "ns-filler-24", "title": "filler-24", "supports_url_encoding": true},
+						{"id": "ns-filler-25", "title": "filler-25", "supports_url_encoding": true},
+						{"id": "ns-filler-26", "title": "filler-26", "supports_url_encoding": true},
+						{"id": "ns-filler-27", "title": "filler-27", "supports_url_encoding": true},
+						{"id": "ns-filler-28", "title": "filler-28", "supports_url_encoding": true},
+						{"id": "ns-filler-29", "title": "filler-29", "supports_url_encoding": true},
+						{"id": "ns-filler-30", "title": "filler-30", "supports_url_encoding": true},
+						{"id": "ns-filler-31", "title": "filler-31", "supports_url_encoding": true},
+						{"id": "ns-filler-32", "title": "filler-32", "supports_url_encoding": true},
+						{"id": "ns-filler-33", "title": "filler-33", "supports_url_encoding": true},
+						{"id": "ns-filler-34", "title": "filler-34", "supports_url_encoding": true},
+						{"id": "ns-filler-35", "title": "filler-35", "supports_url_encoding": true},
+						{"id": "ns-filler-36", "title": "filler-36", "supports_url_encoding": true},
+						{"id": "ns-filler-37", "title": "filler-37", "supports_url_encoding": true},
+						{"id": "ns-filler-38", "title": "filler-38", "supports_url_encoding": true},
+						{"id": "ns-filler-39", "title": "filler-39", "supports_url_encoding": true},
+						{"id": "ns-filler-40", "title": "filler-40", "supports_url_encoding": true},
+						{"id": "ns-filler-41", "title": "filler-41", "supports_url_encoding": true},
+						{"id": "ns-filler-42", "title": "filler-42", "supports_url_encoding": true},
+						{"id": "ns-filler-43", "title": "filler-43", "supports_url_encoding": true},
+						{"id": "ns-filler-44", "title": "filler-44", "supports_url_encoding": true},
+						{"id": "ns-filler-45", "title": "filler-45", "supports_url_encoding": true},
+						{"id": "ns-filler-46", "title": "filler-46", "supports_url_encoding": true},
+						{"id": "ns-filler-47", "title": "filler-47", "supports_url_encoding": true},
+						{"id": "ns-filler-48", "title": "filler-48", "supports_url_encoding": true},
+						{"id": "ns-filler-49", "title": "filler-49", "supports_url_encoding": true},
+						{"id": "ns-filler-50", "title": "filler-50", "supports_url_encoding": true},
+						{"id": "ns-filler-51", "title": "filler-51", "supports_url_encoding": true},
+						{"id": "ns-filler-52", "title": "filler-52", "supports_url_encoding": true},
+						{"id": "ns-filler-53", "title": "filler-53", "supports_url_encoding": true},
+						{"id": "ns-filler-54", "title": "filler-54", "supports_url_encoding": true},
+						{"id": "ns-filler-55", "title": "filler-55", "supports_url_encoding": true},
+						{"id": "ns-filler-56", "title": "filler-56", "supports_url_encoding": true},
+						{"id": "ns-filler-57", "title": "filler-57", "supports_url_encoding": true},
+						{"id": "ns-filler-58", "title": "filler-58", "supports_url_encoding": true},
+						{"id": "ns-filler-59", "title": "filler-59", "supports_url_encoding": true},
+						{"id": "ns-filler-60", "title": "filler-60", "supports_url_encoding": true},
+						{"id": "ns-filler-61", "title": "filler-61", "supports_url_encoding": true},
+						{"id": "ns-filler-62", "title": "filler-62", "supports_url_encoding": true},
+						{"id": "ns-filler-63", "title": "filler-63", "supports_url_encoding": true},
+						{"id": "ns-filler-64", "title": "filler-64", "supports_url_encoding": true},
+						{"id": "ns-filler-65", "title": "filler-65", "supports_url_encoding": true},
+						{"id": "ns-filler-66", "title": "filler-66", "supports_url_encoding": true},
+						{"id": "ns-filler-67", "title": "filler-67", "supports_url_encoding": true},
+						{"id": "ns-filler-68", "title": "filler-68", "supports_url_encoding": true},
+						{"id": "ns-filler-69", "title": "filler-69", "supports_url_encoding": true},
+						{"id": "ns-filler-70", "title": "filler-70", "supports_url_encoding": true},
+						{"id": "ns-filler-71", "title": "filler-71", "supports_url_encoding": true},
+						{"id": "ns-filler-72", "title": "filler-72", "supports_url_encoding": true},
+						{"id": "ns-filler-73", "title": "filler-73", "supports_url_encoding": true},
+						{"id": "ns-filler-74", "title": "filler-74", "supports_url_encoding": true},
+						{"id": "ns-filler-75", "title": "filler-75", "supports_url_encoding": true},
+						{"id": "ns-filler-76", "title": "filler-76", "supports_url_encoding": true},
+						{"id": "ns-filler-77", "title": "filler-77", "supports_url_encoding": true},
+						{"id": "ns-filler-78", "title": "filler-78", "supports_url_encoding": true},
+						{"id": "ns-filler-79", "title": "filler-79", "supports_url_encoding": true},
+						{"id": "ns-filler-80", "title": "filler-80", "supports_url_encoding": true},
+						{"id": "ns-filler-81", "title": "filler-81", "supports_url_encoding": true},
+						{"id": "ns-filler-82", "title": "filler-82", "supports_url_encoding": true},
+						{"id": "ns-filler-83", "title": "filler-83", "supports_url_encoding": true},
+						{"id": "ns-filler-84", "title": "filler-84", "supports_url_encoding": true},
+						{"id": "ns-filler-85", "title": "filler-85", "supports_url_encoding": true},
+						{"id": "ns-filler-86", "title": "filler-86", "supports_url_encoding": true},
+						{"id": "ns-filler-87", "title": "filler-87", "supports_url_encoding": true},
+						{"id": "ns-filler-88", "title": "filler-88", "supports_url_encoding": true},
+						{"id": "ns-filler-89", "title": "filler-89", "supports_url_encoding": true},
+						{"id": "ns-filler-90", "title": "filler-90", "supports_url_encoding": true},
+						{"id": "ns-filler-91", "title": "filler-91", "supports_url_encoding": true},
+						{"id": "ns-filler-92", "title": "filler-92", "supports_url_encoding": true},
+						{"id": "ns-filler-93", "title": "filler-93", "supports_url_encoding": true},
+						{"id": "ns-filler-94", "title": "filler-94", "supports_url_encoding": true},
+						{"id": "ns-filler-95", "title": "filler-95", "supports_url_encoding": true},
+						{"id": "ns-filler-96", "title": "filler-96", "supports_url_encoding": true},
+						{"id": "ns-filler-97", "title": "filler-97", "supports_url_encoding": true},
+						{"id": "ns-filler-98", "title": "filler-98", "supports_url_encoding": true},
+						{"id": "ns-filler-99", "title": "filler-99", "supports_url_encoding": true}
+					],
+					"result_info": {"page": 1, "per_page": 100, "count": 100, "total_count": 101, "total_pages": 2}
+				}
+			}
+		},
+		{
+			"description": "kv: list namespaces page 2 of 2",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces?page=2&per_page=100"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [{"id": "ns-app-primary", "title": "app-primary", "supports_url_encoding": true}], "result_info": {"page": 2, "per_page": 100, "count": 1, "total_count": 101, "total_pages": 2}}}
+		},
+		{
+			"description": "kv: create a namespace",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces", "body": {"title": "app-primary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "ns-app-primary", "title": "app-primary", "supports_url_encoding": true}}}
+		},
+		{"description": "kv: delete a namespace", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/storage/kv/namespaces/ns-app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {}}}},
+		{
+			"description": "queues: list queues before one exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/queues?page=1&per_page=100"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [], "result_info": {"page": 1, "per_page": 100, "count": 0, "total_count": 0, "total_pages": 1}}}
+		},
+		{
+			"description": "queues: list queues",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/queues?page=1&per_page=100"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"queue_id": "q-app-primary", "queue_name": "app-primary", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "producers_total_count": 0, "producers": [], "consumers_total_count": 0, "consumers": [], "settings": {"delivery_delay": 0, "message_retention_period": 345600}}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "queues: list queues after a delivery delay",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/queues?page=1&per_page=100"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"queue_id": "q-app-primary", "queue_name": "app-primary", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "producers_total_count": 0, "producers": [], "consumers_total_count": 0, "consumers": [], "settings": {"delivery_delay": 30, "message_retention_period": 345600}}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "queues: create a queue",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/queues", "body": {"queue_name": "app-primary"}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {"queue_id": "q-app-primary", "queue_name": "app-primary", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "producers_total_count": 0, "producers": [], "consumers_total_count": 0, "consumers": [], "settings": {"delivery_delay": 0, "message_retention_period": 345600}}
+				}
+			}
+		},
+		{
+			"description": "queues: set a delivery delay",
+			"request": {"method": "PUT", "path": "/client/v4/accounts/acct-1234/queues/q-app-primary", "body": {"queue_name": "app-primary", "settings": {"delivery_delay": 30}}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {"queue_id": "q-app-primary", "queue_name": "app-primary", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "producers_total_count": 0, "producers": [], "consumers_total_count": 0, "consumers": [], "settings": {"delivery_delay": 30, "message_retention_period": 345600}}
+				}
+			}
+		},
+		{"description": "queues: delete a queue", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/queues/q-app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": null}}},
+		{
+			"description": "pages: get a project before it exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 8000007, "message": "Project not found. The specified project name does not match any of your existing projects."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "pages: get a project",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "pages-project-0001", "name": "app-primary", "subdomain": "app-primary.pages.dev", "domains": ["app-primary.pages.dev"], "production_branch": "main", "created_on": "2026-01-01T00:00:00.000000Z"}}}
+		},
+		{
+			"description": "pages: get a project releasing from release",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "pages-project-0001", "name": "app-primary", "subdomain": "app-primary.pages.dev", "domains": ["app-primary.pages.dev"], "production_branch": "release", "created_on": "2026-01-01T00:00:00.000000Z"}}}
+		},
+		{
+			"description": "pages: create a project",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/pages/projects", "body": {"name": "app-primary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "pages-project-0001", "name": "app-primary", "subdomain": "app-primary.pages.dev", "domains": ["app-primary.pages.dev"], "production_branch": "main", "created_on": "2026-01-01T00:00:00.000000Z"}}}
+		},
+		{
+			"description": "pages: change the production branch",
+			"request": {"method": "PATCH", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary", "body": {"production_branch": "release"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "pages-project-0001", "name": "app-primary", "subdomain": "app-primary.pages.dev", "domains": ["app-primary.pages.dev"], "production_branch": "release", "created_on": "2026-01-01T00:00:00.000000Z"}}}
+		},
+		{"description": "pages: delete a project", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": null}}},
+		{
+			"description": "pages: delete a project that does not exist",
+			"request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/pages/projects/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 8000007, "message": "Project not found. The specified project name does not match any of your existing projects."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "workers: get settings before the script exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/settings"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker does not exist on your account."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "workers: get settings",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/settings"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"bindings": [], "compatibility_date": "2026-01-01", "compatibility_flags": [], "logpush": false, "placement": {}, "tags": [], "tail_consumers": [], "usage_model": "standard"}}}
+		},
+		{
+			"description": "workers: upload a module script",
+			"request": {"method": "PUT", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary", "headers": {"content-type": "multipart/form-data; boundary=----hobo-cloudflare-worker-boundary"}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": {"id": "app-primary", "etag": "etag-app-primary-0001", "handlers": ["fetch"], "modified_on": "2026-01-01T00:00:00.000000Z", "created_on": "2026-01-01T00:00:00.000000Z", "usage_model": "standard", "compatibility_date": "2026-01-01"}}
+			}
+		},
+		{
+			"description": "workers: download content before the script exists",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker does not exist on your account."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "workers: download module content",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "multipart/form-data; boundary=content-0001"},
+				"body": "--content-0001\r\nContent-Disposition: form-data; name=\"worker.js\"; filename=\"worker.js\"\r\nContent-Type: application/javascript+module\r\n\r\nexport default { fetch: () => new Response('hi') };\r\n--content-0001--\r\n"
+			}
+		},
+		{"description": "workers: download content uploaded by another tool", "request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/javascript"}, "body": "export default { fetch: () => new Response('uploaded elsewhere') };"}},
+		{
+			"description": "workers: get the script subdomain while private",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/subdomain"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"enabled": false, "previews_enabled": false}}}
+		},
+		{
+			"description": "workers: get the script subdomain while public",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/subdomain"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"enabled": true, "previews_enabled": false}}}
+		},
+		{
+			"description": "workers: publish on workers.dev",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/subdomain", "body": {"enabled": true}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"enabled": true, "previews_enabled": false}}}
+		},
+		{
+			"description": "workers: withdraw from workers.dev",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/subdomain", "body": {"enabled": false}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"enabled": false, "previews_enabled": false}}}
+		},
+		{"description": "workers: get the account subdomain", "request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/subdomain"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"subdomain": "account-owned"}}}},
+		{"description": "workers: delete a script", "request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary"}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": null}}},
+		{
+			"description": "workers: delete a script that does not exist",
+			"request": {"method": "DELETE", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker does not exist on your account."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "cron: list schedules of a Worker that is not deployed",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/api/schedules"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker does not exist on your account."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "cron: list a nightly schedule",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/api/schedules"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"schedules": [{"cron": "0 0 * * *", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}]}}}
+		},
+		{
+			"description": "cron: list a nightly and a quarter-hour schedule",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/api/schedules"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": {"schedules": [{"cron": "0 0 * * *", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}, {"cron": "*/15 * * * *", "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}]}}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {"version": "3.0.0"},
+		"note": "Hand-authored from Cloudflare's documented v4 account API. No provider has verified this pact.",
+		"sources": [
+			"https://developers.cloudflare.com/api/resources/r2/subresources/buckets/",
+			"https://developers.cloudflare.com/api/resources/d1/subresources/database/",
+			"https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/",
+			"https://developers.cloudflare.com/api/resources/queues/",
+			"https://developers.cloudflare.com/api/resources/pages/subresources/projects/",
+			"https://developers.cloudflare.com/api/resources/workers/subresources/scripts/",
+			"https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/",
+			"https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/schedules/",
+			"https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/",
+			"https://developers.cloudflare.com/fundamentals/api/how-to/make-api-calls/"
+		]
+	}
+}
