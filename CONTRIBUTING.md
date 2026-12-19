@@ -143,7 +143,9 @@ can commit the merge against the bottom PR's base without overriding
 lands as one commit with a `(#N)` subject; CI checks that commit as its own
 layer too. A layer that already contains its parent is checked by its net
 diff against that parent, so a stack folded into the bottom PR in one merge
-is still checked layer by layer. When you merge `main` into a stack, resolving
+is still checked layer by layer. That holds when the parent is merged up
+into a layer that already holds folded layers above it: each folded layer
+keeps its own check. When you merge `main` into a stack, resolving
 a file that both `main` and the stack changed counts as its own layer.
 Files git cannot merge on its own are checked one package at a time, together
 with any other change the merge makes inside those packages.
