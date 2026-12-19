@@ -259,16 +259,18 @@ export function schemaOnlyView(schema: ConfigSchema): Readonly<{
 			source: string;
 			docs?: string;
 		}
-	> = {};
-	for (const [name, f] of Object.entries(schema.fields)) {
-		fields[name] = {
-			type: f.type,
-			required: f.required,
-			sensitivity: f.sensitivity,
-			source: f.source,
-			...(f.docs !== undefined ? { docs: f.docs } : undefined),
-		};
-	}
+	> = Object.fromEntries(
+		Object.entries(schema.fields).map(([name, f]) => [
+			name,
+			{
+				type: f.type,
+				required: f.required,
+				sensitivity: f.sensitivity,
+				source: f.source,
+				...(f.docs !== undefined ? { docs: f.docs } : undefined),
+			},
+		]),
+	);
 	return Object.freeze({
 		schemaVersion: schema.schemaVersion,
 		schemaHash: schema.schemaHash,

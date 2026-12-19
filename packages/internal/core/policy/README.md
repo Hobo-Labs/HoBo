@@ -19,6 +19,12 @@ named `__proto__` stays in the request and changes its `inputHash`.
 - `@hobo/policy` — policy IR parsers plus agent guardrail evaluation.
 - `@hobo/policy/guardrails` — agent guardrail surface only.
 
+## OSCAL export
+
+`emitOscalAssessmentEvidence` accepts a coverage report that lists one control
+twice with the same missing evidence and throws a `TypeError` when the two
+entries differ, rather than reporting the last.
+
 ## Verification
 
 ```sh

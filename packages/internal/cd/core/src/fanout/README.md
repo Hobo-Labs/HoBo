@@ -73,7 +73,9 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
 - **Halt.** The run halts when failures since the last resume exceed
   `max_failures` (count, or percent of the decision), when a mandatory Camp
   fails, or when the Freight is yanked (I13). With `rollback_on_halt`, only
-  the failed Camps roll back (D12), through the gate.
+  the failed Camps roll back (D12), through the gate. A rolled-back Camp
+  keeps the reasons it failed for; binding or rolling back a slot never
+  clears them.
 - **Supersede.** A fan-out of newer Freight on the same node marks older
   active fan-outs. They stop at their next group boundary (no Camp in flight),
   and the newer one waits until then.

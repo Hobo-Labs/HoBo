@@ -57,7 +57,11 @@ describe("workspace test duration balancing", () => {
 			]),
 			skipped: [],
 		};
-		const durations = loadWorkspaceDurations();
+		const measured = loadWorkspaceDurations();
+		const durations = {
+			...measured,
+			seconds: new Map([...measured.seconds, ["apps/cli", 310]]),
+		};
 		const repo = readRepo();
 		const count = planShardCountBalanced(
 			plan,
