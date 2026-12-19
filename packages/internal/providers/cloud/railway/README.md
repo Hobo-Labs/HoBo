@@ -198,7 +198,8 @@ Gates protecting this package: TypeScript (`strict`,
 contract in `contracts/provider-railway-yard-boundary.pact.json` — replayed
 interaction by interaction against the real provider in
 `test/boundary.contract.test.ts` — and the protobuf + CUE boundary shapes in
-`data-models/`.
+`data-models/`. The CUE tests run the pinned cue v0.18.0 from `cueBinary()` in
+`@hobo/repo-root` and fail when it is missing.
 
 `contracts/provider-railway-hosting.pact.json` is a hand-authored pact of the
 Railway public GraphQL operations the deployment client sends (project token

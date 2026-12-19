@@ -1,11 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import type { ClaimBundle, ClaimItem, OneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import {
-	type ClaimScope,
 	SECRET_STORE_CLAIM_ITEM,
 	SecretStoreError,
-	sealClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
@@ -23,6 +21,11 @@ import {
 	type ParsedSecretStoreBinding,
 	parseSecretStoreBinding,
 } from "./binding.js";
+import {
+	type ClaimActionCustody,
+	redeemCustodyAction,
+	sealCustodyAction,
+} from "./claim-custody.js";
 import {
 	type GithubOidcSubject,
 	githubDeployReaderTrust,
@@ -213,23 +216,23 @@ function originOf(siteUrl: string): string {
 	return url.origin;
 }
 
-export async function provisionSelfHostedInfisical(input: {
-	/** The fresh instance the Yard placed on the compute fleet. */
-	readonly siteUrl: string;
-	readonly ownerEmail: string;
-	readonly organization: string;
-	readonly layout: RelayStoreLayout;
-	readonly deploymentRef: string;
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly now: Date;
-	/** How long the owner has to open the claim. Default 24 hours. */
-	readonly claimTtlMs?: number;
-	readonly generatePassword?: () => string;
-	readonly fetch?: typeof fetch;
-	/** Tests only: accept a loopback stand-in's http origin. */
-	readonly allowLoopback?: boolean;
-}): Promise<
+export async function provisionSelfHostedInfisical(
+	input: {
+		/** The fresh instance the Yard placed on the compute fleet. */
+		readonly siteUrl: string;
+		readonly ownerEmail: string;
+		readonly organization: string;
+		readonly layout: RelayStoreLayout;
+		readonly deploymentRef: string;
+		readonly now: Date;
+		/** How long the owner has to open the claim. Default 24 hours. */
+		readonly claimTtlMs?: number;
+		readonly generatePassword?: () => string;
+		readonly fetch?: typeof fetch;
+		/** Tests only: accept a loopback stand-in's http origin. */
+		readonly allowLoopback?: boolean;
+	} & ClaimActionCustody,
+): Promise<
 	Readonly<{ binding: ParsedSecretStoreBinding; bundle: ClaimBundle }>
 > {
 	const site = originOf(input.siteUrl);
@@ -279,9 +282,7 @@ export async function provisionSelfHostedInfisical(input: {
 		email: instance.adminEmail,
 		password,
 	}).toString()}`;
-	const ownerAction = await sealClaimAction({
-		store: input.store,
-		scope: input.scope,
+	const ownerAction = await sealCustodyAction(input, {
 		id: `${actionBase}.owner`,
 		audience: SELF_HOSTED_PROVIDER_ID,
 		value: signIn,
@@ -289,9 +290,7 @@ export async function provisionSelfHostedInfisical(input: {
 		nowMs,
 	});
 	// HoBo's own root credential, kept only so finalize can revoke it.
-	await sealClaimAction({
-		store: input.store,
-		scope: input.scope,
+	await sealCustodyAction(input, {
 		id: `${actionBase}.revocation`,
 		audience: REVOCATION_AUDIENCE,
 		value: instance.instanceAdminToken,
@@ -335,13 +334,13 @@ export async function provisionSelfHostedInfisical(input: {
  * bootstrap identity with its own token, then observe Infisical refuse that
  * token. Verified only when Infisical says 401.
  */
-export async function verifySelfHostedInfisicalClaim(input: {
-	readonly item: ClaimItem;
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly nowMs: number;
-	readonly fetch?: typeof fetch;
-}): Promise<{ readonly verified: boolean; readonly evidenceRef: string }> {
+export async function verifySelfHostedInfisicalClaim(
+	input: {
+		readonly item: ClaimItem;
+		readonly nowMs: number;
+		readonly fetch?: typeof fetch;
+	} & ClaimActionCustody,
+): Promise<{ readonly verified: boolean; readonly evidenceRef: string }> {
 	const prefix = "infisical-bootstrap-identity:";
 	if (
 		input.item.providerId !== SELF_HOSTED_PROVIDER_ID ||
@@ -359,16 +358,11 @@ export async function verifySelfHostedInfisicalClaim(input: {
 	);
 	let token: string;
 	try {
-		token = (
-			await input.store.redeem({
-				id: revocationId,
-				tenantId: input.scope.tenantId,
-				projectId: input.scope.projectId,
-				sessionId: input.scope.sessionId,
-				audience: REVOCATION_AUDIENCE,
-				now: input.nowMs,
-			})
-		).value;
+		token = await redeemCustodyAction(input, {
+			id: revocationId,
+			audience: REVOCATION_AUDIENCE,
+			nowMs: input.nowMs,
+		});
 	} catch {
 		return { verified: false, evidenceRef: "revocation-material-unavailable" };
 	}

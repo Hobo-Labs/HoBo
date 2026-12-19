@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import pact from "../contracts/compose.pact.json" with { type: "json" };
 import { requestDashboard, type Sampler } from "../src/index.js";
 
-const library = createWidgetLibrary(() => new Map());
+const library = createWidgetLibrary();
 
 type Scripted =
 	(typeof pact.interactions)[number]["request"]["contents"]["content"];

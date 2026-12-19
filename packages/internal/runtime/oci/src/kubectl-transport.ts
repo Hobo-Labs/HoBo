@@ -189,7 +189,7 @@ export function createProcessKubectlTransport(
 
 			if (path === "/kubectl/namespace/ensure") {
 				const namespace = String(body.namespace ?? "default");
-				const get = run(["get", "namespace", namespace, "-o", "name"]);
+				const get = run(["get", "namespace", "--output=name", "--", namespace]);
 				if (get.status !== 0) {
 					runOrThrow(
 						["apply", "-f", "-"],
@@ -249,11 +249,10 @@ export function createProcessKubectlTransport(
 					const ep = run([
 						"get",
 						"endpoints",
+						`--namespace=${namespace}`,
+						"--output=jsonpath={.subsets[*].addresses[*].ip}",
+						"--",
 						name,
-						"-n",
-						namespace,
-						"-o",
-						"jsonpath={.subsets[*].addresses[*].ip}",
 					]);
 					if (ep.status === 0 && ep.stdout.trim().length > 0) {
 						return { status: 200, body: { ok: true, ready: true } };
@@ -278,8 +277,8 @@ export function createProcessKubectlTransport(
 				const args = [
 					...baseArgs(),
 					"port-forward",
-					"-n",
-					namespace,
+					`--namespace=${namespace}`,
+					"--",
 					`svc/${service}`,
 					`${localPort}:${targetPort}`,
 				];

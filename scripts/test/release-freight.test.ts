@@ -1503,7 +1503,7 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 			/peaceiris\/actions-gh-pages|git push|secrets\.GITHUB_TOKEN/u,
 		);
 		expect(scheduled).toMatch(
-			/"attestation",\s*"verify"[\s\S]*?"--source-digest",\s*revision[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
+			/"attestation",\s*"verify"[\s\S]*?`--source-digest=\$\{revision\}`,\s*"--",\s*manifest,[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
 		);
 	});
 
