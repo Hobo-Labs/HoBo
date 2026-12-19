@@ -139,7 +139,9 @@ commits a layer adds, and any change made while merging it, must stay within
 one package. The pre-commit hook applies the same rule to a fold merge you
 commit locally: it reads the pending `MERGE_HEAD` as a folded layer, so you
 can commit the merge against the bottom PR's base without overriding
-`HOBO_ARCHITECTURE_BASE`.
+`HOBO_ARCHITECTURE_BASE`. A layer squash-merged into its parent on GitHub
+lands as one commit with a `(#N)` subject; CI checks that commit as its own
+layer too.
 
 ## Pull request expectations
 
