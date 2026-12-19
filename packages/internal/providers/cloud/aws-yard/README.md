@@ -6,6 +6,8 @@ Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entryp
 
 [Configured AWS Yard](../../../../../examples/try-site/checkout/aws-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Alchemy AWS mappings and runtime adapters
 
 This package owns the AWS Alchemy mappers and runtime adapters that HoBo Yards use. Import them from the subpaths below; `@hobo/yard-aws/mappers` composes the default infrastructure mappers.
