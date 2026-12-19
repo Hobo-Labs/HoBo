@@ -1,17 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CUE_BIN =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const PINNED_CUE = fileURLToPath(
+	new URL(
+		`../../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
+		import.meta.url,
+	),
+);
+export const CUE_BIN =
+	process.env.HOBO_CUE_BIN || (existsSync(PINNED_CUE) ? PINNED_CUE : "cue");
 
 export function cueVet(
 	cueFile: string,

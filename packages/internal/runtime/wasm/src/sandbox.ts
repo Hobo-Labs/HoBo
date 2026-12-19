@@ -11,9 +11,10 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
@@ -47,22 +48,8 @@ export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
 // public-contract: wire header carrying the whole bindle env as one JSON map.
 export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
 
-export function applyHoboMeshEnvHeaders(
-	headers: Headers,
-	bindleEnv: Readonly<Record<string, string>>,
-): Headers {
-	const next = new Headers(headers);
-	for (const [key, value] of Object.entries(bindleEnv)) {
-		next.set(`${HOBO_ENV_HEADER_PREFIX}${key.toLowerCase()}`, value);
-	}
-	next.set(HOBO_BINDLE_ENV_HEADER, JSON.stringify(bindleEnv));
-	return next;
-}
-
 export function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
-	const fromEnv = env.HOBO_HOME;
-	if (isJsonString(fromEnv) && fromEnv.length > 0) return fromEnv;
-	return join(homedir(), ".hobo");
+	return resolveHoboHome(env);
 }
 
 export interface WasmtimeBinary {
@@ -186,7 +173,6 @@ export async function ensureWasmtimeBinary(
 	} = {},
 ): Promise<WasmtimeBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -212,6 +198,7 @@ export async function ensureWasmtimeBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "wasmtime");
 	const toolsProbe = tryWasmtime(toolsPath);
 	if (toolsProbe && meetsFloor(toolsProbe.version)) {
@@ -297,7 +284,7 @@ export async function ensureWasmtimeBinary(
 			throw new Error(`wasmtime binary missing after extract: ${extracted}`);
 		}
 
-		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
 		tmpTarget = join(
 			toolsDir(hoboHome),
 			`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
@@ -835,8 +822,8 @@ async function waitForListen(
 	child: ChildProcess,
 	timeoutMs = 30_000,
 ): Promise<void> {
-	const started = Date.now();
-	while (Date.now() - started < timeoutMs) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
 		if (child.exitCode !== null) {
 			throw new Error(`wasmtime exited before listen (code ${child.exitCode})`);
 		}

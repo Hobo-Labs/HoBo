@@ -87,9 +87,9 @@ export function bundleDistributions(
 			throw new Error("Incorrect distribution mapping for " + workspaceName);
 		const pkgDir = resolve(staging, distribution.name);
 		const dependencies: Table = {},
-			peerDependencies: Table = {},
-			bin: Table = {};
-		const exports: Record<string, Export | string> = {};
+			peerDependencies: Table = {};
+		const bin = new Map<string, string>();
+		const exports = new Map<string, Export | string>();
 		const packages: Record<string, Origin> = {},
 			declarationPackages: Record<string, Origin> = {};
 		const sourceHashes: Table = {},
@@ -227,10 +227,13 @@ export function bundleDistributions(
 					.map((sub) => [sub, name + sub.slice(1)] as const)
 			: Object.entries(distribution.entries);
 		for (const [sub, spec] of sources) {
-			exports[sub] = { types: entry(spec, true), default: entry(spec, false) };
+			exports.set(sub, {
+				types: entry(spec, true),
+				default: entry(spec, false),
+			});
 		}
 		for (const sub of Object.keys(distribution.entries)) {
-			if (!exports[sub])
+			if (!exports.has(sub))
 				throw new Error("Missing public entry point " + name + sub.slice(1));
 		}
 		const { dir, pkg } = workspace(workspaceName);
@@ -238,14 +241,16 @@ export function bundleDistributions(
 			workspace("@hobo/cli").pkg.bin ?? {},
 		)) {
 			if (distribution.name === (command === "hobo-mcp" ? "mcp" : "cli"))
-				bin[command] =
-					"./" + visit("@hobo/cli", join(workspace("@hobo/cli").dir, file));
+				bin.set(
+					command,
+					"./" + visit("@hobo/cli", join(workspace("@hobo/cli").dir, file)),
+				);
 		}
-		if (distribution.name === "cli" && bin["hobo"])
-			exports["./bin"] = bin["hobo"];
+		const hoboBin = bin.get("hobo");
+		if (distribution.name === "cli" && hoboBin) exports.set("./bin", hoboBin);
 		if (distribution.name === "ci" || distribution.name === "cd") {
 			for (const [command, file] of Object.entries(pkg.bin ?? {}))
-				bin[command] = "./" + visit(workspaceName, join(dir, file));
+				bin.set(command, "./" + visit(workspaceName, join(dir, file)));
 			dependencies["@hobo-labs/cli"] = version;
 			if (distribution.name === "ci") {
 				visit("@hobo/relay", "apps/relay/src/bindle.ts");
@@ -278,7 +283,7 @@ export function bundleDistributions(
 		}
 		for (const [sub, spec] of Object.entries(distribution.entries))
 			if (!prior.has(spec)) prior.set(spec, name + sub.slice(1));
-		for (const sub of Object.keys(exports)) {
+		for (const sub of exports.keys()) {
 			const spec = name + sub.slice(1);
 			prior.set(spec, spec);
 		}
@@ -287,7 +292,7 @@ export function bundleDistributions(
 				"README.md",
 				readFileSync(join(root, workspace(name).dir, "README.md")),
 			);
-		exports["./package.json"] = "./package.json";
+		exports.set("./package.json", "./package.json");
 		const staged = {
 			name,
 			version,
@@ -296,8 +301,8 @@ export function bundleDistributions(
 			repository: { type: "git", url: "git+" + scope.repository + ".git" },
 			publishConfig: { access: "public" },
 			engines: { node: ">=24" },
-			exports,
-			bin,
+			exports: Object.fromEntries(exports),
+			bin: Object.fromEntries(bin),
 			dependencies,
 			peerDependencies,
 			peerDependenciesMeta: Object.fromEntries(

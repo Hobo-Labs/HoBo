@@ -12,6 +12,7 @@
 
 import type { AwsCredentials } from "@hobo/aws-sigv4";
 import { guardTransport, type HttpTransport } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { parseJsonValue } from "@hobo/core/json";
 import {
 	isJsonNumber,
@@ -174,7 +175,8 @@ export function createUpstashBlobCredentials(
 		latestToken = token;
 		const at = now();
 		if (
-			cached?.token === token &&
+			cached !== undefined &&
+			constantTimeEqual(cached.token, token) &&
 			at >= cached.observedAt &&
 			at + MARGIN_MS < cached.expiresAt
 		)
@@ -190,7 +192,7 @@ export function createUpstashBlobCredentials(
 		}
 		const session = await promise;
 		const current = now();
-		if (latestToken !== token)
+		if (!constantTimeEqual(latestToken, token))
 			throw new UpstashBlobCredentialError("credential-rotated");
 		if (
 			current < session.observedAt ||
