@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { must, mustGet } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createMockProviderFromPact,
 	loadPactDirectory,
@@ -18,12 +18,11 @@ import {
 } from "../src/index.js";
 import { rawRequest } from "./support/raw-http.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
-const ociContractsDir = fileURLToPath(
-	new URL("../../../packages/internal/runtime/oci/contracts", import.meta.url),
+const ociContractsDir = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/oci/contracts",
 );
 
 const cleanups: Array<() => Promise<void>> = [];
