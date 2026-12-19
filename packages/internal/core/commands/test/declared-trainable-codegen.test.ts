@@ -15,6 +15,7 @@ import {
 	writeFixtureProject,
 } from "@hobo/codegen";
 import { serializeTrainingArtifactProgram } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import {
 	applyTrainingArtifact,
 	generateDeclaredRegistrations,
@@ -257,9 +258,7 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 
 	it("compiles with declaration emit under the repository's base tsconfig", async () => {
 		await runCodegen({ projectRoot, check: false });
-		const base = fileURLToPath(
-			new URL("../../../../../tsconfig.base.json", import.meta.url),
-		);
+		const base = repoPath(import.meta.url, "tsconfig.base.json");
 		const config = ts.readConfigFile(base, ts.sys.readFile);
 		const { options, errors } = ts.convertCompilerOptionsFromJson(
 			config.config?.compilerOptions,
