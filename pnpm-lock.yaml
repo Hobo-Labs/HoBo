@@ -2657,6 +2657,9 @@ importers:
         specifier: workspace:*
         version: link:../../identity/core
     devDependencies:
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../broker
       '@hobo/fleet-connectivity':
         specifier: workspace:*
         version: link:../../providers/runtime/connectivity
