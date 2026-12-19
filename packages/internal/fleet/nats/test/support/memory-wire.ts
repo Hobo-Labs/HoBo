@@ -16,10 +16,10 @@ export function matches(filter: string, subject: string): boolean {
 	const want = filter.split(".");
 	const have = subject.split(".");
 	for (let index = 0; index < want.length; index += 1) {
-		const token = want[index];
-		if (token === ">") return have.length > index;
+		const segment = want[index];
+		if (segment === ">") return have.length > index;
 		if (index >= have.length) return false;
-		if (token !== "*" && token !== have[index]) return false;
+		if (segment !== "*" && segment !== have[index]) return false;
 	}
 	return want.length === have.length;
 }
