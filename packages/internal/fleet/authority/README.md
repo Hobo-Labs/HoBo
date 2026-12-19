@@ -66,7 +66,8 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   is parsed into its derived type (the generated record, constrained) before a command sees it.
 - **PACT:** the HTTP API's consumer pact is
   `packages/internal/fleet/core/contracts/fleet-authority.pact.json`, written by
-  `@hobo/fleet-core/client`'s tests. This package replays it on
+  `@hobo/fleet-core/client`'s tests, and read here by that path through
+  `repoPath` from `@hobo/repo-root`. This package replays it on
   the provider side in `test/contracts/fleet-authority.pact.provider.test.ts`:
   every interaction, none skipped, against the real service through
   `test/support/harness.ts` `send()`. A fresh service is brought to each

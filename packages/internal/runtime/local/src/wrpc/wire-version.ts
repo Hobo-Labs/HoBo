@@ -4,16 +4,8 @@ import {
 	type WireVersion,
 	WireVersionIncompatibleError,
 } from "@hobo/core";
+import { compareSemver, semver } from "@hobo/core/order";
 import { first } from "@hobo/core/total-access";
-
-function compareVersions(left: WireVersion, right: WireVersion): number {
-	for (const key of ["major", "minor", "patch"] as const) {
-		if (left[key] !== right[key]) {
-			return left[key] > right[key] ? 1 : -1;
-		}
-	}
-	return 0;
-}
 
 function sharedMinorCandidates(
 	callerVersions: WireVersion[],
@@ -30,7 +22,10 @@ function sharedMinorCandidates(
 			}
 			candidates.push({
 				version:
-					compareVersions(callerVersion, providerVersion) <= 0
+					compareSemver(
+						semver(callerVersion.raw),
+						semver(providerVersion.raw),
+					) <= 0
 						? callerVersion
 						: providerVersion,
 			});
@@ -53,9 +48,12 @@ export function negotiateWireVersion(args: {
 	const shared = sharedMinorCandidates(
 		args.caller.versions,
 		args.provider.versions,
-	).sort((left, right) => compareVersions(right.version, left.version));
+	).sort((left, right) =>
+		compareSemver(semver(right.version.raw), semver(left.version.raw)),
+	);
 	const usable = shared.filter(
-		(candidate) => compareVersions(candidate.version, args.floor) >= 0,
+		(candidate) =>
+			compareSemver(semver(candidate.version.raw), semver(args.floor.raw)) >= 0,
 	);
 
 	if (usable.length > 0) {

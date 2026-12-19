@@ -232,7 +232,9 @@ setting alone cannot secure a server against clients that it does not manage.
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
-browser. The link and code appear together on stderr. With `--json`, stdout
+browser. The link and code appear together on stderr; on a terminal the CLI
+also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
+sign-in and GitHub App setup use. With `--json`, stdout
 contains the final result. The pending command continues once after
 approval. The relay session and its credentials live in the current process
 and end on close or expiry. A separate invocation will need its own approval.
@@ -585,8 +587,9 @@ public origin.
 
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
-local loop. Omit the profile to use the base shell. This opt-in requires
-the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+local loop. Omit the profile to use the base shell. The profile reaches
+devenv bound as `--profile=<name>`, so a name that starts with `-` stays the
+profile. This opt-in requires the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
 no Nix installation. The local Yard still runs the project and reports its
 existing service fidelity.
 

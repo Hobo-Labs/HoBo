@@ -621,6 +621,9 @@ when their required timestamps are missing and are clamped at zero when clocks
 are out of order. A completed billed job is charged in whole minutes with a
 one-minute minimum. Runner labels are trimmed and sorted without regard to case
 before reports group them.
+Report rows and keys are ordered by UTF-16 code units, never by locale. Usage
+instants, fleet delivery expiries and observation sequences compare by value,
+not by text.
 
 ## Persistent platform policy
 
