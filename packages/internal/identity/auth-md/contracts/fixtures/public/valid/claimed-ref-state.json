@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "hobo.cli-authmd/v1",
+  "schemaVersion": "hobo.cli-authmd/v2",
   "resource": "https://service.example",
   "registrationRef": "agent-123",
   "binding": {
@@ -12,33 +12,37 @@
   "preClaimScopes": [
     "read:data"
   ],
+  "postClaimScopesOffered": [
+    "read:data"
+  ],
+  "identityAssertionLocator": "authmd-secret://identity-assertion/fixture",
+  "assertionExpiresAt": "2026-07-02T00:00:00.000Z",
   "issuedAt": "2026-07-01T00:00:00.000Z",
-  "expiresAt": "2026-07-02T00:00:00.000Z",
-  "claimEndpoint": "https://service.example/claim",
-  "rotationEndpoint": "https://service.example/rotate",
-  "revocationEndpoint": "https://service.example/revoke",
+  "claimEndpoint": "https://service.example/agent/identity/claim",
+  "claimTokenLocator": "authmd-secret://claim-token/fixture",
+  "claimTokenExpiresAt": "2026-07-01T12:00:00.000Z",
   "deployments": [
     "deployment-1"
   ],
   "ownedDeployments": [
     "deployment-1"
   ],
-  "keyMaterialLocator": "authmd-secret://agent-key/fixture",
   "initiation": {
     "registrationRef": "agent-123",
-    "claimUrl": "https://service.example/approve",
-    "pollEndpoint": "https://service.example/poll",
+    "claimAttemptRef": "claim-attempt-1",
+    "claimUrl": "https://service.example/login?claim=1",
+    "humanSubject": "owner@service.example",
     "expiresAt": "2026-07-01T01:00:00.000Z",
     "intervalSeconds": 5,
     "requestedPostClaimScopes": [
       "read:data"
     ],
-    "pollTokenLocator": "authmd-secret://claim-token/fixture"
+    "userCodeLocator": "authmd-secret://claim-user-code/fixture"
   },
   "principal": {
     "registrationRef": "agent-123",
     "phase": "human-bound",
-    "humanSubject": "user-1",
+    "humanSubject": "owner@service.example",
     "binding": {
       "sessionId": "session-123",
       "tenantId": "acme",
