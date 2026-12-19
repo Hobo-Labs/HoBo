@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { runCodegen } from "@hobo/codegen";
+import { repoPath } from "@hobo/repo-root";
 import { componentizeHelloBindle } from "@hobo/runtime-componentize";
 import { describe, expect, it } from "vitest";
 import {
@@ -23,11 +23,9 @@ const GOLDEN_DIGEST = JSON.parse(
 	sourceDateEpoch: string;
 };
 
-const HELLO_BINDLE_FIXTURE = fileURLToPath(
-	new URL(
-		"../../../runtime/componentize/test/fixtures/hello-bindle",
-		import.meta.url,
-	),
+const HELLO_BINDLE_FIXTURE = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/componentize/test/fixtures/hello-bindle",
 );
 
 describe("build digest parity", () => {

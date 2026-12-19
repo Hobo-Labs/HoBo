@@ -13,14 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { backupDatabase, restoreDatabase } from "../src/ops.js";
 import { acquirePartitionLock } from "../src/partition-lock.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const execute = promisify(execFile);
@@ -85,7 +86,10 @@ it("retains ownership if the lock helper crashes while its parent is alive", asy
 		try {
 			const added = (await children()).filter((pid) => !before.includes(pid));
 			expect(added).toHaveLength(1);
-			process.kill(-Number(added[0]), "SIGKILL");
+			const helper = Number(added[0]);
+			if (!Number.isSafeInteger(helper) || helper < 2)
+				throw new Error(`ps reported lock helper pid ${added[0]}`);
+			process.kill(-helper, "SIGKILL");
 			await expect(acquirePartitionLock(path)).rejects.toThrow(/locked/);
 		} finally {
 			await lock.release();
