@@ -365,3 +365,11 @@ With `offlineCache` enabled, a rejected list fetch returns the tenant and
 zone's local records. Signing and response read failures propagate. A non-OK
 HTTP response rejects with code `ROUTE53_HTTP_FAILURE` and numeric `status`
 for list, upsert and delete. Response text never determines recovery.
+
+## Route53 TXT values
+
+Route53 accepts a TXT value only as quoted DNS character-strings. The provider
+quotes TXT content, escapes `"` and `\`, and splits content longer than 255
+characters into consecutive strings. Listing reverses this: it decodes XML
+entities, joins the strings, and resolves `\"`, `\\` and octal `\DDD` escapes,
+so a listed TXT record deletes with the exact value Route53 returned.
