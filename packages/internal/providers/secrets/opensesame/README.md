@@ -305,3 +305,7 @@ and `~1.7 GB` of memory without touching the disk.
 
 `HOBO_REAL_EVIDENCE=<file>` appends one JSON line per case (upstream requests, what the child held, exit status)
 so a run can be saved and attached.
+
+## Ordering
+
+`.env.schema` entries order by variable name through `compareBindingsByEnvName`, which uses `compareCodeUnits` from `@hobo/core/order`.
