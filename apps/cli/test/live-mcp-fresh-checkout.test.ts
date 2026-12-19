@@ -3,12 +3,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 
 function onPath(command: string): boolean {
 	try {
