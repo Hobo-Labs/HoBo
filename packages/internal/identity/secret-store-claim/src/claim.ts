@@ -2,23 +2,12 @@
  * The claim that hands a secret store to its owner, as a HoBo claim bundle
  * (`@hobo/claims`), so `hobo claim status|open|finalize` drives it like any
  * other ownership ceremony.
- *
- * Bearer material (a provider claim URL, a sealed admin credential) goes into
- * the one-time action store, encrypted, bound to tenant, project, session and
- * audience, single-use, with an expiry; the claim item carries only the
- * action's reference. `hobo claim open <item>` redeems it in the owner's own
- * terminal. Nothing here returns, logs or throws the value.
- *
- * The scope matches the one `hobo claim open` redeems with: tenant
- * `HOBO_TENANT` (default "default"), project `HOBO_PROJECT` (default the
- * deployment ref), session the deployment ref, audience the item's provider.
  */
 import type {
 	ClaimBundle,
 	ClaimItem,
 	CreatorAuthorityAfterClaim,
 	CredentialContinuity,
-	OneTimeActionStore,
 	OwnedOneTimeActionStore,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
@@ -27,24 +16,6 @@ import { secretStoreError } from "./errors.js";
 
 // public-contract: the claim item id `hobo claim open|finalize` takes for the store.
 export const SECRET_STORE_CLAIM_ITEM = "secret-store";
-
-export type ClaimScope = Readonly<{
-	tenantId: string;
-	projectId: string;
-	sessionId: string;
-}>;
-
-/** The scope `hobo claim open` redeems a deployment's actions with. */
-export function claimScopeFor(
-	deploymentRef: string,
-	env: Readonly<Record<string, string | undefined>>,
-): ClaimScope {
-	return Object.freeze({
-		tenantId: env.HOBO_TENANT ?? "default",
-		projectId: env.HOBO_PROJECT ?? deploymentRef,
-		sessionId: deploymentRef,
-	});
-}
 
 /** A bundle id `#SecretStoreBinding.claimBundleId` accepts. */
 export function secretStoreBundleId(
@@ -88,30 +59,6 @@ function checkClaimAction(input: ClaimActionTiming): void {
 			"SECRET_STORE_INVALID",
 			`the claim action ${input.id} would already be expired`,
 		);
-}
-
-export async function sealClaimAction(input: {
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly id: string;
-	readonly audience: string;
-	readonly value: string;
-	readonly expiresAtMs: number;
-	readonly nowMs: number;
-	readonly singleUse?: boolean;
-}): Promise<string> {
-	checkClaimAction(input);
-	const ref = await input.store.put({
-		id: input.id,
-		value: input.value,
-		tenantId: input.scope.tenantId,
-		projectId: input.scope.projectId,
-		sessionId: input.scope.sessionId,
-		audience: input.audience,
-		expiresAt: input.expiresAtMs,
-		singleUse: input.singleUse ?? true,
-	});
-	return ref.id;
 }
 
 export async function sealOwnedClaimAction(input: {

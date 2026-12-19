@@ -73,6 +73,10 @@ function constantTimeEquals(a: string, b: string): boolean {
 	return timingSafeEqual(left, right);
 }
 
+function isInstant(value: Instant): boolean {
+	return Number.isSafeInteger(value);
+}
+
 function isoAt(instant: Instant): string {
 	return new Date(instant).toISOString();
 }
@@ -127,6 +131,12 @@ export function createOwnedOneTimeActionStore(
 
 	return {
 		async put(input) {
+			if (!isInstant(input.now) || !isInstant(input.expiresAt)) {
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"a one-time action needs whole-millisecond times",
+				);
+			}
 			if (input.expiresAt <= input.now) {
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
@@ -156,6 +166,13 @@ export function createOwnedOneTimeActionStore(
 		},
 
 		async redeem(input) {
+			if (!isInstant(input.now)) {
+				auditLog.push({ id: input.id, outcome: "denied", at: 0 });
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"one-time action cannot be redeemed against an unknown clock",
+				);
+			}
 			const stored = actions.get(input.id);
 			const verdict =
 				stored === undefined
@@ -201,6 +218,12 @@ export function createOwnedOneTimeActionStore(
 		},
 
 		async expire(now) {
+			if (!isInstant(now)) {
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"one-time actions cannot be expired against an unknown clock",
+				);
+			}
 			let removed = 0;
 			for (const [id, stored] of actions) {
 				if (stored.expiresAt <= now) {
