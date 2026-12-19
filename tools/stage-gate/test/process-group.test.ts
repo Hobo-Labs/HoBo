@@ -119,6 +119,8 @@ describe("scanGroup", () => {
 });
 
 function killGroup(pgid: number): void {
+	if (!Number.isSafeInteger(pgid) || pgid < 2)
+		throw new Error(`refusing to signal process group ${pgid}`);
 	try {
 		process.kill(-pgid, "SIGKILL");
 	} catch (cause) {
