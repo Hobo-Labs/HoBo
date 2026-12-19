@@ -48,7 +48,9 @@ function changedFiles(staged: boolean, base: string): ChangedFiles {
 			}).stdout.trim() || base;
 	const result = spawnSync(
 		"git",
-		staged ? [...diff, "--cached"] : [...diff, mergeBase ?? base, "HEAD"],
+		staged
+			? [...diff, "--cached"]
+			: [...diff, "--end-of-options", mergeBase ?? base, "HEAD"],
 		{ cwd: root, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
 	);
 	if (result.error || result.status !== 0) {

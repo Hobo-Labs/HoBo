@@ -725,7 +725,7 @@ On Windows, `scripts/dev/run-relevant-checks.ts` invokes nested pnpm commands th
 This keeps the staged hook path usable in shells where `pnpm` is not directly executable from
 `child_process.spawnSync(..., { shell: false })`.
 
-Root scripts that start a child process never let a value from data (a ref, branch, path, remote, setting or command string) reach the child where its option parser would read a leading `-` as a flag. An option value is bound with `=` (`--config=<path>`, `--eval=<code>`), a git revision, ref or remote follows `--end-of-options`, a path follows `--` or is absolute, `git -C <dir>` is the child's `cwd`, and a `bash -c`/`sh -c` command string follows `--`. `scripts/test/check-fleet-moved-tests.test.ts` and `scripts/test/release-pages-wit.test.ts` drive refs that start with `-` through real git.
+Root scripts that start a child process never let a value from data (a ref, branch, path, remote, setting or command string) reach the child where its option parser would read a leading `-` as a flag. An option value is bound with `=` (`--config=<path>`, `--eval=<code>`), a git revision, ref or remote follows `--end-of-options` (the changed-file reads in `scripts/checks/effect-tsgo.mts` and `scripts/lib/lint-run.mts` included), a path follows `--` or is absolute, `git -C <dir>` is the child's `cwd`, and a `bash -c`/`sh -c` command string follows `--`. `scripts/test/check-fleet-moved-tests.test.ts` and `scripts/test/release-pages-wit.test.ts` drive refs that start with `-` through real git.
 
 Use these commands when working locally or as an agent:
 

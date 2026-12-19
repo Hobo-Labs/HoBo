@@ -189,7 +189,13 @@ export function readChangedFiles(
 	const gitArgs = mode.staged
 		? ["diff", "--cached", "--name-only", "--diff-filter=ACMR"]
 		: mode.base !== undefined
-			? ["diff", "--name-only", "--diff-filter=ACMR", `${mode.base}...HEAD`]
+			? [
+					"diff",
+					"--name-only",
+					"--diff-filter=ACMR",
+					"--end-of-options",
+					`${mode.base}...HEAD`,
+				]
 			: ["diff", "--name-only", "--diff-filter=ACMR", "HEAD"];
 	const result = spawnSync("git", gitArgs, {
 		cwd: rootDir,
