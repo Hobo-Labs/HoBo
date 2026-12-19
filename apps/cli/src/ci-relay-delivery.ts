@@ -106,7 +106,7 @@ import {
 	serializeManifest,
 } from "@hobo-labs/sdk";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
-import { cdPrincipal, envCredentials } from "./cd-runtime.js";
+import { cdPrincipal, jobTokenCredentials } from "./cd-runtime.js";
 import { type CdStoreOpener, openCdStore } from "./cd-store.js";
 import { campIdOf, staticTopologyReader, yardTopology } from "./cd-topology.js";
 import { RelayDeploymentReadRefusal } from "./ci-relay-verify.js";
@@ -791,7 +791,7 @@ async function deliverWith(
 ): Promise<RelayDeliveryOutcome> {
 	const http =
 		input.http ?? createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
-	const credentials = envCredentials(input.env);
+	const credentials = jobTokenCredentials(input.env);
 	const topology = staticTopologyReader(
 		yardTopology([input.yard], config.stationId),
 	);

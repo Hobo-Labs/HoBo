@@ -362,7 +362,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-toolchain-image:
     name: Resolve the release toolchain OCI image once
@@ -419,7 +419,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-oci-build-tag:
     name: Build all OCI images on tag (gate publish)
@@ -538,7 +538,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-oci-build-cli:
     name: Build all OCI images on tag (gate publish) (hobo-cli)

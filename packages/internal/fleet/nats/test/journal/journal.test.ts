@@ -6,8 +6,8 @@ import {
 	StaleFenceError,
 } from "@hobo/core";
 import { runJournalConformance } from "@hobo/fleet-core/testing";
+import { runEventStoreConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
-import { runEventStoreConformance } from "../../../../testing/conformance/src/suites/eventstore.js";
 import {
 	decodeBatch,
 	encodeBatch,

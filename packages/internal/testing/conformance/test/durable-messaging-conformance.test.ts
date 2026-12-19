@@ -7,6 +7,7 @@ import {
 	type DurableMessagingOutcome,
 	durableMessagingOperation,
 } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { describe, expect, it, vi } from "vitest";
 import {
 	DURABLE_MESSAGING_CONFORMANCE_CASES,
@@ -780,7 +781,13 @@ describe("durable messaging conformance runner", () => {
 							latestSequence: tail,
 						};
 					const page = events
-						.filter((event) => event.sequence > afterSequence)
+						.filter(
+							(event) =>
+								compareSequences(
+									sequence(event.sequence),
+									sequence(afterSequence),
+								) > 0,
+						)
 						.slice(0, oversized ? pageSize : Math.min(limit, pageSize));
 					const nextAfterSequence =
 						page[page.length - 1]?.sequence ?? afterSequence;

@@ -29,6 +29,7 @@ import {
 	type SubscriptionId,
 	type SubscriptionLease,
 } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	CampConditionRecordSchema,
 	CampConditionType,
@@ -148,7 +149,11 @@ export class MemoryEventStore implements DurableEventStore {
 				const key = `${o.subscriptionId}|${o.partitionId}`;
 				const held = this.leases.get(key);
 				const now = this.leaseNow();
-				if (held && held.holderId !== o.holderId && held.expiresAt > now)
+				if (
+					held &&
+					held.holderId !== o.holderId &&
+					compareInstants(instant(held.expiresAt), instant(now)) > 0
+				)
 					throw new EventStoreError(
 						"SUBSCRIPTION_LEASE_CONFLICT",
 						`lease ${key} held by ${held.holderId}`,

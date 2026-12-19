@@ -115,6 +115,10 @@ claimable site nothing tracks, sitting unclaimed until Netlify reaped it.
   `anonymousAuthorityRevoked` starts `false` and the candidate declares
   `creatorAuthorityAfterClaim: "rotatable"` — not `"absent"`, because absence
   cannot be asserted from here.
+  `revokeAnonymousAuthority` always drops HoBo's one-time claim action, but
+  sets `anonymousAuthorityRevoked` only when the probe finds the anonymous
+  material unusable; without a probe it refuses with
+  `BOOTSTRAP_AUTHORITY_REMAINS`.
 - **No binding rotation obligation is invented.** A static site produces no
   credentialed binding for a workload to consume.
 
@@ -214,7 +218,8 @@ credentials.
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
 declaration shares a name with a message, the declaration carries a
-bare `parallel-type-allowed:` marker.
+bare `parallel-type-allowed:` marker. The CUE tests run the pinned cue v0.18.0
+from `cueBinary()` in `@hobo/repo-root` and fail when it is missing.
 
 ## Architecture evidence
 
