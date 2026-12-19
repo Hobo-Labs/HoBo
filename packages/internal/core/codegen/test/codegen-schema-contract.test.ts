@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { cueBinary } from "../../../../../tools/stage-gate/test/helpers/cue-binary.js";
+import { cueBinary } from "../../../../../tools/repo-root/src/index.js";
 import { GeneratedResourcePutSchema } from "../src/_generated/project_codegen_pb.js";
 import { parseFieldSchema, serializedSchema } from "../src/schema.js";
 
