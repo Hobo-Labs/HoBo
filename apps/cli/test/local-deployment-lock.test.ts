@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { acquireLocalDeploymentLock } from "../src/local-deployment-lock.js";
 
@@ -28,9 +30,8 @@ describe("local deployment operation locking", () => {
 	it("recovers immediately after an actual lock owner is killed", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-deployment-crash-"));
 		const module = new URL("../src/local-state-lock.ts", import.meta.url);
-		const sqliteSetup = new URL(
-			"../../../test/setup/install-sqlite-provider.ts",
-			import.meta.url,
+		const sqliteSetup = pathToFileURL(
+			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		);
 		const child = spawn(
 			process.execPath,
