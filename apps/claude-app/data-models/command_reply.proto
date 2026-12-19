@@ -17,3 +17,10 @@ message CommandSettings {
   string project = 1;
   string camp = 2;
 }
+
+message CallFailure {
+  string code = 1;
+  optional string message = 2;
+  optional bool retryable = 3;
+  optional google.protobuf.Struct result = 4;
+}
