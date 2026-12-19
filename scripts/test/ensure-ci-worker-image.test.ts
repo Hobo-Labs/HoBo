@@ -15,6 +15,7 @@ import {
 	classifyWorkerManifestInspect,
 	DEFAULT_WORKER_PULL_BUDGET_SEC,
 	ensureCiWorkerImage,
+	ghcrActor,
 	ghcrWorkerPullable,
 	materializeCiWorkerImageOnly,
 	materializeCiWorkerImageResult,
@@ -2398,5 +2399,17 @@ describe("ensure-ci-worker-image", () => {
 				/docker (?:manifest inspect|pull) /u,
 			);
 		});
+	});
+});
+
+describe("ghcrActor", () => {
+	it("defaults only a missing actor and refuses a blank one", () => {
+		assert.equal(ghcrActor({}), "github-actions");
+		assert.equal(ghcrActor({ GITHUB_ACTOR: "" }), "github-actions");
+		assert.equal(ghcrActor({ GITHUB_ACTOR: "octocat" }), "octocat");
+		assert.throws(
+			() => ghcrActor({ GITHUB_ACTOR: "  " }),
+			/GITHUB_ACTOR is invalid/,
+		);
 	});
 });

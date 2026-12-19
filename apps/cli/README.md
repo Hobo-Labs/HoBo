@@ -57,6 +57,8 @@ to a remote broker. Use a local component host. If hosting fails, run
 | Review files offline | `hobo inspect source --cwd ./dist --json` |
 | Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
 | Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| See the running local deployment, its URL and Camp | `hobo inspect --cwd ./dist --json` |
+| Confirm drift has nothing to compare for a local lease | `hobo drift --cwd ./dist --json` |
 | Stop the local deployment | `hobo down --cwd ./dist` |
 
 Read `data.staticSite` for the entry file, file count and total bytes.
@@ -572,6 +574,13 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+
+Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
+control port, the CD listener, fleet pairing and the GitHub App callback)
+answers through `guardLoopbackRequests` from `@hobo/core/loopback`. A request
+whose `Host` is not a loopback name on the listener's port gets 421, and a
+foreign `Origin` gets 403. The GitHub App callback also accepts its tunnel's
+public origin.
 
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
@@ -1285,6 +1294,8 @@ const { report, yards } = registerLocalSubstrateYards({
   only host access. Discovery itself is **pure over the injected probes**: no
   `process.env`, no `execSync`, no network, no clock, no randomness. Tests
   describe a whole machine as data.
+  The parsed `env` keeps only string values and is built from entries, so
+  a variable named `__proto__` stays data.
 - `discoverLocalSubstrates(probes, { now? })` — frozen report, one finding per
   kind, sorted by kind. Two calls with the same probes are deep-equal.
 - `localSubstrateYards(report, { observations? })` / `registerLocalSubstrateYards`
@@ -1553,7 +1564,8 @@ the `extends` paths point there. Those files are part of the digest, so a
 change to a shared base needs a new approval. A base outside the project that
 sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
 `outDir`, `include`, `files`, `exclude` or `references`) is refused, because
-its paths would change meaning in the copy.
+its paths would change meaning in the copy. A path collected twice with
+different contents or mode stops the copy instead of keeping the later one.
 
 ```mermaid
 stateDiagram-v2
@@ -1713,7 +1725,7 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
 | `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
 
 A journal that cannot be opened makes the read fail. It never answers as

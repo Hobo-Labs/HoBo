@@ -513,13 +513,17 @@ export function githubReader(input: {
 }
 
 export function ledgerMessage(scan: LedgerScan, nowMs: number): string {
-	const labels: Record<string, { minutes: number; lastPickupAtMs?: number }> =
-		{};
-	for (const [label, minutes] of Object.entries(scan.minutes)) {
-		const pickup = scan.state.lastPickupAtMs[label];
-		labels[label] =
-			pickup === undefined ? { minutes } : { minutes, lastPickupAtMs: pickup };
-	}
+	const labels = Object.fromEntries(
+		Object.entries(scan.minutes).map(([label, minutes]) => {
+			const pickup = scan.state.lastPickupAtMs[label];
+			return [
+				label,
+				pickup === undefined
+					? { minutes }
+					: { minutes, lastPickupAtMs: pickup },
+			];
+		}),
+	);
 	return JSON.stringify({
 		v: 1,
 		kind: PROVIDER_LEDGER_KIND,

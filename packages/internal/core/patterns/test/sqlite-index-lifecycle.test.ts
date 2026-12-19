@@ -22,6 +22,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -190,6 +191,25 @@ describe("openPatternIndex", () => {
 			vocabulary,
 		});
 		expect(index.driver).toBeDefined();
+	});
+
+	it("refuses a file whose catalog_meta lists one key twice", () => {
+		const path = join(dir(), "duplicate-meta.sqlite");
+		const driver = createNodeSqliteDriver({ path });
+		driver.exec(
+			"CREATE TABLE catalog_meta (key TEXT NOT NULL, value TEXT NOT NULL);",
+		);
+		const insert = driver.prepare(
+			"INSERT INTO catalog_meta(key, value) VALUES (?, ?)",
+		);
+		insert.run("catalog_digest", "first");
+		insert.run("catalog_digest", "second");
+		insert.run("vocabulary_digest", "v");
+		insert.run("encoder_id", "e");
+		driver.close();
+		expect(() => openPatternIndex({ path })).toThrow(
+			/catalog_meta catalog_digest twice/u,
+		);
 	});
 
 	it("builds in memory when no path is given at all", () => {

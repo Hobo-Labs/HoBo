@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { NeonProviderError } from "../src/errors.js";
 import {
@@ -7,9 +7,16 @@ import {
 	createGuardedTransport,
 	DEFAULT_TRANSPORT_POLICY,
 } from "../src/transport.js";
-import { createStubTransport } from "./harness.js";
+import {
+	createStubTransport,
+	FIXTURE_DATABASE_ID,
+	neonApi,
+	verifyNeonApisHonouredPact,
+} from "./harness.js";
 
-const OK = { status: 200, body: "{}" };
+afterEach(verifyNeonApisHonouredPact);
+
+const OBSERVE_URL = `https://neon.new/api/v1/database/${FIXTURE_DATABASE_ID}`;
 
 describe("assertAllowedEndpoint", () => {
 	it("accepts the documented official endpoint", () => {
@@ -72,19 +79,21 @@ describe("createGuardedTransport", () => {
 	});
 
 	it("refuses a request that asks for more than the policy cap", async () => {
-		const transport = createGuardedTransport(createStubTransport([OK]), {
+		const inner = neonApi();
+		const transport = createGuardedTransport(inner.transport, {
 			...DEFAULT_TRANSPORT_POLICY,
 			maxResponseBytes: 512,
 		});
 		await expect(
 			transport.request({
 				method: "GET",
-				url: "https://neon.new/api/v1/database/x",
+				url: OBSERVE_URL,
 				headers: {},
 				timeoutMs: 1000,
 				maxResponseBytes: 4096,
 			}),
 		).rejects.toThrowError(/exceeds the policy cap/u);
+		expect(inner.requests).toHaveLength(0);
 	});
 
 	it("rejects an over-large declared content-length before reading further", async () => {
@@ -105,15 +114,15 @@ describe("createGuardedTransport", () => {
 	});
 
 	it("refuses a caller timeout above the policy ceiling instead of clamping", async () => {
-		const inner = createStubTransport([OK]);
-		const transport = createGuardedTransport(inner, {
+		const inner = neonApi();
+		const transport = createGuardedTransport(inner.transport, {
 			...DEFAULT_TRANSPORT_POLICY,
 			timeoutMs: 2000,
 		});
 		await expect(
 			transport.request({
 				method: "GET",
-				url: "https://neon.new/api/v1/database/x",
+				url: OBSERVE_URL,
 				headers: {},
 				timeoutMs: 10 * 60 * 1000,
 				maxResponseBytes: 1024,
@@ -123,14 +132,14 @@ describe("createGuardedTransport", () => {
 	});
 
 	it("passes a within-policy timeout through untouched", async () => {
-		const inner = createStubTransport([OK]);
-		const transport = createGuardedTransport(inner, {
+		const inner = neonApi();
+		const transport = createGuardedTransport(inner.transport, {
 			...DEFAULT_TRANSPORT_POLICY,
 			timeoutMs: 2000,
 		});
 		await transport.request({
 			method: "GET",
-			url: "https://neon.new/api/v1/database/x",
+			url: OBSERVE_URL,
 			headers: {},
 			timeoutMs: 1500,
 			maxResponseBytes: 1024,
@@ -141,37 +150,35 @@ describe("createGuardedTransport", () => {
 
 describe("createFetchTransport", () => {
 	it("uses only the injected fetch and never follows redirects", async () => {
+		const api = neonApi();
 		const calls: RequestInit[] = [];
-		const fetchImpl: typeof globalThis.fetch = async (_input, init) => {
+		const fetchImpl: typeof globalThis.fetch = async (input, init) => {
 			calls.push(init ?? {});
-			return new Response("{}", {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+			return await api.fetchImpl(input, init);
 		};
 		const transport = createFetchTransport({ fetchImpl });
 		const response = await transport.request({
 			method: "GET",
-			url: "https://neon.new/api/v1/database/x",
+			url: OBSERVE_URL,
 			headers: { accept: "application/json" },
 			timeoutMs: 1000,
 			maxResponseBytes: 1024,
 		});
 		expect(response.status).toBe(200);
+		expect(JSON.parse(response.body)).toMatchObject({ status: "UNCLAIMED" });
 		expect(calls[0]?.redirect).toBe("manual");
+		expect(api.gets).toHaveLength(1);
 	});
 
 	it("reports a dropped request as ambiguous, never as a failure to create", async () => {
-		const fetchImpl: typeof globalThis.fetch = async () => {
-			throw new Error("socket hang up");
-		};
-		const transport = createFetchTransport({ fetchImpl });
+		const api = neonApi({ faults: [{ at: 0, fault: "network-error" }] });
+		const transport = createFetchTransport({ fetchImpl: api.fetchImpl });
 		try {
 			await transport.request({
 				method: "POST",
 				url: "https://neon.new/api/v1/database",
-				headers: {},
-				body: "{}",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ ref: "hobo-test" }),
 				timeoutMs: 50,
 				maxResponseBytes: 1024,
 			});

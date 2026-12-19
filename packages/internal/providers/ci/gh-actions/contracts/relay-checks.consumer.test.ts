@@ -49,10 +49,10 @@ it("reads what a runner-less check needs through every declared GitHub interacti
 			unmatched.push(path);
 			return Response.json({ message: "unmatched" }, { status: 500 });
 		}
-		const query: Record<string, string[]> = {};
+		const query = new Map<string, string[]>();
 		for (const [name, value] of url.searchParams)
-			query[name] = [...(query[name] ?? []), value];
-		expect(query).toEqual(entry.request.query ?? {});
+			query.set(name, [...(query.get(name) ?? []), value]);
+		expect(Object.fromEntries(query)).toEqual(entry.request.query ?? {});
 		matched.add(entry.description);
 		const { body } = entry.response;
 		return body instanceof Object

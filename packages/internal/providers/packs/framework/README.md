@@ -96,6 +96,8 @@ A pack that declares `persistence.requirement: "required"` must expose a
 **required** `volume-name` configuration key, and `parsePackConfiguration` raises
 `PACK_PERSISTENCE_REQUIRED` when a declared volume has no storage bound. A volume
 with `externalStorageAllowed: false` cannot be satisfied by an external store.
+A volume bound twice to the same storage is one binding; bound to two different
+storages it raises `PACK_CONFIGURATION_INVALID` instead of keeping either.
 Defaulting to container-local scratch space is how a database silently becomes
 ephemeral, so there is no default to fall through to.
 
@@ -126,7 +128,9 @@ restarts. Cases declare what they need, and `offlineCases` /`containerCases` spl
 the suite so a default run never depends on a container runtime being installed.
 `createReplayConformanceRunner` answers from recorded outcomes and treats an
 unrecorded step as an error rather than an implicit pass, which is what keeps the
-mandatory lane deterministic. The opt-in lane supplies a runner that really talks
+mandatory lane deterministic. Two different outcomes recorded for one step raise
+`PACK_CONFORMANCE_FAILED` when the runner is built; an identical repeat is one
+outcome. The opt-in lane supplies a runner that really talks
 to a container runtime.
 
 ## Parse, don't validate

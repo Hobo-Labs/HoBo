@@ -24,7 +24,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 		throw new MessagingParseError("DaprComponentSpec", "object", json);
 	}
 	const src = json;
-	const metadata: Record<string, string> = {};
+	const metadata: [string, string][] = [];
 	const rawMeta = isJsonObject(src.metadata) ? src.metadata : {};
 	for (const [k, v] of Object.entries(rawMeta)) {
 		if (FORBIDDEN_META.includes(k)) {
@@ -34,7 +34,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 				v,
 			);
 		}
-		metadata[k] = String(v);
+		metadata.push([k, String(v)]);
 	}
 	const scopes = Array.isArray(src.scopes)
 		? src.scopes.map((s) => String(s))
@@ -43,7 +43,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 		name: String(src.name ?? ""),
 		type: String(src.type ?? ""),
 		version: String(src.version ?? "v1"),
-		metadata,
+		metadata: Object.fromEntries(metadata),
 		scopes,
 	});
 }
