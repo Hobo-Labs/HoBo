@@ -1,4 +1,5 @@
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle } from "@hobo/bindles";
 import { parseScheduleId } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
@@ -11,7 +12,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { createRivetSchedulerMapper } from "../src/rivet-scheduler-mapper.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 
