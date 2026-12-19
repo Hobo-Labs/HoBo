@@ -53,13 +53,14 @@ export function createOciCalls(
 		globalFlags: readonly string[];
 	}>,
 ): OciCalls {
-	const base = ["--root", options.stateRoot, ...options.globalFlags];
+	const base = [`--root=${options.stateRoot}`, ...options.globalFlags];
 
 	async function remove(id: string): Promise<void> {
 		const answer = await collect(options.binary, [
 			...base,
 			"delete",
 			"--force",
+			"--",
 			id,
 		]);
 		if (
@@ -91,10 +92,9 @@ export function createOciCalls(
 							...base,
 							"run",
 							"--detach",
-							"--bundle",
-							bundle,
-							"--pid-file",
-							pidFile,
+							`--bundle=${bundle}`,
+							`--pid-file=${pidFile}`,
+							"--",
 							id,
 						],
 						{ stdio: ["ignore", log, log] },
@@ -118,7 +118,7 @@ export function createOciCalls(
 			return new Promise((resolve, reject) => {
 				const child = spawn(
 					options.binary,
-					[...base, "exec", "--process", processFile, id],
+					[...base, "exec", `--process=${processFile}`, "--", id],
 					{ stdio: ["pipe", "pipe", "pipe"] },
 				);
 				let killer: NodeJS.Timeout | undefined;
@@ -149,7 +149,7 @@ export function createOciCalls(
 			return new Promise((resolve, reject) => {
 				const child = spawn(
 					options.binary,
-					[...base, "run", "--bundle", bundle, id],
+					[...base, "run", `--bundle=${bundle}`, "--", id],
 					{ stdio: ["pipe", "pipe", "pipe"] },
 				);
 				let stderr = "";

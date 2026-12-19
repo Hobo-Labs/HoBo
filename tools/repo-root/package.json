@@ -1,0 +1,30 @@
+{
+	"name": "@hobo/repo-root",
+	"version": "0.0.1",
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"description": "Finds the HoBo repository root by walking up to pnpm-workspace.yaml, and resolves the pinned cue binary from it, so tests and tooling never count `..` levels from a package.",
+	"files": [
+		"LICENSE",
+		"dist",
+		"data-models"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"scripts": {
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@types/node": "^22.15.29",
+		"vitest": "^5.1.2"
+	}
+}
