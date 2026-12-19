@@ -340,6 +340,10 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+A host that opened the owner's secret store passes the App private key and
+webhook secret in memory as `startRelayWithAgentFromEnvironment(env, { secrets })`;
+the relay and the agent's GitHub transport both use them, and the entry tests
+start the relay that way, with no key or secret file.
 It starts only as the process's own entry: a bundle that includes this module,
 such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
 `runsAsEntry` then never starts the relay.
