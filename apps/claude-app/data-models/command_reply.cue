@@ -16,3 +16,19 @@ import "strings"
 	project: string & strings.MaxRunes(1024)
 	camp:    string & strings.MaxRunes(128)
 }
+
+#CallFailure: {
+	code:       string & strings.MinRunes(1) & strings.MaxRunes(64)
+	message?:   string
+	retryable?: bool
+	result?: {
+		content?: [...{
+			type:  string
+			text?: string
+			...
+		}]
+		payload?: _
+		...
+	}
+	...
+}

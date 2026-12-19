@@ -579,6 +579,326 @@
 					"status": {}
 				}
 			}
+		},
+		{
+			"description": "read a Secret that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "secrets \"api-credentials\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Secret from the host's custody",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/secrets",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4201",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Secret it created",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4201",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "read a Secret whose type is not the one requested",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4199",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "kubernetes.io/dockerconfigjson",
+					"data": {
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "merge-patch a rotated Secret's data",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/merge-patch+json"
+				},
+				"body": {
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YS1jb21wbGV0ZWx5LWRpZmZlcmVudC1zZWNyZXQ="
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4202",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YS1jb21wbGV0ZWx5LWRpZmZlcmVudC1zZWNyZXQ="
+					}
+				}
+			}
+		},
+		{
+			"description": "delete the Secret",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete a Secret that is already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "secrets \"api-credentials\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "read a Job created from an earlier pod template",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/jobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000008",
+						"resourceVersion": "3900",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:0.9.0"
+									}
+								]
+							}
+						},
+						"backoffLimit": 6,
+						"completions": 1,
+						"parallelism": 1
+					},
+					"status": {
+						"succeeded": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "read a PersistentVolumeClaim bound at a smaller size",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000009",
+						"resourceVersion": "3910",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						},
+						"volumeMode": "Filesystem"
+					},
+					"status": {
+						"phase": "Bound"
+					}
+				}
+			}
 		}
 	],
 	"metadata": {

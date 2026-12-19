@@ -48,6 +48,8 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
 
+After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies the root `pnpm.overrides` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `@alchemy.run/cloudflare-runtime>workerd`, fails with `ETARGET`.
+
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
 manifests and explicit install targets. Optional and multi-version packages
@@ -131,6 +133,7 @@ The **CLI + PWA pipeline pulls the SDK's OCI artifact**. It never rebuilds the S
 
 - Sparse checkout cones are canonical in [`scripts/lib/release-sparse-cone.mts`](../../scripts/lib/release-sparse-cone.mts); [`scripts/test/release-sparse-cone.test.ts`](../../scripts/test/release-sparse-cone.test.ts) fails when a workflow cone omits root vitest setup files (`test/setup/`), pins inputs (`tools/pins/siblings.json`), OCI contract paths derived from `deploy/release/oci-images.json` and the release contract vitest suite, or directory cones from `releaseOciInputSparseCones()` required by the OCI detector's scoped git reads.
 - The release lanes' `paths` include runner contract scripts (`scripts/lib/ci-runner-contract.mts`, `scripts/ci/runner-preflight.mts`, `.github/actions/ci-runner-preflight/`) so preflight fixes re-run the static contract jobs.
+- Release scripts in `scripts/release/` hand a child process a value from data only where its parser cannot read it as a flag: bound to its option (`--cache=<dir>`, `--file=<archive>`, `--tag=<ref>`), after `--` for docker, tar, mise, bash and node script operands, after `--end-of-options` for git revisions and remotes, or as the child's `cwd` in place of `git -C`.
 - Changed shell scripts in deploy/release/CI paths must pass `bash -n` and `shellcheck` via `pnpm run lint:shell:changed` (shellcheck is pinned in `mise.lock` and invoked with `mise exec`, not the host PATH; release contract preflight runs `mise install` before the runner contract). The `release-contract` lane diffs shell changes with `--base=HEAD^1` (the merge base tip already in the clone), not `origin/main`. A changed script the sparse checkout leaves out (git marks it skip-worktree) is skipped rather than reported missing. The HoBo CI Fabric `CI runner image (mise oci)` job runs `ci-runner-preflight`, then `pnpm-store` + root `pnpm install --ignore-scripts` (the checkout has no ts-autocode submodule), then `lint:shell:changed --base=HEAD~1` before `build.sh`.
 
 The main-train relevance gate uses its own conservative changed-path policy; it
@@ -231,7 +234,7 @@ Multi-arch builds are **native-only** on `hobo` runners (amd64 or arm64 per box)
 
 The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependencies and the release CLI in one Turbo graph. Astro checks and builds the site. The assembled site includes `.nojekyll`, and the browser WIT runtime. Its examples and landing page run against the built files before upload. The build attests a manifest binding the source SHA, site tree, and release CLI archive.
 
-The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo Freight. Candidate and stable use the same artifact and Freight journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
+The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo Freight. `gh attestation verify` receives the repository, signer workflow and source digest as `--flag=<value>` and the manifest path after `--`, so no value is read as another flag. Candidate and stable use the same artifact and Freight journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
 
 ### Signing, SBOM, and provenance
 
