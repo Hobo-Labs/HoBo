@@ -251,6 +251,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/vercel-yard
