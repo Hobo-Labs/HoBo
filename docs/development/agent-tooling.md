@@ -760,6 +760,11 @@ removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), an
 --frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
 importer at the snapshot the workspace resolves, or run
 `pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
+Keep every dependency map in `pnpm-lock.yaml` in the order pnpm writes it. A
+hand-merged entry out of order is still a valid lockfile, but pnpm writes
+`node_modules/.pnpm/lock.yaml` sorted, and `hobo-mcp` reinstalls the workspace
+on every start while the two files differ. `scripts/test/pnpm-lock-order.test.ts`
+names the misplaced entry; move it, or run `pnpm install --lockfile-only`.
 After dependency bumps, run `pnpm dedupe` so transitive packages that several
 ranges can share collapse onto one version; a plain install keeps whatever
 older versions the lockfile already holds.
