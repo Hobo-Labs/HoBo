@@ -69,15 +69,15 @@ export function parsePostgresConnectionUri(
 			"provider connection string does not carry a role name",
 		);
 	}
-	const parameters: Record<string, string> = {};
+	const parameters = new Map<string, string>();
 	for (const [key, parameterValue] of url.searchParams.entries()) {
 		if (!/^[a-z_][a-z0-9_]{0,63}$/u.test(key)) continue;
 		// A connection parameter is not a credential today, but `password=` is
 		// a legal libpq keyword, so it is dropped rather than republished.
 		if (key === "password" || key === "passfile") continue;
-		parameters[key] = parameterValue.slice(0, 128);
+		parameters.set(key, parameterValue.slice(0, 128));
 	}
-	const sslmode = parameters.sslmode;
+	const sslmode = parameters.get("sslmode");
 	const tls =
 		sslmode === undefined ? true : sslmode !== "disable" && sslmode !== "allow";
 
@@ -87,7 +87,7 @@ export function parsePostgresConnectionUri(
 		database,
 		username,
 		tls,
-		parameters: Object.freeze(parameters),
+		parameters: Object.freeze(Object.fromEntries(parameters)),
 		hasPassword: url.password !== "",
 	};
 }

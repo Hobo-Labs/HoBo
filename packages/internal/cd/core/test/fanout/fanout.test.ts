@@ -202,6 +202,33 @@ describe("fan-out: failure budget (§10 WP23 row 2)", () => {
 		expect(h.telemetry.count(FANOUT_METRIC.rolledBack)).toBe(9);
 	});
 
+	it("a rolled-back Camp keeps the reasons it failed for", async () => {
+		const h = harness();
+		const decision = decisionOf(400, 40);
+		addCamps(h, decision);
+		const failing = new Set(
+			Array.from({ length: 9 }, (_, i) => `c${String(i * 4).padStart(3, "0")}`),
+		);
+		const started = await h.controller.start(
+			startInput(
+				decision,
+				fanoutOf({ maxFailuresPercent: 2, maxConcurrency: 40 }),
+			),
+			h.ctx,
+		);
+		if (!started.ok) throw new Error("start refused");
+		await drive(h, (campId) => (failing.has(campId) ? "fail" : "pass"));
+		const view = foldFanout(
+			h.store.events(CD_STREAMS.fanout(started.value.fanoutId)),
+		);
+		for (const campId of failing) {
+			const slot = view?.slots.get(campId);
+			expect(slot?.state).toBe("failed");
+			expect(slot?.rolledBack).toBe(true);
+			expect(slot?.reasons.length).toBeGreaterThan(0);
+		}
+	});
+
 	it("8 failures out of 400 at 2% stay within budget and the run completes", async () => {
 		const h = harness();
 		const decision = decisionOf(400, 40);

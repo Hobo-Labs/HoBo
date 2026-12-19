@@ -17,12 +17,12 @@ import {
 import { mustGet } from "../total-access.js";
 import type { TenantId } from "./tenant.js";
 
-function stringBagFrom(value: JsonObject) {
-	const bag: { [key: string]: string } = {};
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) bag[key] = entry;
-	}
-	return bag;
+function stringBagFrom(value: JsonObject): { [key: string]: string } {
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 export const MESSAGING_PORT_CONTRACT_VERSION = "hobo.messaging-port/v2";

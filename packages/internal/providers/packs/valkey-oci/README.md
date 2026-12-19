@@ -29,7 +29,8 @@ choose them for you.
 - `credentials.ts` — `provisionValkeyAuthCredential`: custody mints the
   `requirepass` value, this package receives a locator.
 - `request.ts` — `parseValkeyDeploymentRequest` / `buildValkeyDeployment`: the
-  parse boundary and the deployment entry point.
+  parse boundary and the deployment entry point. Configuration values accept only
+  the declared keys and are built with `Object.fromEntries`.
 - `deployment.ts` — `buildValkeyContainerSpec`: verified manifest plus parsed
   configuration in, container spec (including the rendered config file) out.
 - `binding.ts` — `buildValkeyBinding`: produces `binding.redis-protocol/v1`.

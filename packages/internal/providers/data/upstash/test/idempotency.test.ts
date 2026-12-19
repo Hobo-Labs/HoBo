@@ -262,3 +262,16 @@ describe("createUpstashClient.getMetrics", () => {
 		);
 	});
 });
+
+describe("createInMemoryIdempotencyStore", () => {
+	it("refuses a seed with two records for one key instead of keeping the last", () => {
+		assert.throws(
+			() =>
+				createInMemoryIdempotencyStore([
+					{ key: "k", state: "created", attemptedAtMs: 1, databaseId: "a" },
+					{ key: "k", state: "failed", attemptedAtMs: 2 },
+				]),
+			{ name: "DuplicateKeyConflict", key: "k" },
+		);
+	});
+});

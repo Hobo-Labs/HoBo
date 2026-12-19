@@ -336,6 +336,10 @@ page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.
 
+**Specs.** `createSecretCaptureApp` keys its specs by name. The same spec
+listed twice is kept once; two different specs that share a name are refused
+with `SECRET_CAPTURE_INVALID_INPUT`.
+
 **Channels.** The host's `initialize` capabilities decide: an MCP Apps host
 renders the form; a client with `elicitation.url` gets
 `URLElicitationRequiredError` (-32042) naming a `127.0.0.1` page this process

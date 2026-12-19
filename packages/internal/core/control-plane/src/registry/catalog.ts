@@ -7,6 +7,7 @@ import {
 	type JsonValue,
 	stableDigest,
 } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import {
 	featureMatcher,
@@ -440,9 +441,13 @@ export function resourceDefinitionRevisionFacts(
 	previous: readonly ResourceDefinition[],
 ) {
 	const definitions = parseRegisteredDefinitions(registration.data);
-	const prior = new Map(
-		previous.map((definition) => [definition.id, definition]),
+	const priorById = collectUnique(
+		previous,
+		(definition) => definition.id,
+		(first, second) => catalogHashOf([first]) === catalogHashOf([second]),
 	);
+	if (priorById.kind === "conflict") throw priorById.error;
+	const prior = priorById.entries;
 	const nextIds = new Set(definitions.map((definition) => definition.id));
 	const incompatible = previous
 		.filter((definition) => !nextIds.has(definition.id))

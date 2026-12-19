@@ -8,6 +8,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	FEATURE_FLAG_BACKEND_RANKS,
 	type FeatureFlagBackendRank,
@@ -294,9 +295,17 @@ export function createBuiltinExperimentAnalysis(): ExperimentAnalysisPort {
 	// SAFETY: builtin analysis port is ExperimentAnalysisPort at this boundary.
 	return Object.freeze({
 		analyze(experiment, assignments, exposedCount) {
-			const counts = new Map<string, number>(
-				experiment.variants.map((variant) => [variant, 0]),
+			const declared = collectUnique(
+				experiment.variants,
+				(variant: string) => variant,
+				() => false,
 			);
+			if (declared.kind === "conflict")
+				throw new TypeError(
+					`experiment ${experiment.name} declares variant ${declared.error.key} twice`,
+				);
+			const counts = new Map<string, number>();
+			for (const variant of declared.entries.keys()) counts.set(variant, 0);
 			for (const a of assignments) {
 				counts.set(a.variant, (counts.get(a.variant) ?? 0) + 1);
 			}
