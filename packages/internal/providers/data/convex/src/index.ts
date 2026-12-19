@@ -56,6 +56,7 @@ export {
 	type UnresolvedHostingProduct,
 } from "./delivery-coverage.js";
 export {
+	ConvexDeployCredentialsError,
 	ConvexDeployError,
 	type ConvexSpawn,
 	type ConvexSpawnResult,
@@ -147,12 +148,13 @@ export {
 } from "./impedance.js";
 export {
 	CONVEX_MANAGEMENT_API_BASE,
-	ConvexCredentialsError,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	type ConvexDeploymentInfo,
 	type ConvexDeploymentRequest,
 	type ConvexDeploymentType,
 	type ConvexManagementClient,
 	type ConvexManagementClientOptions,
+	ConvexManagementCredentialsError,
 	createConvexManagementClient,
 	describeConvexTarget,
 } from "./management-api.js";

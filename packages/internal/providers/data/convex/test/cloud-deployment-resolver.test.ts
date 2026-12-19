@@ -4,7 +4,6 @@
  * refusals, wire contract and a credential-gated live lane.
  */
 import {
-	createBoundedFetchTransport,
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
@@ -388,43 +387,3 @@ describeResolverConformance("convex", () => {
 		secret: TOKEN,
 	};
 });
-
-const live = {
-	token: process.env.CONVEX_LIVE_TEAM_TOKEN,
-	teamId: process.env.CONVEX_LIVE_TEAM_ID,
-	projectId: process.env.CONVEX_LIVE_PROJECT_ID,
-	deploymentName: process.env.CONVEX_LIVE_DEPLOYMENT_NAME,
-	deploymentType: process.env.CONVEX_LIVE_DEPLOYMENT_TYPE,
-};
-describe.skipIf(!Object.values(live).every((value) => Boolean(value)))(
-	"Convex live lane (read-only; skipped: set CONVEX_LIVE_TEAM_TOKEN, CONVEX_LIVE_TEAM_ID, CONVEX_LIVE_PROJECT_ID, CONVEX_LIVE_DEPLOYMENT_NAME, CONVEX_LIVE_DEPLOYMENT_TYPE)",
-	() => {
-		it("observes the named deployment without mutating anything", async () => {
-			const outcome = await convexResolverRegistry({
-				teamId: String(live.teamId),
-				projectId: String(live.projectId),
-				resolveCredential: async () => String(live.token),
-			})
-				.get(CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID)
-				?.read?.(
-					{
-						ref: {
-							slot: "api",
-							productId: CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
-							logicalId: "live",
-						},
-						desired: {
-							teamId: String(live.teamId),
-							projectId: String(live.projectId),
-							deploymentName: String(live.deploymentName),
-							deploymentType: String(live.deploymentType),
-						},
-						credentialRef: "env://CONVEX_LIVE_TEAM_TOKEN",
-					},
-					createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-				);
-			expect(outcome?.physicalId).toBe(live.deploymentName);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);

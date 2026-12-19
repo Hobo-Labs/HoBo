@@ -1,7 +1,5 @@
 import path from "node:path";
 
-import { ConvexCredentialsError } from "./management-api.js";
-
 export type ConvexSpawnResult = {
 	readonly exitCode: number;
 	readonly stdout: string;
@@ -40,6 +38,18 @@ export class ConvexDeployError extends Error {
 	}
 }
 
+export class ConvexDeployCredentialsError extends Error {
+	constructor() {
+		super(
+			"convex deploy is credential-gated: need a Convex deploy key from the owner " +
+				"store entry owner://CONVEX_DEPLOY_KEY (Convex Cloud) or " +
+				"CONVEX_SELF_HOSTED_URL + CONVEX_SELF_HOSTED_ADMIN_KEY (self-host). " +
+				"Route via secretRef / Yard token broker — never Bindle config.",
+		);
+		this.name = "ConvexDeployCredentialsError";
+	}
+}
+
 export function hasConvexCloudCredentials(input: {
 	readonly deployKey?: string;
 }): boolean {
@@ -70,7 +80,7 @@ export async function deployConvexApp(
 	);
 
 	if (!cloud && !selfHosted && !input.mock) {
-		throw new ConvexCredentialsError();
+		throw new ConvexDeployCredentialsError();
 	}
 
 	const deploymentName = input.deploymentName?.trim() || "hobo-swaghaus";
