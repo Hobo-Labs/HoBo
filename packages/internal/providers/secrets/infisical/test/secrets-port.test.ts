@@ -97,14 +97,48 @@ describe("the infisical SecretsPort", () => {
 	});
 });
 
-it("does not advertise unverified atomic creation for cloud or self-hosted servers", () => {
-	for (const siteUrl of [server.url, "https://app.infisical.com"]) {
-		const deploy = createInfisicalSecretsPort({
-			client: createInfisicalClient({
-				binding: parseInfisicalBinding({ siteUrl, ...scope }),
-				auth: oidcAuth({ identityId: "deploy-id", jwt: async () => JWT }),
-			}),
+describe("the infisical SecretsPort's create-only claim", () => {
+	it("creates a key only once: a second create-only sees the first", async () => {
+		const deploy = port("deploy-id");
+		expect(await deploy.createOnly?.("HOBO_CD_CLAIM_1", "first")).toEqual({
+			created: true,
+			versionId: "1",
 		});
-		expect(deploy.createOnly).toBeUndefined();
-	}
+		expect(await deploy.createOnly?.("HOBO_CD_CLAIM_1", "second")).toEqual({
+			created: false,
+		});
+		expect(await deploy.access("HOBO_CD_CLAIM_1")).toMatchObject({
+			material: "first",
+		});
+	});
+
+	it("lets exactly one of two racing create-only calls win", async () => {
+		const results = await Promise.all([
+			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "one"),
+			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "two"),
+		]);
+		expect(results.filter((result) => result?.created)).toHaveLength(1);
+		const winner = results[0]?.created ? "one" : "two";
+		expect(await port("relay-id").access("HOBO_CD_CLAIM_1")).toMatchObject({
+			material: winner,
+		});
+	});
+
+	it("refuses a rejected create when the key does not exist", async () => {
+		fake.fail(
+			(request) =>
+				request.method === "POST" &&
+				request.path.startsWith("/api/v4/secrets/"),
+			{ status: 400, body: { message: "Invalid request body" } },
+		);
+		await expect(
+			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "v"),
+		).rejects.toMatchObject({ code: "rejected" });
+	});
+
+	it("cannot claim through the relay's read-only identity", async () => {
+		await expect(
+			port("relay-id").createOnly?.("HOBO_CD_CLAIM_1", "v"),
+		).rejects.toMatchObject({ code: "forbidden" });
+	});
 });

@@ -99,7 +99,6 @@ import { createIdentityCommand } from "./identity-command.js";
 import { createImportCommand } from "./import-command.js";
 import { createIncidentCommand } from "./incident-command.js";
 import { createInspectCommand } from "./inspect-command.js";
-import { isJsonString } from "./json.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
 import { createBrokerAwareLoginCommand } from "./login-command.js";
@@ -115,10 +114,8 @@ import type { RelayOwnerSessions } from "./relay-owner-session.js";
 import { createReplayCommand } from "./replay-command.js";
 import { createRunbookCommand } from "./runbook-command.js";
 import {
-	createCloudNativeRuntimeCatalogEntry,
-	createLocalRuntimeCatalogEntry,
-	createOciRuntimeCatalogEntry,
-	createWasmRuntimeCatalogEntry,
+	createRuntimeInstallableFactory,
+	RUNTIME_INSTALL_IDS,
 } from "./runtime-catalog.js";
 import { createSandboxCommand } from "./sandbox-command.js";
 import { createSecretStoreProvider } from "./secret-store-providers.js";
@@ -237,12 +234,9 @@ registerInstallable("bitwarden", () => createSecretStoreProvider("bitwarden"));
 registerInstallable("1password", () => createSecretStoreProvider("1password"));
 registerInstallable("local", () => createLocalProvider());
 // Camp component-host runtimes (installable; broker hard-fails when missing).
-registerInstallable("runtime-local", () => createLocalRuntimeCatalogEntry());
-registerInstallable("runtime-wasm", () => createWasmRuntimeCatalogEntry());
-registerInstallable("runtime-oci", () => createOciRuntimeCatalogEntry());
-registerInstallable("runtime-cloud-native", () =>
-	createCloudNativeRuntimeCatalogEntry(),
-);
+for (const id of RUNTIME_INSTALL_IDS) {
+	registerInstallable(id, createRuntimeInstallableFactory(id));
+}
 
 export function ownerForFamily(
 	owner: OwnerChannel | undefined,
@@ -543,14 +537,10 @@ export function createComposedHoboCli(
 					: {
 							resolveRuntime: resolveProjectDevRuntime,
 							serveProject: async ({ projectDir, port, emitProgress }) => {
-								const hoboHome = process.env.HOBO_HOME;
 								const hostEnv = process.env.HOBO_YARD_HOST;
 								const serve = await serveProjectOnLocalYard({
 									projectDir,
 									...(port !== undefined ? { port } : undefined),
-									...(isJsonString(hoboHome) && hoboHome.length > 0
-										? { hoboHome }
-										: undefined),
 									...(hostEnv !== undefined
 										? { componentHost: normalizeComponentHostKind(hostEnv) }
 										: undefined),

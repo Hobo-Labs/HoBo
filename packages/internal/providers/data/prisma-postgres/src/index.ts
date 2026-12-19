@@ -115,7 +115,6 @@ export {
 	type CreateDbOutputMode,
 	type PrismaCliFailure,
 	type PrismaCreateResult,
-	parseCreateDbHumanV1,
 	parseCreateDbJson,
 	providerErrorForCliFailure,
 } from "./output.js";

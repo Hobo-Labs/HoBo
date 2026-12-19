@@ -178,6 +178,32 @@ describe("Agent37 sandbox lifecycle", () => {
 		await expect(driver.discover(name)).rejects.toThrow(/not found/);
 	});
 
+	it("discovers an instance sized from the lease when the pool sets no CPU", async () => {
+		const { client, fake } = await fixture();
+		const { cpu: _cpu, ...sized } = pool;
+		const driver = createAgent37SandboxDriver({
+			client,
+			pool: { ...sized, memory: 8 },
+		});
+		await driver.create({ ...configuration, vcpus: 4 });
+		const instance = fake.state.instances[0];
+		expect(instance?.resources.cpu).toBe(4);
+		await expect(driver.discover(name)).resolves.toEqual({
+			sessionId: instance?.id,
+		});
+	});
+
+	it("sizes an instance to a documented Agent37 size when the pool sets neither CPU nor memory", async () => {
+		const { client, fake } = await fixture();
+		const { cpu: _cpu, memory: _memory, ...open } = pool;
+		const driver = createAgent37SandboxDriver({ client, pool: open });
+		await driver.create({ ...configuration, vcpus: 4 });
+		expect(fake.state.instances[0]?.resources).toMatchObject({
+			cpu: 4,
+			memoryGb: 8,
+		});
+	});
+
 	it("fails discovery when an existing instance template changed", async () => {
 		const { driver, fake } = await fixture();
 		await driver.create(configuration);

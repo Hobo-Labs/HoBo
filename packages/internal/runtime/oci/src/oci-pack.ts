@@ -142,10 +142,11 @@ export function deploymentManifests(options: {
 	];
 }
 
-function sanitizeK8sName(name: string): string {
+export function sanitizeK8sName(name: string): string {
 	const cleaned = name
 		.toLowerCase()
 		.replace(/[^a-z0-9-]/g, "-")
+		.slice(0, 63)
 		.replace(/^-+|-+$/g, "");
-	return cleaned.length > 0 ? cleaned.slice(0, 63) : "component";
+	return cleaned.length > 0 ? cleaned : "component";
 }

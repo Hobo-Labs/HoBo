@@ -6,7 +6,7 @@ import {
 	parseObservationPage,
 } from "./_generated/cue/mcp_observations/parse.js";
 import type {
-	Observation,
+	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
 import { auditWindow } from "./audit-window.js";
@@ -41,7 +41,7 @@ export type ObservationProjection = (request: {
 	after: number;
 	limit: number;
 	signal: AbortSignal;
-}) => Promise<{ rows: readonly Observation[]; more: boolean }>;
+}) => Promise<{ rows: readonly ObservationRow[]; more: boolean }>;
 
 export type ObservationProjections = Partial<
 	Record<ObservationSource, ObservationProjection>
