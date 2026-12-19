@@ -265,7 +265,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   dependencies: 47 of 226 projects on 2026-12-17. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
-  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs;
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  It adds `@hobo/schema-tools` when an affected package’s build, check or test
+  script runs it, as a `test:schema` script does;
   a whole-workspace affected plan keeps the full install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
@@ -684,8 +686,11 @@ gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
 (the tested merge revision outside a stack). The
-gate reports the required check names on the top layer's head. Lower layers are
-validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+gate reports the required check names on the top layer's head and on the head of
+every layer below it that the top layer's head contains, found by following each
+layer's base branch down to `main`. GitHub's stacked merge refuses a stack while
+any layer lacks the required checks, so without them on the lower layers a stack
+could land only one layer at a time. Lower layers are validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
 against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
 workspace package and the stack as a whole spans several. Deletions count the
 same way as edits at each layer: a stack whose layers each delete files in a
@@ -777,6 +782,10 @@ Workspace shard batches share one prerequisite build even with a single test wor
 Each remaining shard runs against those build outputs with isolated scratch space
 and with Turbo test-result replay disabled. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
+The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
+and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
+while the other runs, and takes the next unrelated command instead. Two engines on one runner
+saturated its storage and stalled every other suite on the box (HOBO-1240).
 The workspace checkpoint model and the
 native Turbo shard fixture cover the build barrier and the worker limit.
 

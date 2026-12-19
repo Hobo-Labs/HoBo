@@ -63,11 +63,12 @@ function validateKeyPath(keyPath: readonly string[], kind: string): void {
 }
 
 function cloneJsonObject(obj: JsonObject): MutableJsonDocument {
-	const out: MutableJsonDocument = {};
+	const kept: [string, JsonValue][] = [];
 	for (const [key, val] of Object.entries(obj)) {
-		if (val !== undefined && !FORBIDDEN_KEY_SEGMENTS.has(key)) out[key] = val;
+		if (val !== undefined && !FORBIDDEN_KEY_SEGMENTS.has(key))
+			kept.push([key, val]);
 	}
-	return out;
+	return Object.fromEntries(kept);
 }
 
 function parseJsonDocument(source: string, label: string): JsonObject {

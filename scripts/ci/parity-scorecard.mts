@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 
 export const FEATURES_DIR = "test/features/ci-parity";
 export const CASES_FILE = `${FEATURES_DIR}/cases.json`;
@@ -268,7 +269,11 @@ export function renderScorecard(
 	catalog: ParityCatalog,
 	rows: readonly CaseRow[],
 ): string {
-	const byId = new Map(rows.map((row) => [row.id, row]));
+	const byId = uniqueEntries(
+		rows,
+		(row) => row.id,
+		() => false,
+	);
 	const lines = [
 		"---",
 		"type: CI Reference",

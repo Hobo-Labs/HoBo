@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { JsonObject } from "../src/json.js";
+import { checksFromReports } from "../src/live/index.js";
 
 import {
 	ANONYMOUS_CONFORMANCE_SCHEMA,
@@ -502,5 +503,20 @@ describe("the suites cover every check they declare", () => {
 				(key) => !source.includes(`${namespace}.${key}`),
 			),
 		).toEqual([]);
+	});
+});
+
+describe("checksFromReports", () => {
+	it("keeps a check named __proto__ as data", async () => {
+		const reports = await runAnonymousConformance(REFERENCE_ANONYMOUS_PORTS, {
+			subjectId: "reference.claimable-postgres",
+		});
+		const checks = checksFromReports(
+			reports.map((report) => ({
+				...report,
+				checks: JSON.parse('{"__proto__":"pass"}'),
+			})),
+		);
+		expect(Object.entries(checks)).toEqual([["__proto__", "pass"]]);
 	});
 });
