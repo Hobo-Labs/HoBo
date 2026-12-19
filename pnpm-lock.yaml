@@ -3700,6 +3700,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../../data/kv
+      '@hobo/fleet-authority':
+        specifier: workspace:*
+        version: link:../../../fleet/authority
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
