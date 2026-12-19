@@ -121,7 +121,7 @@ describe("deps layer linking", () => {
 			const env = {
 				...process.env,
 				HOBO_CI_DEPS_LAYER: key,
-				HOBO_CI_DEPS_EXPECTED_KEY: key,
+				HOBO_CI_DEPS_EXPECTED_DIGEST: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
 			};
 			const missing = run(
@@ -243,11 +243,11 @@ describe("deps layer linking", () => {
 			const env = {
 				...process.env,
 				HOBO_CI_DEPS_LAYER: key,
-				HOBO_CI_DEPS_EXPECTED_KEY: key,
+				HOBO_CI_DEPS_EXPECTED_DIGEST: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
 			};
 			for (const override of [
-				{ HOBO_CI_DEPS_EXPECTED_KEY: "wrong" },
+				{ HOBO_CI_DEPS_EXPECTED_DIGEST: "wrong" },
 				{ HOBO_CI_DEPS_LAYER: "wrong" },
 			]) {
 				const stale = run(process.execPath, [script, "link"], checkout, {
@@ -355,7 +355,7 @@ describe("deps layer linking", () => {
 			} = process.env;
 			const env = {
 				...inherited,
-				HOBO_CI_DEPS_EXPECTED_KEY: key,
+				HOBO_CI_DEPS_EXPECTED_DIGEST: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
 			};
 			const linked = run(

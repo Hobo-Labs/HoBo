@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	createAtomicDocumentEngine,
 	encodeRecordKey,
@@ -19,8 +20,6 @@ import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	createRivetDocumentRecordBinding,
 	createRivetHttpDocumentApplication,

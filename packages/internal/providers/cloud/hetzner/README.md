@@ -186,3 +186,13 @@ XML once and acts on it:
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+`test/hosting-lifecycle.test.ts` drives the server resolver through `pactBackedTransport` over
+`contracts/provider-hetzner-cloud-servers.pact.json`, a hand-authored pact written from the
+[Hetzner Cloud API reference](https://docs.hetzner.cloud/reference/cloud#servers) for
+`GET /v1/servers?name=`, `GET`/`PUT`/`DELETE /v1/servers/{id}` and `POST /v1/servers`, with
+synthetic ids and a synthetic token. No provider has verified this pact. Each world must end
+with no unmatched call and no fidelity violation. A recorded `PUT` of the server's labels moves
+the world to the relabelled read, and the two responses the documented API never sends (a list
+holding `null` and a pinned read answering another id) replace only the body of a call that
+first matched the pact.
