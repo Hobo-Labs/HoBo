@@ -4,6 +4,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { mustGet } from "@hobo/core/total-access";
 import {
 	CONNECTION_EVENTS,
@@ -666,7 +667,10 @@ export class ConnectionService {
 
 		if (!existing) return;
 		if (existing.status === "revoked") return;
-		if (event.type !== CONNECTION_EVENTS.Revoked && event.seq <= existing.seq)
+		if (
+			event.type !== CONNECTION_EVENTS.Revoked &&
+			compareSequences(sequence(event.seq), sequence(existing.seq)) <= 0
+		)
 			return;
 
 		if (event.type === CONNECTION_EVENTS.Authorized) {
