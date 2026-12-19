@@ -73,6 +73,27 @@ describe("budget selection across imported targets", () => {
 		expect(held.reason).toBe("incumbent-held-hysteresis");
 	});
 
+	it("accepts one offer listed twice and refuses two offers for one target", () => {
+		const repeated = selectBudgetTarget({
+			offers: [second, second, first],
+			budgetCeilingMicros: 10,
+		});
+		expect(repeated.selected).toBe(second);
+		expect(repeated.fallback).toBe(first);
+		expect(() =>
+			selectBudgetTarget({
+				offers: [second, { ...second, estimatedMonthlyCostMicros: 1 }],
+				budgetCeilingMicros: 10,
+			}),
+		).toThrow(
+			expect.objectContaining({
+				name: "TypeError",
+				message: "budget offers must declare each target once",
+				cause: expect.objectContaining({ name: "DuplicateKeyConflict" }),
+			}),
+		);
+	});
+
 	it("rejects string-only target declarations", () => {
 		const invalid = [undefined, null, "provider-id"] as const;
 		expectTypeOf<

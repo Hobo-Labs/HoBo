@@ -274,9 +274,12 @@ function adjust(value, steps, usage, at) {
 }
 function estimate(request, offer, usage) {
     const state = { id: offer.id, currency: offer.currency };
-    const rates = new Map(offer.rates.map((r) => [r.dimension, r]));
-    if ($rates)
-        throw new RangeError("duplicate rate dimension");
+    const rates = new Map();
+    for (const rate of offer.rates) {
+        if ($rates)
+            throw new RangeError("duplicate rate dimension");
+        rates.set(rate.dimension, rate);
+    }
     let cash = amount(offer.fixed);
     const assets = new Map();
     const lines = [];
@@ -553,7 +556,7 @@ for (const [name, atoms] of Object.entries({
 		"compareDecimal(low, high)": "limits",
 		"0": "0",
 	},
-	rates: { "rates.size": "sizeAfter", "offer.rates.length": "(+ length 1)" },
+	rates: { "rates.has(rate.dimension)": "seen" },
 	usage: { "usage.size": "sizeAfter", "request.usage.length": "(+ length 1)" },
 	offers: {
 		"new Set(request.offers.map((x) => x.id)).size": "sizeAfter",

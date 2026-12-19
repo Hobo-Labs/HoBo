@@ -325,6 +325,10 @@ console.log(await toProvisionReceipt(record, publicSerialization));
 // driver.associatedResource(record) is privileged claim-orchestration input.
 ```
 
+`createInMemoryIdempotencyStore(seed)` is for tests and single-process use. A
+seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
+instead of keeping the last.
+
 The host supplies `publicSerialization = { custody, deriveOperationKey, scope }`.
 Create `deriveOperationKey` with `createClaimableOperationKeyDeriver` from
 `@hobo/core` using a privately stored, version-pinned key of at least 32 random

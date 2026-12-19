@@ -7,13 +7,13 @@ with the viewer's own connector or local server.
 
 ## Where the data comes from
 
-The page reads one server: `host:hobo-monitor`, which is
+The page has two views. Monitor reads one server: `host:hobo-monitor`, which is
 `hobo-mcp --monitor <project dir>` on the viewer's computer (see the CLI
 README's monitoring section). It serves `monitoring-health`,
 `monitoring-incidents` and `monitoring-releases` for that one project, only
-reads, and needs no credentials. The page declares nothing else, so Claude's
-access prompt lists one server and never a connector the viewer has not set
-up.
+reads, and needs no credentials. Commands calls the verb tools of
+`host:hobo`, the full `hobo-mcp` server (see Commands below). The page declares
+no connector, so Claude's access prompt lists only these two local servers.
 
 `main.tsx` asks `mcp.listTools()` which of those tools the monitor serves.
 `defaultDashboard(servedTools)` keeps only the widgets backed by a served
@@ -49,7 +49,7 @@ against CUE and the served tools before anything is watched.
 
 ## Layout
 
-The header holds the HoBo title, Install app (outside the installed app) and
+The header holds the HoBo title, the Monitor and Commands view switch, Install app (outside the installed app) and
 New dashboard (when `sample` resolves). New dashboard opens the composer;
 it closes once Claude's layout is shown. The dashboard tabs appear only when
 there is a pin or an unpinned composed dashboard, and the dashboard's own
@@ -81,6 +81,46 @@ recorded as an `ActionOutcome` (`data-models/action_outcome.cue`): `done`,
 `failed`, `declined` (the person declined the Claude app's own confirm) or
 `unavailable` (the monitor is not running). Without `mcp.callTool` the buttons
 are disabled.
+
+## Commands
+
+The Commands view runs every HoBo verb. `src/verb-catalog.ts` builds its list
+from `CANONICAL_VERBS` and `verbHelpText` in `@hobo/cli-shell/verbs`, so a new
+verb appears without a change here. Verbs are grouped by role. Each one shows
+its summary, its help paragraphs, its usage and its examples, and is marked
+Reads only (read-only, diagnostics and observability roles), Makes changes,
+or Removes resources (`down`, `erase`). A verb that removes resources asks for
+a second press before it runs. `serve` runs until it is stopped, so it has no
+Run button: the view says to start it in a terminal, and `hobo-mcp` refuses it
+with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`). `deploy` and `cd` have
+no Run button either: `hobo-mcp` refuses them (`MCP_SCOPE_DENIED`) unless a
+delegated CD host is configured, so the view says to run them from a terminal,
+and for `cd` to set up HoBo CD by asking Claude in a chat.
+
+A reply that needs the owner (`relay_login`, `choose_secret_store`,
+`capture_secret`, `store_owner_entries` or a `HOBO_OWNER_SIGN_IN` step) shows
+"Continue in a chat" instead of that step: those tools are left out of the
+Claude app, so the owner asks Claude in a chat and HoBo asks them privately.
+The step's sign-in link is shown neither in the steps nor in the JSON.
+
+Run calls `mcp.callTool("host:hobo", <verb>, {cwd, camp, args})` once, with
+`cache: false`. The project folder and Camp are saved as a `CommandSettings`
+record (`data-models/command_reply.cue`) at `data/users/<id>/commands`, which
+is private to the viewer. HoBo's reply envelope is parsed as a `CommandReply`
+and shown as its state, code, message, steps and details; arrays of records
+become tables and nested records fold away. Labels spell acronyms the usual way
+(`primaryUrl` reads "Primary URL"), a nested value that repeats a top-level one
+is shown once, only long unbroken values such as hashes wrap mid-token, and a text value over
+280 characters (a served page body, say) opens folded behind a one-line preview. A `tool_error` rejection carries
+the same envelope in its `result`, and a result marked `isError` counts as a
+failure. Help comes back as `{"raw": …}` and shows as plain text; a refusal
+with only `code` and `message` shows as a failed reply. Stop aborts the call. A declined call, a
+stopped call and a missing server each show their own notice. Explain with
+Claude asks `sample` for a plain reading of the reply.
+
+The owner tools (`capture_secret`, `choose_secret_store`, `relay_login` and
+the rest) are not on the page: credentials stay in the viewer's own secret
+store, reached by `hobo-mcp` on their computer.
 
 ## Pinned dashboards
 
@@ -128,10 +168,22 @@ Config), with the project's absolute path, and restart Claude:
 Run `hobo up` in that project so `monitoring-health` has a lease to report.
 The page shows the same steps when the monitor is not running.
 
+For Commands, add the full server as `hobo` (the HoBo desktop extension does
+this and keeps the store password in the system keychain):
+
+```json
+{
+  "mcpServers": {
+    "hobo": { "command": "hobo-mcp" }
+  }
+}
+```
+
 ## Publishing
 
 The page is published from `dist/page` as a Claude artifact. Its declaration
-names `mcp` (the three monitoring tools on `host:hobo-monitor`), `sample`,
+names `mcp` (the three monitoring tools on `host:hobo-monitor` and the verb
+tools on `host:hobo`), `sample`,
 `db`, `user`, `desktop` and `ui` with `claims: "all"`. Declare a new
 capability before publishing the code that uses it, and publish before
 dropping one.
@@ -157,4 +209,7 @@ the last page, and an invalid answer. `contracts/actions.pact.json` records
 that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers and
 rejections turn into a dashboard, a hidden box or a note.
 `contracts/pins.pact.json` records the `db` paths and records for listing,
-pinning and unpinning.
+pinning and unpinning. `contracts/commands.pact.json` records the verb calls:
+the input sent, reading the envelope from a reply or a `tool_error`, plain
+text, help wrapped as `{"raw": …}`, a refusal that carries only a code and
+message (such as `MCP_SCOPE_DENIED`), a declined call and a missing server.

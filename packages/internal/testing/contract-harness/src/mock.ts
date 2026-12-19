@@ -1,3 +1,4 @@
+import { firstHeaderMismatch } from "./headers.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
 import { matchesPactBody } from "./subset.js";
 import type { ProviderStub } from "./verify.js";
@@ -47,6 +48,10 @@ function requestMatchesInteraction(
 	expected: PactRequest,
 ): boolean {
 	if (actual.method !== expected.method || actual.path !== expected.path) {
+		return false;
+	}
+
+	if (firstHeaderMismatch(expected.headers, actual.headers)) {
 		return false;
 	}
 

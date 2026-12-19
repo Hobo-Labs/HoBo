@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
@@ -268,14 +269,14 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 					throw new Error(
 						"1Password item changed or has an invalid password field",
 					);
-				const pending = new Map(
-					item.fields.map((field) => [
-						JSON.stringify([field.id, field.sectionId ?? null]),
-						field,
-					]),
+				const fieldsByKey = collectUnique(
+					item.fields,
+					(field) => JSON.stringify([field.id, field.sectionId ?? null]),
+					() => false,
 				);
-				if (pending.size !== item.fields.length)
+				if (fieldsByKey.kind === "conflict")
 					throw new Error("1Password item has ambiguous fields");
+				const pending = new Map(fieldsByKey.entries);
 				const fields = original.fields.map((field) => {
 					const key = JSON.stringify([field.id, field.sectionId ?? null]);
 					const updated = pending.get(key);

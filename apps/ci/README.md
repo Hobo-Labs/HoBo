@@ -134,7 +134,8 @@ chosen in that form, and a refusal names neither the organizations nor a
 self-hosted server address.
 
 When updating an existing 1Password item, HoBo preserves its other metadata and
-refuses the update if the item changed since it was read. Displayed 1Password
+refuses the update if the item changed since it was read or names one field
+(id and section) twice, even with the same value. Displayed 1Password
 references point to the item's `password` field.
 
 Configuration is a **ceremony**, not a list of environment variables, and it
