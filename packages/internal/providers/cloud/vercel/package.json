@@ -57,10 +57,11 @@
 		"@emulators/core": "0.15.0",
 		"@emulators/vercel": "0.15.0",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},
-	"description": "HoBo Vercel CloudProvider \u2014 equivalence, temporary/agent Environment Station contract, and the sponsor-backed vercel.sponsored-project-transfer/v1 claim strategy (project + associated marketplace resource)."
+	"description": "HoBo Vercel CloudProvider — equivalence, temporary/agent Environment Station contract, and the sponsor-backed vercel.sponsored-project-transfer/v1 claim strategy (project + associated marketplace resource)."
 }
