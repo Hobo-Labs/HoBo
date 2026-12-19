@@ -90,6 +90,39 @@ describe("Yard deploy sources", () => {
 		).toContain("Select a Yard");
 	});
 
+	it("keeps one of two identical deploy sources and refuses two different ones for a Yard", () => {
+		const source = {
+			targetId: "campus",
+			sourcePath: "yards/campus.deploy.ts",
+			source: "export default campus;",
+			moduleSpecifier: "@example/compute/production",
+		};
+		expect([...yardDeployByTarget([source, { ...source }])]).toEqual([
+			["campus", source],
+		]);
+		expect(() =>
+			yardDeployByTarget([
+				source,
+				{ ...source, source: "export default other;" },
+			]),
+		).toThrow("Two different deploy sources are registered for Yard campus");
+	});
+
+	it("refuses two different modules registered for one Yard", () => {
+		const provision = [{ target: { id: "campus" } }];
+		const campus = { targetId: "campus", moduleSpecifier: "@example/campus" };
+		expect(
+			composePoolDeploySource({ provision, yards: [campus, { ...campus }] })
+				.source,
+		).toContain('import yard1 from "@example/campus"');
+		expect(() =>
+			composePoolDeploySource({
+				provision,
+				yards: [campus, { ...campus, moduleSpecifier: "@example/other" }],
+			}),
+		).toThrow("Two different Yard modules are registered for campus");
+	});
+
 	it("prerenders yards-deploy.json for the console", async () => {
 		const response = await GET({} as never);
 		type DeployRow = { targetId: string };

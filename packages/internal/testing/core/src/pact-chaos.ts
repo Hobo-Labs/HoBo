@@ -20,11 +20,13 @@
  * than observing it.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import type {
 	HttpTransport,
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	createMockProviderFromPact,
 	isRecursiveSubset,
@@ -224,10 +226,28 @@ function collectionElements<T>(body: T): readonly JsonObject[] {
 	return found;
 }
 
-function assertLifecycle(pact: PactDocument, lifecycle: PactLifecycle): void {
-	const byDescription = new Map(
-		pact.interactions.map((i) => [i.description, i]),
+function interactionsByDescription(
+	pact: PactDocument,
+): ReadonlyMap<string, PactInteraction> {
+	const collected = collectUnique(
+		pact.interactions,
+		(interaction) => interaction.description,
+		isDeepStrictEqual,
 	);
+	if (collected.kind === "conflict") {
+		throw new PactLifecycleError(
+			`two different interactions share the description ${JSON.stringify(collected.error.key)}`,
+			"give each recorded interaction its own description so a lifecycle answer names exactly one",
+		);
+	}
+	return collected.entries;
+}
+
+function assertLifecycle(
+	pact: PactDocument,
+	lifecycle: PactLifecycle,
+): ReadonlyMap<string, PactInteraction> {
+	const byDescription = interactionsByDescription(pact);
 	const declared = new Set(
 		pact.interactions.map((i) => selectorOf(i.request.method, i.request.path)),
 	);
@@ -294,6 +314,7 @@ function assertLifecycle(pact: PactDocument, lifecycle: PactLifecycle): void {
 			);
 		}
 	}
+	return byDescription;
 }
 
 /**
@@ -358,11 +379,9 @@ export function pactBackedTransport(
 	options: { readonly lifecycle?: PactLifecycle } = {},
 ): PactWorld {
 	const lifecycle = options.lifecycle;
-	if (lifecycle) assertLifecycle(pact, lifecycle);
-
-	const byDescription = new Map(
-		pact.interactions.map((i) => [i.description, i]),
-	);
+	const byDescription: ReadonlyMap<string, PactInteraction> = lifecycle
+		? assertLifecycle(pact, lifecycle)
+		: new Map();
 	const calls: PactRequest[] = [];
 	const violations: PactFidelityViolation[] = [];
 	let state = lifecycle?.initial ?? "";

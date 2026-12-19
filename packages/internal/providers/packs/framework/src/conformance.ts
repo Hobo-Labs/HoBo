@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { containsControlChar } from "./argv.js";
 import { PackError } from "./errors.js";
 import type { VerifiedPackManifest } from "./verification.js";
@@ -262,15 +264,25 @@ export type RecordedStepOutcome = {
 export function createReplayConformanceRunner(
 	recorded: readonly RecordedStepOutcome[],
 ): PackConformanceRunner {
-	const byKey = new Map(
-		recorded.map((entry) => [
-			`${entry.caseId}#${entry.stepIndex}`,
-			entry.outcome,
-		]),
+	const collected = collectUnique(
+		recorded,
+		(entry) => `${entry.caseId}#${entry.stepIndex}`,
+		isDeepStrictEqual,
 	);
+	if (collected.kind === "conflict") {
+		const { caseId, stepIndex } = collected.error.first;
+		throw new PackError(
+			"PACK_CONFORMANCE_FAILED",
+			`two different outcomes are recorded for ${caseId} step ${stepIndex}`,
+			{ detail: { caseId, stepIndex } },
+		);
+	}
+	const byKey = collected.entries;
 	return {
 		run(request) {
-			const outcome = byKey.get(`${request.caseId}#${request.stepIndex}`);
+			const outcome = byKey.get(
+				`${request.caseId}#${request.stepIndex}`,
+			)?.outcome;
 			if (outcome === undefined) {
 				return Promise.reject(
 					new PackError(

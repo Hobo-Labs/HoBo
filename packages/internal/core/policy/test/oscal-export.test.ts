@@ -105,6 +105,30 @@ test("assessment evidence: a report from another framework is rejected", () => {
 	);
 });
 
+test("assessment evidence: a control listed twice must name the same missing evidence", () => {
+	const report = evaluateControlCoverage(SOC2_SEED_PACK, []);
+	const [first] = report.missing;
+	assert.ok(first);
+	assert.deepEqual(
+		emitOscalAssessmentEvidence(
+			{ ...report, missing: [...report.missing, { ...first }] },
+			SOC2_SEED_PACK,
+		),
+		emitOscalAssessmentEvidence(report, SOC2_SEED_PACK),
+	);
+	assert.throws(
+		() =>
+			emitOscalAssessmentEvidence(
+				{
+					...report,
+					missing: [...report.missing, { ...first, missingRefs: [] }],
+				},
+				SOC2_SEED_PACK,
+			),
+		/lists control .* twice with different missing evidence/u,
+	);
+});
+
 test("export summary mirrors the wire record shape", () => {
 	assert.deepEqual(
 		summarizeOscalExport("component-definition", SOC2_SEED_PACK),

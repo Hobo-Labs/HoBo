@@ -20,6 +20,7 @@
 	"dependencies": {
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*"
 	},

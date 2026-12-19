@@ -366,6 +366,7 @@ describe("job-scope", () => {
 		);
 		const local = [
 			"./affected-lanes.mts",
+			"../lib/input-schemas.mts",
 			"../lib/read-stdin.mts",
 			"../lib/workspace-packages.mts",
 		];

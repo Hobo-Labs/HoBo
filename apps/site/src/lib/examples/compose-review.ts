@@ -257,10 +257,10 @@ function dependenciesOf(
 	return [...dependencies].sort();
 }
 
-function hasDependencyCycle(services: readonly ComposeService[]) {
-	const edges = new Map(
-		services.map((service) => [service.name, service.dependsOn]),
-	);
+function hasDependencyCycle(
+	dependencies: ReadonlyMap<string, readonly string[]>,
+) {
+	const edges = new Map(dependencies);
 	const visiting = new Set<string>();
 	function visit(name: string): boolean {
 		if (visiting.has(name)) return true;
@@ -272,7 +272,7 @@ function hasDependencyCycle(services: readonly ComposeService[]) {
 		edges.delete(name);
 		return false;
 	}
-	return services.some((service) => visit(service.name));
+	return [...dependencies.keys()].some(visit);
 }
 
 function plainDeclarations(value: JsonValue | undefined) {
@@ -396,7 +396,10 @@ export function reviewComposeJson(input: string): ComposeReview {
 		.map(([name, value]) =>
 			inspectService(name, value, names, volumes, networks),
 		);
-	if (hasDependencyCycle(services))
+	const dependenciesByServiceKey = new Map(
+		services.map((service) => [service.name, service.dependsOn]),
+	);
+	if (hasDependencyCycle(dependenciesByServiceKey))
 		blockers.push("Resolve circular dependencies between services.");
 	return { ok: true, services, blockers };
 }

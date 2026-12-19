@@ -96,6 +96,12 @@ describe("bindle()", () => {
 		).toThrow(/bindle-provider-selection-forbidden/);
 	});
 
+	it("env() keeps a __proto__ key as config data", () => {
+		const campEnv = env(JSON.parse('{"__proto__":"x","A":"1"}'));
+		expect(Object.keys(campEnv.config)).toEqual(["__proto__", "A"]);
+		expect(Object.getPrototypeOf(campEnv.config)).toBe(Object.prototype);
+	});
+
 	it("env() is injectable camp config attached with .with", () => {
 		const campEnv = env({ GREETING_PREFIX: "howdy", APP_TITLE: "howdy" });
 		const definition = bindle("hello", (b) => {
