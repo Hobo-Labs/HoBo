@@ -165,6 +165,8 @@ Wire forms and their constraints live in
 [`data-models/auth_md.proto`](data-models/auth_md.proto) and
 [`data-models/auth_md.cue`](data-models/auth_md.cue); the boundary is pinned by
 [`contracts/pacts/auth-md-protected-resource.pact.json`](contracts/pacts/auth-md-protected-resource.pact.json).
+The CLI state schema contract test vets records with the pinned cue from
+`cueBinary()` in `@hobo/repo-root`.
 
 ## Ports you must inject
 
