@@ -298,6 +298,9 @@ failed replacement closes the test host instead of leaving a dispatchable owner.
 The separate-process suite exercises audit retention using one topic and
 bounded publication and compaction cycles.
 
+The topic log compares message and audit positions as sequences from
+`@hobo/core/order`, and returns a page in ascending sequence order.
+
 ## Durable queue actor
 
 `createRivetDurableQueueActor` exposes the asynchronous HoBo queue operations as
