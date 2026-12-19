@@ -13,10 +13,10 @@
 // contract between them, not a shared module. Parse, don't validate: nothing
 // leaves this module as a manifest without passing `writeCiFreightManifest`.
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "@hobo/core/order";
 import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import type { PipelineArtifact } from "./_generated/ci_pb.js";
 import { createArtifact } from "./execution.js";
-import { compareText } from "./insights/order.js";
 
 export const CI_FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1" as const;
 export const IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
@@ -356,7 +356,7 @@ function provenanceJson(ref: CiProvenanceRef): string {
 		fields.push(
 			field(
 				"subjectDigests",
-				list([...ref.subjectDigests].sort(compareText).map(text)),
+				list([...ref.subjectDigests].sort(compareCodeUnits).map(text)),
 			),
 		);
 	if (ref.verified) fields.push(field("verified", "true"));
@@ -382,16 +382,16 @@ export function writeCiFreightManifest(
 	const reasons = check(manifest);
 	if (reasons.length > 0) throw new CiFreightError(reasons);
 	const artifacts = [...manifest.artifacts].sort((a, b) =>
-		compareText(a.name, b.name),
+		compareCodeUnits(a.name, b.name),
 	);
 	const provenance = [...manifest.provenance].sort((a, b) =>
-		compareText(
+		compareCodeUnits(
 			`${a.statementDigest}|${a.builderId}|${a.verifier}`,
 			`${b.statementDigest}|${b.builderId}|${b.verifier}`,
 		),
 	);
 	const labels = Object.entries(manifest.labels).sort(([a], [b]) =>
-		compareText(a, b),
+		compareCodeUnits(a, b),
 	);
 	const fields: string[] = [];
 	if (artifacts.length > 0)
@@ -458,7 +458,7 @@ export function ciProvenanceStatement(
 	subjects: readonly Readonly<{ name: string; digest: string }>[],
 ): CiProvenance {
 	refuseBuild(build);
-	const sorted = [...subjects].sort((a, b) => compareText(a.name, b.name));
+	const sorted = [...subjects].sort((a, b) => compareCodeUnits(a.name, b.name));
 	const dependency = object([
 		field("digest", object([field("gitCommit", text(build.commit))])),
 		field("uri", text(`git+${build.repository}@${build.ref}`)),
@@ -633,7 +633,7 @@ export function ciFreightOutputs(
 			},
 		);
 	}
-	outputs.sort((a, b) => compareText(a.path, b.path));
+	outputs.sort((a, b) => compareCodeUnits(a.path, b.path));
 	return { outputs, manifests };
 }
 

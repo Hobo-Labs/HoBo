@@ -19,6 +19,7 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import { createTrustedVault } from "@hobo/core";
+import { repoRoot } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -41,9 +42,7 @@ import {
 // provider this machine registers, so without these Yards the plan was
 // rejected for both (`capability.port-unavailable`).
 
-const REPOSITORY = path.resolve(
-	fileURLToPath(new URL("../../../", import.meta.url)),
-);
+const REPOSITORY = repoRoot(import.meta.url);
 const CD_PROJECT = path.join(REPOSITORY, "apps", "cd");
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {

@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import fc from "fast-check";
 import {
 	allowedMethod,
 	type Gh,
 	github,
 	land,
+	landStacks,
 	type MergeMethod,
 	type Pull,
 	parseArgs,
 	plan,
 	runCommand,
 	stacks,
+	unplanned,
 } from "../dev/land-stacks.mts";
 
 const pull = (number: number, base: string, draft = false): Pull => ({
@@ -106,6 +109,76 @@ describe("stack discovery", () => {
 		assert.deepEqual(
 			plan({ bottom: { ...bottom, draft: true }, layers }).ready,
 			[],
+		);
+	});
+});
+
+describe("layers outside every stack", () => {
+	it("reports a layer whose base branch outlived its merged pull request and refuses to land it", () => {
+		const { gh, landed } = fake(
+			[pull(5326, "layer-5310"), ...chain(7, 8)],
+			"squash",
+		);
+		const named = landStacks(gh, { apply: true, only: 5326 });
+		assert.equal(named.refused, true);
+		assert.match(
+			named.report.join("\n"),
+			/#5326 orphaned: its base layer-5310 is neither main nor an open pull request's branch/u,
+		);
+		assert.deepEqual(landed, []);
+		const all = landStacks(gh, { apply: false });
+		assert.equal(all.refused, false);
+		assert.match(all.report.join("\n"), /#7\.\.#8 land as one unit/u);
+		assert.match(all.report.join("\n"), /#5326 orphaned/u);
+	});
+
+	it("names the stranded layer below a layer it holds up, and the fork that holds a stack", () => {
+		const reasons = unplanned([
+			pull(2, "gone"),
+			pull(3, "layer-2"),
+			...chain(4, 5),
+			pull(6, "layer-5"),
+			pull(7, "layer-5"),
+		]).map((entry) => [entry.pull.number, entry.reason.split(":")[0]]);
+		assert.deepEqual(reasons, [
+			[2, "orphaned"],
+			[3, "orphaned"],
+			[6, "held"],
+			[7, "held"],
+		]);
+		assert.match(
+			unplanned([pull(2, "gone"), pull(3, "layer-2")])[1]?.reason ?? "",
+			/#2's base gone/u,
+		);
+	});
+
+	it("places every open pull request in exactly one stack or reports it", () => {
+		const forest = fc
+			.array(fc.integer({ min: -2, max: 11 }), { minLength: 1, maxLength: 12 })
+			.map((parents) =>
+				parents.map((parent, index) =>
+					pull(
+						index + 1,
+						parent === -1
+							? "main"
+							: parent === -2 || parent === index
+								? "merged-elsewhere"
+								: `layer-${parent + 1}`,
+					),
+				),
+			);
+		fc.assert(
+			fc.property(forest, (pulls) => {
+				const stacked = stacks(pulls).flatMap((stack) =>
+					[stack.bottom, ...stack.layers].map((entry) => entry.number),
+				);
+				const reported = unplanned(pulls).map((entry) => entry.pull.number);
+				const placed = [...stacked, ...reported].sort((a, b) => a - b);
+				assert.deepEqual(
+					placed,
+					pulls.map((entry) => entry.number),
+				);
+			}),
 		);
 	});
 });
