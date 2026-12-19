@@ -15,6 +15,7 @@ const ALLOWED = new Set([
 	"@hobo/ci-core",
 	"@hobo/core/input",
 	"@hobo/core/input-schemas",
+	"@hobo/core/revocation",
 	"@hobo/ci-core/runner-order",
 	"zod",
 	"node:buffer",

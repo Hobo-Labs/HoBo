@@ -38,6 +38,7 @@ function stand(
 		deviceFlow?: boolean;
 		account?: RelayOwnerAccount | undefined;
 		store?: RelayOwnerSignOutRefusal;
+		tokenRevokeStatus?: number;
 	} = {},
 ) {
 	let now = 1_800_000_000_000;
@@ -94,7 +95,7 @@ function stand(
 				user: { id: 42 },
 			});
 		if (url.pathname === "/applications/Iv1.relay/token")
-			return new Response(null, { status: 204 });
+			return new Response(null, { status: options.tokenRevokeStatus ?? 204 });
 		return new Response(null, { status: 404 });
 	};
 	const login = createRelayOwnerLogin({
@@ -263,6 +264,21 @@ describe("the relay's owner sign-in", () => {
 			expect(relay.calls).toContain(
 				"DELETE https://api.github.com/applications/Iv1.relay/token",
 			);
+		}
+	});
+
+	it("refuses the sign-in when GitHub does not confirm the user token was revoked", async () => {
+		for (const status of [404, 422]) {
+			const relay = stand({
+				answers: [{ access_token: USER_TOKEN, token_type: "bearer" }],
+				tokenRevokeStatus: status,
+			});
+			const { token } = await signIn(relay);
+			expect(token).toMatchObject({
+				status: 502,
+				json: { error: "github_refused" },
+			});
+			expect(token.text).not.toContain(USER_TOKEN);
 		}
 	});
 

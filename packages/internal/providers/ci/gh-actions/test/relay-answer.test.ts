@@ -121,6 +121,31 @@ describe("relay mode (R01): a queued check job is answered by the relay", () => 
 		]);
 	});
 
+	it("reports the one-job runner removal as unconfirmed when GitHub answers its delete with 404", async () => {
+		const sim = new GithubSimulator();
+		turnOn(sim);
+		const node = relayNode(sim);
+		const { runId } = queueRelay(sim);
+		await sim.deliver(node.answerer.webhook);
+		const name = job(sim, "title", runId).runnerName;
+		expect(
+			sim
+				.requests()
+				.filter(
+					(request) =>
+						request.method === "DELETE" &&
+						/\/actions\/runners\/\d+$/u.test(request.path),
+				)
+				.map((request) => request.status),
+		).toEqual([404]);
+		const sweep = await node.answerer.sweep(CONNECTIONS);
+		expect(sweep.deleted).toEqual([]);
+		expect(sweep.unconfirmed).toEqual([
+			{ name, reason: expect.stringContaining("provider answered 404") },
+		]);
+		expect((await node.answerer.sweep(CONNECTIONS)).unconfirmed).toEqual([]);
+	});
+
 	it("answers a redelivered webhook once", async () => {
 		const sim = new GithubSimulator();
 		turnOn(sim);

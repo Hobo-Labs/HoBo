@@ -27,6 +27,30 @@ claims a single-use JIT configuration with GitHub OIDC and starts the official
 Actions runner. GitHub assigns an original queued job to that runner. The
 original workflow, checkout, job token, logs and artifacts stay in GitHub Actions.
 
+## Runner deregistration
+
+`deregisterGithubRunner` and `deleteGithubRunner` (`src/jit-runner-deregister.ts`)
+return a `RevocationOutcome` from `@hobo/core/revocation`. Only GitHub's
+documented 204 for `DELETE .../actions/runners/{runner_id}` is `revoked`. A
+404 is `unknown`, because GitHub answers 404 for a missing permission or the
+wrong installation too, and a 422 (runner still busy) and a failed request are
+`unknown` as well. `oneJobRunnerOutcome` turns an unknown answer into
+`already-gone` only when GitHub's job record shows that job `completed` on
+that one-job runner's id. Callers fail closed: host settlement throws
+`RevocationUnconfirmedError` (`revocation-unconfirmed`) and keeps the lease
+running; a fleet ghost binding logs
+`hobo_ci_jit_runner_ghost_binding_unconfirmed` and registers no offline
+recovery, so the next tick tries again; an isolated worker logs
+`hobo_ci_jit_runner_deregister_unconfirmed` instead of
+`hobo_ci_jit_runner_deregistered`; orphan recovery logs the outcome and
+retries the delete on later passes while it force-cancels the run. A reserved
+candidate whose dispatch throws is retained and logged as
+`hobo_ci_reserved_dispatch_retained`. Owner sign-in revokes the GitHub user
+token through `DELETE /applications/{client_id}/token` and, unless GitHub
+answers 204, refuses the sign-in (`github_refused` on the device flow,
+`server_error` on OAuth); a relay without the App client secret cannot revoke
+and so refuses every sign-in.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects
@@ -671,7 +695,7 @@ its own expiry.
 | `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
 | `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
 | `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
-| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
+| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token and refuses the sign-in with `server_error` unless GitHub answers the revoke with its documented 204). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
 | `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
 
 Every code and refresh token belongs to a session family: the code mints the
@@ -2220,7 +2244,8 @@ node and in the repository's `.hobo/ci.json`. The job runs on no runner, bills
 no minute and runs no job code. Relay mode never routes: routing happens in
 HoBo CI, never in a workflow, and a job on the relay label that asks to be
 routed is failed. A rescue poll answers relay jobs whose webhook never
-arrived, and a sweep deletes leftover `hobo-relay-*` runners. Of a repository
+arrived, and a sweep deletes leftover `hobo-relay-*` runners and reports each
+removal GitHub did not confirm with a 204 as `unconfirmed`. Of a repository
 it reads only `.hobo/ci.json`. It is built, not proven: it is tested against
 the GitHub simulator and the hand-authored pacts
 [`contracts/relay-answer.pact.json`](contracts/relay-answer.pact.json) and
