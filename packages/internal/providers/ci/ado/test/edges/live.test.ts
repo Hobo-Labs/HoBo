@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { toJsonString } from "@bufbuild/protobuf";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	adoPrelude,
 	adoSuccess,
@@ -240,8 +240,7 @@ describe("Azure authentication and transport edges", () => {
 		timeout: Math.max(60_000, Number(process.env.HOBO_TEST_TIMEOUT) || 0),
 	}, async () => {
 		const f = await fixture(adoSuccess);
-		const previous = process.env.ADO_TEST_PAT;
-		process.env.ADO_TEST_PAT = "fixture-pat";
+		vi.stubEnv("ADO_TEST_PAT", "fixture-pat");
 		try {
 			await expect(
 				verifyLiveAdoPipeline(
@@ -252,8 +251,7 @@ describe("Azure authentication and transport edges", () => {
 				),
 			).resolves.toMatchObject({ runId: 42 });
 		} finally {
-			if (previous === undefined) delete process.env.ADO_TEST_PAT;
-			else process.env.ADO_TEST_PAT = previous;
+			vi.unstubAllEnvs();
 		}
 	});
 	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
