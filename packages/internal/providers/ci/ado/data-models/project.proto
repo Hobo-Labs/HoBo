@@ -35,16 +35,16 @@ message AdoRunReport {
 }
 
 // Live verification uses a caller-owned existing pipeline at one exact source commit.
-// Credentials are referenced by environment name and never serialized.
 message AdoLiveTarget {
  string organization_url = 1;
  string project = 2;
  uint32 pipeline_id = 3;
  string ref_name = 4;
  string source_version = 5;
- string token_env = 6;
- string authentication = 7;
+ reserved 6, 7;
+ reserved "token_env", "authentication";
  uint32 timeout_seconds = 8;
+ string credential_ref = 9;
 }
 message AdoLiveResult {
  uint32 run_id = 1;
