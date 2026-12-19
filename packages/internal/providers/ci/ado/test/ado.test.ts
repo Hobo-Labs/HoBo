@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
+import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import config from "../examples/ci.json" with { type: "json" };
@@ -292,7 +293,7 @@ describe("local ADO command runtime", () => {
 
 it("renders the approved self-hosted pipeline and artifact task configuration", async () => {
 	const { project, pipeline } = await loadAdoProject(
-		resolve(import.meta.dirname, "../../../../../.."),
+		repoRoot(import.meta.url),
 		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	const yaml = renderAzurePipeline(

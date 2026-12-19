@@ -109,9 +109,7 @@ export function ghcrActor(
 }
 
 function ghcrAuthToken(): string {
-	return (
-		process.env.GITHUB_TOKEN?.trim() || process.env.GHCR_TOKEN?.trim() || ""
-	);
+	return process.env.GITHUB_TOKEN?.trim() ?? "";
 }
 
 export function dockerLoginGhcr(

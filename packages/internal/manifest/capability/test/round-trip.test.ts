@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
 import type { JsonObject } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { parseCapabilityProfile } from "../src/descriptor.js";
@@ -21,10 +21,7 @@ import {
 } from "../src/wire.js";
 
 const repoFile = (relative: string): string =>
-	readFileSync(
-		fileURLToPath(new URL(`../../../../../${relative}`, import.meta.url)),
-		"utf8",
-	);
+	readFileSync(repoPath(import.meta.url, relative), "utf8");
 
 const REQUIREMENT_KEYS = [
 	"requiredProfiles",

@@ -56,7 +56,9 @@ function mockTransport() {
 			ok: true,
 			status: 200,
 			text: async () => "",
-			json: async () => ({ build_id: "bld_01", status: "finished" }),
+			json: async () => ({
+				build: { buildId: "bld_01", status: "STATUS_SUCCESS" },
+			}),
 		};
 	};
 	return { transport, requests };
