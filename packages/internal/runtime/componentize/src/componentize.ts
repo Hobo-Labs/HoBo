@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { basename, join, relative, sep } from "node:path";
+import { basename, join, type PlatformPath, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonValue } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
@@ -177,17 +177,27 @@ function assertPinnedToolchain(toolchain: typeof PINNED_TOOLCHAIN) {
 async function readSources(root: string) {
 	const files = await listFiles(join(root, "src"));
 	return Promise.all(
-		files
-			.filter((file) => file.endsWith(".ts"))
-			.sort()
-			.map(async (file) => {
-				const content = normalizeSourceText(await readFile(file, "utf8"));
-				return {
-					path: normalizeRelativePath(relative(root, file)),
-					content,
-				};
-			}),
+		orderSourceFiles(root, files).map(async ({ file, path }) => ({
+			path,
+			content: normalizeSourceText(await readFile(file, "utf8")),
+		})),
 	);
+}
+
+export function orderSourceFiles(
+	root: string,
+	files: readonly string[],
+	paths: Pick<PlatformPath, "relative" | "sep"> = { relative, sep },
+) {
+	return files
+		.filter((file) => file.endsWith(".ts"))
+		.map((file) => ({
+			file,
+			path: paths.relative(root, file).split(paths.sep).join("/"),
+		}))
+		.sort((left, right) =>
+			left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+		);
 }
 
 async function listFiles(dir: string): Promise<string[]> {
@@ -358,10 +368,6 @@ function normalizePath(pathOrUrl: string | URL) {
 		return pathOrUrl;
 	}
 	throw new Error("componentize.source_root_required");
-}
-
-function normalizeRelativePath(filePath: string) {
-	return filePath.split(sep).join("/");
 }
 
 function normalizeSourceText(content: string): string {

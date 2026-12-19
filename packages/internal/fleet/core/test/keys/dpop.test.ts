@@ -169,10 +169,8 @@ describe.each([
 			nowMs: NOW,
 		});
 		const [h, p, s] = proof.split(".");
-		const payload = JSON.parse(
-			Buffer.from(p ?? "", "base64url").toString("utf8"),
-		);
-		const tampered = `${h}.${Buffer.from(JSON.stringify({ ...payload, htm: "GET" })).toString("base64url")}.${s}`;
+		const decoded = decodeCompactJws(proof);
+		const tampered = `${h}.${Buffer.from(JSON.stringify({ ...decoded?.payload, htm: "GET" })).toString("base64url")}.${s}`;
 		const expectInvalid = async (candidate: string, htm = "POST") => {
 			const result = await verifyDpopProof({
 				proof: candidate,
@@ -184,15 +182,12 @@ describe.each([
 			expect(result.ok ? undefined : result.error.code).toBe("proof-invalid");
 		};
 		await expectInvalid(tampered, "GET");
-		const header = JSON.parse(
-			Buffer.from(h ?? "", "base64url").toString("utf8"),
-		);
 		await expectInvalid(
-			`${Buffer.from(JSON.stringify({ ...header, typ: "jwt" })).toString("base64url")}.${p}.${s}`,
+			`${Buffer.from(JSON.stringify({ ...decoded?.header, typ: "jwt" })).toString("base64url")}.${p}.${s}`,
 		);
 		const other = generateSigningKey(algorithm);
 		await expectInvalid(
-			`${Buffer.from(JSON.stringify({ ...header, jwk: other.publicJwk })).toString("base64url")}.${p}.${s}`,
+			`${Buffer.from(JSON.stringify({ ...decoded?.header, jwk: other.publicJwk })).toString("base64url")}.${p}.${s}`,
 		);
 		await expectInvalid("not-a-jws");
 		await expectInvalid(`${h}.${p}`);
@@ -326,5 +321,39 @@ describe("verifyDpopProof replay", () => {
 		expect(await store.firstUse("t", "a", NOW + 1_000)).toBe(true);
 		now = NOW + 1_000;
 		expect(await store.firstUse("s", "a", NOW + 2_000)).toBe(true);
+	});
+});
+
+describe("verifyDpopProof clock window", () => {
+	async function proofAt(iatMs: number): Promise<string> {
+		const { signer, publicJwk } = generateDpopKey();
+		return mintDpopProof(signer, publicJwk, {
+			htm: "POST",
+			htu: URL_,
+			nowMs: iatMs,
+		});
+	}
+
+	async function verifiedAt(proof: string, nowMs: number): Promise<boolean> {
+		const result = await verifyDpopProof({
+			proof,
+			htm: "POST",
+			htu: URL_,
+			nowMs,
+			replay: createMemoryReplayStore(() => nowMs),
+		});
+		return result.ok;
+	}
+
+	it("accepts a proof less than 60 s old or ahead, and refuses one 60 s off either way", async () => {
+		const proof = await proofAt(NOW);
+		expect(await verifiedAt(proof, NOW + 59_999)).toBe(true);
+		expect(await verifiedAt(proof, NOW + 60_000)).toBe(false);
+		expect(await verifiedAt(proof, NOW - 59_999)).toBe(true);
+		expect(await verifiedAt(proof, NOW - 60_000)).toBe(false);
+	});
+
+	it("refuses a proof dated before the epoch", async () => {
+		expect(await verifiedAt(await proofAt(-1_000), 0)).toBe(false);
 	});
 });
