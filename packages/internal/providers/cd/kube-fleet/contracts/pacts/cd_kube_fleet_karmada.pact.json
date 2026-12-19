@@ -775,6 +775,7194 @@
 					"code": 409
 				}
 			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada camp-a web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada camp-a web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada camp-a web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada camp-a web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: bound and Healthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Healthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: bound and Healthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Healthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: bound and Healthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Healthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: bound to member-a and member-z)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound to member-a and member-z"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: bound to member-a and member-z)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound to member-a and member-z"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: bound to member-a and member-z)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound to member-a and member-z"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							},
+							{
+								"name": "member-z"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							},
+							{
+								"clusterName": "member-z",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: the policy was re-targeted to member-x out of band)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the policy was re-targeted to member-x out of band"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a",
+											"member-x"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: the policy was re-targeted to member-x out of band)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the policy was re-targeted to member-x out of band"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: the policy was re-targeted to member-x out of band)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the policy was re-targeted to member-x out of band"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-b web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-b",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada camp-b web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-b (karmada camp-b web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-b",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-b"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-b",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-b"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-b",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-b"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-b",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-b"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada camp-b web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-b"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-b",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-b"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-b",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada camp-b web: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-b web: bound, then converged for camp-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: bound, then converged for camp-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-b",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-b",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-b"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-b",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-b"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-b web: bound, then converged for camp-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: bound, then converged for camp-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-b"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-b",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-b web: bound, then converged for camp-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: bound, then converged for camp-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-b"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-b",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies, read again (karmada camp-b web: bound, then converged for camp-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-b web: bound, then converged for camp-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads PersistentVolumeClaim shop/db (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/db",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "persistentvolumeclaims \"db\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "db",
+						"kind": "persistentvolumeclaims"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/worker (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/worker",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"worker\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "worker",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a-data (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a-data",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"/PersistentVolumeClaim/shop/db\",\"resource\":\"db\",\"apiVersion\":\"v1\",\"kind\":\"PersistentVolumeClaim\",\"plural\":\"persistentvolumeclaims\",\"namespace\":\"shop\",\"name\":\"db\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "v1",
+								"kind": "PersistentVolumeClaim",
+								"namespace": "shop",
+								"name": "db"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": true,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a-data",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"/PersistentVolumeClaim/shop/db\",\"resource\":\"db\",\"apiVersion\":\"v1\",\"kind\":\"PersistentVolumeClaim\",\"plural\":\"persistentvolumeclaims\",\"namespace\":\"shop\",\"name\":\"db\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "v1",
+								"kind": "PersistentVolumeClaim",
+								"namespace": "shop",
+								"name": "db"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": true,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							},
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "worker"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							},
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "worker"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates PersistentVolumeClaim shop/db (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "db",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:9e4ab23d52d31bcf27495787888fdeb0851c8022976481ebf0eafe82ea847fea",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "db",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:9e4ab23d52d31bcf27495787888fdeb0851c8022976481ebf0eafe82ea847fea",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "104"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/worker (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "105"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/db-persistentvolumeclaim (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/db-persistentvolumeclaim",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"db-persistentvolumeclaim\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "db-persistentvolumeclaim",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/worker-deployment (absent) (karmada camp-a web, worker and db: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/worker-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"worker-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "worker-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "108"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "102"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									},
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "worker"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						},
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a-data",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"/PersistentVolumeClaim/shop/db\",\"resource\":\"db\",\"apiVersion\":\"v1\",\"kind\":\"PersistentVolumeClaim\",\"plural\":\"persistentvolumeclaims\",\"namespace\":\"shop\",\"name\":\"db\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "v1",
+										"kind": "PersistentVolumeClaim",
+										"namespace": "shop",
+										"name": "db"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": true,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads PersistentVolumeClaim shop/db (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/db",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "db",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:9e4ab23d52d31bcf27495787888fdeb0851c8022976481ebf0eafe82ea847fea",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "104"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/worker (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/worker",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_7eb6dfcc1370",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "105"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/db-persistentvolumeclaim (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/db-persistentvolumeclaim",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "db-persistentvolumeclaim",
+						"namespace": "shop",
+						"resourceVersion": "108"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "v1",
+							"kind": "PersistentVolumeClaim",
+							"namespace": "shop",
+							"name": "db",
+							"resourceVersion": "103"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": true
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 1,
+									"readyReplicas": 1,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "106"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "104"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/worker-deployment (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/worker-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "worker-deployment",
+						"namespace": "shop",
+						"resourceVersion": "107"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "worker",
+							"resourceVersion": "105"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deletes Deployment shop/worker (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/worker",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "worker",
+						"group": "apps",
+						"kind": "deployments"
+					}
+				}
+			}
+		},
+		{
+			"description": "deletes PersistentVolumeClaim shop/db (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/db",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "db",
+						"kind": "persistentvolumeclaims"
+					}
+				}
+			}
+		},
+		{
+			"description": "replaces PropagationPolicy shop/hobo-camp-a (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies/hobo-camp-a",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"resourceVersion": "109",
+						"generation": 2
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "deletes PropagationPolicy shop/hobo-camp-a-data (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies/hobo-camp-a-data",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "hobo-camp-a-data",
+						"group": "policy.karmada.io",
+						"kind": "propagationpolicies"
+					}
+				}
+			}
+		},
+		{
+			"description": "replaces Deployment shop/web (karmada camp-a web, worker and db: bound, then web alone at bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web, worker and db: bound, then web alone at bbbb"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_3b4818ee9ae5",
+							"hobo.dev/manifests-digest": "sha256:23225fbb7b5c95cf0e75ce3110b08a2254a94824c675c39cc2ea0066d11e65ae",
+							"hobo.dev/fence": "7"
+						},
+						"resourceVersion": "104"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:bbbb"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_3b4818ee9ae5",
+							"hobo.dev/manifests-digest": "sha256:23225fbb7b5c95cf0e75ce3110b08a2254a94824c675c39cc2ea0066d11e65ae",
+							"hobo.dev/fence": "7"
+						},
+						"resourceVersion": "110",
+						"generation": 2
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:bbbb"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web at bbbb: bound after worker and db departed)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at bbbb: bound after worker and db departed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "111"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"resourceVersion": "109",
+								"generation": 2
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web at bbbb: bound after worker and db departed)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at bbbb: bound after worker and db departed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_3b4818ee9ae5",
+							"hobo.dev/manifests-digest": "sha256:23225fbb7b5c95cf0e75ce3110b08a2254a94824c675c39cc2ea0066d11e65ae",
+							"hobo.dev/fence": "7"
+						},
+						"resourceVersion": "110",
+						"generation": 2
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:bbbb"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web at bbbb: bound after worker and db departed)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at bbbb: bound after worker and db departed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "111"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "110"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/worker (absent) (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/worker",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"worker\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "worker",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							},
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "worker"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							},
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "worker"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/worker (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/worker-deployment (absent) (karmada camp-a web and worker: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/worker-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"worker-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "worker-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web and worker: bound, then web alone keeping worker)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: bound, then web alone keeping worker"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "105"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									},
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "worker"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web and worker: bound, then web alone keeping worker)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: bound, then web alone keeping worker"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/worker (karmada camp-a web and worker: bound, then web alone keeping worker)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: bound, then web alone keeping worker"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/worker",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "worker",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:41a209aa7d35e4557222d0739b03110f53597f5b6640997d3aa1ab83e739e71d",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "worker"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "worker"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "worker",
+										"image": "img@sha256:cccc"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web and worker: bound, then web alone keeping worker)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: bound, then web alone keeping worker"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "104"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/worker-deployment (karmada camp-a web and worker: bound, then web alone keeping worker)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web and worker: bound, then web alone keeping worker"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/worker-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "worker-deployment",
+						"namespace": "shop",
+						"resourceVersion": "105"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "worker",
+							"resourceVersion": "103"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web keeping worker: bound)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web keeping worker: bound"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "107"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"},{\"identity\":\"apps/Deployment/shop/worker\",\"resource\":\"worker\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"worker\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									},
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "worker"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web keeping worker: bound)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web keeping worker: bound"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_d50e93f03d85",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web keeping worker: bound)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web keeping worker: bound"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "106"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: bound and Unhealthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Unhealthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: bound and Unhealthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Unhealthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: bound and Unhealthy on member-a)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound and Unhealthy on member-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Unhealthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web at three replicas: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada camp-a web at three replicas: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada camp-a web at three replicas: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada camp-a web at three replicas: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_f18b132c942e",
+							"hobo.dev/manifests-digest": "sha256:bed7e329c2c5c0a73f8d1546ab7262885d93bc7b066539bc9bb1c7599b199fb9",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 3,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_f18b132c942e",
+							"hobo.dev/manifests-digest": "sha256:bed7e329c2c5c0a73f8d1546ab7262885d93bc7b066539bc9bb1c7599b199fb9",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 3,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada camp-a web at three replicas: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web at three replicas: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web at three replicas: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_f18b132c942e",
+							"hobo.dev/manifests-digest": "sha256:bed7e329c2c5c0a73f8d1546ab7262885d93bc7b066539bc9bb1c7599b199fb9",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 3,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web at three replicas: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web at three replicas: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 3,
+									"readyReplicas": 3,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: bound, then updated to bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound, then updated to bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: bound, then updated to bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound, then updated to bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: bound, then updated to bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound, then updated to bbbb"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "replaces Deployment shop/web (karmada camp-a web: bound, then updated to bbbb)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: bound, then updated to bbbb"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_3b4818ee9ae5",
+							"hobo.dev/manifests-digest": "sha256:23225fbb7b5c95cf0e75ce3110b08a2254a94824c675c39cc2ea0066d11e65ae",
+							"hobo.dev/fence": "7"
+						},
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:bbbb"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_3b4818ee9ae5",
+							"hobo.dev/manifests-digest": "sha256:23225fbb7b5c95cf0e75ce3110b08a2254a94824c675c39cc2ea0066d11e65ae",
+							"hobo.dev/fence": "7"
+						},
+						"resourceVersion": "104",
+						"generation": 2
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:bbbb"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada camp-a web: the binding records no template revision)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the binding records no template revision"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada camp-a web: the binding records no template revision)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the binding records no template revision"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_32472e144c70",
+							"hobo.dev/manifests-digest": "sha256:f98277340c90bbddc7197e50123720bac476c5c2240e69e1b4a77cd5ebf8a0fd",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "img@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada camp-a web: the binding records no template revision)",
+			"providerStates": [
+				{
+					"name": "karmada camp-a web: the binding records no template revision"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": ""
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada conformance: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada conformance: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada conformance: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada conformance: nothing applied)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada conformance: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (karmada conformance: bound and Healthy)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: bound and Healthy"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "work.karmada.io/v1alpha2",
+					"kind": "ResourceBinding",
+					"metadata": {
+						"name": "web-deployment",
+						"namespace": "shop",
+						"resourceVersion": "103"
+					},
+					"spec": {
+						"resource": {
+							"apiVersion": "apps/v1",
+							"kind": "Deployment",
+							"namespace": "shop",
+							"name": "web",
+							"resourceVersion": "102"
+						},
+						"clusters": [
+							{
+								"name": "member-a"
+							}
+						],
+						"preserveResourcesOnDeletion": false
+					},
+					"status": {
+						"aggregatedStatus": [
+							{
+								"clusterName": "member-a",
+								"applied": true,
+								"health": "Healthy",
+								"status": {
+									"replicas": 2,
+									"readyReplicas": 2,
+									"observedGeneration": 1
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "7",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies, read again (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "102"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "7",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (karmada conformance: observed, converged, observed)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed, converged, observed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "7"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: observed before any apply)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed before any apply"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada conformance: observed before any apply)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: observed before any apply"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: nothing applied, fence 42 from rec-9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 42 from rec-9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada conformance: nothing applied, fence 42 from rec-9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 42 from rec-9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada conformance: nothing applied, fence 42 from rec-9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 42 from rec-9"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "42",
+							"hobo.dev/reconciler": "rec-9",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "42",
+							"hobo.dev/reconciler": "rec-9",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada conformance: nothing applied, fence 42 from rec-9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 42 from rec-9"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "42"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "42"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada conformance: nothing applied, fence 42 from rec-9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 42 from rec-9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: nothing applied, fence 9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "100"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "reads Deployment shop/web (absent) (karmada conformance: nothing applied, fence 9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"web\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "creates PropagationPolicy shop/hobo-camp-a (karmada conformance: nothing applied, fence 9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 9"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "9",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						}
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicy",
+					"metadata": {
+						"name": "hobo-camp-a",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/fence": "9",
+							"hobo.dev/reconciler": "rec-1",
+							"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+						},
+						"generation": 1,
+						"resourceVersion": "101"
+					},
+					"spec": {
+						"resourceSelectors": [
+							{
+								"apiVersion": "apps/v1",
+								"kind": "Deployment",
+								"namespace": "shop",
+								"name": "web"
+							}
+						],
+						"placement": {
+							"clusterAffinity": {
+								"clusterNames": [
+									"member-a"
+								]
+							},
+							"replicaScheduling": {
+								"replicaSchedulingType": "Duplicated"
+							}
+						},
+						"preserveResourcesOnDeletion": false,
+						"conflictResolution": "Abort",
+						"propagateDeps": false
+					}
+				}
+			}
+		},
+		{
+			"description": "creates Deployment shop/web (karmada conformance: nothing applied, fence 9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 9"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"authorization": "Bearer hub-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "9"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"hobo.dev/camp": "camp-a"
+						},
+						"annotations": {
+							"hobo.dev/camp-id": "camp-a",
+							"hobo.dev/set-id": "set_cc217005f5b5",
+							"hobo.dev/manifests-digest": "sha256:0684e6b7c43bb26afd6e5488b624e0ca9c05bbc6a9a0b2f771a4c3b870df7cd7",
+							"hobo.dev/fence": "9"
+						},
+						"generation": 1,
+						"resourceVersion": "102"
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "web",
+										"image": "registry.example/web@sha256:aaaa"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "reads ResourceBinding shop/web-deployment (absent) (karmada conformance: nothing applied, fence 9)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: nothing applied, fence 9"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/work.karmada.io/v1alpha2/namespaces/shop/resourcebindings/web-deployment",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "resourcebindings.work.karmada.io \"web-deployment\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "web-deployment",
+						"group": "work.karmada.io",
+						"kind": "resourcebindings"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies (karmada conformance: bound at fence 9, then a fence 7 pass)",
+			"providerStates": [
+				{
+					"name": "karmada conformance: bound at fence 9, then a fence 7 pass"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "policy.karmada.io/v1alpha1",
+					"kind": "PropagationPolicyList",
+					"metadata": {
+						"resourceVersion": "103"
+					},
+					"items": [
+						{
+							"apiVersion": "policy.karmada.io/v1alpha1",
+							"kind": "PropagationPolicy",
+							"metadata": {
+								"name": "hobo-camp-a",
+								"namespace": "shop",
+								"labels": {
+									"app.kubernetes.io/managed-by": "hobo",
+									"hobo.dev/camp": "camp-a"
+								},
+								"annotations": {
+									"hobo.dev/camp-id": "camp-a",
+									"hobo.dev/fence": "9",
+									"hobo.dev/reconciler": "rec-1",
+									"hobo.dev/resource-index": "[{\"identity\":\"apps/Deployment/shop/web\",\"resource\":\"web\",\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"plural\":\"deployments\",\"namespace\":\"shop\",\"name\":\"web\"}]"
+								},
+								"generation": 1,
+								"resourceVersion": "101"
+							},
+							"spec": {
+								"resourceSelectors": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"namespace": "shop",
+										"name": "web"
+									}
+								],
+								"placement": {
+									"clusterAffinity": {
+										"clusterNames": [
+											"member-a"
+										]
+									},
+									"replicaScheduling": {
+										"replicaSchedulingType": "Duplicated"
+									}
+								},
+								"preserveResourcesOnDeletion": false,
+								"conflictResolution": "Abort",
+								"propagateDeps": false
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies, refused with 503 (karmada: hub unavailable)",
+			"providerStates": [
+				{
+					"name": "karmada: hub unavailable"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "the server is currently unable to handle the request",
+					"reason": "ServiceUnavailable",
+					"code": 503
+				}
+			}
+		},
+		{
+			"description": "lists the Camp's PropagationPolicies, refused with 401 (karmada: token refused)",
+			"providerStates": [
+				{
+					"name": "karmada: token refused"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/policy.karmada.io/v1alpha1/propagationpolicies?labelSelector=hobo.dev%2Fcamp%3Dcamp-a",
+				"headers": {
+					"authorization": "Bearer hub-token"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "Unauthorized",
+					"reason": "Unauthorized",
+					"code": 401
+				}
+			}
 		}
 	],
 	"metadata": {
