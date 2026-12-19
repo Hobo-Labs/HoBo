@@ -564,11 +564,14 @@ Notes:
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
   them through their built `dist/`.
-- To provision webernetes/lakebed stations for the Pool, start the optional
-  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
-  explicitly select Webernetes or Lakebed. Deployment checks the configured
-  bridge directly. If that station fails, the browser station remains usable.
+- To provision webernetes/lakebed stations for the Pool, build the site, start
+  the optional local bridge with `pnpm --filter @hobo/site run examples:bridge`,
+  then open `http://127.0.0.1:8787/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  The bridge serves the built site itself and answers only same-origin loopback
+  requests through `guardLoopbackRequests` from `@hobo/core/loopback`, so another
+  site cannot drive it. Choose a multi-host preset and explicitly select
+  Webernetes or Lakebed. Deployment checks the configured bridge directly. If
+  that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
