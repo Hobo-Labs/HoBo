@@ -1,0 +1,25 @@
+{
+	"consumer": {"name": "HoboConvexCloudflareProvisioner"},
+	"provider": {"name": "CloudflareConvexBackendWorker"},
+	"interactions": [
+		{"description": "convex backend reports its version", "request": {"method": "GET", "path": "/version"}, "response": {"status": 200}},
+		{"description": "worker mints an admin key for the bootstrap token", "request": {"method": "POST", "path": "/.hobo/admin-key", "headers": {"x-hobo-bootstrap-token": "bootstrap-token-0001"}}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"adminKey": "convex-admin-key"}}},
+		{"description": "worker mints an empty admin key when the container script prints nothing", "request": {"method": "POST", "path": "/.hobo/admin-key", "headers": {"x-hobo-bootstrap-token": "bootstrap-token-0001"}}, "response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"adminKey": ""}}},
+		{"description": "worker refuses a bootstrap token whose digest it does not hold", "request": {"method": "POST", "path": "/.hobo/admin-key", "headers": {"x-hobo-bootstrap-token": "bootstrap-token-stale"}}, "response": {"status": 401, "headers": {"content-type": "text/plain;charset=UTF-8"}, "body": "unauthorized"}},
+		{
+			"description": "workers: enable the script on workers.dev",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-temporary/workers/scripts/w1/subdomain", "headers": {"authorization": "Bearer temp-token"}, "body": {"enabled": true}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"enabled": true, "previews_enabled": true}}}
+		},
+		{
+			"description": "workers: get the account subdomain",
+			"request": {"method": "GET", "path": "/client/v4/accounts/acct-temporary/workers/subdomain", "headers": {"authorization": "Bearer temp-token"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"subdomain": "acct"}}}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {"version": "3.0.0"},
+		"note": "Hand-authored. The Workers subdomain calls follow Cloudflare's documented v4 API; /.hobo/admin-key follows the backend Worker module this package generates (src/convex-backend-container.ts), and /version is the self-hosted Convex backend's readiness route. No provider has verified this pact.",
+		"sources": ["https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/", "https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/", "https://github.com/get-convex/convex-backend/tree/main/self-hosted"]
+	}
+}

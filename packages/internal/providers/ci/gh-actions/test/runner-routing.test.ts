@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import { parseCiRunnerRouting } from "../src/relay-routing.js";
@@ -17,7 +18,7 @@ const fixtures = (kind: "valid" | "invalid") =>
 		.filter((name) => name.startsWith("runner-routing"))
 		.sort();
 const committed = readFileSync(
-	new URL("../../../../../../.hobo/ci.json", import.meta.url),
+	repoPath(import.meta.url, ".hobo/ci.json"),
 	"utf8",
 );
 

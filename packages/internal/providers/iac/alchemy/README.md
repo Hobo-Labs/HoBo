@@ -900,6 +900,11 @@ operations fail with `VaultError`.
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
+The boundary tests that read other packages (`test/core-isolation.test.ts`,
+`test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
+`test/hosted-primitive.test.ts`) find them through `repoRoot()` and
+`repoPath()` from `@hobo/repo-root`, never by counting `..` levels.
+
 ### Network routing signals
 
 Use the backend-routing export's RoutingSignals model with Domain.InMemory

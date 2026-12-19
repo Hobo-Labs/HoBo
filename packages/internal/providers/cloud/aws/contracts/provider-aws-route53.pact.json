@@ -1,0 +1,244 @@
+{
+  "consumer": {
+    "name": "HoboCloudAwsRoute53"
+  },
+  "provider": {
+    "name": "AmazonRoute53Api"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "note": "Hand-authored from the Amazon Route 53 API Reference (read 2026-12-19): ListResourceRecordSets https://docs.aws.amazon.com/Route53/latest/APIReference/API_ListResourceRecordSets.html, ChangeResourceRecordSets https://docs.aws.amazon.com/Route53/latest/APIReference/API_ChangeResourceRecordSets.html, TXT record format https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/ResourceRecordTypes.html#TXTFormat and common errors https://docs.aws.amazon.com/Route53/latest/APIReference/CommonErrors.html. The hosted zone id ZEXAMPLE, the access key id and every record are synthetic. Requests carry the unsigned fixture header the provider sends with allowUnsigned; the SigV4 headers a signed call carries are not recorded. No provider has verified this pact."
+  },
+  "interactions": [
+    {
+      "description": "listing a zone the caller may not read is refused with AccessDenied",
+      "providerStates": [
+        {
+          "name": "access denied"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>Denied (0)</Message></Error><RequestId>00000000-0000-0000-0000-000000000000</RequestId></ErrorResponse>"
+      }
+    },
+    {
+      "description": "an UPSERT of a TXT value holding quotes and a backslash sends it as one escaped character-string",
+      "providerStates": [
+        {
+          "name": "txt quoted"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset/",
+        "headers": {
+          "x-amz-access-key-id": "fixture",
+          "content-type": "text/xml; charset=utf-8"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\">\n  <ChangeBatch>\n    <Changes>\n      <Change>\n        <Action>UPSERT</Action>\n        <ResourceRecordSet>\n          <Name>_hobo.example.test.</Name>\n          <Type>TXT</Type>\n          <TTL>300</TTL>\n          <ResourceRecords>\n            <ResourceRecord>\n              <Value>&quot;v=hobo1 note=\\&quot;a\\\\b\\&quot;&quot;</Value>\n            </ResourceRecord>\n          </ResourceRecords>\n        </ResourceRecordSet>\n      </Change>\n    </Changes>\n  </ChangeBatch>\n</ChangeResourceRecordSetsRequest>"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C0000000000000000000</Id><Status>PENDING</Status><SubmittedAt>2026-12-19T00:00:00.000Z</SubmittedAt></ChangeInfo></ChangeResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "an UPSERT of a 300-character TXT value sends it as two character-strings",
+      "providerStates": [
+        {
+          "name": "txt split"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset/",
+        "headers": {
+          "x-amz-access-key-id": "fixture",
+          "content-type": "text/xml; charset=utf-8"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\">\n  <ChangeBatch>\n    <Changes>\n      <Change>\n        <Action>UPSERT</Action>\n        <ResourceRecordSet>\n          <Name>_hobo.example.test.</Name>\n          <Type>TXT</Type>\n          <TTL>300</TTL>\n          <ResourceRecords>\n            <ResourceRecord>\n              <Value>&quot;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&quot; &quot;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&quot;</Value>\n            </ResourceRecord>\n          </ResourceRecords>\n        </ResourceRecordSet>\n      </Change>\n    </Changes>\n  </ChangeBatch>\n</ChangeResourceRecordSetsRequest>"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C0000000000000000000</Id><Status>PENDING</Status><SubmittedAt>2026-12-19T00:00:00.000Z</SubmittedAt></ChangeInfo></ChangeResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "the zone lists one quoted TXT record",
+      "providerStates": [
+        {
+          "name": "txt listed"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>_hobo.example.test.</Name><Type>TXT</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>&quot;v=hobo1 tenant=acme&quot;</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "a DELETE of the listed TXT record repeats the value Route 53 returned",
+      "providerStates": [
+        {
+          "name": "txt listed"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset/",
+        "headers": {
+          "x-amz-access-key-id": "fixture",
+          "content-type": "text/xml; charset=utf-8"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\">\n  <ChangeBatch>\n    <Changes>\n      <Change>\n        <Action>DELETE</Action>\n        <ResourceRecordSet>\n          <Name>_hobo.example.test.</Name>\n          <Type>TXT</Type>\n          <TTL>300</TTL>\n          <ResourceRecords>\n            <ResourceRecord>\n              <Value>&quot;v=hobo1 tenant=acme&quot;</Value>\n            </ResourceRecord>\n          </ResourceRecords>\n        </ResourceRecordSet>\n      </Change>\n    </Changes>\n  </ChangeBatch>\n</ChangeResourceRecordSetsRequest>"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C0000000000000000000</Id><Status>PENDING</Status><SubmittedAt>2026-12-19T00:00:00.000Z</SubmittedAt></ChangeInfo></ChangeResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "the first page of a truncated zone names b.example.test as the next record",
+      "providerStates": [
+        {
+          "name": "two pages"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>a.example.test.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>one.example.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>true</IsTruncated><NextRecordName>b.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "the page that starts at b.example.test is the last",
+      "providerStates": [
+        {
+          "name": "two pages"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100&name=b.example.test.&type=CNAME",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>b.example.test.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>two.example.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "the first page of a truncated zone names web.example.test as the next record",
+      "providerStates": [
+        {
+          "name": "web on a later page"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>a.example.test.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>one.example.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>true</IsTruncated><NextRecordName>web.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "the page that starts at web.example.test is the last",
+      "providerStates": [
+        {
+          "name": "web on a later page"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset?maxitems=100&name=web.example.test.&type=CNAME",
+        "headers": {
+          "x-amz-access-key-id": "fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>web.example.test.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>funnel.example.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+      }
+    },
+    {
+      "description": "a DELETE of web.example.test repeats the CNAME value the later page listed",
+      "providerStates": [
+        {
+          "name": "web on a later page"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/2013-04-01/hostedzone/ZEXAMPLE/rrset/",
+        "headers": {
+          "x-amz-access-key-id": "fixture",
+          "content-type": "text/xml; charset=utf-8"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\">\n  <ChangeBatch>\n    <Changes>\n      <Change>\n        <Action>DELETE</Action>\n        <ResourceRecordSet>\n          <Name>web.example.test.</Name>\n          <Type>CNAME</Type>\n          <TTL>300</TTL>\n          <ResourceRecords>\n            <ResourceRecord>\n              <Value>funnel.example.</Value>\n            </ResourceRecord>\n          </ResourceRecords>\n        </ResourceRecordSet>\n      </Change>\n    </Changes>\n  </ChangeBatch>\n</ChangeResourceRecordSetsRequest>"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ChangeInfo><Id>/change/C0000000000000000000</Id><Status>PENDING</Status><SubmittedAt>2026-12-19T00:00:00.000Z</SubmittedAt></ChangeInfo></ChangeResourceRecordSetsResponse>"
+      }
+    }
+  ]
+}

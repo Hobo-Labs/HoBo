@@ -27,11 +27,12 @@
 	},
 	"devDependencies": {
 		"@hobo/camps": "workspace:*",
-		"@hobo/core": "workspace:*",
 		"@hobo/cd": "workspace:*",
+		"@hobo/cloud-vercel": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/junctions": "workspace:*",
-		"@hobo/cloud-vercel": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},
 	"scripts": {

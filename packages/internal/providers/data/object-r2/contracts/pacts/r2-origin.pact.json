@@ -1,32 +1,141 @@
 {
-  "consumer": { "name": "@hobo/data-object-r2" },
-  "provider": { "name": "Cloudflare R2 S3 origin" },
-  "metadata": { "pactSpecification": { "version": "3.0.0" } },
+  "consumer": {
+    "name": "HoboDataObjectR2"
+  },
+  "provider": {
+    "name": "CloudflareR2S3Api"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "source": {
+      "urls": [
+        "https://developers.cloudflare.com/r2/api/s3/api/",
+        "https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html"
+      ],
+      "checkedAt": "2026-12-19"
+    }
+  },
   "interactions": [
     {
       "description": "a missing object reads as absent",
-      "request": { "method": "GET", "path": "/hobo-ci-cache/state/key" },
-      "response": { "status": 404, "headers": {}, "body": "" }
+      "request": {
+        "method": "GET",
+        "path": "/hobo-ci-cache/state/key"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>"
+      }
     },
     {
       "description": "an existing object has its body and a strong ETag",
-      "request": { "method": "GET", "path": "/hobo-ci-cache/state/key" },
-      "response": { "status": 200, "headers": { "etag": "\"version-1\"" }, "body": "one" }
+      "request": {
+        "method": "GET",
+        "path": "/hobo-ci-cache/state/key"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream",
+          "etag": "\"version-1\""
+        },
+        "body": "one"
+      }
+    },
+    {
+      "description": "an updated object has its new body and a new strong ETag",
+      "request": {
+        "method": "GET",
+        "path": "/hobo-ci-cache/state/key"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/octet-stream",
+          "etag": "\"version-2\""
+        },
+        "body": "two"
+      }
     },
     {
       "description": "a conditional create sends If-None-Match and receives a strong ETag",
-      "request": { "method": "PUT", "path": "/hobo-ci-cache/state/key", "headers": { "if-none-match": "*" }, "body": "one" },
-      "response": { "status": 200, "headers": { "etag": "\"version-1\"" }, "body": "" }
+      "request": {
+        "method": "PUT",
+        "path": "/hobo-ci-cache/state/key",
+        "headers": {
+          "if-none-match": "*"
+        },
+        "body": "one"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "etag": "\"version-1\""
+        },
+        "body": ""
+      }
+    },
+    {
+      "description": "a conditional create over an existing object is refused",
+      "request": {
+        "method": "PUT",
+        "path": "/hobo-ci-cache/state/key",
+        "headers": {
+          "if-none-match": "*"
+        },
+        "body": "two"
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "content-type": "application/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>"
+      }
+    },
+    {
+      "description": "a conditional update with the current ETag receives a new strong ETag",
+      "request": {
+        "method": "PUT",
+        "path": "/hobo-ci-cache/state/key",
+        "headers": {
+          "if-match": "\"version-1\""
+        },
+        "body": "two"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "etag": "\"version-2\""
+        },
+        "body": ""
+      }
     },
     {
       "description": "an ETag mismatch is an unapplied conditional write",
-      "request": { "method": "PUT", "path": "/hobo-ci-cache/state/key", "headers": { "if-match": "\"version-1\"" }, "body": "two" },
-      "response": { "status": 412, "headers": {}, "body": "" }
-    },
-    {
-      "description": "a 200 write with a weak ETag is applied without a reusable ETag",
-      "request": { "method": "PUT", "path": "/hobo-ci-cache/state/key", "headers": { "if-none-match": "*" }, "body": "one" },
-      "response": { "status": 200, "headers": { "etag": "W/\"version-1\"" }, "body": "" }
+      "request": {
+        "method": "PUT",
+        "path": "/hobo-ci-cache/state/key",
+        "headers": {
+          "if-match": "\"version-1\""
+        },
+        "body": "stale"
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "content-type": "application/xml"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>"
+      }
     }
   ]
 }
