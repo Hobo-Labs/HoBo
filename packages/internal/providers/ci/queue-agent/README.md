@@ -690,6 +690,7 @@ trailers.
 | --- | --- |
 | [Core tests](../../../ci/agent/test/) | Queue planning, conflict resolution, verification, journal, signing and Git workspace behavior |
 | [Adapter tests](test/) | Relay and daemon behavior against temporary Git repositories, plus engine configuration and SDK integration |
+| `test/relay.test.ts`, `test/daemon.test.ts` | The relay agent and the daemon over real `git`, with every GitHub GraphQL call replayed through `pactBackedTransport` from `contracts/github-graphql-relay.pact.json`, a hand-authored pact from GitHub's GraphQL documentation and published schema (no provider has verified this pact). Each interaction records the exact query text from `src/github-queue.ts`, its variables and the installation token; the commits are written at a fixed date so their object ids match the ones it records. Each world must end with no unmatched call and no fidelity violation, and a negative control shows a wrong token or repository is reported |
 | `contracts/github-schema.test.ts` | Every GraphQL operation the agent sends, validated against GitHub's published schema (vendored in `contracts/github-schema.graphql.gz`; `pnpm contracts:github-schema` refreshes it) |
 | `contracts/*.consumer.test.ts` | The GitHub GraphQL adapter against its queue Pact, plus the AI SDK prompt and core resolver against the shared resolution engine Pact |
 | `test/ai-sdk-engine.test.ts`, `test/harness-engine.test.ts` | The engines over the AI SDK's mock model and harness |
