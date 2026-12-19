@@ -6,6 +6,7 @@ import { Bucket } from "@alchemy.run/aws/S3";
 import { Secret } from "@alchemy.run/aws/SecretsManager";
 import { Topic } from "@alchemy.run/aws/SNS";
 import { Queue } from "@alchemy.run/aws/SQS";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
@@ -13,8 +14,6 @@ import {
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	ATOMIC_QUEUE_MAX_BYTES,

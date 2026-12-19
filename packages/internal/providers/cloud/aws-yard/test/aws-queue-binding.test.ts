@@ -1,10 +1,9 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { DURABLE_QUEUE_WIT_INTERFACE } from "@hobo/core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { instantiateBindleQueueAsync } from "@hobo/runtime-core/bindle-queue-component";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,

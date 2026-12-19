@@ -17,9 +17,16 @@ import {
 
 const maximumBytes = 1024 * 1024;
 
-async function groupHasLiveProcesses(group: number): Promise<boolean> {
-	if (!Number.isSafeInteger(group) || group < 2)
-		throw new Error(`refusing to signal process group ${group}`);
+declare const groupLeaderPidBrand: unique symbol;
+type GroupLeaderPid = number & { readonly [groupLeaderPidBrand]: true };
+
+function parseGroupLeaderPid(pid: number): GroupLeaderPid {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
+	return pid as GroupLeaderPid;
+}
+
+async function groupHasLiveProcesses(group: GroupLeaderPid): Promise<boolean> {
 	try {
 		process.kill(-group, 0);
 	} catch (error) {
@@ -52,7 +59,7 @@ function liveGroupMember(pid: string, group: number): boolean {
 	return Number(fields[2]) === group && !["Z", "X"].includes(fields[0] ?? "");
 }
 
-async function confirmGroupStopped(group: number): Promise<void> {
+async function confirmGroupStopped(group: GroupLeaderPid): Promise<void> {
 	const deadline = Date.now() + 2000;
 	while (await groupHasLiveProcesses(group)) {
 		if (Date.now() >= deadline)
@@ -130,6 +137,10 @@ export function createWorkspaceBackend(options: {
 						stdio: ["ignore", "pipe", "pipe"],
 						detached: true,
 					});
+					const leader: GroupLeaderPid | undefined =
+						child.pid === undefined
+							? undefined
+							: parseGroupLeaderPid(child.pid);
 					const stdout: Buffer[] = [];
 					const stderr: Buffer[] = [];
 					let stdoutBytes = 0;
@@ -137,9 +148,9 @@ export function createWorkspaceBackend(options: {
 					let failure: Error | undefined;
 					let escalation: NodeJS.Timeout | undefined;
 					const groupSignal = (name: NodeJS.Signals) => {
-						if (!child.pid) return;
+						if (!leader) return;
 						try {
-							process.kill(-child.pid, name);
+							process.kill(-leader, name);
 						} catch (error) {
 							if (
 								!(
@@ -191,9 +202,9 @@ export function createWorkspaceBackend(options: {
 					child.once("close", async (code) => {
 						clearTimeout(escalation);
 						groupSignal("SIGKILL");
-						if (child.pid) {
+						if (leader) {
 							try {
-								await confirmGroupStopped(child.pid);
+								await confirmGroupStopped(leader);
 							} catch {
 								shutdownError = new Error(
 									"runner process group shutdown could not be confirmed",

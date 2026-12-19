@@ -1,3 +1,1 @@
-export function testStack(name: string) {
-	return { name, stage: "test", resources: {}, bindings: {}, actions: {} };
-}
+export * from "../src/cloud/stack-fixture.js";

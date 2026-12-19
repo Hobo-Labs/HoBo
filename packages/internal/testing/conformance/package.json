@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./cloud": {
+			"types": "./dist/cloud/index.d.ts",
+			"default": "./dist/cloud/index.js"
+		},
 		"./runtime-port": {
 			"types": "./dist/suites/runtime-port/index.d.ts",
 			"default": "./dist/suites/runtime-port/index.js"
