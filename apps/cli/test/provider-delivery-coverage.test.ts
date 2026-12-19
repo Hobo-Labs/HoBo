@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { LAKEBED_TRAFFIC_ROUTING_PROFILE as LAKEBED_PACKAGE } from "@hobo/cloud-lakebed";
 import { NETLIFY_TRAFFIC_ROUTING_PROFILE as NETLIFY_PACKAGE } from "@hobo/cloud-netlify";
 import { VERCEL_TRAFFIC_ROUTING_PROFILE as VERCEL_PACKAGE } from "@hobo/cloud-vercel";
@@ -14,6 +14,7 @@ import {
 	LAKEBED_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_LAKEBED,
 	VERCEL_TRAFFIC_ROUTING_PROFILE as CONNECTIVITY_VERCEL,
 } from "@hobo/fleet-connectivity";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	PROVIDER_DELIVERY_COVERAGE,
@@ -21,9 +22,7 @@ import {
 	providerDeliveryRefusal,
 } from "../src/provider-hosting-catalog.js";
 
-const PACKAGES_ROOT = fileURLToPath(
-	new URL("../../../packages/internal/providers/", import.meta.url),
-);
+const PACKAGES_ROOT = repoPath(import.meta.url, "packages/internal/providers/");
 const PORTABLE_OFFERINGS = 17;
 const COVERAGE_CONTRACT = "hobo.provider-hosting-coverage/v1";
 const PENDING_SIBLING = "skipped until the provider package adds this export";
