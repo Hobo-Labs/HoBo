@@ -201,6 +201,11 @@ inherits the rest, so renaming a proto field is a compile error here rather than
 silent drift. `data-models/provider_neon.cue` carries the invariants the parsers
 enforce (UUID form, `neon.new` claim host, expiry after creation, at least two
 claim actions, locator-shaped secret refs).
+The public schema test vets real records with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the `.tools`
+cache, then `PATH`) and fails when it is missing; it no longer falls back to
+whatever `cue` is on `PATH`. The channel-binding test starts its probe with the
+repository TypeScript loader, found through `repoPath`.
 
 ## Event architecture
 
