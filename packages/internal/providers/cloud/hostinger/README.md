@@ -51,8 +51,8 @@ This package is built around that rather than papering over it:
   managed cache and no managed queue, so `bucket`, `kv`, `queue`, `topic` and
   `secretRef` carry no rows and the equivalence table has two entries. An app
   that needs an S3 bucket gets a truthful `none` from this provider.
-- **No live deploy is proven here.** The resolvers are exercised against an
-  *injected fake* transport modelling a Hostinger account. A real deploy
+- **No live deploy is proven here.** The resolvers and the fleet are exercised
+  against a hand-authored pact of Hostinger's documented API (see Contracts). A real deploy
   additionally needs a real token, real network egress, and an account with
   plans already purchased.
 - **All 5 catalogued products have resolvers**
@@ -156,6 +156,28 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 | `hostinger.dns-zone/v1` | `GET/PUT/DELETE /api/dns/v1/zones/{domain}` |
 
 `/api/billing/v1/` is **not** reachable from this package, by policy.
+
+## Contracts
+
+- `contracts/provider-hostinger-api.pact.json` — hand-authored from Hostinger's
+  published OpenAPI document (read 2026-12-19): virtual machine list, read,
+  setup, hostname, start and restart; the DNS zone read, replace and record
+  delete; the website list and create; and the database list, create and
+  delete. Each interaction names the provider state it belongs to, and
+  `test/support/pact-hostinger-api.ts` replays the interactions of the states a
+  test names through `pactBackedTransport`. No provider has verified this pact.
+- The OpenAPI document lists no `DELETE /api/hosting/v1/websites/{domain}`, so
+  the pact records none and no test deletes an existing site. It documents
+  `DELETE /api/dns/v1/zones/{domain}` as a record delete and a separate
+  `POST /api/dns/v1/zones/{domain}/reset`; the zone resolver's remove still sends
+  the former.
+- The tests keep inline doubles only for responses the document does not
+  describe: a 404 for an unknown machine id or an unheld domain's zone read, a
+  paginated virtual-machine envelope, a record for a different machine, an
+  undocumented machine state, a sparse website record, and provider error text
+  that echoes a token.
+- `contracts/provider-hostinger-boundary.pact.json` — HoBo's own boundary for
+  this package (manifest, realize, resolve, fleet power).
 
 ## Tests
 

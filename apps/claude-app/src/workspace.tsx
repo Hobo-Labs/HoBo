@@ -1,6 +1,6 @@
-import { createWidgetLibrary, type ParsedAction } from "@hobo/ui-widgets";
+import type { ParsedAction } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HoboApp, Setup } from "./app.js";
+import { HoboApp, Setup, widgetLibrary } from "./app.js";
 import type { CommandCaller } from "./command-run.js";
 import type { SettingsAccess } from "./command-settings.js";
 import { type CommandFocus, Commands } from "./commands.js";
@@ -86,7 +86,6 @@ export function Workspace({
 	const [offline, setOffline] = useState(false);
 	const [saved, setSaved] = useState<readonly PinnedDashboardRecord[]>([]);
 	const [pinNote, setPinNote] = useState("");
-	const library = useMemo(() => createWidgetLibrary(() => new Map()), []);
 	const reload = useCallback(async () => {
 		if (!pins) return;
 		setSaved(await listPins(pins.db, pins.userId));
@@ -175,7 +174,7 @@ export function Workspace({
 				{sample && current && composing && !offline ? (
 					<Composer
 						sample={sample}
-						library={library}
+						library={widgetLibrary}
 						tools={composeTools}
 						onComposed={(request, program) => {
 							setComposing(false);

@@ -7,6 +7,7 @@
 // path and status, so the PACT, the OpenAPI document and the handler cannot
 // drift apart.
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import type { FeedRequest } from "../../src/ports.js";
 import { cdOpenApi } from "../../src/service/index.js";
@@ -31,9 +32,9 @@ type Interaction = {
 	};
 };
 
-const PACT_URL = new URL(
-	"../../../../ui/control-api/contracts/pacts/control-api-cd.pact.json",
+const PACT_URL = repoPath(
 	import.meta.url,
+	"packages/internal/ui/control-api/contracts/pacts/control-api-cd.pact.json",
 );
 const pact: {
 	consumer: { name: string };

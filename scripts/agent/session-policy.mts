@@ -192,7 +192,13 @@ export function gitLedger(cwd: string): PullRequestLedger {
 		entry.commit !== undefined &&
 		spawnSync(
 			"git",
-			["merge-base", "--is-ancestor", entry.commit, "refs/remotes/origin/main"],
+			[
+				"merge-base",
+				"--is-ancestor",
+				"--end-of-options",
+				entry.commit,
+				"refs/remotes/origin/main",
+			],
 			{ cwd },
 		).status === 0;
 	return {

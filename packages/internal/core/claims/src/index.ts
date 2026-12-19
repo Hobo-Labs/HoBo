@@ -1,4 +1,9 @@
 export {
+	createOwnerAuthority,
+	type OwnerAuthority,
+	type OwnerPrincipal,
+} from "@hobo/identity-core";
+export {
 	type AnonymousAdmission,
 	type AnonymousAdmissionCode,
 	type AnonymousPolicy,
@@ -10,7 +15,6 @@ export {
 	DEFAULT_ANONYMOUS_POLICY,
 	nextPollDelayMs,
 } from "./anonymous-policy.js";
-
 export {
 	assertNoSecrets,
 	type ClaimCommand,
@@ -19,16 +23,24 @@ export {
 	EventSecretLeakError,
 	outstandingObligations,
 } from "./events.js";
-export {
-	type ActionCipher,
-	createOneTimeActionStore,
-	type OneTimeActionAudit,
-	type OneTimeActionRef,
-	type OneTimeActionStore,
-	type PutOneTimeActionInput,
-	type RedeemedOneTimeAction,
-	type RedeemOneTimeActionInput,
+export type {
+	ActionCipher,
+	OneTimeActionAudit,
+	OneTimeActionRef,
+	RedeemedOneTimeAction,
 } from "./one-time-action.js";
+export {
+	authorizeOwnedAction,
+	createOwnedOneTimeActionStore,
+	type OneTimeActionOwner,
+	type OwnedActionUse,
+	type OwnedActionVerdict,
+	type OwnedOneTimeActionStore,
+	type OwnedOneTimeActionStoreOptions,
+	ownerOf,
+	type PutOwnedOneTimeActionInput,
+	type RedeemOwnedOneTimeActionInput,
+} from "./owned-one-time-action.js";
 export {
 	attachBundle,
 	type ClaimCoordinatorState,
