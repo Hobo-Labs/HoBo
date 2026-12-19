@@ -590,7 +590,7 @@ function requiredString(
 	key: string,
 	operation: string,
 ): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw unparseable(operation, `the documented ${key} field is missing`);
 	}
@@ -598,7 +598,7 @@ function requiredString(
 }
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.length > 0 ? value : undefined;
 }
 
@@ -616,7 +616,7 @@ function desiredString(
 	key: string,
 	productId: string,
 ): string | undefined {
-	const value = desired[key];
+	const value = Object.hasOwn(desired, key) ? desired[key] : undefined;
 	if (value === undefined) return undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new ResolverError(

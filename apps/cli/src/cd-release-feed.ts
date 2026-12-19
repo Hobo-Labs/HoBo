@@ -26,8 +26,8 @@ import {
 	pinnedRoot,
 	type publisherPolicy,
 	type readerPolicy,
-	signEnvelope,
-	verifyEnvelope,
+	signFeedEnvelope,
+	verifyFeedEnvelope,
 } from "./cd-release-keys.js";
 import { parseJsonValue } from "./json.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
@@ -227,7 +227,7 @@ async function channel(
 			item.channel !== scope.channel
 		)
 			throw new Error("Desktop feed belongs to a different scope.");
-		verifyEnvelope(data, initial, scopeId, []);
+		verifyFeedEnvelope(data, initial, scopeId, []);
 		return data;
 	}
 
@@ -259,7 +259,7 @@ async function channel(
 		if (identity({ ...item, ...desired }) !== identity(item))
 			throw new Error("Feed does not authorize this installer.");
 		const revoked = await live(trust, item, input);
-		verifyEnvelope(data, initial, scopeId, revoked);
+		verifyFeedEnvelope(data, initial, scopeId, revoked);
 		const bytes = await read(join(root, item.file), item.size);
 		if (bytes.length !== item.size || sha256Digest(bytes) !== item.digest)
 			throw new Error("Desktop installer bytes changed.");
@@ -331,7 +331,7 @@ export async function publishReleaseFeed(
 			throw new Error("Desktop pointer changed.");
 		if (!input.write) return false;
 		const revoked = await live(trust, release, input);
-		const data = await signEnvelope(
+		const data = await signFeedEnvelope(
 			release,
 			previous,
 			feed.initial,
@@ -341,7 +341,7 @@ export async function publishReleaseFeed(
 			[target.credentialRef, ...policy.additionalRefs],
 			policy,
 		);
-		verifyEnvelope(data, feed.initial, feed.scopeId, revoked);
+		verifyFeedEnvelope(data, feed.initial, feed.scopeId, revoked);
 		const bytes = canonicalJson(data);
 		if (Buffer.byteLength(bytes) > limit)
 			throw new Error("Oversized desktop metadata.");
@@ -375,7 +375,7 @@ export async function publishReleaseFeed(
 		}
 		await syncDirectory(target.root);
 		await trust.checkpoint?.("before-replace");
-		verifyEnvelope(
+		verifyFeedEnvelope(
 			data,
 			feed.initial,
 			feed.scopeId,
