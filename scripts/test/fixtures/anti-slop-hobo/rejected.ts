@@ -22,3 +22,33 @@ export function recent(stampMs: number, ttlMs: number): boolean {
 export function stale(stampMs: number, maxAgeMs: number): boolean {
 	return maxAgeMs <= Date.now() - stampMs;
 }
+
+type Listing = { workflow_runs: { id: number }[] };
+type Request = (method: string, url: string) => Promise<Listing>;
+
+export function createRunsClient(request: Request) {
+	return {
+		async dispatchWorkflow(workflow: string) {
+			await request("POST", `/actions/workflows/${workflow}/dispatches`);
+		},
+		async findDispatchedRun(workflow: string) {
+			const listing = await request(
+				"GET",
+				`/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=1`,
+			);
+			return listing.workflow_runs[0];
+		},
+	};
+}
+
+type Deployments = { id: string }[];
+declare function latestDeployment(deployments: Deployments): string;
+
+export async function deployThenTakeNewest(api: {
+	deploy(site: string): Promise<void>;
+	list(query: Record<string, number>): Promise<Deployments>;
+}) {
+	await api.deploy("site");
+	const deployments = await api.list({ per_page: 1 });
+	return deployments.at(0)?.id ?? latestDeployment(deployments);
+}

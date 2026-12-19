@@ -12,9 +12,23 @@ REST API.
   without a `workflow_run_id` fails instead of guessing a run.
 - **BuildMachineProvider** (`hobo:build-machine`) — `execute(build)` runs
   the build workflow (default `hobo-build.yml`) on a GitHub-hosted machine
-  and resolves the published GHCR image digest into a pullable `ImageRef`.
-  An over-budget build throws the typed `credit.exhausted` failure before
-  any dispatch.
+  and resolves the GHCR image that run published into a pullable `ImageRef`.
+  The build workflow must tag the image it pushes `run-${{ github.run_id }}`;
+  the provider looks up the package version carrying the dispatched run's tag
+  and fails when none does, so a newer image from another build is never
+  returned. An over-budget build throws the typed `credit.exhausted` failure
+  before any dispatch.
+
+## Dispatch handles
+
+`dispatchWorkflowRun` returns a branded `DispatchedWorkflowRun`, built only
+by `parseWorkflowDispatchResponse` from the `workflow_run_id` GitHub returns.
+`getRun`, `trackWorkflowRun` and `containerDigestForRun` accept only that
+handle, so a run found by listing, recency or position cannot be tracked.
+`test/dispatch-handle.type-tests.ts` (checked by `typecheck`) holds the
+shapes that must not compile, and a fast-check property in
+`test/runner-provider.test.ts` checks that earlier runs, in any state, are
+never reported as the dispatched run's result.
 
 ## Dispatcher routing
 

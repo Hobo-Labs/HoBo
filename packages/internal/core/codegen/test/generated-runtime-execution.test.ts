@@ -9,15 +9,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { fromJson, toJson } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { GeneratedResourceSnapshotSchema } from "../src/_generated/project_codegen_pb.js";
 import { writeFixtureProject } from "../src/fixture.js";
 import { runCodegen } from "../src/run-codegen.js";
 import { checkProject } from "./support/typescript-project.js";
-
-const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 describe("generated executable API on the existing durable runtime", () => {
 	it("compiles, persists resources, delivers subscriptions, dispatches handlers and resumes workflows after reopen", async () => {
@@ -55,13 +53,13 @@ describe("generated executable API on the existing durable runtime", () => {
 				["runtime-local", "packages/internal/runtime/local"],
 			] as const) {
 				await symlink(
-					join(repo, path),
+					repoPath(import.meta.url, path),
 					join(root, "node_modules/@hobo", name),
 					"dir",
 				);
 			}
 			await symlink(
-				join(repo, "node_modules/@types"),
+				repoPath(import.meta.url, "node_modules/@types"),
 				join(root, "node_modules/@types"),
 				"dir",
 			);
@@ -79,9 +77,9 @@ describe("generated executable API on the existing durable runtime", () => {
 				process.execPath,
 				[
 					"--import",
-					join(repo, "scripts/lib/ts-loader.mts"),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					"--import",
-					join(repo, "test/setup/install-sqlite-provider.ts"),
+					repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 					join(root, "exercise.ts"),
 				],
 				{ cwd: root, encoding: "utf8", timeout: 30_000 },

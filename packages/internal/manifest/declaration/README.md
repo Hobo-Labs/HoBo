@@ -38,6 +38,10 @@ need a literal.
 `test/upstream-parity.test.ts` reads both files from disk and compares the field
 lists, so the two cannot drift. It accepts either era: the interface declared
 upstream and matching, or upstream re-exporting this package.
+These tests and the provenance and projection tests below name every file they
+read by its path from the repository root through `repoPath` from
+`@hobo/repo-root`, so they read the same files wherever the package sits in the
+checkout.
 
 ## The one value that does not round-trip, and what was done about it
 

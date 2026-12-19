@@ -26,6 +26,7 @@
 		"test:contract:consumer": "vitest run contracts/token-broker.contract.test.ts test/ci-fabric-contract.test.ts"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	}
