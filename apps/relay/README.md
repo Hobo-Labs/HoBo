@@ -49,6 +49,8 @@ For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencie
 and the repository's Turbo version must already be installed. The SDK exposes
 `planTurboCi({cwd})` and `runTurboCi({cwd, signal})`; after building the package,
 `pnpm --filter @hobo/relay ci:local --cwd /path/to/repository` uses its CLI.
+A relative `turboPath` resolves against `cwd` and Node starts it as an absolute
+script path, so a name that begins with `-` is never read as a Node option.
 
 `--affected` requires an explicit `--base` and sufficient Git history; `--head`
 defaults to `HEAD`. The planner intersects CI entrypoints with Turbo's
@@ -556,7 +558,7 @@ hobo ci deploy --managed \
 
 It reads the selected commit from the local Git object database, uploads the
 relay's pinned pnpm workspace inputs, and records the source as Freight in the
-CD journal. Dirty and untracked files are excluded. `--dry-run` shows the
+CD journal. Its `git ls-tree` reads name the commit after `--end-of-options`. Dirty and untracked files are excluded. `--dry-run` shows the
 selected project and source without reading a credential or contacting Vercel.
 A live run reads the Vercel connection through HoBo's owner-selected secret
 store and keeps the credential in the run's trusted vault. The agent hand-off
@@ -1389,6 +1391,9 @@ bootstrap from `@hobo/ci-gh-actions`. Its build regenerates
 source changes. `test/relay-assets.test.ts` checks byte equality with the source,
 and the package `test` script runs `scripts/generate-assets.mts --check` to fail on
 a stale snapshot.
+The generator, that test and the other tests reading files outside this app
+find them through `repoPath` and `repoRoot` from
+[`@hobo/repo-root`](../../tools/repo-root), so they hold wherever the app lives.
 The sandbox proxy bundle also lives in `src/_generated-assets/`: this directory
 keeps non-protobuf generators out of the protobuf-owned `src/_generated/` tree.
 The local persistent listener can wait without an age-based deadline; the
