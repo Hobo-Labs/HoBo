@@ -25,6 +25,7 @@
 		"@hobo/management": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/cd-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",
