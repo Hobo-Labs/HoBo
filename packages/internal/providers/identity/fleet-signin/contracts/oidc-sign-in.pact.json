@@ -1,0 +1,183 @@
+{
+	"consumer": {
+		"name": "FleetOidcSignInProvider"
+	},
+	"provider": {
+		"name": "EnrolledOpenIdProvider"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored from OpenID Connect Discovery 1.0 (https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationResponse), OpenID Connect Core 1.0's token endpoint (https://openid.net/specs/openid-connect-core-1_0.html#TokenResponse), OAuth 2.0 PKCE (RFC 7636 section 4.5: https://www.rfc-editor.org/rfc/rfc7636#section-4.5) and RFC 7517. The ID token and the keys are provider-state values: each test signs its own synthetic token with its own key. No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "discover the enrolled issuer's endpoints",
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/openid-configuration",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"issuer": "https://login.example",
+					"authorization_endpoint": "https://login.example/authorize",
+					"token_endpoint": "https://login.example/token",
+					"jwks_uri": "https://login.example/jwks",
+					"response_types_supported": [
+						"code"
+					],
+					"subject_types_supported": [
+						"public"
+					],
+					"id_token_signing_alg_values_supported": [
+						"RS256"
+					],
+					"code_challenge_methods_supported": [
+						"S256"
+					]
+				}
+			}
+		},
+		{
+			"description": "read the issuer's signing keys",
+			"providerStates": [
+				{
+					"name": "the issuer publishes its signing keys",
+					"params": {
+						"keys": [
+							{
+								"kty": "RSA",
+								"n": "4VnhdwqxM3puorBEk7r6LF5nozBZJ5a5Oy8fack0fCbu00fD36H87NhHPNrGYCIQqS-HhHLRVTcTYuFF-jCYQ2Y5XgnVFYvcxUBg1JuuNHWYjPMnmXmNRYCUjFLBnsuJTgtPhDMDTHZISG4HzuFtaxfKGjft4hu2bfa7ZX4OMEg9aACBHQHENA098HXsqPOZ8FPuOBeZUcbt8HBUTBUyKId_baV3HxhWLy2ixD7m7GgO6Xq4iB7hUoJQwtuE8lHFJf0ehx4jAgIK46R21sN-22rPUobMQadUiCqKTbU7h97l2WctPtjM9J4kEMZDcJeN__16jNg9qa2jv3640AHjXw",
+								"e": "AQAB",
+								"kid": "example-rs256",
+								"alg": "RS256",
+								"use": "sig"
+							}
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/jwks",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"keys": [
+						{
+							"kty": "RSA",
+							"n": "4VnhdwqxM3puorBEk7r6LF5nozBZJ5a5Oy8fack0fCbu00fD36H87NhHPNrGYCIQqS-HhHLRVTcTYuFF-jCYQ2Y5XgnVFYvcxUBg1JuuNHWYjPMnmXmNRYCUjFLBnsuJTgtPhDMDTHZISG4HzuFtaxfKGjft4hu2bfa7ZX4OMEg9aACBHQHENA098HXsqPOZ8FPuOBeZUcbt8HBUTBUyKId_baV3HxhWLy2ixD7m7GgO6Xq4iB7hUoJQwtuE8lHFJf0ehx4jAgIK46R21sN-22rPUobMQadUiCqKTbU7h97l2WctPtjM9J4kEMZDcJeN__16jNg9qa2jv3640AHjXw",
+							"e": "AQAB",
+							"kid": "example-rs256",
+							"alg": "RS256",
+							"use": "sig"
+						}
+					]
+				},
+				"generators": {
+					"body": {
+						"$.keys": {
+							"type": "ProviderState",
+							"expression": "${keys}"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "redeem the code as a confidential client",
+			"providerStates": [
+				{
+					"name": "the provider signs an ID token for the code",
+					"params": {
+						"id_token": "header.claims.signature"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=authorization_code&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&client_id=fleet-client&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv&client_secret=s3cret"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "access-token-1",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"id_token": "header.claims.signature"
+				},
+				"generators": {
+					"body": {
+						"$.id_token": {
+							"type": "ProviderState",
+							"expression": "${id_token}"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "redeem the code as a public client",
+			"providerStates": [
+				{
+					"name": "the provider signs an ID token for the code",
+					"params": {
+						"id_token": "header.claims.signature"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=authorization_code&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&client_id=fleet-client&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "access-token-1",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"id_token": "header.claims.signature"
+				},
+				"generators": {
+					"body": {
+						"$.id_token": {
+							"type": "ProviderState",
+							"expression": "${id_token}"
+						}
+					}
+				}
+			}
+		}
+	]
+}

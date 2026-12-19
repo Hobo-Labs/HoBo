@@ -14,7 +14,10 @@ export {
 } from "./gateway.js";
 export {
 	createRemoteTransport,
+	isRemotePamKind,
 	mergeRemoteIntoHandle,
+	type RemotePamKind,
+	type RemoteSessionRequest,
 	type RemoteSessionResult,
 	type RemoteTransport,
 } from "./remote-transport.js";

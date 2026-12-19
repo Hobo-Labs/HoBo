@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -35,9 +36,9 @@ const pact = z
 	.parse(
 		JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../apps/cli/contracts/relay-owner-login.pact.json",
+				repoPath(
 					import.meta.url,
+					"apps/cli/contracts/relay-owner-login.pact.json",
 				),
 				"utf8",
 			),

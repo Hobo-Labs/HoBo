@@ -542,6 +542,8 @@ with `tsrs` per package, where pnpm and process start-up dominate; 6.7s for
 nothing changed, nearly all of it the packages' own generator and bundler
 steps (the compile alone is 0.3s). `--no-check` skips type checking for a dev
 loop; `typecheck` remains the gate. `--clean` drops the incremental state.
+The script skips the `--` that pnpm forwards, so `pnpm run build -- --filter
+<pkg>` and `pnpm run build --filter <pkg>` select the same packages.
 A build whose output directory was deleted has its build info discarded first,
 since `tsrs -b` otherwise trusts it and emits nothing.
 
