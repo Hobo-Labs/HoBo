@@ -1,9 +1,8 @@
 import { ReconcileStatus } from "@hobo/cd-core";
 import type { JsonObject } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { karmadaRealizer } from "../src/index.js";
-import { isJsonObject, objectAt, parseJsonText } from "../src/json.js";
-import { FakeKarmada } from "./fake-hub.js";
+import { isJsonObject, objectAt } from "../src/json.js";
 import {
 	credentials,
 	ctx,
@@ -14,18 +13,32 @@ import {
 	realizeInput,
 	volume,
 } from "./fixtures.js";
+import {
+	loadKubeFleetPact,
+	type PactHub,
+	pactHub,
+	pactReplays,
+} from "./support/pact-world.js";
+
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+const POLICIES =
+	"/apis/policy.karmada.io/v1alpha1/namespaces/shop/propagationpolicies";
+const WEB = "karmada camp-a web: nothing applied";
+const WEB_BOUND = "karmada camp-a web: bound and Healthy on member-a";
 
 function setup(
 	departure = "DEPARTURE_ACTION_ORPHAN_DATA",
 	fields: readonly string[] = [],
 ) {
-	const hub = new FakeKarmada();
+	const hub = pactHub("cd_kube_fleet_karmada", replays);
 	const realizer = karmadaRealizer({
 		config: karmadaConfig(
 			{ "camp-a": "member-a", "camp-b": "member-b" },
 			departure,
 		),
-		http: hub.transport,
+		http: hub.http,
 		credentials: credentials(),
 		observeFields: async () => fields,
 	});
@@ -33,14 +46,16 @@ function setup(
 }
 
 async function convergeTwice(
-	hub: FakeKarmada,
+	hub: PactHub,
 	realizer: ReturnType<typeof karmadaRealizer>,
+	states: readonly [pending: string, bound: string],
 	campId: string,
 	resources: readonly ResourceSpec[],
 	options: Parameters<typeof realizeInput>[2] = {},
 ) {
+	hub.enter(states[0]);
 	await realizer.converge(realizeInput(campId, resources, options), ctx);
-	hub.schedule();
+	hub.enter(states[1]);
 	return realizer.converge(realizeInput(campId, resources, options), ctx);
 }
 
@@ -48,15 +63,32 @@ function specOf(object: JsonObject | undefined): JsonObject {
 	return objectAt(object, "spec");
 }
 
+const createdPolicies = (hub: PactHub): JsonObject[] =>
+	hub
+		.calls()
+		.filter((call) => call.method === "POST" && call.path === POLICIES)
+		.map((call) => call.body)
+		.filter(isJsonObject);
+
+const deletedPaths = (hub: PactHub): string[] =>
+	hub
+		.calls()
+		.filter((call) => call.method === "DELETE")
+		.map((call) => call.path);
+
 describe("karmadaRealizer", () => {
 	it("pins the output to exactly one member cluster (Duplicated, no OverridePolicy, no failover)", async () => {
 		const { hub, realizer } = setup();
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, WEB_BOUND],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		expect(record.status).toBe(ReconcileStatus.CONVERGED);
-		const [policy] = hub.policies();
-		expect(hub.policies()).toHaveLength(1);
+		const [policy] = createdPolicies(hub);
+		expect(createdPolicies(hub)).toHaveLength(1);
 		expect(specOf(policy)).toEqual({
 			resourceSelectors: [
 				{
@@ -74,20 +106,23 @@ describe("karmadaRealizer", () => {
 			conflictResolution: "Abort",
 			propagateDeps: false,
 		});
-		const bindings = hub.bindings();
+		const bindings = loadKubeFleetPact("cd_kube_fleet_karmada", [WEB_BOUND])
+			.interactions.filter((i) => i.request.path.includes("/resourcebindings/"))
+			.map((i) => i.response.body)
+			.filter(isJsonObject);
 		expect(bindings).toHaveLength(1);
 		expect(specOf(bindings[0]).clusters).toEqual([{ name: "member-a" }]);
-		const paths = hub.log.map((l) => l.path);
+		const paths = hub.calls().map((call) => call.path);
 		expect(
 			paths.some((p) => /overridepolicies|clusterpropagationpolicies/u.test(p)),
 		).toBe(false);
 		expect(
-			hub.log
-				.filter((l) => l.method !== "GET")
+			hub
+				.mutatingCalls()
 				.every(
-					(l) =>
+					(call) =>
 						!/failover|spreadConstraints|clusterTolerations/u.test(
-							JSON.stringify(l.body ?? {}),
+							JSON.stringify(call.body ?? {}),
 						),
 				),
 		).toBe(true);
@@ -95,10 +130,13 @@ describe("karmadaRealizer", () => {
 
 	it("blocks when a binding reaches any cluster other than the Camp's member", async () => {
 		const { hub, realizer } = setup();
-		hub.extraCluster = "member-z";
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "karmada camp-a web: bound to member-a and member-z"],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		expect(record.status).toBe(ReconcileStatus.BLOCKED);
 		expect(record.reasons[0]?.code).toBe("karmada-pinning-violated");
 		expect(record.reasons[0]?.message).toContain("member-z");
@@ -107,21 +145,19 @@ describe("karmadaRealizer", () => {
 	it("reports drift when the policy is re-targeted out of band", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		await convergeTwice(hub, realizer, "camp-a", resources);
-		const [policy] = hub.policies();
-		const original = JSON.stringify(policy);
-		expect(original).toContain('"clusterNames":["member-a"]');
-		const edited = parseJsonText(
-			original.replace(
-				'"clusterNames":["member-a"]',
-				'"clusterNames":["member-a","member-x"]',
+		await convergeTwice(hub, realizer, [WEB, WEB_BOUND], "camp-a", resources);
+		const [policy] = createdPolicies(hub);
+		expect(JSON.stringify(policy)).toContain('"clusterNames":["member-a"]');
+		const retargeted =
+			"karmada camp-a web: the policy was re-targeted to member-x out of band";
+		expect(
+			JSON.stringify(
+				loadKubeFleetPact("cd_kube_fleet_karmada", [
+					retargeted,
+				]).interactions.map((i) => i.response.body),
 			),
-		);
-		if (!isJsonObject(edited)) throw new Error("the hub holds no policy");
-		hub.objects.set(
-			"policy.karmada.io|propagationpolicies|shop|hobo-camp-a",
-			edited,
-		);
+		).toContain('"clusterNames":["member-a","member-x"]');
+		hub.enter(retargeted);
 		const observed = await realizer.observe(
 			realizeInput("camp-a", resources),
 			ctx,
@@ -134,9 +170,16 @@ describe("karmadaRealizer", () => {
 
 	it("refuses a template that belongs to another Camp, before any write", async () => {
 		const { hub, realizer } = setup();
-		await convergeTwice(hub, realizer, "camp-b", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		await convergeTwice(
+			hub,
+			realizer,
+			[
+				"karmada camp-b web: nothing applied",
+				"karmada camp-b web: bound, then converged for camp-a",
+			],
+			"camp-b",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		const before = hub.mutatingCalls().length;
 		const record = await realizer.converge(
 			realizeInput("camp-a", [deployment("web", "img@sha256:aaaa")]),
@@ -162,40 +205,75 @@ describe("karmadaRealizer", () => {
 		const record = await realizer.converge(realizeInput("camp-a", [ns]), ctx);
 		expect(record.status).toBe(ReconcileStatus.BLOCKED);
 		expect(record.reasons[0]?.code).toBe("karmada-cluster-scoped-unsupported");
-		expect(hub.log).toHaveLength(0);
+		expect(hub.calls()).toHaveLength(0);
 	});
 
 	it("ORPHAN_DATA: removed compute is deleted from the member, the removed volume is preserved", async () => {
 		const { hub, realizer } = setup();
-		await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-			deployment("worker", "img@sha256:cccc"),
-			volume("db"),
-		]);
-		expect(
-			hub
-				.policies()
-				.map((p) => nameOf(p))
-				.sort(),
-		).toEqual(["hobo-camp-a", "hobo-camp-a-data"]);
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:bbbb"),
-		]);
-		expect(record.status).toBe(ReconcileStatus.CONVERGED);
-		expect(hub.preserved).toEqual(["shop/db"]);
-		expect(hub.templates().map((t) => nameOf(t))).toEqual(["web"]);
-		expect(hub.policies().map((p) => nameOf(p))).toEqual(["hobo-camp-a"]);
-	});
-
-	it("leaves a kept template in place when its policy would not preserve it", async () => {
-		const { hub, realizer } = setup("DEPARTURE_ACTION_ORPHAN_DATA");
-		await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-			deployment("worker", "img@sha256:cccc"),
+		const departed =
+			"karmada camp-a web, worker and db: bound, then web alone at bbbb";
+		await convergeTwice(
+			hub,
+			realizer,
+			["karmada camp-a web, worker and db: nothing applied", departed],
+			"camp-a",
+			[
+				deployment("web", "img@sha256:aaaa"),
+				deployment("worker", "img@sha256:cccc"),
+				volume("db"),
+			],
+		);
+		const created = createdPolicies(hub);
+		expect(created.map((p) => nameOf(p)).sort()).toEqual([
+			"hobo-camp-a",
+			"hobo-camp-a-data",
 		]);
 		const record = await convergeTwice(
 			hub,
 			realizer,
+			[
+				departed,
+				"karmada camp-a web at bbbb: bound after worker and db departed",
+			],
+			"camp-a",
+			[deployment("web", "img@sha256:bbbb")],
+		);
+		expect(record.status).toBe(ReconcileStatus.CONVERGED);
+		const dataPolicy = created.find((p) => nameOf(p) === "hobo-camp-a-data");
+		expect(specOf(dataPolicy).preserveResourcesOnDeletion).toBe(true);
+		expect(specOf(dataPolicy).resourceSelectors).toEqual([
+			{
+				apiVersion: "v1",
+				kind: "PersistentVolumeClaim",
+				namespace: "shop",
+				name: "db",
+			},
+		]);
+		expect(deletedPaths(hub)).toEqual([
+			"/apis/apps/v1/namespaces/shop/deployments/worker",
+			"/api/v1/namespaces/shop/persistentvolumeclaims/db",
+			`${POLICIES}/hobo-camp-a-data`,
+		]);
+	});
+
+	it("leaves a kept template in place when its policy would not preserve it", async () => {
+		const { hub, realizer } = setup("DEPARTURE_ACTION_ORPHAN_DATA");
+		const keeping =
+			"karmada camp-a web and worker: bound, then web alone keeping worker";
+		await convergeTwice(
+			hub,
+			realizer,
+			["karmada camp-a web and worker: nothing applied", keeping],
+			"camp-a",
+			[
+				deployment("web", "img@sha256:aaaa"),
+				deployment("worker", "img@sha256:cccc"),
+			],
+		);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[keeping, "karmada camp-a web keeping worker: bound"],
 			"camp-a",
 			[deployment("web", "img@sha256:aaaa")],
 			{ keep: ["worker"] },
@@ -203,20 +281,18 @@ describe("karmadaRealizer", () => {
 		expect(record.reasons.map((r) => r.code)).toContain(
 			"karmada-keep-retained",
 		);
-		expect(
-			hub
-				.templates()
-				.map((t) => nameOf(t))
-				.sort(),
-		).toEqual(["web", "worker"]);
+		expect(deletedPaths(hub)).toEqual([]);
 	});
 
 	it("keeps converging while the member reports the resource unhealthy", async () => {
 		const { hub, realizer } = setup();
-		hub.health = "Unhealthy";
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "karmada camp-a web: bound and Unhealthy on member-a"],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
 		expect(record.reasons[0]?.code).toBe("karmada-member-unhealthy");
 	});
@@ -227,9 +303,16 @@ describe("karmadaRealizer", () => {
 			"spec.replicas",
 			"status.absent",
 		]);
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa", 3),
-		]);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[
+				"karmada camp-a web at three replicas: nothing applied",
+				"karmada camp-a web at three replicas: bound and Healthy",
+			],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa", 3)],
+		);
 		expect(record.resources[0]?.attributes).toEqual({
 			"status.readyReplicas": "3",
 			"spec.replicas": "3",
@@ -238,9 +321,13 @@ describe("karmadaRealizer", () => {
 
 	it("binds at the current template revision only: a stale binding keeps the Camp converging", async () => {
 		const { hub, realizer } = setup();
-		await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "karmada camp-a web: bound, then updated to bbbb"],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		const record = await realizer.converge(
 			realizeInput("camp-a", [deployment("web", "img@sha256:bbbb")]),
 			ctx,
@@ -248,24 +335,19 @@ describe("karmadaRealizer", () => {
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
 		expect(record.reasons[0]?.code).toBe("karmada-binding-pending");
 	});
+
 	it("treats a binding that records no template revision as not current", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		await convergeTwice(hub, realizer, "camp-a", resources);
-		const [binding] = hub.bindings();
-		if (binding === undefined) throw new Error("no binding");
-		const spec = specOf(binding);
-		const blanked: JsonObject = {
-			...binding,
-			spec: {
-				...spec,
-				resource: { ...objectAt(spec, "resource"), resourceVersion: "" },
-			},
-		};
-		hub.objects.set(
-			`work.karmada.io|resourcebindings|shop|${nameOf(binding)}`,
-			blanked,
-		);
+		await convergeTwice(hub, realizer, [WEB, WEB_BOUND], "camp-a", resources);
+		const blanked =
+			"karmada camp-a web: the binding records no template revision";
+		const [binding] = loadKubeFleetPact("cd_kube_fleet_karmada", [blanked])
+			.interactions.filter((i) => i.request.path.includes("/resourcebindings/"))
+			.map((i) => i.response.body)
+			.filter(isJsonObject);
+		expect(objectAt(specOf(binding), "resource").resourceVersion).toBe("");
+		hub.enter(blanked);
 		const record = await realizer.observe(
 			realizeInput("camp-a", resources),
 			ctx,
