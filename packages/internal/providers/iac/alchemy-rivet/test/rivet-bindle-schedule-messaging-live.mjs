@@ -49,6 +49,7 @@ import { testStateOwnership } from "./route-fixture.ts";
 import {
 	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -158,26 +159,27 @@ try {
 		"../../../../runtime/core/dist/bindle-external-host.js",
 		"../../../../runtime/core/dist/job-wit-host.js",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-			queueRuntime,
-			queueHost,
-			localQueueHost,
-			remoteQueueHost,
-			compositionSource,
-			externalEnvironmentSource,
-			boundedArray,
-			...componentSources,
-		]);
-	const sourceDigest = hashSources();
+	const poolSources = [
+		main,
+		definition,
+		runtime,
+		journal,
+		reducer,
+		synchronousResult,
+		topicLog,
+		actorSynchronousResult,
+		queueRuntime,
+		queueHost,
+		localQueueHost,
+		remoteQueueHost,
+		compositionSource,
+		externalEnvironmentSource,
+		boundedArray,
+		...componentSources,
+	];
+	const trackedSources = trackPoolSources(poolSources);
+	const hashSources = () => digestPoolSources(poolSources);
+	const sourceDigest = trackedSources.digest;
 	let poolMain;
 	let poolEnvironment;
 	const budgetHeld = () => {
@@ -211,11 +213,19 @@ try {
 			},
 			registry,
 			binding: application.http,
-			verifySource: (claim) =>
-				claim.main === main &&
-				claim.registry === registry &&
-				claim.binding === application.http &&
-				hashSources() === sourceDigest,
+			verifySource: (claim) => {
+				const unverified = [
+					...(claim.main === main ? [] : ["main"]),
+					...(claim.registry === registry ? [] : ["registry"]),
+					...(claim.binding === application.http ? [] : ["binding"]),
+					...(hashSources() === sourceDigest
+						? []
+						: [`sources ${JSON.stringify(trackedSources.changed())}`]),
+				];
+				if (unverified.length > 0)
+					console.error(`rivet-source-unverified: ${unverified.join(", ")}`);
+				return unverified.length === 0;
+			},
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
