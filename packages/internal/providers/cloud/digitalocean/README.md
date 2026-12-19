@@ -215,3 +215,12 @@ recorded headers or bodies. Inline doubles remain only for answers the
 documented API cannot give: a page holding `null`, an exact-ID read naming
 another droplet, a droplet status outside the documented set, and a namespace
 record whose `api_host` is not a Functions host.
+
+`resolvers-edges.test.ts` drives the shared wrapper the same way. The API pact
+records DigitalOcean's documented `401`, `429` and `500` error bodies with
+their rate-limit headers, a second droplet page that holds a duplicate name, and
+a `404` on every product's delete. In that file an inline change rewrites
+only the body or status of a recorded answer after the request has matched,
+for faults DigitalOcean does not document: a page without its list array, a
+record without a usable id, a non-JSON or empty error body from a proxy, and a
+record carrying only an id and a name.
