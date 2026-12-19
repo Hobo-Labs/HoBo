@@ -13,6 +13,7 @@ import { noForbiddenTermInSymbolNamesRule } from "./rules/no-shape-in-symbol-nam
 import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts";
 import { noUnknownReturnsRule } from "./rules/no-unknown-returns.ts";
 import { noUnknownTypeAliasesRule } from "./rules/no-unknown-type-aliases.ts";
+import { noUntrustedRecordMemberAccessRule } from "./rules/no-untrusted-record-member-access.ts";
 import { noUnsafeDictionaryTypeRule } from "./rules/no-unsafe-dictionary-type.ts";
 import { noVariableTimeSecretComparisonRule } from "./rules/no-variable-time-secret-comparison.ts";
 import { noWidenThenAssertRule } from "./rules/no-widen-then-assert.ts";
@@ -32,6 +33,7 @@ const antiSlopPlugin = eslintCompatPlugin({
 		"no-runtime-typeof": noRuntimeTypeofRule,
 		"no-secret-argv": noSecretArgvRule,
 		"no-unsafe-dictionary-type": noUnsafeDictionaryTypeRule,
+		"no-untrusted-record-member-access": noUntrustedRecordMemberAccessRule,
 		"no-shape-in-symbol-names": noForbiddenTermInSymbolNamesRule,
 		"no-unknown-parameters": noUnknownParametersRule,
 		"no-unknown-returns": noUnknownReturnsRule,

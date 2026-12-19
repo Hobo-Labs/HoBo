@@ -26,6 +26,10 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
+A test that reaches a repository file through `repoPath(import.meta.url, ...)`
+from `@hobo/repo-root` is read the same way: dependent-test selection joins the
+call's string arguments into a path from the repository root, and
+`lint:test-deps` joins them after a computed root, as it does for `join`.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
 tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
@@ -786,6 +790,8 @@ Workspace shard batches share one prerequisite build even with a single test wor
 Each remaining shard runs against those build outputs with isolated scratch space
 and with Turbo test-result replay disabled. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
+A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
+elicitation eval is fenced with the MCP cold start and the owner ceremony.
 The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
 and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
 while the other runs, and takes the next unrelated command instead. Two engines on one runner

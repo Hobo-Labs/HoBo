@@ -323,6 +323,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   761 s for `apps/cli`, and `cli-shard-seconds.json` lists every file of 1 s or more from a 4-core
   JSON-reporter run scaled to that total, so slices and the shards that carry them balance on
   measured cost. Refresh both from the same run when the CLI suite changes shape.
+  `apps/cli` may split into up to eight Vitest slices (`MAX_CLI_VITEST_SHARDS`), one per 45 s of
+  weight; other shardable packages stay at four. After the weight refresh, PR runs still showed the
+  three working CLI slices at 234–334 s each, the longest command in the batch.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).
@@ -461,6 +464,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   sources, so changing them regenerates it with no generator change to stage, which the guard used to
   refuse. It now runs `generate-proxy-bundle.mts --check` for that file and allows the commit only when
   the bundle on disk is exactly what the generator emits.
+- **Regenerated example parsers pass the generated-file guard.** The guard lets schema-tools output
+  staged alone through when `schema-tools --check` reports CLEAN, but its path rule left out
+  `examples/`, which schema-tools also discovers. A regenerated example `src/_generated` tree was
+  refused even though it matched its sources. The rule now covers every schema-tools discovery root.
 - **Image builds read the checkout's pins.** `build.sh` runs inside a job container that carries the
   tool pins of whichever commit last built `hobo-ci-worker:local`. After a pull request pinned `syft`
   and rebuilt the shared image, `mise install --locked` failed on every branch without that pin

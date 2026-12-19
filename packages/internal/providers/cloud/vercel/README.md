@@ -419,6 +419,13 @@ setting is a deployment that does not match what was asked for.
   and token revocation including the already-gone case.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
+  expectations for the Blob storage calls: list and read stores, create a
+  private store, connect it to the project through OIDC, widen and narrow the
+  connection, disconnect, and delete the empty store. `test/blob-resolver.test.ts`
+  drives the real Blob resolver through `pactBackedTransport` across those
+  states and requires every request to match a recorded interaction. No
+  provider has verified this pact; the edge-case tests keep the local emulator.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
