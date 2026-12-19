@@ -215,6 +215,13 @@ describe("the passed-record constraints", () => {
 		expect(issues.join()).toContain("signature.verified === true");
 	});
 
+	it("refuses a passed record that ran no checks", () => {
+		const issues = issuesOf(record({ checks: [] }));
+		expect(issues.join()).toContain(
+			"passed record requires at least one check",
+		);
+	});
+
 	it("refuses a passed record for a gate other than s0", () => {
 		const issues = issuesOf(record({ gate_id: "s3" }));
 		expect(issues.join()).toContain('gate_id must be "s0"');
@@ -437,6 +444,25 @@ describe("check results", () => {
 			}),
 		);
 		expect(parsed.checks[0]?.evidence).toEqual({});
+	});
+
+	it("keeps a __proto__ evidence key as data", () => {
+		const parsed = parseStageGateRecord(
+			record({
+				checks: [
+					{
+						check_id: "c",
+						command: ["x"],
+						exit_code: 0,
+						status: "passed",
+						evidence: JSON.parse('{"__proto__":"kept"}'),
+					},
+				],
+			}),
+		);
+		expect(Object.entries(parsed.checks[0]?.evidence ?? {})).toEqual([
+			["__proto__", "kept"],
+		]);
 	});
 
 	it("requires evidence values to be strings", () => {

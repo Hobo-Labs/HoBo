@@ -106,6 +106,11 @@ shows the report is new. ai-bdd writes the latest report to
 it cannot read a `.ts`/`.mjs` ai-bdd config without running project code. A
 project that moves `runsDir` must set it; one that does not fails on freshness.
 
+The record status is the conjunction of its checks (`gateDecision`, built on
+`@hobo/core/decision`): any `failed` check fails the record, a `skipped` or
+`not_run` check leaves it `not_run`, and a gate with no checks fails. Artifact,
+signature and `passed` evidence are taken only from checks that passed.
+
 Each check `requires` the one before it; if that did not pass it is recorded
 `skipped` (exit code -1) and never started; when it passed, the runner hands its
 evidence to the next check in `HOBO_STAGE_GATE_REQUIRED_EVIDENCE`. That is how
@@ -139,7 +144,10 @@ schema-tools also takes) as its first line: another patch version is refused,
 although it prints `cue.lang.version v0.18.0` too, because the fixtures and the
 required fields (`!`) are checked against v0.18.0 only. A passed release record needs no
 signature or artifact (the runner writes an unsigned signature and the zero
-artifact); those requirements stay S0's.
+artifact); those requirements stay S0's. Every passed record holds at least one
+check, all passed. The runner takes artifact and signature evidence only from
+checks that passed, so a failed or `not_run` check cannot mark the signature
+verified.
 
 Every ai-bdd command runs in a process group of its own and is bounded by
 `HOBO_AI_BDD_TIMEOUT_MS` (milliseconds, default 30 minutes; a value that is not a
@@ -259,3 +267,5 @@ event engine. The gate run is the command, each check completion appends a
 `CheckResult` to the run record (append-only evidence, never mutated), the
 emitted `stage-gate-s0.record.json` is the current-run snapshot, and acceptance
 docs/CI artifacts are the read store that projects the latest passed record.
+
+Check evidence maps built from parsed records, runner output and handed-over acceptance evidence keep keys such as `__proto__` as data.

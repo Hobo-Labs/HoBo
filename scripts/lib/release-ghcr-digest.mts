@@ -86,7 +86,7 @@ export type ImagetoolsCommandRunner = (
 ) => { status: number | null; stdout?: string; stderr?: string };
 
 function readStringField(root: JsonObject, key: string): string | undefined {
-	const value = root[key];
+	const value = Object.hasOwn(root, key) ? root[key] : undefined;
 	return isString(value) ? value : undefined;
 }
 
@@ -101,11 +101,11 @@ function stringLabelsFromJson(
 	labels: Json | undefined,
 ): Record<string, string> | undefined {
 	if (!isObject(labels)) return undefined;
-	const out: Record<string, string> = {};
+	const out: [string, string][] = [];
 	for (const [key, value] of Object.entries(labels)) {
-		if (isString(value)) out[key] = value;
+		if (isString(value)) out.push([key, value]);
 	}
-	return Object.keys(out).length > 0 ? out : undefined;
+	return out.length > 0 ? Object.fromEntries(out) : undefined;
 }
 
 function labelsFromImagetoolsJson(
