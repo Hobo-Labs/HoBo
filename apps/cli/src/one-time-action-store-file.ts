@@ -31,6 +31,7 @@ import {
 	type RedeemedOneTimeAction,
 	type RedeemOwnedOneTimeActionInput,
 } from "@hobo/claims";
+import { compareInstants, instant } from "@hobo/core/order";
 import { createOwnerAuthority, type OwnerPrincipal } from "@hobo/identity-core";
 
 import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-key-vault.js";
@@ -218,7 +219,7 @@ export function createFileOneTimeActionStore(
 		},
 
 		async put(input: PutOwnedOneTimeActionInput): Promise<OneTimeActionRef> {
-			if (input.expiresAt <= input.now) {
+			if (compareInstants(instant(input.expiresAt), instant(input.now)) <= 0) {
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
 					"a one-time action needs an expiry after now",
@@ -364,7 +365,7 @@ export function createFileOneTimeActionStore(
 				const path = join(directory, entry);
 				// SAFETY: assertion required at this I/O or test boundary.
 				const record = JSON.parse(readFileSync(path, "utf8")) as SealedRecord;
-				if (record.expiresAt <= now) {
+				if (compareInstants(instant(record.expiresAt), instant(now)) <= 0) {
 					rmSync(path, { force: true });
 					auditLog.push({
 						id: entry.replace(/\.json$/u, ""),
