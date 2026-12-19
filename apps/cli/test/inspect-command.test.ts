@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CliContext } from "@hobo/commands";
@@ -10,7 +10,10 @@ import {
 	createInspectCommand,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
-import { LOCAL_DEPLOYMENT_SCHEMA } from "../src/local-deployment.js";
+import {
+	RUNNING_LOCAL_DEPLOYMENT,
+	writeRunningLocalDeployment,
+} from "./helpers/local-deployment-receipt.js";
 
 const HELLO_BINDLE = {
 	schema: "hobo.manifest/v1",
@@ -183,26 +186,7 @@ describe("createInspectCommand", () => {
 	it("renders the running local deployment that `hobo up` recorded in the project", async () => {
 		await withProject(async (cwd) => {
 			const cli = createComposedHoboCli();
-			await mkdir(path.join(cwd, ".hobo"));
-			await writeFile(
-				path.join(cwd, ".hobo", "local-deployment.json"),
-				JSON.stringify({
-					schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
-					projectDir: path.resolve(cwd),
-					pid: process.pid,
-					primaryUrl: "http://127.0.0.1:39219",
-					controlUrl: "http://127.0.0.1:39220/lease/lease-1",
-					leaseId: "lease-1",
-					startedAt: "2026-12-19T00:00:00.000Z",
-					bindleName: "hello-bindle",
-					componentHost: "local",
-					brokerId: "broker:local/vm",
-					campId: "yard:local/camp:dev",
-					providerId: "@hobo/provider-local-host",
-					port: 39219,
-					probeStatus: 200,
-				}),
-			);
+			await writeRunningLocalDeployment(cwd);
 
 			const inspect = envelope(
 				(await cli.run(["inspect", "--json"], { cwd })).stdout,
@@ -210,14 +194,10 @@ describe("createInspectCommand", () => {
 			expect(inspect.ok).toBe(true);
 			expect(inspect.status).toBe("deployed");
 			expect(inspect.data).toMatchObject({
+				...RUNNING_LOCAL_DEPLOYMENT,
 				found: true,
 				mode: "local",
 				deploymentStatus: "deployed",
-				bindleName: "hello-bindle",
-				primaryUrl: "http://127.0.0.1:39219",
-				providerId: "@hobo/provider-local-host",
-				campId: "yard:local/camp:dev",
-				startedAt: "2026-12-19T00:00:00.000Z",
 			});
 		});
 	});
