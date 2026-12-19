@@ -280,7 +280,7 @@ export class HostedRelay {
 	private readonly mergeGroupCapWaitJobs: Set<string>;
 	private readonly servedRunnerLabels: ServedRunnerLabelCache;
 	private readonly trunkWaits: TrunkWaitCache;
-	private readonly trunkDeferDecisionSig = new Map<string, string>();
+	private readonly trunkDeferDecisionKey = new Map<string, string>();
 	private shardAdmissionHoldLogged = new Set<string>();
 	private readonly unlaunchedReReserveLedger = new Map<
 		string,
@@ -589,7 +589,7 @@ export class HostedRelay {
 		job: Pick<Job, "repository" | "runId" | "id" | "name" | "runAttempt">,
 		decision: ReturnType<typeof evaluateMainTrunkFleetDefer>,
 	): void {
-		const signature = [
+		const decisionKey = [
 			decision.action,
 			decision.holdReason ?? "",
 			decision.waitReason ?? "",
@@ -599,8 +599,8 @@ export class HostedRelay {
 			decision.shardIndex ?? "",
 		].join(":");
 		const key = trunkWaitKey(job);
-		if (this.trunkDeferDecisionSig.get(key) === signature) return;
-		this.trunkDeferDecisionSig.set(key, signature);
+		if (this.trunkDeferDecisionKey.get(key) === decisionKey) return;
+		this.trunkDeferDecisionKey.set(key, decisionKey);
 		const coreLog = {
 			event: "hobo_ci_trunk_fleet_defer_decision" as const,
 			repository: job.repository,

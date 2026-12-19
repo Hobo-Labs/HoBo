@@ -119,8 +119,19 @@ describe("GitHub OIDC cryptographic verification", () => {
 		expect(v.requests).toHaveLength(1);
 	});
 
+	it("rejects another issuer after cryptographic verification", async () => {
+		const v = verifier();
+		await expect(
+			v.identity.verify(
+				token(
+					JSON.stringify({ ...validClaims, iss: "https://issuer.invalid" }),
+				),
+			),
+		).rejects.toThrow("invalid identity issuer");
+		expect(v.requests).toHaveLength(1);
+	});
+
 	it.each([
-		["issuer", { ...validClaims, iss: "https://issuer.invalid" }],
 		["event", { ...validClaims, event_name: "pull_request" }],
 		["repository identifier", { ...validClaims, repository_id: "not-an-id" }],
 		["workflow commit", { ...validClaims, workflow_sha: "main" }],
