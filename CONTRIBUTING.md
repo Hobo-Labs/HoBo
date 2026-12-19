@@ -150,6 +150,9 @@ with any other change the merge makes inside those packages.
 The hook checks an ordinary commit on the bottom PR of a folded stack the same
 way, layer by layer.
 CI checks the PR merged into `main` with the same layers as the PR itself.
+A layer counts only the files the PR still changes against its base, so the
+commits of a parent layer that was squash-merged into `main` stop counting once
+`main` is merged into the stack.
 
 ## Pull request expectations
 
