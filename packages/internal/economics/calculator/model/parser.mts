@@ -131,6 +131,14 @@ export function verifyParser(
 	required: string[],
 	group: "data_models" | "approved_move" = "data_models",
 ) {
+	return verifyParserContract(root, required, group).inputs;
+}
+
+export function verifyParserContract(
+	root: URL,
+	required: string[],
+	group: "data_models" | "approved_move" = "data_models",
+) {
 	const inputs = new Set<string>();
 	const read = (path: string) => {
 		const url = new URL(path, root);
@@ -199,19 +207,22 @@ export function verifyParser(
 		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-	if (group === "data_models") verifyRuntime(read("cue.js"));
+	let acceptance: string;
+	if (group === "data_models") acceptance = verifyRuntime(read("cue.js"));
 	else {
 		const core = JSON.parse(
 			read("../../../node_modules/@hobo/core/package.json"),
 		);
 		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
-		verifyRuntime(read("../../../node_modules/@hobo/core/dist/cue.js"));
+		acceptance = verifyRuntime(
+			read("../../../node_modules/@hobo/core/dist/cue.js"),
+		);
 	}
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",
 	);
-	return inputs;
+	return { inputs, acceptance };
 }
 
 function verifyRuntime(code: string) {
@@ -231,7 +242,7 @@ function verifyRuntime(code: string) {
 }
 const LONE_SURROGATE = $unicode;
 function pointer(path, segment) {
-    return \`\${path}/\${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}\`;
+    return \`\${path}/\${String(segment).replaceAll($from1, $to1).replaceAll($from2, $to2)}\`;
 }
 function jsonViolation(value, path) {
     if ($unit)
@@ -320,6 +331,15 @@ export function cueParser(definition, validate) {
 		parse(code),
 		holes,
 	);
+	const pointerLiterals = new Map<string, string>();
+	for (const id of ["from1", "to1", "from2", "to2"]) {
+		const node = holes.get(`$${id}`);
+		ok(node && ts.isStringLiteral(node));
+		strictEqual(node.text.length, id.startsWith("from") ? 1 : 2);
+		ok(/^[~01/]+$/.test(node.text));
+		pointerLiterals.set(id, JSON.stringify(node.text));
+		holes.delete(`$${id}`);
+	}
 	const pattern = holes.get("$unicode");
 	ok(pattern && ts.isRegularExpressionLiteral(pattern));
 	holes.delete("$unicode");
@@ -381,9 +401,11 @@ export function cueParser(definition, validate) {
 		["validate(copy)", "valid"],
 		["result.ok", "ok"],
 	]);
+	const signals = new Map<string, string>();
 	const substitutions = [...holes].map(([name, node]) => {
 		const term = predicates.get(node.getText());
 		ok(term, node.getText());
+		signals.set(name, term);
 		return `(define-fun impl_${name.slice(1)} () Bool ${term})`;
 	});
 	const source = readFileSync(new URL("Parser.smt2", import.meta.url), "utf8");
@@ -393,6 +415,52 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	const pointer = readFileSync(
+		new URL("Pointer.smt2", import.meta.url),
+		"utf8",
+	);
+	function encoding(fields: Map<string, string>) {
+		return pointer.replace(/@(\w+)/g, (_, id: string) => {
+			const value = fields.get(id);
+			ok(value, id);
+			return value;
+		});
+	}
+	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
+	const tokenRules = encoding(pointerLiterals).split("(push)")[0];
+	ok(tokenRules?.includes("(define-fun decode"));
+	const fullPath =
+		tokenRules +
+		readFileSync(new URL("PointerPath.smt2", import.meta.url), "utf8");
+	strictEqual(run(fullPath), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		['(ite boundary "/"', '(ite boundary "~1"'],
+		["(piece boundary x) suffix", "suffix (piece boundary x)"],
+		['(str.at s 0) "/"', '(str.at s 1) "/"'],
+		['"~") 2 1', '"~") 1 1'],
+		["(str.substr s (width s) (str.len s))", "(str.substr s 1 (str.len s))"],
+		['(= x "~1") "/"', '(= x "~1") "~"'],
+	] as const) {
+		ok(fullPath.includes(from), from);
+		strictEqual(run(fullPath.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Every JSON pointer step recovers its exact boundary or UTF-16 unit and remaining path",
+	);
+	for (const [id, value] of [
+		["from1", "0"],
+		["from2", "~"],
+		["to1", "~1"],
+		["to2", "~0"],
+	] as const) {
+		strictEqual(
+			run(
+				encoding(new Map(pointerLiterals).set(id, JSON.stringify(value))),
+			).split("\n")[0],
+			"sat",
+			id,
+		);
+	}
 	const diagnostics = readFileSync(
 		new URL("ValidatorErrors.smt2", import.meta.url),
 		"utf8",
@@ -442,6 +510,36 @@ export function cueParser(definition, validate) {
 		ok(program.includes(from), from);
 		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
 	}
+	const bound = tree.match(
+		/\(> size 0\)[\s\S]*?\(\+ childSize visited\) size\)\)\)/,
+	)?.[0];
+	ok(bound);
+	const work = readFileSync(new URL("JsonWork.smt2", import.meta.url), "utf8")
+		.replaceAll("@bounds", bound)
+		.replace(/@(\w+)/g, (_, id: string) => {
+			const term = jsonGuards.get(id);
+			ok(term, id);
+			return term;
+		});
+	strictEqual(run(work), "unsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		run(work.replace("(size (+ visited 1))", "(size visited)")).split("\n")[0],
+		"sat",
+	);
+	for (const [from, to] of [
+		["(< 0 childSize)", "(<= 0 childSize)"],
+		["(forest cursor visited)", "true"],
+		["(forest pending rest)", "true"],
+		["(+ childSize rest)", "rest"],
+		["(- (* 3 n) 1)", "(* 3 n)"],
+		["(+ suspended (scan rest))", "(+ suspended (scan remaining))"],
+		["(ite array (not present) invalidKey)", "invalidKey"],
+		["(ite array childBad childBad)", "false"],
+	] as const)
+		strictEqual(run(work.replace(from, to)).split("\n")[3], "sat", from);
+	console.log(
+		"Finite JSON forests supply child bounds and a decreasing measure across calls, returns and short circuits",
+	);
 	const forest = readFileSync(
 		new URL("JsonForest.smt2", import.meta.url),
 		"utf8",
@@ -505,4 +603,24 @@ export function cueParser(definition, validate) {
 			run(proof.replace(rule, rule.replace(/Bool \w+\)$/, "Bool false)"))),
 			"sat\nsat",
 		);
+
+	const invalid = signals.get("$invalid");
+	const accepted = signals.get("$accepted");
+	const success = signals.get("$success");
+	ok(invalid && accepted && success && signals.size === 3);
+	const acceptance = `(define-fun parserReturns ((invalid Bool)(valid Bool)) Bool (let ((ok (and (not ${invalid}) ${accepted}))) ${success}))`;
+	const exit = readFileSync(
+		new URL("ParserExit.smt2", import.meta.url),
+		"utf8",
+	).replace("@exit", acceptance);
+	strictEqual(run(exit), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(not invalid)", "true"],
+		["invalid) valid", "invalid) true"],
+		[") ok))", ") valid))"],
+	] as const) {
+		ok(exit.includes(from));
+		strictEqual(run(exit.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	return acceptance;
 }
