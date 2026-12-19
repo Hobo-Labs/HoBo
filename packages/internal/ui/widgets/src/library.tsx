@@ -1,4 +1,5 @@
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { z } from "zod";
 import {
 	checkAction,
@@ -43,8 +44,32 @@ export type WidgetViews = ReadonlyMap<string, WidgetView>;
 
 export type ActionRequest = (action: ParsedAction) => void;
 
+type WidgetData = Readonly<{ views: WidgetViews; onAction?: ActionRequest }>;
+
+const WidgetDataContext = createContext<WidgetData | null>(null);
+
+export function WidgetDataProvider({
+	views,
+	onAction,
+	children,
+}: Readonly<{
+	views: WidgetViews;
+	onAction?: ActionRequest;
+	children: ReactNode;
+}>) {
+	const data = useMemo(
+		() => (onAction === undefined ? { views } : { views, onAction }),
+		[views, onAction],
+	);
+	return (
+		<WidgetDataContext.Provider value={data}>
+			{children}
+		</WidgetDataContext.Provider>
+	);
+}
+
 export function createWidgetLibrary(
-	views: () => WidgetViews,
+	views: () => WidgetViews = () => new Map(),
 	onAction?: ActionRequest,
 ) {
 	const Widget = defineComponent({
@@ -53,11 +78,12 @@ export function createWidgetLibrary(
 			"One read-only HoBo widget. kind is status, count, timeseries, table or log; source is the HoBo MCP observation tool it reads, such as monitoring-health; span is 1 to 4 grid columns.",
 		props: definitionProps("Widget"),
 		component: ({ props }) => {
+			const data = useContext(WidgetDataContext);
 			const widget = checkWidget(props);
 			return widget.ok ? (
 				<WidgetFrame
 					widget={widget.value}
-					view={views().get(widget.value.id)}
+					view={(data?.views ?? views()).get(widget.value.id)}
 				/>
 			) : null;
 		},
@@ -68,9 +94,13 @@ export function createWidgetLibrary(
 			"A button for one HoBo MCP tool. The app asks the person before the tool runs. tool is the tool name, such as drift; summary says in plain words what the tool will do; input holds the tool's arguments as strings, numbers or booleans.",
 		props: definitionProps("Action"),
 		component: ({ props }) => {
+			const data = useContext(WidgetDataContext);
 			const action = checkAction(props);
 			return action.ok ? (
-				<ActionButton action={action.value} onAction={onAction} />
+				<ActionButton
+					action={action.value}
+					onAction={data ? data.onAction : onAction}
+				/>
 			) : null;
 		},
 	});
