@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,16 +8,22 @@ import {
 	declaredFields,
 } from "./fixtures/declared-fields.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-
-function read(relativePath: string): string {
-	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
+function read(path: string): string {
+	return readFileSync(path, "utf8");
 }
 
 const PLAN_TYPES = read(
-	"packages/internal/core/control-plane/src/plan-types.ts",
+	repoPath(
+		import.meta.url,
+		"packages/internal/core/control-plane/src/plan-types.ts",
+	),
 );
-const OWN_SOURCE = read("packages/internal/manifest/declaration/src/index.ts");
+const OWN_SOURCE = read(
+	repoPath(
+		import.meta.url,
+		"packages/internal/manifest/declaration/src/index.ts",
+	),
+);
 
 const REEXPORTS_THIS_PACKAGE = /@hobo\/manifest-declaration/u.test(PLAN_TYPES);
 
@@ -92,10 +98,16 @@ describe("parity with packages/internal/core/control-plane/src/plan-types.ts", (
 
 describe("the wire schema covers the declared shape", () => {
 	const PROTO = read(
-		"packages/internal/manifest/declaration/data-models/resource_intent.proto",
+		repoPath(
+			import.meta.url,
+			"packages/internal/manifest/declaration/data-models/resource_intent.proto",
+		),
 	);
 	const CUE = read(
-		"packages/internal/manifest/declaration/data-models/resource_intent.cue",
+		repoPath(
+			import.meta.url,
+			"packages/internal/manifest/declaration/data-models/resource_intent.cue",
+		),
 	);
 
 	it("declares every message in both the proto and the CUE", () => {
@@ -134,7 +146,10 @@ describe("the wire schema covers the declared shape", () => {
 
 	it("records that cloud.proto still declares region without explicit presence", () => {
 		const cloudProto = read(
-			"packages/internal/core/control-plane/data-models/cloud.proto",
+			repoPath(
+				import.meta.url,
+				"packages/internal/core/control-plane/data-models/cloud.proto",
+			),
 		);
 		const regionLine = /^\s*(optional\s+)?string region = 7;/mu.exec(
 			cloudProto,

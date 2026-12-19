@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import * as capability from "@hobo/manifest-capability";
 import * as profiles from "@hobo/manifest-profiles";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (relative: string): string =>
-	readFileSync(`${REPO_ROOT}${relative}`, "utf8");
+	readFileSync(repoPath(import.meta.url, relative), "utf8");
 
 const RE_EXPORTED: readonly (readonly [string, unknown, unknown])[] = [
 	[
