@@ -85,6 +85,8 @@ export function layersBelow(planned: Plan, pull: number): Plan {
 
 const notDescendant = /PR #(\d+)'s branch is not a linear descendant/u;
 const queueRefusesMethod = /Custom merge params are not supported/u;
+const layerMergeRefused =
+	/Merging stacked PRs via this endpoint is not supported/u;
 
 export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
@@ -168,6 +170,21 @@ function mergeLayersThenQueue(
 			message: "no layer merge",
 		};
 		report.push(`#${layer.number}: ${result.status} ${result.message}`.trim());
+		if (result.status === "failed" && layerMergeRefused.test(result.message)) {
+			const remaining = currentStack(gh, planned.bottom.number);
+			report.push(
+				"  GitHub refuses to merge one layer of a stack; landing the stack as one unit",
+			);
+			return [
+				...report,
+				...landOne(
+					gh,
+					remaining ? plan(remaining, maxLayers) : planned,
+					method,
+					maxLayers,
+				),
+			];
+		}
 		if (result.status !== "merged") return report;
 	}
 	const bottom =
