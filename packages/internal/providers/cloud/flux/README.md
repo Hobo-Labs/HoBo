@@ -34,8 +34,9 @@ and a two-component specification, and every test requires no unmatched request
 and no fidelity violation. Replies the pact cannot hold (a specification of
 another app, one missing its compose, a node listed twice) are substituted only
 after the pact world has matched the request, and the server error comes from a
-`chaosTransport` fault. The CUE checks use the pinned `cue` from `.tools`, then
-from `PATH`, or `HOBO_CUE_BIN`.
+`chaosTransport` fault. The CUE checks run the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` (`HOBO_CUE_BIN`, then `.tools`, then `PATH`,
+each version-checked) and fail when it is missing.
 
 Live lane (read-only, public API; skipped with a visible reason unless all are
 set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,

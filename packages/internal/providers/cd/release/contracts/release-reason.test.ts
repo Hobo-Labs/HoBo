@@ -1,8 +1,8 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { type JsonValue, toJson } from "@bufbuild/protobuf";
 import { ReasonStructuredDetailSchema } from "@hobo/cd-core";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { validateReasonStructuredDetail } from "../src/release-freight-detail.js";
 
@@ -10,40 +10,9 @@ const schema = fileURLToPath(
 	new URL("../data-models/release_reason.cue", import.meta.url),
 );
 
-function cueBinaryOnPath(
-	command: string,
-	args: readonly string[],
-): string | undefined {
-	try {
-		return (
-			execFileSync(command, args, { encoding: "utf8" }).trim() || undefined
-		);
-	} catch {
-		return undefined;
-	}
-}
-
-function findCue(): string | undefined {
-	if (process.env.HOBO_CUE_BIN && existsSync(process.env.HOBO_CUE_BIN))
-		return process.env.HOBO_CUE_BIN;
-	return (
-		cueBinaryOnPath("which", ["cue"]) ??
-		cueBinaryOnPath("mise", ["which", "cue"])
-	);
-}
-
-const cue = findCue();
-if (
-	!cue &&
-	(process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true")
-) {
-	throw new Error(
-		"cue binary is required in CI; run `mise install` before agent:check",
-	);
-}
+const cue = cueBinary();
 
 function vet(definition: string, value: JsonValue) {
-	if (!cue) throw new Error("cue missing");
 	const result = spawnSync(
 		cue,
 		["vet", "-d", definition, schema, "json:", "-"],
@@ -56,7 +25,7 @@ function vet(definition: string, value: JsonValue) {
 	return { ok: result.status === 0, output: result.stderr + result.stdout };
 }
 
-describe.skipIf(!cue)("release diagnostics shape", () => {
+describe("release diagnostics shape", () => {
 	it("accepts structured release Freight detail emitted by validateReasonStructuredDetail", () => {
 		const structured = validateReasonStructuredDetail({
 			credentialRef: "github-app://Hobo-Labs/HoBo",
