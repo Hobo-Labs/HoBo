@@ -278,3 +278,6 @@ The digest covers only the published documents. Increment the
 version in `implementationId` when behavior changes and register the new
 definition. A declarative mapping without an implementation ID can replay
 from recorded features alone.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

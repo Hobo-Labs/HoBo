@@ -114,6 +114,7 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",

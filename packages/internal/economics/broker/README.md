@@ -20,7 +20,7 @@ charges before settlement. Run them with
 from the repository root. It and the durable-topic, messaging settlement and
 exhaustion, Rivet queue, KV, HTTP and namespace, Cloudflare grant and secret,
 and topic-bus model checkers run the exact-pinned tla-next through
-`scripts/lib/model-check.mts`, with no JVM; TLC 1.7.4 reported the same verdicts and
+`@hobo/model-check`, with no JVM; TLC 1.7.4 reported the same verdicts and
 state counts on every model, mutant and negative control before the switch. The runner limits each
 checker invocation to 60 seconds and 16 MiB per captured output stream. A timeout,
 resource failure or signal-terminated process fails the check. The host must
