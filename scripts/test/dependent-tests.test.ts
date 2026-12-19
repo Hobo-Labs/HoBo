@@ -3435,10 +3435,10 @@ describe("the repository's own plans", { concurrency: true }, () => {
 it("uses CLI file durations when a small selection carries most of the cost", () => {
 	const dir = "apps/cli";
 	const selected = [
-		"test/starter-deployment-end-to-end.test.ts",
-		"test/persistent-local-deployment.test.ts",
-		"test/ci-secret-store-connect.test.ts",
-		"test/wasm-host-parity.test.ts",
+		"test/evals/browser-pages.bombadil.eval.test.ts",
+		"test/cd-production-yard-graph.test.ts",
+		"test/cd-production-yard.test.ts",
+		"test/static-site.test.ts",
 	];
 	const other = Array.from({ length: 100 }, (_, i) => `test/${i}.test.ts`);
 	const repo = {
