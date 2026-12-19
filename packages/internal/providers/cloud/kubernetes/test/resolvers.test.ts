@@ -292,6 +292,13 @@ const PVCS = "/api/v1/namespaces/shop/persistentvolumeclaims";
 
 const DEPLOYMENT = `${DEPLOYMENTS}/api`;
 
+const POD_TEMPLATE = {
+	spec: {
+		restartPolicy: "Never",
+		containers: [{ name: "api", image: "registry.example/shop/api:1.0.0" }],
+	},
+};
+
 const DEPLOYMENT_LIFECYCLE: PactLifecycle = {
 	initial: "absent",
 	created: "present",
@@ -730,7 +737,7 @@ describe("built-in objects converge", () => {
 	});
 
 	it("publishes the in-cluster DNS name for a Service and no external URL", async () => {
-		const fake = fakeTransport(collection(SERVICES));
+		const world = pactBackedTransport(resolverPact);
 		const outcome = checked(
 			await resolverFor(KUBERNETES_SERVICE_PRODUCT_ID).reconcile(
 				request({
@@ -739,30 +746,57 @@ describe("built-in objects converge", () => {
 					logicalId: "api",
 					desired: { namespace: "shop", spec: { ports: [{ port: 80 }] } },
 				}),
-				fake.transport,
+				world.transport,
 			),
 		);
 		expect(outcome.outputs.clusterDns).toBe("api.shop.svc.cluster.local");
 		expect(JSON.stringify(outcome.outputs)).not.toContain("http");
+		expect(world.calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+			`GET ${SERVICES}/api`,
+			`POST ${SERVICES}`,
+		]);
+		expectContract(world);
 	});
 
 	it("routes each kind to its own API root", async () => {
-		for (const [productId, slot, path] of [
-			[KUBERNETES_JOB_PRODUCT_ID, "service", JOBS],
-			[KUBERNETES_CRONJOB_PRODUCT_ID, "service", CRONJOBS],
-			[KUBERNETES_PVC_PRODUCT_ID, "bucket", PVCS],
+		for (const [productId, slot, path, spec] of [
+			[KUBERNETES_JOB_PRODUCT_ID, "service", JOBS, { template: POD_TEMPLATE }],
+			[
+				KUBERNETES_CRONJOB_PRODUCT_ID,
+				"service",
+				CRONJOBS,
+				{
+					schedule: "*/5 * * * *",
+					jobTemplate: { spec: { template: POD_TEMPLATE } },
+				},
+			],
+			[
+				KUBERNETES_PVC_PRODUCT_ID,
+				"bucket",
+				PVCS,
+				{
+					accessModes: ["ReadWriteOnce"],
+					resources: { requests: { storage: "1Gi" } },
+				},
+			],
 		] as const) {
-			const fake = fakeTransport(collection(path));
-			await resolverFor(productId).reconcile(
-				request({
-					slot,
-					productId,
-					logicalId: "api",
-					desired: { namespace: "shop", spec: {} },
-				}),
-				fake.transport,
+			const world = pactBackedTransport(resolverPact);
+			const outcome = checked(
+				await resolverFor(productId).reconcile(
+					request({
+						slot,
+						productId,
+						logicalId: "api",
+						desired: { namespace: "shop", spec },
+					}),
+					world.transport,
+				),
 			);
-			expect(fake.calls.every((call) => call.path.startsWith(path))).toBe(true);
+			expect(outcome.action).toBe("create");
+			expect(
+				world.calls.map(({ method, path }) => `${method} ${path}`),
+			).toEqual([`GET ${path}/api`, `POST ${path}`]);
+			expectContract(world);
 		}
 	});
 
