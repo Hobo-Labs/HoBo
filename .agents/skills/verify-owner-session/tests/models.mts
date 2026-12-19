@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OWNER_READ_ATTEMPTS } from "../../../../apps/cli/src/owner-device-failure.js";
-import { createModelCheck } from "../../../../scripts/lib/model-check.mts";
+import { createModelCheck } from "@hobo/model-check";
 
 const scratch = mkdtempSync(join(tmpdir(), "hobo-owner-model-"));
 

@@ -32,7 +32,7 @@ From the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-lifecycle-monotonic
 ```
 
-The runner checks both models with `scripts/lib/model-check.mts` at `-workers 1`, replays each counterexample against the real code (`tests/implementation.mts`) and checks that each weakened model fails (`tests/model-mutations.mts`). The fast-check models run in the workspace tests; set `LIFECYCLE_STATIONS_PACKAGE_ROOT`, `LIFECYCLE_MCP_PACKAGE_ROOT` or `LIFECYCLE_MANAGEMENT_PACKAGE_ROOT` to run them from `tests/properties.mts` against a scratch copy.
+The runner checks both models with `@hobo/model-check` at `-workers 1`, replays each counterexample against the real code (`tests/implementation.mts`) and checks that each weakened model fails (`tests/model-mutations.mts`). The fast-check models run in the workspace tests; set `LIFECYCLE_STATIONS_PACKAGE_ROOT`, `LIFECYCLE_MCP_PACKAGE_ROOT` or `LIFECYCLE_MANAGEMENT_PACKAGE_ROOT` to run them from `tests/properties.mts` against a scratch copy.
 
 ## Models and evidence
 
