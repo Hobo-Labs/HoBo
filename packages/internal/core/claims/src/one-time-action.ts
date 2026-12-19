@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { compareInstants, instant } from "@hobo/core/order";
 import { ClaimError, type Instant } from "./types.js";
 
 export type OneTimeActionRef = {
@@ -143,7 +144,7 @@ export function createOneTimeActionStore(
 					"one-time action is not available",
 				);
 			}
-			if (stored.expiresAt <= input.now) {
+			if (compareInstants(instant(stored.expiresAt), instant(input.now)) <= 0) {
 				actions.delete(input.id);
 				auditLog.push({ id: input.id, outcome: "expired", at: input.now });
 				throw new ClaimError(
@@ -178,7 +179,7 @@ export function createOneTimeActionStore(
 			}
 			let removed = 0;
 			for (const [id, stored] of actions) {
-				if (stored.expiresAt <= now) {
+				if (compareInstants(instant(stored.expiresAt), instant(now)) <= 0) {
 					actions.delete(id);
 					auditLog.push({ id, outcome: "expired", at: now });
 					removed += 1;

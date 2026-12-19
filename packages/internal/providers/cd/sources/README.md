@@ -5,3 +5,5 @@ Install `sourceAdapterFactories` in the CD host's factory overrides to authentic
 The exported `webhookReceivers` handle GitHub, GitLab, Bitbucket, Gitea, Forgejo, Harbor, Docker Hub, GHCR, ECR, and Artifact Registry. The core supplies the CloudEvents receiver. Each named receiver resolves its credential at `webhook/<receiver>` with scope `cd:source:nudge`.
 
 Use `healthSourceIds` with the verification query's `sourceRef` to select Prometheus, Datadog, New Relic, or CloudWatch. Older numbered source fields continue to select the same adapters. The CLI installs the shipped adapters for both CD and CI relay.
+
+CloudWatch metric dimensions are read from entries, so a dimension named `__proto__` is sent like any other.
