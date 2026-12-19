@@ -397,6 +397,10 @@ throws(
 throws(() =>
 	verifyCommercial(clipped, Object.assign({}, incomplete, { partial: true })),
 );
+throws(
+	() => verifyCommercial(clipped, { ...incomplete, [Symbol("partial")]: true }),
+	{ name: "AssertionError" },
+);
 const exactLimit = { ...market, limit: optimizeCommercialPlan(market).visits };
 obligations += verifyCommercial(exactLimit);
 throws(
