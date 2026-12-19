@@ -17,6 +17,7 @@ const SKILL_TYPECHECK_INPUTS = new Set([
 	"tsconfig.base.json",
 	"vitest.config.ts",
 	"packages/internal/core/commands/vitest.config.ts",
+	"vitest.core.config.ts",
 	"scripts/ci/vitest-max-workers.mts",
 	"scripts/lib/model-check.mts",
 ]);
