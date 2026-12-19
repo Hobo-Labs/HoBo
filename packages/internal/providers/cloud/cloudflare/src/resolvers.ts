@@ -190,7 +190,7 @@ function optionalString(
 	key: string,
 ): string | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
@@ -199,7 +199,7 @@ function optionalBoolean(
 	key: string,
 ): boolean | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
@@ -208,7 +208,7 @@ function optionalInteger(
 	key: string,
 ): number | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -217,7 +217,7 @@ function optionalStringArray(
 	key: string,
 ): readonly string[] | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonArray(value)) return undefined;
 	return value.every(isJsonString) ? [...value] : undefined;
 }

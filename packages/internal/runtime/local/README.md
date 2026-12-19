@@ -105,6 +105,16 @@ stateDiagram-v2
   s3 --> s2: start call
 ```
 
+## Virtual clock and actor leases
+
+`createRuntimeLocalQueueClock` returns the recorded timer when `sleep` repeats
+an idempotency key with the same run, delay and label, and throws
+`TimerConflictError` when any of them differs. Timers that share a deadline
+fire in creation order. A sleep, cron start or `advance` that would move past
+the ISO-8601 instant range throws `ClockParseError` and leaves the clock
+unchanged. The in-memory actor host refuses `renew` and `append` under a
+released lease with `LeaseExpiredError`.
+
 ## Tests
 
 ```bash

@@ -151,6 +151,15 @@ describe("boxGitMirrorPath", () => {
 			boxGitMirrorPath("/var/lib/hobo-ci/git/../escape", "Hobo-Labs/HoBo"),
 		).toThrow(/absolute/);
 	});
+
+	it.each([["../escape"], ["./HoBo"], ["Hobo-Labs/.."], ["Hobo-Labs/."]])(
+		"rejects the repository %s instead of leaving the root",
+		(repository) => {
+			expect(() =>
+				boxGitMirrorPath("/var/lib/hobo-ci/git", repository),
+			).toThrow(/owner\/name/);
+		},
+	);
 });
 
 describe("createBoxGitMirror", () => {

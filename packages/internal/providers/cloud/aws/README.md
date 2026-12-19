@@ -288,7 +288,9 @@ different suffix — is refused rather than interpolated into a hostname.
   "true"`), never read as "not declared". A member of AWS's JSON answer with
   the wrong type (a `TableStatus` of `5`, say) is the provider's fault. It is
   refused as `RESOLVER_OUTPUT_UNPARSEABLE`, like any answer that cannot be
-  read; an absent or `null` member is absent.
+  read; an absent or `null` member is absent. Both `desired` settings and
+  AWS answers are read as own properties only, so a name such as `toString`
+  or `constructor` is never read from the object prototype.
 - A Secrets Manager secret **scheduled for deletion** (DescribeSecret answers
   `DeletedDate`) still holds its name for its recovery window, and AWS refuses
   CreateSecret, UpdateSecret and a second unforced DeleteSecret for it.
@@ -363,6 +365,14 @@ With `offlineCache` enabled, a rejected list fetch returns the tenant and
 zone's local records. Signing and response read failures propagate. A non-OK
 HTTP response rejects with code `ROUTE53_HTTP_FAILURE` and numeric `status`
 for list, upsert and delete. Response text never determines recovery.
+
+## Route53 TXT values
+
+Route53 accepts a TXT value only as quoted DNS character-strings. The provider
+quotes TXT content, escapes `"` and `\`, and splits content longer than 255
+characters into consecutive strings. Listing reverses this: it decodes XML
+entities, joins the strings, and resolves `\"`, `\\` and octal `\DDD` escapes,
+so a listed TXT record deletes with the exact value Route53 returned.
 
 ## Ordering
 

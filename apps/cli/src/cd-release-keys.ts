@@ -169,7 +169,7 @@ function transition(current: Root, next: Root, scope: string) {
 	};
 }
 
-export function verifyEnvelope(
+export function verifyFeedEnvelope(
 	data: FeedEnvelope,
 	initial: Root,
 	scope: string,
@@ -200,7 +200,7 @@ export function verifyEnvelope(
 	return { current, roots };
 }
 
-export async function signEnvelope(
+export async function signFeedEnvelope(
 	release: FeedRelease,
 	previous: FeedEnvelope | undefined,
 	initial: Root,
