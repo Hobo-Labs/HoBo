@@ -186,6 +186,7 @@
 		"@hobo/ci-cf": "workspace:*",
 		"@hobo/ci-dagger": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
+		"@hobo/fleet-authority": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
