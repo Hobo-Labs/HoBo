@@ -20,6 +20,7 @@ import {
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
 import type { LeaseStore } from "@hobo/ci-core/store";
+import { foldBudgetSignals } from "@hobo/economics-broker";
 import {
 	FLEET_VIEW_CONTEXT,
 	type FleetFailure,
@@ -32,7 +33,6 @@ import {
 } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";
 import { ControlError } from "../src/account-operations.js";
 import { CiRelayClientError, createCiRelayClient } from "../src/client.js";
 import {
