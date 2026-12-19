@@ -1,3 +1,4 @@
+import { DuplicateKeyConflict } from "@hobo/core/collect-unique";
 import { isJsonString } from "@hobo/core/json";
 import { featureMatcher } from "@hobo/core/provider-mapping";
 /**
@@ -866,6 +867,27 @@ describe("the event-backed registry", () => {
 			facts: [],
 			incompatible: ["acme:database"],
 		});
+	});
+
+	test("definition revisions refuse two conflicting predecessors with one id", async () => {
+		const initial = registerProviderFact(provider());
+		const added = resourceDefinitionRevisionFacts(initial, []).facts;
+		const [previous] = foldRegistryStream(added).installed.get("acme") ?? [];
+		if (previous === undefined) throw new Error("expected a definition");
+		const changed = registerProviderFact(
+			provider({
+				manifestCapabilities: [{ port: "database", features: ["sql"] }],
+			}),
+		);
+		expect(
+			resourceDefinitionRevisionFacts(changed, [previous, { ...previous }]),
+		).toEqual(resourceDefinitionRevisionFacts(changed, [previous]));
+		expect(() =>
+			resourceDefinitionRevisionFacts(changed, [
+				previous,
+				{ ...previous, regions: ["eu-west-1"] },
+			]),
+		).toThrow(DuplicateKeyConflict);
 	});
 
 	test("before a refresh it exposes only the base providers", () => {

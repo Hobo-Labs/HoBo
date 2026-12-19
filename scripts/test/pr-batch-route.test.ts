@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
+			/^ {4}if: \$\{\{ always\(\) && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
 		const gate =
@@ -1266,6 +1266,96 @@ describe("PR batch routing", () => {
 		);
 	});
 
+	it("lists the stack layers whose heads a stack top contains, down to main", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		const shell = workflow
+			.split("      - name: List the layers below a stack top\n")[1]
+			?.split("        run: |\n")[1]
+			?.split("\n\n")[0]
+			?.replace(/^ {10}/gmu, "");
+		assert.ok(shell);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-stack-layers-"));
+		try {
+			writeFileSync(
+				join(directory, "jq"),
+				'#!/usr/bin/env bash\nexec sjq "$@"\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(
+				join(directory, "curl"),
+				[
+					"#!/usr/bin/env bash",
+					'for arg in "$@"; do',
+					'  case "$arg" in',
+					'    head=local:layer-3) echo \'[{"head":{"sha":"ccc"},"base":{"ref":"layer-2"}}]\'; exit 0 ;;',
+					'    head=local:layer-2) echo \'[{"head":{"sha":"bbb"},"base":{"ref":"main"}}]\'; exit 0 ;;',
+					"    head=*) echo '[]'; exit 0 ;;",
+					'    */compare/ccc...top) echo \'{"status":"ahead"}\'; exit 0 ;;',
+					'    */compare/bbb...top) printf \'{"status":"%s"}\\n\' "$BOTTOM_STATUS"; exit 0 ;;',
+					"  esac",
+					"done",
+					"exit 22",
+					"",
+				].join("\n"),
+				{ mode: 0o755 },
+			);
+			const output = join(directory, "github-output");
+			for (const [base, bottom, expected] of [
+				["layer-3", "ahead", "ccc bbb"],
+				["layer-3", "identical", "ccc bbb"],
+				["layer-3", "diverged", "ccc"],
+				["main", "ahead", ""],
+				["unlisted", "ahead", ""],
+			]) {
+				writeFileSync(output, "");
+				const result: SpawnSyncReturns<string> = spawnSync(
+					"bash",
+					["--noprofile", "--norc", "-c", shell],
+					{
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							GH_TOKEN: "fixture",
+							GITHUB_API_URL: "http://localhost",
+							GITHUB_REPOSITORY: "local/fabric",
+							BASE_REF: base,
+							TOP_SHA: "top",
+							BOTTOM_STATUS: bottom,
+							GITHUB_OUTPUT: output,
+						},
+					},
+				);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(readFileSync(output, "utf8"), `layers=${expected}\n`);
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("gives every gate report the stack layers so a stack top posts checks on each layer", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		const reports = workflow
+			.split("      - name: Report the gate under the required check names\n")
+			.slice(1)
+			.map((step) => step.split(/\n {8}run: /u)[0] ?? "");
+		assert.equal(reports.length, 2);
+		assert.deepEqual(
+			reports.map((env) =>
+				/LAYER_SHAS: .*(?:needs\.stack-top|\['stack-top'\])\.outputs\.layers/u.test(
+					env,
+				),
+			),
+			[true, true],
+		);
+	});
+
 	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
@@ -1291,12 +1381,15 @@ describe("PR batch routing", () => {
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
-			for (const [gate, failedReport, gateJob] of [
-				["true", "", ""],
-				["false", "", ""],
-				["failure", "", ""],
-				["true", "Secret scan", ""],
-				["true", "", "PR impact gate"],
+			const layers = ["b".repeat(40), "c".repeat(40)];
+			for (const [gate, failedReport, gateJob, layerShas] of [
+				["true", "", "", ""],
+				["false", "", "", ""],
+				["failure", "", "", ""],
+				["true", "Secret scan", "", ""],
+				["true", "", "PR impact gate", ""],
+				["true", "", "PR impact gate", layers.join(" ")],
+				["false", "", "PR impact gate", layers.join(" ")],
 			]) {
 				writeFileSync(log, "");
 				writeFileSync(output, "");
@@ -1315,6 +1408,7 @@ describe("PR batch routing", () => {
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
 							REPORT_GATE_JOB: gateJob,
+							LAYER_SHAS: layerShas,
 							GITHUB_OUTPUT: output,
 						},
 					},
@@ -1332,16 +1426,22 @@ describe("PR batch routing", () => {
 					.trim()
 					.split("\n")
 					.map((line) => JSON.parse(line));
-				assert.deepEqual(checks.map((check) => check.name).sort(), [
+				const names = [
 					"CI fabric contract guard",
 					"CI runner image (mise oci)",
 					...(gateJob ? [gateJob] : []),
 					"Secret scan",
 					"artifact signing and install verification",
 					"hobo dev cold loop (offline <=60s)",
-				]);
+				];
+				const heads = ["a".repeat(40), ...(layerShas ? layers : [])];
+				assert.deepEqual(
+					checks.map((check) => `${check.head_sha} ${check.name}`).sort(),
+					heads
+						.flatMap((head) => names.map((name) => `${head} ${name}`))
+						.sort(),
+				);
 				for (const check of checks) {
-					assert.equal(check.head_sha, "a".repeat(40));
 					assert.equal(
 						check.conclusion,
 						gate === "true" ? "success" : "failure",

@@ -374,6 +374,16 @@ characters into consecutive strings. Listing reverses this: it decodes XML
 entities, joins the strings, and resolves `\"`, `\\` and octal `\DDD` escapes,
 so a listed TXT record deletes with the exact value Route53 returned.
 
+## Route53 record listing
+
+`list` reads every page of `ListResourceRecordSets`. While a page reports
+`IsTruncated` as `true`, the provider asks for the next page with that page's
+`NextRecordName`, `NextRecordType` and, when present, `NextRecordIdentifier`.
+A truncated page that names no next record, or a cursor Route53 returns twice,
+rejects with code `ROUTE53_UNREADABLE_RESPONSE`, so a partial zone is never
+reported as the whole zone. `remove` looks records up through the same listing,
+so it finds a record that Route53 lists only on a later page.
+
 ## Ordering
 
 Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

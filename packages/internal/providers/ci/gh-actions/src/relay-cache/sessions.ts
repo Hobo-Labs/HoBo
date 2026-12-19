@@ -43,6 +43,10 @@ import type {
 	AppRegistrationVaultPort,
 } from "../app-registration.js";
 import type { GithubOAuthSessionStore } from "../github-oauth-session.js";
+import type {
+	RelaySessionFamilies,
+	RelaySessionGrantKind,
+} from "../relay-owner-login.js";
 import {
 	decodeRecord,
 	encodeRecord,
@@ -303,6 +307,47 @@ export class CacheGithubOAuthSessionStore
 			githubToken: record.githubToken,
 			controlToken: record.controlToken,
 		};
+	}
+}
+
+export class CacheRelaySessionFamilies
+	extends SessionRecords
+	implements RelaySessionFamilies
+{
+	private named(
+		kind: "session-grant" | "session-family",
+		name: string,
+	): EphemeralKey {
+		return this.key(kind, createHash("sha256").update(name).digest("hex"));
+	}
+
+	async spend(
+		grant: RelaySessionGrantKind,
+		id: string,
+		expiresAt: number,
+	): Promise<"first" | "replayed"> {
+		if (!Number.isSafeInteger(expiresAt)) throw new Error("invalid expiry");
+		const write = await this.options.state.putIfAbsent(
+			this.named("session-grant", `${grant}:${id}`),
+			grant,
+			relayTtlUntil(expiresAt, this.now()),
+		);
+		return write.applied ? "first" : "replayed";
+	}
+
+	async revoke(family: string): Promise<void> {
+		await this.options.state.putIfAbsent(
+			this.named("session-family", family),
+			"revoked",
+			RELAY_TTL.revokedSessionFamily,
+		);
+	}
+
+	async revoked(family: string): Promise<boolean> {
+		return (
+			(await this.options.state.get(this.named("session-family", family))) !==
+			undefined
+		);
 	}
 }
 

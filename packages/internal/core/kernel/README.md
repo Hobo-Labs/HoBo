@@ -32,6 +32,15 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/fetch-pinned` entrypoint is the one download path for
+bytes HoBo then executes, extracts or installs. `fetchPinned(url, sha256)`
+streams the response, hashes it and returns the bytes only when they match the
+pinned digest (bare hex or `sha256:` prefixed); it refuses a malformed pin
+before any request, an unsuccessful response, and a body past `maxBytes`, each
+as a `PinnedFetchError` with a `code`. `pnpm run standards:check` refuses a
+download-then-use that bypasses it or a pinned digest
+(`scripts/checks/pinned-downloads.mts`).
+
 The `@hobo/core/loopback` entrypoint is the one DNS-rebinding guard for
 HTTP servers that listen on loopback. Wrap the request handler in
 `guardLoopbackRequests`. It accepts a Host of `127.0.0.0/8`, `[::1]` or
@@ -347,6 +356,34 @@ non-negative minor currency units), and `quantity` / `positiveQuantity` →
 `Quantity` / `PositiveQuantity`. Each parser throws `RangeError`; arithmetic
 on a brand yields a plain `number` that must be parsed again.
 
+### Input values and keyed collections
+
+`@hobo/core/input` reads environment variables, CLI flags and configuration
+values through generated CUE parsers. `readInput(text, check, encoding)` and
+`readEnvironment(env, name, check, encoding)` return one of three outcomes:
+`missing`, `invalid` (with the CUE violations) or `present` (the branded
+value). `readEnvironment` treats an empty variable as missing, like an unset
+one. `inputOrDefault(name, reading, fallback)` gives the fallback only to a
+missing value and throws `InvalidInputError` for an invalid one, so an invalid
+value never takes the default. The `number` encoding decodes plain decimal text
+before the check; anything else reaches the integer schema as text and is
+refused. `@hobo/core/input` has no runtime imports, so repository scripts can
+import it under plain Node type stripping. The shared schemas live in
+`data-models/input_value.cue` (`#InputText`: non-blank and trimmed,
+`#PortNumber`, `#PositiveInteger`, `#NonNegativeInteger`), and
+`@hobo/core/input-schemas` exports their generated checks.
+`test/input.property.test.ts` holds the property that an invalid value never
+yields the default.
+
+`@hobo/core/collect-unique` exports `collectUnique(items, key, equivalent)`,
+which returns `ok`, `identical-duplicate` (with the repeated keys) or
+`conflict` (a `DuplicateKeyConflict` naming the key and both entries). Build a
+keyed map from input with it, never with `new Map(entries)`, which keeps the
+last of two entries silently. `test/collect-unique.property.test.ts` checks it
+over generated lists that contain duplicates. The `hobo/no-input-default-coercion`
+and `hobo/no-unchecked-map-entries` Oxlint rules (`tools/oxlint/hobo`) flag
+code that skips either helper.
+
 ## Ordered values
 
 `@hobo/core/order` gives each ordered domain type one constructor and one
@@ -520,3 +557,5 @@ receivers. Provider suites still check each product catalog and traffic profile.
 `publishMappedManifest` combines the selected ports with provider-owned rates, pricing status, regions and authentication settings. For Pulumi resources, `createResourceRealizer` uses the first declared output as the endpoint. A single plan binds provider IDs, while a deployment uses intra-stack references.
 
 The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.
+
+`parseTopicSpec` copies string labels from entries, so a label named `__proto__` stays data.
