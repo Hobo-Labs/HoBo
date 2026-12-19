@@ -1,0 +1,40 @@
+{
+	"manifest_version": "0.3",
+	"name": "hobo",
+	"display_name": "HoBo",
+	"version": "0.0.0",
+	"description": "HoBo's MCP server: deploy and operate Bindles from Claude.",
+	"author": { "name": "Hobo Labs", "url": "https://github.com/Hobo-Labs" },
+	"repository": { "type": "git", "url": "https://github.com/Hobo-Labs/HoBo" },
+	"homepage": "https://github.com/Hobo-Labs/HoBo",
+	"license": "MIT",
+	"server": {
+		"type": "node",
+		"entry_point": "bin/hobo-mcp.mjs",
+		"mcp_config": {
+			"command": "node",
+			"args": ["${__dirname}/bin/hobo-mcp.mjs"],
+			"env": {
+				"HOBO_CREDENTIALS": "${user_config.credentials}",
+				"OPENSESAME_STORE_PASSWORD": "${user_config.store_password}"
+			}
+		}
+	},
+	"user_config": {
+		"credentials": {
+			"type": "string",
+			"title": "Credential source",
+			"description": "Leave empty to use HoBo's owner secret-store session. Enter opensesame to take provider credentials from OpenSesame.",
+			"required": false,
+			"default": ""
+		},
+		"store_password": {
+			"type": "string",
+			"title": "OpenSesame store passphrase",
+			"description": "Only with opensesame. Claude keeps it in your system keychain and passes it to HoBo's server, never to the model.",
+			"sensitive": true,
+			"required": false
+		}
+	},
+	"compatibility": { "runtimes": { "node": ">=22.5.0" } }
+}

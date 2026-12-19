@@ -186,6 +186,7 @@ describe("layer merge commits under a squash-only main", () => {
 		pulls: Pull[],
 		allowsMergeCommits: boolean,
 		refuse: number[] = [],
+		refusal = "Head branch was modified",
 	) => {
 		let open = [...pulls];
 		const calls: string[] = [];
@@ -196,7 +197,7 @@ describe("layer merge commits under a squash-only main", () => {
 			mergeLayer(layer) {
 				calls.push(`merge #${layer.number} at ${layer.head.slice(-2)}`);
 				if (refuse.includes(layer.number))
-					return { status: "failed", message: "Head branch was modified" };
+					return { status: "failed", message: refusal };
 				open = open
 					.filter((candidate) => candidate !== layer)
 					.map((candidate) =>
@@ -242,6 +243,19 @@ describe("layer merge commits under a squash-only main", () => {
 		const report = land(gh, { apply: true });
 		assert.deepEqual(calls, ["merge #3 at a3", "merge #2 at m3"]);
 		assert.match(report.join("\n"), /#2: failed Head branch was modified/u);
+	});
+
+	it("lands the stack as one unit when GitHub refuses to merge a single layer", () => {
+		const { gh, calls } = layered(
+			chain(1, 2, 3),
+			true,
+			[3],
+			"Merging stacked PRs via this endpoint is not supported. Use the asynchronous merge endpoint instead.",
+		);
+		const report = land(gh, { apply: true });
+		assert.deepEqual(calls, ["merge #3 at a3", "land #3 squash at a3"]);
+		assert.match(report.join("\n"), /landing the stack as one unit/u);
+		assert.match(report.join("\n"), /#3: enqueued/u);
 	});
 
 	it("previews without merging any layer", () => {
