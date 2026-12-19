@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type OutputFile } from "esbuild";
@@ -79,9 +80,8 @@ export function campBinary() {
 
 export function greetingHandlers() {
 	return readFileSync(
-		new URL(
-			"../../../../../../examples/try-site/apps/hello-world/handlers.txt",
-			import.meta.url,
+		createRequire(import.meta.url).resolve(
+			"@hobo/example-try-site/apps/hello-world/handlers.txt",
 		),
 		"utf8",
 	);

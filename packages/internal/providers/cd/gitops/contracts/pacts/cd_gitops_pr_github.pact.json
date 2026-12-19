@@ -1,0 +1,137 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "GitHubRestApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored from the GitHub REST API documentation: https://docs.github.com/en/rest/git/refs#create-a-reference, https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request, https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request and https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request. No provider has verified this pact. Identifiers are synthetic."
+	},
+	"interactions": [
+		{
+			"description": "create branch hobo/promote/prod/run-1 at sha-base-1",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/refs",
+				"headers": {
+					"authorization": "Bearer gh-tok",
+					"accept": "application/vnd.github+json",
+					"x-github-api-version": "2022-11-28"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/prod/run-1",
+					"sha": "sha-base-1"
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"ref": "refs/heads/hobo/promote/prod/run-1",
+					"node_id": "REF_synthetic1",
+					"url": "https://api.github.com/repos/acme/gitops/git/refs/heads/hobo/promote/prod/run-1",
+					"object": {
+						"type": "commit",
+						"sha": "sha-base-1",
+						"url": "https://api.github.com/repos/acme/gitops/git/commits/sha-base-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "open pull request 42 from hobo/promote/prod/run-1 into main",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/pulls",
+				"headers": {
+					"authorization": "Bearer gh-tok",
+					"accept": "application/vnd.github+json",
+					"x-github-api-version": "2022-11-28"
+				},
+				"body": {
+					"title": "Promote v1",
+					"head": "hobo/promote/prod/run-1",
+					"base": "main",
+					"body": "Body"
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"url": "https://api.github.com/repos/acme/gitops/pulls/42",
+					"number": 42,
+					"html_url": "https://github.com/acme/gitops/pull/42",
+					"state": "open",
+					"merged": false,
+					"merge_commit_sha": null,
+					"head": {
+						"ref": "hobo/promote/prod/run-1",
+						"sha": "sha-head-gh-1"
+					},
+					"base": {
+						"ref": "main",
+						"sha": "sha-base-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "merge pull request 42 with a merge commit",
+			"request": {
+				"method": "PUT",
+				"path": "/repos/acme/gitops/pulls/42/merge",
+				"headers": {
+					"authorization": "Bearer gh-tok",
+					"accept": "application/vnd.github+json",
+					"x-github-api-version": "2022-11-28"
+				},
+				"body": {
+					"merge_method": "merge"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"sha": "sha-merged-gh-42",
+					"merged": true,
+					"message": "Pull Request successfully merged"
+				}
+			}
+		},
+		{
+			"description": "observe pull request 42 merged as sha-merged-gh-42",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/pulls/42",
+				"headers": {
+					"authorization": "Bearer gh-tok",
+					"accept": "application/vnd.github+json",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"url": "https://api.github.com/repos/acme/gitops/pulls/42",
+					"number": 42,
+					"html_url": "https://github.com/acme/gitops/pull/42",
+					"state": "closed",
+					"merged": true,
+					"merged_at": "2026-12-01T10:00:00Z",
+					"merge_commit_sha": "sha-merged-gh-42",
+					"head": {
+						"ref": "hobo/promote/prod/run-1",
+						"sha": "sha-head-gh-1"
+					},
+					"base": {
+						"ref": "main",
+						"sha": "sha-base-1"
+					}
+				}
+			}
+		}
+	]
+}

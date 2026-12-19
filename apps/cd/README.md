@@ -240,7 +240,9 @@ shortfall does not establish current replication or backup health.
 
 Tested end to end through the real connect page with a scripted browser and a
 pact-driven Vercel fake; the in-memory `SecretsPort` stands in for the store.
-Not yet run against live Vercel. `hobo cd plan` places CD on its own Yards,
+Not yet run against live Vercel. The Vitest config loads the repository's
+SQLite provider setup through `repoPath` from
+[`@hobo/repo-root`](../../tools/repo-root). `hobo cd plan` places CD on its own Yards,
 whatever this machine has registered:
 
 - `cd-api` and `cd-tick` go on CD's Vercel Yard (`packages/internal/providers/cd/vercel`).

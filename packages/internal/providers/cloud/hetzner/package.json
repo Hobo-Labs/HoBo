@@ -28,8 +28,10 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
-	"description": "HoBo Hetzner Cloud CloudProvider: Cloud Servers/Load Balancers/Object Storage behind the agnostic ports.",
 	"devDependencies": {
-		"@hobo/repo-root": "workspace:*"
-	}
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	},
+	"description": "HoBo Hetzner Cloud CloudProvider: Cloud Servers/Load Balancers/Object Storage behind the agnostic ports."
 }
