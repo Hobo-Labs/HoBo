@@ -44,3 +44,51 @@ export function waitUntil(timeoutMs: number): boolean {
 export function elapsed(startedMs: number): number {
 	return Date.now() - startedMs;
 }
+
+type Run = { id: number; status: string };
+type Fetch = (method: string, url: string) => Promise<Run>;
+
+export async function trackDispatchedRun(request: Fetch, workflow: string) {
+	const dispatched = await request(
+		"POST",
+		`/actions/workflows/${workflow}/dispatches`,
+	);
+	return request("GET", `/actions/runs/${dispatched.id}`);
+}
+
+export async function onlyJobOfTheRun(
+	request: (url: string) => Promise<{ jobs: Run[] }>,
+	runId: number,
+) {
+	await request(`/actions/runs/${runId}/rerun`);
+	const { jobs } = await request(`/actions/runs/${runId}/jobs`);
+	return jobs.length === 1 ? jobs[0] : undefined;
+}
+
+export async function rerunNewestFailure(
+	list: (url: string) => Promise<Run[]>,
+	rerun: (id: number) => Promise<void>,
+) {
+	const failures = await list("/actions/runs?status=failure&per_page=1");
+	const target = failures[0];
+	if (target !== undefined) await rerunRun(rerun, target.id);
+}
+
+async function rerunRun(rerun: (id: number) => Promise<void>, id: number) {
+	await rerun(id);
+}
+
+export async function newestFailureForDisplay(
+	list: (url: string) => Promise<Run[]>,
+) {
+	const runs = await list("/actions/runs?status=failure&per_page=1");
+	return runs.at(0);
+}
+
+export async function newestStatusOfAKnownDeployment(
+	request: (method: string, url: string) => Promise<Run[]>,
+	deploymentId: number,
+) {
+	await request("POST", `/deployments/${deploymentId}/statuses`);
+	return request("GET", `/deployments/${deploymentId}/statuses?per_page=1`);
+}

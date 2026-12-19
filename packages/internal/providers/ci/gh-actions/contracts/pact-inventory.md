@@ -115,8 +115,11 @@ long poll that offers a job and one that returns nothing, the acknowledgement,
 acquiring the job from the run service, completing it with a conclusion,
 outputs and annotations, and deleting the session.
 `../test/runner-protocol-pact.test.ts` drives `GithubRunnerServiceClient`
-through every interaction in order and checks the client assertion's
-signature with the JIT configuration's key. The relay-mode flag is off by
+through every interaction in order over `pactBackedTransport` from
+`@hobo/testing-core`, which checks each request's path, query, headers and
+body against the pact; a lifecycle answers the second long poll with the
+recorded empty one. The test checks the client assertion's signature with the
+JIT configuration's key before the recorded placeholder stands in for it. The relay-mode flag is off by
 default; no runner service traffic, provider verification or live GitHub call
 is claimed.
 
@@ -146,7 +149,13 @@ signed-in user, the repository, its runners and runner groups, the organization'
 runners, and adding or removing the adoption label on a repository or
 organization runner. `github-runner-labels.consumer.test.ts` drives
 `listAdoptableRunners`, `adoptRunner` and `releaseRunner` through every
-interaction with an injected Fetch. No provider verification or live GitHub
+interaction of its two provider states with an injected Fetch. The other
+states (a public or user-owned repository, an organization the token cannot
+administer, no admitting runner group, an offline runner, a runner at the
+label limit or without an architecture label, and adoption labels on the
+wrong runner) serve `../test/runner-adoption.test.ts`, which drives the same
+functions over `pactBackedTransport` with a lifecycle per test and asserts
+that no request goes unmatched or breaks the contract. No provider verification or live GitHub
 call is claimed.
 
 Actions minutes boundary: `github-billing-usage.pact.json` holds hand-authored
