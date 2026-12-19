@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
+import { ConsumptionSchema } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
-import { ConsumptionSchema } from "../../pricing/src/_generated/pricing_pb.js";
 import { incrementalEntitlementClaims } from "../src/iac-incremental-claims.js";
 
 const row = (

@@ -8,20 +8,20 @@
  */
 
 import type { ServerResponse } from "node:http";
-import type { Connect, Plugin } from "vite";
-import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/internal/providers/cloud/browser-wasm/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation } from "../../../packages/internal/providers/cloud/cloudflare/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "@hobo/cloud-browser-wasm";
+import { provisionTemporaryEnvironmentStation } from "@hobo/cloud-cloudflare";
 import {
 	createLakebedAnonymousCliTransport,
 	type LakebedAnonymousTransport,
 	provisionTemporaryEnvironmentStation as provisionLakebedTemporaryEnvironmentStation,
-} from "../../../packages/internal/providers/cloud/lakebed/src/temporary-station.ts";
+} from "@hobo/cloud-lakebed";
 import {
 	createNetlifyAnonymousCliTransport,
 	type NetlifyAnonymousTransport,
 	provisionTemporaryEnvironmentStation as provisionNetlifyTemp,
-} from "../../../packages/internal/providers/cloud/netlify/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/internal/providers/cloud/webernetes/src/temporary-station.ts";
+} from "@hobo/cloud-netlify";
+import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "@hobo/cloud-webernetes";
+import type { Connect, Plugin } from "vite";
 import {
 	isProviderTempId,
 	PROVIDER_TEMP_API_HEADER,
