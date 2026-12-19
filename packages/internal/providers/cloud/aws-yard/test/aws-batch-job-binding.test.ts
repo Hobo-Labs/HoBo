@@ -1,8 +1,7 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import type { JobPort } from "@hobo/core/job";
 import type { JobWitHost } from "@hobo/runtime-core/job-wit-host";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { awsHttpBindings } from "../src/aws-http-runtime.js";

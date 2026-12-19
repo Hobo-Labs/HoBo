@@ -6,6 +6,7 @@ import {
 	readDependencyConfig,
 	readStatusPageConfig,
 } from "@hobo/bindles";
+import { compareCodeUnits } from "@hobo/core/order";
 import { BINDLE_PRIMITIVES } from "@hobo/manifest-profiles";
 import type { ComponentSpec, StatusScope } from "./types.js";
 import {
@@ -165,7 +166,7 @@ export function deriveProjectStatusPlans(
 	}
 	return Object.freeze(
 		[...byProject.entries()]
-			.sort(([a], [b]) => a.localeCompare(b))
+			.sort(([a], [b]) => compareCodeUnits(a, b))
 			.map(([project, plans]) => {
 				const components: ComponentSpec[] = [];
 				const seen = new Set<string>();
