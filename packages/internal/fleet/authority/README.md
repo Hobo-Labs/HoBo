@@ -28,6 +28,8 @@ Each part has its own README next to its code.
   the backup is one `hobo-fleet-backup/v1` file; restore raises the authority
   incarnation in a witnessed trust record. The high-availability restore
   answers `unavailable` until the journal gains an envelope-preserving import.
+  Trust record sequences are compared with `compareSequences` from
+  `@hobo/core/order` when restoring or accepting a rotation.
 - **Status feed** — [`src/status/README.md`](src/status/README.md).
   `createStatusFeed`: one `slo.Measured` event per finished minute for the
   enrollment API (target 0.999) and the NATS callout (target 0.9995).
