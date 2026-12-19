@@ -55,3 +55,7 @@ pnpm --filter @hobo/yards build
 - `@hobo/junctions` — cross-Yard federation topology (thin)
 - `@hobo/control-plane` — control-plane runtime (private)
 - `examples/self-host-yard` — disk-backed Yard composition example
+
+## Ordering
+
+Yard bindings, Camps and localhost seed rows sort by explicit key tuples of UTF-16 code-unit strings, so the order never depends on locale.

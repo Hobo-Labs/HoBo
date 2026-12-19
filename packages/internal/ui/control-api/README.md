@@ -41,6 +41,9 @@ access before reading inventory, when opening a stream and before sending
 a response, including redirects and downloads. Keep this server behind
 authenticated ingress. An absent mount serves no project data.
 
+An archived revision's window is bounded by fact sequence and observed time,
+compared with `compareSequences` and `compareInstants` from `@hobo/core/order`.
+
 Use `projectOperations` source facts and an `IncidentStream` per authorized
 scope from `@hobo/management/operations`. Feed only verified inventory labels
 and observations. Materialize a bounded project history before returning

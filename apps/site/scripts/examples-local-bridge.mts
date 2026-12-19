@@ -9,12 +9,12 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import { repoRoot } from "@hobo/repo-root";
 import type { JsonValue } from "../src/lib/json-inspect.js";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.HOBO_EXAMPLES_BRIDGE_PORT ?? 8787);
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const REPO_ROOT = path.resolve(ROOT, "..");
+const REPO_ROOT = repoRoot(import.meta.url);
 const SITE = fileURLToPath(new URL("../dist", import.meta.url));
 const MIME = new Map([
 	[".html", "text/html; charset=utf-8"],

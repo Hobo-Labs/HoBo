@@ -342,7 +342,7 @@ describe("catalogCampBinding", () => {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
 				[L.npmProvenance]: "required",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -369,7 +369,7 @@ describe("catalogCampBinding", () => {
 			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -398,7 +398,7 @@ describe("catalogCampBinding", () => {
 			[L.npmRegistry]: "npmjs",
 			[L.npmAuth]: "oidc-trusted-publishing",
 			[L.npmProvenance]: "required",
-			[L.credentialRef]: "env://NPM_ID_TOKEN",
+			[L.credentialRef]: "github-actions://npm-oidc",
 		};
 		const invalid = expect.objectContaining({
 			code: "catalog-binding-invalid",
