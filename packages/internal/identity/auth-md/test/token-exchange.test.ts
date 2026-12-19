@@ -1,4 +1,5 @@
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
+import { JWS_ALGORITHMS, verifyJws } from "@hobo/fleet-core/keys";
 import { expect, it } from "vitest";
 import {
 	discloseSensitive,
@@ -11,7 +12,7 @@ import {
 } from "../src/index.js";
 import { createSelfHostedHttpsFixture } from "./https-fixture.js";
 
-it.each(["EdDSA", "ES256", "RS256"])(
+it.each(JWS_ALGORITHMS.filter((algorithm) => algorithm !== "HS256"))(
 	"uses real %s proof-of-possession for a protected self-hosted resource",
 	async (algorithm) => {
 		const { privateKey, publicKey } =
@@ -99,7 +100,7 @@ it.each(["EdDSA", "ES256", "RS256"])(
 				);
 				expect(form.get("scope")).toBe("repo:read");
 				const assertion = form.get("client_assertion") ?? "";
-				const [header, payload, signature] = assertion.split(".");
+				const [header, payload] = assertion.split(".");
 				const claims = JSON.parse(
 					Buffer.from(payload ?? "", "base64url").toString(),
 				);
@@ -107,12 +108,11 @@ it.each(["EdDSA", "ES256", "RS256"])(
 					JSON.parse(Buffer.from(header ?? "", "base64url").toString()),
 				).toMatchObject({ alg: algorithm, typ: "JWT" });
 				expect(
-					verify(
-						algorithm === "EdDSA" ? null : "sha256",
-						Buffer.from(`${header}.${payload}`),
-						{ key: publicKey, dsaEncoding: "ieee-p1363" },
-						Buffer.from(signature ?? "", "base64url"),
-					),
+					verifyJws(
+						assertion,
+						{ keys: [{ ...publicKey.export({ format: "jwk" }) }] },
+						{ algorithms: [algorithm] },
+					).ok,
 				).toBe(true);
 				expect(claims).toMatchObject({
 					iss: "registered-agent",
