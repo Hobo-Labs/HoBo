@@ -27,6 +27,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
 	type AppHandOffMode,
 	type OpenTunnel,
+	openInBrowser,
 	type RedirectReceiver,
 	RedirectReceiverError,
 } from "@hobo/ci";
@@ -53,7 +54,6 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { z } from "zod";
-import { openBrowser } from "./ci-github-connect.js";
 import {
 	loadSecretStoreBinding,
 	SECRET_STORE_SESSION_REQUIRED,
@@ -623,7 +623,7 @@ export async function runCiAppCreate(
 	const state = randomBytes(32).toString("base64url");
 	const action = new URL("https://github.com/settings/apps/new");
 	action.searchParams.set("state", state);
-	const open = options.openBrowser ?? openBrowser;
+	const open = options.openBrowser ?? openInBrowser;
 	const manifestFor = (redirectUrl: string) => {
 		const manifest = createGithubAppManifest({
 			name,
