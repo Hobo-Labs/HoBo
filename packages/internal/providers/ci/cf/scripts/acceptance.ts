@@ -34,7 +34,8 @@ console.log(`Native acceptance evidence: ${work}`);
 const source = join(work, "source");
 await mkdir(join(source, "vendor/fixture"), { recursive: true });
 const git = (...args: string[]) =>
-	execFileSync("git", ["-C", source, ...args], {
+	execFileSync("git", args, {
+		cwd: source,
 		encoding: "utf8",
 		env: Object.fromEntries(
 			Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
@@ -152,14 +153,13 @@ function launch(
 	const child = spawn(
 		process.execPath,
 		[
-			"--import",
-			TYPESCRIPT_LOADER,
+			`--import=${TYPESCRIPT_LOADER}`,
+			"--",
 			join(CI_CF_ROOT, "scripts/local.ts"),
 			"run",
-			"--directory",
-			directory,
+			`--directory=${directory}`,
 			"--json",
-			...(resume ? ["--resume", resume] : []),
+			...(resume ? [`--resume=${resume}`] : []),
 		],
 		{ cwd: CI_CF_ROOT, env, stdio: ["ignore", "pipe", "pipe"] },
 	);
@@ -254,6 +254,7 @@ try {
 	execFileSync(
 		process.execPath,
 		[
+			"--",
 			join(CI_CF_ROOT, "../../../../../node_modules/typescript/bin/tsc"),
 			"-p",
 			join(CI_CF_ROOT, "../core/tsconfig.json"),
@@ -359,7 +360,16 @@ try {
 	assert.ok(proxy);
 	const rules = execFileSync(
 		"docker",
-		["exec", proxy, "/usr/sbin/iptables", "-t", "mangle", "-S", "PREROUTING"],
+		[
+			"exec",
+			"--",
+			proxy,
+			"/usr/sbin/iptables",
+			"-t",
+			"mangle",
+			"-S",
+			"PREROUTING",
+		],
 		{ encoding: "utf8" },
 	);
 	assert.ok(rules.includes("TPROXY"));
@@ -367,6 +377,7 @@ try {
 		"docker",
 		[
 			"exec",
+			"--",
 			proxy,
 			"/usr/local/sbin/iptables",
 			"-t",

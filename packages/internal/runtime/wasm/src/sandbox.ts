@@ -301,14 +301,9 @@ export async function ensureWasmtimeBinary(
 
 function packageRoot(): string {
 	const here = dirname(fileURLToPath(import.meta.url));
-	if (existsSync(join(here, "wit", "wasi-http", "proxy.wit"))) return here;
-	if (existsSync(join(here, "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..");
-	}
-	if (existsSync(join(here, "..", "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..", "..");
-	}
-	return join(here, "..");
+	return existsSync(join(here, "wit", "wasi-http", "proxy.wit"))
+		? here
+		: join(here, "..");
 }
 
 function wasiHttpWitDir(): string {

@@ -146,8 +146,7 @@ async function main(): Promise<void> {
 					id,
 					"--params",
 					JSON.stringify(localParams(preparation.sourceSha, preparation.id)),
-					"--config",
-					join(directory, "wrangler.jsonc"),
+					`--config=${join(directory, "wrangler.jsonc")}`,
 				],
 				join(directory, "trigger.log"),
 				env,
@@ -160,8 +159,8 @@ async function main(): Promise<void> {
 			const child = spawn(
 				process.execPath,
 				[
-					"--import",
-					TYPESCRIPT_LOADER,
+					`--import=${TYPESCRIPT_LOADER}`,
+					"--",
 					join(CI_CF_ROOT, "src/local-server.ts"),
 					directory,
 				],

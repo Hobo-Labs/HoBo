@@ -10,7 +10,7 @@
 - login (identity): Obtain a dev SVID through OIDC — CLI `hobo login`; MCP tool `login`
 - connection (identity): Manage durable Connections (create/authorize/list/get/revoke/rotate) — CLI `hobo connection`; MCP tool `connection`
 - identity (identity): Inspect migration identity (status/inspect) or manage auth.md agents (agent discover/register/status/claim/poll/token/rotate/revoke) — CLI `hobo identity`; MCP tool `identity`
-- trails (migration): Observe Trails status/plan/inspect (continuous migration; identity hands-off) — CLI `hobo trails`; MCP tool `trails`
+- trails (read-only): Observe Trails status/plan/inspect (continuous migration; identity hands-off) — CLI `hobo trails`; MCP tool `trails`
 - access (identity): Request elevated/cross-env access or break-glass (short-lived capability; audited) — CLI `hobo access`; MCP tool `access`
 - feature (delivery): OpenFeature flags / canary / experiment status (list|eval|set|kill) — CLI `hobo feature`; MCP tool `feature`
 - deploy (delivery): Attested continuous delivery status/logs/rollback (secret-free) — CLI `hobo deploy`; MCP tool `deploy`
