@@ -6,6 +6,7 @@ export default defineConfig({
 	categories: { correctness: "off" },
 	jsPlugins: [
 		{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+		{ name: "hobo", specifier: "./tools/oxlint/hobo/index.ts" },
 	],
 	rules: {
 		"eslint/no-constant-binary-expression": "error",
@@ -52,6 +53,8 @@ export default defineConfig({
 		"anti-slop/no-untrusted-record-member-access": "error",
 		"anti-slop/no-variable-time-secret-comparison": "error",
 		"anti-slop/no-widen-then-assert": "error",
+		"hobo/no-input-default-coercion": "error",
+		"hobo/no-unchecked-map-entries": "error",
 		"no-restricted-imports": [
 			"error",
 			{
@@ -66,6 +69,23 @@ export default defineConfig({
 		],
 	},
 	overrides: [
+		{
+			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/contracts/**",
+				"**/fixtures/**",
+				"**/__tests__/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test.tsx",
+				"packages/internal/economics/routing/model/**",
+			],
+			rules: {
+				"hobo/no-input-default-coercion": "off",
+				"hobo/no-unchecked-map-entries": "off",
+			},
+		},
 		{
 			files: [
 				"packages/internal/providers/data/node-sqlite/src/**",
