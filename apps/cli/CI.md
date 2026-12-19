@@ -746,7 +746,7 @@ hobo claim finalize secret-store
 |---|---|
 | `--auth-md <origin>` | A store that may publish auth.md; probed for anonymous agent registration (repeatable) |
 | `--fleet-host <origin>` | A fresh Infisical the Yard placed on a compute fleet host; HoBo bootstraps it |
-| `--owner-email <address>` | The admin user a self-hosted store's claim hands over |
+| `--owner-email <address>` | Who claims the store: the admin user a self-hosted store's claim hands over, or the human an auth.md store binds its agent to |
 | `--team`, `--vercel-team-slug`, `--vercel-project-id` | The Vercel team and project the relay's identity trusts (OIDC issuer, subject and pinned `owner_id`/`project_id`) |
 | `--allow-designed` | Route to a store whose relay binding is designed only (the Cloudflare Worker, an auth.md store; for the hosted relay the Worker is an experiment, not its store) |
 
