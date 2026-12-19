@@ -71,12 +71,11 @@ describe("job memory environment", () => {
 		try {
 			for (const config of configs) {
 				const source = readFileSync(join(root, config), "utf8");
-				const policy =
-					/from ["'][^"']*\/(?:scripts\/ci\/vitest-core\.js|vitest\.core\.config\.ts)["']/u.test(
-						source,
-					)
-						? sharedCore
-						: source;
+				const policy = /from ["'][^"']*\/vitest\.core\.config\.ts["']/u.test(
+					source,
+				)
+					? sharedCore
+					: source;
 				if (
 					!/maxWorkers:\s*1\b/u.test(source) &&
 					!capped.test(policy) &&
