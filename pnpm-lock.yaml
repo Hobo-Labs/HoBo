@@ -4990,6 +4990,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../../tools/model-check
       '@hobo/packs-better-auth':
         specifier: workspace:*
         version: link:../../packs/better-auth
