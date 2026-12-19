@@ -266,6 +266,20 @@ pnpm --filter @hobo/fleet-connectivity test
 pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
+The Tailscale minter tests (`test/minters/minters.test.ts`) and the Stripe
+provider tests (`test/pure/billing-provider.test.ts`) answer from the same
+pacts the consumer contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+`contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
+and `fetchFromTransport` from `@hobo/testing-core`. Failure paths inject
+`chaosTransport` faults over that pact world rather than scripting replies.
+After every test, no request may fall outside the pact
+(`countUnmatched() === 0`), every request must honour its recorded path,
+headers and body (`fidelityViolations()` empty) and every scheduled fault
+must have fired. The Stripe tests decode the form-encoded body into the field
+map the pact records before matching. Two replies the contracts rule out
+stay scripted: a Tailscale `200` without a key, and a Stripe error body longer
+than the provider quotes.
+
 | Scenario | Expectation |
 |----------|-------------|
 | Local without portless | Port URLs unchanged; hierarchical names still emitted; one-line portless hint |
@@ -458,3 +472,5 @@ Only the subject that brokered a session can renew it. A production or
 capability-required renewal presents a valid elevated token again. A renewal
 never grants a longer lifetime than the session was brokered with, and a
 remotely authorized session keeps its remote binding in the renewed token.
+
+The Tailscale client builds the split-DNS map from entries, so a domain named `__proto__` stays a map entry.

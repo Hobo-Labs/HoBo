@@ -16,6 +16,23 @@ export function digestPoolSources(paths: readonly string[]) {
 	}
 	return `sha256:${hash.digest("hex")}`;
 }
+export function trackPoolSources(paths: readonly string[]) {
+	const read = (path: string) => {
+		try {
+			return digestPoolSources([path]);
+		} catch (error) {
+			return `unreadable: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	};
+	const recorded = paths.map((path) => [path, read(path)] as const);
+	return {
+		digest: digestPoolSources(paths),
+		changed: () =>
+			recorded
+				.filter(([path, digest]) => read(path) !== digest)
+				.map(([path]) => path),
+	};
+}
 export function capturePoolHost() {
 	let main: string | undefined;
 	return {

@@ -379,6 +379,17 @@ describe("parseRailwayBindings", () => {
 		expect(parseRailwayBindings({})).toEqual({});
 	});
 
+	it("keeps a __proto__ binding as data", () => {
+		const bindings = parseRailwayBindings(
+			JSON.parse('{"__proto__":"v","PORT":"8080"}'),
+		);
+		expect(Object.entries(bindings)).toEqual([
+			["__proto__", "v"],
+			["PORT", "8080"],
+		]);
+		expect(Object.getPrototypeOf(bindings)).toBe(Object.prototype);
+	});
+
 	it("accepts identifier-shaped keys", () => {
 		for (const key of ["A", "_a", "PORT", "DB_URL_2", "_"]) {
 			expect(parseRailwayBindings({ [key]: "v" })).toHaveProperty(key);

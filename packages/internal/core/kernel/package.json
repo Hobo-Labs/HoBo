@@ -24,6 +24,18 @@
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./input": {
+			"types": "./dist/input.d.ts",
+			"default": "./dist/input.js"
+		},
+		"./input-schemas": {
+			"types": "./dist/input-schemas.d.ts",
+			"default": "./dist/input-schemas.js"
+		},
+		"./collect-unique": {
+			"types": "./dist/collect-unique.d.ts",
+			"default": "./dist/collect-unique.js"
+		},
 		"./decision": {
 			"types": "./dist/decision.d.ts",
 			"default": "./dist/decision.js"
@@ -47,6 +59,10 @@
 		"./json-value": {
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
+		},
+		"./fetch-pinned": {
+			"types": "./dist/fetch-pinned.d.ts",
+			"default": "./dist/fetch-pinned.js"
 		},
 		"./measure": {
 			"types": "./dist/measure.d.ts",

@@ -721,6 +721,9 @@ standby as it was:
    backend as the writer. Otherwise: `target-is-writer` or `target-log-differs`.
 3. Compares the catalog of the copied tables on both sides: same tables, same
    columns, same types. Otherwise `schema-mismatch`, naming the table or column.
+   A catalog that lists one table twice is a `schema-mismatch` too, and
+   `insertionOrder` refuses such a list with `FLEET_RECORD_INVALID` rather than
+   copying one of the two.
 4. Truncates the copied tables together and inserts the rows, casting each
    text value back to its column type.
 5. Moves every sequence owned by a copied column to at least the source's
@@ -829,8 +832,9 @@ nearly spent until its period resets, so it is not a place to go back to.
 **The budget is not decided here.** `checkBudget` is injected and is asked,
 only when every fact is known, whether a period with a given cost bound and
 projected use is affordable. `@hobo/relay` wires it to
-`evaluateBudgetPolicy` from `@hobo/core`. This package cannot import it: the
-neutrality test pins its one runtime dependency.
+`evaluateBudgetPolicy` from `@hobo/core`. This package takes the decision as
+an injected port rather than calling it; the neutrality test pins its runtime
+dependencies.
 
 **The recovery point objective is not overridden here.** With every standby
 older than `rpoMs` the answer is `hold`. Promoting anyway is

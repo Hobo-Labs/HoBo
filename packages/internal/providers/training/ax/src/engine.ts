@@ -132,12 +132,13 @@ function jsonFieldString(value: JsonValue): string {
 	return isJsonString(value) ? value : JSON.stringify(value);
 }
 
-function toExample(io: TrajectoryIo) {
-	const example: { [key: string]: string } = {};
-	for (const [key, value] of Object.entries({ ...io.input, ...io.output })) {
-		example[key] = jsonFieldString(value);
-	}
-	return example;
+function toExample(io: TrajectoryIo): { [key: string]: string } {
+	return Object.fromEntries(
+		Object.entries({ ...io.input, ...io.output }).map(([key, value]) => [
+			key,
+			jsonFieldString(value),
+		]),
+	);
 }
 
 /**
