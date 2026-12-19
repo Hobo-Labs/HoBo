@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/cloud-kubernetes"
+		"name": "HoboKubernetesArcRunnerSets"
 	},
 	"provider": {
 		"name": "KubernetesApiServer"
@@ -25,6 +25,7 @@
 				"method": "GET",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json"
 				}
 			},
@@ -138,6 +139,7 @@
 				"method": "GET",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets/hobo-trunk",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json"
 				}
 			},
@@ -198,6 +200,7 @@
 				"method": "GET",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets/hobo-gone",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json"
 				}
 			},
@@ -228,6 +231,7 @@
 				"method": "PATCH",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets/hobo-trunk",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json",
 					"Content-Type": "application/json-patch+json"
 				},
@@ -444,6 +448,7 @@
 				"method": "PATCH",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets/hobo-trunk",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json",
 					"Content-Type": "application/json-patch+json"
 				},
@@ -451,7 +456,7 @@
 					{
 						"op": "test",
 						"path": "/metadata/resourceVersion",
-						"value": "918273"
+						"value": "918200"
 					},
 					{
 						"op": "add",
@@ -564,6 +569,7 @@
 				"method": "PATCH",
 				"path": "/apis/actions.github.com/v1alpha1/namespaces/arc-runners/autoscalingrunnersets/hobo-trunk",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-readonly-token-0123456789abcdef",
 					"Accept": "application/json",
 					"Content-Type": "application/json-patch+json"
 				},
@@ -667,7 +673,7 @@
 					"apiVersion": "v1",
 					"metadata": {},
 					"status": "Failure",
-					"message": "autoscalingrunnersets.actions.github.com \"hobo-trunk\" is forbidden: User \"system:serviceaccount:arc-runners:hobo-fleet\" cannot patch resource \"autoscalingrunnersets\" in API group \"actions.github.com\" in the namespace \"arc-runners\"",
+					"message": "autoscalingrunnersets.actions.github.com \"hobo-trunk\" is forbidden: User \"system:serviceaccount:arc-runners:hobo-fleet-readonly\" cannot patch resource \"autoscalingrunnersets\" in API group \"actions.github.com\" in the namespace \"arc-runners\"",
 					"reason": "Forbidden",
 					"code": 403,
 					"details": {
@@ -684,6 +690,7 @@
 				"method": "POST",
 				"path": "/apis/batch/v1/namespaces/arc-runners/jobs",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json",
 					"Content-Type": "application/json"
 				},
@@ -858,6 +865,7 @@
 				"method": "POST",
 				"path": "/apis/batch/v1/namespaces/arc-runners/jobs",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json",
 					"Content-Type": "application/json"
 				},
@@ -963,9 +971,9 @@
 			"description": "list a scale set's store prewarm Jobs by label",
 			"request": {
 				"method": "GET",
-				"path": "/apis/batch/v1/namespaces/arc-runners/jobs",
-				"query": "labelSelector=hobo.ci%2Fstore-prewarm%3Dhobo-trunk",
+				"path": "/apis/batch/v1/namespaces/arc-runners/jobs?labelSelector=hobo.ci%2Fstore-prewarm%3Dhobo-trunk",
 				"headers": {
+					"Authorization": "Bearer synthetic-arc-bearer-token-0123456789abcdef",
 					"Accept": "application/json"
 				}
 			},

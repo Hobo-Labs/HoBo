@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -223,7 +224,7 @@ describe("every workspace package is classifiable", () => {
 	it("classifies each pnpm workspace package under packages/", async () => {
 		const { readFileSync, readdirSync, statSync } = await import("node:fs");
 		const { join } = await import("node:path");
-		const root = new URL("../../../../..", import.meta.url).pathname;
+		const root = repoRoot(import.meta.url);
 
 		const yaml = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
 		const globs = yaml

@@ -1,6 +1,6 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { join, resolve } from "node:path";
-import { applyEgressToProcess } from "@hobo/ci";
+import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
 import { createCommandShell } from "@hobo/commands/shell";
@@ -9,7 +9,6 @@ import {
 	HoboHomeUnavailable,
 	prepareHoboHome,
 } from "@hobo/core/hobo-home";
-import { openBrowser } from "../ci-github-connect.js";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { runsAVerb, workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
@@ -33,7 +32,7 @@ async function presentRelayConfirmation(confirmation: RelayConfirmation) {
 	process.stderr.write(
 		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode}\n`,
 	);
-	if (process.stderr.isTTY) openBrowser(confirmation.verificationUri);
+	if (process.stderr.isTTY) openInBrowser(confirmation.verificationUri);
 }
 
 function relayOwnerSessionFor() {
