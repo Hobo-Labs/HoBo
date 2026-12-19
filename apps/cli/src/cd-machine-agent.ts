@@ -16,6 +16,7 @@ import {
 } from "@hobo/cd-core/agent";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import type { RecoveryCandidate } from "@hobo/cd-core/rollout";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
@@ -126,7 +127,10 @@ export async function reconcileMachine(
 			offset: 0,
 			length: Math.min(first.size, 1),
 		});
-		return proof.ok && proof.value.expiresAt > ctx.now();
+		return (
+			proof.ok &&
+			compareInstants(instant(proof.value.expiresAt), instant(ctx.now())) > 0
+		);
 	};
 	if (!(await current()))
 		throw new Error("Machine lease or enrollment expired.");
@@ -217,7 +221,7 @@ export async function reconcileMachine(
 						: candidate.subject.digest === candidate.subject.retained.digest) &&
 					!!parseDigest(candidate.healthProof) &&
 					candidate.healthyAt > 0 &&
-					candidate.healthyAt <= ctx.now()
+					compareInstants(instant(candidate.healthyAt), instant(ctx.now())) <= 0
 				);
 			},
 		},
