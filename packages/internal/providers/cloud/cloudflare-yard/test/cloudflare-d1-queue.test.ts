@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
@@ -17,8 +18,6 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { createCloudflareD1DocumentExecutor } from "../src/cloudflare-d1-document.js";

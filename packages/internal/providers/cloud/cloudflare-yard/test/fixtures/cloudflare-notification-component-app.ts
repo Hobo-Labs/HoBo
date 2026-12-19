@@ -1,10 +1,9 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	instantiateNotificationAsync,
 	NOTIFICATION_WIT_INTERFACE,
 	type NotificationAsyncImports,
 } from "@hobo/runtime-core/notification-wit-host";
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
 import { withCloudflareEmailNotification } from "../../src/cloudflare-notification-mapper.js";
 import {
 	bindleCloudflareWorker,
