@@ -1175,7 +1175,6 @@ export function skipPropagationFindings(
 	}
 	return findings;
 }
-}
 
 function lintWorkflowYaml(
 	errors: string[],

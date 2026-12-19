@@ -49,7 +49,8 @@ as an external command's argument, or interpolates `${{ secrets.* }}` or
 variable (`scripts/checks/secret-arguments.mts`). Pass the value on standard
 input (`printf '%s' "$TOKEN" | docker login --password-stdin`), as a header
 file (`curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN")`) or in the
-command's environment.
+command's environment. `node --test scripts/test/secret-arguments.test.ts` covers
+the check offline.
 
 The GitHub Actions provider shares the file partitioner used by the CLI.
 Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
