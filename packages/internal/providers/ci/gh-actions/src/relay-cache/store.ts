@@ -80,6 +80,7 @@ import {
 	type EphemeralTtlMs,
 	type EphemeralVersion,
 } from "@hobo/core";
+import { minorUnits } from "@hobo/core/measure";
 import { allocationQuote } from "@hobo/economics-pricing/allocation";
 import {
 	RelayCacheAssignmentSchema,
@@ -2088,7 +2089,7 @@ export class RelayCacheStore {
 					: 0,
 				[],
 				billedMinutes,
-				lease.priceMicrosPerMinute,
+				minorUnits(lease.priceMicrosPerMinute),
 			);
 			if (!Number.isSafeInteger(quote.paid))
 				throw new Error("unsafe settlement cost");

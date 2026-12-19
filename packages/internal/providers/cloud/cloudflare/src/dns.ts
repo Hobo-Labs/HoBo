@@ -10,6 +10,10 @@ import type {
 	DnsPagination,
 } from "./_generated/cue/data_models/types.js";
 import { redactCloudflareText } from "./resolvers.js";
+import {
+	CLOUDFLARE_API_BASE_PATH,
+	CLOUDFLARE_API_ORIGIN,
+} from "./transport.js";
 
 export interface CloudflareDnsProviderOptions {
 	/** API token with Zone.DNS edit. Never log. */
@@ -60,10 +64,9 @@ export function createCloudflareDnsProvider(
 	readonly kind: "cloudflare";
 	resolveZoneId(zone: string): Promise<string>;
 } {
-	const base = (options.apiBase ?? "https://api.cloudflare.com/v4").replace(
-		/\/$/,
-		"",
-	);
+	const base = (
+		options.apiBase ?? `${CLOUDFLARE_API_ORIGIN}${CLOUDFLARE_API_BASE_PATH}`
+	).replace(/\/$/, "");
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const zoneCache = new Map<string, string>();
 
