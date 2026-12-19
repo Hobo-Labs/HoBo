@@ -135,6 +135,10 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 	}
 }
 
+function headlineOf(message: string): string {
+	return message.trim().split("\n", 1)[0] ?? "";
+}
+
 export function ReplyView({
 	reply,
 	onUse,
@@ -152,7 +156,15 @@ export function ReplyView({
 				<span data-slot="reply-state">{reply.ok ? "Done" : "Failed"}</span>
 				<code>{reply.code}</code>
 			</header>
-			{reply.message.includes("\n") ? (
+			{reply.message.includes("\n") && data ? (
+				<>
+					<p data-slot="reply-message">{headlineOf(reply.message)}</p>
+					<details data-slot="reply-full-text">
+						<summary>Full text</summary>
+						<pre>{reply.message.trim()}</pre>
+					</details>
+				</>
+			) : reply.message.includes("\n") ? (
 				<pre data-slot="reply-text">{reply.message.trim()}</pre>
 			) : reply.message ? (
 				<p data-slot="reply-message">{reply.message}</p>

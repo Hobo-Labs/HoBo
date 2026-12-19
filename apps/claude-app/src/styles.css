@@ -647,6 +647,7 @@ label {
 }
 
 [data-slot="usage"] summary,
+[data-slot="reply-full-text"] summary,
 [data-slot="reply-json"] summary,
 [data-slot="data-table"] summary,
 [data-slot="data-nested"] summary,
@@ -656,6 +657,7 @@ label {
 }
 
 [data-slot="usage"] pre,
+[data-slot="reply-full-text"] pre,
 [data-slot="reply-json"] pre,
 [data-slot="data-long"] pre,
 [data-slot="reply-text"],
@@ -668,6 +670,12 @@ label {
 	overflow-wrap: anywhere;
 	background: var(--ui-muted);
 	border-radius: var(--ui-radius);
+}
+
+[data-slot="usage"] pre,
+[data-slot="reply-text"] {
+	white-space: pre;
+	overflow-wrap: normal;
 }
 
 [data-slot="run"] {

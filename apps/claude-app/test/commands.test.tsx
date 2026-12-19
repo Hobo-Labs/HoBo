@@ -171,6 +171,29 @@ describe("owner hand-offs", () => {
 		return outcome.reply;
 	};
 
+	it("folds a long message away when the reply's details carry the same data", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message:
+						'hobo collect: hello-bindle (2 resources)\n{\n  "resources": {}\n}',
+					data: { bindleId: "hello-bindle" },
+				})}
+			/>,
+		);
+		expect(
+			document.querySelector('[data-slot="reply-message"]')?.textContent,
+		).toBe("hobo collect: hello-bindle (2 resources)");
+		expect(
+			document
+				.querySelector('[data-slot="reply-full-text"]')
+				?.hasAttribute("open"),
+		).toBe(false);
+	});
+
 	it("reads no hand-off into help text that names an owner tool", () => {
 		render(
 			<ReplyView
