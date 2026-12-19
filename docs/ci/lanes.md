@@ -688,7 +688,8 @@ with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 (the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head and on the head of
 every layer below it that the top layer's head contains, found by following each
-layer's base branch down to `main`. GitHub's stacked merge refuses a stack while
+layer's base branch down to `main`, whether `validate` reports the gate
+itself or leaves it to the `required-checks` job. GitHub's stacked merge refuses a stack while
 any layer lacks the required checks, so without them on the lower layers a stack
 could land only one layer at a time. Lower layers are validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
 against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
