@@ -9,8 +9,9 @@ import type { QueueJobInput } from "../github-simulator-port.js";
 import {
 	type AttemptState,
 	jobJson,
-	repositoryJson,
+	repositoryLiteJson,
 	runJson,
+	webhookJson,
 } from "./payloads.js";
 import type {
 	AttemptRecord,
@@ -481,6 +482,7 @@ export class SimulatorState {
 					number,
 					this.attemptState(run, number),
 					this.repo(run),
+					repositoryLiteJson,
 				),
 			},
 			run.repository,
@@ -672,12 +674,14 @@ export class SimulatorState {
 		repository: string,
 		actorId: string,
 	): void {
-		const record = this.ensureRepository(repository);
-		const body = JSON.stringify({
-			...payload,
-			repository: repositoryJson(record),
-			installation: { id: this.installationId },
-			sender: { login: `user-${actorId}`, id: Number(actorId) },
+		const { action, ...workflow } = payload;
+		const body = webhookJson({
+			event,
+			action,
+			workflow,
+			repository: this.ensureRepository(repository),
+			installationId: this.installationId,
+			actorId,
 		});
 		const delivery: DeliveryRecord = {
 			id: guid(3, this.nextDeliveryId++),
