@@ -412,6 +412,16 @@ setting is a deployment that does not match what was asked for.
   no query string (that is where a code would ride), only the database item may
   owe a binding rotation, and `atomicSuccess` cannot coexist with an outstanding
   item.
+- `contracts/provider-vercel-project-resources.pact.json` — hand-authored
+  consumer expectations for the `vercel.project/v1` and `vercel.edge-config/v1`
+  calls: read a project by name and by id, create it through `/v9/projects` or
+  Git-linked through `/v11/projects`, update it, link it to GitHub, delete it,
+  and list, create, read, rename and delete a Global Config. No provider has
+  verified this pact. `test/resolvers.test.ts` drives both resolvers through
+  `pactBackedTransport`, with lifecycles for the reads that change after a
+  create, link or delete, and requires every request to match a recorded
+  interaction. Malformed bodies, transport throws and lost responses stay
+  inline doubles, because no documented response produces them.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
   contract for the documented REST calls: create the transfer request, read
   `accountId` before and after the transfer, the forbidden read that means
