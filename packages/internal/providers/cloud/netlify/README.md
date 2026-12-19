@@ -197,7 +197,8 @@ credentials.
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
 declaration shares a name with a message, the declaration carries a
-bare `parallel-type-allowed:` marker.
+bare `parallel-type-allowed:` marker. The CUE tests run the pinned cue v0.18.0
+from `cueBinary()` in `@hobo/repo-root` and fail when it is missing.
 
 ## Architecture evidence
 
