@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium, type Page } from "playwright";
 import {
 	PathEscapeError,
@@ -40,29 +41,31 @@ function distFile(dist: string, relative: string): string | undefined {
 }
 
 function serve(dist: string, port: number): Promise<http.Server> {
-	const server = http.createServer((req, res) => {
-		const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
-		let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
-		if (path === "" || path.endsWith("/")) path += "index.html";
-		let file = distFile(dist, path);
-		const index = distFile(dist, `${path}/index.html`);
-		if (
-			file !== undefined &&
-			!existsSync(file) &&
-			index !== undefined &&
-			existsSync(index)
-		)
-			file = index;
-		if (file === undefined || !existsSync(file)) {
-			res.writeHead(404, { "content-type": "text/plain" });
-			res.end("not found");
-			return;
-		}
-		res.writeHead(200, {
-			"content-type": TYPES.get(extname(file)) ?? "application/octet-stream",
-		});
-		res.end(readFileSync(file));
-	});
+	const server = http.createServer(
+		guardLoopbackRequests((req, res) => {
+			const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+			let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
+			if (path === "" || path.endsWith("/")) path += "index.html";
+			let file = distFile(dist, path);
+			const index = distFile(dist, `${path}/index.html`);
+			if (
+				file !== undefined &&
+				!existsSync(file) &&
+				index !== undefined &&
+				existsSync(index)
+			)
+				file = index;
+			if (file === undefined || !existsSync(file)) {
+				res.writeHead(404, { "content-type": "text/plain" });
+				res.end("not found");
+				return;
+			}
+			res.writeHead(200, {
+				"content-type": TYPES.get(extname(file)) ?? "application/octet-stream",
+			});
+			res.end(readFileSync(file));
+		}),
+	);
 	return new Promise((ok) =>
 		server.listen(port, "127.0.0.1", () => ok(server)),
 	);
