@@ -41,7 +41,14 @@ export function checkPrScope(
 	function automaticMerge(first: string, second: string) {
 		const result = spawnSync(
 			"git",
-			["merge-tree", "--write-tree", "--no-messages", first, second],
+			[
+				"merge-tree",
+				"--write-tree",
+				"--no-messages",
+				"--end-of-options",
+				first,
+				second,
+			],
 			{ cwd, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
 		);
 		if (result.status !== 0 && result.status !== 1)
@@ -102,10 +109,14 @@ export function checkPrScope(
 	function isAncestor(commit: string, refs: readonly string[]) {
 		return refs.some(
 			(ref) =>
-				spawnSync("git", ["merge-base", "--is-ancestor", commit, ref], {
-					cwd,
-					stdio: "ignore",
-				}).status === 0,
+				spawnSync(
+					"git",
+					["merge-base", "--is-ancestor", "--end-of-options", commit, ref],
+					{
+						cwd,
+						stdio: "ignore",
+					},
+				).status === 0,
 		);
 	}
 	function commitPaths(commit: string, parents: readonly string[]) {

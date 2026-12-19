@@ -237,7 +237,7 @@ function runEffectTsgoForTarget(
 ): number {
 	const result = spawnSync(
 		bin,
-		["tsc", "-p", target.tsconfigPath, "--noEmit"],
+		["tsc", "-p", resolve(rootDir, target.tsconfigPath), "--noEmit"],
 		{
 			cwd: rootDir,
 			stdio: "inherit",

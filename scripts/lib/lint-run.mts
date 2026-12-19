@@ -42,7 +42,7 @@ function changedFiles(staged: boolean, base: string): ChangedFiles {
 	];
 	const mergeBase = staged
 		? undefined
-		: spawnSync("git", ["merge-base", base, "HEAD"], {
+		: spawnSync("git", ["merge-base", "--end-of-options", base, "HEAD"], {
 				cwd: root,
 				encoding: "utf8",
 			}).stdout.trim() || base;
