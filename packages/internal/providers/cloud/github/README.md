@@ -201,9 +201,13 @@ GitHub world (`test/support/world.ts`) that builds real git object ids
 independently of `src/`; the git ids are also pinned to known answers recorded
 from `git hash-object`/`git write-tree`. The CUE lane needs the pinned `cue`
 binary (`.tools/cue/v0.18.0` or `HOBO_CUE_BIN`) and skips visibly without it.
-The live lane is read-only and skips visibly unless
-`HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO`,
-`HOBO_GITHUB_PAGES_LIVE_BRANCH` and `HOBO_GITHUB_PAGES_LIVE_TOKEN` are set.
+The live lane is `apps/cli/test/live-github-pages.test.ts` in `@hobo/cli`: it
+reads with an installation token of HoBo's GitHub App, minted through the
+owner's CI store session (`github-app://<owner>/<repo>`), never with a token
+from the environment. It is read-only and skips visibly until HoBo MCP's
+`choose_secret_store` has established that session and
+`HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO` and
+`HOBO_GITHUB_PAGES_LIVE_BRANCH` name the site.
 `HOBO_PACT_RECORD=1` rewrites the pact from the recorded lifecycle.
 
 ## Runbook
