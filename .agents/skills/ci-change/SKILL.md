@@ -53,7 +53,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   an open pull request uses this one's head branch as its base; validation and
   the gate then skip, so a stack runs CI once, on its top layer. On the top
   layer it lists the heads of the layers below that the top's head contains
-  (`layers`), and the gate posts the required checks on each of them too.
+  (`layers`), and both steps that report the gate (in `validate` and in
+  `required-checks`) post the required checks on each of them too.
   It is skipped on every other run, so every job with `needs` must start its
   `if` with `!cancelled()`; an implicit `success()` skips it.
 
