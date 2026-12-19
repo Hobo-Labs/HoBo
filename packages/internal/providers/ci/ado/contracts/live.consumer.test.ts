@@ -8,6 +8,7 @@ import {
 	verifyLiveAdoPipeline,
 } from "../src/index.js";
 import {
+	adoOwnerCredentials,
 	adoPact,
 	adoPrelude,
 	adoSuccess,
@@ -83,7 +84,7 @@ async function loopback(sequence: readonly string[]) {
 				pipeline,
 				{
 					fetch: transport,
-					hostEnvironment: { ADO_TEST_PAT: "fixture-pat" },
+					credentials: adoOwnerCredentials().credentials,
 					pollMilliseconds: 1,
 				},
 			),
