@@ -3,12 +3,9 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
-import {
-	PathEscapeError,
-	resolveInside,
-} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {

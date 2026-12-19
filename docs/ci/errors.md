@@ -1290,7 +1290,11 @@ vercel {…} failed (exit {result.code}) trying to {what}:
 ```
 
 ```text
-vercel deploy reported success, but project {input.project} lists no production build with {VERCEL_PREBUILT_META.freight}={input.freightId}.
+vercel deploy reported success but printed no deployment URL, so the staged build cannot be identified.
+```
+
+```text
+vercel deploy reported {uploaded}, but project {input.project} lists no production build at that URL.
 ```
 
 ```text

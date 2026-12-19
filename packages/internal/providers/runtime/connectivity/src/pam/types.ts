@@ -110,11 +110,6 @@ export interface PrivilegedAccessGateway {
 }
 
 export type PamTransportConfig = Readonly<{
-	/**
-	 * Optional remote control-plane base URL.
-	 * When set, adapters issue real HTTP API calls (Teleport/Boundary/JumpServer).
-	 * When omitted, full local secretless brokering is used (production-capable native path).
-	 */
 	endpoint?: string;
 	/** Bearer / auth token for remote control plane (never logged). */
 	authToken?: string;

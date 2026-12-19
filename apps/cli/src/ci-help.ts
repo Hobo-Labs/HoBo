@@ -70,8 +70,9 @@ Hosted App creation (hobo ci app create):
   --owner-id <id>             Your numeric GitHub user id (gh api user --jq .id)
   --name <name>               App name (default: HoBo CI)
   -y, --yes                   Replace App credentials already in the config service
-  Reads INFISICAL_PROJECT_ID, INFISICAL_ENVIRONMENT, INFISICAL_SECRET_PATH and
-  INFISICAL_UNIVERSAL_AUTH_CLIENT_ID/_SECRET (or INFISICAL_TOKEN) from the environment.
+  Reads INFISICAL_PROJECT_ID, INFISICAL_ENVIRONMENT and INFISICAL_SECRET_PATH
+  from the environment and signs in to Infisical through the owner hand-off
+  (HoBo MCP's choose_secret_store), never with a token from the environment.
 
 Integration options (hobo ci connect <provider>):
   --auth <method>             github-app | oidc | device | secret-ref (default: safest supported)

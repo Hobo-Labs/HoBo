@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fromJson } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { HostingTransitionPlanSchema } from "../src/_generated/hosting_transition_pb.js";
 import { createHostingTransitionPlan } from "../src/hosting-transition/model.js";
@@ -39,7 +40,7 @@ describe("hosting transition protobuf/CUE record corpus", () => {
 		"invalid-movement",
 		"invalid-adoption-artifact",
 	])("checks the actual transition record %s with CUE", (name) => {
-		const cue = process.env.HOBO_CUE_BIN ?? "cue";
+		const cue = cueBinary();
 		const result = spawnSync(
 			cue,
 			[

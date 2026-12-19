@@ -7,11 +7,8 @@ import {
 } from "node:http";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
-import {
-	PathEscapeError,
-	resolveInside,
-} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 import { liveSession } from "../src/lib/examples/live/session.js";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));

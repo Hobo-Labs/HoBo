@@ -1,4 +1,4 @@
-import { scanDeclaredTrainables } from "../../../../../packages/internal/runtime/core/src/training/scan.ts";
+import { scanDeclaredTrainables } from "@hobo/runtime-core";
 
 import type {
 	ExampleRuntimeDescriptor,

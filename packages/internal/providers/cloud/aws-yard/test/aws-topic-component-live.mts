@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { DURABLE_MESSAGING_WIT_INTERFACE } from "@hobo/core";
 import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
 import {
@@ -13,8 +14,6 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import type { BindleEntrypoint } from "../../../../core/bindles/src/types.js";
 import {
 	awsHttpBindings,

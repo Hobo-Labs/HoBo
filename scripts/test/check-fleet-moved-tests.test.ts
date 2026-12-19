@@ -2,12 +2,14 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
 	checkMovedTests,
 	compareAssertions,
 	compareExact,
+	gitBaseReader,
 	MOVED_TESTS,
 	RENAME_MAP,
 } from "../checks/fleet-moved-tests.mts";
@@ -450,5 +452,38 @@ describe("the command", () => {
 
 		const usage = run(root);
 		expect(usage.status).toBe(2);
+	});
+
+	it("reads a base ref that starts with a dash as a revision, never as a git option", () => {
+		const root = tree({ "base.ts": "export const base = 1;\n" });
+		git(root, "init", "-q");
+		git(root, "add", "-A");
+		git(
+			root,
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@example.invalid",
+			"commit",
+			"-q",
+			"--no-verify",
+			"-m",
+			"base",
+		);
+		expect(gitBaseReader(root, "HEAD")("base.ts")).toBe(
+			"export const base = 1;\n",
+		);
+		fc.assert(
+			fc.property(
+				fc.constantFrom("-", "--", "--format=", "--pretty=", "--stat"),
+				fc.string({ maxLength: 12 }),
+				(prefix, suffix) => {
+					expect(gitBaseReader(root, `${prefix}${suffix}`)("base.ts")).toBe(
+						undefined,
+					);
+				},
+			),
+			{ numRuns: 40 },
+		);
 	});
 });

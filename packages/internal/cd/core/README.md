@@ -80,6 +80,14 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 
 Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
 
+### Repository files and cue in tests
+
+Tests reach files outside the package, such as the shared SQLite provider
+setup and the control API's CD pact, through `repoPath` from
+`@hobo/repo-root`. The `reconcile.cue` and `sets.cue` suites vet real event
+bodies with the pinned cue from `cueBinary()` and fail, rather than skip,
+when cue v0.18.0 is not available.
+
 ### Testing notification delivery
 
 Use the recording CDEvents sink with the real notification port to exercise
@@ -214,3 +222,12 @@ Approve the recovery plan separately and enable the `restore` capability for
 the target. An incident operator runs `recover`. A failed health check allows
 recovery from the affected deployment. Only a healthy deployment can be the
 destination. Keep observing the restored revision until its health gate passes.
+
+### Ordering
+
+Grants, plans and evidence expire by instant through `compareInstants` from
+`@hobo/core/order`, and journal positions compare as sequences. SemVer
+subscriptions order versions with the core `compareSemver`, so numeric
+prerelease identifiers stay exact beyond 2^53. Freight timelines, failover
+lists and compliance rollups order ISO-8601 timestamps by instant, not by
+text, so fractional seconds and offsets sort correctly.

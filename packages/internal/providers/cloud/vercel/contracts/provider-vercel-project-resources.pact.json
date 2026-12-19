@@ -1,0 +1,744 @@
+{
+	"consumer": {
+		"name": "HoboVercelResourceResolvers"
+	},
+	"provider": {
+		"name": "VercelProjectResourcesApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": {
+			"description": "Hand-authored consumer expectations for the documented Vercel REST calls the vercel.project/v1 and vercel.edge-config/v1 resolvers make on https://api.vercel.com. No provider has verified this pact; ids, digests and the bearer token are synthetic.",
+			"allowedHosts": [
+				"api.vercel.com"
+			],
+			"sources": [
+				"https://vercel.com/docs/rest-api/projects",
+				"https://vercel.com/docs/rest-api/projects/update-an-existing-project",
+				"https://vercel.com/docs/rest-api/sdk/projects/delete-a-project",
+				"https://vercel.com/docs/global-config/vercel-api",
+				"https://vercel.com/docs/rest-api/global-config/get-a-global-config",
+				"https://vercel.com/docs/rest-api#errors"
+			],
+			"documentationCheckedOn": "2026-12-19"
+		}
+	},
+	"interactions": [
+		{
+			"description": "read the project by name before it exists",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the project by name without a team scope before it exists",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "a token without permission is refused when reading the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": "forbidden",
+						"message": "token sk-live-ABCDEFGH1234 cannot create projects"
+					}
+				}
+			}
+		},
+		{
+			"description": "create a project without a Git repository",
+			"request": {
+				"method": "POST",
+				"path": "/v9/projects?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "storefront",
+					"framework": "nextjs"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the project by name after the plain create",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "create a project linked to its GitHub repository",
+			"request": {
+				"method": "POST",
+				"path": "/v11/projects?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "storefront",
+					"framework": "nextjs",
+					"rootDirectory": "apps/cli",
+					"gitRepository": {
+						"type": "github",
+						"repo": "Hobo-Labs/HoBo"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"rootDirectory": "apps/cli",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the Git-linked project by id after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"rootDirectory": "apps/cli",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the Git-linked project by name after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"rootDirectory": "apps/cli",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read an unlinked nextjs project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read an unlinked nextjs project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "connect the unlinked project to its GitHub repository",
+			"request": {
+				"method": "POST",
+				"path": "/v9/projects/prj_9/link?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "github",
+					"repo": "Hobo-Labs/HoBo"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the linked project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the linked project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 100001,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read by id a project someone else linked to Hobo-Labs/Other",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "Other",
+						"repoId": 100002,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read an unlinked remix project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "remix",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read by id a remix project linked to another repository",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "remix",
+					"link": {
+						"type": "github",
+						"org": "Other",
+						"repo": "other",
+						"repoId": 100003,
+						"productionBranch": "main"
+					},
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "update the framework and build command",
+			"request": {
+				"method": "PATCH",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"framework": "nextjs",
+					"buildCommand": "pnpm build"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_9",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"buildCommand": "pnpm build",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read by name a project that replaced the created one",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_other",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "delete the project by id",
+			"request": {
+				"method": "DELETE",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "read the project by id after it was deleted",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_9?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "list global configs while none exist",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": []
+			}
+		},
+		{
+			"description": "create the flags global config",
+			"request": {
+				"method": "POST",
+				"path": "/v1/global-config",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"slug": "flags"
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"id": "ecfg_1",
+					"slug": "flags",
+					"ownerId": "team_hobo",
+					"digest": "digest0001",
+					"itemCount": 0,
+					"sizeInBytes": 2,
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "list global configs after creating flags",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": [
+					{
+						"id": "ecfg_1",
+						"slug": "flags",
+						"ownerId": "team_hobo",
+						"digest": "digest0001",
+						"itemCount": 0,
+						"sizeInBytes": 2,
+						"createdAt": 1765000000000,
+						"updatedAt": 1765000000000
+					}
+				]
+			}
+		},
+		{
+			"description": "list global configs holding flags as ecfg_9",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": [
+					{
+						"id": "ecfg_9",
+						"slug": "flags",
+						"ownerId": "team_hobo",
+						"digest": "digest0009",
+						"itemCount": 0,
+						"sizeInBytes": 2,
+						"createdAt": 1765000000000,
+						"updatedAt": 1765000000000
+					}
+				]
+			}
+		},
+		{
+			"description": "read the flags global config by id",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_9",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ecfg_9",
+					"slug": "flags",
+					"ownerId": "team_hobo",
+					"digest": "digest0009",
+					"itemCount": 0,
+					"sizeInBytes": 2,
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "read the old_flags global config by id",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_9",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ecfg_9",
+					"slug": "old_flags",
+					"ownerId": "team_hobo",
+					"digest": "digest0009",
+					"itemCount": 0,
+					"sizeInBytes": 2,
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "rename the global config to flags",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/global-config/ecfg_9",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"slug": "flags"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ecfg_9",
+					"slug": "flags",
+					"ownerId": "team_hobo",
+					"digest": "digest0009",
+					"itemCount": 0,
+					"sizeInBytes": 2,
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "delete the global config",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/global-config/ecfg_9",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "read a global config that does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_gone",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Global Config not found"
+					}
+				}
+			}
+		}
+	]
+}

@@ -1,3 +1,4 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -11,6 +12,7 @@ import {
 	yardToContract,
 } from "../src/index.js";
 import { yard } from "../src/inventory.js";
+import { compareRows, compareUnavailable } from "../src/localhost-seed.js";
 
 const NODE: LocalhostCapabilityObservation = {
 	capabilityId: "capability:runtime:node",
@@ -230,5 +232,26 @@ describe("seedLocalhostYard() — observation parse boundary", () => {
 				"capability:runtime:node" as never,
 			),
 		).toThrow(TypeError);
+	});
+});
+
+describe("localhost seed order laws", () => {
+	const identifier = fc.constantFrom("a", "b", "Z", "ä");
+
+	it("compareRows is a total order on profile and product id", () => {
+		assertTotalOrder(
+			compareRows,
+			fc.record({ profile: identifier, productId: identifier }),
+			{
+				equals: (left, right) =>
+					left.profile === right.profile && left.productId === right.productId,
+			},
+		);
+	});
+
+	it("compareUnavailable is a total order on profile", () => {
+		assertTotalOrder(compareUnavailable, fc.record({ profile: identifier }), {
+			equals: (left, right) => left.profile === right.profile,
+		});
 	});
 });

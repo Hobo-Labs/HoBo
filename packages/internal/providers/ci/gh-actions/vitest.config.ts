@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { defineConfig } from "vitest/config";
 import { capVitestWorkers } from "../../../../../scripts/ci/vitest-max-workers.mts";
 
@@ -16,12 +17,7 @@ const setup = (name: string) =>
 const common = {
 	environment: "node",
 	setupFiles: [
-		fileURLToPath(
-			new URL(
-				"../../../../../test/setup/install-sqlite-provider.ts",
-				import.meta.url,
-			),
-		),
+		repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 	],
 	maxWorkers: capVitestWorkers(undefined),
 	testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
@@ -48,7 +44,11 @@ export default defineConfig({
 					isolate: false,
 					include: ["test/**/*.test.ts", "contracts/**/*.test.ts"],
 					exclude: [...ISOLATED, "**/*.deep.test.ts"],
-					setupFiles: [...common.setupFiles, setup("no-leaked-handles.ts")],
+					setupFiles: [
+						...common.setupFiles,
+						setup("no-leaked-handles.ts"),
+						setup("github-simulator-fidelity.ts"),
+					],
 				},
 			},
 		],
