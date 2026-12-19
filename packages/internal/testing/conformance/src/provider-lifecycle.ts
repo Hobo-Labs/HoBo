@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	cloneAsJson,
 	isJsonBoolean,
@@ -177,13 +178,6 @@ const ADOPT_SEED: ScratchSeedInput = Object.freeze({
 	]),
 });
 
-function compareText(left: string, right: string): number {
-	if (left < right) {
-		return -1;
-	}
-	return left > right ? 1 : 0;
-}
-
 function canonicalize(value: JsonValue | undefined): JsonValue {
 	if (Array.isArray(value)) {
 		return value.map(canonicalize);
@@ -191,7 +185,7 @@ function canonicalize(value: JsonValue | undefined): JsonValue {
 	if (value !== null && isJsonObject(value)) {
 		const source = value;
 		const canonical: JsonBag = Object.create(null);
-		for (const key of Object.keys(source).sort(compareText)) {
+		for (const key of Object.keys(source).sort(compareCodeUnits)) {
 			canonical[key] = canonicalize(source[key]);
 		}
 		return canonical;
@@ -337,7 +331,7 @@ function createScratchWorld(seeded: readonly ScratchResource[]): ScratchWorld {
 	function list(): readonly ScratchResource[] {
 		return Object.freeze(
 			[...resources.values()].sort((left, right) =>
-				compareText(left.id, right.id),
+				compareCodeUnits(left.id, right.id),
 			),
 		);
 	}
@@ -713,7 +707,7 @@ export const PROVIDER_LIFECYCLE_SUITE_DESCRIPTOR: ConformanceSuiteDescriptor =
 		suiteId: PROVIDER_LIFECYCLE_SUITE_ID,
 		dimension: "provider-lifecycle",
 		checks: Object.freeze(
-			Object.values(PROVIDER_LIFECYCLE_CASE_NAMES).sort(compareText),
+			Object.values(PROVIDER_LIFECYCLE_CASE_NAMES).sort(compareCodeUnits),
 		),
 		caseIds: Object.freeze(
 			PROVIDER_LIFECYCLE_SUITE.map((suiteCase) => suiteCase.name),

@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
 	mkdir,
@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { cueBinary } from "@hobo/repo-root";
+import { cueBinary, repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	createComposedHoboCli,
@@ -27,16 +27,14 @@ import {
 } from "../src/json.js";
 import { createSelfHostedHttpsFixture } from "./support/https-fixture.js";
 
-const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-
 const PACT_ORIGINS = ["https://api.example.test", "https://auth.example.test"];
 
 const PACT_INTERACTIONS = (() => {
 	const raw: JsonValue = JSON.parse(
 		readFileSync(
-			new URL(
-				"../../../packages/internal/identity/auth-md/contracts/pacts/auth-md-service.pact.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/identity/auth-md/contracts/pacts/auth-md-service.pact.json",
 			),
 			"utf8",
 		),
@@ -92,23 +90,6 @@ function pactRequestFields(description: string): readonly string[] {
 	const body = request.body;
 	if (isJsonString(body)) return [...new URLSearchParams(body).keys()].sort();
 	return isJsonObject(body) ? Object.keys(body).sort() : [];
-}
-
-function cueBinaryForRepo(): string {
-	try {
-		return cueBinary(process.env, repoRoot);
-	} catch {
-		const mise = spawnSync("mise", ["which", "cue"], { encoding: "utf8" });
-		if (mise.status === 0) {
-			const resolved = mise.stdout.trim();
-			if (resolved !== "") {
-				return cueBinary({ ...process.env, HOBO_CUE_BIN: resolved }, repoRoot);
-			}
-		}
-		throw new Error(
-			"cue v0.18.0 not found: set HOBO_CUE_BIN, run root test:schema, install cue via mise, or put cue on PATH",
-		);
-	}
 }
 
 it("executes auth.md discovery, registration, scoped exchange, temporary placement, independent claims, rotation and revocation over self-hosted HTTPS", async () => {
@@ -553,17 +534,15 @@ it("executes auth.md discovery, registration, scoped exchange, temporary placeme
 		expect(advertisements).toBeGreaterThan(5);
 		expect(customReads).toBeGreaterThan(5);
 		execFileSync(
-			cueBinaryForRepo(),
+			cueBinary(),
 			[
 				"vet",
 				"-c",
 				"-d",
 				"#StoredCliAuthMdStateRecord",
-				fileURLToPath(
-					new URL(
-						"../../../packages/internal/identity/auth-md/data-models/cli-state/schema.cue",
-						import.meta.url,
-					),
+				repoPath(
+					import.meta.url,
+					"packages/internal/identity/auth-md/data-models/cli-state/schema.cue",
 				),
 				privatePath,
 			],

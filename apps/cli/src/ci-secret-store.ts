@@ -10,8 +10,6 @@
 //   Cloudflare's Terms of Service and Privacy Policy;
 // - infisical-self-hosted: `--fleet-host <origin>`, a fresh Infisical the
 //   Yard placed on a compute fleet host;
-// - infisical-cloud-attach: INFISICAL_TOKEN in the environment, from the
-//   owner's own `infisical login`.
 //
 // HONEST SCOPE: exercised against local stand-ins only.
 
@@ -28,7 +26,6 @@ import type { CommandResult, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
 import { parseSessionBinding } from "@hobo/identity-auth-md";
 import {
-	attachInfisicalCloud,
 	DEFAULT_SECRET_STORE_OFFERS,
 	formatSecretStoreBinding,
 	type ParsedSecretStoreBinding,
@@ -574,12 +571,7 @@ export async function runCiSecretStore(
 				});
 				bundle = result.bundle;
 				binding = result.binding;
-			} else if (
-				!isJsonString(input.env.INFISICAL_TOKEN) ||
-				input.env.INFISICAL_TOKEN === ""
-			) {
-				// No token: the default path. The owner creates the project and the
-				// two OIDC Auth identities in the dashboard; connect records the ids.
+			} else {
 				return {
 					ok: true,
 					status: "planned",
@@ -593,20 +585,6 @@ export async function runCiSecretStore(
 						claimSteps: [...claimSteps(kind, input.cwd)],
 					},
 				};
-			} else {
-				binding = await attachInfisicalCloud({
-					...(input.env.INFISICAL_SITE_URL
-						? { siteUrl: input.env.INFISICAL_SITE_URL }
-						: undefined),
-					ownerAccessToken: input.env.INFISICAL_TOKEN ?? "",
-					layout: await layoutOf(),
-					deploymentRef,
-					now,
-					fetch: send,
-					...(input.allowLoopback === true
-						? { allowLoopback: true }
-						: undefined),
-				});
 			}
 		} else if (kind === "cloudflare-temporary") {
 			const answer = await input.prompt(
