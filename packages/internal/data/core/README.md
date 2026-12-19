@@ -334,6 +334,9 @@ fits the budget, the rollback posture is at least what was required — and
 survivors are ordered lexicographically: rollback strength, then write freeze,
 then native over hub, then custody points, then cost, then pattern id. Never a
 weighted score.
+`compareMigrationCandidates` is that order, a key tuple compared with
+`compareKeyTuples` from `@hobo/core/order`; object keys in canonical JSON sort
+by `compareCodeUnits`.
 
 There is no silent downgrade. When nothing survives, the decision names a
 reason for every pattern in the catalog.
