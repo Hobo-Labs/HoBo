@@ -260,9 +260,13 @@ token the pact does not record is reported as a `header-mismatch`. The 503
 answer, a non-array listing and a deployment without `deploymentUrl` stay
 inline because the API documents none of them.
 
-Live lane (read-only; skipped with a visible reason unless all are set):
-`CONVEX_LIVE_TEAM_TOKEN`, `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
-`CONVEX_LIVE_DEPLOYMENT_NAME`, `CONVEX_LIVE_DEPLOYMENT_TYPE`.
+The read-only live lane is `apps/cli/test/live-convex.test.ts` (`pnpm --filter
+@hobo/cli test:live`). It reads the team access token from the owner store
+session as `owner://CONVEX_TEAM_ACCESS_TOKEN`, so it lives with the owner store
+session in `@hobo/cli`, and it is skipped with a visible reason without an
+established session or without `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
+`CONVEX_LIVE_DEPLOYMENT_NAME` and `CONVEX_LIVE_DEPLOYMENT_TYPE`. Those four
+name the deployment to observe; none of them is a credential.
 
 ## Runbook
 
