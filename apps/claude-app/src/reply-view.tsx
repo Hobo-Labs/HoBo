@@ -1,6 +1,6 @@
 import type { ParsedCommandReply } from "./_generated/cue/claude_app/parse.js";
 import { ownerHandoff } from "./owner-handoff.js";
-import { type DataNode, MAX_ROWS, replyData } from "./reply-data.js";
+import { type DataNode, isLeaf, MAX_ROWS, replyData } from "./reply-data.js";
 
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
 
@@ -47,7 +47,7 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 				</span>
 			);
 		case "list":
-			return node.items.length === 0 ? (
+			return isLeaf(node) ? (
 				<span data-slot="value" data-tone="none">
 					None
 				</span>
@@ -61,12 +61,16 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 				</ul>
 			);
 		case "fields":
-			return (
+			return isLeaf(node) ? (
+				<span data-slot="value" data-tone="none">
+					None
+				</span>
+			) : (
 				<dl data-slot="data-fields">
 					{node.entries.map((field) => (
 						<div
 							key={field.key}
-							data-group={field.node.kind === "text" ? undefined : ""}
+							data-group={isLeaf(field.node) ? undefined : ""}
 						>
 							<dt>{field.label}</dt>
 							<dd>

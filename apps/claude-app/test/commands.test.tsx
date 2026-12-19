@@ -353,11 +353,13 @@ describe("reply data", () => {
 			identity: { trailId: "platform.identity.continuous" },
 			fidelity: "simulated",
 			app: { id: "app.checkout.migrate" },
+			headers: [],
 			observeOnly: true,
 		});
 		if (node?.kind !== "fields") throw new Error("expected fields");
 		expect(node.entries.map((entry) => entry.key)).toEqual([
 			"fidelity",
+			"headers",
 			"observeOnly",
 			"identity",
 			"app",

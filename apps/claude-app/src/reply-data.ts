@@ -103,9 +103,22 @@ function withoutRepeatsOf(
 	}
 }
 
+export function isLeaf(node: DataNode): boolean {
+	switch (node.kind) {
+		case "text":
+			return true;
+		case "list":
+			return node.items.length === 0;
+		case "fields":
+			return node.entries.length === 0;
+		default:
+			return false;
+	}
+}
+
 function fieldsOf(entries: readonly (readonly [string, DataNode])[]): DataNode {
-	const values = entries.filter(([, node]) => node.kind === "text");
-	const records = entries.filter(([, node]) => node.kind !== "text");
+	const values = entries.filter(([, node]) => isLeaf(node));
+	const records = entries.filter(([, node]) => !isLeaf(node));
 	return {
 		kind: "fields",
 		entries: [...values, ...records].map(([key, node]) => ({
