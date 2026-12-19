@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/data-upstash"
+    "name": "HoboDataUpstash"
   },
   "provider": {
     "name": "UpstashStartRedisBoundary"

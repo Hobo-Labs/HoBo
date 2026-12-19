@@ -5,7 +5,9 @@
 	},
 	"version": "0.0.1",
 	"license": "MIT",
-	"publishConfig": { "access": "public" },
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
 	"files": [
 		"LICENSE",
@@ -42,7 +44,9 @@
 		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/redaction-test-harness": "workspace:*"
+		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	},
 	"description": "HoBo AWS CloudProvider: RDS/S3/Fargate/SQS/ElastiCache/DynamoDB behind the agnostic ports (HOBO-711)."
 }

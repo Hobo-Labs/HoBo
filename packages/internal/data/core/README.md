@@ -459,6 +459,9 @@ are the wire projection of these parsed types, and
 [`data_core.cue`](./data-models/data_core.cue) carries the same invariants.
 `test/cue-constraints.test.ts` vets real parser output against the CUE, so the
 two cannot drift apart unnoticed.
+It runs the pinned cue v0.18.0 that `cueBinary()` from `@hobo/repo-root`
+resolves (`HOBO_CUE_BIN`, then the `.tools` cache, then `PATH`) and fails when
+cue is missing instead of skipping.
 
 ## Event architecture
 
