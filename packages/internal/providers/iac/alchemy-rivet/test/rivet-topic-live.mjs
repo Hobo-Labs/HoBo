@@ -16,8 +16,8 @@ import { events, registry } from "./fixtures/rivet-topic-definition.mjs";
 import { testStateOwnership } from "./route-fixture.ts";
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -63,18 +63,17 @@ try {
 	const actorSynchronousResult = asset(
 		"../../../runtime/rivet/dist/synchronous-result.js",
 	);
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-		]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([
+		main,
+		definition,
+		runtime,
+		journal,
+		reducer,
+		synchronousResult,
+		topicLog,
+		actorSynchronousResult,
+	]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const source = {
@@ -86,7 +85,7 @@ try {
 			sourceDigest,
 			environmentDigest: `sha256:${"d".repeat(64)}`,
 			proofRef: "host:source",
-			verify: () => hashSources() === sourceDigest,
+			verify: () => trackedSources.unchanged(),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
@@ -94,10 +93,11 @@ try {
 		registry,
 		binding: events,
 		verifySource: (claim) =>
-			claim.main === main &&
-			claim.registry === registry &&
-			claim.binding === events &&
-			hashSources() === sourceDigest,
+			trackedSources.verifyClaim({
+				main: claim.main === main,
+				registry: claim.registry === registry,
+				binding: claim.binding === events,
+			}),
 	};
 	const providers = Layer.effect(
 		Providers,

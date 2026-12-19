@@ -1,10 +1,9 @@
 import { ReconcileStatus } from "@hobo/cd-core";
 import type { JsonObject } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ocmRealizer } from "../src/index.js";
-import { isJsonObject, parseJsonText, stringAt } from "../src/json.js";
+import { isJsonObject, stringAt } from "../src/json.js";
 import { workloadReady } from "../src/ocm/realizer.js";
-import { FakeOcmHub } from "./fake-hub.js";
 import {
 	annotationsOf,
 	credentials,
@@ -17,6 +16,12 @@ import {
 	realizeInput,
 	volume,
 } from "./fixtures.js";
+import {
+	loadKubeFleetPact,
+	type PactHub,
+	pactHub,
+	pactReplays,
+} from "./support/pact-world.js";
 
 type Spec = JsonObject & {
 	workload: { manifests: JsonObject[] };
@@ -29,15 +34,20 @@ function specOf(work: JsonObject): Spec {
 	return work.spec as Spec;
 }
 
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+const WORKS = "/apis/work.open-cluster-management.io/v1/namespaces";
+
 function setup(
 	departure = "DEPARTURE_ACTION_ORPHAN_DATA",
 	camps: Readonly<Record<string, string>> = { "camp-a": "cluster-a" },
 	fields: readonly string[] = [],
 ) {
-	const hub = new FakeOcmHub();
+	const hub = pactHub("cd_kube_fleet_ocm", replays);
 	const realizer = ocmRealizer({
 		config: ocmConfig(camps, departure),
-		http: hub.transport,
+		http: hub.http,
 		credentials: credentials(),
 		observeFields: async () => fields,
 	});
@@ -45,16 +55,38 @@ function setup(
 }
 
 async function convergeTwice(
-	hub: FakeOcmHub,
+	hub: PactHub,
 	realizer: ReturnType<typeof ocmRealizer>,
+	states: readonly [pending: string, applied: string],
 	campId: string,
 	resources: readonly ResourceSpec[],
 	options: Parameters<typeof realizeInput>[2] = {},
 ) {
+	hub.enter(states[0]);
 	await realizer.converge(realizeInput(campId, resources, options), ctx);
-	hub.agent();
+	hub.enter(states[1]);
 	return realizer.converge(realizeInput(campId, resources, options), ctx);
 }
+
+function sent(hub: PactHub, method: string, path = ""): JsonObject[] {
+	return hub
+		.calls()
+		.filter((call) => call.method === method && call.path.startsWith(path))
+		.map((call) => call.body)
+		.filter(isJsonObject);
+}
+
+const createdWorks = (hub: PactHub, cluster = ""): JsonObject[] =>
+	sent(hub, "POST", cluster === "" ? WORKS : `${WORKS}/${cluster}/`);
+
+const deletedPaths = (hub: PactHub): string[] =>
+	hub
+		.calls()
+		.filter((call) => call.method === "DELETE")
+		.map((call) => call.path);
+
+const WEB = "ocm camp-a web: nothing applied";
+const WEB_APPLIED = "ocm camp-a web: applied and Available";
 
 describe("ocmRealizer", () => {
 	it("§10 HoBo fan-out over OCM-backed Camps: N single-cluster ManifestWorks, never a ManifestWorkReplicaSet", async () => {
@@ -63,10 +95,10 @@ describe("ocmRealizer", () => {
 		);
 		const { hub, realizer } = setup("DEPARTURE_ACTION_ORPHAN_DATA", camps);
 		const resources = [deployment("web", "registry.example/web@sha256:aaaa")];
-		// Fan-out schedules ordinary per-Camp promotions; each Camp's reconciler converges its own Camp.
+		hub.enter("ocm six Camps: nothing applied");
 		for (const campId of Object.keys(camps))
 			await realizer.converge(realizeInput(campId, resources), ctx);
-		hub.agent();
+		hub.enter("ocm six Camps: every work applied and Available");
 		for (const campId of Object.keys(camps)) {
 			const record = await realizer.converge(
 				realizeInput(campId, resources),
@@ -74,10 +106,9 @@ describe("ocmRealizer", () => {
 			);
 			expect(record.status).toBe(ReconcileStatus.CONVERGED);
 		}
-		const works = hub.works();
-		expect(works).toHaveLength(6);
+		expect(createdWorks(hub)).toHaveLength(6);
 		for (const [i, [campId, cluster]] of Object.entries(camps).entries()) {
-			const inCluster = hub.works(cluster);
+			const inCluster = createdWorks(hub, cluster);
 			expect(inCluster, `cluster-${i}`).toHaveLength(1);
 			expect(nameOf(inCluster[0])).toMatch(
 				new RegExp(`^hobo-${campId}-[0-9a-f]{8}$`, "u"),
@@ -85,7 +116,7 @@ describe("ocmRealizer", () => {
 			expect(annotationsOf(inCluster[0])["hobo.dev/camp-id"]).toBe(campId);
 			expect(specOf(inCluster[0] ?? {}).workload.manifests).toHaveLength(1);
 		}
-		const paths = hub.log.map((l) => l.path);
+		const paths = hub.calls().map((call) => call.path);
 		expect(
 			paths.some((p) =>
 				/manifestworkreplicasets|placements|placementdecisions/u.test(p),
@@ -105,8 +136,9 @@ describe("ocmRealizer", () => {
 		const input = realizeInput("camp-a", [
 			deployment("web", "img@sha256:aaaa"),
 		]);
+		hub.enter(WEB);
 		await realizer.converge(input, ctx);
-		const [work] = hub.works("cluster-a");
+		const [work] = createdWorks(hub, "cluster-a");
 		expect(nameOf(work)).toBe(
 			`hobo-camp-a-${input.desired.contentHash.slice(7, 15)}`,
 		);
@@ -119,10 +151,17 @@ describe("ocmRealizer", () => {
 			{ "camp-a": "cluster-a" },
 			["status.observedGeneration", "spec.replicas"],
 		);
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
-		const [work] = hub.works("cluster-a");
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[
+				"ocm camp-a web with observe_fields: nothing applied",
+				"ocm camp-a web with observe_fields: applied with status feedback",
+			],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
+		const [work] = createdWorks(hub, "cluster-a");
 		const configs = specOf(work ?? {}).manifestConfigs ?? [];
 		expect(configs).toEqual([
 			{
@@ -159,10 +198,19 @@ describe("ocmRealizer", () => {
 	});
 
 	it.each([
-		["DEPARTURE_ACTION_DELETE", { propagationPolicy: "Foreground" }],
-		["DEPARTURE_ACTION_ORPHAN", { propagationPolicy: "Orphan" }],
+		[
+			"DEPARTURE_ACTION_DELETE",
+			"ocm camp-a web and db under DELETE: nothing applied",
+			{ propagationPolicy: "Foreground" },
+		],
+		[
+			"DEPARTURE_ACTION_ORPHAN",
+			"ocm camp-a web and db under ORPHAN: nothing applied",
+			{ propagationPolicy: "Orphan" },
+		],
 		[
 			"DEPARTURE_ACTION_ORPHAN_DATA",
+			"ocm camp-a web and db under ORPHAN_DATA: nothing applied",
 			{
 				propagationPolicy: "SelectivelyOrphan",
 				selectivelyOrphans: {
@@ -177,19 +225,23 @@ describe("ocmRealizer", () => {
 				},
 			},
 		],
-	])("maps %s to the ManifestWork deleteOption", async (action, option) => {
-		const { hub, realizer } = setup(action);
-		await realizer.converge(
-			realizeInput("camp-a", [
-				deployment("web", "img@sha256:aaaa"),
-				volume("db"),
-			]),
-			ctx,
-		);
-		expect(specOf(hub.works("cluster-a")[0] ?? {}).deleteOption).toEqual(
-			option,
-		);
-	});
+	])(
+		"maps %s to the ManifestWork deleteOption",
+		async (action, state, option) => {
+			const { hub, realizer } = setup(action);
+			hub.enter(state);
+			await realizer.converge(
+				realizeInput("camp-a", [
+					deployment("web", "img@sha256:aaaa"),
+					volume("db"),
+				]),
+				ctx,
+			);
+			expect(
+				specOf(createdWorks(hub, "cluster-a")[0] ?? {}).deleteOption,
+			).toEqual(option);
+		},
+	);
 
 	it("replaces a Set make-before-break; ORPHAN_DATA removes compute and keeps the volume", async () => {
 		const { hub, realizer } = setup();
@@ -198,15 +250,23 @@ describe("ocmRealizer", () => {
 			deployment("worker", "img@sha256:cccc"),
 			volume("db"),
 		];
-		expect((await convergeTwice(hub, realizer, "camp-a", v1)).status).toBe(
-			ReconcileStatus.CONVERGED,
+		const applied = await convergeTwice(
+			hub,
+			realizer,
+			[
+				"ocm camp-a web, worker and db: nothing applied",
+				"ocm camp-a web, worker and db: applied, then web alone at bbbb",
+			],
+			"camp-a",
+			v1,
 		);
+		expect(applied.status).toBe(ReconcileStatus.CONVERGED);
 		const v2 = [deployment("web", "img@sha256:bbbb")];
 		const pending = await realizer.converge(realizeInput("camp-a", v2), ctx);
 		expect(pending.status).toBe(ReconcileStatus.CONVERGING);
-		expect(hub.works("cluster-a")).toHaveLength(2); // old work kept until the new one applies
-		hub.agent();
-		// Observed between passes: the new work is applied, the old one still exists.
+		expect(createdWorks(hub, "cluster-a")).toHaveLength(2);
+		expect(deletedPaths(hub)).toEqual([]);
+		hub.enter("ocm camp-a web at bbbb: applied beside the superseded work");
 		const between = await realizer.observe(realizeInput("camp-a", v2), ctx);
 		expect(between.status).toBe(ReconcileStatus.CONVERGING);
 		expect(between.reasons.map((r) => r.code)).toEqual([
@@ -214,9 +274,29 @@ describe("ocmRealizer", () => {
 		]);
 		const done = await realizer.converge(realizeInput("camp-a", v2), ctx);
 		expect(done.status).toBe(ReconcileStatus.CONVERGED);
-		expect(hub.works("cluster-a")).toHaveLength(1);
-		expect(hub.present("cluster-a")).toEqual(["apps/Deployment/shop/web"]);
-		expect(hub.orphaned).toEqual(["cluster-a:/PersistentVolumeClaim/shop/db"]);
+		const [old, replacement] = createdWorks(hub, "cluster-a");
+		expect(deletedPaths(hub)).toEqual([
+			`${WORKS}/cluster-a/manifestworks/${nameOf(old)}`,
+		]);
+		expect(sent(hub, "PUT")).toEqual([]);
+		expect(
+			specOf(replacement ?? {}).workload.manifests.map(
+				(m) => `${m.kind}/${nameOf(m)}`,
+			),
+		).toEqual(["Deployment/web"]);
+		expect(specOf(old ?? {}).deleteOption).toEqual({
+			propagationPolicy: "SelectivelyOrphan",
+			selectivelyOrphans: {
+				orphaningRules: [
+					{
+						group: "",
+						resource: "persistentvolumeclaims",
+						namespace: "shop",
+						name: "db",
+					},
+				],
+			},
+		});
 	});
 
 	it("honours the reconciler's keep directive even under DELETE", async () => {
@@ -225,30 +305,75 @@ describe("ocmRealizer", () => {
 			deployment("web", "img@sha256:aaaa"),
 			deployment("worker", "img@sha256:cccc"),
 		];
-		await convergeTwice(hub, realizer, "camp-a", v1);
+		await convergeTwice(
+			hub,
+			realizer,
+			[
+				"ocm camp-a web and worker under DELETE: nothing applied",
+				"ocm camp-a web and worker under DELETE: applied, then web at three replicas keeping worker",
+			],
+			"camp-a",
+			v1,
+		);
 		const v2 = [deployment("web", "img@sha256:aaaa", 3)];
-		await convergeTwice(hub, realizer, "camp-a", v2, { keep: ["worker"] });
-		expect(hub.orphaned).toEqual(["cluster-a:apps/Deployment/shop/worker"]);
+		await convergeTwice(
+			hub,
+			realizer,
+			[
+				"ocm camp-a web and worker under DELETE: applied, then web at three replicas keeping worker",
+				"ocm camp-a web at three replicas keeping worker: applied beside the superseded work",
+			],
+			"camp-a",
+			v2,
+			{ keep: ["worker"] },
+		);
+		const [old] = createdWorks(hub, "cluster-a");
+		const oldPath = `${WORKS}/cluster-a/manifestworks/${nameOf(old)}`;
+		expect(specOf(old ?? {}).deleteOption).toEqual({
+			propagationPolicy: "Foreground",
+		});
+		expect(
+			sent(hub, "PUT", oldPath).map((w) => specOf(w).deleteOption),
+		).toEqual([
+			{
+				propagationPolicy: "SelectivelyOrphan",
+				selectivelyOrphans: {
+					orphaningRules: [
+						{
+							group: "apps",
+							resource: "deployments",
+							namespace: "shop",
+							name: "worker",
+						},
+					],
+				},
+			},
+		]);
+		expect(deletedPaths(hub)).toEqual([oldPath]);
 	});
 
 	it("blocks with the agent's message when a manifest fails to apply", async () => {
 		const { hub, realizer } = setup();
-		hub.rejects.set(
-			"apps/Deployment/shop/web",
-			"admission webhook denied: image not signed",
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "ocm camp-a web: the agent could not apply web"],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
 		);
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
 		expect(record.status).toBe(ReconcileStatus.BLOCKED);
 		expect(record.reasons[0]?.code).toBe("ocm-work-apply-failed");
 		expect(record.reasons[0]?.message).toContain("image not signed");
 	});
 
+	const NOT_READY = [
+		"ocm camp-a web at three replicas: nothing applied",
+		"ocm camp-a web at three replicas: applied with no ready replica",
+	] as const;
+
 	it("keeps converging while the workload reports fewer ready replicas than desired", async () => {
 		const { hub, realizer } = setup();
-		hub.readyReplicas = 0;
-		const record = await convergeTwice(hub, realizer, "camp-a", [
+		const record = await convergeTwice(hub, realizer, NOT_READY, "camp-a", [
 			deployment("web", "img@sha256:aaaa", 3),
 		]);
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
@@ -260,22 +385,26 @@ describe("ocmRealizer", () => {
 
 	it("treats omitted readyReplicas as zero ready, never CONVERGED", async () => {
 		const { hub, realizer } = setup();
-		hub.readyReplicas = 0;
-		const record = await convergeTwice(hub, realizer, "camp-a", [
+		const record = await convergeTwice(hub, realizer, NOT_READY, "camp-a", [
 			deployment("web", "img@sha256:aaaa", 3),
 		]);
-		const [work] = hub.works("cluster-a");
-		expect(JSON.stringify(work)).not.toContain("ReadyReplicas");
+		const reported = loadKubeFleetPact("cd_kube_fleet_ocm", [NOT_READY[1]]);
+		expect(
+			JSON.stringify(reported.interactions.map((i) => i.response.body)),
+		).not.toContain("ReadyReplicas");
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
 		expect(record.resources[0]?.healthy).toBe(false);
 	});
 
 	it("never reports a workload with no status feedback as CONVERGED", async () => {
 		const { hub, realizer } = setup();
-		hub.wellKnownOff = true;
-		const record = await convergeTwice(hub, realizer, "camp-a", [
-			deployment("web", "img@sha256:aaaa"),
-		]);
+		const record = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "ocm camp-a web: applied without status feedback"],
+			"camp-a",
+			[deployment("web", "img@sha256:aaaa")],
+		);
 		expect(record.status).toBe(ReconcileStatus.CONVERGING);
 		expect(record.reasons.map((r) => r.code)).toEqual(["ocm-feedback-missing"]);
 		expect(record.resources[0]?.healthy).toBe(false);
@@ -284,8 +413,14 @@ describe("ocmRealizer", () => {
 	it("uses the same physical id for a missing work as for an observed one", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		const observed = await convergeTwice(hub, realizer, "camp-a", resources);
-		hub.objects.clear();
+		const observed = await convergeTwice(
+			hub,
+			realizer,
+			[WEB, WEB_APPLIED],
+			"camp-a",
+			resources,
+		);
+		hub.enter("ocm camp-a web: the work was deleted on the hub");
 		const drift = await realizer.observe(
 			realizeInput("camp-a", resources),
 			ctx,
@@ -319,18 +454,18 @@ describe("ocmRealizer", () => {
 	it("detects an out-of-band edit of the work as drift and repairs it on converge", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		await convergeTwice(hub, realizer, "camp-a", resources);
-		const [work] = hub.works("cluster-a");
-		const original = JSON.stringify(work);
-		expect(original).toContain('"replicas":2');
-		const edited = parseJsonText(
-			original.replace('"replicas":2', '"replicas":9'),
-		);
-		if (!isJsonObject(edited)) throw new Error("the hub holds no work");
-		hub.objects.set(
-			`work.open-cluster-management.io|manifestworks|cluster-a|${nameOf(work)}`,
-			edited,
-		);
+		await convergeTwice(hub, realizer, [WEB, WEB_APPLIED], "camp-a", resources);
+		const [work] = createdWorks(hub, "cluster-a");
+		expect(JSON.stringify(work)).toContain('"replicas":2');
+		const edited = "ocm camp-a web: the work was edited to nine replicas";
+		expect(
+			JSON.stringify(
+				loadKubeFleetPact("cd_kube_fleet_ocm", [edited]).interactions.map(
+					(i) => i.response.body,
+				),
+			),
+		).toContain('"replicas":9');
+		hub.enter(edited);
 		const drift = await realizer.observe(
 			realizeInput("camp-a", resources),
 			ctx,
@@ -338,15 +473,24 @@ describe("ocmRealizer", () => {
 		expect(drift.status).toBe(ReconcileStatus.DRIFTED);
 		expect(drift.reasons.map((r) => r.code)).toEqual(["ocm-work-modified"]);
 		expect(drift.resources[0]?.driftKind).toBe("modified");
-		const repaired = await convergeTwice(hub, realizer, "camp-a", resources);
+		const repaired = await convergeTwice(
+			hub,
+			realizer,
+			[edited, "ocm camp-a web: the repaired work applied and Available"],
+			"camp-a",
+			resources,
+		);
 		expect(repaired.status).toBe(ReconcileStatus.CONVERGED);
+		expect(
+			sent(hub, "PUT").map((w) => JSON.stringify(specOf(w).workload)),
+		).toEqual([JSON.stringify(specOf(work ?? {}).workload)]);
 	});
 
 	it("reports a work deleted on the hub as drift", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		await convergeTwice(hub, realizer, "camp-a", resources);
-		hub.objects.clear();
+		await convergeTwice(hub, realizer, [WEB, WEB_APPLIED], "camp-a", resources);
+		hub.enter("ocm camp-a web: the work was deleted on the hub");
 		const drift = await realizer.observe(
 			realizeInput("camp-a", resources),
 			ctx,
@@ -358,13 +502,20 @@ describe("ocmRealizer", () => {
 	it("re-stamps the fence after a lease change without changing the manifests", async () => {
 		const { hub, realizer } = setup();
 		const resources = [deployment("web", "img@sha256:aaaa")];
-		await convergeTwice(hub, realizer, "camp-a", resources, { fence: 7n });
-		const before = hub.works("cluster-a")[0];
+		await convergeTwice(
+			hub,
+			realizer,
+			[WEB, "ocm camp-a web: applied at fence 7, then a fence 8 pass"],
+			"camp-a",
+			resources,
+			{ fence: 7n },
+		);
+		const [before] = createdWorks(hub, "cluster-a");
 		const record = await realizer.converge(
 			realizeInput("camp-a", resources, { fence: 8n }),
 			ctx,
 		);
-		const after = hub.works("cluster-a")[0];
+		const [after] = sent(hub, "PUT");
 		expect(annotationsOf(after)["hobo.dev/fence"]).toBe("8");
 		expect(specOf(after ?? {}).workload).toEqual(specOf(before ?? {}).workload);
 		expect(record.status).toBe(ReconcileStatus.CONVERGED);
