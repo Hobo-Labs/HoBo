@@ -294,14 +294,14 @@ function parseStringMap(
 		return undefined;
 	}
 
-	const result: Record<string, string> = {};
+	const result: [string, string][] = [];
 	for (const [key, entry] of Object.entries(value)) {
 		if (!isJsonString(entry)) {
 			issues.push(`${prefix}.${key} must be a string`);
 			continue;
 		}
-		result[key] = entry;
+		result.push([key, entry]);
 	}
 
-	return result;
+	return Object.fromEntries(result);
 }

@@ -92,9 +92,12 @@ export function decodeAgentState(text: string): AgentState {
 		refuse(`version ${String(document.version)} is not ${VERSION}`);
 	const sequences = document.lastSequence;
 	if (!isJsonObject(sequences)) return refuse("lastSequence is not an object");
-	const lastSequence: Record<string, number> = {};
-	for (const [stream, sequence] of Object.entries(sequences))
-		lastSequence[stream] = count(sequence, `lastSequence.${stream}`);
+	const lastSequence: Record<string, number> = Object.fromEntries(
+		Object.entries(sequences).map(([stream, sequence]) => [
+			stream,
+			count(sequence, `lastSequence.${stream}`),
+		]),
+	);
 	const nonce = document.pendingRefreshNonce;
 	const trust = document.trust;
 	const pendingReceipts: SignedEnvelope[] = strings(

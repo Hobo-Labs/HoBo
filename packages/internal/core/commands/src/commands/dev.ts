@@ -1,5 +1,6 @@
 import { NoBindleError } from "@hobo/cli-shell";
-import { isJsonNumber, isJsonString } from "@hobo/core/json";
+import { readInput } from "@hobo/core/input";
+import { checkPortNumber } from "@hobo/core/input-schemas";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
@@ -83,30 +84,27 @@ export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
 					"hobo dev: non-interactive terminal detected — running one-shot probe and exiting. Run `hobo dev` in an interactive terminal, or pass `--serve`, for the long-lived dev server.",
 				);
 			}
-			const portRaw = flags.port;
-			const port =
-				isJsonString(portRaw) || isJsonNumber(portRaw)
-					? Number(portRaw)
-					: undefined;
-			if (
-				port !== undefined &&
-				(!/^\d{1,5}$/u.test(String(portRaw)) || port > 65535)
-			)
+			const portReading = readInput(
+				flags.port ?? undefined,
+				checkPortNumber,
+				"number",
+			);
+			if (portReading.kind === "invalid")
 				return {
 					ok: false,
 					status: "refused",
 					code: "HOBO_CLI_USAGE",
 					message: "--port takes a whole number from 0 to 65535.",
 				};
+			const port =
+				portReading.kind === "present" ? portReading.value : undefined;
 
 			if (deps.serveProject) {
 				const startedAt = Date.now();
 				try {
 					const serve = await deps.serveProject({
 						projectDir,
-						...(port !== undefined && Number.isInteger(port)
-							? { port }
-							: undefined),
+						...(port !== undefined ? { port } : undefined),
 						once,
 						emitProgress,
 					});
