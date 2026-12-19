@@ -1,6 +1,5 @@
 import {
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideDispatch,
 	replayDispatchDecision,
 } from "../../src/dispatcher.js";
@@ -9,6 +8,7 @@ import {
 	dispatchQuoteScenario,
 	staleDispatchQuoteScenario,
 } from "../quoted-dispatch-fixtures.js";
+import { ownedLedger } from "./reservation-principals.js";
 
 const ids = ["z", "ä"];
 const registration =
@@ -63,7 +63,7 @@ const rejected = decideQuotedDispatch({
 		scenario: staleDispatchQuoteScenario("same"),
 	})),
 });
-const ledger = createReservationLedger({
+const ledger = ownedLedger({
 	view: "CreditLedgerView",
 	seq: 0,
 	asOf: "2026-01-01T00:00:00Z",
