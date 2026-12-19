@@ -337,24 +337,25 @@ function parseOption(
 	flags: MutableParserFlags,
 	verb: string | null,
 ): number {
-	const token = argv[index];
-	if (token === undefined) {
+	const argument = argv[index];
+	if (argument === undefined) {
 		return index;
 	}
 
-	if (token.startsWith("--logout="))
+	if (argument.startsWith("--logout="))
 		throw new UsageError("--logout takes no value.");
-	const name = optionName(token);
-	if (name !== token) return parseInlineOption(argv, index, flags, verb, name);
-	switch (token) {
+	const name = optionName(argument);
+	if (name !== argument)
+		return parseInlineOption(argv, index, flags, verb, name);
+	switch (argument) {
 		case "--json":
 			flags.json = true;
 			return index;
 		case "--camp":
-			flags.camp = takeValue(argv, index, token);
+			flags.camp = takeValue(argv, index, argument);
 			return index + 1;
 		case "--cwd":
-			flags.cwd = path.resolve(takeValue(argv, index, token));
+			flags.cwd = path.resolve(takeValue(argv, index, argument));
 			return index + 1;
 		case "--verbose":
 			flags.verbose = true;
@@ -367,7 +368,7 @@ function parseOption(
 			flags.help = true;
 			return index;
 		case "--to":
-			flags.to = takeValue(argv, index, token);
+			flags.to = takeValue(argv, index, argument);
 			return index + 1;
 		case "--rollback":
 			flags.rollback = true;
@@ -376,13 +377,13 @@ function parseOption(
 			flags.seed = true;
 			return index;
 		case "--restore":
-			flags.restore = takeValue(argv, index, token);
+			flags.restore = takeValue(argv, index, argument);
 			return index + 1;
 		case "--strategy":
-			flags.strategy = takeValue(argv, index, token);
+			flags.strategy = takeValue(argv, index, argument);
 			return index + 1;
 		case "--target":
-			flags.target = takeValue(argv, index, token);
+			flags.target = takeValue(argv, index, argument);
 			return index + 1;
 		case "--check":
 			flags.check = true;
@@ -392,7 +393,7 @@ function parseOption(
 			return index;
 		case "-t":
 		case "--template":
-			flags.template = takeValue(argv, index, token);
+			flags.template = takeValue(argv, index, argument);
 			return index + 1;
 		case "--force":
 			flags.force = true;
@@ -401,7 +402,7 @@ function parseOption(
 			flags.hold = true;
 			return index;
 		case "--runtime":
-			flags.runtime = takeValue(argv, index, token);
+			flags.runtime = takeValue(argv, index, argument);
 			return index + 1;
 		case "--token":
 			if (verb === "claim")
@@ -411,9 +412,9 @@ function parseOption(
 						"Save the claim token to a file readable only by you and pass --token-file <path>, or pass --token-file - and paste it on standard input.",
 					],
 				);
-			throw unknownOption(token, verb);
+			throw unknownOption(argument, verb);
 		default:
-			return parseVerbScopedOption(argv, index, flags, verb, token);
+			return parseVerbScopedOption(argv, index, flags, verb, argument);
 	}
 }
 

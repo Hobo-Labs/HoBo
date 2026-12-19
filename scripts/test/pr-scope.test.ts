@@ -250,6 +250,39 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("treats pull requests squash-merged into a stack branch as layers", () => {
+		const { cwd, write } = fixture();
+		const squash = (subject: string) =>
+			execFileSync("git", ["commit", "-qam", subject], {
+				cwd,
+				env: { ...env, GIT_COMMITTER_EMAIL: "noreply@github.com" },
+			});
+		write("packages/core/src/file.ts");
+		squash("test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		squash("test(cli): consumer (#2)");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		write("apps/site/src/file.ts");
+		write("apps/cli/src/file.ts", "again");
+		squash("test(site): mixed (#3)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("still counts a pull request's own commits together", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "test(cli): consumer (#2)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/PR changes span 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

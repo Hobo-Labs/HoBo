@@ -41,6 +41,17 @@ Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
+A secret never goes on a command line, where process listings show it.
+`pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
+script that expands a token, secret, password, API key or credential variable
+as an external command's argument, or interpolates `${{ secrets.* }}` or
+`${{ github.token }}` into a script instead of mapping it to a step `env`
+variable (`scripts/checks/secret-arguments.mts`). Pass the value on standard
+input (`printf '%s' "$TOKEN" | docker login --password-stdin`), as a header
+file (`curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN")`) or in the
+command's environment. `node --test scripts/test/secret-arguments.test.ts` covers
+the check offline.
+
 The GitHub Actions provider shares the file partitioner used by the CLI.
 Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
 when its slow files change. The full suite weight comes from job 151403363836.

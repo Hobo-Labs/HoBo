@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 
 const root = join(import.meta.dirname, "../..");
 const fixtures = join(import.meta.dirname, "fixtures/fail-open-decision");
-const RULE = "anti-slop(no-fail-open-decision)";
+const RULE = "anti-slop-hobo(no-fail-open-decision)";
 
 interface OxlintDiagnostic {
 	readonly code: string;
@@ -26,11 +26,11 @@ function lintFixtures(): readonly string[] {
 			categories: { correctness: "off" },
 			jsPlugins: [
 				{
-					name: "anti-slop",
-					specifier: join(root, "tools/oxlint/anti-slop/index.ts"),
+					name: "anti-slop-hobo",
+					specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
 				},
 			],
-			rules: { "anti-slop/no-fail-open-decision": "error" },
+			rules: { "anti-slop-hobo/no-fail-open-decision": "error" },
 		}),
 	);
 	const result = spawnSync(
@@ -50,7 +50,7 @@ function lintFixtures(): readonly string[] {
 		.sort();
 }
 
-describe("anti-slop/no-fail-open-decision", () => {
+describe("anti-slop-hobo/no-fail-open-decision", () => {
 	const findings = lintFixtures();
 
 	it("rejects .some( and an early return true in Decision functions", () => {
