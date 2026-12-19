@@ -23,6 +23,8 @@ export type MergeMethod = "merge" | "squash";
 export type Gh = Readonly<{
 	pulls(): Pull[];
 	mergeMethod(): MergeMethod;
+	allowsMergeCommits?(): boolean;
+	mergeLayer?(layer: Pull): LandResult;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
 }>;
@@ -83,6 +85,8 @@ export function layersBelow(planned: Plan, pull: number): Plan {
 
 const notDescendant = /PR #(\d+)'s branch is not a linear descendant/u;
 const queueRefusesMethod = /Custom merge params are not supported/u;
+const layerMergeRefused =
+	/Merging stacked PRs via this endpoint is not supported/u;
 
 export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
@@ -125,11 +129,70 @@ export function land(
 	const report = [describe(plans)];
 	if (!options.apply) return report;
 	const method = gh.mergeMethod();
+	const layerMerges =
+		method === "squash" &&
+		gh.mergeLayer !== undefined &&
+		gh.allowsMergeCommits?.() === true;
 	for (const planned of plans) {
 		if (planned.bottom.draft) continue;
-		report.push(...landOne(gh, planned, method, options.maxLayers));
+		report.push(
+			...(layerMerges
+				? mergeLayersThenQueue(gh, planned, method, options.maxLayers)
+				: landOne(gh, planned, method, options.maxLayers)),
+		);
 	}
 	return report;
+}
+
+function currentStack(gh: Gh, bottom: number): Stack | undefined {
+	return stacks(gh.pulls()).find((stack) => stack.bottom.number === bottom);
+}
+
+function mergeLayersThenQueue(
+	gh: Gh,
+	planned: Plan,
+	method: MergeMethod,
+	maxLayers: number | undefined,
+): string[] {
+	const report: string[] = [];
+	for (const wanted of [...planned.ready].reverse()) {
+		const layer = currentStack(gh, planned.bottom.number)?.layers.find(
+			(candidate) => candidate.number === wanted.number,
+		);
+		if (!layer) {
+			report.push(
+				`#${wanted.number}: refused: it left its stack before it merged`,
+			);
+			return report;
+		}
+		const result = gh.mergeLayer?.(layer) ?? {
+			status: "failed",
+			message: "no layer merge",
+		};
+		report.push(`#${layer.number}: ${result.status} ${result.message}`.trim());
+		if (result.status === "failed" && layerMergeRefused.test(result.message)) {
+			const remaining = currentStack(gh, planned.bottom.number);
+			report.push(
+				"  GitHub refuses to merge one layer of a stack; landing the stack as one unit",
+			);
+			return [
+				...report,
+				...landOne(
+					gh,
+					remaining ? plan(remaining, maxLayers) : planned,
+					method,
+					maxLayers,
+				),
+			];
+		}
+		if (result.status !== "merged") return report;
+	}
+	const bottom =
+		currentStack(gh, planned.bottom.number)?.bottom ?? planned.bottom;
+	return [
+		...report,
+		...landOne(gh, { bottom, ready: [], held: [] }, method, maxLayers),
+	];
 }
 
 function landOne(
@@ -242,6 +305,38 @@ export function github(run: Run, repo: string): Gh {
 				if (rows.length < 100) return all;
 			}
 		},
+		allowsMergeCommits() {
+			return (
+				api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true"
+			);
+		},
+		mergeLayer(layer) {
+			try {
+				const answer = JSON.parse(
+					api(
+						"-X",
+						"PUT",
+						`repos/${repo}/pulls/${layer.number}/merge`,
+						"-f",
+						`sha=${layer.head}`,
+						"-f",
+						"merge_method=merge",
+					),
+				);
+				return {
+					status: answer?.merged === true ? "merged" : "failed",
+					message: String(answer?.message ?? ""),
+				};
+			} catch (error) {
+				return {
+					status: "failed",
+					message:
+						error instanceof Error
+							? (error.message.split("\n")[0] ?? "")
+							: String(error),
+				};
+			}
+		},
 		mergeMethod() {
 			return allowedMethod(
 				api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true",
@@ -284,6 +379,7 @@ export function parseArgs(args: readonly string[]) {
 	let repo = "Hobo-Labs/HoBo";
 	for (const arg of args) {
 		const [flag, value] = arg.split("=", 2);
+		if (arg === "--") continue;
 		if (arg === "--apply") apply = true;
 		else if (flag === "--pr" && value?.match(/^[1-9]\d*$/u))
 			only = Number(value);

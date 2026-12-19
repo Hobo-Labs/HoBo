@@ -7,6 +7,25 @@ import { loadExamplesCatalog, validateExampleDefinitions } from "./catalog.js";
 import { parseExamplesCatalog } from "./catalog-contract.js";
 
 describe("Examples catalog", () => {
+	it("keeps the catalogs of a bounded number of repository roots", async () => {
+		const base = await mkdtemp(join(tmpdir(), "hobo-catalog-roots-"));
+		try {
+			const loads: Promise<unknown>[] = [];
+			const load = (index: number) => {
+				const loaded = loadExamplesCatalog(join(base, String(index)));
+				loads.push(loaded);
+				return loaded;
+			};
+			const first = load(0);
+			expect(load(0)).toBe(first);
+			for (let index = 1; index <= 8; index += 1) load(index);
+			expect(load(0)).not.toBe(first);
+			await Promise.allSettled(loads);
+		} finally {
+			await rm(base, { recursive: true, force: true });
+		}
+	});
+
 	it("loads the two try-site examples from their repository folders", async () => {
 		const catalog = await loadExamplesCatalog();
 
@@ -129,6 +148,16 @@ describe("Examples catalog", () => {
 		catalog[0].runtime.routes[0].action = "execute-arbitrary-code";
 
 		expect(() => parseExamplesCatalog(catalog)).toThrow(/action is invalid/);
+	}, 60_000);
+
+	it("keeps a runtime resource named __proto__ as data", async () => {
+		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
+		catalog[0].runtime.resources = JSON.parse(
+			'{"__proto__":{"kind":"kv","initial":null}}',
+		);
+
+		const [first] = parseExamplesCatalog(catalog);
+		expect(Object.keys(first?.runtime.resources ?? {})).toEqual(["__proto__"]);
 	}, 60_000);
 
 	it("keeps policy layers sparse and provider selection on individual Yards", async () => {

@@ -28,7 +28,10 @@ Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
-tests copy the Bindle or load the Yard source.
+tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
+Bindle test reaches the same example only through a path it assembles, so it
+declares `@hobo/example-hello-bindle#build` in
+`scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
@@ -37,6 +40,17 @@ workflow and its installable `hobo-ci-smoke.yml` template in sync.
 Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
+
+A secret never goes on a command line, where process listings show it.
+`pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
+script that expands a token, secret, password, API key or credential variable
+as an external command's argument, or interpolates `${{ secrets.* }}` or
+`${{ github.token }}` into a script instead of mapping it to a step `env`
+variable (`scripts/checks/secret-arguments.mts`). Pass the value on standard
+input (`printf '%s' "$TOKEN" | docker login --password-stdin`), as a header
+file (`curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN")`) or in the
+command's environment. `node --test scripts/test/secret-arguments.test.ts` covers
+the check offline.
 
 The GitHub Actions provider shares the file partitioner used by the CLI.
 Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
@@ -50,6 +64,12 @@ Report before-and-after wall times on comparable inputs and cache states.
 Workflow tests that exercise one recipe use `lintActionsRepository` on a
 temporary workflow directory. The full `actions:lint` command also checks
 generated paths from the repository root.
+
+`actions:lint` also settles each workflow's `needs` graph with
+`scripts/ci/job-results.mts`. It reports a job that needs a skippable job
+without `!cancelled()` or `always()`, a job that reads `needs.X.outputs`
+without `needs.X.result`, and a required-checks gate that does not run with
+`always()` or misses a `needs` result.
 
 The scheduled and manual Examples E2E workflow simulates the fixture with
 the TypeScript loader and its platform binding. It uses the root lockfile
@@ -124,15 +144,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     skipped, as it is for every pull request into `main`, merge group and push.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. When `validate` passed on its own
-    runner, its last step has already posted the five required check names
-    and set the `reported` output, so this job is skipped instead of waiting
-    for a second hosted runner to do four seconds of work; GitHub counts a
-    job skipped by its `if` as passing. In every other case it runs: for
-    split same-repository PRs whose workers did not record their own
-    evidence, it first checks every `validation-part-*` result against the
-    plan and records the tested tree, and it reports failure whenever
-    validation failed.
+  - `required-checks` is `PR impact gate`. When `validate` passed a focused
+    plan on its own runner for a merge group or a same-repository PR, its
+    last step has already posted the five required check names plus
+    `PR impact gate` itself and set the `reported` output, so this job is
+    skipped instead of waiting for a second hosted runner to do four
+    seconds of work; GitHub counts a job skipped by its `if` as passing.
+    That saves a hosted-runner wait of about 55 seconds at the median and
+    up to 3 minutes, measured on 2026-12-17. The reporting step is
+    `continue-on-error`, so a failed post leaves `reported` unset and this
+    job still runs. In every other case it runs: for split
+    same-repository PRs whose workers did not record their own evidence,
+    it first checks every `validation-part-*` result against the plan and
+    records the tested tree, and it reports failure whenever validation
+    failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -240,7 +265,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   dependencies: 47 of 226 projects on 2026-12-17. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
-  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs;
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  It adds `@hobo/schema-tools` when an affected package’s build, check or test
+  script runs it, as a `test:schema` script does;
   a whole-workspace affected plan keeps the full install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
@@ -372,8 +399,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
-  concurrency group when a newer push cancels the run.
+  developer cold-loop context. On a pull request its `!cancelled()` guard
+  releases the concurrency group when a newer push cancels the run. A merge
+  group runs it with `always()`, so a cancelled group reports failure instead
+  of leaving the queue waiting for checks that never come.
   A relay that needs another job starts its `if` with `!cancelled()` and
   checks that job's result. Without the guard, a skipped ancestor such as
   `stack-top` on a pull request into `main` skips the relay and its job, so a
@@ -658,7 +687,14 @@ with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
 (the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head. Lower layers are
-validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
+workspace package and the stack as a whole spans several. Deletions count the
+same way as edits at each layer: a stack whose layers each delete files in a
+different package fails when checked as a whole stack against `main`, passes
+as a top layer whose own deletions stay in one package, and fails again once
+the top layer also deletes in a second package
+(`scripts/test/pr-scope.test.ts`). A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
@@ -741,7 +777,9 @@ candidate keeps isolated homes and SQLite setup. The development project retains
 setup. Scripts test workers share Node bytecode within each validation job.
 Workspace shard batches share one prerequisite build even with a single test worker.
 Each remaining shard runs against those build outputs with isolated scratch space
-and with Turbo test-result replay disabled. The workspace checkpoint model and the
+and with Turbo test-result replay disabled. Suites that rebuild those outputs or
+hash them as a source fence run exclusively after the concurrent shard commands.
+The workspace checkpoint model and the
 native Turbo shard fixture cover the build barrier and the worker limit.
 
 The production MCP build consumes the verified CLI image layout. Its narrow

@@ -101,6 +101,7 @@ export function affectedInstallSeeds(
 	workspaces: ReturnType<typeof readWorkspace>,
 	tasksFor: (dir: string) => TurboTasks = packageTurboTasks,
 	rootTasks: TurboTasks = packageTurboTasks("."),
+	scriptsFor: (dir: string) => Record<string, string> = packageScripts,
 ): string[] | undefined {
 	if (lanes.mode === "all") return undefined;
 	const byDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
@@ -137,6 +138,8 @@ export function affectedInstallSeeds(
 		const found = prerequisites(name, AFFECTED_TASKS);
 		if (!found) return undefined;
 		for (const workspace of found) selected.add(workspace);
+		if (runsSchemaTools(scriptsFor(byName.get(name)?.dir ?? "")))
+			selected.add(SCHEMA_TOOLS);
 	}
 	for (let size = 0; size !== selected.size; ) {
 		size = selected.size;
@@ -147,6 +150,21 @@ export function affectedInstallSeeds(
 		}
 	}
 	return [...selected];
+}
+
+const SCHEMA_TOOLS = "@hobo/schema-tools";
+
+function runsSchemaTools(scripts: Record<string, string>): boolean {
+	return AFFECTED_TASKS.some((task) =>
+		scripts[task]?.includes("tools/schema-tools/"),
+	);
+}
+
+function packageScripts(dir: string): Record<string, string> {
+	const file = `${dir}/package.json`;
+	return existsSync(file)
+		? (JSON.parse(readFileSync(file, "utf8")).scripts ?? {})
+		: {};
 }
 
 function packageTurboTasks(dir: string): TurboTasks {

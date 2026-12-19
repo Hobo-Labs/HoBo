@@ -182,4 +182,15 @@ describe("defaultHoboHome", () => {
 	it("ignores an empty HOBO_HOME rather than returning an empty path", () => {
 		expect(defaultHoboHome({ HOBO_HOME: "" })).toMatch(/\.hobo$/u);
 	});
+
+	it("follows the one rule: a leading ~ is the user's home and a relative path is refused", () => {
+		expect(defaultHoboHome({ HOBO_HOME: "~/state", HOME: "/home/a" })).toBe(
+			process.platform === "win32"
+				? defaultHoboHome({ HOBO_HOME: "~/state" })
+				: "/home/a/state",
+		);
+		expect(() => defaultHoboHome({ HOBO_HOME: "state" })).toThrow(
+			/HOBO_HOME must be an absolute path/u,
+		);
+	});
 });

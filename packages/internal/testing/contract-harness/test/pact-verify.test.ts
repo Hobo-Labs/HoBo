@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createMockProviderFromPact } from "../src/mock.js";
 import { parsePactDocument } from "../src/pact.js";
 import { type ProviderStub, verifyPact } from "../src/verify.js";
 
@@ -85,6 +86,18 @@ describe("verifyPact", () => {
 		expect(report.failures[0]?.reason).toMatch(/TestProvider/);
 	});
 
+	it("matches a declared header whatever the case of its name", async () => {
+		const provider = stubFrom("TestProvider", () => ({
+			status: 200,
+			headers: { "Content-Type": "application/json" },
+			body: { id: 1, name: "alpha" },
+		}));
+
+		const report = await verifyPact(pact, provider);
+		expect(report.failures).toEqual([]);
+		expect(report.ok).toBe(true);
+	});
+
 	it.each([
 		{
 			name: "an empty declared list against a non-empty list",
@@ -99,6 +112,11 @@ describe("verifyPact", () => {
 		{
 			name: "a declared __proto__ field the response does not own",
 			declared: JSON.parse('{ "__proto__": {} }'),
+			returned: {},
+		},
+		{
+			name: "a declared field named after an Object member",
+			declared: { constructor: "declared" },
 			returned: {},
 		},
 	])("fails on $name", async ({ declared, returned }) => {
@@ -120,5 +138,44 @@ describe("verifyPact", () => {
 			stubFrom("TestProvider", () => ({ status: 200, body: returned })),
 		);
 		expect(report.ok).toBe(false);
+	});
+});
+
+describe("createMockProviderFromPact", () => {
+	const mock = createMockProviderFromPact(
+		parsePactDocument({
+			consumer: { name: "TestConsumer" },
+			provider: { name: "TestProvider" },
+			interactions: [
+				{
+					description: "authorized list",
+					request: {
+						method: "GET",
+						path: "/items",
+						headers: { authorization: "Bearer fixture-token" },
+					},
+					response: { status: 200, body: { items: [] } },
+				},
+			],
+			metadata: { pactSpecification: { version: "3.0.0" } },
+		}),
+	);
+
+	it("does not match a request without a declared request header", () => {
+		expect(mock.handle({ method: "GET", path: "/items" }).status).toBe(404);
+	});
+
+	it("matches declared request header names case-insensitively and values exactly", () => {
+		const request = { method: "GET", path: "/items" } as const;
+		expect(
+			mock.handle({
+				...request,
+				headers: { Authorization: "Bearer fixture-token", accept: "*/*" },
+			}).status,
+		).toBe(200);
+		expect(
+			mock.handle({ ...request, headers: { Authorization: "Bearer other" } })
+				.status,
+		).toBe(404);
 	});
 });

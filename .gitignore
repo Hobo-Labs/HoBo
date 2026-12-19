@@ -7,7 +7,6 @@
 *.pglite
 .headroom/
 .serena/
-.caveman/
 
 # Node / tooling
 node_modules

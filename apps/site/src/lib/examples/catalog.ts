@@ -98,7 +98,26 @@ type ExampleRuntimeParts = {
 	readonly guestHandlersSource: string;
 };
 
+const APP_MODULE_LIMIT = 64;
+const CATALOG_LIMIT = 8;
 const appModuleCache = new Map<string, Promise<ExampleAppModule>>();
+
+function remembered<T>(
+	cache: Map<string, T>,
+	key: string,
+	limit: number,
+	load: () => T,
+): T {
+	const known = cache.get(key);
+	if (known !== undefined) return known;
+	if (cache.size >= limit) {
+		const oldest = cache.keys().next();
+		if (!oldest.done) cache.delete(oldest.value);
+	}
+	const loaded = load();
+	cache.set(key, loaded);
+	return loaded;
+}
 
 const UNLOADABLE_BY_HOST = new Set([
 	"ERR_MODULE_NOT_FOUND",
@@ -125,13 +144,9 @@ async function importTypeScript<T>(url: string): Promise<T> {
 }
 
 function importAppModule(appPath: string): Promise<ExampleAppModule> {
-	const cached = appModuleCache.get(appPath);
-	if (cached) return cached;
-	const loaded: Promise<ExampleAppModule> = importTypeScript(
-		pathToFileURL(appPath).href,
+	return remembered(appModuleCache, appPath, APP_MODULE_LIMIT, () =>
+		importTypeScript<ExampleAppModule>(pathToFileURL(appPath).href),
 	);
-	appModuleCache.set(appPath, loaded);
-	return loaded;
 }
 
 const CATALOG_CACHE: unique symbol = Symbol.for("hobo.site.examplesCatalog");
@@ -150,12 +165,9 @@ export function loadExamplesCatalog(
 	repoRoot = examplesWorkspaceRoot(),
 	surface: Surface = "console",
 ): Promise<readonly ExampleCatalogEntry[]> {
-	const key = `${surface}:${repoRoot}`;
-	const cached = catalogCache.get(key);
-	if (cached) return cached;
-	const loaded = loadExamplesCatalogUncached(repoRoot, surface);
-	catalogCache.set(key, loaded);
-	return loaded;
+	return remembered(catalogCache, `${surface}:${repoRoot}`, CATALOG_LIMIT, () =>
+		loadExamplesCatalogUncached(repoRoot, surface),
+	);
 }
 
 async function* exampleDefinitions(trySiteRoot: string, surface: Surface) {
@@ -609,17 +621,19 @@ function parseRuntime(value: JsonValue): ExampleRuntimeDescriptor {
 		throw new TypeError("runtime.schemaVersion must be hobo.try-runtime/v1");
 	}
 	const resourcesInput = record(input.resources, "runtime.resources");
-	const resources: Record<string, ExampleRuntimeResource> = {};
-	for (const [name, raw] of Object.entries(resourcesInput)) {
-		const resource = record(raw, `runtime.resources.${name}`);
-		if (resource.kind !== "kv" && resource.kind !== "queue") {
-			throw new TypeError(`runtime resource ${name} has an invalid kind`);
-		}
-		resources[name] = {
-			kind: resource.kind,
-			initial: resource.initial ?? null,
-		};
-	}
+	const resources: Record<string, ExampleRuntimeResource> = Object.fromEntries(
+		Object.entries(resourcesInput).map(([name, raw]) => {
+			const resource = record(raw, `runtime.resources.${name}`);
+			if (resource.kind !== "kv" && resource.kind !== "queue") {
+				throw new TypeError(`runtime resource ${name} has an invalid kind`);
+			}
+			const parsed: ExampleRuntimeResource = {
+				kind: resource.kind,
+				initial: resource.initial ?? null,
+			};
+			return [name, parsed];
+		}),
+	);
 	if (!isJsonArray(input.routes) || input.routes.length === 0) {
 		throw new TypeError("runtime.routes must be a non-empty array");
 	}
