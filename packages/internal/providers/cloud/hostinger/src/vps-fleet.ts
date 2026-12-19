@@ -113,7 +113,7 @@ export function guardedHostingerFleetTransport(
 }
 
 function stringField(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim() !== "" ? value : undefined;
 }
 

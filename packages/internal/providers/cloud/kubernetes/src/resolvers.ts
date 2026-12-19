@@ -237,12 +237,12 @@ function isPlainObject<T>(value: T): value is T & JsonObject {
 }
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isPlainObject(value) ? value : {};
 }
 

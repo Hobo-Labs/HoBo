@@ -95,6 +95,13 @@ export function compareMaintenancesByWindowStart(
 	);
 }
 
+function nonnegativeSafeInteger(value: number, name: string): number {
+	if (!Number.isSafeInteger(value) || value < 0) {
+		throw new RangeError(`${name} must be a nonnegative safe integer`);
+	}
+	return value;
+}
+
 function activeIncidentsFor(row: StatusPageRow): readonly IncidentRecord[] {
 	return Object.values(row.incidents)
 		.filter((incident) => incident.state !== "resolved")
@@ -176,14 +183,14 @@ export function toStatusPageModel(
 			"toStatusPageModel requires an ISO evaluatedAt timestamp",
 		);
 	}
-	const budgetMs = options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS;
-	if (!Number.isSafeInteger(budgetMs) || budgetMs < 0) {
-		throw new RangeError(
-			"freshnessBudgetMs must be a nonnegative safe integer",
-		);
-	}
-	const recentWindowMs =
-		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS;
+	const budgetMs = nonnegativeSafeInteger(
+		options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS,
+		"freshnessBudgetMs",
+	);
+	const recentWindowMs = nonnegativeSafeInteger(
+		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS,
+		"recentIncidentWindowMs",
+	);
 	const declared = new Map<string, ComponentSpec>(
 		(options.declaredComponents ?? []).map((spec) => [spec.id, spec]),
 	);

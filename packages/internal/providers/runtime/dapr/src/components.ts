@@ -5,6 +5,7 @@
 
 import { MessagingParseError } from "@hobo/core";
 import { cloneAsJson, isJsonObject } from "@hobo/core/json";
+import { quoteYamlString } from "@hobo/core/source-literals";
 
 import type { DaprComponentSpec, DaprComponentYaml } from "./types.js";
 
@@ -54,19 +55,22 @@ export function generateDaprComponentYaml(
 		throw new MessagingParseError("component", "name+type", cloneAsJson(spec));
 	}
 	const metaLines = Object.entries(spec.metadata)
-		.map(([k, v]) => `    - name: ${k}\n      value: "${v}"`)
+		.map(
+			([k, v]) =>
+				`    - name: ${quoteYamlString(k)}\n      value: ${quoteYamlString(v)}`,
+		)
 		.join("\n");
 	const scopes =
 		spec.scopes.length > 0
-			? `scopes:\n${spec.scopes.map((s) => `  - ${s}`).join("\n")}\n`
+			? `scopes:\n${spec.scopes.map((s) => `  - ${quoteYamlString(s)}`).join("\n")}\n`
 			: "";
 	const body = `apiVersion: dapr.io/v1alpha1
 kind: Component
 metadata:
-  name: ${spec.name}
+  name: ${quoteYamlString(spec.name)}
 spec:
-  type: ${spec.type}
-  version: ${spec.version}
+  type: ${quoteYamlString(spec.type)}
+  version: ${quoteYamlString(spec.version)}
   metadata:
 ${metaLines || "    []"}
 ${scopes}`.trimEnd();

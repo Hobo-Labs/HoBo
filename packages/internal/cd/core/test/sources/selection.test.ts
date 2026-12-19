@@ -50,6 +50,9 @@ describe("semver", () => {
 		expect(range("*").test("0.0.1")).toBe(true);
 		expect(range("^1.2.3").test("1.3.0-rc.1")).toBe(false);
 		expect(range(">=1.3.0-rc.0").test("1.3.0-rc.1")).toBe(true);
+		expect(range(">=1.2.0-0 <1.2").test("1.2.0-1")).toBe(false);
+		expect(range(">=1.2.0-0 <1.2").test("1.2.0-0")).toBe(false);
+		expect(range(">=1.2.0-0 <1.3").test("1.2.0-1")).toBe(true);
 		expect(parseSemverRange("^^1").ok).toBe(false);
 	});
 });
