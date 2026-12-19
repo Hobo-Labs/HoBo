@@ -2,12 +2,14 @@ import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	adoExpectedPlan,
+	adoOwnerCredentials,
 	adoPrelude,
 	adoSuccess,
 	adoTarget,
 	createAdoPactBroker,
 } from "../contracts/fixtures/pact-broker.js";
 import {
+	ADO_LIVE_CREDENTIAL_SCOPE,
 	adoPlanDigest,
 	loadAdoProject,
 	parseAdoLiveTarget,
@@ -34,7 +36,7 @@ async function fixture(sequence: readonly string[] = adoSuccess) {
 			const options: NonNullable<Parameters<typeof verifyLiveAdoPipeline>[3]> =
 				{
 					fetch: fetchImpl,
-					hostEnvironment: { ADO_TEST_PAT: "fixture-pat" },
+					credentials: adoOwnerCredentials().credentials,
 					pollMilliseconds: 1,
 				};
 			if (signal) options.signal = signal;
@@ -163,22 +165,44 @@ describe("Pact-brokered Azure acceptance connections", () => {
 			f.broker.served.filter((name) => name === "queue pinned pipeline once"),
 		).toHaveLength(1);
 	});
-	it("requires configured authentication before broker requests", async () => {
+	it("fails closed without an owner credential resolver before broker requests", async () => {
 		const f = await fixture([]);
 		await expect(
 			verifyLiveAdoPipeline(
 				parseAdoLiveTarget(JSON.stringify(adoTarget)),
 				f.project,
 				f.pipeline,
-				{ fetch: f.broker.fetch, hostEnvironment: {} },
+				{ fetch: f.broker.fetch },
 			),
-		).rejects.toThrow(/authentication is not configured/);
+		).rejects.toThrow(
+			/authentication is not configured: owner:\/\/ADO_TEST_PAT$/,
+		);
+	});
+	it("resolves the owner credential once for the live Azure scope", async () => {
+		const owner = adoOwnerCredentials();
+		const f = await fixture();
+		await expect(
+			verifyLiveAdoPipeline(
+				parseAdoLiveTarget(JSON.stringify(adoTarget)),
+				f.project,
+				f.pipeline,
+				{
+					fetch: f.broker.fetch,
+					credentials: owner.credentials,
+					pollMilliseconds: 1,
+				},
+			),
+		).resolves.toMatchObject({ runId: 42 });
+		expect(owner.calls).toEqual([
+			{ ref: "owner://ADO_TEST_PAT", scope: ADO_LIVE_CREDENTIAL_SCOPE },
+		]);
 	});
 	it.each([
 		{ organizationUrl: "https://dev.azure.com.attacker.test/org" },
 		{ organizationUrl: "http://dev.azure.com/org" },
 		{ sourceVersion: "main" },
-		{ tokenEnv: "BAD-NAME" },
+		{ credentialRef: "owner://bad-name" },
+		{ credentialRef: "ADO_TEST_PAT" },
 		{ timeoutSeconds: 0 },
 		{ project: "../other" },
 	])("rejects unsafe target %j before opening a connection", (fields) => {

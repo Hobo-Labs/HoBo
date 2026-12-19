@@ -120,6 +120,8 @@ function signalPgid(
 	pgid: number,
 	signal: NodeJS.Signals | 0,
 ): GroupSignal {
+	if (!Number.isSafeInteger(pgid) || pgid < 2)
+		throw new Error(`refusing to signal process group ${pgid}`);
 	try {
 		kill(-pgid, signal);
 	} catch (cause) {
