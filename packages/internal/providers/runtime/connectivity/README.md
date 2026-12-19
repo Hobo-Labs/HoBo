@@ -379,6 +379,7 @@ const isolation = createTenantIsolationRegistry({
 });
 isolation.registerTenant(tenantFromSlug("acme", "hard-control-plane"));
 
+// cloudflareApiToken is resolved from owner://CF_API_TOKEN through the owner store session.
 // OPA policy + billing sink
 const billing = createBillingAggregator();
 const policy = createOpaPolicyEngine({ opaUrl: process.env.HOBO_OPA_URL });
@@ -386,8 +387,8 @@ const overlay = createTailscaleOverlay({ policy });
 const dns = createPublicDnsManager({
   config: { managedBy: "hobo", provider: "cloudflare", zone: "example.com" },
   provider: createCloudflareDnsProvider({
-    apiToken: process.env.CF_API_TOKEN!,
-    zoneId: process.env.CF_ZONE_ID,
+    apiToken: cloudflareApiToken,
+    zoneId: "zone-id",
   }),
 });
 const agent = createJunctionAgent({
