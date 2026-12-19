@@ -163,6 +163,8 @@
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
 		"better-auth": "1.7.30",

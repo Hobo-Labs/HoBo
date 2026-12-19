@@ -44,7 +44,9 @@ registered host once exhausted.
 
 - **Replay lane (default):** the `fetch` transport is injected; tests
   exercise exact request formation + response parsing against the
-  PACT-recorded responses with no network.
+  PACT-recorded responses with no network. The cost-routing tests in
+  `test/dispatch.test.ts` select a host without sending a request, so their
+  client refuses any `fetch` or token call instead of answering one.
 - **Live lane (credential-gated):** a caller holding the owner store session
   passes `githubAppTokenProvider(credentials, { owner, repo })`, which resolves
   `github-app://<owner>/<repo>`: the session mints a short-lived installation
@@ -52,6 +54,9 @@ registered host once exhausted.
   personal tokens; the environment is never read — with `HOBO_GITHUB_OWNER`,
   `HOBO_GITHUB_REPO` and optionally `HOBO_GITHUB_WORKFLOW`, to dispatch and
   track a real run.
+- **CUE lane:** the dispatch test vets the decision wire against
+  `data-models/runner_github.cue` with the pinned cue from `cueBinary()` in
+  `@hobo/repo-root`, which fails with the remedy when cue v0.18.0 is missing.
 
 ## Install
 
