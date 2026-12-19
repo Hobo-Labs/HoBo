@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
+	committedLockfileIssue,
 	type InstallSpawner,
 	installWithPluginTools,
 	latestProgress,
@@ -454,6 +455,69 @@ describe("cold plugin preparation", () => {
 				true,
 			),
 			0,
+		);
+	});
+});
+
+const sortedImporter = [
+	"  packages/internal/providers/ci/queue-agent:",
+	"    devDependencies:",
+	"      '@hobo/repo-root':",
+	"        specifier: workspace:*",
+	"      '@hobo/testing-contract-harness':",
+	"        specifier: workspace:*",
+	"      graphql:",
+	"        specifier: 16.14.2",
+	"",
+].join("\n");
+const appendedImporter = [
+	"  packages/internal/providers/ci/queue-agent:",
+	"    devDependencies:",
+	"      '@hobo/repo-root':",
+	"        specifier: workspace:*",
+	"      graphql:",
+	"        specifier: 16.14.2",
+	"      '@hobo/testing-contract-harness':",
+	"        specifier: workspace:*",
+	"",
+].join("\n");
+
+function lockfiles(committed: string, installed: string) {
+	return (path: string) =>
+		path.endsWith("node_modules/.pnpm/lock.yaml") ? installed : committed;
+}
+
+describe("committed lockfile form", () => {
+	it("refuses a full install whose committed lockfile pnpm would reorder", () => {
+		assert.match(
+			committedLockfileIssue(
+				["--frozen-lockfile"],
+				"/repo",
+				lockfiles(appendedImporter, sortedImporter),
+			) ?? "",
+			/pnpm install --lockfile-only --offline/,
+		);
+	});
+
+	it("accepts a lockfile identical to the one pnpm installed", () => {
+		assert.equal(
+			committedLockfileIssue(
+				["--frozen-lockfile"],
+				"/repo",
+				lockfiles(sortedImporter, sortedImporter),
+			),
+			undefined,
+		);
+	});
+
+	it("leaves filtered installs alone, whose installed lockfile is a subset", () => {
+		assert.equal(
+			committedLockfileIssue(
+				["--frozen-lockfile", "--filter", "./apps/cli"],
+				"/repo",
+				lockfiles(appendedImporter, sortedImporter),
+			),
+			undefined,
 		);
 	});
 });
