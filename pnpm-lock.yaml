@@ -6217,6 +6217,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/management
     devDependencies:
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../cd/core
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
