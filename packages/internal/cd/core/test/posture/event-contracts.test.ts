@@ -45,7 +45,7 @@ describe("upcaster corpus for policy/posture events", () => {
 		"%s replays clean through the can-deploy gate",
 		(_type, contract) => {
 			const baselineCorpus = {
-				...pinned,
+				schema: pinned.schema,
 				entries: pinned.entries.filter((entry: { key: string }) =>
 					entry.key.startsWith(`${contract.type}@`),
 				),
@@ -132,5 +132,13 @@ describe("upcaster corpus for policy/posture events", () => {
 			seen.add(event.type);
 		}
 		expect([...seen].sort()).toEqual([...OWNED].sort());
+	});
+
+	it("keeps a __proto__ field as data in the corpus body", () => {
+		const body = toPostureCorpusBody(
+			JSON.parse('{"__proto__":"p","reason":"r"}'),
+		);
+		expect(Object.keys(body)).toEqual(["__proto__", "reason"]);
+		expect(Object.getPrototypeOf(body)).toBe(Object.prototype);
 	});
 });

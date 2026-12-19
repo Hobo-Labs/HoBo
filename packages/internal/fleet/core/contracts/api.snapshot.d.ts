@@ -2064,6 +2064,55 @@ export declare function generateDpopKey(): Readonly<{
 }>;
 export declare function createMemoryKeyStore(): KeyStore;
 export declare function createMemoryCredentialIssuer(now: Clock): CredentialIssuer;
+export type JsonWebKeySet = Readonly<{
+    keys: readonly JsonObject[];
+}>;
+export declare const JWS_ALGORITHMS: readonly [
+    "RS256",
+    "ES256",
+    "EdDSA",
+    "HS256"
+];
+export type JwsAlgorithm = (typeof JWS_ALGORITHMS)[number];
+export type JwsAlgorithms = readonly [
+    JwsAlgorithm,
+    ...JwsAlgorithm[]
+];
+export type JwsPolicy = Readonly<{
+    algorithms: JwsAlgorithms;
+    maxTokenBytes?: number;
+}>;
+export type JwtPolicy = JwsPolicy & Readonly<{
+    issuer: string | readonly string[];
+    audience: string;
+    now: Clock;
+    skewSeconds?: number;
+    requireNotBefore?: boolean;
+}>;
+export declare const TOKEN_REFUSAL_REASONS: readonly [
+    "malformed",
+    "algorithm",
+    "kid",
+    "key",
+    "signature",
+    "issuer",
+    "audience",
+    "expired",
+    "premature"
+];
+export type TokenRefusalReason = (typeof TOKEN_REFUSAL_REASONS)[number];
+export type VerifiedJws = Readonly<{
+    algorithm: JwsAlgorithm;
+    kid: string | undefined;
+    header: JsonObject;
+    payload: JsonObject;
+}>;
+export type VerifiedJwt = VerifiedJws & Readonly<{
+    issuer: string;
+    expiresAtSeconds: number;
+}>;
+export declare function verifyJws(token: string, keys: JsonWebKeySet, policy: JwsPolicy): Outcome<VerifiedJws>;
+export declare function verifyJwt(token: string, keys: JsonWebKeySet, policy: JwtPolicy): Outcome<VerifiedJwt>;
 
 export declare function decideGoverned(deps: Pick<AuthorityDeps, "tenant" | "store" | "policy" | "decisions" | "now">, request: PolicyRequest): Promise<Outcome<PolicyDecision>>;
 export declare function createFleetCommands(deps: Pick<AuthorityDeps, "tenant" | "store" | "bus" | "policy" | "decisions" | "recordSigner" | "now" | "log"> & Readonly<{
