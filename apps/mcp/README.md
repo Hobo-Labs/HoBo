@@ -26,7 +26,9 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
-after the handshake.
+after the handshake. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
+environment to have the launcher take provider credentials from OpenSesame
+(`OPENSESAME_CREDENTIALS` in `src/handshake.ts` is that value).
 
 ## Inspect a failed deployment and request review
 
@@ -331,7 +333,11 @@ ends the writer session. Each ticket delivers at most one value: submissions
 that race are refused while one is in flight. Stored, authorized, closed and
 expired are final; a capture ended, replaced or expired while its value is
 being delivered stays ended, and the submission is refused with
-`SECRET_CAPTURE_CLOSED` even when the store already took the value. Ticket state and key cleanup, writer-session teardown and
+`SECRET_CAPTURE_CLOSED` even when the store already took the value. A writer
+session authorized after its capture ended is ended at once; when the store
+does not confirm that, the submission is refused with
+`SECRET_STORE_WRITER_NOT_ENDED` and a `secret.CaptureRefused` event, and
+`end_secret_capture` tries again. Ticket state and key cleanup, writer-session teardown and
 page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.

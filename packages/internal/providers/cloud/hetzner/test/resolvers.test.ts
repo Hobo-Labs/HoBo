@@ -1,13 +1,3 @@
-/**
- * Hetzner resolver tests, driven entirely through an injected fake
- * `HttpTransport`.
- *
- * The fake is the whole provider: that is what lets a test assert "reconcile
- * twice made exactly one create call" at all, which is the property the
- * resolvers exist to have. Nothing here touches a network, a credential, or a
- * Hetzner project — see the HONEST SCOPE section of `src/resolvers.ts`.
- */
-
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +18,8 @@ import {
 	parseJsonObject,
 } from "@hobo/core/json";
 import { isJsonString } from "@hobo/core/json-value";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import {
 	guardedHetznerTransport,
@@ -48,6 +40,14 @@ import {
 	hetznerResolvers,
 	redactHetznerText,
 } from "../src/index.js";
+import {
+	HETZNER_API_PACT,
+	lifecycle,
+	OBJECT_STORAGE_PACT,
+	startingAt,
+	steady,
+	trackHetznerWorlds,
+} from "./support/pact-hetzner.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = parseJsonObject(
@@ -92,15 +92,14 @@ function record(request: TransportRequest): RecordedCall {
 	};
 }
 
-function fakeTransport(
-	handler: (call: RecordedCall) => TransportResponse,
-): Fake {
+const world = trackHetznerWorlds();
+
+function recording(serve: HttpTransport): Fake {
 	const calls: RecordedCall[] = [];
 	return {
 		transport: async (request) => {
-			const call = record(request);
-			calls.push(call);
-			return handler(call);
+			calls.push(record(request));
+			return serve(request);
 		},
 		calls,
 		countOf(method, path) {
@@ -111,25 +110,20 @@ function fakeTransport(
 	};
 }
 
+function replayed(pact: PactDocument, scenario: PactLifecycle): Fake {
+	return recording(world(pact, scenario).transport);
+}
+
+function undocumented(answer: TransportResponse): Fake {
+	return recording(async () => answer);
+}
+
 function json(status: number, payload: JsonValue): TransportResponse {
 	return {
 		status,
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(payload),
 	};
-}
-
-function noContent(): TransportResponse {
-	return { status: 204, headers: {}, body: "" };
-}
-
-function unexpected(call: RecordedCall): TransportResponse {
-	return json(500, {
-		error: {
-			code: "internal",
-			message: `the fake received an unexpected ${call.method} ${call.path}${call.search}`,
-		},
-	});
 }
 
 function bodyOf(call: RecordedCall): Rec {
@@ -218,152 +212,54 @@ function checked(outcome: ResolveOutcome): ResolveOutcome {
 	return parseResolveOutcome(outcome);
 }
 
-// ---------------------------------------------------------------------------
-// Fake Hetzner Cloud API
-// ---------------------------------------------------------------------------
-
 const SERVERS = "/v1/servers";
 const LOAD_BALANCERS = "/v1/load_balancers";
 const VOLUMES = "/v1/volumes";
+const SERVER_LIST = `GET ${SERVERS}?name=api-1`;
+const LB_LIST = `GET ${LOAD_BALANCERS}?name=public-lb`;
+const VOLUME_LIST = `GET ${VOLUMES}?name=data-1`;
 
-function serverApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let servers = [...initial];
-	let nextId = 42 + initial.length;
-	return (call) => {
-		if (call.method === "GET" && call.path === SERVERS) {
-			const wanted = nameFilter(call);
-			return json(200, {
-				servers: servers.filter((entry) => entry.name === wanted),
-			});
-		}
-		if (call.method === "GET" && call.path.startsWith(`${SERVERS}/`)) {
-			const id = Number(call.path.slice(SERVERS.length + 1));
-			const found = servers.find((server) => server.id === id);
-			return found === undefined
-				? json(404, { error: { code: "not_found" } })
-				: json(200, { server: found });
-		}
-		if (call.method === "POST" && call.path === SERVERS) {
-			const sent = bodyOf(call);
-			const created = {
-				id: nextId++,
-				name: sent.name,
-				status: "initializing",
-				server_type: { name: sent.server_type },
-				datacenter: { location: { name: sent.location } },
-				public_net: { ipv4: { ip: "203.0.113.42" } },
-			};
-			servers.push(created);
-			return json(201, {
-				server: created,
-				action: { id: 900, status: "running", command: "create_server" },
-			});
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${SERVERS}/`)) {
-			const id = Number(call.path.slice(SERVERS.length + 1));
-			servers = servers.filter((entry) => entry.id !== id);
-			return json(200, { action: { id: 901, status: "running" } });
-		}
-		return unexpected(call);
-	};
-}
+const SERVER = lifecycle(
+	"absent",
+	{
+		absent: { [SERVER_LIST]: "no server is named api-1" },
+		created: {
+			[SERVER_LIST]: "server api-1 is initializing",
+			[`GET ${SERVERS}/42`]: "server 42 is initializing",
+		},
+		running: { [SERVER_LIST]: "server api-1 is running in fsn1" },
+	},
+	{ [`POST ${SERVERS}`]: "created", [`DELETE ${SERVERS}/42`]: "absent" },
+);
 
-function loadBalancerApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let balancers = [...initial];
-	let nextId = 7 + initial.length;
-	return (call) => {
-		if (call.method === "GET" && call.path === LOAD_BALANCERS) {
-			const wanted = nameFilter(call);
-			return json(200, {
-				load_balancers: balancers.filter((entry) => entry.name === wanted),
-			});
-		}
-		if (call.method === "POST" && call.path === LOAD_BALANCERS) {
-			const sent = bodyOf(call);
-			const created = {
-				id: nextId++,
-				name: sent.name,
-				load_balancer_type: { name: sent.load_balancer_type },
-				algorithm: sent.algorithm ?? { type: "round_robin" },
-				location: { name: sent.location },
-				public_net: { ipv4: { ip: "203.0.113.80" } },
-			};
-			balancers.push(created);
-			return json(201, {
-				load_balancer: created,
-				action: { id: 910, status: "success" },
-			});
-		}
-		if (
-			call.method === "POST" &&
-			call.path.endsWith("/actions/change_algorithm")
-		) {
-			const id = Number(call.path.split("/")[3]);
-			const sent = bodyOf(call);
-			balancers = balancers.map((entry) =>
-				entry.id === id ? { ...entry, algorithm: { type: sent.type } } : entry,
-			);
-			return json(201, { action: { id: 911, status: "success" } });
-		}
-		if (
-			call.method === "DELETE" &&
-			call.path.startsWith(`${LOAD_BALANCERS}/`)
-		) {
-			const id = Number(call.path.slice(LOAD_BALANCERS.length + 1));
-			balancers = balancers.filter((entry) => entry.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
+const LOAD_BALANCER = lifecycle(
+	"absent",
+	{
+		absent: { [LB_LIST]: "no load balancer is named public-lb" },
+		roundRobin: { [LB_LIST]: "load balancer public-lb uses round robin" },
+		leastConnections: {
+			[LB_LIST]: "load balancer public-lb uses least connections",
+		},
+	},
+	{
+		[`POST ${LOAD_BALANCERS}`]: "roundRobin",
+		[`POST ${LOAD_BALANCERS}/7/actions/change_algorithm`]: "leastConnections",
+	},
+);
 
-function volumeApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let volumes = [...initial];
-	let nextId = 500 + initial.length;
-	return (call) => {
-		if (call.method === "GET" && call.path === VOLUMES) {
-			const wanted = nameFilter(call);
-			return json(200, {
-				volumes: volumes.filter((entry) => entry.name === wanted),
-			});
-		}
-		if (call.method === "POST" && call.path === VOLUMES) {
-			const sent = bodyOf(call);
-			const created = {
-				id: nextId++,
-				name: sent.name,
-				size: sent.size,
-				status: "creating",
-				location: { name: sent.location },
-			};
-			volumes.push(created);
-			return json(201, {
-				volume: created,
-				action: { id: 920, status: "running" },
-			});
-		}
-		if (call.method === "POST" && call.path.endsWith("/actions/resize")) {
-			const id = Number(call.path.split("/")[3]);
-			const sent = bodyOf(call);
-			volumes = volumes.map((entry) =>
-				entry.id === id ? { ...entry, size: sent.size } : entry,
-			);
-			return json(201, { action: { id: 921, status: "running" } });
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${VOLUMES}/`)) {
-			const id = Number(call.path.slice(VOLUMES.length + 1));
-			volumes = volumes.filter((entry) => entry.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
+const VOLUME = lifecycle(
+	"absent",
+	{
+		absent: { [VOLUME_LIST]: "no volume is named data-1" },
+		creating: { [VOLUME_LIST]: "volume data-1 is being created" },
+		small: { [VOLUME_LIST]: "volume data-1 holds 10 GB" },
+		large: { [VOLUME_LIST]: "volume data-1 holds 50 GB" },
+	},
+	{
+		[`POST ${VOLUMES}`]: "creating",
+		[`POST ${VOLUMES}/500/actions/resize`]: "large",
+	},
+);
 
 const SERVER_REQUEST = {
 	slot: "web",
@@ -382,25 +278,6 @@ const STORAGE_BOX_PATH = "/v1/storage_boxes";
 /** Material the host's custody hands over. Expected in one request body only. */
 const STORAGE_BOX_PASSWORD = "c0rrect-horse-battery-staple";
 
-function storageBoxRecord(overrides: Rec = {}) {
-	return {
-		id: 42,
-		name: "backups",
-		status: "active",
-		storage_box_type: { name: "bx11" },
-		location: { name: "fsn1" },
-		username: "u123456",
-		server: "u123456.your-storagebox.de",
-		access_settings: {},
-		snapshot_plan: null,
-		protection: { delete: false },
-		labels: {},
-		stats: {},
-		created: "2026-08-19T12:00:00+00:00",
-		...overrides,
-	};
-}
-
 function storageBoxRequest(desired: Rec = {}): ResolveRequest {
 	return request({
 		slot: "bucket",
@@ -414,49 +291,25 @@ function storageBoxRequest(desired: Rec = {}): ResolveRequest {
 	});
 }
 
-/** A fake that starts empty and remembers the box a create made. */
-function storageBoxWorld(): Fake {
-	let existing: Rec | undefined;
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === STORAGE_BOX_PATH) {
-			const wanted = nameFilter(call);
-			const matches =
-				existing !== undefined && existing.name === wanted ? [existing] : [];
-			return json(200, { storage_boxes: matches, meta: {} });
-		}
-		if (call.method === "POST" && call.path === STORAGE_BOX_PATH) {
-			const body = bodyOf(call);
-			existing = storageBoxRecord({
-				name: body.name,
-				storage_box_type: { name: body.storage_box_type },
-				location: { name: body.location },
-			});
-			return json(201, { storage_box: existing, action: { id: 900 } });
-		}
-		if (call.method === "POST" && call.path.endsWith("/actions/change_type")) {
-			const body = bodyOf(call);
-			if (existing !== undefined) {
-				existing = {
-					...existing,
-					storage_box_type: { name: body.storage_box_type },
-				};
-			}
-			return json(200, { action: { id: 901 } });
-		}
-		if (
-			call.method === "DELETE" &&
-			call.path.startsWith(`${STORAGE_BOX_PATH}/`)
-		) {
-			existing = undefined;
-			return json(200, { action: { id: 902 } });
-		}
-		return unexpected(call);
-	});
-}
+const BOX_LIST = `GET ${STORAGE_BOX_PATH}?name=backups`;
+
+const STORAGE_BOX = lifecycle(
+	"absent",
+	{
+		absent: { [BOX_LIST]: "no storage box is named backups" },
+		bx11: { [BOX_LIST]: "storage box backups is active as bx11" },
+		bx21: { [BOX_LIST]: "storage box backups is active as bx21" },
+	},
+	{
+		[`POST ${STORAGE_BOX_PATH}`]: "bx11",
+		[`POST ${STORAGE_BOX_PATH}/42/actions/change_type`]: "bx21",
+		[`DELETE ${STORAGE_BOX_PATH}/42`]: "absent",
+	},
+);
 
 describe("the Storage Box resolver converges on the unified API", () => {
 	it("creates a box that is not there, and reaches the unified host to do it", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		const outcome = parseResolveOutcome(
 			await resolver.reconcile(storageBoxRequest(), fake.transport),
@@ -474,7 +327,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 
 	/** The property the whole design exists to have. */
 	it("reconciles twice into one box and one create", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		const first = await resolver.reconcile(storageBoxRequest(), fake.transport);
 		const second = parseResolveOutcome(
@@ -487,7 +340,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("sends the password from the host's custody, and only in the create body", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		const outcome = parseResolveOutcome(
 			await resolver.reconcile(storageBoxRequest(), fake.transport),
@@ -511,7 +364,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 
 	it("asks the host for the password by logical id, once per create", async () => {
 		const asked: string[] = [];
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID, {
 			resolveStorageBoxPassword: async (logicalId) => {
 				asked.push(logicalId);
@@ -540,7 +393,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("refuses to create when the host wired no password custody", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID, {
 			resolveStorageBoxPassword: undefined,
 		});
@@ -569,7 +422,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("upgrades the type in place rather than replacing the box", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		await resolver.reconcile(storageBoxRequest(), fake.transport);
 		const grown = parseResolveOutcome(
@@ -587,7 +440,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("treats an already-absent box as a successful delete", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		await expect(
 			resolver.delete(storageBoxRequest(), fake.transport),
@@ -598,7 +451,7 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("deletes a box it created, and reads back absent afterwards", async () => {
-		const fake = storageBoxWorld();
+		const fake = replayed(HETZNER_API_PACT, STORAGE_BOX);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		await resolver.reconcile(storageBoxRequest(), fake.transport);
 		await resolver.delete(storageBoxRequest(), fake.transport);
@@ -608,15 +461,10 @@ describe("the Storage Box resolver converges on the unified API", () => {
 	});
 
 	it("says so when the box is not mountable yet", async () => {
-		const fake = fakeTransport((call) => {
-			if (call.method === "GET" && call.path === STORAGE_BOX_PATH) {
-				return json(200, {
-					storage_boxes: [storageBoxRecord({ status: "initializing" })],
-					meta: {},
-				});
-			}
-			return unexpected(call);
-		});
+		const fake = replayed(
+			HETZNER_API_PACT,
+			steady({ [BOX_LIST]: "storage box backups is still initializing" }),
+		);
 		const resolver = resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID);
 		const observed = await resolver.read(storageBoxRequest(), fake.transport);
 		if (observed === undefined) {
@@ -695,7 +543,7 @@ describe("the registry covers exactly the products that can converge", () => {
 
 describe("cloud servers converge", () => {
 	it("creates a server that is absent, then makes no second create", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const resolver = resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(SERVER_REQUEST), fake.transport),
@@ -715,7 +563,7 @@ describe("cloud servers converge", () => {
 				entry.description ===
 				"reconcile a cloud server twice: one create call, one stable physicalId",
 		);
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const resolver = resolverFor(interaction.request.body.productId);
 		const first = checked(
 			await resolver.reconcile(
@@ -749,7 +597,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("publishes the action id and says it did not wait on it", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const outcome = checked(
 			await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request(SERVER_REQUEST),
@@ -762,7 +610,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("refuses to invent a location, because Hetzner's span jurisdictions", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const message = await messageOf(() =>
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request({
@@ -777,7 +625,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("refuses to invent a server type", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const code = await codeOf(() =>
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request({
@@ -791,18 +639,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("reports a type drift rather than powering off a running machine", async () => {
-		const fake = fakeTransport(
-			serverApi([
-				{
-					id: 42,
-					name: "api-1",
-					status: "running",
-					server_type: { name: "cx22" },
-					datacenter: { location: { name: "fsn1" } },
-					public_net: { ipv4: { ip: "203.0.113.42" } },
-				},
-			]),
-		);
+		const fake = replayed(HETZNER_API_PACT, startingAt(SERVER, "running"));
 		const outcome = checked(
 			await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request({
@@ -821,17 +658,9 @@ describe("cloud servers converge", () => {
 	});
 
 	it("reports an immutable location drift instead of destroying the machine", async () => {
-		const fake = fakeTransport(
-			serverApi([
-				{
-					id: 42,
-					name: "api-1",
-					status: "running",
-					server_type: { name: "cx22" },
-					datacenter: { location: { name: "ash" } },
-					public_net: { ipv4: { ip: "203.0.113.42" } },
-				},
-			]),
+		const fake = replayed(
+			HETZNER_API_PACT,
+			steady({ [SERVER_LIST]: "server api-1 is running in ash" }),
 		);
 		const observed = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request(SERVER_REQUEST),
@@ -846,18 +675,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("deletes what exists and treats already-gone as success", async () => {
-		const fake = fakeTransport(
-			serverApi([
-				{
-					id: 42,
-					name: "api-1",
-					status: "running",
-					server_type: { name: "cx22" },
-					datacenter: { location: { name: "fsn1" } },
-					public_net: { ipv4: { ip: "203.0.113.42" } },
-				},
-			]),
-		);
+		const fake = replayed(HETZNER_API_PACT, startingAt(SERVER, "running"));
 		const resolver = resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID);
 		await resolver.delete(request(SERVER_REQUEST), fake.transport);
 		await expect(
@@ -869,7 +687,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("read answers undefined for a server that is not there", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		await expect(
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 				request(SERVER_REQUEST),
@@ -879,7 +697,7 @@ describe("cloud servers converge", () => {
 	});
 
 	it("asks the API for the exact name rather than scanning pages", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request(SERVER_REQUEST),
 			fake.transport,
@@ -901,7 +719,9 @@ describe("cloud servers converge", () => {
 			datacenter: { location: { name: "fsn1" } },
 			public_net: { ipv4: { ip: "203.0.113.42" } },
 		};
-		const fake = fakeTransport(serverApi([twin, { ...twin, id: 43 }]));
+		const fake = undocumented(
+			json(200, { servers: [twin, { ...twin, id: 43 }] }),
+		);
 		const message = await messageOf(() =>
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request(SERVER_REQUEST),
@@ -922,7 +742,7 @@ describe("load balancers", () => {
 	} as const;
 
 	it("creates once and adopts thereafter", async () => {
-		const fake = fakeTransport(loadBalancerApi());
+		const fake = replayed(HETZNER_API_PACT, LOAD_BALANCER);
 		const resolver = resolverFor(HETZNER_LOAD_BALANCER_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(lbRequest), fake.transport),
@@ -941,17 +761,9 @@ describe("load balancers", () => {
 	 * changes name and labels, so sending it there would silently do nothing.
 	 */
 	it("changes the algorithm through its action endpoint, not the PUT", async () => {
-		const fake = fakeTransport(
-			loadBalancerApi([
-				{
-					id: 7,
-					name: "public-lb",
-					load_balancer_type: { name: "lb11" },
-					algorithm: { type: "round_robin" },
-					location: { name: "fsn1" },
-					public_net: { ipv4: { ip: "203.0.113.80" } },
-				},
-			]),
+		const fake = replayed(
+			HETZNER_API_PACT,
+			startingAt(LOAD_BALANCER, "roundRobin"),
 		);
 		const outcome = checked(
 			await resolverFor(HETZNER_LOAD_BALANCER_PRODUCT_ID).reconcile(
@@ -986,7 +798,7 @@ describe("volumes", () => {
 	} as const;
 
 	it("creates once and adopts thereafter", async () => {
-		const fake = fakeTransport(volumeApi());
+		const fake = replayed(HETZNER_API_PACT, VOLUME);
 		const resolver = resolverFor(HETZNER_VOLUME_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(volumeRequest), fake.transport),
@@ -1000,7 +812,7 @@ describe("volumes", () => {
 	});
 
 	it("refuses to invent a size", async () => {
-		const fake = fakeTransport(volumeApi());
+		const fake = replayed(HETZNER_API_PACT, VOLUME);
 		const code = await codeOf(() =>
 			resolverFor(HETZNER_VOLUME_PRODUCT_ID).reconcile(
 				request({ ...volumeRequest, desired: { location: "fsn1" } }),
@@ -1011,17 +823,7 @@ describe("volumes", () => {
 	});
 
 	it("grows a volume and says the filesystem still needs extending", async () => {
-		const fake = fakeTransport(
-			volumeApi([
-				{
-					id: 500,
-					name: "data-1",
-					size: 10,
-					status: "available",
-					location: { name: "fsn1" },
-				},
-			]),
-		);
+		const fake = replayed(HETZNER_API_PACT, startingAt(VOLUME, "small"));
 		const outcome = checked(
 			await resolverFor(HETZNER_VOLUME_PRODUCT_ID).reconcile(
 				request({
@@ -1037,17 +839,7 @@ describe("volumes", () => {
 	});
 
 	it("reports a shrink as drift rather than replacing the volume", async () => {
-		const fake = fakeTransport(
-			volumeApi([
-				{
-					id: 500,
-					name: "data-1",
-					size: 50,
-					status: "available",
-					location: { name: "fsn1" },
-				},
-			]),
-		);
+		const fake = replayed(HETZNER_API_PACT, startingAt(VOLUME, "large"));
 		const outcome = checked(
 			await resolverFor(HETZNER_VOLUME_PRODUCT_ID).reconcile(
 				request({
@@ -1067,7 +859,7 @@ describe("volumes", () => {
 
 describe("credentials are locators and never leak", () => {
 	it("sends the token in exactly one place: the authorization header", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const outcome = checked(
 			await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				request(SERVER_REQUEST),
@@ -1083,7 +875,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses a credentialRef that is the token itself", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const code = await codeOf(() =>
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 				parseResolveRequest({
@@ -1103,7 +895,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses when the host resolves the locator to nothing", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		const code = await codeOf(() =>
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID, {
 				resolveCredential: async () => "",
@@ -1113,12 +905,11 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("redacts token-shaped text out of provider error messages", async () => {
-		const fake = fakeTransport(() =>
-			json(422, {
-				error: {
-					code: "invalid_input",
-					message: `request ${LEAKED_TOKEN} was rejected`,
-				},
+		const fake = replayed(
+			HETZNER_API_PACT,
+			steady({
+				[SERVER_LIST]:
+					"listing servers is rejected with a token-shaped message",
 			}),
 		);
 		const message = await messageOf(() =>
@@ -1162,7 +953,7 @@ describe("the transport guard bounds where a token can be sent", () => {
 	});
 
 	it("keeps every real call on the allowlisted host", async () => {
-		const fake = fakeTransport(serverApi());
+		const fake = replayed(HETZNER_API_PACT, SERVER);
 		await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 			request(SERVER_REQUEST),
 			fake.transport,
@@ -1177,29 +968,15 @@ describe("the transport guard bounds where a token can be sent", () => {
 describe("Object Storage is S3, on its own host with its own credential", () => {
 	const BUCKET = "/hobo-assets";
 
-	function objectStorageApi(
-		exists = false,
-	): (call: RecordedCall) => TransportResponse {
-		let present = exists;
-		return (call) => {
-			if (call.path !== BUCKET) return unexpected(call);
-			if (call.method === "HEAD") {
-				return present
-					? { status: 200, headers: {}, body: "" }
-					: { status: 404, headers: {}, body: "" };
-			}
-			if (call.method === "PUT") {
-				present = true;
-				return { status: 200, headers: {}, body: "" };
-			}
-			if (call.method === "DELETE") {
-				if (!present) return { status: 404, headers: {}, body: "" };
-				present = false;
-				return { status: 204, headers: {}, body: "" };
-			}
-			return unexpected(call);
-		};
-	}
+	const BUCKET_DELETE = `DELETE ${BUCKET}`;
+	const BUCKET_LIFECYCLE = lifecycle(
+		"absent",
+		{
+			absent: { [`HEAD ${BUCKET}`]: "bucket hobo-assets is absent" },
+			present: { [`HEAD ${BUCKET}`]: "bucket hobo-assets exists" },
+		},
+		{ [`PUT ${BUCKET}`]: "present" },
+	);
 
 	const bucketRequest = {
 		slot: "bucket",
@@ -1209,7 +986,7 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 	} as const;
 
 	it("creates a bucket that is absent, then makes no second create", async () => {
-		const fake = fakeTransport(objectStorageApi());
+		const fake = replayed(OBJECT_STORAGE_PACT, BUCKET_LIFECYCLE);
 		const resolver = resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(bucketRequest), fake.transport),
@@ -1228,7 +1005,7 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 	 * its own key pair, and the project API token appears nowhere on this path.
 	 */
 	it("signs with SigV4 and never sends the project token", async () => {
-		const fake = fakeTransport(objectStorageApi());
+		const fake = replayed(OBJECT_STORAGE_PACT, BUCKET_LIFECYCLE);
 		await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
 			request(bucketRequest),
 			fake.transport,
@@ -1246,7 +1023,7 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 
 	it("is byte-stable, because the signing clock is injected", async () => {
 		const run = async () => {
-			const fake = fakeTransport(objectStorageApi());
+			const fake = replayed(OBJECT_STORAGE_PACT, BUCKET_LIFECYCLE);
 			await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
 				request(bucketRequest),
 				fake.transport,
@@ -1267,7 +1044,7 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 		});
 		expect(registry.get(HETZNER_CLOUD_SERVER_PRODUCT_ID)).toBeDefined();
 
-		const fake = fakeTransport(objectStorageApi());
+		const fake = replayed(OBJECT_STORAGE_PACT, BUCKET_LIFECYCLE);
 		const objectStorage = registry.get(HETZNER_OBJECT_STORAGE_PRODUCT_ID);
 		if (objectStorage === undefined) {
 			throw new Error("expected an object storage resolver");
@@ -1280,10 +1057,11 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 	});
 
 	it("refuses to empty a bucket to make a delete succeed", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "DELETE"
-				? { status: 409, headers: {}, body: "" }
-				: { status: 200, headers: {}, body: "" },
+		const fake = replayed(
+			OBJECT_STORAGE_PACT,
+			steady({
+				[BUCKET_DELETE]: "delete bucket hobo-assets while it holds objects",
+			}),
 		);
 		const message = await messageOf(() =>
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
@@ -1308,5 +1086,30 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 				maxResponseBytes: 1024,
 			}),
 		).rejects.toThrow();
+	});
+});
+
+describe("the Hetzner resolver pacts", () => {
+	it("report a request they do not declare", async () => {
+		const unchecked = pactBackedTransport(HETZNER_API_PACT, {
+			lifecycle: SERVER,
+		});
+		await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID, {
+			resolveCredential: async () => "anotherhetznerprojecttoken0123456789abcd",
+		}).read(request(SERVER_REQUEST), unchecked.transport);
+		await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
+			request({
+				...SERVER_REQUEST,
+				desired: {
+					location: "fsn1",
+					serverType: "cx32",
+					image: "ubuntu-24.04",
+				},
+			}),
+			unchecked.transport,
+		);
+		expect(
+			unchecked.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch", "body-mismatch"]);
 	});
 });

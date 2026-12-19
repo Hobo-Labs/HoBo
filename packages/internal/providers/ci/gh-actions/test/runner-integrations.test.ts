@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { parseCiRunnerIntegrations } from "../src/project-config.js";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
@@ -93,7 +94,7 @@ describe("runner integrations", () => {
 
 	it("the repository config declares integrations and still parses", () => {
 		const json = readFileSync(
-			new URL("../../../../../../.hobo/ci.json", import.meta.url),
+			repoPath(import.meta.url, ".hobo/ci.json"),
 			"utf8",
 		);
 		expect(

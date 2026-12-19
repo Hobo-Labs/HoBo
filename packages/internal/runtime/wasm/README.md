@@ -27,6 +27,10 @@ application fetch handler runs.
 Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
 The digest covers the resource name and the guest bytes, not the temporary path
 the guest was bundled to, so an unchanged guest reuses its component.
+`jco componentize` gets its WIT directory and output bound to their options
+(`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
+gets the component after `--`, so a path starting with `-` is never read as a
+flag.
 
 ## Toolchain resolution
 

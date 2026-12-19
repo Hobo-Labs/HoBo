@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
@@ -204,9 +205,9 @@ describe("SqliteCiStore lease journal", () => {
 		expect((await store.configuration())?.revision).toBe(1);
 		const policy = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/valid/desired-policy-agent37.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/valid/desired-policy-agent37.json",
 				),
 				"utf8",
 			),

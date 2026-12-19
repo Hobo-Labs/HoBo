@@ -9,8 +9,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import {
 	ceremonyProperties,
 	check,
@@ -19,6 +17,7 @@ import {
 	secretStoreLocatorPath,
 	type WireMessage,
 } from "@hobo/ci";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -39,7 +38,7 @@ const LIVE_HOST = {
 	roots: { listChanged: true },
 	elicitation: { form: {}, url: {} },
 };
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 const message = z.record(z.string(), z.json());
 
 const RUNNER_ENV_PREFIXES = [
