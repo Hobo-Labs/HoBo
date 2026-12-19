@@ -26,5 +26,8 @@
 	"dependencies": {
 		"@hobo/core": "workspace:*"
 	},
-	"description": "HoBo Webernetes CloudProvider — equivalence + temporary/agent Environment Station contract."
+	"description": "HoBo Webernetes CloudProvider — equivalence + temporary/agent Environment Station contract.",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*"
+	}
 }
