@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { checkCodegen, runCodegen } from "../src/codegen.js";
@@ -10,9 +11,7 @@ import { parseCodegenArgv } from "../src/parse.js";
 import { createCodegenReport, reportToJson } from "../src/types.js";
 import { restoreSchemaExtensions } from "./support/temp-workspace.js";
 
-const REPO_ROOT = join(
-	fileURLToPath(new URL("../../../packages/..", import.meta.url)),
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 const POC_PACKAGES_SOURCE = fileURLToPath(
 	new URL("./fixtures/codegen-packages", import.meta.url),
 );

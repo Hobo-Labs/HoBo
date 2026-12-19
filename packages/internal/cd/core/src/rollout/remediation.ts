@@ -4,6 +4,7 @@ import {
 	parseFenceToken,
 } from "@hobo/core";
 import { isFresh } from "@hobo/core/freshness";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	PromotionState,
 	ReconcileStatus,
@@ -497,7 +498,10 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				hash(app.observer) === last.executor ||
 				app.healthy !== true ||
 				![observed, app.observedAtMs].every(
-					(at) => positive(at) && at > last.atMs && isFresh(at, now, 60000, 0),
+					(at) =>
+						positive(at) &&
+						compareInstants(instant(at), instant(last.atMs)) > 0 &&
+						isFresh(at, now, 60000, 0),
 				)
 			)
 				return "accepted";

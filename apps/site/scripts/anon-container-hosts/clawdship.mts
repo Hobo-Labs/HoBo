@@ -27,7 +27,6 @@ export type ClawdshipDeployType = "static" | "docker";
 
 export type ProvisionClawdshipInput = AnonContainerDeployInput & {
 	readonly type?: ClawdshipDeployType;
-	/** Optional saved key from prior first-deploy (operator path). */
 	readonly apiKey?: string;
 };
 
@@ -109,8 +108,7 @@ export async function provisionClawdship(
 	}
 
 	const headers: Record<string, string> = {};
-	const apiKey =
-		input.apiKey?.trim() || process.env.CLAWDSHIP_API_KEY?.trim() || "";
+	const apiKey = input.apiKey?.trim() ?? "";
 	if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
 	const fetchImpl = input.fetchImpl ?? fetch;

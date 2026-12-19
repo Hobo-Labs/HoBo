@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { toJsonString } from "@bufbuild/protobuf";
 import { ConfigurationSchema, parseConfiguration } from "@hobo/ci-core";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	parseCiProjectConfig,
@@ -105,9 +106,9 @@ describe("local provider bridge contract", () => {
 	it("accepts a local workstation in repository environment policy", () => {
 		const policy = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../../ci/core/data-models/fixtures/valid/desired-policy.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/ci/core/data-models/fixtures/valid/desired-policy.json",
 				),
 				"utf8",
 			),
