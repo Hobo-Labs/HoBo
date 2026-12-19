@@ -25,7 +25,6 @@
 		"typescript": "^6.0.3"
 	},
 	"devDependencies": {
-		"@hobo/repo-root": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
