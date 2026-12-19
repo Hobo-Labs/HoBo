@@ -227,7 +227,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 		for (const expected of [
 			"release-hobo.yml#release-publish",
-			"release-hobo.yml#release-attest",
+			"release-hobo.yml#release-publish-cli",
 			"release-hobo.yml#release-service-images",
 			"release-hobo.yml#release-tag",
 			"release-hobo.yml#release-npm",

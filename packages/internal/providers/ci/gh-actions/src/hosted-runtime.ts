@@ -367,10 +367,7 @@ export function createHostedRelayRuntime(options: {
 			)
 		)
 			return false;
-		if (
-			(lease.provider === "vercel" || lease.provider === "hobo-box-worker") &&
-			lease.sandboxName
-		) {
+		if (isolatedSandboxLease(lease)) {
 			const host = options.isolatedHost ?? options.isolatedRecoveryHost;
 			if (
 				host &&

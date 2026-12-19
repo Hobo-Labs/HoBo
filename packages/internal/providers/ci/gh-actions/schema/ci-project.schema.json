@@ -1123,10 +1123,19 @@
       "properties": {
         "reusePrFabric": {
           "type": "boolean"
+        },
+        "minPoolHealth": {
+          "type": "string",
+          "enum": [
+            "healthy",
+            "degraded",
+            "unproven"
+          ]
         }
       },
       "required": [
-        "reusePrFabric"
+        "reusePrFabric",
+        "minPoolHealth"
       ],
       "additionalProperties": false
     },
