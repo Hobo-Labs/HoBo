@@ -534,6 +534,7 @@ Infrastructure claim gates further agent management on the required key rotation
 revocation refuses further token exchange and placement. Credentials stay in
 owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
 self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable
@@ -977,6 +978,13 @@ passes that child the token from the run's fresh vault. The target project must
 build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
+
+A `--build prebuilt` stage identifies its build by the deployment URL that
+`vercel deploy` prints, then checks that the build carries this Freight and
+commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
+Freight, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another Freight or commit, fails with
+`HOBO_CI_DEPLOY_STAGE_FAILED`.
 
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
 protected-environment subject. Any other nonempty subject is malformed and makes the

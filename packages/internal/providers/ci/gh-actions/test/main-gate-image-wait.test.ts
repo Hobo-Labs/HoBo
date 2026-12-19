@@ -1,13 +1,11 @@
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const workflow = parse(
 	readFileSync(
-		new URL(
-			"../../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
-			import.meta.url,
-		),
+		repoPath(import.meta.url, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 		"utf8",
 	),
 );

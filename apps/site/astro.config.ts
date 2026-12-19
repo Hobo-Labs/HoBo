@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
+import { repoPath } from "@hobo/repo-root";
 import type { AstroIntegration } from "astro";
 import { defineConfig } from "astro/config";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
@@ -18,11 +19,7 @@ function browserWitRuntime(): AstroIntegration {
 					import.meta.url,
 				);
 				const load = createRequire(import.meta.url);
-				load(
-					fileURLToPath(
-						new URL("../../scripts/lib/ts-loader.mts", import.meta.url),
-					),
-				);
+				load(repoPath(import.meta.url, "scripts/lib/ts-loader.mts"));
 				const { buildBrowserWitRuntime } = load(fileURLToPath(script)) as {
 					buildBrowserWitRuntime: () => Promise<void>;
 				};

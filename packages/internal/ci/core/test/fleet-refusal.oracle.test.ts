@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseBudgetPolicy } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { RunnerModelId } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
@@ -13,10 +14,7 @@ import {
 } from "../src/runner-routing/index.js";
 
 const reference = readFileSync(
-	new URL(
-		"../../../../../apps/site/src/pages/reference/errors.md",
-		import.meta.url,
-	),
+	repoPath(import.meta.url, "apps/site/src/pages/reference/errors.md"),
 	"utf8",
 );
 const published = new Map(

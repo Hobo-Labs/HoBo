@@ -33,28 +33,26 @@ export async function verifyComponentWorld(): Promise<{
 		await exec(
 			process.execPath,
 			[
+				"--",
 				jcoExecutable(),
 				"embed",
 				"--dummy",
-				"--wit",
-				staged,
-				"--world-name",
-				"sdk",
-				"-o",
-				core,
+				`--wit=${staged}`,
+				"--world-name=sdk",
+				`--output=${core}`,
 			],
 			{ cwd: root },
 		);
 		await exec(
 			process.execPath,
-			[jcoExecutable(), "new", core, "-o", component],
+			["--", jcoExecutable(), "new", `--output=${component}`, "--", core],
 			{
 				cwd: root,
 			},
 		);
 		const output = await exec(
 			process.execPath,
-			[jcoExecutable(), "wit", component],
+			["--", jcoExecutable(), "wit", "--", component],
 			{
 				cwd: root,
 			},

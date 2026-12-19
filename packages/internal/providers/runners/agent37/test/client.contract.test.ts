@@ -3,8 +3,19 @@ import {
 	type FakeAgent37Server,
 	generateAgent37TestApiKey,
 } from "@hobo/runners-agent37/fake";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Agent37Client, createAgent37Client } from "../src/index.js";
+import {
+	AGENT37_PACT_API_KEY,
+	AGENT37_PACT_INSTANCE_ID,
+	AGENT37_PACT_WEBHOOK_ID,
+	AGENT37_SANDBOX_API_PACT,
+	replaceFirstAnswers,
+	trackAgent37PactWorlds,
+} from "./support/pact-agent37.js";
+
+const pactWorld = trackAgent37PactWorlds();
 
 const createInput = {
 	template: "agent37-ubuntu",
@@ -178,92 +189,156 @@ describe("Agent37 client and published fake contracts", () => {
 	});
 });
 
-describe("Agent37 error retryability", () => {
-	const failingClient = () =>
+describe("Agent37 error retryability against the hand-authored pact", () => {
+	const pactClient = (faults: readonly (() => Response)[] = []) =>
 		createAgent37Client({
-			apiKey: generateAgent37TestApiKey(),
-			fetchImpl: async () =>
-				new Response(
-					JSON.stringify({
-						error: { code: "internal_error", message: "fixture" },
-					}),
-					{ status: 503, headers: { "content-type": "application/json" } },
-				),
+			apiKey: AGENT37_PACT_API_KEY,
+			fetchImpl: replaceFirstAnswers(pactWorld(), faults),
 			maxAttempts: 1,
 		});
 
 	it("does not mark create responses retryable", async () => {
 		await expect(
-			failingClient().createInstance(createInput),
+			pactClient().createInstance({
+				template: "agent37-ubuntu",
+				type: "performance",
+				region: "ap-south",
+				resources: { cpu: 64, memory: 512, disk: 1000 },
+			}),
 		).rejects.toMatchObject({
 			status: 503,
+			providerCode: "no_capacity",
 			retryable: false,
 		});
 	});
 
 	it("marks only named exec responses retryable for caller-controlled replay", async () => {
 		await expect(
-			failingClient().exec("i_test", { command: "printf ready" }),
-		).rejects.toMatchObject({ status: 503, retryable: false });
+			pactClient().exec(AGENT37_PACT_INSTANCE_ID, { command: "printf busy" }),
+		).rejects.toMatchObject({
+			status: 503,
+			providerCode: "try_again",
+			retryable: false,
+		});
 		await expect(
-			failingClient().exec("i_test", {
-				command: "printf ready",
+			pactClient().exec(AGENT37_PACT_INSTANCE_ID, {
+				command: "printf busy",
 				name: "prepare-lease",
 			}),
-		).rejects.toMatchObject({ status: 503, retryable: true });
+		).rejects.toMatchObject({
+			status: 503,
+			providerCode: "try_again",
+			retryable: true,
+		});
+	});
+
+	it("parses a documented exec result", async () => {
+		await expect(
+			pactClient().exec(AGENT37_PACT_INSTANCE_ID, {
+				command: "node --version",
+			}),
+		).resolves.toEqual({
+			exit_code: 0,
+			stdout: "v24.2.0\n",
+			stderr: "",
+			truncated: false,
+		});
 	});
 
 	it("marks exhausted GET responses retryable", async () => {
-		await expect(failingClient().listInstances()).rejects.toMatchObject({
+		await expect(
+			pactClient([
+				() =>
+					new Response(
+						JSON.stringify({
+							error: { code: "internal_error", message: "injected fault" },
+						}),
+						{ status: 503, headers: { "content-type": "application/json" } },
+					),
+			]).listInstances(),
+		).rejects.toMatchObject({
 			status: 503,
 			retryable: true,
 		});
 	});
 });
 
-describe("Agent37 response parsing", () => {
-	const clientFor = (status: number, body: string) =>
+describe("Agent37 response parsing against the hand-authored pact", () => {
+	const pactClient = (faults: readonly (() => Response)[] = []) =>
 		createAgent37Client({
-			apiKey: generateAgent37TestApiKey(),
-			fetchImpl: async () =>
-				new Response(body === "" ? null : body, { status }),
+			apiKey: AGENT37_PACT_API_KEY,
+			fetchImpl: replaceFirstAnswers(pactWorld(), faults),
 			maxAttempts: 1,
 		});
+	const answer = (status: number, body: string) => () =>
+		new Response(body === "" ? null : body, { status });
+	const deletions = [
+		["deleteInstance", AGENT37_PACT_INSTANCE_ID],
+		["deleteWebhook", AGENT37_PACT_WEBHOOK_ID],
+	] as const;
 
-	it.each(["deleteInstance", "deleteWebhook"] as const)(
-		"%s requires deleted:true on 200 and empty 204",
-		async (method) => {
-			for (const body of [
-				"",
-				JSON.stringify({ id: "resource", deleted: false }),
-			]) {
-				await expect(clientFor(200, body)[method]("resource")).rejects.toThrow(
-					"response did not match",
-				);
-			}
-			for (const [status, body] of [
-				[200, JSON.stringify({ id: "resource", deleted: true })],
-				[204, ""],
-			] as const) {
-				await expect(
-					clientFor(status, body)[method]("resource"),
-				).resolves.toBeUndefined();
-			}
+	it.each(deletions)(
+		"%s accepts the documented 200 deleted:true answer",
+		async (method, id) => {
+			await expect(pactClient()[method](id)).resolves.toBeUndefined();
 		},
 	);
 
+	it.each(deletions)(
+		"%s requires deleted:true on 200 and accepts an empty 204",
+		async (method, id) => {
+			for (const body of ["", JSON.stringify({ id, deleted: false })]) {
+				await expect(
+					pactClient([answer(200, body)])[method](id),
+				).rejects.toThrow("response did not match");
+			}
+			await expect(
+				pactClient([answer(204, "")])[method](id),
+			).resolves.toBeUndefined();
+		},
+	);
+
+	it("parses the documented instance list", async () => {
+		const instances = await pactClient().listInstances();
+		expect(instances.map((instance) => instance.id)).toEqual([
+			AGENT37_PACT_INSTANCE_ID,
+		]);
+		expect(instances[0]).toMatchObject({
+			status: "running",
+			type: "vm",
+			resources: { cpu: 2, memory: 4, disk: 20 },
+		});
+	});
+
 	it("rejects malformed JSON success bodies", async () => {
-		await expect(clientFor(200, "{").listInstances()).rejects.toThrow(
-			"malformed JSON",
-		);
+		await expect(
+			pactClient([answer(200, "{")]).listInstances(),
+		).rejects.toThrow("malformed JSON");
 	});
 
 	it("rejects structurally invalid success bodies", async () => {
 		await expect(
-			clientFor(
-				200,
-				JSON.stringify({ instances: [{ id: "missing-fields" }] }),
-			).listInstances(),
+			pactClient([
+				answer(200, JSON.stringify({ instances: [{ id: "missing-fields" }] })),
+			]).listInstances(),
 		).rejects.toThrow("response did not match");
+	});
+});
+
+describe("Agent37 client against the hand-authored pact: negative control", () => {
+	it("reports a create body the pact does not record", async () => {
+		const world = pactBackedTransport(AGENT37_SANDBOX_API_PACT);
+		const client = createAgent37Client({
+			apiKey: AGENT37_PACT_API_KEY,
+			fetchImpl: world.fetchImpl,
+			maxAttempts: 1,
+		});
+		await client
+			.createInstance({ ...createInput, region: "eu" })
+			.catch(() => {});
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toMatchObject([
+			{ kind: "body-mismatch", method: "POST", path: "/v1/instances" },
+		]);
 	});
 });
