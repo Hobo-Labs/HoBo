@@ -289,7 +289,7 @@ export function observation(input: ObservationInput): ResourceObservation {
 	const wanted = [...new Set(input.observeFields)].filter((field) =>
 		declared.has(field),
 	);
-	const attributes: Record<string, string> = {};
+	const attributes: Array<[string, string]> = [];
 	let bytes = 0;
 	for (const [name, value] of [...input.attributes].sort((left, right) =>
 		compareCodeUnits(left[0], right[0]),
@@ -298,7 +298,7 @@ export function observation(input: ObservationInput): ResourceObservation {
 		const size = Buffer.byteLength(name) + Buffer.byteLength(value);
 		if (bytes + size > MAX_ATTRIBUTE_BYTES) continue;
 		bytes += size;
-		attributes[name] = value;
+		attributes.push([name, value]);
 	}
 	const retained = input.resourceClass.retainedFields;
 	const drifted = driftedFields(
@@ -314,7 +314,7 @@ export function observation(input: ObservationInput): ResourceObservation {
 		driftKind: drifted.length === 0 ? "" : `modified:${drifted.join(",")}`,
 		kind: input.resourceClass.productId,
 		classification: "",
-		attributes,
+		attributes: Object.fromEntries(attributes),
 		retained: [...retained],
 	});
 }

@@ -149,10 +149,12 @@ function captureRedirects(inner: HttpTransport): HttpTransport {
 		if (response.status < 300 || response.status >= 400) return response;
 		const location = header(response, "location");
 		if (location === undefined) return response;
-		const headers: Record<string, string> = {};
-		for (const [key, value] of Object.entries(response.headers))
-			if (key.toLowerCase() !== "location") headers[key] = value;
-		headers[REDIRECT_HEADER] = location;
+		const headers: Record<string, string> = Object.fromEntries([
+			...Object.entries(response.headers).filter(
+				([key]) => key.toLowerCase() !== "location",
+			),
+			[REDIRECT_HEADER, location],
+		]);
 		return { status: response.status, headers, body: response.body };
 	};
 }

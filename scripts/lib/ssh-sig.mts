@@ -14,6 +14,7 @@ import {
 	createPrivateKey,
 	createPublicKey,
 	sign,
+	timingSafeEqual,
 	verify,
 } from "node:crypto";
 
@@ -131,7 +132,7 @@ export function parseOpenSshEd25519PrivateKey(pem: string): Ed25519Key {
 	if (publicKey.length !== 32 || secretKey.length !== 64) {
 		throw new Error("ssh key: malformed ed25519 key");
 	}
-	if (!secretKey.subarray(32).equals(publicKey)) {
+	if (!timingSafeEqual(secretKey.subarray(32), publicKey)) {
 		throw new Error("ssh key: private and public halves do not match");
 	}
 	if (!outerBlob.equals(ed25519PublicBlob(publicKey))) {

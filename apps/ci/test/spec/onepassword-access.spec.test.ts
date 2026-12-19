@@ -1,5 +1,17 @@
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AuthExpiredError, type Item, ItemCategory } from "@1password/sdk";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 
 import {
 	onePasswordVaultScope,
@@ -23,7 +35,8 @@ const TOKEN = ONE_PASSWORD_TEST_TOKEN;
 // is for CI workloads; a short-lived, vault-scoped service account is the
 // least standing credential available here.)
 
-const TOOLS = "/home/owner/.local/share/hobo/tools";
+const TOOLS = mkdtempSync(join(tmpdir(), "hobo-op-tools-"));
+afterAll(() => rmSync(TOOLS, { recursive: true, force: true }));
 const VAULT = "abcdefghijklmnopqrstuvwxyz";
 const OP = `${TOOLS}/bin/op`;
 const PROXY = "http://127.0.0.1:1";
@@ -38,13 +51,24 @@ const EGRESS_VARIABLES = [
 	"REQUESTS_CA_BUNDLE",
 ] as const;
 
-function fakeMachine(options: { opOnPath?: boolean; signedIn?: boolean }) {
+const OP_ZIP = new TextEncoder().encode("1Password CLI release zip");
+const OP_ZIP_SHA256 = createHash("sha256").update(OP_ZIP).digest("hex");
+
+function fakeMachine(options: {
+	opOnPath?: boolean;
+	signedIn?: boolean;
+	served?: Uint8Array;
+}) {
 	const ran: string[] = [];
+	const download: typeof fetch = async (input) => {
+		ran.push(`download ${String(input)}`);
+		return new Response(options.served ?? OP_ZIP);
+	};
 	let signedIn = options.signedIn ?? false;
 	const ok = (stdout = ""): CommandResult => ({ code: 0, stdout, stderr: "" });
 	const run: RunCommand = async (command, args) => {
 		ran.push([command, ...args].join(" "));
-		if (command === "curl" || command === "unzip") return ok();
+		if (command === "unzip") return ok();
 		if (command !== "op" && command !== OP)
 			return { code: 127, stdout: "", stderr: "not found" };
 		const line = args.join(" ");
@@ -61,7 +85,7 @@ function fakeMachine(options: { opOnPath?: boolean; signedIn?: boolean }) {
 	};
 	const which = async (bin: string) =>
 		options.opOnPath && bin === "op" ? "/usr/bin/op" : undefined;
-	return { ran, run, which };
+	return { ran, run, which, download };
 }
 
 const lines: string[] = [];
@@ -76,6 +100,8 @@ const base = (machine: ReturnType<typeof fakeMachine>, interactive = true) => ({
 	interactive,
 	exists: () => false,
 	validateServiceAccount: async () => true,
+	download: machine.download,
+	cliSha256: { "linux-amd64": OP_ZIP_SHA256 },
 });
 
 function validationSdk() {
@@ -132,7 +158,7 @@ describe("SPEC R7: choosing 1Password installs its CLI when missing", () => {
 	it("installs op from 1Password's official download into HoBo's tools directory", async () => {
 		const machine = fakeMachine({ signedIn: true });
 		await provisionOnePasswordAccess(base(machine));
-		const download = machine.ran.find((c) => c.startsWith("curl"));
+		const download = machine.ran.find((c) => c.startsWith("download"));
 		expect(download).toMatch(
 			/https:\/\/cache\.agilebits\.com\/dist\/1P\/op2\/pkg\/v[\d.]+\/op_linux_amd64_v[\d.]+\.zip/u,
 		);
@@ -145,7 +171,18 @@ describe("SPEC R7: choosing 1Password installs its CLI when missing", () => {
 	it("uses op already on the machine and downloads nothing", async () => {
 		const machine = fakeMachine({ opOnPath: true, signedIn: true });
 		await provisionOnePasswordAccess(base(machine));
-		expect(machine.ran.some((c) => c.startsWith("curl"))).toBe(false);
+		expect(machine.ran.some((c) => c.startsWith("download"))).toBe(false);
+	});
+
+	it("refuses a download that does not match the pinned digest and unzips nothing", async () => {
+		const machine = fakeMachine({
+			signedIn: true,
+			served: new TextEncoder().encode("tampered zip"),
+		});
+		const result = await provisionOnePasswordAccess(base(machine));
+		expect(machine.ran.some((c) => c.startsWith("download"))).toBe(true);
+		expect(machine.ran.some((c) => c.startsWith("unzip"))).toBe(false);
+		expect(JSON.stringify(result)).toMatch(/pinned/u);
 	});
 });
 
