@@ -1170,6 +1170,9 @@ importers:
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../packages/internal/core/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       hono:
         specifier: ^4.6.14
         version: 4.12.27
