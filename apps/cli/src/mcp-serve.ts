@@ -1344,11 +1344,6 @@ export async function serveHoboMcp(
 	return 0;
 }
 
-// HOBO_CREDENTIALS=opensesame (ADR-0170): its tools run the same verbs as
-// `hobo`, `up` among them, so it relaunches under OpenSesame as `hobo` does,
-// stdin and stdout passing through to the relaunched server; it needs
-// OPENSESAME_STORE_PASSWORD for that (credentials-opensesame.ts says why). A
-// credential refusal when the server is composed is one `hobo:` line and 1.
 export async function runHoboMcp(): Promise<number> {
 	return wantsOpenSesameRelaunch(process.env)
 		? await relaunchMcpUnderOpenSesame(relaunchInputFor(process))

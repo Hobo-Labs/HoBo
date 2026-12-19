@@ -240,7 +240,7 @@ describeTrustedPath(ENV_FILE_RELAUNCH, () => {
 						HOME: work,
 						TMPDIR: work,
 						NODE_NO_WARNINGS: "1",
-						HOBO_CREDENTIALS: "opensesame",
+						HOBO_MCP_HANDSHAKE: "opensesame",
 						FAKE_OPENSESAME_SCENARIO: "surrogate-delivered",
 					},
 					stdio: ["ignore", "ignore", "pipe"],
