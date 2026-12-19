@@ -134,6 +134,11 @@ const AccountPayload = z
 	})
 	.strict();
 
+const SessionPayload = AccountPayload.extend({
+	u: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+	l: z.string().regex(/^[A-Za-z0-9-]{1,100}$/u),
+}).strict();
+
 const GithubDeviceCode = z.object({
 	device_code: z.string().min(1).max(512),
 	user_code: z.string().regex(/^[A-Z0-9-]{4,32}$/u),
@@ -243,25 +248,41 @@ export function createRelayOwnerLogin(options: {
 		return account;
 	}
 
-	async function signedIn(
-		kind: "session" | "control",
+	function grantOf(payload: z.infer<typeof AccountPayload>): RelayOwnerGrant {
+		return payload.f === undefined
+			? { accountId: payload.a, signedInAt: payload.s }
+			: { accountId: payload.a, signedInAt: payload.s, family: payload.f };
+	}
+
+	async function controlAccount(
+		token: string | undefined,
+	): Promise<RelayOwnerAccount | undefined> {
+		if (token === undefined) return undefined;
+		const payload = AccountPayload.safeParse(unseal("control", token));
+		if (!payload.success || payload.data.e <= now()) return undefined;
+		return admits(grantOf(payload.data));
+	}
+
+	async function ownerSession(
 		token: string | undefined,
 	): Promise<
-		{ account: RelayOwnerAccount; grant: RelayOwnerGrant } | undefined
+		| { account: RelayOwnerAccount; grant: RelayOwnerGrant }
+		| "session_required"
+		| "not_owner"
 	> {
-		if (token === undefined) return undefined;
-		const payload = AccountPayload.safeParse(unseal(kind, token));
-		if (!payload.success || payload.data.e <= now()) return undefined;
-		const grant: RelayOwnerGrant =
-			payload.data.f === undefined
-				? { accountId: payload.data.a, signedInAt: payload.data.s }
-				: {
-						accountId: payload.data.a,
-						signedInAt: payload.data.s,
-						family: payload.data.f,
-					};
-		const account = await admits(grant);
-		return account === undefined ? undefined : { account, grant };
+		if (token === undefined) return "session_required";
+		const payload = SessionPayload.safeParse(unseal("session", token));
+		if (!payload.success || payload.data.e <= now()) return "session_required";
+		const { u, l, ...account } = payload.data;
+		const grant = grantOf(account);
+		if ((await admits(grant)) === undefined) return "session_required";
+		const rechecked = await recheck({
+			accountId: grant.accountId,
+			github: { id: u, login: l },
+		});
+		return rechecked === undefined
+			? "not_owner"
+			: { account: rechecked, grant };
 	}
 
 	async function github(url: string, body: URLSearchParams) {
@@ -434,6 +455,8 @@ export function createRelayOwnerLogin(options: {
 					create(RelayOwnerSessionSchema, {
 						sessionToken: seal("session", {
 							a: signedIn.accountId,
+							u: signedIn.github.id,
+							l: signedIn.github.login,
 							e: now() + RELAY_OWNER_SESSION_SECONDS * 1000,
 							s: now(),
 						}),
@@ -496,11 +519,11 @@ export function createRelayOwnerLogin(options: {
 	}
 
 	async function credentials(request: Request): Promise<Response> {
-		const session = await signedIn(
-			"session",
+		const session = await ownerSession(
 			bearer(request.headers.get("authorization")),
 		);
-		if (session === undefined) return refuse(401, "session_required");
+		if (session === "session_required") return refuse(401, "session_required");
+		if (session === "not_owner") return refuse(403, "not_owner");
 		const { account, grant } = session;
 		const body = await boundedJson(request);
 		let ref: string;
@@ -529,11 +552,11 @@ export function createRelayOwnerLogin(options: {
 	}
 
 	async function signOut(request: Request): Promise<Response> {
-		const session = await signedIn(
-			"session",
+		const session = await ownerSession(
 			bearer(request.headers.get("authorization")),
 		);
-		if (session === undefined) return refuse(401, "session_required");
+		if (session === "session_required") return refuse(401, "session_required");
+		if (session === "not_owner") return refuse(403, "not_owner");
 		if (options.signOutEverywhere === undefined)
 			return refuse(409, "not_configured");
 		const body = await boundedJson(request);
@@ -595,7 +618,7 @@ export function createRelayOwnerLogin(options: {
 			}
 		},
 		async authenticate(header) {
-			return (await signedIn("control", bearer(header)))?.account;
+			return controlAccount(bearer(header));
 		},
 		signIn,
 		recheck,
