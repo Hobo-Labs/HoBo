@@ -386,7 +386,28 @@ describe("account-owned Neon PostgreSQL", () => {
 
 	it("serializes concurrent create attempts with different retry keys for one resource", async () => {
 		const f = fixture();
-		const resolver = createNeonManagedPostgresResolver(f.options);
+		const digests = new Map<string, string>();
+		let firstClaimed: () => void = () => undefined;
+		const firstClaim = new Promise<void>((resolve) => {
+			firstClaimed = resolve;
+		});
+		const resolver = createNeonManagedPostgresResolver({
+			...f.options,
+			async authorize(input) {
+				digests.set(input.desiredDigest, input.request.desired.idempotencyKey);
+				return f.options.authorize(input);
+			},
+			journal: {
+				...f.options.journal,
+				async claim(claim) {
+					if (digests.get(claim.requestDigest) === "different-attempt")
+						await firstClaim;
+					const answer = await f.options.journal.claim(claim);
+					firstClaimed();
+					return answer;
+				},
+			},
+		});
 		const changed = {
 			...request,
 			desired: { ...request.desired, idempotencyKey: "different-attempt" },

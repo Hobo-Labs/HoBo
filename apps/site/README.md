@@ -148,7 +148,10 @@ Temporary/agent station stamps (zero permanent API tokens) under `astro
 dev`: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
-→ same-origin `/api/anon/host/*`. Replay mocks:
+→ same-origin `/api/anon/host/*`. The anonymous hosts never read a key from
+the process environment; Clawdship sends one only when its caller passes the
+`apiKey` it resolved from `owner://CLAWDSHIP_API_KEY` through the owner store
+session. Replay mocks:
 `HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
 if Deploy returns HTML. The Astro dev middleware adds the
@@ -306,6 +309,12 @@ tests for UI changes; raw CSS output is not its own approval.
   original dark fill in both modes. Source art for the walk lives in `src/assets/`.
   The four original clouds still come from `public/parallax/clouds/`.
 - **No new JS-family files:** repo policy (AGENTS.md) — config is `astro.config.ts`, not `.mjs`.
+- **Repository files:** the site's config, scripts and tests outside `src/` reach
+  files outside `apps/site` through `repoRoot` and `repoPath` from
+  [`@hobo/repo-root`](../../tools/repo-root), a dev dependency, and the Try-site
+  greeting handlers through the `@hobo/example-try-site` package, never by
+  counting `..` levels. Code under `src/` keeps its module-relative paths,
+  because the package boundary check refuses a runtime import of tooling.
 - **Single lockfile:** never add a `apps/site/pnpm-lock.yaml`; the architecture guard rejects
   nested lockfiles. Dependencies resolve through the root workspace lockfile.
 

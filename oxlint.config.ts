@@ -45,6 +45,7 @@ export default defineConfig({
 		"anti-slop/no-runtime-typeof": "error",
 		"anti-slop/no-secret-argv": "error",
 		"anti-slop/no-shape-in-symbol-names": "error",
+		"anti-slop/no-unchecked-archive-join": "error",
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
@@ -162,6 +163,7 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-fail-open-decision": "error",
+				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},

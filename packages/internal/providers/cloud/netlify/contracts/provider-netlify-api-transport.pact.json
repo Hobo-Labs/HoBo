@@ -1,0 +1,68 @@
+{
+	"consumer": {
+		"name": "HoboCloudNetlify"
+	},
+	"provider": {
+		"name": "NetlifyRestApi"
+	},
+	"interactions": [
+		{
+			"description": "an account token reads one of its sites",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/sites/site-claimed-demo",
+				"headers": {
+					"authorization": "Bearer <redacted-claiming-token>",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "site-claimed-demo",
+					"name": "claimed-demo",
+					"account_id": "team-claiming",
+					"account_slug": "claiming-team",
+					"ssl_url": "https://claimed-demo.netlify.app"
+				}
+			}
+		},
+		{
+			"description": "a file-digest deploy names its files and is told which digests to upload",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/sites/site-claimed-demo/deploys",
+				"headers": {
+					"authorization": "Bearer <redacted-claiming-token>",
+					"content-type": "application/json"
+				},
+				"body": {
+					"files": {
+						"/index.html": "907d14fb3af2b0d4f18c2d46abe8aedce17367bd"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "deploy-claimed-demo-0001",
+					"site_id": "site-claimed-demo",
+					"state": "prepared",
+					"required": ["907d14fb3af2b0d4f18c2d46abe8aedce17367bd"]
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"note": "Hand-authored from Netlify's documented REST API: GET /api/v1/sites/{site_id} (https://open-api.netlify.com/#tag/site/operation/getSite) and the file digest deploy POST /api/v1/sites/{site_id}/deploys, whose response lists the SHA1 digests still to upload in required (https://docs.netlify.com/api/get-started/#file-digest-method). Ids, digests and the token are synthetic. No provider has verified this pact."
+	}
+}

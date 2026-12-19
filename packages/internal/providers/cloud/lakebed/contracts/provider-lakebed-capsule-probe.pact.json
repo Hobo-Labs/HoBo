@@ -1,0 +1,50 @@
+{
+	"consumer": {
+		"name": "HoboLakebedCapsuleResolver"
+	},
+	"provider": {
+		"name": "LakebedCapsuleEndpoint"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"notes": "Hand-authored. The readiness probe the lakebed.capsule/v1 resolver sends to the https://*.lakebed.app origin the lakebed-deploy driver reports: GET of that exact URL with accept */*, read by status alone (2xx is serving, anything else is not). Status semantics follow RFC 9110 (https://www.rfc-editor.org/rfc/rfc9110#name-200-ok, https://www.rfc-editor.org/rfc/rfc9110#name-503-service-unavailable). No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "probe a capsule that is serving",
+			"request": {
+				"method": "GET",
+				"path": "/",
+				"headers": {
+					"accept": "*/*"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/plain"
+				},
+				"body": "ok"
+			}
+		},
+		{
+			"description": "probe a capsule that is not serving yet",
+			"request": {
+				"method": "GET",
+				"path": "/",
+				"headers": {
+					"accept": "*/*"
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "text/plain"
+				},
+				"body": "unavailable"
+			}
+		}
+	]
+}

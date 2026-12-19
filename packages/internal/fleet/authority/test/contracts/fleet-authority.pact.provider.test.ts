@@ -32,6 +32,7 @@ import {
 } from "@hobo/fleet-core";
 import { jwkThumbprint, signEnvelope } from "@hobo/fleet-core/keys";
 import { workDigest } from "@hobo/fleet-core/work";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { parseJson } from "../../src/ops/json.js";
 import {
@@ -52,9 +53,9 @@ import {
 
 const PACT = parsePact(
 	readFileSync(
-		new URL(
-			"../../../core/contracts/fleet-authority.pact.json",
+		repoPath(
 			import.meta.url,
+			"packages/internal/fleet/core/contracts/fleet-authority.pact.json",
 		),
 		"utf8",
 	),

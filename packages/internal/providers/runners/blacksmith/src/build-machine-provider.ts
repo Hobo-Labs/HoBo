@@ -93,7 +93,10 @@ export function createBlacksmithBuildMachineProvider(
 					`runner-blacksmith: build run ${run.id} concluded ${run.conclusion ?? "unknown"} — no image published`,
 				);
 			}
-			const digest = await options.client.latestContainerDigest(imageName);
+			const digest = await options.client.containerDigestForRun(
+				imageName,
+				dispatched,
+			);
 			creditBudget.remainingUnits -= estimatedUnits;
 			options.onFact?.({
 				type: BUILD_CACHE_LANE_OBSERVED,
