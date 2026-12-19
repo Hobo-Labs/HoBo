@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
@@ -54,6 +56,17 @@ const PINNED = [
 	"prebuilt",
 ];
 const PRODUCTION_ORIGIN = "https://relay.example.test";
+const INFISICAL_PACT = parsePactDocument(
+	JSON.parse(
+		readFileSync(
+			new URL(
+				"../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+				import.meta.url,
+			),
+			"utf8",
+		),
+	),
+);
 
 const relayFixtureDir = createRelayProject(RELAY_DIR, (target) =>
 	symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir"),
@@ -352,10 +365,10 @@ describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
 			const build = fakeVercelBuild(vercel);
 			const key = "HOBO_CI_WEBHOOK_SECRET";
 			const value = "synthetic-owner-value-".repeat(2);
-			const writerSecret = "synthetic-one-use-signin";
+			const writerSecret = "fixture-client-secret";
+			const infisical = pactBackedTransport(INFISICAL_PACT);
 			let writes = 0;
 			let prompts = 0;
-			let revoked = 0;
 			let reads = 0;
 			const ran = await deploy([...PINNED, "--wait"], {
 				...steppingClock(),
@@ -394,38 +407,37 @@ describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
 							: {
 									action: "accept",
 									content: {
-										writerClientId: "fixture",
+										writerClientId: "owner-client",
 										writerClientSecret: writerSecret,
 										[key]: value,
 									},
 								};
 					},
 				},
-				credentialFetch: async (url) => {
+				credentialFetch: async (url, init) => {
 					const path = new URL(String(url)).pathname;
-					if (path === "/api/v1/auth/universal-auth/login")
-						return Response.json({
-							accessToken: "fixture-access-token-0123456789",
-							expiresIn: 600,
-							accessTokenMaxTTL: 600,
-							tokenType: "Bearer",
-						});
-					if (path === "/api/v1/auth/token/revoke") {
-						revoked++;
-						return Response.json({});
-					}
-					if (path === `/api/v4/secrets/${key}`) {
-						writes++;
-						return Response.json({ secret: { secretKey: key, version: 1 } });
-					}
-					throw new Error("unexpected writer request");
+					if (path !== `/api/v4/secrets/${key}`)
+						return infisical.fetchImpl(url, init);
+					if (
+						new Headers(init?.headers).get("authorization") !==
+						"Bearer fixture-owner-token"
+					)
+						return Response.json({ statusCode: 401 }, { status: 401 });
+					writes++;
+					return Response.json({ secret: { secretKey: key, version: 1 } });
 				},
 			});
 			expect(prompts).toBe(mode === "untrusted" ? 0 : 1);
 			expect(writes, JSON.stringify(ran.envelope)).toBe(
 				mode === "accepted" || mode === "unchanged" ? 1 : 0,
 			);
-			expect(revoked).toBe(writes);
+			expect(
+				infisical.calls.filter(
+					(call) => call.path === "/api/v1/auth/token/revoke",
+				),
+			).toHaveLength(writes);
+			expect(infisical.countUnmatched()).toBe(0);
+			expect(infisical.fidelityViolations()).toEqual([]);
 			expect(JSON.stringify(ran.envelope)).not.toContain(value);
 			expect(JSON.stringify(ran.envelope)).not.toContain(writerSecret);
 			if (mode === "accepted") {
