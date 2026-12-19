@@ -135,7 +135,9 @@ type or a typed refusal: `parsePublishedManifest` for the published well-known
 documents, `expectRecord`/`expectList` for an API response body (Hostinger
 answers some collections bare and some wrapped in `{data}`, and both are parsed
 rather than coerced), `resolveToken` for a `credentialRef`, and `slotBinding()`
-in `@hobo/core` for every catalog row.
+in `@hobo/core` for every catalog row. Fields of a parsed API record are read
+as own properties only, so an inherited member such as `constructor` never
+reads as a field.
 
 ## Event architecture
 
@@ -153,6 +155,13 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 | `hostinger.dns-zone/v1` | `GET/PUT/DELETE /api/dns/v1/zones/{domain}` |
 
 `/api/billing/v1/` is **not** reachable from this package, by policy.
+
+## Tests
+
+`pnpm --filter @hobo/cloud-hostinger test` runs against the built `dist/`. Under turbo the `build`
+dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
+The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
+once never reads half-written declarations.
 
 ## Ordering
 

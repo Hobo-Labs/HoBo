@@ -199,6 +199,9 @@ no seventh job. Reopening and replaying the database preserves billing and resul
 Missing JIT authorization, provider mismatch and skipped execution fail the test.
 See [acceptance evidence](acceptance/README.md).
 
+Unit tests that alter a parsed record build the altered copy from a typed
+protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -227,7 +230,7 @@ The explicit `maximize-credits` objective prioritizes usable free allocation.
 The highest active configured threshold wins. Recovery restores the lower or
 normal profile, and an empty offer list pauses new admissions.
 
-[The Station example](../../../core/stations/README.md#ci-budget-routing) shows the wiring.
+[The Station example](../../../core/stations/README.md#budget-driven-routing-transitions) shows the wiring.
 Signal cycles and crossed state persist with account policy. Each crossing or
 recovery advances its scoped cycle once, so a later publication that skips an
 even number of edges preserves the state. Delayed facts and replay cannot undo
@@ -254,7 +257,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -328,7 +331,7 @@ answers 404.
 | `GET /healthz`, `GET /readyz` | Process liveness and readiness, each with an `engines` map (`gh-actions` plus any stub engine the host declares) |
 | `/mcp` | The relay's [MCP server](#mcp-server) (Streamable HTTP), when the host mounts one |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/…` | [MCP sign-in](#oauth-sign-in), on a host that mounts it |
-| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it |
+| `/owner-login/…` | The owner's device-code sign-in (`hobo login`), on a host that mounts it. The eight-hour session seals the GitHub user, and every `/owner-login/credentials` request rechecks with the App's installation token that this user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization); a demoted or removed owner gets `not_owner` |
 | `POST /ci/github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
 | `POST /ci/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
 | `POST /ci/fleet/start-fence` | The runner pre-job hook's start fence, when the host supplies `startFence`; 503 otherwise |
@@ -758,7 +761,13 @@ and becomes unavailable during drain. A dispatch or runner claim that a crash
 interrupted is marked uncertain by the worker tick once it is two minutes old,
 never retried.
 External provider execution is verified by the separate runner acceptance path.
-A failed or hanging readiness probe cannot keep admissions open indefinitely.
+A failed or hanging readiness probe cannot keep admissions open indefinitely:
+readiness lasts until a deadline the last probe set, one probe interval after it.
+Stamps read back from disk follow `isFresh` from `@hobo/core/freshness`: the
+pnpm store prune stamp and a job's recorded OOM count only while they are
+younger than their window and not dated after the worker's clock, so a
+future-dated stamp neither blocks pruning nor pins a job's memory reservation
+to its full class forever, and a stamp exactly one window old has expired.
 Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
@@ -776,6 +785,12 @@ files or secret manager:
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
+
+The service answers through `guardLoopbackRequests` from `@hobo/core/loopback`.
+It accepts a loopback `Host` on its own port or the host of its public origin,
+and an `Origin` that is absent or matches that host. Any other `Host` gets 421
+and any other `Origin` gets 403. A proxy in front of a non-loopback listen
+address must preserve the public `Host`.
 
 The control-token file uses generated `@hobo/ci-core` protobuf JSON:
 
@@ -967,12 +982,12 @@ pnpm --filter @hobo/ci-gh-actions project check-secrets \
   --environment local --phase deployment --secret-dir /path/to/local-secrets \
   --trusted-origin http://127.0.0.1:8787 --trusted-account local-ci \
   --trusted-secrets-sha256 "$REVIEWED_SECRETS_SHA256" \
-  --allow-secret HOBO_CI_ACCOUNT_TOKEN
+  --allow-secret-name HOBO_CI_ACCOUNT_TOKEN
 ```
 
 Run the corresponding `execution` preflight before starting the relay.
 Inspection prints the secret declaration digest; review and record that digest
-independently of untrusted repository changes. Supply a separate `--allow-secret`
+independently of untrusted repository changes. Supply a separate `--allow-secret-name`
 for every name the chosen phase is authorized to resolve. Trust the target,
 digest, directory and allowlist from operator-controlled sources.
 The example demonstrates two requirements; add every secret required by your
@@ -1296,7 +1311,7 @@ These names chose where work ran before routing was committed in
 `scripts/test/routing-name-guard.test.ts` fails on any read. Exhaustively:
 `HOBO_CI_ROUTE`, `HOBO_CI_ROUTE_MAX_WAIT_SECONDS`,
 `HOBO_CI_ROUTE_MAX_QUEUED`, `HOBO_CI_TRUNK_RUNNER`, `HOBO_CI_LOCAL_RUNNER`
-(the repository variable; not `scripts/local-runner.ts`'s switch),
+(the repository variable),
 `HOBO_CI_INCLUDE_OWN_RUN`, `HOBO_CI_ATTESTED`, `HOBO_CI_FLEET_ROUTES`,
 `HOBO_CI_FLEET_VERDICT_*`, `HOBO_CI_FLEET_REPORTER_ID`,
 `HOBO_CI_FLEET_EXTERNAL_POOLS_JSON`, `HOBO_CI_FLEET_REPORTERS_JSON`,
@@ -1557,18 +1572,15 @@ refused `runner-host-config-unsupported`.
 <dir> --version <image release tag> --base-url https://<host>/<path>/`
 (`scripts/build-controller-release.mts`) bundles the box worker daemon
 (`scripts/isolated-worker-daemon-main.mts`, artifact
-`hobo-ci-worker-release`) and the local runner (`scripts/local-runner.ts`,
-`hobo-ci-local-runner-release`) with esbuild into one self-contained
-`<hex>.mjs` each (only `node:` imports remain; the entry guards of the
-other modules it inlines are dead), and adds each to
+`hobo-ci-worker-release`) with esbuild into one self-contained
+`<hex>.mjs` (only `node:` imports remain; the entry guards of the
+other modules it inlines are dead), and adds it to
 `index.<artifact>.json`, the `{version, url, digest}` list an HTTP_INDEX
 Freight subscription reads. A release has no checkout around it, so what an
 entry would derive from its own place must be given
-(`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker and
-`HOBO_CI_LOCAL_STATE_DIRECTORY` for a local runner, else it refuses to
-start. `test/controller-release.test.ts` builds the real entries, stages the
-local runner's release by digest and has the supervisor start it until it
-advertises that digest.
+(`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker, else it
+refuses to start. `test/controller-release.test.ts` builds the real entry and
+checks that a release file never guesses a path from its own place.
 
 **Release identity.** A release's digest is the sha256 of its bytes; the
 worker image's is its OCI manifest digest, and the two never match. So a
@@ -1585,8 +1597,7 @@ reports `runner-host-release-unresolved`.
 
 Start the supervisor in place of the daemon: `HOBO_CI_WORKER_DB=<journal>
 HOBO_CI_CONTROLLER_RELEASE=<first release file> node
-scripts/controller-supervisor.mts` (`HOBO_CI_CONTROLLER_ARGS='["daemon"]'`
-for a local runner's release). The first release is hashed, staged and
+scripts/controller-supervisor.mts`. The first release is hashed, staged and
 requested once; after that the agent's requests decide.
 
 #### Runbook
@@ -1824,7 +1835,8 @@ the same port, each record short-lived:
   token, the PKCE verifier) are sealed with AES-256-GCM under a second derived
   key, the record kind as associated data; a rotated session key reads them as
   absent. `state` is single-use: a read, then a delete conditional on the
-  version read. The browser still carries only an opaque cookie: the session
+  version read, made only once the browser digest matches, so a callback from
+  another browser cannot spend the real sign-in. The browser still carries only an opaque cookie: the session
   holds a GitHub user token, which stays out of the browser.
 - **Onboarding** (`stateless-app-onboarding.ts`):
   `createStatelessAppOnboarding` composes the OAuth session flow and the

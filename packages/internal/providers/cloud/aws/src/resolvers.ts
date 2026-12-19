@@ -315,17 +315,17 @@ async function resolveAwsCredentials(
 // ---------------------------------------------------------------------------
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function optionalBoolean(record: JsonObject, key: string): boolean | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
 function optionalInteger(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -352,7 +352,7 @@ function answerString(
 	key: string,
 	label: string,
 ): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (value === undefined || value === null) return undefined;
 	if (isJsonString(value)) return value.trim().length > 0 ? value : undefined;
 	throw unparseable(
@@ -367,7 +367,7 @@ function answerRecord(
 	key: string,
 	label: string,
 ): JsonObject | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (value === undefined || value === null) return undefined;
 	if (isJsonObject(value)) return value;
 	throw unparseable(
@@ -3014,9 +3014,9 @@ function parseSettings(
 		...directives.map((name): [string, DesiredType] => [name, "boolean"]),
 	];
 	for (const [key, type] of declared) {
-		if (!Object.hasOwn(desired, key)) continue;
-		const value = desired[key];
-		if (value === undefined || !hasDesiredType(value, type)) {
+		const value = Object.hasOwn(desired, key) ? desired[key] : undefined;
+		if (value === undefined) continue;
+		if (!hasDesiredType(value, type)) {
 			// A `desired` setting of the wrong type is RESOLVER_PRODUCT_UNSUPPORTED,
 			// in the same words as every other one this file refuses.
 			throw new ResolverError(
@@ -3026,7 +3026,11 @@ function parseSettings(
 			);
 		}
 	}
-	return new Set(directives.filter((name) => desired[name] === true));
+	return new Set(
+		directives.filter(
+			(name) => Object.hasOwn(desired, name) && desired[name] === true,
+		),
+	);
 }
 
 export function clockOf(nowMs: AwsResolverOptions["nowMs"]): () => number {

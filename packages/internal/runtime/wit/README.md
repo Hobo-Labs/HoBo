@@ -97,7 +97,9 @@ pnpm --filter @hobo/runtime-wit test
 `sha256:` digests) and fails closed on mismatch — consumers never see an unverified pin. The
 roundtrip parity check likewise parses generated binding surfaces into derived comparison
 records rather than validating raw text. Wire forms for the lock, pins, surfaces, and parity
-reports live in `data-models/` as protobuf with CUE constraints.
+reports live in `data-models/` as protobuf with CUE constraints. Compat-floor
+versions are read as own properties of the lock, so an inherited name never
+counts as a pinned version.
 
 `surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
 are not orderings, so they no longer carry a `compare` name.
