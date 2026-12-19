@@ -27,7 +27,8 @@ computed and their numbers are not reused.
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
-checkout of the monitor, `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
+checkout of the monitor and its import closure (`scripts/lib/input-schemas.mts` and the kernel CUE
+validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
 `relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly.
 

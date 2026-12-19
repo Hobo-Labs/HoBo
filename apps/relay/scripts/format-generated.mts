@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 export async function formatGenerated(
 	source: string,
@@ -23,7 +24,7 @@ export async function formatGenerated(
 				`--stdin-file-path=${fileURLToPath(destination)}`,
 			],
 			{
-				cwd: new URL("../../../", import.meta.url),
+				cwd: repoRoot(import.meta.url),
 				stdio: [input, "pipe", "pipe"],
 				encoding: "utf8",
 			},

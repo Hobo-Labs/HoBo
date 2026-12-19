@@ -13,6 +13,9 @@ const weakened: readonly (readonly [model: string, guard: string, invariant: str
   ['CaptureDelivery', 'SingleFlight', 'AtMostOnceDelivery'],
   ['CaptureDelivery', 'RecheckBeforeWrite', 'AtMostOnceDelivery'],
   ['CaptureDelivery', 'RecheckAfterWrite', 'TerminalAbsorbing'],
+  ['ConnectionStore', 'AppendOnly', 'TerminalAbsorbing'],
+  ['ConnectionStore', 'CheckHead', 'SeqUnique'],
+  ['ConnectionStore', 'IgnoreStale', 'VersionMonotonic'],
 ];
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-lifecycle-model-'));

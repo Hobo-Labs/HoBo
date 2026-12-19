@@ -1,0 +1,25 @@
+{
+  "consumer": { "name": "HoBoCiRelayTrace" },
+  "provider": { "name": "OtlpHttpTraceCollector" },
+  "interactions": [
+    {
+      "description": "accept an OTLP/JSON trace export at the signal path under the base endpoint",
+      "providerState": "the collector takes traces for the bearer token abc and team ci",
+      "request": {
+        "method": "POST",
+        "path": "/base/v1/traces",
+        "headers": { "authorization": "Bearer abc", "x-team": "ci", "content-type": "application/json" },
+        "body": { "resourceSpans": [] }
+      },
+      "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {} }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": { "version": "3.0.0" },
+    "references": [
+      "https://opentelemetry.io/docs/specs/otlp/#otlphttp-request",
+      "https://opentelemetry.io/docs/specs/otlp/#full-success-1",
+      "https://opentelemetry.io/docs/specs/otel/protocol/exporter/#endpoint-urls-for-otlphttp"
+    ]
+  }
+}
