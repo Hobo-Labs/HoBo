@@ -52,7 +52,7 @@ export interface IsolatedOwnerFetchOptions {
 const OWNER_PHASE_TIMEOUT_MS = 120_000;
 
 const launchOwnerChild: PrivateOwnerChildLauncher = (input) => {
-	const child = spawn(input.executable, [input.childPath], {
+	const child = spawn(input.executable, ["--", input.childPath], {
 		env: input.env,
 		stdio: ["pipe", "pipe", "ignore", "pipe"],
 		windowsHide: true,

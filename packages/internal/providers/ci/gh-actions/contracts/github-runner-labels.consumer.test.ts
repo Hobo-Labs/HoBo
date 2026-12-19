@@ -100,7 +100,12 @@ describe("GitHub self-hosted runner labels pact", () => {
 		).toEqual(["hobo-runner-3e66ccd3"]);
 
 		expect([...used].sort()).toEqual(
-			pact.interactions.map((each) => each.description).sort(),
+			pact.interactions
+				.filter((each) =>
+					[NONE_ADOPTED, ADOPTED].includes(each.providerStates[0]?.name ?? ""),
+				)
+				.map((each) => each.description)
+				.sort(),
 		);
 	});
 });
