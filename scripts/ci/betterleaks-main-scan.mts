@@ -62,9 +62,13 @@ export function readBetterleaksBaselineSha(
 
 export function isAncestor(ancestor: string, commit: string): boolean {
 	return (
-		spawnSync("git", ["merge-base", "--is-ancestor", ancestor, commit], {
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["merge-base", "--is-ancestor", "--end-of-options", ancestor, commit],
+			{
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 
@@ -188,6 +192,7 @@ export function prefetchRangeBlobs(
 			"--no-renames",
 			"-m",
 			"-z",
+			"--end-of-options",
 			logOpts,
 		],
 		{
@@ -250,6 +255,7 @@ export function prefetchRangeBlobs(
 			"--recurse-submodules=no",
 			"--filter=blob:none",
 			"--stdin",
+			"--end-of-options",
 			remote,
 		],
 		{
@@ -317,9 +323,13 @@ export function writeExitFile(dir: string, status: number): void {
 
 export function commitExists(rev: string): boolean {
 	return (
-		spawnSync("git", ["cat-file", "-e", `${rev}^{commit}`], {
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["cat-file", "-e", "--end-of-options", `${rev}^{commit}`],
+			{
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 

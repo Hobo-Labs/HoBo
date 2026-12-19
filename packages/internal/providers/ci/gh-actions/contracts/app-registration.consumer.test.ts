@@ -1,25 +1,23 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createAppRegistration } from "../src/app-registration.js";
+import {
+	AppRegistrationOwnerMismatchError,
+	createAppRegistration,
+} from "../src/app-registration.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "../test/support/pact-world.js";
 
-it("executes manifest conversion and app installation identity contract through shipped callbacks", async () => {
-	const pact = JSON.parse(
-		readFileSync(
-			new URL("./app-registration-boundary.pact.json", import.meta.url),
-			"utf8",
-		),
-	) as {
-		interactions: {
-			request: { method: string; path: string };
-			response: { status: number; body: object };
-		}[];
-	};
-	expect(pact.interactions).toHaveLength(2);
+const pact = loadPackagePact("app-registration-boundary.pact.json");
+const actor = { accountId: "example", subject: "user" };
+
+function registrationOver(fetchImpl: typeof fetch, ownerId?: number) {
 	const pending = new Set<string>();
-	const matched: string[] = [];
-	const actor = { accountId: "example", subject: "user" };
-	const registration = createAppRegistration({
+	return createAppRegistration({
 		appId: 42,
+		expectedGithubOwnerId: ownerId,
+		verifyConvertedApp: ownerId === undefined ? undefined : async () => {},
 		states: {
 			async issue(digest) {
 				pending.add(digest);
@@ -37,41 +35,71 @@ it("executes manifest conversion and app installation identity contract through 
 			},
 		},
 		vault: { async saveApp() {}, async bindInstallation() {} },
-		fetch: async (url, options) => {
-			const entry = pact.interactions[0];
-			if (!entry) throw new Error("missing interaction");
-			expect(new URL(String(url)).pathname).toBe(entry.request.path);
-			expect(options?.method).toBe(entry.request.method);
-			matched.push(entry.request.path);
-			return Response.json(entry.response.body, {
-				status: entry.response.status,
-			});
-		},
+		fetch: fetchImpl,
 		github: {
-			async appRequest(path) {
-				const entry = pact.interactions[1];
-				if (!entry) throw new Error("missing interaction");
-				expect(path).toBe(entry.request.path);
-				expect(entry.request.method).toBe("GET");
-				matched.push(path);
-				return Response.json(entry.response.body, {
-					status: entry.response.status,
-				});
-			},
+			appRequest: (path) => fetchImpl(new URL(path, "https://api.github.com")),
 			async request() {
 				throw new Error("unmatched interaction");
 			},
 		},
 	});
-	await registration.completeRegistration(
-		actor,
-		await registration.begin(actor, "register"),
-		"test-code",
+}
+
+it("executes manifest conversion and app installation identity contract through shipped callbacks", async () => {
+	expect(pact.interactions).toHaveLength(6);
+	const worlds = pactWorlds();
+	const world = worlds.open(pact);
+	const registration = registrationOver(world.fetchImpl);
+	expect(
+		await registration.completeRegistration(
+			actor,
+			await registration.begin(actor, "register"),
+			"test-code",
+		),
+	).toEqual({ appId: 42 });
+	expect(
+		await registration.completeInstallation(
+			actor,
+			await registration.begin(actor, "install"),
+			88,
+		),
+	).toEqual({ installationId: 88 });
+
+	const pinned = registrationOver(world.fetchImpl, 7);
+	for (const code of ["code", "safe-code"])
+		expect(
+			await pinned.completeRegistration(
+				actor,
+				await pinned.begin(actor, "register"),
+				code,
+			),
+		).toEqual({ appId: 42 });
+	for (const code of ["other-owner-code", "organization-code"])
+		await expect(
+			pinned.completeRegistration(
+				actor,
+				await pinned.begin(actor, "register"),
+				code,
+			),
+		).rejects.toBeInstanceOf(AppRegistrationOwnerMismatchError);
+
+	expect(world.calls.map(requestLine)).toEqual(
+		pact.interactions.map((interaction) => requestLine(interaction.request)),
 	);
-	await registration.completeInstallation(
-		actor,
-		await registration.begin(actor, "install"),
-		88,
+	worlds.assertHonoured();
+});
+
+it("reports a conversion request the pact does not record", async () => {
+	const world = pactWorlds().open(pact);
+	const registration = registrationOver(world.fetchImpl);
+	await registration
+		.completeRegistration(
+			actor,
+			await registration.begin(actor, "register"),
+			"unrecorded-code",
+		)
+		.catch(() => undefined);
+	expect(world.fidelityViolations().map((violation) => violation.kind)).toEqual(
+		["unmatched-path"],
 	);
-	expect(matched).toEqual(pact.interactions.map((entry) => entry.request.path));
 });

@@ -443,10 +443,14 @@ export function mainGateScope(
 export function cliRootFileReader(baseRef: string): ReadRootFile {
 	let mergeBase = baseRef;
 	try {
-		mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
+		mergeBase = execFileSync(
+			"git",
+			["merge-base", "--end-of-options", baseRef, "HEAD"],
+			{
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+		).trim();
 	} catch {
 		// An unrelated or unavailable history falls back to the ref itself.
 	}
@@ -461,7 +465,7 @@ export function diffRootFileReader(base: string): ReadRootFile {
 		try {
 			return side === "head"
 				? readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-				: execFileSync("git", ["show", `${base}:${path}`], {
+				: execFileSync("git", ["show", "--end-of-options", `${base}:${path}`], {
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
 					});

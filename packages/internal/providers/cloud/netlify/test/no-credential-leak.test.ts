@@ -13,6 +13,7 @@ const WORK_DIR = prebuiltFixture();
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createOwnerAuthority } from "@hobo/claims";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import {
@@ -88,12 +89,14 @@ async function record() {
 		},
 		idempotency: createInMemoryIdempotencyStore(),
 		clock: () => NOW,
-		actionScope: {
-			tenantId: "tenant-fake",
-			projectId: "project-fake",
-			sessionId: "session-fake",
-			audience: "human-owner",
-		},
+		actionOwner: createOwnerAuthority().issue({
+			subject: "owner:fake",
+			tenant: "tenant-fake",
+			namespace: "project-fake",
+			scope: [],
+			expiresAt: "2026-08-09T12:00:00.000Z",
+		}),
+		actionAudience: "human-owner",
 		env: {},
 	});
 	return driver.deploy({

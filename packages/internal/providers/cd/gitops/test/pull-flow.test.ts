@@ -2,7 +2,6 @@ import { create, toJson } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
 import type {
 	HttpTransport,
-	JsonObject,
 	JsonValue,
 	TransportRequest,
 	TransportResponse,
@@ -32,7 +31,7 @@ import {
 } from "@hobo/iac-alchemy/host/cd";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	GitHost,
 	GitopsEngine,
@@ -54,13 +53,19 @@ import {
 	createGitHubClient,
 	createGitLabClient,
 } from "../src/hosts/index.js";
-import { isJsonObject, isJsonString } from "../src/json.js";
+import { isJsonString } from "../src/json.js";
 import {
 	applyJsonPathUpdate,
 	applyKustomizeImageUpdate,
 	applyManifestUpdateStep,
 	applyYamlScalarUpdate,
 } from "../src/updaters.js";
+import {
+	idlePullFlowTransport,
+	pullFlowWorld,
+	sentBodies,
+	verifyPullFlowWorldsHonouredPacts,
+} from "./support/pull-flow-world.js";
 
 function jsonResponse(
 	status: number,
@@ -72,16 +77,6 @@ function jsonResponse(
 		headers: { "content-type": "application/json", ...headers },
 		body: isJsonString(body) ? body : JSON.stringify(body),
 	};
-}
-
-function parseBodyObject(raw: string | undefined): JsonObject {
-	const parsed: JsonValue = JSON.parse(raw ?? "{}");
-	return isJsonObject(parsed) ? parsed : {};
-}
-
-function readStr(obj: JsonObject, key: string): string {
-	const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
-	return isJsonString(val) ? val : "";
 }
 
 function makeConfig(
@@ -754,305 +749,6 @@ describe("Argo CD OutOfSync diff, label selector multi-app observation, and sync
 	});
 });
 
-interface SimulatedGitState {
-	branches: Map<string, string>;
-	commits: Map<string, Map<string, string>>;
-	prs: Map<
-		string,
-		{
-			id: string;
-			url: string;
-			state: "open" | "merged" | "closed";
-			headBranch: string;
-			baseBranch: string;
-			mergeCommitSha?: string;
-		}
-	>;
-	nextCommit: number;
-	nextPr: number;
-	syncedApps: string[];
-	argoByApp: Map<
-		string,
-		{
-			syncStatus: string;
-			healthStatus: string;
-			revision: string;
-		}
-	>;
-}
-
-interface SimulatedGitAndArgoHarness {
-	readonly state: SimulatedGitState;
-	readonly http: HttpTransport;
-	readonly mergePr: (prId: string) => string;
-	readonly closePr: (prId: string) => void;
-}
-
-function createSimulatedGitAndArgoHarness(): SimulatedGitAndArgoHarness {
-	const initialFiles = new Map<string, string>([
-		[
-			"env/dev/kustomization.yaml",
-			"apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v0.9.0\n",
-		],
-		[
-			"env/prod/kustomization.yaml",
-			"apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v0.9.0\n",
-		],
-	]);
-	const state: SimulatedGitState = {
-		branches: new Map([["main", "sha-init-0"]]),
-		commits: new Map([["sha-init-0", initialFiles]]),
-		prs: new Map(),
-		nextCommit: 1,
-		nextPr: 1,
-		syncedApps: [],
-		argoByApp: new Map([
-			[
-				"hobo-camp-dev",
-				{
-					syncStatus: "Synced",
-					healthStatus: "Healthy",
-					revision: "sha-init-0",
-				},
-			],
-			[
-				"checkout-prod-us",
-				{
-					syncStatus: "Synced",
-					healthStatus: "Healthy",
-					revision: "sha-init-0",
-				},
-			],
-		]),
-	};
-
-	const pendingTrees = new Map<string, Map<string, string>>();
-	const pendingCommits = new Map<string, Map<string, string>>();
-
-	const http: HttpTransport = async (req) => {
-		const url = new URL(req.url);
-		if (url.hostname === "api.github.com") {
-			const headMatch = url.pathname.match(
-				/^\/repos\/acme\/gitops\/git\/ref\/heads\/(.+)$/u,
-			);
-			if (req.method === "GET" && headMatch?.[1] !== undefined) {
-				const branch = decodeURIComponent(headMatch[1]);
-				const sha = state.branches.get(branch);
-				if (sha === undefined) return jsonResponse(404, {});
-				return jsonResponse(200, { object: { sha } });
-			}
-			const contentsMatch = url.pathname.match(
-				/^\/repos\/acme\/gitops\/contents\/(.+)$/u,
-			);
-			if (req.method === "GET" && contentsMatch?.[1] !== undefined) {
-				const path = decodeURIComponent(contentsMatch[1]);
-				const ref = url.searchParams.get("ref") ?? "main";
-				const tree = state.commits.get(ref);
-				const content = tree?.get(path);
-				if (content === undefined) return jsonResponse(404, {});
-				return jsonResponse(200, {
-					encoding: "base64",
-					content: Buffer.from(content, "utf8").toString("base64"),
-					sha: `blob-${path}`,
-				});
-			}
-			const getCommitMatch = url.pathname.match(
-				/^\/repos\/acme\/gitops\/git\/commits\/([^/]+)$/u,
-			);
-			if (req.method === "GET" && getCommitMatch?.[1] !== undefined) {
-				const sha = getCommitMatch[1];
-				return jsonResponse(200, { tree: { sha: `tree-${sha}` } });
-			}
-			if (
-				req.method === "POST" &&
-				url.pathname === "/repos/acme/gitops/git/trees"
-			) {
-				const parsed = parseBodyObject(req.body);
-				const baseSha = readStr(parsed, "base_tree").replace(/^tree-/u, "");
-				const nextTree = new Map(state.commits.get(baseSha) ?? []);
-				const entries = parsed.tree;
-				if (Array.isArray(entries)) {
-					for (const item of entries) {
-						if (!isJsonObject(item)) continue;
-						nextTree.set(readStr(item, "path"), readStr(item, "content"));
-					}
-				}
-				const treeSha = `tree-new-${state.nextCommit}`;
-				pendingTrees.set(treeSha, nextTree);
-				return jsonResponse(201, { sha: treeSha });
-			}
-			if (
-				req.method === "POST" &&
-				url.pathname === "/repos/acme/gitops/git/commits"
-			) {
-				const parsed = parseBodyObject(req.body);
-				const commitSha = `sha-commit-${state.nextCommit++}`;
-				const tree = pendingTrees.get(readStr(parsed, "tree")) ?? new Map();
-				pendingCommits.set(commitSha, tree);
-				state.commits.set(commitSha, tree);
-				return jsonResponse(201, { sha: commitSha });
-			}
-			if (
-				req.method === "POST" &&
-				url.pathname === "/repos/acme/gitops/git/refs"
-			) {
-				const parsed = parseBodyObject(req.body);
-				const ref = readStr(parsed, "ref");
-				const sha = readStr(parsed, "sha");
-				const branch = ref.replace(/^refs\/heads\//u, "");
-				state.branches.set(branch, sha);
-				return jsonResponse(201, { ref });
-			}
-			const patchRefMatch = url.pathname.match(
-				/^\/repos\/acme\/gitops\/git\/refs\/heads\/(.+)$/u,
-			);
-			if (req.method === "PATCH" && patchRefMatch?.[1] !== undefined) {
-				const branch = decodeURIComponent(patchRefMatch[1]);
-				const parsed = parseBodyObject(req.body);
-				const sha = readStr(parsed, "sha");
-				state.branches.set(branch, sha);
-				const files = pendingCommits.get(sha);
-				if (files !== undefined) {
-					state.commits.set(sha, files);
-				}
-				return jsonResponse(200, { object: { sha } });
-			}
-			if (
-				req.method === "POST" &&
-				url.pathname === "/repos/acme/gitops/pulls"
-			) {
-				const parsed = parseBodyObject(req.body);
-				const id = String(state.nextPr++);
-				const record = {
-					id,
-					url: `https://github.com/acme/gitops/pull/${id}`,
-					state: "open" as const,
-					headBranch: readStr(parsed, "head"),
-					baseBranch: readStr(parsed, "base"),
-				};
-				state.prs.set(id, record);
-				return jsonResponse(201, {
-					number: Number(id),
-					html_url: record.url,
-					state: "open",
-					merged: false,
-					head: { ref: record.headBranch },
-					base: { ref: record.baseBranch },
-				});
-			}
-			const prMatch = url.pathname.match(
-				/^\/repos\/acme\/gitops\/pulls\/(\d+)$/u,
-			);
-			if (req.method === "GET" && prMatch?.[1] !== undefined) {
-				const pr = state.prs.get(prMatch[1]);
-				if (pr === undefined) return jsonResponse(404, {});
-				const basePayload = {
-					number: Number(pr.id),
-					html_url: pr.url,
-					state: pr.state === "open" ? "open" : "closed",
-					merged: pr.state === "merged",
-					head: { ref: pr.headBranch },
-					base: { ref: pr.baseBranch },
-				};
-				return jsonResponse(
-					200,
-					pr.mergeCommitSha !== undefined
-						? { ...basePayload, merge_commit_sha: pr.mergeCommitSha }
-						: basePayload,
-				);
-			}
-		}
-
-		if (url.hostname === "argocd.example.test") {
-			const syncMatch = url.pathname.match(
-				/^\/api\/v1\/applications\/([^/]+)\/sync$/u,
-			);
-			if (req.method === "POST" && syncMatch?.[1] !== undefined) {
-				const appName = decodeURIComponent(syncMatch[1]);
-				const parsed = parseBodyObject(req.body);
-				const revision = readStr(parsed, "revision");
-				state.syncedApps.push(appName);
-				const current = state.argoByApp.get(appName);
-				if (current !== undefined && revision !== "") {
-					state.argoByApp.set(appName, {
-						...current,
-						revision,
-					});
-				}
-				return jsonResponse(200, { status: "synced" });
-			}
-			const appMatch = url.pathname.match(
-				/^\/api\/v1\/applications\/([^/]+)$/u,
-			);
-			if (req.method === "GET" && appMatch?.[1] !== undefined) {
-				const appName = decodeURIComponent(appMatch[1]);
-				const app = state.argoByApp.get(appName);
-				if (app === undefined) return jsonResponse(404, {});
-				return jsonResponse(200, {
-					metadata: { name: appName, namespace: "argocd" },
-					status: {
-						sync: { status: app.syncStatus, revision: app.revision },
-						health: { status: app.healthStatus },
-						resources: [
-							{
-								kind: "Deployment",
-								namespace: "checkout",
-								name: appName,
-								status: app.syncStatus,
-							},
-						],
-					},
-				});
-			}
-			if (req.method === "GET" && url.pathname === "/api/v1/applications") {
-				const app = state.argoByApp.get("checkout-prod-us");
-				if (app === undefined) return jsonResponse(200, { items: [] });
-				return jsonResponse(200, {
-					items: [
-						{
-							metadata: { name: "checkout-prod-us", namespace: "argocd" },
-							status: {
-								sync: { status: app.syncStatus, revision: app.revision },
-								health: { status: app.healthStatus },
-								resources: [
-									{
-										kind: "Deployment",
-										namespace: "checkout",
-										name: "checkout-prod-us",
-										status: app.syncStatus,
-									},
-								],
-							},
-						},
-					],
-				});
-			}
-		}
-
-		return jsonResponse(404, { url: req.url });
-	};
-
-	const mergePr = (prId: string): string => {
-		const pr = state.prs.get(prId);
-		if (pr === undefined) throw new Error(`missing PR ${prId}`);
-		const headSha = state.branches.get(pr.headBranch);
-		if (headSha === undefined) throw new Error(`missing head ${pr.headBranch}`);
-		const mergeSha = `sha-merge-${state.nextCommit++}`;
-		state.commits.set(mergeSha, new Map(state.commits.get(headSha) ?? []));
-		state.branches.set(pr.baseBranch, mergeSha);
-		state.prs.set(prId, { ...pr, state: "merged", mergeCommitSha: mergeSha });
-		return mergeSha;
-	};
-
-	const closePr = (prId: string): void => {
-		const pr = state.prs.get(prId);
-		if (pr === undefined) throw new Error(`missing PR ${prId}`);
-		state.prs.set(prId, { ...pr, state: "closed" });
-	};
-
-	return { state, http, mergePr, closePr };
-}
-
 const dummyRealizerLayer = CdCampRealizer.toLayer(
 	Effect.succeed({
 		realize: () =>
@@ -1092,8 +788,10 @@ const waitForState = <A, E, R>(
 	});
 
 describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and pluggable flow router", () => {
+	afterEach(verifyPullFlowWorldsHonouredPacts);
+
 	it("drives full PR lifecycle, Argo selector convergence, and rollback PR directly through createArgoCdPullFlowAdapter", async () => {
-		const harness = createSimulatedGitAndArgoHarness();
+		const world = pullFlowWorld("direct", "opened");
 		const argoConfig = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITHUB,
@@ -1101,7 +799,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		const argoAdapter = createArgoCdPullFlowAdapter({
 			config: argoConfig,
-			http: harness.http,
+			http: world.http,
 			credentials: staticCredentials,
 			resolvePlan: (ctx) => ({
 				updates: [
@@ -1156,7 +854,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		expect(stillOpen.observation._tag).toBe("Open");
 
-		const mergeSha = harness.mergePr("1");
+		world.enter("merged");
 		const merged = await Effect.runPromise(
 			argoAdapter.observePullRequest({
 				deliveryRunId: runId,
@@ -1168,13 +866,9 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		expect(merged.observation._tag).toBe("Merged");
 		if (merged.observation._tag !== "Merged") return;
-		expect(merged.observation.mergeRevision).toBe(mergeSha);
+		expect(merged.observation.mergeRevision).toBe("sha-merge-2");
 
-		harness.state.argoByApp.set("checkout-prod-us", {
-			syncStatus: "OutOfSync",
-			healthStatus: "Progressing",
-			revision: "sha-init-0",
-		});
+		world.enter("converging");
 		const converging = await Effect.runPromise(
 			argoAdapter.observeConvergence({
 				deliveryRunId: runId,
@@ -1191,11 +885,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 			expect(converging.observation.outOfSyncCount).toBe(1);
 		}
 
-		harness.state.argoByApp.set("checkout-prod-us", {
-			syncStatus: "Synced",
-			healthStatus: "Healthy",
-			revision: "sha-init-0",
-		});
+		world.enter("converged");
 		const converged = await Effect.runPromise(
 			argoAdapter.observeConvergence({
 				deliveryRunId: runId,
@@ -1208,7 +898,13 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 			}),
 		);
 		expect(converged.observation._tag).toBe("Converged");
-		expect(harness.state.syncedApps).toContain("checkout-prod-us");
+		expect(
+			sentBodies(
+				world.calls,
+				"POST",
+				"/api/v1/applications/checkout-prod-us/sync",
+			),
+		).toHaveLength(1);
 
 		const rolledBack = await Effect.runPromise(
 			argoAdapter.rollbackRevision({
@@ -1224,16 +920,14 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		expect(rolledBack.rolledBack).toBe(true);
 		expect(rolledBack.summary).toContain("Opened rollback PR 2");
-		const rollbackFiles = rolledBack.rollbackRevision
-			? harness.state.commits.get(rolledBack.rollbackRevision)
-			: undefined;
-		expect(rollbackFiles?.get("env/prod/kustomization.yaml")).toContain(
-			"newTag: v0.9.0",
-		);
+		expect(rolledBack.rollbackRevision).toBe("sha-commit-3");
+		expect(
+			sentBodies(world.calls, "POST", "/repos/acme/gitops/git/trees").at(-1),
+		).toContain("newTag: v0.9.0");
 	});
 
 	it("promotes Freight through CdRelease: dev (direct Argo pull + kustomize updater) -> soak gate -> prod (PR-based Argo selector pull + verify + qualify)", async () => {
-		const harness = createSimulatedGitAndArgoHarness();
+		const world = pullFlowWorld("release", "promoting");
 		const argoConfig = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITHUB,
@@ -1241,7 +935,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		const argoAdapter = createArgoCdPullFlowAdapter({
 			config: argoConfig,
-			http: harness.http,
+			http: world.http,
 			credentials: staticCredentials,
 			resolvePlan: (ctx) => ({
 				updates: [
@@ -1277,10 +971,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				input: Parameters<typeof argoAdapter.observePullRequest>[0],
 			) =>
 				Effect.suspend(() => {
-					const pr = harness.state.prs.get(input.prId);
-					if (pr?.state === "open") {
-						harness.mergePr(input.prId);
-					}
+					if (world.phase() === "promoting") world.enter("merged");
 					return argoAdapter.observePullRequest(input);
 				}),
 		};
@@ -1440,12 +1131,15 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				.sort();
 			expect(qualifiedStages).toEqual(["dev", "prod"]);
 		}
-		expect(harness.state.syncedApps).toContain("hobo-camp-dev");
-		expect(harness.state.syncedApps).toContain("checkout-prod-us");
+		for (const app of ["hobo-camp-dev", "checkout-prod-us"]) {
+			expect(
+				sentBodies(world.calls, "POST", `/api/v1/applications/${app}/sync`),
+			).toHaveLength(1);
+		}
 	});
 
 	it("fails closed on closed PR and rolls back via Git commit when Argo CD reports Degraded", async () => {
-		const harness = createSimulatedGitAndArgoHarness();
+		const world = pullFlowWorld("rollback", "opened");
 		const argoConfig = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITHUB,
@@ -1453,7 +1147,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 		const baseAdapter = createArgoCdPullFlowAdapter({
 			config: argoConfig,
-			http: harness.http,
+			http: world.http,
 			credentials: staticCredentials,
 			resolvePlan: (ctx) => ({
 				files: [
@@ -1476,10 +1170,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				input: Parameters<typeof baseAdapter.observePullRequest>[0],
 			) =>
 				Effect.suspend(() => {
-					const pr = harness.state.prs.get(input.prId);
-					if (pr?.state === "open") {
-						harness.closePr(input.prId);
-					}
+					if (world.phase() === "opened") world.enter("closed");
 					return baseAdapter.observePullRequest(input);
 				}),
 		};
@@ -1603,11 +1294,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						stageView.currentFreightDigest === goodDigest,
 				);
 
-				harness.state.argoByApp.set("checkout-prod-us", {
-					syncStatus: "Synced",
-					healthStatus: "Degraded",
-					revision: "sha-init-0",
-				});
+				world.enter("degraded");
 				yield* client.RequestStagePromotion({
 					aggregateId: directStage,
 					deliveryRunId: degradedRun,
@@ -1631,18 +1318,15 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		}
 		expect(outcome.degradedView?._tag).toBe("RolledBack");
 		if (outcome.degradedView?._tag === "RolledBack") {
-			expect(outcome.degradedView.rollbackRevision).not.toBeNull();
-			const restored = outcome.degradedView.rollbackRevision
-				? harness.state.commits
-						.get(outcome.degradedView.rollbackRevision)
-						?.get("env/prod/release.json")
-				: undefined;
-			expect(restored).toContain("run-good-base");
+			expect(outcome.degradedView.rollbackRevision).toBe("sha-commit-4");
+			expect(
+				sentBodies(world.calls, "POST", "/repos/acme/gitops/git/trees").at(-1),
+			).toContain("run-good-base");
 		}
 	});
 
 	it("routes across pluggable argo-cd, flux, and external octopus-deploy adapters and fails closed for unsupported targets or flow kinds", async () => {
-		const harness = createSimulatedGitAndArgoHarness();
+		const http = idlePullFlowTransport();
 		const argoCfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITHUB,
@@ -1657,12 +1341,12 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 
 		const argoAdapter = createArgoCdPullFlowAdapter({
 			config: argoCfg,
-			http: harness.http,
+			http,
 			credentials: staticCredentials,
 		});
 		const fluxAdapter = createFluxPullFlowAdapter({
 			config: fluxCfg,
-			http: harness.http,
+			http,
 			credentials: staticCredentials,
 		});
 
