@@ -32,7 +32,7 @@ import type {
 	SplitDnsConfig,
 	UsageEvent,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createTailscaleOverlay,
 	parseTenantTag,
@@ -418,17 +418,14 @@ describe("MagicDNS split DNS", () => {
 	});
 
 	it("says the control plane was skipped when no API key is set", async () => {
-		// Local acceptance only configures this node; the note is what tells an
-		// operator the tailnet itself was not updated.
-		const previous = process.env.TS_API_KEY;
-		delete process.env.TS_API_KEY;
+		vi.stubEnv("TS_API_KEY", undefined);
 		try {
 			const result = await overlay({
 				"dns --help": fail(),
 			}).net.configureMagicDns?.(config());
 			expect(result?.notes.join(" ")).toMatch(/TS_API_KEY.*unset/u);
 		} finally {
-			if (previous !== undefined) process.env.TS_API_KEY = previous;
+			vi.unstubAllEnvs();
 		}
 	});
 

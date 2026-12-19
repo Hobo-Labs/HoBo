@@ -137,6 +137,8 @@ export const NPM_INTERACTIONS = {
 	otp: "publish refused: the account enforces 2FA on writes (401 OTP challenge)",
 	publishedOver:
 		"publish refused: the version already exists (403 cannot publish over)",
+	publishedOverLatest:
+		"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
 	whollyUnpublished: "observe a package unpublished in its entirety",
 	stableBehind: "observe 1.2.3 tagged candidate while stable still names 1.2.2",
 	only124: "observe 1.2.4 holding every dist-tag",
@@ -259,6 +261,13 @@ export const NPM_SCENARIOS = {
 			[GET]: I.neverPublished,
 			[PUBLISH]: I.publishedOver,
 			[UNCACHED]: I.uncachedTampered,
+		},
+	}),
+	latestBehindCdn: lifecycle("latest-behind-cdn", {
+		"latest-behind-cdn": {
+			[GET]: I.neverPublished,
+			[PUBLISH]: I.publishedOverLatest,
+			[UNCACHED]: I.uncachedLatest,
 		},
 	}),
 	invisiblePublish: lifecycle("absent", { absent: ABSENT }),

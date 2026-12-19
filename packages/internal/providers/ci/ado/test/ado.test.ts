@@ -18,12 +18,21 @@ import {
 } from "../src/index.js";
 
 function stopProcessGroup(pid: number): void {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, "SIGKILL");
 	} catch (error) {
 		if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
 			throw error;
 	}
+}
+
+function parseCommandPid(text: string): number {
+	const pid = Number(text);
+	if (!/^\d+$/u.test(text) || !Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`command reported pid ${JSON.stringify(text)}`);
+	return pid;
 }
 
 const dirs: string[] = [];
@@ -188,7 +197,7 @@ describe("local ADO command runtime", () => {
 						argv: [
 							process.execPath,
 							"-e",
-							'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync("ready", String(process.pid)); setInterval(() => {}, 1000)',
+							'process.on("SIGTERM", () => {}); const fs = require("node:fs"); fs.writeFileSync("ready.partial", String(process.pid)); fs.renameSync("ready.partial", "ready"); setInterval(() => {}, 1000)',
 						],
 					},
 				],
@@ -211,7 +220,9 @@ describe("local ADO command runtime", () => {
 			const deadline = Date.now() + 3000;
 			while (commandPid === undefined) {
 				try {
-					commandPid = Number(await readFile(join(dir, "ready"), "utf8"));
+					commandPid = parseCommandPid(
+						await readFile(join(dir, "ready"), "utf8"),
+					);
 				} catch (error) {
 					if (
 						!(

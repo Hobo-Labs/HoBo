@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -10,7 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseArgs } from "node:util";
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { launchDevInDevenv } from "../src/dev-devenv.js";
 
 const entry = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const launcher = new URL("../dist/dev-devenv.js", import.meta.url).href;
@@ -79,8 +84,7 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 		expect(result.status).toBe(17);
 		expect(result.stdout.trim().split("\n")).toEqual([
 			project,
-			"--profile",
-			"pg",
+			"--profile=pg",
 			"shell",
 			"--",
 			process.execPath,
@@ -94,6 +98,39 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 			"--cwd",
 			project,
 		]);
+	}, 60_000);
+
+	it("hands devenv any profile name as the value of --profile", async () => {
+		const received = join(project, "received");
+		configure(`printf '%s\\0' "$@" > '${received}'`);
+		vi.stubEnv("PATH", bin);
+		try {
+			await fc.assert(
+				fc.asyncProperty(
+					fc
+						.oneof(
+							fc.constantFrom("-", "--", "--help", "-q", "shell"),
+							fc.string().map((tail) => `-${tail}`),
+							fc.string(),
+						)
+						.filter((profile) => !profile.includes("\0")),
+					async (profile) => {
+						expect(await launchDevInDevenv(project, profile, ["dev"])).toBe(0);
+						const { values, positionals } = parseArgs({
+							args: readFileSync(received, "utf8").split("\0").slice(0, -1),
+							options: { profile: { type: "string" } },
+							strict: true,
+							allowPositionals: true,
+						});
+						expect(values.profile).toBe(profile);
+						expect(positionals[0]).toBe("shell");
+					},
+				),
+				{ numRuns: 40 },
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	}, 60_000);
 
 	it("refuses a project with no devenv configuration", () => {

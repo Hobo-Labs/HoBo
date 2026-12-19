@@ -10,12 +10,12 @@ import {
 } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import { renderNamedBindleImports } from "../../../../runtime/wit/src/named-bindings.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { messagingBudget } from "./support/messaging-budget.js";
 

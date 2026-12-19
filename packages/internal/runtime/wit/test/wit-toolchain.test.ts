@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import pact from "../contracts/pacts/wit-contract-registry.pact.json";
 import {
 	buildComponentManifest,
-	compareForwardReverse,
-	compareSurfaces,
 	extractComponentSurface,
 	extractWitContract,
+	forwardReverseParity,
 	loadToolchainLock,
 	parseInterfacePin,
+	surfaceParityReport,
 	verifyVendoredWit,
 	WitDigestMismatchError,
 } from "../src/index.js";
@@ -62,7 +62,7 @@ describe("@hobo/runtime-wit contract registry pact", () => {
 			imports: ["workflow", "crypto"],
 			exports: [],
 		});
-		const report = compareSurfaces(forward, reverse);
+		const report = surfaceParityReport(forward, reverse);
 		expect(report.parity).toBe("drifted");
 		expect(report.driftedImports).toEqual(["actor", "crypto"]);
 	});
@@ -293,7 +293,7 @@ describe("forward/reverse surface parity", () => {
 			exports: [],
 		};
 		const manifest = buildComponentManifest(declared, surface);
-		const report = compareForwardReverse(declared, manifest);
+		const report = forwardReverseParity(declared, manifest);
 		expect(report.ok).toBe(true);
 		expect(report.report.parity).toBe("matched");
 		for (const missing of [
@@ -304,7 +304,7 @@ describe("forward/reverse surface parity", () => {
 				...surface,
 				imports: surface.imports.filter((name) => name !== missing),
 			});
-			expect(compareForwardReverse(declared, incomplete).ok).toBe(false);
+			expect(forwardReverseParity(declared, incomplete).ok).toBe(false);
 		}
 	});
 
@@ -367,7 +367,7 @@ describe("forward/reverse surface parity", () => {
 			imports: ["workflow", "crypto"],
 			exports: [],
 		});
-		const report = compareSurfaces(forward, reverse);
+		const report = surfaceParityReport(forward, reverse);
 		expect(report.parity).toBe("drifted");
 		expect(report.driftedImports).toEqual(["data", "crypto"]);
 	});

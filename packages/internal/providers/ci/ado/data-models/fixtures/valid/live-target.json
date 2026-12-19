@@ -4,7 +4,6 @@
   "pipelineId": 7,
   "refName": "refs/heads/main",
   "sourceVersion": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "tokenEnv": "ADO_PAT",
-  "authentication": "pat",
-  "timeoutSeconds": 600
+  "timeoutSeconds": 600,
+  "credentialRef": "owner://ADO_PAT"
 }
