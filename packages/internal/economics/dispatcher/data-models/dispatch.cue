@@ -36,8 +36,15 @@ package data_models
 	concurrency_slots?: int & >=0 & <=1
 }
 
+#ReservationOwnerRecord: {
+	subject:   string & !=""
+	tenant:    string & !=""
+	namespace: string & !=""
+}
+
 #ReservationRecord: {
 	reservation_id:         string & !=""
+	owner:                  #ReservationOwnerRecord
 	provider_id:            string & !=""
 	dimension:              string & !=""
 	units:                  number & >0

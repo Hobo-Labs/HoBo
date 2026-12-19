@@ -41,17 +41,19 @@ function stand(
 	} = {},
 ) {
 	let now = 1_800_000_000_000;
-	let owner = "account" in options ? options.account : account;
+	let configured = "account" in options ? options.account : account;
 	const revoked = new Set<string>();
+	let owner = options.owner;
+	let installationOwnerId = 42;
 	const answers = [
 		...(options.answers ?? [{ error: "authorization_pending" }]),
 	];
 	const calls: string[] = [];
 	const bodies: string[] = [];
-	const installationAccount =
+	const installationAccount = () =>
 		options.owner === "org-admin" || options.owner === "org-member"
 			? { id: 77, login: "Org", type: "Organization" }
-			: { id: 42, login: "owner", type: "User" };
+			: { id: installationOwnerId, login: "owner", type: "User" };
 	const fetch = async (
 		input: string | URL | Request,
 		init?: RequestInit,
@@ -78,8 +80,18 @@ function stand(
 			});
 		if (url.href === "https://api.github.com/user/memberships/orgs/Org")
 			return Response.json({
-				role: options.owner === "org-admin" ? "admin" : "member",
+				role: owner === "org-admin" ? "admin" : "member",
 				state: "active",
+			});
+		if (
+			url.href === "https://api.github.com/orgs/Org/memberships/owner" &&
+			new Headers(init?.headers).get("authorization") ===
+				`Bearer ${INSTALLATION_TOKEN}`
+		)
+			return Response.json({
+				role: owner === "org-admin" ? "admin" : "member",
+				state: "active",
+				user: { id: 42 },
 			});
 		if (url.pathname === "/applications/Iv1.relay/token")
 			return new Response(null, { status: 204 });
@@ -94,7 +106,7 @@ function stand(
 			request: async () => new Response(null, { status: 404 }),
 			appRequest: async (path) => {
 				if (path === "/app/installations/10")
-					return Response.json({ account: installationAccount });
+					return Response.json({ account: installationAccount() });
 				if (path === "/repos/Org/Repo/installation")
 					return Response.json({ id: 10 });
 				if (path === "/repos/Other/Repo/installation")
@@ -104,7 +116,7 @@ function stand(
 		},
 		installationToken: async (id) =>
 			id === 10 ? INSTALLATION_TOKEN : Promise.reject(new Error("no")),
-		account: async () => owner,
+		account: async () => configured,
 		families: {
 			spend: async () => "first",
 			revoke: async (family) => {
@@ -124,7 +136,7 @@ function stand(
 				signedOut.sessionsIssuedBeforeMs,
 				now + 1,
 			);
-			owner = { ...signedOut, sessionsIssuedBeforeMs };
+			configured = { ...signedOut, sessionsIssuedBeforeMs };
 			return sessionsIssuedBeforeMs;
 		},
 		fetch,
@@ -161,6 +173,10 @@ function stand(
 		revoke: (family: string) => revoked.add(family),
 		advance: (ms: number) => {
 			now += ms;
+		},
+		demote: () => {
+			owner = "org-member";
+			installationOwnerId = 43;
 		},
 	};
 }
@@ -328,8 +344,8 @@ describe("the relay's owner sign-in", () => {
 });
 
 describe("credentials for a signed-in session", () => {
-	async function session() {
-		const relay = stand({ answers: confirmed.slice(1) });
+	async function session(owner: Owner = "user") {
+		const relay = stand({ owner, answers: confirmed.slice(1) });
 		const { token } = await signIn(relay);
 		return {
 			relay,
@@ -488,6 +504,29 @@ describe("credentials for a signed-in session", () => {
 		relay.revoke(family);
 		expect(await relay.login.authenticate(`Bearer ${scoped}`)).toBeUndefined();
 		expect(await relay.login.authenticate(`Bearer ${plain}`)).toEqual(account);
+	});
+
+	it("rechecks that the session's owner still administers the installation", async () => {
+		for (const owner of ["user", "org-admin"] as const) {
+			const { relay, bearer } = await session(owner);
+			const body = { ref: "github-app://Org/Repo", scope: "s" };
+			expect(
+				(await relay.post(RELAY_OWNER_CREDENTIALS_PATH, body, bearer)).status,
+			).toBe(200);
+			relay.demote();
+			expect(
+				await relay.post(RELAY_OWNER_CREDENTIALS_PATH, body, bearer),
+			).toMatchObject({ status: 403, json: { error: "not_owner" } });
+			expect(
+				(
+					await relay.post(
+						RELAY_OWNER_CREDENTIALS_PATH,
+						{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "s" },
+						bearer,
+					)
+				).json,
+			).toEqual({ error: "not_owner" });
+		}
 	});
 
 	it("refuses without a session, with a forged one, and once it expired", async () => {

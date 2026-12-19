@@ -225,7 +225,7 @@ export function parseFanoutPlan(
 				fanout.progressDeadlineMs > 0n
 					? Number(fanout.progressDeadlineMs)
 					: CD_DEFAULTS.fanoutProgressDeadlineMs,
-			rollbackOnHalt: fanout.rollbackOnHalt,
+			rollbackOnHalt: fanout.rollbackOnHalt === true,
 			groups: ordered,
 			campIds: ordered.flatMap((group) => group.campIds),
 		},

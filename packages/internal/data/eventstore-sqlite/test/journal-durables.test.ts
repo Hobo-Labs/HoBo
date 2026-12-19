@@ -270,6 +270,64 @@ describe("leaseMessages", () => {
 		).toEqual([]);
 		j.close();
 	});
+
+	it("does not re-lease a live lease when now is written to the second", () => {
+		const { j } = seeded();
+		const lease = {
+			queueName: "q",
+			maxMessages: 1,
+			visibilityTimeoutMs: 500,
+		};
+		expect(
+			j.leaseMessages({ ...lease, leaseId: "w1", leaseFence: 1n }),
+		).toHaveLength(1);
+		expect(
+			j.leaseMessages({
+				...lease,
+				leaseId: "w2",
+				leaseFence: 2n,
+				now: "2026-07-27T12:00:00Z",
+			}),
+		).toEqual([]);
+		j.close();
+	});
+
+	it("refuses a now or availableAt that is not an ISO-8601 instant", () => {
+		const { j } = seeded();
+		expect(() =>
+			j.leaseMessages({
+				queueName: "q",
+				maxMessages: 1,
+				visibilityTimeoutMs: 500,
+				leaseId: "w1",
+				leaseFence: 1n,
+				now: "soon",
+			}),
+		).toThrowError(/now must be an ISO-8601 instant/u);
+		expect(() =>
+			j.enqueueMessage({
+				queueName: "q",
+				idempotencyKey: "k2",
+				body: {},
+				availableAt: "+010000-01-01T00:00:00.000Z",
+			}),
+		).toThrowError(/availableAt must be an ISO-8601 instant/u);
+		j.close();
+	});
+
+	it("refuses a message limit SQLite would treat as unbounded", () => {
+		const { j } = seeded();
+		expect(() =>
+			j.leaseMessages({
+				queueName: "q",
+				maxMessages: -1,
+				visibilityTimeoutMs: 500,
+				leaseId: "w1",
+				leaseFence: 1n,
+			}),
+		).toThrowError(/maxMessages must be a positive safe integer/u);
+		j.close();
+	});
 });
 
 describe("completeMessage is fenced", () => {
