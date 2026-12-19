@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -14,6 +15,7 @@ import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 } from "@hobo/ci-core/runner-order/testing";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	type AutoRetryDeps,
@@ -499,18 +501,18 @@ describe("autoRetryRun", () => {
 });
 
 describe("job.retried record", () => {
-	const fixtures = new URL(
-		"../../../../ci/core/data-models/fixtures/job_retried/",
+	const fixtures = repoPath(
 		import.meta.url,
+		"packages/internal/ci/core/data-models/fixtures/job_retried",
 	);
 
 	it("parses every valid fixture and rejects every invalid one", () => {
-		const valid = readdirSync(new URL("valid/", fixtures));
-		const invalid = readdirSync(new URL("invalid/", fixtures));
+		const valid = readdirSync(join(fixtures, "valid"));
+		const invalid = readdirSync(join(fixtures, "invalid"));
 		expect(valid.length).toBeGreaterThan(3);
 		for (const name of valid) {
 			const row = parseJobRetried(
-				readFileSync(new URL(`valid/${name}`, fixtures), "utf8"),
+				readFileSync(join(fixtures, "valid", name), "utf8"),
 			);
 			expect(Object.isFrozen(row), name).toBe(true);
 			expect(parseJobRetried(jobRetriedJson(row)), name).toEqual(row);
@@ -519,7 +521,7 @@ describe("job.retried record", () => {
 			expect(
 				() =>
 					parseJobRetried(
-						readFileSync(new URL(`invalid/${name}`, fixtures), "utf8"),
+						readFileSync(join(fixtures, "invalid", name), "utf8"),
 					),
 				name,
 			).toThrow();

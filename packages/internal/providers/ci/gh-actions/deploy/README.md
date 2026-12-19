@@ -337,7 +337,10 @@ registry access and storage lifecycle remain operator-managed infrastructure.
 ## Box worker deps image
 
 Run `scripts/isolated-worker-daemon.mts` from a checkout that tracks HoBo's default
-branch. The daemon reads that checkout's head on startup and every
+branch. Before it starts, the daemon builds `@hobo/ci-gh-actions` with turbo
+(skip this with `HOBO_CI_WORKER_BUILD=0`), passing `HOBO_TURBO_CONCURRENCY` as a single
+`--concurrency=<value>` argument (default `100%`), so a value starting with `-` is never
+read as another turbo flag. The daemon reads that checkout's head on startup and every
 `HOBO_CI_DEPS_POLL_MS` (default `300000`), recomputing the deps key only when the
 head changes. The checkout defaults to the repository containing the daemon script,
 independent of the service manager's working directory; set `HOBO_CI_DEPS_ROOT` to

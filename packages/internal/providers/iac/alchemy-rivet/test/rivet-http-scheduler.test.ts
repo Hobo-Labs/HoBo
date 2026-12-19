@@ -1,3 +1,4 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { parseIsoInstant, parseScheduleId } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
@@ -5,8 +6,6 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
 import { fixtureProviders } from "./support/preview-fixture.js";
