@@ -26,6 +26,7 @@ import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGunzip, createZstdDecompress } from "node:zlib";
+import { resolveInside } from "../../packages/internal/core/kernel/src/contained-path.ts";
 
 import {
 	isArray,
@@ -526,14 +527,19 @@ function applyWhiteout(payload: string, relative: string): boolean {
 	if (base !== ".wh..wh..opq" && !base.startsWith(".wh.")) return false;
 	rejectSymlinkedAncestor(payload, relative);
 	if (base === ".wh..wh..opq") {
-		const target = dir ? join(payload, dir) : payload;
+		const target = dir ? resolveInside(payload, dir) : payload;
 		mkdirSync(target, { recursive: true });
 		for (const name of readdirSync(target)) {
 			rmSync(join(target, name), { recursive: true, force: true });
 		}
 		return true;
 	}
-	removePath(join(payload, dir, base.slice(".wh.".length)));
+	const hidden = base.slice(".wh.".length);
+	const parent = dir ? resolveInside(payload, dir) : resolve(payload);
+	const target = resolveInside(payload, dir ? `${dir}/${hidden}` : hidden);
+	if (target === parent)
+		throw new Error(`deps layer whiteout names its own directory: ${relative}`);
+	removePath(target);
 	return true;
 }
 
@@ -628,8 +634,11 @@ export async function extractDepsTar(
 		for (const link of hardlinks) {
 			rejectSymlinkedAncestor(payloadDir, link.relative);
 			rejectSymlinkedAncestor(payloadDir, link.target);
-			const target = join(payloadDir, link.target);
-			const dest = join(payloadDir, link.relative);
+			const target = resolveInside(payloadDir, link.target);
+			const dest = resolveInside(payloadDir, link.relative, {
+				kind: "hardlink",
+				target: link.target,
+			});
 			removePath(dest);
 			mkdirSync(dirname(dest), { recursive: true });
 			linkSync(target, dest);
@@ -675,7 +684,14 @@ export async function extractDepsTar(
 			member = { kind: "skip", relative: "", link: "", mode };
 			return;
 		}
-		const dest = relative === "" ? payloadDir : join(payloadDir, relative);
+		const dest =
+			relative === ""
+				? payloadDir
+				: resolveInside(
+						payloadDir,
+						relative,
+						flag === "2" ? { kind: "symlink", target: link } : undefined,
+					);
 		if (flag === "5" || relative === "") {
 			rejectSymlinkedAncestor(payloadDir, relative);
 			mkdirSync(dest, { recursive: true });
