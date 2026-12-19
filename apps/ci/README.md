@@ -79,7 +79,10 @@ locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
-even if another credential is available. Owner-selection currency is checked
+even if another credential is available. Its loopback redirect listener answers
+through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
+a non-loopback `Host`, another port or a foreign `Origin` cannot complete the
+sign-in. Owner-selection currency is checked
 again after reading the locator. A selection change immediately after a store
 mutation marks that write uncertain instead of hiding its committed outcome.
 A failed write is marked uncertain only when the provider may have taken it
@@ -115,7 +118,11 @@ The intended relay connection reads credentials with its own workload identity
 For a remote owner hand-off, an existing 1Password service account can be
 connected through the private owner form. Its credential stays in the scoped
 owner session and is used by the in-process SDK; the remote path does not run
-the 1Password CLI with owner information in its arguments. Provisioning and
+the 1Password CLI with owner information in its arguments. When `op` is
+missing on Linux or Windows, HoBo downloads 1Password's official zip through its
+egress proxy with `fetchPinned` from `@hobo/core/fetch-pinned`, against the
+sha256 in `ONE_PASSWORD_CLI_SHA256`, and unzips it only when the digest matches;
+a platform with no pin is refused. Provisioning and
 every reuse authenticate the token and verify that its only accessible vault is
 the configured vault. HoBo also bounds reuse to 24 hours after provisioning;
 missing, expired, or later-dated reuse leases are refused before the SDK client
@@ -134,7 +141,8 @@ chosen in that form, and a refusal names neither the organizations nor a
 self-hosted server address.
 
 When updating an existing 1Password item, HoBo preserves its other metadata and
-refuses the update if the item changed since it was read. Displayed 1Password
+refuses the update if the item changed since it was read or names one field
+(id and section) twice, even with the same value. Displayed 1Password
 references point to the item's `password` field.
 
 Configuration is a **ceremony**, not a list of environment variables, and it

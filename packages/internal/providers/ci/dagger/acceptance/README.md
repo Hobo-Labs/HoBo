@@ -27,6 +27,8 @@ pnpm --filter @hobo/ci-dagger test:acceptance \
 `--version` changes the exact CLI version pin; the fixture declares a minimum
 engine version of v1.0.0-beta.21. `--engine` accepts the same non-Cloud transports
 as production configuration. The pretest shim builds the package with Turbo.
+The harness passes the Dagger path to the compiled CLI as `--dagger=<path>`, so
+a path that starts with `-` stays the option's value.
 
 The scenarios verify:
 

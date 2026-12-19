@@ -122,3 +122,7 @@ and provider-strategy contract coverage.
 
 The foundation layer also refreshes the root lockfile; `pnpm run install:check`
 verifies that current trunk plus these workspaces installs frozen.
+
+## Ordering
+
+One-time actions expire by instant: a clock reading that is not a finite instant is refused rather than treated as not expired.

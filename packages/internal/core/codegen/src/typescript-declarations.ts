@@ -7,15 +7,37 @@ import {
 	sep,
 } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { textDigest } from "ts-autocode-grounding";
 import type ts from "typescript";
 import { typescript } from "./lazy-typescript.js";
-import { type CodegenArtifact, CodegenArtifactSchema } from "./types.js";
+import {
+	type CodegenArtifact,
+	CodegenArtifactSchema,
+	CodegenError,
+} from "./types.js";
 
 type HostFactory = (
 	options: ts.CompilerOptions,
 	files: ReadonlyMap<string, string>,
 ) => ts.CompilerHost;
+
+function sourceTextsByPath(program: ts.Program): ReadonlyMap<string, string> {
+	const collected = collectUnique(
+		program.getSourceFiles(),
+		(source) => resolve(source.fileName),
+		(first, second) => first.text === second.text,
+	);
+	if (collected.kind === "conflict")
+		throw new CodegenError(
+			"HOBO_CODEGEN_SOURCE_PARSE",
+			"Two program source files with different text resolve to one path",
+			{ path: collected.error.key },
+		);
+	const texts = new Map<string, string>();
+	for (const [path, source] of collected.entries) texts.set(path, source.text);
+	return texts;
+}
 
 function within(root: string, file: string): boolean {
 	const path = relative(root, file);
@@ -134,11 +156,7 @@ export function emitSourceDeclarationGraph(
 			declarationPath(root, generatedRoot, source),
 		]),
 	);
-	const files = new Map(
-		program
-			.getSourceFiles()
-			.map((source) => [resolve(source.fileName), source.text]),
-	);
+	const files = sourceTextsByPath(program);
 	let common = root;
 	for (const source of sources)
 		while (!within(common, source.fileName)) common = dirname(common);
@@ -334,11 +352,7 @@ export function emitGeneratedDeclarations(
 	sourceDeclarationPaths: ReadonlyMap<string, string>,
 	hostFactory: HostFactory,
 ): readonly CodegenArtifact[] {
-	const files = new Map(
-		program
-			.getSourceFiles()
-			.map((source) => [resolve(source.fileName), source.text]),
-	);
+	const files = new Map(sourceTextsByPath(program));
 	const roots = artifacts.filter((artifact) =>
 		/(?<!\.d)\.[cm]?ts$/u.test(artifact.path),
 	);

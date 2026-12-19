@@ -227,3 +227,22 @@ test("parseCapturedSpan rejects unfinished spans and bad timestamps", () => {
 		);
 	}
 });
+
+test("parseCapturedSpan keeps a __proto__ attribute as data", () => {
+	const span = parseCapturedSpan({
+		traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+		spanId: "00f067aa0ba902b7",
+		name: "agent.step",
+		kind: "AGENT",
+		startTime: "2026-07-25T12:00:00.000Z",
+		endTime: "2026-07-25T12:00:01.000Z",
+		attributes: JSON.parse(
+			'{"__proto__":"x","openinference.span.kind":"AGENT"}',
+		),
+		status: { code: "OK" },
+	});
+	assert.deepEqual(Object.entries(span.attributes), [
+		["__proto__", "x"],
+		["openinference.span.kind", "AGENT"],
+	]);
+});

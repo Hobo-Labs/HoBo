@@ -7,7 +7,7 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install --locked` with the user's global mise config set aside (`MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml`). `--locked` keeps `mise.lock` as committed: without it, a local mise older or newer than the pinned one rewrites the lockfile on every setup. Setting the global config aside keeps personal tools from the dotfiles, which are not in `mise.lock`, out of the locked install.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install --locked` with the user's global mise config set aside (`MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml`). `--locked` keeps `mise.lock` as committed: without it, a local mise older or newer than the pinned one rewrites the lockfile on every setup. Setting the global config aside keeps personal tools from the dotfiles, which are not in `mise.lock`, out of the locked install. `scripts/test/dev-env-bootstrap.test.ts` runs the bootstrap against a fake mise and checks that it trusts the checkout and installs with `--locked`.
 
 The tool doctor checks all tracked CUE files with the pinned formatter. After a
 CUE upgrade, run `git ls-files -z '*.cue' | xargs -0 cue fmt` using the pinned
@@ -97,7 +97,7 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 
 ## Devcontainer
 
-- **Image** — install mise via `https://mise.run` in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
+- **Image** — install mise from the versioned installer (`https://mise.jdx.dev/v<version>/install.sh`, checked with `sha256sum -c` against a pinned digest) in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
 - **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
 - **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles` when published, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.
 

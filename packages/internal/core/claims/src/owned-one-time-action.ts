@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	authorizeUse,
 	createCapabilityMint,
@@ -137,7 +138,7 @@ export function createOwnedOneTimeActionStore(
 					"a one-time action needs whole-millisecond times",
 				);
 			}
-			if (input.expiresAt <= input.now) {
+			if (compareInstants(instant(input.expiresAt), instant(input.now)) <= 0) {
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
 					"a one-time action needs an expiry after now",
@@ -226,7 +227,7 @@ export function createOwnedOneTimeActionStore(
 			}
 			let removed = 0;
 			for (const [id, stored] of actions) {
-				if (stored.expiresAt <= now) {
+				if (compareInstants(instant(stored.expiresAt), instant(now)) <= 0) {
 					actions.delete(id);
 					auditLog.push({ id, outcome: "expired", at: now });
 					removed += 1;

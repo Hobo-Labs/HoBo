@@ -170,17 +170,16 @@ export function createTailscaleApiClient(
 function normalizeSplit(
 	data: Record<string, string[] | readonly string[]>,
 ): TailscaleSplitDnsMap {
-	const out: Record<string, readonly string[]> = {};
+	const entries: [string, readonly string[]][] = [];
 	for (const [k, v] of Object.entries(data ?? {})) {
-		if (Array.isArray(v)) out[k] = [...v];
+		if (Array.isArray(v)) entries.push([k, [...v]]);
 	}
-	return out;
+	return Object.fromEntries(entries);
 }
 
 function asMutable(map: TailscaleSplitDnsMap) {
-	const out: { [domain: string]: string[] } = {};
-	for (const [k, v] of Object.entries(map)) {
-		out[k] = [...v];
-	}
+	const out: { [domain: string]: string[] } = Object.fromEntries(
+		Object.entries(map).map(([k, v]) => [k, [...v]]),
+	);
 	return out;
 }
