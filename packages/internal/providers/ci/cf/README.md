@@ -28,6 +28,12 @@ pinned Sandbox image with your project's toolchain **before preparation**.
 Preparation appends one `COPY` line for the source archive as its own line
 after your Dockerfile's trimmed text.
 
+Local mode runs inside a HoBo checkout: the runtime starts its server from
+TypeScript source with the repository's `scripts/lib/ts-loader.mts`, which it
+finds relative to its own module. Its scripts and tests find repository files
+through `@hobo/repo-root`, a dev dependency, because the package boundary check
+refuses a runtime import of tooling.
+
 `local:run` prepares committed source, starts its private local runtime, submits
 one native Workflow, waits for its actual terminal result, verifies artifact
 hashes, exports artifacts and stops its Worker/process group and all owned Docker
