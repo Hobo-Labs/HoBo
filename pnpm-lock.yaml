@@ -3339,6 +3339,13 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../../fleet/core
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/npm-signer:
     dependencies:

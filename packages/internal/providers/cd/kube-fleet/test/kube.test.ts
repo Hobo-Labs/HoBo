@@ -2,19 +2,28 @@
 // the plan-resource → object parse boundary.
 
 import { create } from "@bufbuild/protobuf";
-import type { TransportRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import type { JsonObject } from "@hobo/core";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import type { ChaosInjection } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { parseKubeHub } from "../src/config.js";
 import { HubKind, KubeAuth, KubeHubRecordSchema } from "../src/index.js";
+import { isJsonObject } from "../src/json.js";
 import { bearerFrom, createKubeApi, credentialScope } from "../src/kube/api.js";
 import { campSlug, renderObjects } from "../src/kube/objects.js";
 import {
 	credentials,
 	deployment,
+	HUB_TOKEN,
 	now,
 	resolvedSet,
 	volume,
 } from "./fixtures.js";
+import {
+	type KubeFleetPact,
+	loadKubeFleetPact,
+	pactReplays,
+} from "./support/pact-world.js";
 
 const kubeHub = (auth = KubeAuth.BEARER) =>
 	parseKubeHub(
@@ -28,32 +37,70 @@ const kubeHub = (auth = KubeAuth.BEARER) =>
 		}),
 	);
 
-function transport(status: number, body = "{}") {
-	const seen: TransportRequest[] = [];
-	const http = async (request: TransportRequest) => {
-		seen.push(request);
-		return { status, headers: {}, body };
-	};
-	return { http, seen };
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+const TEMPLATE = "/apis/apps/v1/namespaces/shop/deployments/web";
+const PROFILES =
+	"/apis/multicluster.x-k8s.io/v1alpha1/namespaces/fleet-system/clusterprofiles";
+
+function replay(
+	name: KubeFleetPact,
+	state: string,
+	faults: readonly ChaosInjection[] = [],
+) {
+	const pact = loadKubeFleetPact(name, [state]);
+	const opened = replays.open(pact, { faults });
+	const api = createKubeApi({
+		hub: kubeHub(),
+		http: opened.http,
+		credentials: credentials(),
+		now,
+	});
+	return { ...opened, api, pact };
 }
+
+function recordedBody(pact: PactDocument, method: string): JsonObject {
+	const body = pact.interactions.find((i) => i.request.method === method)
+		?.request.body;
+	if (!isJsonObject(body)) throw new Error(`no recorded ${method} body`);
+	return body;
+}
+
+function answering(status: number, body: string) {
+	return createKubeApi({
+		hub: kubeHub(),
+		http: async () => ({ status, headers: {}, body }),
+		credentials: credentials(),
+		now,
+	});
+}
+
+const watchFrom = (resourceVersion: string) => ({
+	resourceVersion,
+	allowWatchBookmarks: "true",
+	timeoutSeconds: "50",
+});
 
 describe("Kubernetes API client", () => {
 	it("sends the resolved bearer token in the Authorization header only, with bounded time and size", async () => {
-		const { http, seen } = transport(200, '{"kind":"Thing"}');
-		const creds = credentials("t0k3n");
+		const creds = credentials();
+		const { chaos, world } = replays.open(
+			loadKubeFleetPact("cd_kube_fleet_karmada", ["converged"]),
+		);
 		const api = createKubeApi({
 			hub: kubeHub(),
-			http,
+			http: chaos.transport,
 			credentials: creds,
 			now,
 		});
-		await api.get("/api/v1/namespaces/a/configmaps/b");
-		expect(seen[0]?.headers.authorization).toBe("Bearer t0k3n");
-		expect(seen[0]?.url).toBe(
-			"https://hub.example:6443/api/v1/namespaces/a/configmaps/b",
-		);
-		expect(seen[0]?.timeoutMs).toBe(15_000);
-		expect(seen[0]?.maxResponseBytes).toBeGreaterThan(0);
+		expect(await api.get(TEMPLATE)).toMatchObject({ kind: "Deployment" });
+		const [sent] = chaos.calls;
+		expect(sent?.headers.authorization).toBe(`Bearer ${HUB_TOKEN}`);
+		expect(sent?.url).toBe(`https://hub.example:6443${TEMPLATE}`);
+		expect(sent?.timeoutMs).toBe(15_000);
+		expect(sent?.maxResponseBytes).toBeGreaterThan(0);
+		expect(world.calls).toHaveLength(1);
 		expect(creds.calls).toEqual([["secret://kube/hub-a", "kube-api:hub-a"]]);
 	});
 
@@ -92,103 +139,97 @@ describe("Kubernetes API client", () => {
 	});
 
 	it.each([
-		[401, "kube-auth-failed"],
-		[403, "kube-auth-failed"],
-		[409, "kube-conflict"],
-		[422, "kube-response-invalid"],
-		[429, "kube-unavailable"],
-		[503, "kube-unavailable"],
-	])("maps HTTP %i to %s", async (status, code) => {
-		const { http } = transport(status, '{"message":"nope"}');
-		const api = createKubeApi({
-			hub: kubeHub(),
-			http,
-			credentials: credentials(),
-			now,
+		[401, "token-refused", "kube-auth-failed"],
+		[403, "list-forbidden", "kube-auth-failed"],
+	])("maps the recorded HTTP %i (%s) to %s", async (status, state, code) => {
+		const { api } = replay("cd_kube_fleet_cluster_profiles", state);
+		await expect(api.list(PROFILES, { limit: "500" })).rejects.toMatchObject({
+			code,
+			status,
 		});
-		await expect(
-			api.create("/api/v1/namespaces/a/configmaps", {}),
-		).rejects.toMatchObject({ code });
 	});
 
-	it("maps a transport failure to kube-unavailable and a 404 GET to undefined", async () => {
-		const failing = createKubeApi({
-			hub: kubeHub(),
-			http: async () => {
-				throw new Error("ECONNRESET");
-			},
-			credentials: credentials(),
-			now,
+	it("maps the recorded 409 AlreadyExists of a create to kube-conflict", async () => {
+		const { api, pact } = replay("cd_kube_fleet_karmada", "template-exists");
+		await expect(
+			api.create(
+				"/apis/apps/v1/namespaces/shop/deployments",
+				recordedBody(pact, "POST"),
+			),
+		).rejects.toMatchObject({ code: "kube-conflict", status: 409 });
+	});
+
+	it.each([
+		["rate-limited", 429],
+		["server-error", 500],
+	] as const)(
+		"maps a %s answer (HTTP %i) to kube-unavailable",
+		async (fault, status) => {
+			const { api } = replay("cd_kube_fleet_karmada", "converged", [
+				{ at: 0, fault },
+			]);
+			await expect(api.get(TEMPLATE)).rejects.toMatchObject({
+				code: "kube-unavailable",
+				status,
+			});
+		},
+	);
+
+	it("maps an HTTP 422 Invalid to kube-response-invalid with the server message", async () => {
+		await expect(
+			answering(422, '{"message":"nope"}').create(
+				"/api/v1/namespaces/a/configmaps",
+				{},
+			),
+		).rejects.toMatchObject({
+			code: "kube-response-invalid",
+			status: 422,
+			message: expect.stringContaining("(nope)"),
 		});
-		await expect(failing.get("/x")).rejects.toMatchObject({
+	});
+
+	it("maps a transport failure to kube-unavailable and a recorded 404 GET to undefined", async () => {
+		const failing = replay("cd_kube_fleet_karmada", "converged", [
+			{ at: 0, fault: "network-error" },
+		]);
+		await expect(failing.api.get(TEMPLATE)).rejects.toMatchObject({
 			code: "kube-unavailable",
 		});
-		const { http } = transport(404);
-		expect(
-			await createKubeApi({
-				hub: kubeHub(),
-				http,
-				credentials: credentials(),
-				now,
-			}).get("/x"),
-		).toBeUndefined();
+		const absent = replay("cd_kube_fleet_karmada", "first-converge");
+		expect(await absent.api.get(TEMPLATE)).toBeUndefined();
 	});
 
 	it("refuses a non-JSON body as kube-response-invalid", async () => {
-		const { http } = transport(200, "<html>proxy login</html>");
-		const api = createKubeApi({
-			hub: kubeHub(),
-			http,
-			credentials: credentials(),
-			now,
-		});
-		await expect(api.get("/x")).rejects.toMatchObject({
+		const { api, world } = replay("cd_kube_fleet_karmada", "converged", [
+			{ at: 0, fault: "malformed-body" },
+		]);
+		await expect(api.get(TEMPLATE)).rejects.toMatchObject({
 			code: "kube-response-invalid",
 		});
+		expect(world.calls).toHaveLength(1);
 	});
 
-	it("parses newline-delimited watch events and maps an expired resourceVersion to 410", async () => {
-		const events = [
-			'{"type":"ADDED","object":{"metadata":{"name":"a"}}}',
-			'{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"9"}}}',
-			"",
-		].join("\n");
-		const { http, seen } = transport(200, events);
-		const api = createKubeApi({
-			hub: kubeHub(),
-			http,
-			credentials: credentials(),
-			now,
-		});
-		const parsed = await api.watch("/apis/x/v1/things", {
-			resourceVersion: "5",
-			timeoutSeconds: "50",
-		});
-		expect(parsed.map((e) => e.type)).toEqual(["ADDED", "BOOKMARK"]);
-		expect(seen[0]?.url).toContain("watch=1");
-		expect(seen[0]?.timeoutMs).toBe(60_000);
-		const gone = transport(
-			200,
-			'{"type":"ERROR","object":{"kind":"Status","code":410,"message":"too old resource version"}}',
+	it("parses the recorded newline-delimited watch events and maps an expired resourceVersion to 410", async () => {
+		const { api, chaos } = replay(
+			"cd_kube_fleet_cluster_profiles",
+			"watch-then-expire",
+			[{ at: 2, fault: "malformed-body" }],
 		);
-		const api410 = createKubeApi({
-			hub: kubeHub(),
-			http: gone.http,
-			credentials: credentials(),
-			now,
-		});
-		await expect(api410.watch("/x", {})).rejects.toMatchObject({
-			code: "kube-conflict",
-			status: 410,
-		});
-		const bad = transport(200, '{"type":"WHAT","object":{}}');
+		const parsed = await api.watch(PROFILES, watchFrom("48211"));
+		expect(parsed.map((e) => e.type)).toEqual(["ADDED", "BOOKMARK", "DELETED"]);
+		expect(chaos.calls[0]?.url).toContain("watch=1");
+		expect(chaos.calls[0]?.timeoutMs).toBe(60_000);
+		await expect(api.watch(PROFILES, watchFrom("50003"))).rejects.toMatchObject(
+			{ code: "kube-conflict", status: 410 },
+		);
+		await expect(api.watch(PROFILES, watchFrom("48211"))).rejects.toMatchObject(
+			{ code: "kube-response-invalid" },
+		);
+	});
+
+	it("refuses a watch event of an unknown type", async () => {
 		await expect(
-			createKubeApi({
-				hub: kubeHub(),
-				http: bad.http,
-				credentials: credentials(),
-				now,
-			}).watch("/x", {}),
+			answering(200, '{"type":"WHAT","object":{}}').watch("/x", {}),
 		).rejects.toMatchObject({ code: "kube-response-invalid" });
 	});
 });
