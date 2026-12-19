@@ -25,7 +25,7 @@ From the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-outbox-lease
 ```
 
-The command runs focused real-code checks, fast-check generated histories, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and a weakened-model counterexample. Node and the installed workspace dependencies are required.
+The command runs focused real-code checks, fast-check generated histories, tla-next (through `@hobo/model-check`, with no JVM), and a weakened-model counterexample. Node and the installed workspace dependencies are required.
 
 ## Scope and evidence
 

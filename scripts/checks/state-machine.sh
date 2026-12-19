@@ -57,7 +57,7 @@ check_model() {
 	if (
 		cd "$model_dir" &&
 			timeout --kill-after=30s --signal=TERM "$FORMAL_MODEL_TIMEOUT_SEC" \
-				node "$repo_dir/scripts/lib/model-check.mts" \
+				node "$repo_dir/tools/model-check/src/model-check.mts" \
 				-workers 1 -fp 0 -lncheck final -metadir "$model_dir/states" \
 				-config "$model.cfg" "$model.tla"
 	) >"$model_dir/log" 2>&1; then
