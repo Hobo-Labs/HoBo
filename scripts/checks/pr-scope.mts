@@ -204,7 +204,7 @@ export function checkPrScope(
 					layers.push(...foldedLayers(other, [...floor, first]));
 				} else if (
 					!folded &&
-					tip !== "HEAD" &&
+					floor.length > 1 &&
 					!isAncestor(other, floor.slice(0, 1))
 				) {
 					own.paths = new Set(namesBetween(other, tip));
@@ -220,8 +220,7 @@ export function checkPrScope(
 	for (const { scope, from, paths } of diffs) {
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
-		const folding = !staged || parents.length > 0;
-		if (packages.size > 1 && scope === "PR" && folding && base !== undefined) {
+		if (packages.size > 1 && scope === "PR" && base !== undefined) {
 			const layers = foldedLayers("HEAD", [base]);
 			for (const parent of parents)
 				if (!isAncestor(parent, [base, "HEAD"]))

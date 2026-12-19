@@ -145,6 +145,8 @@ layer too. A layer that already contains its parent is checked by its net
 diff against that parent, so a stack folded into the bottom PR in one merge
 is still checked layer by layer. When you merge `main` into a stack, resolving
 a file that both `main` and the stack changed counts as its own layer.
+The hook checks an ordinary commit on the bottom PR of a folded stack the same
+way, layer by layer.
 
 ## Pull request expectations
 
@@ -171,7 +173,8 @@ names the layer to fix. It merges with merge commits only once both the reposito
 the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
 requires squashing, it merges each layer into the one below with a merge commit
 itself, top down, and then queues the `main`-based PR alone. When GitHub refuses to
-merge a single layer of a stack, it lands the remaining stack as one unit instead. The folded layers stay
+merge a single layer of a stack, it lands the remaining stack as one unit instead; it reads
+that refusal from the error text `gh api` prints. The folded layers stay
 merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
 fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
 failures on the same branch.
