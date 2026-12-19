@@ -61,6 +61,7 @@ describe("anti-slop/no-argv-option-injection", () => {
 			"38:45 operand",
 			"38:53 operand",
 			"43:33 rev-parse --verify",
+			"51:42 --import",
 		]);
 	});
 

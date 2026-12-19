@@ -42,3 +42,11 @@ export function openBrowser(url: string, windows: boolean): void {
 export function commitOf(rev: string): void {
 	spawnSync("git", ["rev-parse", "--end-of-options", rev]);
 }
+
+function repoPath(segment: string): string {
+	return segment;
+}
+
+export function verifyFrom(segment: string): void {
+	execFile(process.execPath, ["--import", repoPath(segment)]);
+}

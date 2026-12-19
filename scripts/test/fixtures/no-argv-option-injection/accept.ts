@@ -1,6 +1,7 @@
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 
 import { argvOperand } from "../../../lib/argv-operand.mts";
 
@@ -48,4 +49,10 @@ export function openBrowser(url: string, windows: boolean): void {
 export function commitOf(rev: string): void {
 	spawnSync("git", ["rev-parse", "--verify", "--end-of-options", rev]);
 	spawnSync("git", ["diff", "--end-of-options", rev]);
+}
+
+const LOADER = repoPath(import.meta.url, "scripts/lib/ts-loader.mts");
+
+export function verify(): void {
+	execFile(process.execPath, ["--import", LOADER, repoRoot(import.meta.url)]);
 }

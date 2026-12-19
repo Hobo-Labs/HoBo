@@ -19,6 +19,8 @@ const ABSOLUTE_MEMBERS = new Set(["execPath", "dirname", "filename"]);
 const ABSOLUTE_GLOBALS = new Set(["__dirname", "__filename"]);
 const ARGV_OPERAND_CONSTRUCTOR = "argvOperand";
 const ARGV_OPERAND_MODULE = /(?:^|\/)argv-operand(?:\.m?[jt]s)?$/u;
+const REPO_ROOT_MODULE = "@hobo/repo-root";
+const REPO_ROOT_CALLEES = new Set(["repoPath", "repoRoot"]);
 
 type Element = ESTree.Node | null;
 
@@ -75,14 +77,24 @@ function isChildProcessCallee(sourceCode: SourceCode, callee: ESTree.Node): bool
   return target !== undefined && target.type !== "SpreadElement" && CHILD_PROCESS_CALLEES.has(calleeName(target) ?? "");
 }
 
+function importSource(sourceCode: SourceCode, identifier: ESTree.Node & { name: string }): string | null {
+  const variable = resolveVariable(sourceCode, identifier);
+  const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
+  if (definition?.type !== "ImportBinding") return null;
+  const declaration = definition.parent;
+  return declaration?.type === "ImportDeclaration" ? String(declaration.source.value) : null;
+}
+
 function isArgvOperandCall(sourceCode: SourceCode, expression: ESTree.Node): boolean {
   if (expression.type !== "CallExpression" || expression.callee.type !== "Identifier") return false;
   if (expression.callee.name !== ARGV_OPERAND_CONSTRUCTOR) return false;
-  const variable = resolveVariable(sourceCode, expression.callee);
-  const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-  if (definition?.type !== "ImportBinding") return false;
-  const declaration = definition.parent;
-  return declaration?.type === "ImportDeclaration" && ARGV_OPERAND_MODULE.test(String(declaration.source.value));
+  return ARGV_OPERAND_MODULE.test(importSource(sourceCode, expression.callee) ?? "");
+}
+
+function isRepoRootCall(sourceCode: SourceCode, expression: ESTree.CallExpression): boolean {
+  const callee = expression.callee;
+  if (callee.type !== "Identifier" || !REPO_ROOT_CALLEES.has(callee.name)) return false;
+  return importSource(sourceCode, callee) === REPO_ROOT_MODULE;
 }
 
 function isAbsolutePath(sourceCode: SourceCode, node: ESTree.Node, seen: Set<ESTree.Node>): boolean {
@@ -112,7 +124,7 @@ function isAbsolutePath(sourceCode: SourceCode, node: ESTree.Node, seen: Set<EST
   if (expression.type === "CallExpression") {
     const name = calleeName(expression.callee);
     if (name === null) return false;
-    if (ABSOLUTE_PATH_CALLEES.has(name)) return true;
+    if (ABSOLUTE_PATH_CALLEES.has(name) || isRepoRootCall(sourceCode, expression)) return true;
     if (name === "resolve" && isPathModuleCall(expression.callee)) return true;
     if (PATH_JOINERS.has(name) && isPathModuleCall(expression.callee)) {
       const first = expression.arguments[0];
