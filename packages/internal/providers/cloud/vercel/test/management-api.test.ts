@@ -477,24 +477,23 @@ describe("both ownership facts are verified independently", () => {
 });
 
 describe("post-claim revocation and rotation", () => {
-	it("revokes every token known before the claim and tolerates a missing one", async () => {
+	it("refuses to report the sponsor's authority removed when a token answers 404", async () => {
 		const { transport, calls } = scriptedTransport([
 			ok(fixture("token.deleted.json")),
 			{ status: 404, headers: {}, body: "{}" },
 		]);
-		const result = await revokeSponsorAuthority(
-			transport,
-			sponsoringCredential(),
-			{
+		await expect(
+			revokeSponsorAuthority(transport, sponsoringCredential(), {
 				tokenIdsKnownBeforeClaim: [
 					"FAKEtokenid0000000000000",
 					"FAKEtokenidgone00000000",
 				],
 				evidenceRef: "evidence://vercel/revocation/FAKE",
-			},
-		);
-		expect(result.revokedTokenIds).toHaveLength(2);
-		expect(result.sponsorPrincipalRemoved).toBe(true);
+			}),
+		).rejects.toMatchObject({
+			code: "CLAIM_NOT_VERIFIED",
+			message: expect.stringMatching(/FAKEtokenidgone00000000/u),
+		});
 		expect(calls.map((call) => call.request.method)).toEqual([
 			"DELETE",
 			"DELETE",
@@ -513,7 +512,7 @@ describe("post-claim revocation and rotation", () => {
 		).rejects.toThrow(/tokens known before the claim/u);
 	});
 
-	it("treats an absent token as revoked rather than an error", async () => {
+	it("leaves a 404 unconfirmed rather than revoked", async () => {
 		const { transport } = scriptedTransport([
 			{ status: 404, headers: {}, body: "{}" },
 		]);
@@ -521,7 +520,7 @@ describe("post-claim revocation and rotation", () => {
 			revokeSponsoringToken(transport, sponsoringCredential(), {
 				tokenId: "gone",
 			}),
-		).resolves.toEqual({ tokenId: "gone", alreadyGone: true });
+		).resolves.toMatchObject({ kind: "unknown" });
 	});
 
 	it("rotates the database binding through a reference, never a value", () => {

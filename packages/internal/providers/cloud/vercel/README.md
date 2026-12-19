@@ -117,8 +117,12 @@ verification:
   claims-generator-side endpoint for this, so the port is the honest shape;
   the unverified case is `CLAIM_NOT_VERIFIED`, never an assumption.
 - **Sponsor authority removed** — `revokeSponsorAuthority` deletes every token
-  id known *before* the claim via `DELETE /v3/user/tokens/{tokenId}`;
-  already-gone tokens are success, not error.
+  id known *before* the claim via `DELETE /v3/user/tokens/{tokenId}`.
+  `revokeSponsoringToken` returns a `RevocationOutcome` from
+  `@hobo/core/revocation`: `revoked` only when Vercel answers 200 naming that
+  token id. A 404 is `unknown`, because Vercel answers the same for a token
+  another credential owns, and `revokeSponsorAuthority` then fails with
+  `CLAIM_NOT_VERIFIED` instead of reporting the sponsor's authority removed.
 - **Bindings rotated** — `rotateAssociatedResourceBinding` emits a new
   `SecretRef` and refuses plaintext credential material
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
@@ -441,7 +445,7 @@ setting is a deployment that does not match what was asked for.
   contract for the documented REST calls: create the transfer request, read
   `accountId` before and after the transfer, the forbidden read that means
   *unreachable by the sponsor*, the missing-`accountId` drift that fails closed,
-  and token revocation including the already-gone case.
+  and token revocation, including the 404 that stays unconfirmed.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
 - `contracts/provider-vercel-emulator-projects.pact.json` — a hand-authored

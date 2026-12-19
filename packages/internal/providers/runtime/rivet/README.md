@@ -22,6 +22,8 @@ actor state across an engine restart, and fail if the engine or an actor action
 fails. Journal reopen tests cover persisted-state replay and in-flight commands.
 They also exercise the distributed journal against the pinned upstream engine,
 including lease contention, durable appends, replay, actor sleep and wake.
+The live component test reads the WIT package, and `vitest.config.ts` the
+repository SQLite provider setup, through `repoPath` from `@hobo/repo-root`.
 
 Register `createRivetDistributedJournalActor(verifier)` in a RivetKit registry,
 and pass its client namespace, tenant, Camp and capability issuer to
@@ -39,6 +41,8 @@ it cannot fence a separate event store or external effects. The asynchronous
 journal does not yet implement the local host's durable inbox and outbox.
 The actor rejects a clock earlier than any time it has persisted; lease expiry
 also relies on the host's clock not moving backward between observations.
+
+Its tests and live fixtures import `@hobo/runtime-core` by name, never through `../` into its files.
 
 ## Fidelity
 

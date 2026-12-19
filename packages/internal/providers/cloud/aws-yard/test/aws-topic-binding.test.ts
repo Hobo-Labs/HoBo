@@ -1,7 +1,6 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createAwsBindleApplication } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import {

@@ -134,6 +134,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout of the tested merge so it can avoid a second repository download.
   The planner still packs lanes into buckets, which the jobs below run in
   order inside their own validation steps; no reusable workflow runs a bucket.
+  The checks the retired `lane-bucket.yml` `lane` job ran now run as lanes or
+  `hobo-ci.yml` steps: the offline sibling-pin check
+  (`bootstrap-siblings.mts --status --offline`) is the `pins-status` lane,
+  selected when `tools/pins/siblings.json`, `.gitmodules`, a gitlink or the
+  pins scripts change. `scripts/test/pins-wiring.test.ts` lists the seven
+  repository programs that job ran and fails when one is no longer run by
+  `hobo-ci.yml`, its composite actions, `ci:verify` or a pull request lane.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
@@ -165,6 +172,31 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
   The four validation jobs share one step list, so a step change reaches all
   of them.
+
+  On a merge group, every validation job except `validate-parts` first runs
+  `scripts/ci/merge-group-head.mts` (step `group-head`), right after checkout
+  and before preflight, the verified-tree lookup and the install. It reads
+  the pull request number from the `gh-readonly-queue/main/pr-<n>-<sha>` ref,
+  reads that pull request's current `head.sha` from REST
+  `repos/{owner}/{repo}/pulls/<n>` with the job's `GITHUB_TOKEN`
+  (`pull-requests: read`, which the validation jobs already hold), and
+  fails unless the group's tree equals
+  `git merge-tree --write-tree <group base> <current head>`. The failure names
+  the current head and the stale PR-side commit: the second parent of a
+  merge-commit group, or, for a squash-style group with only the base as
+  parent, every commit among the last 20 first-parent ancestors of the
+  current head that merges to the group's tree. Merge commits from `main`
+  often merge to the same tree, so a squash-style failure can name several.
+  This catches a group GitHub built from a head older than the pull request's
+  latest push, as merge group `a18022b718` was for #5792 (built from
+  `5740a32158` one second after `f5dd19bfe2` was pushed), on every enqueue
+  path: the UI, auto-merge and `stack:land`. Each queue entry has its own
+  merge group whose base already contains the entries ahead of it, so the
+  ref names one pull request and the check compares that one; the entries
+  ahead are checked by their own groups. It is a workflow step rather than a
+  lane because lanes run inside `ci:verify` after preflight and the install,
+  and a split plan runs them only on a second runner. The check cannot see a
+  pull request record that still lags when the job reads it.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
