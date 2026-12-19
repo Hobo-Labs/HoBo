@@ -1227,6 +1227,12 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
 
+`installInternalRouter` routes private hops by opening `globalThis.fetch` as a
+`propertyOverlay` from `@hobo/core/scoped-overlay`. Routers installed by
+overlapping hosts can be disposed in any order: the most recently installed
+router still open handles requests, and `fetch` is the original once all are
+disposed.
+
 Bindle dependencies declare the runtime they need:
 
 | Factory | Runtime required | Discovery |

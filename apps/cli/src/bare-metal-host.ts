@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { loadBindleDefinition } from "@hobo/commands";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import { propertyOverlay } from "@hobo/core/scoped-overlay";
 import { sanitizeDnsLabel } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import type { BindleDefinition } from "@hobo-labs/sdk";
@@ -262,10 +263,8 @@ export function installInternalRouter(
 			new Request(`http://component.local${restPath}`, requestInit),
 		);
 	};
-	globalThis.fetch = meshFetch;
-	return () => {
-		globalThis.fetch = previous;
-	};
+	const overlay = propertyOverlay(globalThis).open({ fetch: meshFetch });
+	return () => overlay.close();
 }
 
 async function listen(handler: FetchHandler, port: number): Promise<Server> {
