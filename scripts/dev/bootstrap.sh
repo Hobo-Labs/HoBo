@@ -83,4 +83,13 @@ if [[ -n "${MISE_INSTALL_PATH:-}" ]] || command -v mise >/dev/null 2>&1; then
 	eval "$(hobo_mise activate bash)" 2>/dev/null || true
 fi
 
-echo "bootstrap-dev: done (node=$(command -v node || echo missing), pnpm=$(command -v pnpm || echo missing), cue=$(command -v cue || echo missing))"
+SJQ_DEST="${HOME}/.local/bin"
+echo "sjq: installing the pinned release into ${SJQ_DEST}"
+INSTALL_DEST="$SJQ_DEST" PINS_FILE="$ROOT/.github/action-pins.env" \
+	bash "$ROOT/.github/actions/install-sjq/install-pinned-sjq.sh"
+case ":${PATH}:" in
+	*":${SJQ_DEST}:"*) ;;
+	*) export PATH="${SJQ_DEST}:${PATH}" ;;
+esac
+
+echo "bootstrap-dev: done (node=$(command -v node || echo missing), pnpm=$(command -v pnpm || echo missing), cue=$(command -v cue || echo missing), sjq=$(command -v sjq || echo missing))"
