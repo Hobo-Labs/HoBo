@@ -145,6 +145,9 @@ layer too. A layer that already contains its parent is checked by its net
 diff against that parent, so a stack folded into the bottom PR in one merge
 is still checked layer by layer. When you merge `main` into a stack, resolving
 a file that both `main` and the stack changed counts as its own layer.
+The hook checks an ordinary commit on the bottom PR of a folded stack the same
+way, layer by layer.
+CI checks the PR merged into `main` with the same layers as the PR itself.
 
 ## Pull request expectations
 

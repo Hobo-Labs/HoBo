@@ -77,6 +77,108 @@
 					}
 				]
 			}
+		},
+		{
+			"description": "enroll peer through the peers endpoint",
+			"request": {
+				"method": "POST",
+				"path": "/api/peers",
+				"body": { "name": "j1", "setupKey": "setup-key" }
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "peer-1",
+					"name": "j1",
+					"ip": "100.64.0.5",
+					"connected": true
+				}
+			}
+		},
+		{
+			"description": "update dns nameserver group",
+			"request": {
+				"method": "PUT",
+				"path": "/api/dns/nameservers/dns-1",
+				"body": {
+					"name": "hobo-acme",
+					"domains": ["hobo.test"]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "dns-1",
+					"name": "hobo-acme",
+					"nameservers": [{ "ip": "100.100.100.100" }],
+					"domains": ["hobo.test"],
+					"enabled": true
+				}
+			}
+		},
+		{
+			"description": "list dns nameserver groups on the older path",
+			"request": {
+				"method": "GET",
+				"path": "/api/dns/nameserver-groups"
+			},
+			"response": {
+				"status": 200,
+				"body": [
+					{
+						"id": "dns-1",
+						"name": "hobo-acme",
+						"nameservers": [{ "ip": "100.100.100.100" }],
+						"domains": ["hobo.test"],
+						"enabled": true
+					}
+				]
+			}
+		},
+		{
+			"description": "create a reusable setup key with the default expiry",
+			"request": {
+				"method": "POST",
+				"path": "/api/setup-keys",
+				"body": {
+					"name": "join",
+					"type": "reusable",
+					"expires_in": 86400,
+					"auto_groups": [],
+					"usage_limit": 0
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "setup-key-1",
+					"key": "A616097E-FCF0-48FA-9354-CA4A61142761",
+					"name": "join",
+					"type": "reusable",
+					"usage_limit": 0
+				}
+			}
+		},
+		{
+			"description": "create a one-off setup key that expires in a minute",
+			"request": {
+				"method": "POST",
+				"path": "/api/setup-keys",
+				"body": {
+					"name": "once",
+					"type": "one-off",
+					"expires_in": 60
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "setup-key-2",
+					"key": "0E4C4B8A-3B0D-4C9E-8F21-6D1A7C5B9E30",
+					"name": "once",
+					"type": "one-off"
+				}
+			}
 		}
 	],
 	"metadata": {

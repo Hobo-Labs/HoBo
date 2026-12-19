@@ -1,6 +1,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type OverlayJoinOptions, parseTenantId } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { loadPactDirectory } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { requirePact } from "../contracts/helpers/pact-fetch.js";
 import { createNetbirdOverlay } from "../src/overlay/netbird.js";
 import {
 	createTailscaleOverlay,
@@ -16,7 +21,7 @@ const STATUS_JSON = JSON.stringify({
 });
 const KEY_FLAG = "--auth-key=file:";
 
-function join(authKey?: string): OverlayJoinOptions {
+function joinOptions(authKey?: string): OverlayJoinOptions {
 	const base = {
 		tenantId: parseTenantId("acme"),
 		hostname: "laptop-1",
@@ -49,7 +54,7 @@ describe("tailscale join credential", () => {
 	it("is read by tailscale from a private file, never from argv, and the file is gone afterwards", async () => {
 		const seen: Seen[] = [];
 		const net = createTailscaleOverlay({ run: recordingRunner(seen) });
-		await net.join(join("tskey-auth-secret-value"));
+		await net.join(joinOptions("tskey-auth-secret-value"));
 
 		const up = seen.find((entry) => entry.args[0] === "up");
 		expect(up).toBeDefined();
@@ -78,7 +83,7 @@ describe("tailscale join credential", () => {
 				};
 			},
 		});
-		const result = await net.join(join("tskey-auth-secret-value"));
+		const result = await net.join(joinOptions("tskey-auth-secret-value"));
 		expect(result.notes.join(" ")).toContain("authkey expired");
 		expect(paths).toHaveLength(1);
 		expect(existsSync(paths[0] ?? "")).toBe(false);
@@ -86,7 +91,7 @@ describe("tailscale join credential", () => {
 
 	it("names the enrollment OverlayJoin, not an environment variable, when none is given", async () => {
 		const net = createTailscaleOverlay({ run: recordingRunner([]) });
-		const result = await net.join(join());
+		const result = await net.join(joinOptions());
 		const notes = result.notes.join(" ");
 		expect(notes).toMatch(/existing tailscale session/u);
 		expect(notes).toMatch(/OverlayJoin/u);
@@ -95,25 +100,33 @@ describe("tailscale join credential", () => {
 });
 
 describe("netbird join credential", () => {
-	function recordingFetch(seen: string[]): typeof fetch {
-		return async (input, init) => {
-			seen.push(
-				`${String(input)} ${String(init?.body ?? "")} ${new Headers(init?.headers).get("authorization") ?? ""}`,
-			);
-			return new Response(JSON.stringify({ id: "peer-1", ip: "100.80.0.2" }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
-		};
-	}
+	let world: PactWorld;
+
+	beforeEach(async () => {
+		const pacts = await loadPactDirectory(
+			join(dirname(fileURLToPath(import.meta.url)), "../contracts/pacts"),
+		);
+		world = pactBackedTransport(requirePact(pacts, "NetbirdManagementApi"));
+	});
+
+	afterEach(() => {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	});
 
 	it("enrolls only with the credential given to join", async () => {
-		const seen: string[] = [];
 		const net = createNetbirdOverlay({
 			managementUrl: "https://netbird.test",
-			fetchImpl: recordingFetch(seen),
+			fetchImpl: world.fetchImpl,
 		});
-		await net.join(join("nb-setup-one-off"));
-		expect(seen.join(" ")).toContain("nb-setup-one-off");
+		const result = await net.join({
+			...joinOptions("setup-key"),
+			hostname: "j1",
+		});
+		expect(world.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+			"POST /api/setup-keys/validate",
+		]);
+		expect(world.calls[0]?.body).toEqual({ key: "setup-key", name: "j1" });
+		expect(result.ready).toBe(true);
 	});
 });
