@@ -1,7 +1,0 @@
-{
-	"actionId": "check-drift",
-	"tool": "drift",
-	"server": "host:hobo",
-	"state": "done",
-	"text": "No drift found."
-}
