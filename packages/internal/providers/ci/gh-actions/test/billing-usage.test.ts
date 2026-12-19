@@ -9,7 +9,7 @@ import {
 	InMemoryRouteJournal,
 	minutesReaderConformance,
 } from "@hobo/ci-core/runner-order/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	actionsMinutesUsed,
 	GITHUB_INCLUDED_COMPUTE_SOURCE,
@@ -24,68 +24,24 @@ import {
 	InMemoryRunnerOrderSource,
 	testRelayJobMessage,
 } from "../src/runner-order-testing.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const BASE = "https://github.test";
 
-type Route = Readonly<{ status: number; body: string }>;
+const BILLING = loadPackagePact("github-billing-usage.pact.json");
+const worlds = pactWorlds();
 
-function github(routes: ReadonlyMap<string, Route>) {
-	const asked: string[] = [];
-	const fetcher: typeof fetch = async (input) => {
-		const url = new URL(String(input));
-		const path = `${url.pathname}${url.search}`;
-		asked.push(path);
-		const route = routes.get(path);
-		return new Response(route?.body ?? '{"message":"Not Found"}', {
-			status: route?.status ?? 404,
-		});
-	};
-	return { fetcher, asked };
-}
+afterEach(() => worlds.assertHonoured());
 
 const USAGE_PATH =
 	"/organizations/octo/settings/billing/usage?year=2026&month=11";
 
-function usageBody(grossUsd: readonly number[]): string {
-	return JSON.stringify({
-		usageItems: [
-			...grossUsd.map((grossAmount) => ({
-				date: "2026-11-02T00:00:00Z",
-				product: "actions",
-				sku: "actions_linux",
-				quantity: Math.round(grossAmount / 0.006),
-				unitType: "Minutes",
-				pricePerUnit: 0.006,
-				grossAmount,
-				discountAmount: grossAmount,
-				netAmount: 0,
-				organizationName: "octo",
-			})),
-			{
-				date: "2026-11-02T00:00:00Z",
-				product: "actions",
-				sku: "actions_storage",
-				quantity: 5,
-				unitType: "GigabyteHours",
-				pricePerUnit: 0.008,
-				grossAmount: 0.04,
-				discountAmount: 0,
-				netAmount: 0.04,
-				organizationName: "octo",
-			},
-		],
-	});
-}
-
-function reader(
-	routes: ReadonlyMap<string, Route>,
-	init: Partial<GithubMinutesReaderDeps> = {},
-) {
-	const fake = github(routes);
+function reader(init: Partial<GithubMinutesReaderDeps> = {}) {
+	const world = worlds.open(BILLING);
 	let now = NOW;
 	const minutes = new GithubMinutesReader({
-		fetch: fake.fetcher,
+		fetch: world.fetchImpl,
 		baseUrl: BASE,
 		token: async () => "ghs_test",
 		plan: undefined,
@@ -96,20 +52,13 @@ function reader(
 	});
 	return {
 		minutes,
-		asked: fake.asked,
+		world,
+		asked: () => world.calls.map((call) => call.path),
 		advance: (ms: number) => {
 			now += ms;
 		},
 	};
 }
-
-const TEAM_ORG = new Map<string, Route>([
-	[
-		"/orgs/octo",
-		{ status: 200, body: '{"login":"octo","plan":{"name":"team"}}' },
-	],
-	[USAGE_PATH, { status: 200, body: usageBody([6, 4.8]) }],
-]);
 
 describe("included compute per plan", () => {
 	it("is read from GitHub's page and counted in Linux minutes", () => {
@@ -170,40 +119,35 @@ describe("included compute per plan", () => {
 
 describe("GithubMinutesReader (R07)", () => {
 	it("keeps the minutes reader's rules", async () => {
-		await minutesReaderConformance(() => reader(TEAM_ORG).minutes);
+		await minutesReaderConformance(() => reader().minutes);
 	});
 
 	it("reads an organization's usage against its plan", async () => {
-		const { minutes, asked } = reader(TEAM_ORG);
+		const { minutes, asked } = reader();
 		expect(await minutes.usage("octo")).toEqual({
 			usedMinutes: 1_800,
 			includedMinutes: 3_000,
 		});
-		expect(asked).toEqual(["/orgs/octo", USAGE_PATH]);
+		expect(asked()).toEqual(["/orgs/octo", USAGE_PATH]);
 	});
 
 	it("falls back to the user endpoints for a personal account", async () => {
-		const { minutes } = reader(
-			new Map([
-				[
-					"/users/mona",
-					{ status: 200, body: '{"login":"mona","plan":{"name":"pro"}}' },
-				],
-				[
-					"/users/mona/settings/billing/usage?year=2026&month=11",
-					{ status: 200, body: usageBody([1.2]) },
-				],
-			]),
-		);
-		expect(await minutes.usage("mona")).toEqual({
+		const { minutes, asked } = reader();
+		expect(await minutes.usage("test-user")).toEqual({
 			usedMinutes: 200,
 			includedMinutes: 3_000,
 		});
+		expect(asked()).toEqual([
+			"/orgs/test-user",
+			"/users/test-user",
+			"/organizations/test-user/settings/billing/usage?year=2026&month=11",
+			"/users/test-user/settings/billing/usage?year=2026&month=11",
+		]);
 	});
 
 	it("adds the burn of the last two hours from job facts", async () => {
 		const asked: number[] = [];
-		const { minutes } = reader(TEAM_ORG, {
+		const { minutes } = reader({
 			recentMinutes: async (_owner, sinceMs) => {
 				asked.push(sinceMs);
 				return 300;
@@ -214,60 +158,42 @@ describe("GithubMinutesReader (R07)", () => {
 	});
 
 	it("answers unmeasured, never throwing, without the permission or a token", async () => {
-		const refused = new Map<string, Route>([
-			["/orgs/octo", { status: 200, body: '{"plan":{"name":"team"}}' }],
-			[
-				USAGE_PATH,
-				{
-					status: 403,
-					body: '{"message":"Resource not accessible by integration"}',
-				},
-			],
-		]);
-		expect(await reader(refused).minutes.usage("octo")).toBeUndefined();
+		expect(await reader().minutes.usage("locked-org")).toBeUndefined();
 		expect(
-			await reader(TEAM_ORG, { token: async () => undefined }).minutes.usage(
-				"octo",
-			),
+			await reader({ token: async () => undefined }).minutes.usage("octo"),
 		).toBeUndefined();
-		const broken = reader(TEAM_ORG, {
+		const broken = reader({
 			fetch: async () => Promise.reject(new TypeError("fetch failed")),
 		});
 		expect(await broken.minutes.usage("octo")).toBeUndefined();
-		const garbled = new Map<string, Route>([
-			["/orgs/octo", { status: 200, body: '{"plan":{"name":"team"}}' }],
-			[USAGE_PATH, { status: 200, body: "<html>" }],
-		]);
-		expect(await reader(garbled).minutes.usage("octo")).toBeUndefined();
-		const unknownPlan = new Map<string, Route>([
-			["/orgs/octo", { status: 200, body: '{"plan":{"name":"legacy"}}' }],
-			[USAGE_PATH, { status: 200, body: usageBody([1]) }],
-		]);
-		expect(await reader(unknownPlan).minutes.usage("octo")).toBeUndefined();
+		const recorded = worlds.open(BILLING).fetchImpl;
+		const garbled = reader({
+			fetch: async (input, init) =>
+				String(input).includes("/settings/billing/usage")
+					? new Response("<html>")
+					: recorded(input, init),
+		});
+		expect(await garbled.minutes.usage("octo")).toBeUndefined();
+		expect(await reader().minutes.usage("legacy-org")).toBeUndefined();
 	});
 
 	it("takes a plan the caller knows instead of reading it", async () => {
-		const { minutes, asked } = reader(
-			new Map([[USAGE_PATH, { status: 200, body: usageBody([3]) }]]),
-			{
-				plan: async () => "enterprise",
-			},
-		);
+		const { minutes, asked } = reader({ plan: async () => "enterprise" });
 		expect(await minutes.usage("octo")).toEqual({
-			usedMinutes: 500,
+			usedMinutes: 1_800,
 			includedMinutes: 50_000,
 		});
-		expect(asked).toEqual([USAGE_PATH]);
+		expect(asked()).toEqual([USAGE_PATH]);
 	});
 
 	it("reuses one reading for the cache span", async () => {
-		const { minutes, asked, advance } = reader(TEAM_ORG);
+		const { minutes, asked, advance } = reader();
 		await minutes.usage("octo");
 		await minutes.usage("Octo");
-		expect(asked).toHaveLength(2);
+		expect(asked()).toHaveLength(2);
 		advance(60_000);
 		await minutes.usage("octo");
-		expect(asked).toHaveLength(4);
+		expect(asked()).toHaveLength(4);
 	});
 
 	it("feeds the walk: the github step is used under its limit and passed over at it or when unmeasured", async () => {
@@ -309,22 +235,15 @@ describe("GithubMinutesReader (R07)", () => {
 				?.decision?.skipped.map((skip) => skip.reason);
 			return { runner, skipped };
 		};
-		const under = await answer(await reader(TEAM_ORG).minutes.usage("octo"));
+		const under = await answer(await reader().minutes.usage("octo"));
 		expect(under.runner).toBe("ubuntu-24.04");
-		const over = await answer(
-			await reader(
-				new Map([
-					["/orgs/octo", { status: 200, body: '{"plan":{"name":"team"}}' }],
-					[USAGE_PATH, { status: 200, body: usageBody([15]) }],
-				]),
-			).minutes.usage("octo"),
-		);
+		const over = await answer(await reader().minutes.usage("over-org"));
 		expect(over).toEqual({
 			runner: "depot-ubuntu-24.04",
 			skipped: ["minutes_limit"],
 		});
 		const runway = await answer(
-			await reader(TEAM_ORG, {
+			await reader({
 				recentMinutes: async () => 1_300,
 			}).minutes.usage("octo"),
 		);
@@ -333,7 +252,7 @@ describe("GithubMinutesReader (R07)", () => {
 			skipped: ["minutes_runway"],
 		});
 		const unmeasured = await answer(
-			await reader(new Map()).minutes.usage("octo"),
+			await reader().minutes.usage("never-seen-owner"),
 		);
 		expect(unmeasured).toEqual({
 			runner: "depot-ubuntu-24.04",

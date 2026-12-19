@@ -1,9 +1,28 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { expect, it } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { afterEach, expect, it } from "vitest";
 import {
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "../src/github-app-manifest-validation.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const VERIFICATION = loadPackagePact("github-app-verification.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
+
+function recorded(...descriptions: readonly string[]): PactDocument {
+	const interactions = VERIFICATION.interactions.filter((interaction) =>
+		descriptions.includes(interaction.description),
+	);
+	expect(interactions).toHaveLength(descriptions.length);
+	return { ...VERIFICATION, interactions };
+}
+
+const liveApp = (state: string) => `read the authenticated App ${state}`;
+const liveHook = (state: string) =>
+	`read the App's webhook configuration ${state}`;
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -29,23 +48,16 @@ function app() {
 		events: ["workflow_job", "workflow_run"],
 	};
 }
-function hook() {
-	return {
-		url: `${origin}/ci/github/webhooks`,
-		content_type: "json",
-		insecure_ssl: "0",
-	};
-}
 type FixtureObject =
 	| ReturnType<typeof app>
-	| ReturnType<typeof hook>
 	| (Omit<ReturnType<typeof app>, "permissions"> & { permissions: undefined });
 function fixture(
 	metadata: FixtureObject = app(),
-	live: FixtureObject = app(),
-	config: FixtureObject = hook(),
+	live = "as reviewed",
+	config = "as reviewed",
 	ownerType?: "User" | "Organization",
 ) {
+	const world = worlds.open(recorded(liveApp(live), liveHook(config)));
 	const calls: string[] = [];
 	return {
 		calls,
@@ -76,10 +88,7 @@ function fixture(
 							.update(`${parts[0]}.${parts[1]}`)
 							.verify(publicKey, Buffer.from(parts[2] ?? "", "base64url")),
 					).toBe(true);
-					if (path === "https://api.github.com/app") return Response.json(live);
-					if (path === "https://api.github.com/app/hook/config")
-						return Response.json(config);
-					throw new Error("unexpected GitHub URL");
+					return world.fetchImpl(url, init);
 				},
 			}),
 	};
@@ -114,20 +123,14 @@ it("rejects malformed or escalated conversion metadata before network access", a
 
 it("rejects changed App identity, permissions, events or webhook configuration", async () => {
 	for (const [live, config] of [
-		[{ ...app(), slug: "another-app" }, hook()],
-		[{ ...app(), owner: { id: 124, type: "User" } }, hook()],
-		[
-			{ ...app(), permissions: { ...app().permissions, members: "write" } },
-			hook(),
-		],
-		[
-			{ ...app(), events: ["workflow_run", "workflow_job", "workflow_job"] },
-			hook(),
-		],
-		[app(), { ...hook(), url: "https://attacker.test/ci/github/webhooks" }],
-		[app(), { ...hook(), url: `${origin}/ci/github/webhooks?token=1` }],
-		[app(), { ...hook(), insecure_ssl: "1" }],
-		[app(), { ...hook(), content_type: "form" }],
+		["after its slug changed", "as reviewed"],
+		["after its owner changed", "as reviewed"],
+		["with write access to members", "as reviewed"],
+		["with a repeated event subscription", "as reviewed"],
+		["as reviewed", "delivering to another host"],
+		["as reviewed", "delivering with a query string"],
+		["as reviewed", "with TLS verification off"],
+		["as reviewed", "delivering form-encoded payloads"],
 	])
 		await expect(fixture(app(), live, config).run()).rejects.toThrow();
 });
@@ -142,7 +145,9 @@ it("fails closed on invalid signing keys and GitHub verification errors", async 
 			expectedOwnerId: 123,
 		}),
 	).rejects.toThrow();
-	let calls = 0;
+	const refused = worlds.open(
+		recorded("an App JWT GitHub cannot verify is refused"),
+	);
 	await expect(
 		verifyConvertedGithubApp({
 			appId: 42,
@@ -150,25 +155,27 @@ it("fails closed on invalid signing keys and GitHub verification errors", async 
 			metadata: app(),
 			expectedOrigin: origin,
 			expectedOwnerId: 123,
-			fetch: async () => {
-				calls++;
-				return new Response(null, { status: 401 });
-			},
+			fetch: refused.fetchImpl,
 		}),
 	).rejects.toThrow("GitHub App verification failed");
-	expect(calls).toBe(1);
+	expect(refused.calls).toHaveLength(1);
 });
 
 it("accepts an App owned by an organization, matched by the organization's id", async () => {
 	const org = { ...app(), owner: { id: 123, type: "Organization" } };
 	await expect(
-		fixture(org, org, hook(), "Organization").run(),
+		fixture(
+			org,
+			"owned by an organization",
+			"as reviewed",
+			"Organization",
+		).run(),
 	).resolves.toBeUndefined();
 });
 
 it("retains user-only verification when the caller does not opt into organizations", async () => {
 	const org = { ...app(), owner: { id: 123, type: "Organization" } };
-	const check = fixture(org, org);
+	const check = fixture(org, "owned by an organization");
 	await expect(check.run()).rejects.toThrow(
 		"does not match reviewed configuration",
 	);
@@ -177,25 +184,20 @@ it("retains user-only verification when the caller does not opt into organizatio
 
 it("refuses an organization-owned App whose id is not the one that asked", async () => {
 	const other = { ...app(), owner: { id: 999, type: "Organization" } };
-	await expect(
-		fixture(other, other, hook(), "Organization").run(),
-	).rejects.toThrow("does not match reviewed configuration");
+	const check = fixture(other, "as reviewed", "as reviewed", "Organization");
+	await expect(check.run()).rejects.toThrow(
+		"does not match reviewed configuration",
+	);
+	expect(check.calls).toEqual([]);
 });
 
 it("holds the owner type when the caller pins it", async () => {
 	const org = { ...app(), owner: { id: 123, type: "Organization" } };
-	await expect(
-		verifyConvertedGithubApp({
-			appId: 42,
-			pem: privateKey,
-			metadata: org,
-			expectedOrigin: origin,
-			expectedOwnerId: 123,
-			expectedOwnerType: "User",
-			now: () => 2_000_000,
-			fetch: async () => new Response("{}"),
-		}),
-	).rejects.toThrow("does not match reviewed configuration");
+	const check = fixture(org, "owned by an organization", "as reviewed", "User");
+	await expect(check.run()).rejects.toThrow(
+		"does not match reviewed configuration",
+	);
+	expect(check.calls).toEqual([]);
 });
 
 it("requires explicit, exact organization runner access only on stored Apps", async () => {
@@ -206,12 +208,12 @@ it("requires explicit, exact organization runner access only on stored Apps", as
 	const registered = { ...app(), permissions };
 	const withRunners: typeof verifyConvertedGithubApp = (options) =>
 		verifyStoredGithubApp({ ...options, organizationRunners: true });
-	const plain = fixture(app(), registered);
+	const plain = fixture(app(), "with organization runner access");
 	await expect(plain.run(verifyStoredGithubApp)).rejects.toThrow(
 		"does not match",
 	);
 	await expect(fixture().run(verifyStoredGithubApp)).resolves.toBeUndefined();
-	const conversion = fixture(registered, registered);
+	const conversion = fixture(registered, "with organization runner access");
 	await expect(
 		conversion.run((options) => {
 			const forwarded = { ...options, organizationRunners: true };
@@ -219,28 +221,45 @@ it("requires explicit, exact organization runner access only on stored Apps", as
 		}),
 	).rejects.toThrow("does not match");
 	expect(conversion.calls).toEqual([]);
-	const signed = fixture(app(), registered);
+	const signed = fixture(app(), "with organization runner access");
 	await expect(signed.run(withRunners)).resolves.toBeUndefined();
 	expect(signed.calls).toEqual([
 		"https://api.github.com/app",
 		"https://api.github.com/app/hook/config",
 	]);
 	for (const drift of [
-		app(),
-		{
-			...registered,
-			permissions: { ...permissions, organization_self_hosted_runners: "read" },
-		},
-		{ ...registered, permissions: { ...permissions, secrets: "write" } },
-		{ ...registered, owner: { id: 999, type: "User" } },
+		"as reviewed",
+		"with read-only organization runner access",
+		"with organization runner and secrets access",
+		"with organization runner access under another owner",
 	]) {
 		await expect(fixture(app(), drift).run(withRunners)).rejects.toThrow(
 			"does not match",
 		);
 	}
 	await expect(
-		fixture(app(), registered, { ...hook(), url: `${origin}/unexpected` }).run(
-			withRunners,
-		),
+		fixture(
+			app(),
+			"with organization runner access",
+			"delivering to another path",
+		).run(withRunners),
 	).rejects.toThrow("webhook URL");
+});
+
+it("reports a verification request its pact world does not record", async () => {
+	const world = pactWorlds().open(recorded(liveApp("as reviewed")));
+	await expect(
+		verifyConvertedGithubApp({
+			appId: 42,
+			pem: privateKey,
+			metadata: app(),
+			expectedOrigin: origin,
+			expectedOwnerId: 123,
+			now: () => 2_000_000,
+			fetch: world.fetchImpl,
+		}),
+	).rejects.toThrow("GitHub App verification failed");
+	expect(world.fidelityViolations()).toMatchObject([
+		{ kind: "unmatched-path", method: "GET", path: "/app/hook/config" },
+	]);
 });

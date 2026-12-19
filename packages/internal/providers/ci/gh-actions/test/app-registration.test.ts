@@ -1,20 +1,35 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import {
 	AppRegistrationOwnerMismatchError,
 	type AppRegistrationStatePort,
 	AppRegistrationUncertainError,
 	createAppRegistration,
 } from "../src/app-registration.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const REGISTRATION = loadPackagePact("app-registration-boundary.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
+
+type OwnerlessConversion = {
+	id: number;
+	pem: string;
+	webhook_secret: string;
+	client_id: string;
+	client_secret: string;
+};
 
 const alice = { accountId: "alice", subject: "github-user-1" };
 const bob = { accountId: "bob", subject: "github-user-2" };
 function fixture(
 	appId: number | null = 42,
 	expectedOwnerId?: number,
-	responseOwner?: { id: number; type: string },
 	verificationEnabled = true,
+	unrecordedConversion?: OwnerlessConversion,
 ) {
+	const world = worlds.open(REGISTRATION);
 	const records = new Map<
 		string,
 		{ purpose: "register" | "install"; actor: typeof alice; expires: number }
@@ -74,7 +89,7 @@ function fixture(
 		github: {
 			async appRequest(path) {
 				network.push(path);
-				return Response.json({ id: 88, app_id: 42, suspended_at: null });
+				return world.fetchImpl(new URL(path, "https://api.github.com"));
 			},
 			async request() {
 				throw new Error("unexpected request");
@@ -84,14 +99,9 @@ function fixture(
 			network.push(String(url));
 			expect(init?.redirect).toBe("error");
 			if (failConversion) throw new Error("contains-secret-never-expose");
-			return Response.json({
-				id: 42,
-				owner: responseOwner,
-				pem: "PRIVATE KEY",
-				webhook_secret: "webhook",
-				client_id: "client",
-				client_secret: "secret",
-			});
+			if (unrecordedConversion !== undefined)
+				return Response.json(unrecordedConversion, { status: 201 });
+			return world.fetchImpl(url, init);
 		},
 	});
 	return {
@@ -140,26 +150,31 @@ it("binds a one-time state to account, actor and purpose, and stores only its di
 });
 
 it("saves a converted App only when its GitHub owner matches the trusted pin", async () => {
-	expect(() => fixture(null, 7, { id: 7, type: "User" }, false)).toThrow(
-		/requires App verification/,
-	);
-	for (const owner of [
-		{ id: 99, type: "User" },
-		{ id: 7, type: "Organization" },
-		undefined,
-	]) {
-		const f = fixture(null, 7, owner);
+	expect(() => fixture(null, 7, false)).toThrow(/requires App verification/);
+	const ownerless: OwnerlessConversion = {
+		id: 42,
+		pem: "PRIVATE KEY",
+		webhook_secret: "webhook",
+		client_id: "client",
+		client_secret: "secret",
+	};
+	for (const [code, unrecorded] of [
+		["other-owner-code", undefined],
+		["organization-code", undefined],
+		["code", ownerless],
+	] as const) {
+		const f = fixture(null, 7, true, unrecorded);
 		const state = await f.service.begin(alice, "register");
 		await expect(
-			f.service.completeRegistration(alice, state, "code"),
+			f.service.completeRegistration(alice, state, code),
 		).rejects.toBeInstanceOf(AppRegistrationOwnerMismatchError);
 		expect(f.saved).toHaveLength(0);
 		await expect(
-			f.service.completeRegistration(alice, state, "code"),
+			f.service.completeRegistration(alice, state, code),
 		).rejects.toThrow(/state/);
 		expect(f.network).toHaveLength(1);
 	}
-	const owned = fixture(null, 7, { id: 7, type: "User" });
+	const owned = fixture(null, 7);
 	const state = await owned.service.begin(alice, "register");
 	expect(
 		await owned.service.completeRegistration(alice, state, "code"),
