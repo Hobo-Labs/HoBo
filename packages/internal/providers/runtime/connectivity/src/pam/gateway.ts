@@ -15,6 +15,7 @@ import { isJsonNumber, isJsonString } from "@hobo/fleet-network/json";
 import { createPamAuditSink } from "./audit.js";
 import {
 	createRemoteTransport,
+	isRemotePamKind,
 	mergeRemoteIntoHandle,
 	type RemoteTransport,
 } from "./remote-transport.js";
@@ -134,8 +135,17 @@ export function createPrivilegedAccessGateway(
 	let remote: RemoteTransport | null = null;
 
 	if (options.transport?.endpoint && options.transport.authToken) {
+		const remoteKind = options.kind;
+		if (!isRemotePamKind(remoteKind)) {
+			throw Object.assign(
+				new Error(
+					`${remoteKind} PAM gateways have no HTTP control-plane transport`,
+				),
+				{ code: "pam-transport-unsupported" },
+			);
+		}
 		remote = createRemoteTransport({
-			kind: options.kind,
+			kind: remoteKind,
 			endpoint: options.transport.endpoint,
 			authToken: options.transport.authToken,
 			...(options.transport.fetchImpl
@@ -381,12 +391,7 @@ export function createPrivilegedAccessGateway(
 				const remoteResult = await remote.authorizeSession({
 					subject: req.subject,
 					target: target.id,
-					isolationClass: options.isolationClass,
 					ttlSeconds: ttl,
-					...(req.elevatedToken !== undefined
-						? { elevatedToken: req.elevatedToken }
-						: undefined),
-					...(req.reason !== undefined ? { reason: req.reason } : undefined),
 				});
 				handle = Object.freeze({
 					...mergeRemoteIntoHandle({

@@ -377,6 +377,10 @@ blocking claim actions, an empty migration-profile list, and `teardown:
 "expiry-only"` because there is no delete API to call. Neither file has a field
 that could hold the token.
 
+The receipt and teardown schema tests vet real records with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`,
+then the `.tools` cache, then `PATH`) and fail when it is missing.
+
 ## Event architecture
 
 This package is a strategy leaf: it owns no reducer, no stream, and no store.

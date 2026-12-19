@@ -22,6 +22,10 @@ import {
 } from "./_generated/composition_pb.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
+	handLocalControlToken,
+	LOCAL_DEPLOYMENT_WORKER_STDIO,
+} from "./local-control-token.js";
+import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
@@ -308,11 +312,11 @@ export async function startLocalDeployment(
 		const child = fork(worker, [], {
 			cwd: executionProjectDir,
 			detached: true,
-			stdio: ["ignore", "ignore", "ignore", "ipc"],
+			stdio: LOCAL_DEPLOYMENT_WORKER_STDIO,
 			execArgv: ["--import", typescriptLoaderFile()],
-			env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: token },
 		});
 		try {
+			handLocalControlToken(child, token);
 			const receipt = await new Promise<LocalDeploymentReceipt>(
 				(resolveReady, reject) => {
 					const timer = setTimeout(
