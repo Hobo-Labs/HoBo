@@ -1167,3 +1167,6 @@ The actor and station use the same winning rank, path identifiers and network me
 BaselineSubmission instantiates the routing projection at the final path of the single demand accepted by the station adapter. Native find cannot miss the selected identifier at its own index. The station receives the original demand and chosen path, refuses an unbound destination and cannot accept the prior path again. Lost acknowledgements retain the reservation.
 
 `createOwnerStoreConfigLayer` builds its config record from entries, so later stage values replace earlier ones in place and every key, `__proto__` included, stays data.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
