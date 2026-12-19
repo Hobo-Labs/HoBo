@@ -402,6 +402,14 @@ The topic actor source fence includes the shared runtime topic journal.
 The local Rivet engine test uses a fixed test-only token instead of reading
 user credentials.
 
+The live tests start each local engine through `test/support/rivet-test-engine.ts`.
+It picks the guard, peer, metrics and HTTP ports at random below the kernel's
+ephemeral range, because a port the kernel has just handed out and released can
+be handed to another process before the engine binds it. It returns an engine only
+after that engine's own log reports its guard listener and the authenticated
+namespace list answers. An engine that exits during startup or reports an address
+in use is stopped and started again on fresh ports, up to three times.
+
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
 
