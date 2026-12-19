@@ -187,6 +187,7 @@
 		"@hobo/ci-dagger": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@pact-foundation/pact": "17.1.4",
 		"@types/pg": "8.23.1",
