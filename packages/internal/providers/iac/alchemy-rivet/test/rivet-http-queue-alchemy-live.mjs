@@ -24,8 +24,8 @@ import {
 import { testStateOwnership } from "./route-fixture.ts";
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -58,9 +58,8 @@ try {
 		.filter((name) => name.endsWith(".js"))
 		.sort()
 		.map((name) => join(coreDirectory, name));
-	const hashSources = () =>
-		digestPoolSources([main, definition, runtime, ...core]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([main, definition, runtime, ...core]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const source = {
@@ -73,15 +72,16 @@ try {
 			sourceDigest,
 			environmentDigest: jobs.semanticDigest,
 			proofRef: "host:source",
-			verify: () => hashSources() === sourceDigest,
+			verify: () => trackedSources.unchanged(),
 		},
 		registry,
 		binding: application.http,
 		verifySource: (claim) =>
-			claim.main === main &&
-			claim.registry === registry &&
-			claim.binding === application.http &&
-			hashSources() === sourceDigest,
+			trackedSources.verifyClaim({
+				main: claim.main === main,
+				registry: claim.registry === registry,
+				binding: claim.binding === application.http,
+			}),
 	};
 	const providers = Layer.effect(
 		Providers,

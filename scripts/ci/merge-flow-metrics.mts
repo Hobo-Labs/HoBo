@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -627,7 +627,7 @@ export function exportThresholds(
 ): Thresholds {
 	const text = execFileSync(
 		cueBinary,
-		["export", cueFile, "-e", "thresholds", "--out", "json"],
+		["export", resolve(cueFile), "-e", "thresholds", "--out", "json"],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
 	);
 	return parseThresholds(parseJson(text));

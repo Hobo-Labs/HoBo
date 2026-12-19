@@ -52,7 +52,7 @@ describe("GitHub App status permissions", () => {
 			assert.equal(githubAppStatusIsReadOnly({ cwd: root, env }), true);
 			assert.match(
 				readFileSync(calls, "utf8"),
-				/auth status --active --hostname github\.com/u,
+				/auth status --active --hostname=github\.com/u,
 			);
 			assert.match(
 				readFileSync(calls, "utf8"),
