@@ -6443,6 +6443,9 @@ importers:
       '@hobo/iac-pulumi':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/pulumi
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
