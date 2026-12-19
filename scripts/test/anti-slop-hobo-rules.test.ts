@@ -12,6 +12,7 @@ const fixtures = "scripts/test/fixtures/anti-slop-hobo";
 const RULES = [
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
+	"anti-slop-hobo/no-unstripped-header-forward",
 ];
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
@@ -67,7 +68,20 @@ describe("anti-slop-hobo rules", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
 	});
 
-	it("enables both rules for production sources in the repository config", () => {
+	it("rejects caller headers forwarded without the reserved-header boundary", () => {
+		assert.deepEqual(findings("header-forward-rejected.ts"), [
+			"15 no-unstripped-header-forward",
+			"21 no-unstripped-header-forward",
+			"25 no-unstripped-header-forward",
+			"30 no-unstripped-header-forward",
+		]);
+	});
+
+	it("accepts stripped, minted and non-request header forwarding", () => {
+		assert.deepEqual(findings("header-forward-accepted.ts"), []);
+	});
+
+	it("enables every rule for production sources in the repository config", () => {
 		const production = oxlintConfig.overrides?.find(
 			(override) =>
 				override.files.includes("packages/**/src/**") &&
