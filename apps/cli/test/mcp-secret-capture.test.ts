@@ -8,12 +8,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	CapturedSecret,
 	type CapturePublicKey,
 	createHoboMcpServer,
 	createSecretCaptureApp,
 	SECRET_CAPTURE_SEAL_SOURCE,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	secretCaptureSpec,
 } from "@hobo/mcp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -82,7 +84,7 @@ function fakeInfisical() {
 			if (
 				usesLeft <= 0 ||
 				body.clientId !== WRITER_CLIENT ||
-				body.clientSecret !== WRITER_SECRET
+				!constantTimeEqual(body.clientSecret, WRITER_SECRET)
 			)
 				return json(401, { statusCode: 401, reqId: "req-1" });
 			usesLeft--;
@@ -205,8 +207,15 @@ function harness(dir: string) {
 				nextStep?: string;
 			};
 			isError: boolean;
+			_meta?: Record<string, { formToken: string; key: CapturePublicKey }>;
 		} = JSON.parse(JSON.stringify(response.result ?? null));
 		return result;
+	}
+	function form(result: Awaited<ReturnType<typeof call>>) {
+		const viewOnly = result._meta?.[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY];
+		if (viewOnly === undefined)
+			throw new Error("an open MCP App capture carries its form in _meta");
+		return { ...result.structuredContent, ...viewOnly };
 	}
 	async function seal(
 		ticket: { ticketId: string; name: string; key: CapturePublicKey },
@@ -221,7 +230,7 @@ function harness(dir: string) {
 		);
 		return { ticketId: ticket.ticketId, ...sealed };
 	}
-	return { infisical, capture, rpc, call, seal, transcript };
+	return { infisical, capture, rpc, call, form, seal, transcript };
 }
 
 describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
@@ -263,14 +272,15 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		expect(JSON.stringify(writerRequired)).not.toContain("infisical://proj-1");
 		expect(JSON.stringify(writerRequired)).not.toContain("/hobo-ci-relay");
 
-		const writer = (
+		const writer = h.form(
 			await h.call("capture_secret", {
 				name: WRITER_SECRET_NAME,
 				writerClientId: WRITER_CLIENT,
-			})
-		).structuredContent;
+			}),
+		);
 		const authorized = await h.call("submit_secret_value", {
 			ticketId: writer.ticketId,
+			formToken: writer.formToken,
 			sealed: await h.seal(writer, WRITER_SECRET),
 		});
 		expect(authorized.structuredContent).toEqual({
@@ -287,10 +297,10 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			["VALKEY_URL", valkey],
 			["TURSO_AUTH_TOKEN", turso],
 		] as const) {
-			const ticket = (await h.call("capture_secret", { name }))
-				.structuredContent;
+			const ticket = h.form(await h.call("capture_secret", { name }));
 			const receipt = await h.call("submit_secret_value", {
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await h.seal(ticket, value),
 			});
 			expect(receipt.isError).toBe(false);
@@ -333,14 +343,15 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		const h = harness(projectDir);
 		await h.rpc("initialize", { capabilities: APPS_CLIENT });
 		const wrong = `wrong-writer-${randomBytes(12).toString("hex")}`;
-		const writer = (
+		const writer = h.form(
 			await h.call("capture_secret", {
 				name: WRITER_SECRET_NAME,
 				writerClientId: WRITER_CLIENT,
-			})
-		).structuredContent;
+			}),
+		);
 		const refused = await h.call("submit_secret_value", {
 			ticketId: writer.ticketId,
+			formToken: writer.formToken,
 			sealed: await h.seal(writer, wrong),
 		});
 		expect(refused.isError).toBe(true);

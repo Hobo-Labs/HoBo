@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isFresh } from "@hobo/core/freshness";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
 	type RolloutPlanRecord,
@@ -103,9 +104,7 @@ export function createCanaryRehearsal(binding: Binding) {
 			sample.rolloutId === rolloutId &&
 			sample.source === observer &&
 			Number.isSafeInteger(sample.atMs) &&
-			sample.atMs >= 0 &&
-			sample.atMs <= now &&
-			now - sample.atMs < 30000 &&
+			isFresh(sample.atMs, now, 30000, 0) &&
 			sample.candidatePercent === percent &&
 			Number.isSafeInteger(sample.requests) &&
 			sample.requests >= 100
