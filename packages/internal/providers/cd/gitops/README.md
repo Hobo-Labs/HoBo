@@ -109,6 +109,16 @@ with Node loading the installed Alchemy modules directly.
   publisher, such as a human merging or closing the PR or Argo CD reporting
   `Degraded`, enters a new phase with a fresh pact world. After each test,
   every world must report no unmatched calls and no fidelity violations.
+- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
+  observation on each host, and Argo CD label-selector observation with sync,
+  are served through `pactBackedTransport` from the hand-authored pacts
+  `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
+  `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
+  `cd_gitops_argocd_selector.pact.json`. Each pact's `metadata.provenance`
+  cites the provider documentation it was written from. No provider has
+  verified these pacts. A call that carries a token the pact does not record
+  is reported as a header-mismatch fidelity violation.
 
 ## Runbook
 
@@ -133,3 +143,10 @@ In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alch
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
 - **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+
+## Testing
+
+`pnpm --filter @hobo/cd-gitops test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

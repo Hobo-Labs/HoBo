@@ -1,32 +1,70 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { observeNetlifyAnonymousSite } from "../src/anonymous-health.js";
+
+const PASSWORD_GATE_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-netlify-drop-password-gate.pact.json",
+		import.meta.url,
+	),
+);
+const PASSWORD_GATE_PACT = parsePactDocument(
+	JSON.parse(readFileSync(PASSWORD_GATE_PACT_PATH, "utf8")),
+	PASSWORD_GATE_PACT_PATH,
+);
+
+const UNPROTECTED_DEPLOYMENT: PactLifecycle = {
+	initial: "unprotected",
+	created: "unprotected",
+	creates: [],
+	answers: {
+		unprotected: {
+			"GET /": "an unprotected deployment serves its page to any visitor",
+		},
+	},
+	transitions: {},
+};
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function pactWorld(lifecycle?: PactLifecycle): PactWorld {
+	const world = pactBackedTransport(
+		PASSWORD_GATE_PACT,
+		lifecycle ? { lifecycle } : {},
+	);
+	worlds.push(world);
+	return world;
+}
+
+function recording(world: PactWorld) {
+	const calls: TransportRequest[] = [];
+	const transport: HttpTransport = async (request) => {
+		calls.push(request);
+		return world.transport(request);
+	};
+	return { calls, transport };
+}
 
 const stationUrl = "https://owned.netlify.app/";
 const claimUrl =
-	"https://app.netlify.com/drop/owned#drop_token=secret-claim&password=secret-password";
+	"https://app.netlify.com/drop/owned#drop_token=claim-0001&password=password-0001";
 describe("anonymous deployment data-plane health", () => {
 	it("uses the observed password form and keeps its cookie on the exact deployment origin", async () => {
-		const calls: TransportRequest[] = [];
-		const transport: HttpTransport = async (request) => {
-			calls.push(request);
-			if (calls.length === 1)
-				return {
-					status: 401,
-					headers: {},
-					body: '<form method="post"><input name="password"></form>',
-				};
-			if (request.method === "POST")
-				return {
-					status: 302,
-					headers: {
-						location: "/",
-						"set-cookie": "nf-session=secret-session; Secure; HttpOnly",
-					},
-					body: "",
-				};
-			return { status: 200, headers: {}, body: "expected artifact marker" };
-		};
+		const { transport, calls } = recording(pactWorld());
 		const result = await observeNetlifyAnonymousSite({
 			stationUrl,
 			claimUrl,
@@ -39,12 +77,15 @@ describe("anonymous deployment data-plane health", () => {
 			passwordGateObserved: true,
 		});
 		expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-		expect(calls[1]?.body).toBe("form-name=form+1&password=secret-password");
-		expect(calls[2]?.headers.cookie).toBe("nf-session=secret-session");
+		expect(calls[1]?.body).toBe("form-name=form+1&password=password-0001");
+		expect(calls[2]?.headers.cookie).toBe("nf-session=session-0001");
 		expect(
 			calls.every((c) => new URL(c.url).origin === new URL(stationUrl).origin),
 		).toBe(true);
-		expect(JSON.stringify(result)).not.toContain("secret");
+		const serialized = JSON.stringify(result);
+		expect(serialized).not.toContain("password-0001");
+		expect(serialized).not.toContain("session-0001");
+		expect(serialized).not.toContain("claim-0001");
 	});
 	it("does not send a password or cookie to a redirect target", async () => {
 		const calls: TransportRequest[] = [];
@@ -86,19 +127,47 @@ describe("anonymous deployment data-plane health", () => {
 		).rejects.toThrow(/origin/);
 		expect(sent).toBe(false);
 	});
-	it("does not treat a successful login or unrelated HTTP 200 as artifact health", async () => {
-		const transport: HttpTransport = async () => ({
-			status: 200,
-			headers: {},
-			body: "unrelated",
-		});
+	it("does not treat a successful login as artifact health when the marker is absent", async () => {
 		expect(
 			await observeNetlifyAnonymousSite({
 				stationUrl,
 				claimUrl,
-				expectedMarker: "marker",
-				transport,
+				expectedMarker: "marker-absent-from-the-page",
+				transport: pactWorld().transport,
 			}),
-		).toMatchObject({ markerObserved: false });
+		).toEqual({
+			httpStatus: 200,
+			markerObserved: false,
+			passwordGateObserved: true,
+		});
+	});
+	it("does not treat an unrelated HTTP 200 as artifact health", async () => {
+		const world = pactWorld(UNPROTECTED_DEPLOYMENT);
+		expect(
+			await observeNetlifyAnonymousSite({
+				stationUrl,
+				claimUrl,
+				expectedMarker: "marker-absent-from-the-page",
+				transport: world.transport,
+			}),
+		).toEqual({
+			httpStatus: 200,
+			markerObserved: false,
+			passwordGateObserved: false,
+		});
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
+	});
+	it("reports a login the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(PASSWORD_GATE_PACT);
+		await observeNetlifyAnonymousSite({
+			stationUrl,
+			claimUrl:
+				"https://app.netlify.com/drop/owned#drop_token=claim-0001&password=wrong-password",
+			expectedMarker: "expected artifact marker",
+			transport: world.transport,
+		});
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "body-mismatch", method: "POST" }),
+		]);
 	});
 });

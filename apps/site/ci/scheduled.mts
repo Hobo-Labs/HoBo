@@ -9,7 +9,8 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 import { z } from "zod";
 import {
 	decidePagesDeploy,
@@ -18,7 +19,7 @@ import {
 } from "../../../scripts/lib/release-pages-stale.mts";
 import { loadReleasePagesPathFilters } from "../../../scripts/lib/release-path-filters.mts";
 
-const root = resolve(import.meta.dirname, "../../..");
+const root = repoRoot(import.meta.url);
 
 function required(name: string): string {
 	const value = process.env[name];
@@ -119,15 +120,12 @@ async function publish(): Promise<void> {
 		[
 			"attestation",
 			"verify",
+			`--repo=${repository}`,
+			`--signer-workflow=${repository}/.github/workflows/cd-site.yml`,
+			"--source-ref=refs/heads/main",
+			`--source-digest=${revision}`,
+			"--",
 			manifest,
-			"--repo",
-			repository,
-			"--signer-workflow",
-			`${repository}/.github/workflows/cd-site.yml`,
-			"--source-ref",
-			"refs/heads/main",
-			"--source-digest",
-			revision,
 		],
 		{ stdio: "inherit", env: { ...process.env, GH_TOKEN: token } },
 	);

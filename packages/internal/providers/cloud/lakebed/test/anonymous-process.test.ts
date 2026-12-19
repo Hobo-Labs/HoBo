@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createLakebedAnonymousCliTransport,
 	LAKEBED_CLI_VERSION,
@@ -50,7 +50,6 @@ describe("Lakebed anonymous child process", () => {
 			path.join(tmpdir(), "hobo-lakebed-process-test-"),
 		);
 		const originalPath = process.env.PATH;
-		const originalToken = process.env.LAKEBED_TOKEN;
 		const originalHome = process.env.HOME;
 		const capture = path.join(folder, "captured.json");
 		try {
@@ -63,8 +62,8 @@ console.log(JSON.stringify({deployId:'actual-process',url:'https://actual-proces
 `,
 			);
 			await chmod(path.join(folder, "npx"), 0o700);
-			process.env.PATH = `${folder}${path.delimiter}${originalPath}`;
-			process.env.LAKEBED_TOKEN = "ambient-account-must-not-be-used";
+			vi.stubEnv("PATH", `${folder}${path.delimiter}${originalPath}`);
+			vi.stubEnv("LAKEBED_TOKEN", "ambient-account-must-not-be-used");
 			const receipt = await provisionTemporaryEnvironmentStation({
 				stationId: "actual-process",
 				clock: () => Date.parse("2029-12-31T23:00:00Z"),
@@ -89,10 +88,7 @@ console.log(JSON.stringify({deployId:'actual-process',url:'https://actual-proces
 				readFile(path.join(captured.home, ".lakebed")),
 			).rejects.toThrow();
 		} finally {
-			if (originalPath === undefined) delete process.env.PATH;
-			else process.env.PATH = originalPath;
-			if (originalToken === undefined) delete process.env.LAKEBED_TOKEN;
-			else process.env.LAKEBED_TOKEN = originalToken;
+			vi.unstubAllEnvs();
 			await rm(folder, { recursive: true, force: true });
 		}
 	});

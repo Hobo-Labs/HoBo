@@ -4,13 +4,37 @@
   "interactions": [
     {
       "description": "convert a one-time app manifest code",
-      "request": { "method": "POST", "path": "/app-manifests/test-code/conversions" },
-      "response": { "status": 201, "body": { "id": 42, "pem": "test-private-key", "webhook_secret": "test-webhook", "client_id": "test-client", "client_secret": "test-client-secret" } }
+      "request": { "method": "POST", "path": "/app-manifests/test-code/conversions", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 201, "body": { "id": 42, "slug": "hobo-ci-test", "node_id": "A_kwHOAAAAAAAAACo", "name": "HoBo CI test", "owner": { "login": "test-owner", "id": 7, "type": "User" }, "client_id": "test-client", "client_secret": "test-client-secret", "webhook_secret": "test-webhook", "pem": "test-private-key" } }
     },
     {
       "description": "verify the installed app identity",
       "request": { "method": "GET", "path": "/app/installations/88" },
       "response": { "status": 200, "body": { "id": 88, "app_id": 42, "suspended_at": null } }
+    },
+    {
+      "description": "convert a manifest code for an App the pinned user owns",
+      "providerState": "the code was issued for test-owner's App manifest",
+      "request": { "method": "POST", "path": "/app-manifests/code/conversions", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 201, "body": { "id": 42, "slug": "hobo-ci-test", "node_id": "A_kwHOAAAAAAAAACo", "name": "HoBo CI test", "owner": { "login": "test-owner", "id": 7, "type": "User" }, "client_id": "test-client", "client_secret": "test-client-secret", "webhook_secret": "test-webhook", "pem": "test-private-key" } }
+    },
+    {
+      "description": "convert a second manifest code for an App the pinned user owns",
+      "providerState": "a second code was issued for test-owner's App manifest",
+      "request": { "method": "POST", "path": "/app-manifests/safe-code/conversions", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 201, "body": { "id": 42, "slug": "hobo-ci-test", "node_id": "A_kwHOAAAAAAAAACo", "name": "HoBo CI test", "owner": { "login": "test-owner", "id": 7, "type": "User" }, "client_id": "test-client", "client_secret": "test-client-secret", "webhook_secret": "test-webhook", "pem": "test-private-key" } }
+    },
+    {
+      "description": "convert a manifest code for an App another user owns",
+      "providerState": "the code was issued for other-owner's App manifest",
+      "request": { "method": "POST", "path": "/app-manifests/other-owner-code/conversions", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 201, "body": { "id": 42, "slug": "hobo-ci-test", "node_id": "A_kwHOAAAAAAAAACo", "name": "HoBo CI test", "owner": { "login": "other-owner", "id": 99, "type": "User" }, "client_id": "test-client", "client_secret": "test-client-secret", "webhook_secret": "test-webhook", "pem": "test-private-key" } }
+    },
+    {
+      "description": "convert a manifest code for an App an organization owns",
+      "providerState": "the code was issued for an organization's App manifest",
+      "request": { "method": "POST", "path": "/app-manifests/organization-code/conversions", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 201, "body": { "id": 42, "slug": "hobo-ci-test", "node_id": "A_kwHOAAAAAAAAACo", "name": "HoBo CI test", "owner": { "login": "test-org", "id": 7, "type": "Organization" }, "client_id": "test-client", "client_secret": "test-client-secret", "webhook_secret": "test-webhook", "pem": "test-private-key" } }
     }
   ],
   "metadata": { "pactSpecification": { "version": "3.0.0" } }

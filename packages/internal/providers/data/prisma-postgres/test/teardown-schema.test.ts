@@ -4,16 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@hobo/core/json";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/teardown.cue", import.meta.url),
 );
