@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { mergeConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../../../scripts/ci/vitest-max-workers.mts";
-import root from "../../../../../vitest.config.ts";
+import root, { capVitestWorkers } from "../../../../../vitest.config.ts";
 
 export default mergeConfig(root, {
 	test: {

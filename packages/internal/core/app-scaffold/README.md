@@ -33,3 +33,6 @@ The request and result shapes are modelled in `data-models/scaffold.proto` and
 - [`@hobo/patterns`](../patterns/README.md) renders the starter files.
 - [`@hobo/cli-shell`](../cli-shell/README.md) provides `UsageError`.
 - [`@hobo/commands`](../commands/README.md) calls this package for `hobo new`.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
