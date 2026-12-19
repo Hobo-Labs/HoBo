@@ -1,1 +1,6 @@
-{"view":"CreditLedgerView","seq":9007199254740992,"accounts":[],"reservations":[]}
+{
+  "view": "CreditLedgerView",
+  "seq": 9007199254740992,
+  "accounts": [],
+  "reservations": []
+}

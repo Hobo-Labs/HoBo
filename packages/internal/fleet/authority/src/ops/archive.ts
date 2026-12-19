@@ -125,21 +125,18 @@ async function witnessedCheckpoints(
 	timeoutMs = 2_000,
 ): Promise<WitnessedEnvelope[]> {
 	const seen: WitnessedEnvelope[] = [];
-	let lastAt = Date.now();
+	let quietAt = Date.now() + SETTLE_MS;
 	const subscription = deps.bus.audit.onWitnessed(async (checkpoint) => {
 		seen.push(checkpoint);
-		lastAt = Date.now();
+		quietAt = Date.now() + SETTLE_MS;
 	});
-	const started = Date.now();
+	const deadline = Date.now() + timeoutMs;
 	try {
 		for (;;) {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS / 2));
-			const quiet = Date.now() - lastAt >= SETTLE_MS;
-			if (
-				(quiet && seen.length >= atLeast) ||
-				Date.now() - started >= timeoutMs
-			)
-				return seen;
+			const now = Date.now();
+			const quiet = now >= quietAt;
+			if ((quiet && seen.length >= atLeast) || now >= deadline) return seen;
 		}
 	} finally {
 		await subscription.stop();

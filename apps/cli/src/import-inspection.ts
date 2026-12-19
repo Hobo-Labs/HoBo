@@ -164,7 +164,7 @@ function migrationInventory(input: JsonObject) {
 		["volumes", "volume"],
 		["secrets", "secret-reference"],
 	] as const) {
-		const declared = input[key];
+		const declared = Object.hasOwn(input, key) ? input[key] : undefined;
 		if (declared === undefined) continue;
 		if (!isJsonObject(declared)) return undefined;
 		for (const name of Object.keys(declared)) {
@@ -230,7 +230,8 @@ function providerInventory(input: JsonObject, source: "railway" | "vercel") {
 	] as const;
 	const entries: InventoryEntry[] = [];
 	for (const [field, prefix, kind, disposition, reason] of groups) {
-		const names = input[field] ?? [];
+		const names =
+			(Object.hasOwn(input, field) ? input[field] : undefined) ?? [];
 		if (!Array.isArray(names)) return undefined;
 		if (new Set(names).size !== names.length) return undefined;
 		for (const name of names) {
