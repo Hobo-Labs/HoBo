@@ -2594,6 +2594,9 @@ importers:
       '@hobo/fleet-connectivity':
         specifier: workspace:*
         version: link:../../providers/runtime/connectivity
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../core/stations
