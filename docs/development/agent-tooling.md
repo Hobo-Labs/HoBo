@@ -768,6 +768,9 @@ When adding an override re-resolves unrelated peer contexts (for example,
 Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
 only the overridden edges in `pnpm-lock.yaml` and confirm with
 `pnpm install --frozen-lockfile`, so the change carries no incidental upgrades.
+`@bytecodealliance/jco>componentize-qjs` moves jco's QuickJS backend onto the
+componentize-qjs 0.6.2 that `@hobo/runtime-wit` uses, so one QuickJS binding
+is installed; jco's `componentize` options are unchanged between 0.5 and 0.6.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
