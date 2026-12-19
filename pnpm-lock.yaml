@@ -2377,6 +2377,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../postgres

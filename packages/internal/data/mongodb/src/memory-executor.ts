@@ -149,31 +149,119 @@ const TYPE_RANK: Readonly<Record<MongoBsonType, number>> = Object.freeze({
 	maxKey: 127,
 });
 
-function compareText(left: string, right: string): number {
+export function compareUtf8Bytes(left: string, right: string): number {
 	return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
 }
 
-function numberOf(value: MongoValue): number {
-	if (isJsonNumber(value)) return value;
-	if (!isJsonObject(value)) return Number.NaN;
-	const inner = Object.values(value)[0];
-	return isJsonString(inner) ? Number(inner) : Number.NaN;
+const NUMERIC_RANK = Object.freeze({
+	nan: 0,
+	negativeInfinity: 1,
+	finite: 2,
+	positiveInfinity: 3,
+});
+
+type ExactNumber = Readonly<{
+	rank: number;
+	coefficient: bigint;
+	exponent: number;
+}>;
+
+const EXACT_NAN: ExactNumber = Object.freeze({
+	rank: NUMERIC_RANK.nan,
+	coefficient: 0n,
+	exponent: 0,
+});
+
+const DECIMAL_NUMBER =
+	/^([+-]?)([0-9]+)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$/u;
+
+function exactSpecial(text: string): ExactNumber | undefined {
+	if (text === "Infinity" || text === "+Infinity")
+		return {
+			rank: NUMERIC_RANK.positiveInfinity,
+			coefficient: 0n,
+			exponent: 0,
+		};
+	if (text === "-Infinity")
+		return {
+			rank: NUMERIC_RANK.negativeInfinity,
+			coefficient: 0n,
+			exponent: 0,
+		};
+	return text === "NaN" || text === "-NaN" ? EXACT_NAN : undefined;
 }
 
-function compareValues(left: MongoValue, right: MongoValue): number {
+function exactDouble(value: number): ExactNumber {
+	if (Number.isNaN(value)) return EXACT_NAN;
+	if (!Number.isFinite(value)) return exactSpecial(String(value)) ?? EXACT_NAN;
+	let scaled = value;
+	let halvings = 0;
+	while (!Number.isInteger(scaled)) {
+		scaled *= 2;
+		halvings += 1;
+	}
+	return {
+		rank: NUMERIC_RANK.finite,
+		coefficient: BigInt(scaled) * 5n ** BigInt(halvings),
+		exponent: -halvings,
+	};
+}
+
+function exactDecimal(text: string): ExactNumber {
+	const special = exactSpecial(text);
+	if (special !== undefined) return special;
+	const match = DECIMAL_NUMBER.exec(text);
+	if (match === null) return EXACT_NAN;
+	const fraction = match[3] ?? "";
+	const magnitude = BigInt(`${match[2] ?? "0"}${fraction}`);
+	return {
+		rank: NUMERIC_RANK.finite,
+		coefficient: match[1] === "-" ? -magnitude : magnitude,
+		exponent: Number(match[4] ?? "0") - fraction.length,
+	};
+}
+
+function exactNumberOf(value: MongoValue): ExactNumber {
+	if (isJsonNumber(value)) return exactDouble(value);
+	if (!isJsonObject(value)) return EXACT_NAN;
+	const double = wrappedText(value, "$numberDouble");
+	if (double !== undefined)
+		return exactSpecial(double) ?? exactDouble(Number(double));
+	const inner = Object.values(value)[0];
+	return isJsonString(inner) ? exactDecimal(inner) : EXACT_NAN;
+}
+
+function compareExactNumbers(left: ExactNumber, right: ExactNumber): number {
+	if (left.rank !== right.rank || left.rank !== NUMERIC_RANK.finite)
+		return Math.sign(left.rank - right.rank);
+	const shared = Math.min(left.exponent, right.exponent);
+	const leftScaled = left.coefficient * 10n ** BigInt(left.exponent - shared);
+	const rightScaled =
+		right.coefficient * 10n ** BigInt(right.exponent - shared);
+	if (leftScaled === rightScaled) return 0;
+	return leftScaled < rightScaled ? -1 : 1;
+}
+
+export function compareMongoValues(
+	left: MongoValue,
+	right: MongoValue,
+): number {
 	const leftType = mongoTypeOf(left);
 	const rightType = mongoTypeOf(right);
 	const rank = TYPE_RANK[leftType] - TYPE_RANK[rightType];
 	if (rank !== 0) return rank;
 	if (isJsonString(left) && isJsonString(right)) {
-		return compareText(left, right);
+		return compareUtf8Bytes(left, right);
 	}
 	if (isJsonBoolean(left) && isJsonBoolean(right)) {
 		return Number(left) - Number(right);
 	}
 	if (isJsonArray(left) && isJsonArray(right)) {
 		for (let index = 0; index < left.length && index < right.length; index++) {
-			const order = compareValues(left[index] ?? null, right[index] ?? null);
+			const order = compareMongoValues(
+				left[index] ?? null,
+				right[index] ?? null,
+			);
 			if (order !== 0) return order;
 		}
 		return left.length - right.length;
@@ -193,23 +281,23 @@ function compareValues(left: MongoValue, right: MongoValue): number {
 			const order =
 				TYPE_RANK[mongoTypeOf(leftValue)] -
 					TYPE_RANK[mongoTypeOf(rightValue)] ||
-				compareText(leftKey, rightKey) ||
-				compareValues(leftValue, rightValue);
+				compareUtf8Bytes(leftKey, rightKey) ||
+				compareMongoValues(leftValue, rightValue);
 			if (order !== 0) return order;
 		}
 		return leftKeys.length - rightKeys.length;
 	}
 	if (TYPE_RANK[leftType] === TYPE_RANK.int || leftType === "date") {
-		const leftNumber = leftType === "date" ? dateNumber(left) : numberOf(left);
-		const rightNumber =
-			rightType === "date" ? dateNumber(right) : numberOf(right);
-		return leftNumber < rightNumber ? -1 : leftNumber > rightNumber ? 1 : 0;
+		return compareExactNumbers(
+			leftType === "date" ? exactDateOf(left) : exactNumberOf(left),
+			rightType === "date" ? exactDateOf(right) : exactNumberOf(right),
+		);
 	}
-	return compareText(JSON.stringify(left), JSON.stringify(right));
+	return compareUtf8Bytes(JSON.stringify(left), JSON.stringify(right));
 }
 
-function dateNumber(value: MongoValue): number {
-	return isJsonObject(value) ? numberOf(value.$date ?? null) : Number.NaN;
+function exactDateOf(value: MongoValue): ExactNumber {
+	return isJsonObject(value) ? exactNumberOf(value.$date ?? null) : EXACT_NAN;
 }
 
 /** Identity of an `_id`: field order is significant, as it is in BSON. */
@@ -344,8 +432,8 @@ function inRange(
 	before: MongoValue | undefined,
 ): boolean {
 	return (
-		(after === undefined || compareValues(id, after) > 0) &&
-		(before === undefined || compareValues(id, before) < 0)
+		(after === undefined || compareMongoValues(id, after) > 0) &&
+		(before === undefined || compareMongoValues(id, before) < 0)
 	);
 }
 
@@ -365,7 +453,7 @@ function keyMatches(
 	if (where === undefined || id === undefined) return true;
 	const found = valueAt({ _id: id }, where.path);
 	return (
-		found !== undefined && compareValues(found, stored(where.equals)) === 0
+		found !== undefined && compareMongoValues(found, stored(where.equals)) === 0
 	);
 }
 
@@ -512,7 +600,7 @@ export function createMemoryMongoExecutor(): MemoryMongoExecutor {
 							),
 						);
 			return matches.sort((left, right) =>
-				compareValues(left._id ?? null, right._id ?? null),
+				compareMongoValues(left._id ?? null, right._id ?? null),
 			);
 		};
 
