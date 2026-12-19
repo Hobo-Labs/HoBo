@@ -57,6 +57,7 @@ to a remote broker. Use a local component host. If hosting fails, run
 | Review files offline | `hobo inspect source --cwd ./dist --json` |
 | Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
 | Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| See the running local deployment, its URL and Camp | `hobo inspect --cwd ./dist --json` |
 | Stop the local deployment | `hobo down --cwd ./dist` |
 
 Read `data.staticSite` for the entry file, file count and total bytes.

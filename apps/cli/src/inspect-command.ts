@@ -139,6 +139,32 @@ export function createInspectCommand(
 			};
 
 			if (!row) {
+				const { readLocalDeployment } = await import("./local-deployment.js");
+				const local = await readLocalDeployment(projectDir);
+				if (local) {
+					emitProgress(`${local.bindleName}: running at ${local.primaryUrl}`);
+					return {
+						ok: true,
+						status: "deployed",
+						code: "HOBO_OK",
+						message: `hobo inspect: ${local.bindleName} is running locally at ${local.primaryUrl}`,
+						data: {
+							command: "inspect",
+							deploymentId,
+							found: true,
+							mode: "local",
+							deploymentStatus: "deployed",
+							bindleName: local.bindleName,
+							primaryUrl: local.primaryUrl,
+							providerId: local.providerId,
+							campId: local.campId,
+							brokerId: local.brokerId,
+							componentHost: local.componentHost,
+							startedAt: local.startedAt,
+							...namedEndpointsPayload,
+						},
+					};
+				}
 				return {
 					ok: true,
 					status: "no_history",
