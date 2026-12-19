@@ -13,6 +13,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
 	APP_CREDENTIAL_KEYS,
+	OWNER_HAND_OFF_REQUIRED,
 	runCiAppCreate,
 	runCiAppDeposit,
 } from "../src/ci-app-create.js";
@@ -304,12 +305,16 @@ describe("hobo ci app create", () => {
 		expect(service.memory.names()).toEqual([]);
 	});
 
-	it("explains how to sign in to Infisical when no credentials are set", async () => {
+	it("signs in to Infisical only through the owner hand-off, never with a token from the environment", async () => {
 		const { result } = await run({
-			env: { INFISICAL_PROJECT_ID: "p", INFISICAL_ENVIRONMENT: "prod" },
+			env: {
+				INFISICAL_PROJECT_ID: "p",
+				INFISICAL_ENVIRONMENT: "prod",
+				INFISICAL_TOKEN: "synthetic-environment-token",
+			},
 		});
 		expect(result.code).toBe("HOBO_CI_CONFIG_SERVICE_UNCONFIGURED");
-		expect(result.message).toContain("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID");
+		expect(result.message).toBe(OWNER_HAND_OFF_REQUIRED);
 	});
 
 	it("is reachable as hobo ci app create, with usage errors for missing input", async () => {
@@ -326,7 +331,7 @@ describe("hobo ci app create", () => {
 			"--owner-id",
 		);
 		expect(await call(["app", "list"])).toContain("hobo ci app create");
-		expect(await call(["app", "create", "--key-file", "x"])).toContain(
+		expect(await call(["app", "create", "--installation-id", "1"])).toContain(
 			"does not apply",
 		);
 		expect(await call(["status", "--owner-id", "1"])).toContain(

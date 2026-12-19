@@ -48,14 +48,15 @@
 		"@bitwarden/sdk-napi": "1.0.0"
 	},
 	"devDependencies": {
+		"@hobo/bindles": "workspace:*",
+		"@hobo/commands": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"selfsigned": "^5.5.0",
-		"vitest": "^5.1.2",
-		"@hobo/commands": "workspace:*",
-		"@hobo/bindles": "workspace:*",
-		"@hobo/core": "workspace:*",
-		"@hobo/data-node-sqlite": "workspace:*"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

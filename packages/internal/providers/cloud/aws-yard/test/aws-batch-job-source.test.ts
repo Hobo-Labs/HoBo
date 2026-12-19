@@ -1,11 +1,10 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import {
 	awsJobBindings,

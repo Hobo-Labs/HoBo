@@ -100,4 +100,6 @@ reads a directory. Its records become durable through the deployment plane:
 pnpm --filter @hobo/bindles-convex run test
 ```
 
-Discovery tests read `test/fixtures/project/` locally. They make no requests to Convex or WorkOS.
+Discovery tests read `test/fixtures/project/` locally, by its path from the
+repository root (`repoRoot` from `@hobo/repo-root`). They make no requests to
+Convex or WorkOS.

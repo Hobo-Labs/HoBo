@@ -33,6 +33,10 @@ Node built-in.
 | Browser OPFS | `@hobo/core/sqlite` provider with `storage: "opfs"` (`@hobo/data-wasm-sqlite`) | WAL + `synchronous=FULL` under exclusive locking | Worker + `opfs-sahpool` default |
 | Component host | WIT import | Host-supplied | No SQLite handles cross the membrane |
 
+`pnpm test` installs the bundled SQLite provider from the repository's
+`test/setup/install-sqlite-provider.ts`, which `vitest.config.ts` finds through
+`repoPath` from `@hobo/repo-root`.
+
 ## Architecture rules
 
 Parse, don't validate: journal inputs cross one parser boundary (stream ids,

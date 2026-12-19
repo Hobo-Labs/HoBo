@@ -29,6 +29,7 @@ import {
 } from "@hobo/cloud-github";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -342,7 +343,7 @@ describe("catalogCampBinding", () => {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
 				[L.npmProvenance]: "required",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -369,7 +370,7 @@ describe("catalogCampBinding", () => {
 			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -398,7 +399,7 @@ describe("catalogCampBinding", () => {
 			[L.npmRegistry]: "npmjs",
 			[L.npmAuth]: "oidc-trusted-publishing",
 			[L.npmProvenance]: "required",
-			[L.credentialRef]: "env://NPM_ID_TOKEN",
+			[L.credentialRef]: "github-actions://npm-oidc",
 		};
 		const invalid = expect.objectContaining({
 			code: "catalog-binding-invalid",
@@ -792,15 +793,7 @@ describe("openCdRuntime conductor composition", () => {
 			home,
 			cwd: home,
 			topologyFiles: [
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"..",
-					"deploy",
-					"release",
-					"train.delivery.ts",
-				),
+				repoPath(import.meta.url, "deploy/release/train.delivery.ts"),
 			],
 		});
 		expect(opened.ok).toBe(false);

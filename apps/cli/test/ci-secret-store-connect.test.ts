@@ -78,6 +78,7 @@ const IMMUTABLE_SUB =
 const LEGACY_SUB = "repo:Hobo-Labs/HoBo:ref:refs/heads/main";
 const GITHUB_TOKEN = "synthetic-installation-token";
 const OWNER_TOKEN = "synthetic-infisical-owner-token";
+const ownerHandOff = async () => ({ ok: true as const, session: OWNER_TOKEN });
 
 /** GitHub's REST API for the relay repository (the shapes of the pact in @hobo/secret-store-claim). */
 /** GitHub's JSON for the subject template (snake_case, as GitHub sends it). */
@@ -315,14 +316,10 @@ describe("hobo ci secret-store connect, re-run against an existing store", () =>
 		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
 		const infisical = withInfisicalPatch(github().fetch);
 		// The re-run needs no ids: it repairs the binding already committed.
-		const result = await runCiSecretStore(
-			input(
-				"connect",
-				{ repo: "Hobo-Labs/HoBo" },
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
-				infisical.fetch,
-			),
-		);
+		const result = await runCiSecretStore({
+			...input("connect", { repo: "Hobo-Labs/HoBo" }, {}, infisical.fetch),
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: true,
 			code: "HOBO_CI_SECRET_STORE_CONNECTED",
@@ -375,14 +372,15 @@ describe("hobo ci secret-store connect, re-run against an existing store", () =>
 	it("keeps the binding and fails typed when Infisical refuses the update", async () => {
 		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
 		const before = readFileSync(path.join(cwd, OWNER_STORE_BINDING), "utf8");
-		const result = await runCiSecretStore(
-			input(
+		const result = await runCiSecretStore({
+			...input(
 				"connect",
 				{ ...IDS, "deploy-identity-id": "other-identity", yes: true },
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
+				{},
 				withInfisicalPatch(github().fetch).fetch,
 			),
-		);
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: false,
 			code: "SECRET_STORE_PROVIDER_FAILED",
@@ -523,8 +521,8 @@ describe("hobo ci secret-store connect, a credential-free binding", () => {
 	it("records the reader and both identities' repaired trust on the binding", async () => {
 		credentialFreeBinding();
 		const infisical = withInfisicalPatch(github().fetch);
-		const result = await runCiSecretStore(
-			input(
+		const result = await runCiSecretStore({
+			...input(
 				"connect",
 				{
 					repo: "Hobo-Labs/HoBo",
@@ -532,10 +530,11 @@ describe("hobo ci secret-store connect, a credential-free binding", () => {
 					"deploy-credential-identity-id": "deploy-credential-identity",
 					yes: true,
 				},
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
+				{},
 				infisical.fetch,
 			),
-		);
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: true,
 			code: "HOBO_CI_SECRET_STORE_CONNECTED",

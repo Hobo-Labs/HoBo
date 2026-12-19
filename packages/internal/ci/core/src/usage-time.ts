@@ -1,3 +1,9 @@
+import {
+	compareCodeUnits,
+	compareInstants,
+	instant as instantOf,
+	type Ordering,
+} from "@hobo/core/order";
 import { z } from "zod";
 
 const usageInstant = z.iso.datetime({ offset: true });
@@ -25,22 +31,25 @@ export function compareCiUsageInstants(
 	instant: string,
 	limit: string,
 	offsetMs = 0,
-): number | undefined {
+): Ordering | undefined {
 	if (
 		!usageInstant.safeParse(instant).success ||
 		!usageInstant.safeParse(limit).success
 	)
 		return undefined;
-	const time = Date.parse(instant) + offsetMs;
-	const bound = Date.parse(limit);
-	if (time !== bound) return time - bound;
-
 	const fraction = subMillis(instant);
 	const boundFraction = subMillis(limit);
 	const precision = Math.max(fraction.length, boundFraction.length);
-	return fraction
-		.padEnd(precision, "0")
-		.localeCompare(boundFraction.padEnd(precision, "0"), "en");
+	return (
+		compareInstants(
+			instantOf(Date.parse(instant) + offsetMs),
+			instantOf(Date.parse(limit)),
+		) ||
+		compareCodeUnits(
+			fraction.padEnd(precision, "0"),
+			boundFraction.padEnd(precision, "0"),
+		)
+	);
 }
 
 export function ciUsageAtOrBefore(
