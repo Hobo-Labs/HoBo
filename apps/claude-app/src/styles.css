@@ -277,7 +277,8 @@ body {
 	box-shadow: 6px 6px 0 var(--ui-border);
 }
 
-[data-slot="setup"] h2 {
+[data-slot="setup"] h2,
+[data-slot="problems"] h2 {
 	margin: 0 0 0.5rem;
 }
 
@@ -359,12 +360,14 @@ body {
 	margin: 0;
 }
 
-[data-slot="composer-problems"] summary {
+[data-slot="composer-problems"] summary,
+[data-slot="problems"] summary {
 	cursor: pointer;
 	color: var(--ui-muted-foreground);
 }
 
-[data-slot="composer-problems"] ul {
+[data-slot="composer-problems"] ul,
+[data-slot="problems"] ul {
 	margin: 0.5rem 0 0;
 	overflow-wrap: anywhere;
 	color: var(--ui-muted-foreground);
@@ -375,72 +378,6 @@ body {
 	flex-wrap: wrap;
 	gap: 0.5rem;
 	margin-block: 1rem;
-}
-
-[data-slot="action-confirm"] {
-	box-sizing: border-box;
-	position: fixed;
-	inset: auto 1rem 1rem auto;
-	display: grid;
-	gap: 0.75rem;
-	width: min(28rem, calc(100vw - 2rem));
-	max-height: calc(100vh - 2rem);
-	overflow: auto;
-	padding: 1rem;
-	border: 3px solid var(--ui-border);
-	border-radius: var(--ui-radius);
-	box-shadow: 5px 5px 0 var(--ui-border);
-	background: var(--ui-background);
-}
-
-[data-slot="action-confirm"] h2,
-[data-slot="action-confirm"] h3,
-[data-slot="action-confirm"] p {
-	margin: 0;
-}
-
-[data-slot="action-call"] {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	gap: 0.25rem 0.75rem;
-	margin: 0;
-}
-
-[data-slot="action-call"] > div {
-	display: contents;
-}
-
-[data-slot="action-call"] dd {
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-
-[data-slot="action-buttons"] {
-	display: flex;
-	gap: 0.5rem;
-}
-
-[data-slot="action-confirm"] [data-slot="action-run"] {
-	color: var(--ui-background);
-	background: var(--ui-foreground);
-}
-
-[data-slot="action-outcome"] {
-	display: grid;
-	justify-items: start;
-	gap: 0.5rem;
-}
-
-[data-slot="action-outcome"] pre {
-	margin: 0;
-	max-height: 16rem;
-	overflow: auto;
-	white-space: pre-wrap;
-	color: var(--ui-muted-foreground);
-}
-
-[data-slot="action-outcome"]:where([data-state="failed"]) h3 {
-	color: var(--ui-destructive);
 }
 
 input {

@@ -17,173 +17,168 @@
  * "the map is now empty" would report a wipe that did not happen.
  */
 
-import type { JsonObject } from "@hobo/fleet-network/json";
-import { describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { HttpTransport, TransportRequest } from "@hobo/core";
+import {
+	loadPactDirectory,
+	type PactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	fetchFromTransport,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { requirePact } from "../../contracts/helpers/pact-fetch.js";
+import {
+	createTailscaleApiClient,
+	type TailscaleApiOptions,
+} from "../../src/overlay/tailscale-api.js";
 
-import { createTailscaleApiClient } from "../../src/overlay/tailscale-api.js";
+const PACTS_DIR = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../../contracts/pacts",
+);
 
-type Call = { url: string; init: RequestInit };
+type Substitute = { readonly status: number; readonly body?: string };
 
-/** A fetch stand-in answering from a scripted table keyed `METHOD path-suffix`. */
-function transport(
-	script: Record<
-		string,
-		{ status?: number; body?: unknown; text?: string } | undefined
-	>,
-) {
-	const calls: Call[] = [];
-	// SAFETY: assertion required at this I/O or test boundary.
-	const impl = (async (url: string | URL, init: RequestInit = {}) => {
-		const href = String(url);
-		calls.push({ url: href, init });
-		const method = String(init.method ?? "GET");
-		const key =
-			Object.keys(script).find((k) => {
-				const [m, suffix] = k.split(" ");
-				return m === method && href.includes(String(suffix));
-			}) ?? "";
-		const entry = script[key] ?? { status: 200, body: {} };
-		const status = entry.status ?? 200;
-		// SAFETY: assertion required at this I/O or test boundary.
-		return {
-			ok: status >= 200 && status < 300,
-			status,
-			json: async () => entry.body ?? {},
-			text: async () => entry.text ?? "",
-		} as Response;
-	}) as typeof fetch;
-	return { impl, calls };
+let pact: PactDocument;
+const worlds: PactWorld[] = [];
+
+beforeAll(async () => {
+	pact = requirePact(await loadPactDirectory(PACTS_DIR), "TailscaleControlApi");
+});
+
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
+function openWorld(): PactWorld {
+	const world = pactBackedTransport(pact);
+	worlds.push(world);
+	return world;
 }
 
-const client = (
-	script: Parameters<typeof transport>[0] = {},
-	options: JsonObject = {},
-) => {
-	const { impl, calls } = transport(script);
+function tailscale(
+	options: Partial<TailscaleApiOptions> = {},
+	substitutes: Readonly<Record<number, Substitute>> = {},
+) {
+	const world = openWorld();
+	const sent: TransportRequest[] = [];
+	const transport: HttpTransport = async (request) => {
+		sent.push(request);
+		const substitute = substitutes[world.calls.length];
+		const served = await world.transport(request);
+		if (substitute === undefined) return served;
+		return {
+			status: substitute.status,
+			headers: { "content-type": "application/json" },
+			body: substitute.body ?? "",
+		};
+	};
 	return {
-		calls,
+		world,
+		sent,
 		api: createTailscaleApiClient({
 			apiKey: "tskey-secret",
-			fetchImpl: impl,
+			tailnet: "example.com",
+			fetchImpl: fetchFromTransport(transport),
 			...options,
 		}),
 	};
-};
+}
+
+const header = (request: TransportRequest | undefined, name: string) =>
+	new Headers(request?.headers).get(name);
 
 describe("client construction", () => {
 	it("defaults the tailnet to the token's own", () => {
 		// `-` is Tailscale's "whichever tailnet this key belongs to"; guessing a
 		// name instead would address someone else's tailnet.
-		expect(client().api.tailnet).toBe("-");
+		expect(createTailscaleApiClient({ apiKey: "tskey-secret" }).tailnet).toBe(
+			"-",
+		);
 	});
 
 	it("uses an explicit tailnet", () => {
-		expect(client({}, { tailnet: "example.com" }).api.tailnet).toBe(
-			"example.com",
-		);
+		expect(tailscale().api.tailnet).toBe("example.com");
 	});
 
 	it("addresses the public API by default", async () => {
-		const { api, calls } = client();
+		const { api, sent } = tailscale();
 		await api.getDnsPreferences();
-		expect(calls[0]?.url).toContain("https://api.tailscale.com/api/v2");
+		expect(sent[0]?.url).toBe(
+			"https://api.tailscale.com/api/v2/tailnet/example.com/dns/preferences",
+		);
 	});
 
 	it("honours a self-hosted base", async () => {
-		const { api, calls } = client(
-			{},
-			{ apiBase: "https://headscale.internal" },
-		);
+		const { api, sent } = tailscale({
+			apiBase: "https://headscale.internal/api/v2",
+		});
 		await api.getDnsPreferences();
-		expect(calls[0]?.url).toContain("https://headscale.internal/tailnet");
+		expect(sent[0]?.url).toBe(
+			"https://headscale.internal/api/v2/tailnet/example.com/dns/preferences",
+		);
 	});
 
 	it("tolerates a trailing slash on the base rather than doubling it", async () => {
 		// A doubled slash is the kind of thing that 404s in production and works
 		// against every mock.
-		const { api, calls } = client(
-			{},
-			{ apiBase: "https://headscale.internal/" },
-		);
+		const { api, sent } = tailscale({
+			apiBase: "https://headscale.internal/api/v2/",
+		});
 		await api.getDnsPreferences();
-		expect(calls[0]?.url).not.toContain("//tailnet");
+		expect(sent[0]?.url).not.toContain("//tailnet");
 	});
 
 	it("percent-encodes the tailnet in the path", async () => {
 		// Tailnet names contain dots and can contain an @; an unencoded one
 		// changes which path segment the API sees.
-		const { api, calls } = client({}, { tailnet: "a b/c" });
-		await api.getDnsPreferences();
-		expect(calls[0]?.url).toContain("a%20b%2Fc");
+		const { api, world } = tailscale({ tailnet: "a b/c" });
+		expect(await api.getDnsPreferences()).toEqual({ magicDNS: true });
+		expect(world.calls[0]?.path).toBe(
+			"/api/v2/tailnet/a%20b%2Fc/dns/preferences",
+		);
 	});
 });
 
 describe("authentication", () => {
 	it("sends the key as a bearer token", async () => {
-		const { api, calls } = client();
+		const { api, sent } = tailscale();
 		await api.getDnsPreferences();
-		// SAFETY: assertion required at this I/O or test boundary.
-		const call = calls[0];
-		if (call === undefined) throw new Error("expected a request");
-		const headers = call.init.headers;
-		if (!headers || headers instanceof Headers || Array.isArray(headers)) {
-			throw new Error("expected header object");
-		}
-		expect(headers.authorization).toBe("Bearer tskey-secret");
+		expect(header(sent[0], "authorization")).toBe("Bearer tskey-secret");
 	});
 
 	it("asks for JSON on every call", async () => {
-		const { api, calls } = client();
+		const { api, sent } = tailscale();
 		await api.listDevices();
-		// SAFETY: assertion required at this I/O or test boundary.
-		const call = calls[0];
-		if (call === undefined) throw new Error("expected a request");
-		const headers = call.init.headers;
-		if (!headers || headers instanceof Headers || Array.isArray(headers)) {
-			throw new Error("expected header object");
-		}
-		expect(headers.accept).toBe("application/json");
+		expect(header(sent[0], "accept")).toBe("application/json");
 	});
 
 	it("declares a JSON content type only when it sends a body", async () => {
 		// A content-type on a bodiless GET is harmless until some proxy decides
 		// it is not.
-		const { api, calls } = client();
+		const { api, sent } = tailscale();
 		await api.getDnsPreferences();
-		const getCall = calls[0];
-		if (getCall === undefined) throw new Error("expected a GET");
-		const getHeaders = getCall.init.headers;
-		if (
-			!getHeaders ||
-			getHeaders instanceof Headers ||
-			Array.isArray(getHeaders)
-		) {
-			throw new Error("expected header object");
-		}
-		expect(getHeaders["content-type"]).toBeUndefined();
+		expect(header(sent[0], "content-type")).toBeNull();
 		await api.setDnsPreferences({ magicDNS: true });
-		const putCall = calls[1];
-		if (putCall === undefined) throw new Error("expected a PUT");
-		const putHeaders = putCall.init.headers;
-		if (
-			!putHeaders ||
-			putHeaders instanceof Headers ||
-			Array.isArray(putHeaders)
-		) {
-			throw new Error("expected header object");
-		}
-		expect(putHeaders["content-type"]).toBe("application/json");
+		expect(header(sent[1], "content-type")).toBe("application/json");
 	});
 
 	it("sends no body at all on a read", async () => {
-		const { api, calls } = client();
+		const { api, sent } = tailscale();
 		await api.getDnsPreferences();
-		expect(calls[0]?.init.body).toBeUndefined();
+		expect(sent[0]?.body).toBeUndefined();
 	});
 
 	it("keeps the key out of the failure message", async () => {
 		// This message reaches a log. The key must not.
-		const { api } = client({ "GET dns/preferences": { status: 401 } });
+		const { api } = tailscale({}, { 0: { status: 401 } });
 		await expect(api.getDnsPreferences()).rejects.toThrow(
 			expect.objectContaining({
 				message: expect.not.stringContaining("tskey-secret"),
@@ -195,160 +190,153 @@ describe("authentication", () => {
 describe("API failures", () => {
 	it("names the method, path and status", async () => {
 		// All three are needed to tell a wrong tailnet from a revoked key.
-		const { api } = client({ "GET dns/preferences": { status: 403 } });
+		const { api } = tailscale({}, { 0: { status: 403 } });
 		await expect(api.getDnsPreferences()).rejects.toThrow(
 			/tailscale api GET .*dns\/preferences failed \(403\)/u,
 		);
 	});
 
 	it("includes the provider's own explanation", async () => {
-		const { api } = client({
-			"GET devices": { status: 400, text: "invalid tailnet" },
-		});
+		const { api } = tailscale(
+			{},
+			{ 0: { status: 400, body: "invalid tailnet" } },
+		);
 		await expect(api.listDevices()).rejects.toThrow(/invalid tailnet/u);
 	});
 
 	it("bounds the body it quotes", async () => {
 		// An unbounded error body is an HTML login page pasted into a log line.
-		const { api } = client({
-			"GET devices": { status: 500, text: "x".repeat(5000) },
-		});
-		// SAFETY: assertion required at this I/O or test boundary.
+		const { api } = tailscale(
+			{},
+			{ 0: { status: 500, body: "x".repeat(5000) } },
+		);
 		const error = await api.listDevices().catch((error: Error) => error);
-		expect(error.message.length).toBeLessThan(500);
+		expect(error).toBeInstanceOf(Error);
+		expect(error instanceof Error ? error.message.length : 0).toBeLessThan(500);
 	});
 
 	it("still fails usefully when the body cannot be read", async () => {
 		// A torn connection must not turn a 502 into an unhandled rejection from
 		// `.text()`.
-		// SAFETY: assertion required at this I/O or test boundary.
-		const impl = (async () =>
-			// SAFETY: assertion required at this I/O or test boundary.
-			({
-				ok: false,
-				status: 502,
-				text: async () => {
-					throw new Error("stream closed");
+		const world = openWorld();
+		const tornBody = () =>
+			new ReadableStream({
+				pull(controller) {
+					controller.error(new Error("stream closed"));
 				},
-				json: async () => ({}),
-			}) as Response) as typeof fetch;
-		const api = createTailscaleApiClient({ apiKey: "k", fetchImpl: impl });
+			});
+		const api = createTailscaleApiClient({
+			apiKey: "tskey-secret",
+			tailnet: "example.com",
+			fetchImpl: async (input, init) => {
+				await world.fetchImpl(input, init);
+				return new Response(tornBody(), { status: 502 });
+			},
+		});
 		await expect(api.listDevices()).rejects.toThrow(/502/u);
+		expect(world.calls).toHaveLength(1);
 	});
 });
 
 describe("split DNS", () => {
 	it("reads the tailnet's map", async () => {
-		const { api } = client({
-			"GET split-dns": { body: { "hobo.internal": ["100.64.0.1"] } },
-		});
+		const { api } = tailscale();
 		expect(await api.getSplitDns()).toEqual({
-			"hobo.internal": ["100.64.0.1"],
+			"hobo.test": ["100.100.100.100"],
 		});
 	});
 
 	it("drops an entry whose nameservers are not a list", async () => {
 		// A scalar where a list belongs would crash the first consumer that
 		// spread it; dropping the malformed row keeps the good ones usable.
-		const { api } = client({
-			"GET split-dns": { body: { good: ["100.64.0.1"], bad: "100.64.0.2" } },
-		});
+		const { api } = tailscale(
+			{},
+			{
+				0: {
+					status: 200,
+					body: JSON.stringify({ good: ["100.64.0.1"], bad: "100.64.0.2" }),
+				},
+			},
+		);
 		expect(await api.getSplitDns()).toEqual({ good: ["100.64.0.1"] });
 	});
 
-	it("copies the nameserver list rather than aliasing the response", async () => {
-		const body = { "hobo.internal": ["100.64.0.1"] };
-		const { api } = client({ "GET split-dns": { body } });
-		const map = await api.getSplitDns();
-		body["hobo.internal"].push("100.64.0.9");
-		expect(map["hobo.internal"]).toHaveLength(1);
+	it("hands back a nameserver list the caller can change without changing the next read", async () => {
+		const { api } = tailscale();
+		const list = (await api.getSplitDns())["hobo.test"];
+		if (!Array.isArray(list)) throw new Error("expected a nameserver list");
+		list.push("100.64.0.9");
+		expect(await api.getSplitDns()).toEqual({
+			"hobo.test": ["100.100.100.100"],
+		});
 	});
 
 	it("keeps a __proto__ domain as a map entry", async () => {
-		const { api } = client({
-			"GET split-dns": { body: JSON.parse('{"__proto__":["100.64.0.1"]}') },
-		});
+		const { api } = tailscale(
+			{},
+			{ 0: { status: 200, body: '{"__proto__":["100.64.0.1"]}' } },
+		);
 		expect(Object.entries(await api.getSplitDns())).toEqual([
 			["__proto__", ["100.64.0.1"]],
 		]);
 	});
 
 	it("returns an empty map rather than throwing on an empty tailnet", async () => {
-		const { api } = client({ "GET split-dns": { body: {} } });
+		const { api } = tailscale({ tailnet: "fresh.example.com" });
 		expect(await api.getSplitDns()).toEqual({});
 	});
 
 	it("merges into the existing map instead of replacing it", async () => {
 		// The tailnet's split-DNS map is shared. Writing only our own domains
 		// would unroute every other domain in it.
-		const { api, calls } = client({
-			"GET split-dns": { body: { "other.internal": ["100.64.0.9"] } },
-			"PATCH split-dns": { body: { patched: ["1.1.1.1"] } },
+		const { api, world } = tailscale({ tailnet: "shared.example.com" });
+		await api.putSplitDns(["hobo.test"], ["100.100.100.100"]);
+		expect(world.calls[1]?.body).toEqual({
+			"other.internal": ["100.64.0.9"],
+			"hobo.test": ["100.100.100.100"],
 		});
-		await api.putSplitDns(["hobo.internal"], ["100.64.0.1"]);
-		const patched = JSON.parse(String(calls[1]?.init.body));
-		expect(patched["other.internal"]).toEqual(["100.64.0.9"]);
-		expect(patched["hobo.internal"]).toEqual(["100.64.0.1"]);
 	});
 
 	it("overwrites a domain it already owns rather than appending", async () => {
 		// Re-running a deploy must converge on one nameserver list, not
 		// accumulate every one it ever wrote.
-		const { api, calls } = client({
-			"GET split-dns": { body: { "hobo.internal": ["100.64.0.1"] } },
-			"PATCH split-dns": { body: { ok: ["1"] } },
-		});
-		await api.putSplitDns(["hobo.internal"], ["100.64.0.2"]);
-		expect(JSON.parse(String(calls[1]?.init.body))["hobo.internal"]).toEqual([
-			"100.64.0.2",
-		]);
+		const { api, world } = tailscale();
+		await api.putSplitDns(["hobo.test"], ["100.100.100.101"]);
+		expect(world.calls[1]?.body).toEqual({ "hobo.test": ["100.100.100.101"] });
 	});
 
 	it("writes several domains in one call", async () => {
-		const { api, calls } = client({
-			"GET split-dns": { body: {} },
-			"PATCH split-dns": { body: { ok: ["1"] } },
-		});
-		await api.putSplitDns(["a.internal", "b.internal"], ["100.64.0.1"]);
-		expect(Object.keys(JSON.parse(String(calls[1]?.init.body)))).toEqual([
-			"a.internal",
-			"b.internal",
+		const { api, world } = tailscale({ tailnet: "fresh.example.com" });
+		await api.putSplitDns(["a.hobo.test", "b.hobo.test"], ["100.100.100.100"]);
+		expect(world.calls.map((c) => c.method)).toEqual(["GET", "PATCH"]);
+		expect(Object.keys(Object(world.calls[1]?.body))).toEqual([
+			"a.hobo.test",
+			"b.hobo.test",
 		]);
 	});
 
 	it("keys a domain exactly as written, dot and all", async () => {
 		// Rewriting a leading dot would create a second entry beside the one the
 		// tailnet already has.
-		const { api, calls } = client({
-			"GET split-dns": { body: {} },
-			"PATCH split-dns": { body: { ok: ["1"] } },
-		});
-		await api.putSplitDns([".hobo.internal"], ["100.64.0.1"]);
-		expect(
-			JSON.parse(String(calls[1]?.init.body))[".hobo.internal"],
-		).toBeDefined();
+		const { api, world } = tailscale({ tailnet: "fresh.example.com" });
+		await api.putSplitDns([".hobo.test"], ["100.100.100.100"]);
+		expect(world.calls[1]?.body).toEqual({ ".hobo.test": ["100.100.100.100"] });
 	});
 
 	it("returns the map the PATCH answered with", async () => {
-		const { api } = client({
-			"GET split-dns": { body: {} },
-			"PATCH split-dns": { body: { "hobo.internal": ["100.64.0.1"] } },
+		const { api, world } = tailscale();
+		expect(await api.putSplitDns(["hobo.test"], ["100.100.100.101"])).toEqual({
+			"hobo.test": ["100.100.100.101"],
 		});
-		expect(await api.putSplitDns(["hobo.internal"], ["100.64.0.1"])).toEqual({
-			"hobo.internal": ["100.64.0.1"],
-		});
+		expect(world.calls.map((c) => c.method)).toEqual(["GET", "PATCH"]);
 	});
 
 	it("falls back to a full PUT when the PATCH answers empty", async () => {
 		// Some API versions answer a PATCH with no body. Reporting that as an
 		// emptied map would announce a wipe that did not happen.
-		const { api, calls } = client({
-			"GET split-dns": { body: { "hobo.internal": ["100.64.0.1"] } },
-			"PATCH split-dns": { body: {} },
-			"PUT split-dns": { body: {} },
-		});
-		await api.putSplitDns(["hobo.internal"], ["100.64.0.1"]);
-		expect(calls.map((c) => c.init.method)).toEqual([
+		const { api, world } = tailscale({ tailnet: "legacy.example.com" });
+		await api.putSplitDns(["hobo.test"], ["100.100.100.100"]);
+		expect(world.calls.map((c) => c.method)).toEqual([
 			"GET",
 			"PATCH",
 			"PUT",
@@ -357,37 +345,29 @@ describe("split DNS", () => {
 	});
 
 	it("re-reads the live map after the fallback rather than guessing", async () => {
-		const { api } = client({
-			"GET split-dns": { body: { "hobo.internal": ["100.64.0.1"] } },
-			"PATCH split-dns": { body: {} },
-			"PUT split-dns": { body: {} },
-		});
-		expect(await api.putSplitDns(["hobo.internal"], ["100.64.0.1"])).toEqual({
-			"hobo.internal": ["100.64.0.1"],
+		const { api } = tailscale({ tailnet: "legacy.example.com" });
+		expect(await api.putSplitDns(["hobo.test"], ["100.100.100.100"])).toEqual({
+			"hobo.test": ["100.100.100.100"],
 		});
 	});
 });
 
 describe("DNS preferences", () => {
 	it("reads the tailnet's preferences", async () => {
-		const { api } = client({
-			"GET dns/preferences": { body: { magicDNS: true } },
-		});
+		const { api } = tailscale();
 		expect(await api.getDnsPreferences()).toEqual({ magicDNS: true });
 	});
 
 	it("reports empty preferences rather than null", async () => {
 		// A null would be dereferenced by the first caller that read `magicDNS`.
-		const { api } = client({ "GET dns/preferences": { body: null } });
+		const { api } = tailscale({}, { 0: { status: 200, body: "null" } });
 		expect(await api.getDnsPreferences()).toEqual({});
 	});
 
 	it("sends the preferences it was given", async () => {
-		const { api, calls } = client({
-			"POST dns/preferences": { body: { magicDNS: true } },
-		});
+		const { api, world } = tailscale();
 		await api.setDnsPreferences({ magicDNS: true, overrideLocalDNS: false });
-		expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+		expect(world.calls[0]?.body).toEqual({
 			magicDNS: true,
 			overrideLocalDNS: false,
 		});
@@ -396,23 +376,21 @@ describe("DNS preferences", () => {
 	it("returns what the API confirmed, not what was asked for", async () => {
 		// The tailnet may clamp a preference; echoing the request would report a
 		// setting that is not in force.
-		const { api } = client({
-			"POST dns/preferences": { body: { magicDNS: false } },
-		});
+		const { api } = tailscale({ tailnet: "clamped.example.com" });
 		expect(await api.setDnsPreferences({ magicDNS: true })).toEqual({
 			magicDNS: false,
 		});
 	});
 
 	it("falls back to the requested preferences when the API answers nothing", async () => {
-		const { api } = client({ "POST dns/preferences": { body: null } });
+		const { api } = tailscale({}, { 0: { status: 200, body: "null" } });
 		expect(await api.setDnsPreferences({ magicDNS: true })).toEqual({
 			magicDNS: true,
 		});
 	});
 
 	it("treats a 204 as an empty answer rather than parsing no body", async () => {
-		const { api } = client({ "POST dns/preferences": { status: 204 } });
+		const { api } = tailscale({ tailnet: "legacy.example.com" });
 		expect(await api.setDnsPreferences({ magicDNS: true })).toEqual({
 			magicDNS: true,
 		});
@@ -421,45 +399,50 @@ describe("DNS preferences", () => {
 
 describe("devices", () => {
 	it("lists the tailnet's devices", async () => {
-		const { api } = client({
-			"GET devices": {
-				body: {
-					devices: [{ id: "d1", name: "yard-1", addresses: ["100.64.0.1"] }],
-				},
-			},
-		});
+		const { api } = tailscale();
 		expect(await api.listDevices()).toEqual([
-			{ id: "d1", name: "yard-1", addresses: ["100.64.0.1"] },
+			{
+				id: "n1",
+				name: "junction-1",
+				addresses: ["100.64.0.2"],
+				tags: ["tag:junction"],
+			},
+			{ id: "n2", name: "laptop-1", addresses: ["100.64.0.3"] },
 		]);
 	});
 
 	it("returns an empty list for a tailnet with no devices", async () => {
 		// Absent and empty are the same thing here; throwing would make a fresh
 		// tailnet look broken.
-		const { api } = client({ "GET devices": { body: {} } });
+		const { api } = tailscale({ tailnet: "fresh.example.com" });
 		expect(await api.listDevices()).toEqual([]);
 	});
 
 	it("falls back to the hostname when a device has no name", async () => {
-		const { api } = client({
-			"GET devices": { body: { devices: [{ id: "d1", hostname: "host-1" }] } },
-		});
+		const { api } = tailscale(
+			{},
+			{
+				0: {
+					status: 200,
+					body: JSON.stringify({ devices: [{ id: "d1", hostname: "host-1" }] }),
+				},
+			},
+		);
 		expect((await api.listDevices())[0]?.name).toBe("host-1");
 	});
 
 	it("prefers the name over the hostname when both are present", async () => {
-		const { api } = client({
-			"GET devices": {
-				body: { devices: [{ id: "d1", name: "n", hostname: "h" }] },
-			},
-		});
-		expect((await api.listDevices())[0]?.name).toBe("n");
+		const { api } = tailscale();
+		expect((await api.listDevices())[0]?.name).toBe("junction-1");
 	});
 
 	it("reports empty strings rather than undefined for a nameless device", async () => {
 		// Every consumer here formats these into output; undefined would render
 		// as the word "undefined".
-		const { api } = client({ "GET devices": { body: { devices: [{}] } } });
+		const { api } = tailscale(
+			{},
+			{ 0: { status: 200, body: JSON.stringify({ devices: [{}] }) } },
+		);
 		expect((await api.listDevices())[0]).toMatchObject({
 			id: "",
 			name: "",
@@ -470,18 +453,12 @@ describe("devices", () => {
 	it("omits tags entirely when a device has none", async () => {
 		// An empty tag array reads as "explicitly untagged", which is a different
 		// claim from "the API said nothing".
-		const { api } = client({
-			"GET devices": { body: { devices: [{ id: "d1" }] } },
-		});
-		expect((await api.listDevices())[0]).not.toHaveProperty("tags");
+		const { api } = tailscale();
+		expect((await api.listDevices())[1]).not.toHaveProperty("tags");
 	});
 
 	it("keeps the tags a device carries", async () => {
-		const { api } = client({
-			"GET devices": {
-				body: { devices: [{ id: "d1", tags: ["tag:yard"] }] },
-			},
-		});
-		expect((await api.listDevices())[0]?.tags).toEqual(["tag:yard"]);
+		const { api } = tailscale();
+		expect((await api.listDevices())[0]?.tags).toEqual(["tag:junction"]);
 	});
 });

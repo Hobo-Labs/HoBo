@@ -23,6 +23,8 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { appendFile, rename, stat } from "node:fs/promises";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import type { GithubTransport } from "./github.js";
 
 export type TraceFields = Readonly<Record<string, string | number | boolean>>;
@@ -464,6 +466,17 @@ export type RelayTraceTargets = Readonly<{
  * `HOBO_CI_TRACE_FILE` adds a file. `OTEL_SDK_DISABLED=true` turns both off.
  * Only http and https endpoints are used.
  */
+export function otelServiceNameFromEnv(
+	env: Readonly<Record<string, string | undefined>>,
+	fallback: string,
+): string {
+	return inputOrDefault(
+		"OTEL_SERVICE_NAME",
+		readEnvironment(env, "OTEL_SERVICE_NAME", checkInputText),
+		fallback,
+	);
+}
+
 export function relayTraceSinkFromEnv(
 	env: Readonly<Record<string, string | undefined>>,
 	send?: typeof fetch,
