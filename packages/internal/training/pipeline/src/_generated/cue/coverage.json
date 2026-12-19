@@ -17,25 +17,25 @@
     {
       "name": "PromotionThresholds",
       "file": "promotion_decision.cue",
-      "line": 14,
+      "line": 15,
       "supported": true
     },
     {
       "name": "LensFlags",
       "file": "promotion_decision.cue",
-      "line": 19,
+      "line": 20,
       "supported": true
     },
     {
       "name": "ChampionChallenger",
       "file": "promotion_decision.cue",
-      "line": 25,
+      "line": 26,
       "supported": true
     },
     {
       "name": "PromotionDecision",
       "file": "promotion_decision.cue",
-      "line": 30,
+      "line": 31,
       "supported": true
     }
   ]

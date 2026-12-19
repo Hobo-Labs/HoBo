@@ -76,7 +76,7 @@ message ComparisonRequest {
   optional string budget = 4;
 }
 
-message Observation {
+message MarketSample {
   string name = 1;
   string value = 2;
   optional string key = 3;
@@ -85,7 +85,7 @@ message Observation {
 
 message MarketFrame {
   uint32 at = 1;
-  repeated Observation samples = 2;
+  repeated MarketSample samples = 2;
   optional string signal = 3;
 }
 

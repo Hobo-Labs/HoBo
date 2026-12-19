@@ -168,7 +168,15 @@ console.log(
 const textProof =
 	proof.slice(0, proof.indexOf("(check-sat)")).replace("QF_NIA", "ALL") +
 	read("DecimalText.smt2");
-strictEqual(check(textProof), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(textProof.replace("(=> (= c 0) (= width 1))", "true")).split("\n")[1],
+	"sat",
+);
+export const decimalTextContext = textProof.slice(
+	0,
+	textProof.indexOf("(check-sat)"),
+);
+strictEqual(check(textProof), "sat\nunsat\nsat\nsat\nsat\nunsat\nsat");
 for (const [from, to] of [
 	["(< i split)", "(<= i split)"],
 	["(- i zeros)", "i"],
