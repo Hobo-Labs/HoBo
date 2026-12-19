@@ -5,7 +5,7 @@ import {
 	parseJsonTree,
 } from "../../json-inspect.js";
 import { edgeRequest } from "./edge/client.js";
-import { type Copy, isApp, trustedURL } from "./types.js";
+import { type Copy, isApp, PROVIDERS, trustedURL } from "./types.js";
 
 async function send(path: string, body: JsonObject): Promise<JsonObject> {
 	let response: Response;
@@ -65,7 +65,7 @@ export function link(label: string, url: string) {
 }
 
 export function formatCopy(card: Copy, refresh: () => Promise<void>) {
-	const label = card.provider === "cloudflare" ? "Cloudflare" : "Netlify";
+	const label = PROVIDERS[card.provider].label;
 	const row = document.createElement("div");
 	const head = document.createElement("strong");
 	const details = document.createElement("p");
@@ -92,9 +92,10 @@ export function formatCopy(card: Copy, refresh: () => Promise<void>) {
 	});
 	details.textContent =
 		(card.error ? card.error + " " : "") +
-		(card.provider === "netlify"
-			? "Claim by about " + time + "."
-			: "Claim before " + time + ".") +
+		PROVIDERS[card.provider].claimPhrase +
+		" " +
+		time +
+		"." +
 		" Copy the private link before closing HoBo.";
 	const feedback = document.createElement("small");
 	feedback.setAttribute("role", "status");

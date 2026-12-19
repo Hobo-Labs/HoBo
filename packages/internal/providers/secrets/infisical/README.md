@@ -34,7 +34,14 @@ take it explicitly.
 - **Port** (`createInfisicalSecretsPort`): `access` / `accessVersion` read,
   `put` updates or creates (used only by `hobo ci`, the deploy workflow and
   the `hobo-mcp` secret capture; the relay's identity is read-only),
-  `listVersions` returns the current version. It does not offer `createOnly`.
+  `listVersions` returns the current version. `createOnly` creates the key
+  and, when Infisical refuses with 400 or 409, reads it: an existing key is
+  `created: false`, a missing one rethrows the refusal. Infisical rejects a
+  second shared secret with the same key in a folder through a unique index
+  (added to Infisical's schema in 2026-06), so of two concurrent creates one
+  fails. After a create, the port lists the folder and reports
+  `write-uncertain` if the key appears more than once, which a server without
+  that index can produce.
 - **Sessions**: `signIn()` logs in now and says when the token expires;
   `revoke()` ends a token the client obtained by logging in (never one its
   owner supplied); `forBinding(binding)` binds the same sign-in to another

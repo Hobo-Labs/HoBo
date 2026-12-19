@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-	cp,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -192,6 +191,13 @@ async function cueRuntime(pkg: DataModelPackage): Promise<CueRuntime> {
 		: { importPath: "../cue.js", vendored: true };
 }
 
+async function exportsCueJsonSchema(pkg: DataModelPackage): Promise<boolean> {
+	const manifestPath = join(pkg.packageDir, "package.json");
+	if (!existsSync(manifestPath)) return false;
+	const hobo = parseJsonObject(await readFile(manifestPath, "utf8")).hobo;
+	return isJsonObject(hobo) && hobo.cueJsonSchema === true;
+}
+
 async function vendoredCueRuntime(): Promise<string> {
 	const built = fileURLToPath(
 		import.meta.resolve(`${CUE_RUNTIME_PACKAGE}/cue`),
@@ -222,6 +228,7 @@ async function generatePackageCue(
 		relative(invocation.repoRoot, pkg.dataModelsDir),
 		definitions,
 		runtime.importPath,
+		{ jsonSchema: await exportsCueJsonSchema(pkg) },
 	);
 	if (runtime.vendored)
 		await writeFile(
@@ -232,16 +239,6 @@ async function generatePackageCue(
 		await mkdir(dirname(join(outputDir, name)), { recursive: true });
 		await writeFile(join(outputDir, name), content);
 	}
-}
-
-async function _copyGeneratedTree(
-	sourceDir: string,
-	targetDir: string,
-): Promise<void> {
-	await rm(targetDir, { recursive: true, force: true });
-	await mkdir(targetDir, { recursive: true });
-	if (!existsSync(sourceDir)) return;
-	await cp(sourceDir, targetDir, { recursive: true, force: true });
 }
 
 async function compareTrees(

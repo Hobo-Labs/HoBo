@@ -10,13 +10,21 @@
  * amendment "Secretless first").
  */
 
-import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
+import type {
+	SecretsAccessResult,
+	SecretsCreateOnlyResult,
+	SecretsPort,
+} from "@hobo/identity-core";
 import {
 	type ParsedOnePasswordBinding,
 	parseOnePasswordSecretName,
 } from "./binding.js";
 import { OnePasswordError, type OnePasswordErrorCode } from "./errors.js";
-import type { OnePasswordItem, OnePasswordSdkClient } from "./sdk-port.js";
+import type {
+	OnePasswordItem,
+	OnePasswordItemOverview,
+	OnePasswordSdkClient,
+} from "./sdk-port.js";
 
 // public-contract: the field a secret's value is kept in.
 export const ONE_PASSWORD_VALUE_FIELD = "password";
@@ -43,6 +51,7 @@ export function createOnePasswordSecretsPort(options: {
 	readonly id?: string;
 }): SecretsPort {
 	const { client, binding } = options;
+	const remove = client.items.delete?.bind(client.items);
 
 	async function call<T>(operation: string, run: () => Promise<T>): Promise<T> {
 		try {
@@ -54,14 +63,50 @@ export function createOnePasswordSecretsPort(options: {
 		}
 	}
 
-	async function find(name: string): Promise<OnePasswordItem | undefined> {
+	function createdAt(item: OnePasswordItemOverview): number {
+		const at = new Date(item.createdAt ?? Number.NaN).getTime();
+		if (Number.isNaN(at))
+			throw new OnePasswordError("list items", "invalid-response");
+		return at;
+	}
+
+	async function earliest(
+		name: string,
+	): Promise<OnePasswordItemOverview | undefined> {
 		const title = parseOnePasswordSecretName(name);
-		const overview = (
+		const matches = (
 			await call("list items", () => client.items.list(binding.vaultId))
-		).find((item) => item.title === title);
+		).filter((item) => item.title === title);
+		if (matches.length < 2) return matches[0];
+		return [...matches].sort(
+			(a, b) => createdAt(a) - createdAt(b) || a.id.localeCompare(b.id),
+		)[0];
+	}
+
+	async function find(name: string): Promise<OnePasswordItem | undefined> {
+		const overview = await earliest(name);
 		if (overview === undefined) return undefined;
 		return call("read secret", () =>
 			client.items.get(binding.vaultId, overview.id),
+		);
+	}
+
+	function createItem(name: string, value: string) {
+		return call("create secret", () =>
+			client.items.create({
+				category: "Password",
+				vaultId: binding.vaultId,
+				title: parseOnePasswordSecretName(name),
+				fields: [
+					{
+						id: ONE_PASSWORD_VALUE_FIELD,
+						title: ONE_PASSWORD_VALUE_FIELD,
+						fieldType: "Concealed",
+						value,
+					},
+				],
+				tags: ["hobo"],
+			}),
 		);
 	}
 
@@ -102,22 +147,7 @@ export function createOnePasswordSecretsPort(options: {
 		async put(name, value) {
 			const existing = await find(name);
 			if (existing === undefined) {
-				const created = await call("create secret", () =>
-					client.items.create({
-						category: "Password",
-						vaultId: binding.vaultId,
-						title: parseOnePasswordSecretName(name),
-						fields: [
-							{
-								id: ONE_PASSWORD_VALUE_FIELD,
-								title: ONE_PASSWORD_VALUE_FIELD,
-								fieldType: "Concealed",
-								value,
-							},
-						],
-						tags: ["hobo"],
-					}),
-				);
+				const created = await createItem(name, value);
 				return { versionId: String(created.version) };
 			}
 			const updated = await call("update secret", () =>
@@ -147,5 +177,25 @@ export function createOnePasswordSecretsPort(options: {
 			const item = await find(name);
 			return Object.freeze(item ? [String(item.version)] : []);
 		},
+		...(remove === undefined
+			? undefined
+			: {
+					async createOnly(
+						name: string,
+						value: string,
+					): Promise<SecretsCreateOnlyResult> {
+						if ((await earliest(name)) !== undefined) return { created: false };
+						const created = await createItem(name, value);
+						const winner = await earliest(name);
+						if (winner === undefined)
+							throw new OnePasswordError("create secret", "invalid-response");
+						if (winner.id === created.id)
+							return { created: true, versionId: String(created.version) };
+						await call("delete secret", () =>
+							remove(binding.vaultId, created.id),
+						);
+						return { created: false };
+					},
+				}),
 	};
 }
