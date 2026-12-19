@@ -10,11 +10,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createTrustedVault } from "@hobo/core";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-
 import {
 	browserEnvironment,
 	ignoredSecretEnvNotice,
@@ -24,11 +23,12 @@ import {
 	withoutSecretEnv,
 } from "../src/secret-custody.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const repo = repoRoot(import.meta.url);
 
 /** The lifecycle code that must never read a secret from the environment. */
 const LIFECYCLE_SOURCES = [

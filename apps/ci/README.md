@@ -254,3 +254,8 @@ for Infisical. Not yet run against live GitHub or a live store from this
 repository. `hobo ci up` plans the relay but the plan is rejected until a
 provider for its queues, cache and config service is registered (the CD
 project's Vercel junction).
+
+The secret-custody test and the hobo-deploy skill eval read repository files
+(`scripts/lib/ts-loader.mts`, the lifecycle sources, both skill mirrors)
+through `@hobo/repo-root`, from the repository root rather than by counting
+`..` from the test file.
