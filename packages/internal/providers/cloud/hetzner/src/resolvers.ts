@@ -1597,6 +1597,21 @@ function objectStorageOutputs(
 	};
 }
 
+type BucketCreateConflict =
+	| { readonly owner: "caller" }
+	| { readonly owner: "another-account" }
+	| { readonly owner: "unknown"; readonly code: string | undefined };
+
+const S3_ERROR_CODE =
+	/^\s*(?:<\?xml[^>]*\?>\s*)?<Error>\s*<Code>([A-Za-z]{1,64})<\/Code>/;
+
+function parseBucketCreateConflict(body: string): BucketCreateConflict {
+	const code = S3_ERROR_CODE.exec(body)?.[1];
+	if (code === "BucketAlreadyOwnedByYou") return { owner: "caller" };
+	if (code === "BucketAlreadyExists") return { owner: "another-account" };
+	return { owner: "unknown", code };
+}
+
 const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const location = requiredLocation(
@@ -1645,9 +1660,26 @@ const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const label = `object storage create bucket ${context.name}`;
 		const created = await sendObjectStorage(context, { method: "PUT", path });
 		if (created.status === 409) {
+			const conflict = parseBucketCreateConflict(created.body);
+			if (conflict.owner === "caller") {
+				return outcome(
+					settledAction(context),
+					context.name,
+					objectStorageOutputs(context, location),
+					[
+						"the bucket appeared between the existence check and the create, and S3 answered BucketAlreadyOwnedByYou, so it is this account's bucket and is adopted as it stands",
+					],
+				);
+			}
+			if (conflict.owner === "another-account") {
+				throw new ResolverError(
+					"RESOLVER_PROVIDER_REJECTED",
+					`${label}: the bucket name is already taken. S3 answered BucketAlreadyExists: bucket names are global within a location, so this is somebody else's bucket — it is reported rather than adopted, because adopting a bucket you do not own is worse than failing`,
+				);
+			}
 			throw new ResolverError(
 				"RESOLVER_PROVIDER_REJECTED",
-				`${label}: the bucket name is already taken. S3 bucket names are global within a location, so this is somebody else's bucket — it is reported rather than adopted, because adopting a bucket you do not own is worse than failing`,
+				`${label}: S3 answered 409 with ${conflict.code === undefined ? "no readable error code" : `the error code ${redactHetznerText(conflict.code, 64)}`}, which says neither that this account owns the bucket nor that another account does, so the outcome is unknown and it is refused rather than assumed`,
 			);
 		}
 		if (created.status >= 400) throw providerRejection(created, label);
