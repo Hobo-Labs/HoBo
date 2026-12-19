@@ -15,7 +15,12 @@ runs it in the `runtime` suite of `.github/workflows/pricing-ci.yml`, and
 - `test/rivet-composed-bundle.mts`: `buildComposedPool`, which bundles an entry
   file with `alchemy/Bundle/Bundle` into `node.mjs`.
 - `test/rivet-engine.mts`: `startEngine`, which starts the `rivetkit` engine
-  binary on free local ports.
+  binary on random free ports below the kernel's ephemeral range, which no
+  `listen(0)` call or outbound socket on the host is handed. It returns the
+  engine only after the engine's own log reports its guard port and an
+  authenticated `GET /namespaces` answers 200. An engine that exits during
+  startup or logs `AddrInUse` is stopped and started again on fresh ports, up
+  to three times.
 - `test/alchemy-home.setup.ts`: points `ALCHEMY_HOME` at a temporary profile
   for the test run.
 - `test/rivet-composed-live.test.ts`: a matrix of `web` and `ui` applications
