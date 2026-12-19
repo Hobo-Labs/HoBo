@@ -9,6 +9,9 @@ that reach Argo CD run against that pact through `pactBackedTransport` from
 and each test requires no unmatched request, no fidelity violation and the
 exact recorded request body. Tests of hostile responses the pact does not
 record, and tests that refuse before any request, keep their own transports.
+The `argocd-sync` runbook test runs the hook over the real client and that
+pact: a runbook with `manual: true` must send the recorded hook-strategy sync,
+and any other runbook the recorded default-strategy sync.
 
 The client follows the Argo CD REST API: it reads an Application with the
 `appNamespace` query parameter and sends `appNamespace` in the sync request

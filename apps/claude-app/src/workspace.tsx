@@ -1,13 +1,12 @@
-import { createWidgetLibrary } from "@hobo/ui-widgets";
+import { createWidgetLibrary, type ParsedAction } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ActionCaller } from "./actions.js";
 import { HoboApp, Setup } from "./app.js";
 import type { CommandCaller } from "./command-run.js";
 import type { SettingsAccess } from "./command-settings.js";
-import { Commands } from "./commands.js";
+import { type CommandFocus, Commands } from "./commands.js";
 import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
-import type { ObservationWatcher } from "./connector.js";
+import { type ObservationWatcher, observationSources } from "./connector.js";
 import { DEFAULT_TITLE, defaultDashboard } from "./default-dashboard.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import { InstallOffer } from "./install-offer.js";
@@ -48,7 +47,6 @@ export function Workspace({
 	desktop = null,
 	installer = null,
 	trayIcon,
-	caller = null,
 	onRetry,
 	now = Date.now,
 }: Readonly<{
@@ -62,7 +60,6 @@ export function Workspace({
 	desktop?: DesktopBridge | null;
 	installer?: AppInstaller | null;
 	trayIcon?: string;
-	caller?: ActionCaller | null;
 	onRetry?: () => void;
 	now?: () => number;
 }>) {
@@ -74,6 +71,16 @@ export function Workspace({
 	const [view, setView] = useState<View>(
 		overview === undefined && verbs.length > 0 ? "commands" : "overview",
 	);
+	const [focus, setFocus] = useState<CommandFocus | null>(null);
+	const actionTools = useMemo(() => verbs.map((verb) => verb.name), [verbs]);
+	const composeTools = useMemo(
+		() => ({ sources: observationSources(servedTools), commands: actionTools }),
+		[servedTools, actionTools],
+	);
+	const openCommand = useCallback((action: ParsedAction) => {
+		setFocus({ verb: action.tool });
+		setView("commands");
+	}, []);
 	const [shown, setShown] = useState<Shown | null>(null);
 	const [composing, setComposing] = useState(false);
 	const [offline, setOffline] = useState(false);
@@ -158,6 +165,7 @@ export function Workspace({
 						verbs={verbs}
 						sample={sample}
 						access={settings}
+						focus={focus}
 					/>
 				) : (
 					<Setup reason="commands" {...(onRetry ? { onRetry } : {})} />
@@ -168,7 +176,7 @@ export function Workspace({
 					<Composer
 						sample={sample}
 						library={library}
-						servedTools={servedTools}
+						tools={composeTools}
 						onComposed={(request, program) => {
 							setComposing(false);
 							setShown({ program, request, pinned: false });
@@ -245,7 +253,8 @@ export function Workspace({
 						servedTools={servedTools}
 						program={current.program}
 						desktop={desktop}
-						caller={caller}
+						actionTools={actionTools}
+						onAction={openCommand}
 						onOffline={setOffline}
 						{...(trayIcon === undefined ? {} : { trayIcon })}
 					/>

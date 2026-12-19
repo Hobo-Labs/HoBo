@@ -27,6 +27,7 @@ const VENDORED = ["external", "tools/oxlint/anti-slop"];
 const THIRD_PARTY_DATA = ["apps/ci/src/eff-long-wordlist.ts"];
 
 const TEST_CORPORA = [
+	"scripts/test/fixtures/fail-open-decision",
 	"scripts/test/fixtures/fleet-vocabulary",
 	"scripts/test/fixtures/partial-order",
 ];
