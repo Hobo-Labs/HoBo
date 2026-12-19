@@ -1,4 +1,5 @@
 import type { EventEnvelope, EventInput } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	parseAgentCheckpoint,
 	parseAgentDelivery,
@@ -55,7 +56,7 @@ export function workFrom(event: EventInput): AgentWork {
 	const task = parseAgentTask(data.task);
 	const route = parseAgentRoute(data.route);
 	if (
-		availableAt >= task.deadline ||
+		compareInstants(instant(availableAt), instant(task.deadline)) >= 0 ||
 		(lane === "shared" && route.billing === "subscription")
 	)
 		throw new FatalError("invalid work scope");
@@ -173,12 +174,15 @@ export function projection() {
 				item.available > timestamp ||
 				lease.epoch !== item.attempt + 1 ||
 				lease.epoch > item.work.task.maxAttempts ||
-				lease.leaseUntil > item.work.task.deadline ||
+				compareInstants(
+					instant(lease.leaseUntil),
+					instant(item.work.task.deadline),
+				) > 0 ||
 				!isJsonString(meta?.generation) ||
 				!meta.generation ||
 				!isJsonNumber(meta.retryAt) ||
 				!positive(meta.retryAt) ||
-				meta.retryAt <= lease.leaseUntil
+				compareInstants(instant(meta.retryAt), instant(lease.leaseUntil)) <= 0
 			)
 				throw new FatalError("invalid lease");
 			item.state = "leased";

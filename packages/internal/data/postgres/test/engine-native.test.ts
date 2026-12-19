@@ -6,13 +6,7 @@
 // recorded, every recorded answer read the way the pact means it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +24,8 @@ import {
 	schemaToJson,
 	scopeOf,
 } from "@hobo/data-core";
-import { describe, test } from "vitest";
+import { cueBinary } from "@hobo/repo-root";
+import { beforeAll, describe, test } from "vitest";
 import { BOOTSTRAP_MARKER } from "../src/engine/statements.js";
 import {
 	captureObjectNames,
@@ -1337,33 +1332,21 @@ describe("logical-copy — nothing is left behind", () => {
 const CUE_SCHEMA = fileURLToPath(
 	new URL("../data-models/postgres_engine.cue", import.meta.url),
 );
-const CUE_CACHED = fileURLToPath(
-	new URL("../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
-);
 
-function findCue(): string | undefined {
-	if (existsSync(CUE_CACHED)) return CUE_CACHED;
-	const probe = spawnSync("cue", ["version"], { encoding: "utf8" });
-	return probe.status === 0 && probe.stdout.includes("0.18.0")
-		? "cue"
-		: undefined;
-}
-
-const cue = findCue();
-
-// Needs the pinned `cue` binary; without it the cases are skipped, not passed.
-describe.skipIf(cue === undefined)("logical-copy — CUE constraints", () => {
+describe("logical-copy — CUE constraints", () => {
+	let cue = "";
+	beforeAll(() => {
+		cue = cueBinary();
+	});
 	const dir = mkdtempSync(path.join(tmpdir(), "hobo-data-postgres-cue-"));
 	let counter = 0;
 	const vet = (definition: string, record: JsonObject): boolean => {
 		counter += 1;
 		const file = path.join(dir, `record-${counter}.json`);
 		writeFileSync(file, JSON.stringify(record));
-		const result = spawnSync(
-			cue ?? "cue",
-			["vet", "-d", definition, CUE_SCHEMA, file],
-			{ encoding: "utf8" },
-		);
+		const result = spawnSync(cue, ["vet", "-d", definition, CUE_SCHEMA, file], {
+			encoding: "utf8",
+		});
 		return result.status === 0;
 	};
 
@@ -1401,7 +1384,7 @@ describe.skipIf(cue === undefined)("logical-copy — CUE constraints", () => {
 			);
 			writeFileSync(file, JSON.stringify(record));
 			return (
-				spawnSync(cue ?? "cue", ["vet", "-d", definition, CUE_SCHEMA, file], {
+				spawnSync(cue, ["vet", "-d", definition, CUE_SCHEMA, file], {
 					encoding: "utf8",
 				}).status === 0
 			);

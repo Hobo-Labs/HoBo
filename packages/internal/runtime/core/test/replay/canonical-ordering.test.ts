@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { assertTotalOrder } from "@hobo/core/order-laws";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { digest } from "../../src/replay/divergence.js";
@@ -104,4 +105,22 @@ it("preserves callback use of the existing unary helpers", () => {
 		states.map((entry) => stableValue(entry)),
 	);
 	expect(states.map(digest)).toEqual(states.map((entry) => digest(entry)));
+});
+
+it("orders events totally by stream, sequence, type and id", () => {
+	const keyText = fc.constantFrom("", "a", "b", "z", "ä", "e\u0301", "é");
+	const event = fc.record({
+		id: keyText,
+		streamId: keyText,
+		seq: fc.integer({ min: 0, max: 3 }),
+		type: keyText,
+		data: fc.constantFrom(null, 1),
+	});
+	assertTotalOrder(compareCanonicalEventOrder, event, {
+		equals: (left, right) =>
+			left.streamId === right.streamId &&
+			left.seq === right.seq &&
+			left.type === right.type &&
+			left.id === right.id,
+	});
 });

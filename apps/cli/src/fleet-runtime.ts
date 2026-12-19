@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
@@ -13,6 +12,7 @@ import {
 	fromJsonString,
 	toBinary,
 } from "@bufbuild/protobuf";
+import { openInBrowser } from "@hobo/ci";
 import { createGithubActionsWorkRunner } from "@hobo/ci-gh-actions";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
@@ -1154,19 +1154,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 						: "Run hobo fleet run to start serving.",
 			};
 		},
-		openUrl(url) {
-			const opener =
-				process.platform === "darwin"
-					? "open"
-					: process.platform === "win32"
-						? "explorer"
-						: "xdg-open";
-			try {
-				spawn(opener, [url], { stdio: "ignore", detached: true })
-					.on("error", () => undefined)
-					.unref();
-			} catch {}
-		},
+		openUrl: openInBrowser,
 		async loopback() {
 			let settle: (value: Readonly<{ state: string; code: string }>) => void =
 				() => undefined;
