@@ -76,7 +76,8 @@ An option that carries a secret (a token, password, API key or credential)
 never takes the secret itself. `@hobo/cli-shell` declares it with the
 `secret` option kind, whose value is a file path or `-` for standard input:
 `hobo deploy agent enroll --token-file agent.token`, or
-`hobo deploy agent enroll --token-file -` and paste the token. The parser
+`hobo deploy agent enroll --token-file -` and paste the token. `hobo claim
+--token-file` is the same kind among the verb options. The parser
 returns a branded `SecretSource` (constrained in
 `packages/internal/core/cli-shell/data-models/secret_source.cue`), the only
 value `readSecretSource` reads. Passing the secret itself (`--token <value>`)
