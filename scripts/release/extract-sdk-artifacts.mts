@@ -12,7 +12,7 @@ export function extractSdkArtifactsFromImage(
 	const container = `hobo-sdk-extract-${process.pid}`;
 	const create = spawnSync(
 		"docker",
-		["create", "--name", container, imageRef],
+		["create", `--name=${container}`, "--", imageRef],
 		{ stdio: "inherit" },
 	);
 	if (create.status !== 0) {
@@ -21,7 +21,7 @@ export function extractSdkArtifactsFromImage(
 	try {
 		const cp = spawnSync(
 			"docker",
-			["cp", `${container}:/sdk/artifacts/.`, out],
+			["cp", "--", `${container}:/sdk/artifacts/.`, out],
 			{ stdio: "inherit" },
 		);
 		if (cp.status !== 0) {
