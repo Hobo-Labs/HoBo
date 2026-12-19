@@ -313,7 +313,9 @@ export async function prepareLocal(
 		);
 		await writeFile(
 			join(directory, "Dockerfile"),
-			`${base.trim()}\nCOPY source.tar.gz /opt/hobo-ci/source.tar.gz\n`,
+			[base.trim(), "COPY source.tar.gz /opt/hobo-ci/source.tar.gz", ""].join(
+				"\n",
+			),
 			{ mode: 0o600 },
 		);
 		await writeFile(join(directory, ".dockerignore"), LOCAL_DOCKER_IGNORE, {

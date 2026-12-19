@@ -34,6 +34,7 @@ import type { PatternCatalog } from "../src/catalog.js";
 import { composePatterns } from "../src/compose.js";
 import { PatternParseError } from "../src/parse.js";
 import { fillTemplate, parseParams } from "../src/render.js";
+import { starterNameIssue } from "../src/starter-name.js";
 import {
 	CLI_STARTER_IDS,
 	isCliStarterId,
@@ -332,6 +333,67 @@ describe("parseParams", () => {
 				/not an allowed choice/u,
 			);
 		});
+	});
+
+	it("refuses reserved words and globals as TypeScript identifiers", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "a", kind: ParameterKind.TYPESCRIPT_IDENTIFIER }),
+			],
+		});
+		for (const value of ["class", "await", "undefined", "Promise", "process"]) {
+			expect(() => parseParams(pattern, { a: value })).toThrow(
+				/not a TypeScript identifier/u,
+			);
+		}
+	});
+
+	it("keeps string kinds inside the quotes their template puts around them", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "ts", kind: ParameterKind.TYPESCRIPT_STRING }),
+				param({ name: "json", kind: ParameterKind.JSON_STRING }),
+			],
+		});
+		const hostile = `x"; process.exit(1); //\n*/${"${"}\u2028\\`;
+		expect(
+			JSON.parse(`"${parseParams(pattern, { json: hostile }).json}"`),
+		).toBe(hostile);
+		for (const value of [
+			'x", y: "z',
+			"a\\b",
+			"a\nb",
+			"`${x}`",
+			"*/",
+			"a\u202eb",
+		]) {
+			expect(() => parseParams(pattern, { ts: value })).toThrow(
+				/ts is not text that fits between quotes/u,
+			);
+		}
+		expect(parseParams(pattern, { ts: "canary env" }).ts).toBe("canary env");
+	});
+
+	it("refuses malformed scalar kinds", () => {
+		for (const [kind, value, what] of [
+			[ParameterKind.INTEGER, "1; drop", "an integer"],
+			[ParameterKind.BOOLEAN, "yes", "a boolean"],
+			[ParameterKind.PACKAGE_NAME, 'pkg"; x', "a package name"],
+			[ParameterKind.PROFILE_ID, "a b", "a profile id"],
+			[ParameterKind.RELATIVE_PATH, "a\nb.ts", "a safe relative path"],
+		] as const) {
+			const pattern = manifest({ parameters: [param({ name: "a", kind })] });
+			expect(() => parseParams(pattern, { a: value })).toThrow(
+				new RegExp(`a is not ${what}`, "u"),
+			);
+		}
+	});
+
+	it("refuses control and format characters in a starter name", () => {
+		for (const value of ["app\nname", "app\u202ename", "app\u2028name"]) {
+			expect(starterNameIssue(value)).toBe("characters");
+		}
+		expect(starterNameIssue("my-app")).toBeUndefined();
 	});
 
 	it("validates every parameter, not just the first", () => {

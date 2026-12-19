@@ -264,6 +264,15 @@ describe("split DNS", () => {
 		expect(map["hobo.internal"]).toHaveLength(1);
 	});
 
+	it("keeps a __proto__ domain as a map entry", async () => {
+		const { api } = client({
+			"GET split-dns": { body: JSON.parse('{"__proto__":["100.64.0.1"]}') },
+		});
+		expect(Object.entries(await api.getSplitDns())).toEqual([
+			["__proto__", ["100.64.0.1"]],
+		]);
+	});
+
 	it("returns an empty map rather than throwing on an empty tailnet", async () => {
 		const { api } = client({ "GET split-dns": { body: {} } });
 		expect(await api.getSplitDns()).toEqual({});

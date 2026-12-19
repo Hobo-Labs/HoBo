@@ -37,7 +37,10 @@ import { BOOTSTRAP_CHECKS } from "../suites/anonymous/bootstrap.js";
 import { CLAIM_CHECKS } from "../suites/anonymous/claim.js";
 import { worst } from "../suites/anonymous/harness.js";
 import { MIGRATION_CHECKS } from "../suites/anonymous/migration.js";
-import type { AnonymousConformanceReport } from "../suites/anonymous/types.js";
+import type {
+	AnonymousCaseOutcome,
+	AnonymousConformanceReport,
+} from "../suites/anonymous/types.js";
 
 export interface EvidenceCheckBag {
 	[check: string]: EvidenceCheckOutcome;
@@ -139,14 +142,17 @@ export type LiveEvidenceInput = {
 export function checksFromReports(
 	reports: readonly AnonymousConformanceReport[],
 ): EvidenceCheckBag {
-	const checks: EvidenceCheckBag = {};
+	const checks = new Map<string, AnonymousCaseOutcome>();
 	for (const report of reports) {
 		for (const [check, outcome] of Object.entries(report.checks)) {
-			const current = checks[check];
-			checks[check] = current === undefined ? outcome : worst(current, outcome);
+			const current = checks.get(check);
+			checks.set(
+				check,
+				current === undefined ? outcome : worst(current, outcome),
+			);
 		}
 	}
-	return checks;
+	return Object.fromEntries(checks);
 }
 
 /**
