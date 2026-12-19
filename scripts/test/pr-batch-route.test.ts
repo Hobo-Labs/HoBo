@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
+			/^ {4}if: \$\{\{ always\(\) && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
 		const gate =

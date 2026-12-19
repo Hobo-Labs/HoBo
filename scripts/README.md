@@ -18,7 +18,8 @@ with its own modules lives under `tools/`.
 Scripts read a dynamic key from parsed JSON or YAML as an own property only,
 and tests that tamper with a parsed fixture copy it into a null-prototype record
 (`withFields` in `test/support/json-overlay.ts`), so a key such as `__proto__`
-or `constructor` stays data.
+or `constructor` stays data. Records built from iterated entries go through
+`Object.fromEntries` or a `Map`, so such a key is kept as data there too.
 
 The provider-region test fixture reads the catalog sources directly so tests
 using it do not require a separately built cloud catalog package.
