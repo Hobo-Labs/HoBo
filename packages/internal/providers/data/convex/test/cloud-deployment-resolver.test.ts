@@ -1,8 +1,5 @@
-/**
- * Convex: the cloud-deployment resolver over the Management
- * API (PACT-replayed fixtures), I14 coverage and traffic profile, typed
- * refusals, wire contract and a credential-gated live lane.
- */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
@@ -13,21 +10,15 @@ import {
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
-import {
-	type PactLifecycle,
-	type PactWorld,
-	pactBackedTransport,
-} from "@hobo/testing-core";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
-import managementPactJson from "../contracts/provider-convex-management.pact.json" with {
-	type: "json",
-};
 import {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_HOSTING_COVERAGE,
 	CONVEX_MANAGEMENT_API_ORIGIN,
 	CONVEX_RESOLVED_PRODUCT_IDS,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	CONVEX_TRAFFIC_ROUTING_ABSENT,
 	CONVEX_TRAFFIC_ROUTING_PROFILE,
 	CONVEX_UNRESOLVED_PRODUCTS,
@@ -37,70 +28,52 @@ import {
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
 
-const TOKEN = "convex-conformance-team-token";
+const TOKEN = "<team-access-token>";
 const scope = { teamId: "4242", projectId: "7777" };
 
-const pact = parsePactDocument(
-	managementPactJson,
-	"contracts/provider-convex-management.pact.json",
+const MANAGEMENT_PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-convex-management.pact.json", import.meta.url),
 );
-const TOKEN_DETAILS = "GET /v1/token_details";
-type TokenScope = "bound team" | "another team" | "project token";
-const tokenScopes: PactLifecycle = {
-	initial: "bound team",
-	created: "bound team",
-	creates: [],
-	identity: "client-supplied",
-	answers: {
-		"bound team": {},
-		"another team": {
-			[TOKEN_DETAILS]: "read a team access token scoped to another team",
-		},
-		"project token": { [TOKEN_DETAILS]: "read a project access token" },
-	},
-	transitions: {},
-};
+const MANAGEMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(MANAGEMENT_PACT_PATH, "utf8")),
+	MANAGEMENT_PACT_PATH,
+);
 
-const worlds: PactWorld[] = [];
+const openedWorlds: PactWorld[] = [];
 afterEach(() => {
-	for (const world of worlds.splice(0)) {
+	for (const world of openedWorlds.splice(0)) {
 		expect(world.countUnmatched()).toBe(0);
 		expect(world.fidelityViolations()).toEqual([]);
 	}
 });
 
-function pactWorld(scope: TokenScope = "bound team") {
-	const world = pactBackedTransport(pact, {
-		lifecycle: { ...tokenScopes, initial: scope },
-	});
-	worlds.push(world);
+interface OffContractAnswer {
+	readonly tokenBody?: JsonValue;
+	readonly deployments?: JsonValue;
+	readonly status?: number;
+}
+
+function pactWorld(answer: OffContractAnswer = {}) {
+	const world = pactBackedTransport(MANAGEMENT_PACT);
+	openedWorlds.push(world);
 	const calls: TransportRequest[] = [];
-	const transport: HttpTransport = (call) => {
+	const transport: HttpTransport = async (call) => {
 		calls.push(call);
-		return world.transport(call);
+		const served = await world.transport(call);
+		const path = new URL(call.url).pathname;
+		const body =
+			answer.tokenBody !== undefined && path.endsWith("/token_details")
+				? JSON.stringify(answer.tokenBody)
+				: answer.deployments !== undefined && path.endsWith("/list_deployments")
+					? JSON.stringify(answer.deployments)
+					: served.body;
+		return { ...served, status: answer.status ?? served.status, body };
 	};
 	return {
 		calls,
 		transport,
-		mutations: () => world.calls.filter((call) => call.method !== "GET").length,
+		mutations: () => calls.filter((call) => call.method !== "GET").length,
 	};
-}
-
-const unavailable: HttpTransport = async () => ({
-	status: 503,
-	headers: { "content-type": "text/plain" },
-	body: "upstream unavailable",
-});
-function listingOf(body: JsonValue): HttpTransport {
-	const world = pactWorld();
-	return async (call) =>
-		new URL(call.url).pathname.endsWith("/list_deployments")
-			? {
-					status: 200,
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify(body),
-				}
-			: world.transport(call);
 }
 
 function request(
@@ -221,13 +194,21 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 	});
 	it("refuses a token scoped to another team", async () => {
 		const error = await rejection(
-			resolver().reconcile(request(), pactWorld("another team").transport),
+			resolver().reconcile(
+				request(),
+				pactWorld({ tokenBody: { type: "teamToken", teamId: 1, name: "x" } })
+					.transport,
+			),
 		);
 		expect(error.message).toMatch(/another team/u);
 	});
 	it("refuses a project token: delivery needs team scope to list deployments", async () => {
 		const error = await rejection(
-			resolver().reconcile(request(), pactWorld("project token").transport),
+			resolver().reconcile(
+				request(),
+				pactWorld({ tokenBody: { type: "projectToken", projectId: 7777 } })
+					.transport,
+			),
 		);
 		expect(error.code).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
@@ -255,12 +236,17 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 		expect(world.calls).toHaveLength(0);
 	});
 	it("treats a non-2xx answer as a provider rejection", async () => {
-		const error = await rejection(resolver().reconcile(request(), unavailable));
+		const error = await rejection(
+			resolver().reconcile(request(), pactWorld({ status: 503 }).transport),
+		);
 		expect(error.message).toMatch(/HTTP 503/u);
 	});
 	it("treats an unparseable listing as RESOLVER_OUTPUT_UNPARSEABLE", async () => {
 		const error = await rejection(
-			resolver().reconcile(request(), listingOf({ not: "a list" })),
+			resolver().reconcile(
+				request(),
+				pactWorld({ deployments: { not: "a list" } }).transport,
+			),
 		);
 		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
@@ -275,6 +261,9 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 				?.reconcile(request(), pactWorld().transport) ?? Promise.resolve(),
 		);
 		expect(error.code).toBe("RESOLVER_CREDENTIAL_MISSING");
+		expect(error.message).toContain(
+			`owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}`,
+		);
 	});
 	it("refuses delete: retirement is an operator action, never a guessed project deletion", async () => {
 		const world = pactWorld();

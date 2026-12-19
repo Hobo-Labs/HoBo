@@ -1,6 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import {
 	invoiceKernel,
 	offerIdentity,
@@ -129,9 +130,9 @@ console.log(
 	"invoice and observation scale pairs proved through dispatch",
 );
 const keySource = readFileSync(
-	new URL(
-		"../../internal/economics/routing/model/QuoteKeys.smt2",
+	repoPath(
 		import.meta.url,
+		"packages/internal/economics/routing/model/QuoteKeys.smt2",
 	),
 	"utf8",
 );

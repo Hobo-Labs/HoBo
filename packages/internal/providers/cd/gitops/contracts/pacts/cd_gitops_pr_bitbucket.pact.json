@@ -1,0 +1,187 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "BitbucketCloudApi20"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored from the Bitbucket Cloud REST API documentation: https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/#api-repositories-workspace-repo-slug-refs-branches-post, https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-post, https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-merge-post, https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-get and https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/#api-repositories-workspace-repo-slug-src-post (201 with the new commit in Location). No provider has verified this pact. Identifiers are synthetic."
+	},
+	"interactions": [
+		{
+			"description": "create branch hobo/promote/prod/run-4 at sha-base-4",
+			"request": {
+				"method": "POST",
+				"path": "/2.0/repositories/acme/gitops/refs/branches",
+				"headers": {
+					"authorization": "Bearer bb-tok",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo/promote/prod/run-4",
+					"target": {
+						"hash": "sha-base-4"
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"type": "branch",
+					"name": "hobo/promote/prod/run-4",
+					"target": {
+						"type": "commit",
+						"hash": "sha-base-4"
+					}
+				}
+			}
+		},
+		{
+			"description": "open pull request 88 from hobo/promote/prod/run-4 into main",
+			"request": {
+				"method": "POST",
+				"path": "/2.0/repositories/acme/gitops/pullrequests",
+				"headers": {
+					"authorization": "Bearer bb-tok",
+					"content-type": "application/json"
+				},
+				"body": {
+					"title": "Promote v4",
+					"description": "Body",
+					"source": {
+						"branch": {
+							"name": "hobo/promote/prod/run-4"
+						}
+					},
+					"destination": {
+						"branch": {
+							"name": "main"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"type": "pullrequest",
+					"id": 88,
+					"title": "Promote v4",
+					"state": "OPEN",
+					"links": {
+						"html": {
+							"href": "https://bitbucket.org/acme/gitops/pull-requests/88"
+						}
+					},
+					"source": {
+						"branch": {
+							"name": "hobo/promote/prod/run-4"
+						}
+					},
+					"destination": {
+						"branch": {
+							"name": "main"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "merge pull request 88 with a merge commit",
+			"request": {
+				"method": "POST",
+				"path": "/2.0/repositories/acme/gitops/pullrequests/88/merge",
+				"headers": {
+					"authorization": "Bearer bb-tok",
+					"content-type": "application/json"
+				},
+				"body": {
+					"merge_strategy": "merge_commit"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"type": "pullrequest",
+					"id": 88,
+					"title": "Promote v4",
+					"state": "MERGED",
+					"merge_commit": {
+						"type": "commit",
+						"hash": "sha-merged-bb-88"
+					},
+					"links": {
+						"html": {
+							"href": "https://bitbucket.org/acme/gitops/pull-requests/88"
+						}
+					},
+					"source": {
+						"branch": {
+							"name": "hobo/promote/prod/run-4"
+						}
+					},
+					"destination": {
+						"branch": {
+							"name": "main"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe pull request 89 declined",
+			"request": {
+				"method": "GET",
+				"path": "/2.0/repositories/acme/gitops/pullrequests/89",
+				"headers": {
+					"authorization": "Bearer bb-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"type": "pullrequest",
+					"id": 89,
+					"title": "Promote v4",
+					"state": "DECLINED",
+					"links": {
+						"html": {
+							"href": "https://bitbucket.org/acme/gitops/pull-requests/89"
+						}
+					},
+					"source": {
+						"branch": {
+							"name": "hobo/promote/prod/run-4"
+						}
+					},
+					"destination": {
+						"branch": {
+							"name": "main"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "commit two files to hobo/promote/prod/run-5 with leading-slash file fields",
+			"request": {
+				"method": "POST",
+				"path": "/2.0/repositories/acme/gitops/src",
+				"headers": {
+					"authorization": "Bearer bb-tok",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "branch=hobo%2Fpromote%2Fprod%2Frun-5&message=Promote&parents=sha-parent&%2Fbranch=file-a&%2Fapps%2Fvalues.yaml=file-b"
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"location": "https://api.bitbucket.org/2.0/repositories/acme/gitops/commit/abc1234"
+				}
+			}
+		}
+	]
+}

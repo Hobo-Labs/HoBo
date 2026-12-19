@@ -30,7 +30,9 @@ try {
 		["remote.pushDefault", "origin"],
 	];
 	for (const [key, value] of stackDefaults) {
-		const set = spawnSync("git", ["config", key, value], { stdio: "pipe" });
+		const set = spawnSync("git", ["config", "--end-of-options", key, value], {
+			stdio: "pipe",
+		});
 		if (set.status === 0) {
 			console.log(`install-hooks: ${key}=${value}`);
 		}

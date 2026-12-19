@@ -74,7 +74,9 @@ describe("ensure-ci-worker-image", () => {
 		writeFileSync(calls, "");
 		writeFileSync(
 			join(bin, "timeout"),
-			["#!/bin/sh", "shift", 'exec "$@"', ""].join("\n"),
+			["#!/bin/sh", '[ "$1" = -- ] && shift', "shift", 'exec "$@"', ""].join(
+				"\n",
+			),
 			{ mode: 0o755 },
 		);
 		writeFileSync(
@@ -231,6 +233,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'seconds="$1"; shift; "$@"',
 				"",
 			].join("\n"),
@@ -259,7 +262,7 @@ describe("ensure-ci-worker-image", () => {
 			);
 			const recorded = readFileSync(calls, "utf8");
 			assert.equal(recorded.match(/ docker pull /gu)?.length, 2);
-			assert.match(recorded, /^timeout 30 docker pull /u);
+			assert.match(recorded, /^timeout -- 30 docker pull -- /u);
 		} finally {
 			process.env.PATH = previousPath;
 			rmSync(bin, { recursive: true, force: true });
@@ -274,6 +277,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'seconds="$1"; shift; "$@"',
 				"",
 			].join("\n"),
@@ -295,7 +299,7 @@ describe("ensure-ci-worker-image", () => {
 			);
 			const recorded = readFileSync(calls, "utf8");
 			assert.equal(recorded.match(/ docker pull /gu)?.length, 1);
-			assert.match(recorded, /^timeout 1 docker pull /u);
+			assert.match(recorded, /^timeout -- 1 docker pull -- /u);
 		} finally {
 			process.env.PATH = previousPath;
 			rmSync(bin, { recursive: true, force: true });
@@ -313,6 +317,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'seconds="$1"; shift',
 				`if [ ! -f "${once}" ]; then`,
 				`  : > "${once}"`,
@@ -359,12 +364,12 @@ describe("ensure-ci-worker-image", () => {
 			assert.deepEqual(
 				recorded.split("\n").filter((line) => line.startsWith("timeout ")),
 				[
-					`timeout 1 docker pull ${remote}`,
-					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ${remote}`,
+					`timeout -- 1 docker pull -- ${remote}`,
+					`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- ${remote}`,
 				],
 			);
 			assert.match(recorded, /Download complete\nPull complete/u);
-			assert.ok(recorded.includes(`docker pull ${remote}`));
+			assert.ok(recorded.includes(`docker pull -- ${remote}`));
 			assert.doesNotMatch(recorded, /^sleep /mu);
 		} finally {
 			process.env.PATH = previousPath;
@@ -382,6 +387,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"echo 'layer: Download complete'",
 				"exit 124",
 				"",
@@ -430,6 +436,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'seconds="$1"',
 				"shift",
 				`if [ "$1 $2" = "docker pull" ] && [ ! -f "${stalled}" ]; then`,
@@ -485,7 +492,7 @@ describe("ensure-ci-worker-image", () => {
 			const recorded = readFileSync(calls, "utf8");
 			const pullTimeouts = [
 				...recorded.matchAll(
-					/timeout (\d+) docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/gu,
+					/timeout -- (\d+) docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/gu,
 				),
 			].map((match) => Number(match[1]));
 			assert.equal(pullTimeouts.length, 2);
@@ -497,7 +504,7 @@ describe("ensure-ci-worker-image", () => {
 			assert.equal(
 				recorded.match(
 					new RegExp(
-						`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull `,
+						`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- `,
 						"gu",
 					),
 				)?.length ?? 0,
@@ -553,6 +560,7 @@ describe("ensure-ci-worker-image", () => {
 				[
 					"#!/bin/sh",
 					`echo "timeout $*" >> "${calls}"`,
+					'[ "$1" = -- ] && shift',
 					'seconds="$1"',
 					"shift",
 					pull === "stall-once"
@@ -604,7 +612,7 @@ describe("ensure-ci-worker-image", () => {
 					? "  exit 0"
 					: manifest === "unreadable"
 						? "  echo 'registry unavailable' >&2\n  exit 1"
-						: '  echo "no such manifest: $3" >&2\n  exit 1';
+						: '  echo "no such manifest: $4" >&2\n  exit 1';
 			writeFileSync(
 				join(bin, "docker"),
 				[
@@ -667,7 +675,7 @@ describe("ensure-ci-worker-image", () => {
 	function tagPullTimeouts(calls: string): number[] {
 		return [
 			...calls.matchAll(
-				/timeout (\d+) docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/gu,
+				/timeout -- (\d+) docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/gu,
 			),
 		].map((match) => Number(match[1]));
 	}
@@ -710,7 +718,7 @@ describe("ensure-ci-worker-image", () => {
 		const extractPulls =
 			resolved.calls.match(
 				new RegExp(
-					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:v`,
+					`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:v`,
 					"gu",
 				),
 			)?.length ?? 0;
@@ -797,6 +805,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"shift",
 				'exec "$@"',
 				"",
@@ -812,7 +821,7 @@ describe("ensure-ci-worker-image", () => {
 				'if [ "$1" = login ]; then cat >/dev/null; exit 0; fi',
 				'if [ "$1 $2" = "manifest inspect" ]; then exit 0; fi',
 				'if [ "$1" = pull ]; then',
-				'  case "$2" in',
+				'  case "$3" in',
 				"    *@sha256:*) exit 0 ;;",
 				"  esac",
 				`  : > "${marker}"`,
@@ -843,7 +852,7 @@ describe("ensure-ci-worker-image", () => {
 			assert.match(
 				readFileSync(calls, "utf8"),
 				new RegExp(
-					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
 					"u",
 				),
 			);
@@ -872,6 +881,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"shift",
 				'exec "$@"',
 				"",
@@ -887,7 +897,7 @@ describe("ensure-ci-worker-image", () => {
 				'if [ "$1" = login ]; then cat >/dev/null; exit 0; fi',
 				'if [ "$1 $2" = "manifest inspect" ]; then exit 0; fi',
 				'if [ "$1" = pull ]; then',
-				'  case "$2" in',
+				'  case "$3" in',
 				"    *@sha256:*) exit 0 ;;",
 				"  esac",
 				`  if [ ! -f "${marker}" ]; then`,
@@ -924,21 +934,21 @@ describe("ensure-ci-worker-image", () => {
 			assert.match(
 				recorded,
 				new RegExp(
-					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:vtestversion1`,
+					`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:vtestversion1`,
 					"u",
 				),
 			);
 			assert.match(
 				recorded,
 				new RegExp(
-					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
 					"u",
 				),
 			);
 			assert.doesNotMatch(
 				recorded,
 				new RegExp(
-					`timeout 1 docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					`timeout -- 1 docker pull -- ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
 					"u",
 				),
 			);
@@ -1044,9 +1054,9 @@ describe("ensure-ci-worker-image", () => {
 					assert.match(image ?? "", /^hobo-ci-worker:v/u);
 					if (digestRef) {
 						assert.ok(
-							recorded.includes(`docker manifest inspect ${digestRef}\n`),
+							recorded.includes(`docker manifest inspect -- ${digestRef}\n`),
 						);
-						assert.ok(recorded.includes(`docker pull ${digestRef}\n`));
+						assert.ok(recorded.includes(`docker pull -- ${digestRef}\n`));
 						assert.ok(recorded.includes(`docker tag ${digestRef} ${image}\n`));
 						assert.ok(
 							recorded.includes(
@@ -1056,11 +1066,11 @@ describe("ensure-ci-worker-image", () => {
 					} else {
 						assert.match(
 							recorded,
-							/^docker manifest inspect ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v\S+$/mu,
+							/^docker manifest inspect -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v\S+$/mu,
 						);
 						assert.match(
 							recorded,
-							/^docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/mu,
+							/^docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/mu,
 						);
 						assert.match(recorded, /^docker tag \S+ hobo-ci-worker:local$/mu);
 					}
@@ -1144,7 +1154,7 @@ describe("ensure-ci-worker-image", () => {
 			assert.doesNotMatch(recorded, /docker (?:pull|tag) /u);
 			assert.doesNotMatch(
 				recorded,
-				/docker manifest inspect ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/u,
+				/docker manifest inspect -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v/u,
 			);
 		}
 	});
@@ -1170,8 +1180,8 @@ describe("ensure-ci-worker-image", () => {
 				`echo "docker $*" >> "${calls}"`,
 				'if [ "$1 $2" = "image inspect" ]; then exit 1; fi',
 				'if [ "$1" = login ]; then cat > /dev/null; exit 0; fi',
-				'if [ "$1 $2" = "manifest inspect" ]; then case "$3" in *:pr-2953-v*) exit 0 ;; *) exit 1 ;; esac; fi',
-				'if [ "$1" = pull ]; then case "$2" in *:pr-2953-v*) exit 0 ;; *) exit 1 ;; esac; fi',
+				'if [ "$1 $2" = "manifest inspect" ]; then case "$4" in *:pr-2953-v*) exit 0 ;; *) exit 1 ;; esac; fi',
+				'if [ "$1" = pull ]; then case "$3" in *:pr-2953-v*) exit 0 ;; *) exit 1 ;; esac; fi',
 				"exit 0",
 				"",
 			].join("\n"),
@@ -1215,11 +1225,11 @@ describe("ensure-ci-worker-image", () => {
 		assert.match(image ?? "", /^hobo-ci-worker:v[0-9a-f]{12}$/u);
 		assert.match(
 			recorded,
-			/^docker manifest inspect ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/mu,
+			/^docker manifest inspect -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/mu,
 		);
 		assert.match(
 			recorded,
-			/^docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:pr-2953-v[0-9a-f]{12}$/mu,
+			/^docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:pr-2953-v[0-9a-f]{12}$/mu,
 		);
 		assert.match(
 			recorded,
@@ -1246,10 +1256,10 @@ describe("ensure-ci-worker-image", () => {
 		if (stub.manifestStderr !== undefined) {
 			const stderrFile = join(bin, "manifest-stderr");
 			writeFileSync(stderrFile, stub.manifestStderr);
-			return `sed "s|__REF__|$3|g" "${stderrFile}" >&2; exit 1`;
+			return `sed "s|__REF__|$4|g" "${stderrFile}" >&2; exit 1`;
 		}
 		if (stub.unreadable) return "echo 'registry unavailable' >&2; exit 1";
-		return 'echo "no such manifest: $3" >&2; exit 1';
+		return 'echo "no such manifest: $4" >&2; exit 1';
 	}
 
 	function withWorkerPublishStub(
@@ -1276,6 +1286,7 @@ describe("ensure-ci-worker-image", () => {
 				join(bin, "timeout"),
 				[
 					"#!/bin/sh",
+					'[ "$1" = -- ] && shift',
 					`if [ "$2 $3" = "docker pull" ] && [ "$1" -lt ${stub.minPullBudgetSec ?? 0} ]; then exit 124; fi`,
 					"shift",
 					'exec "$@"',
@@ -1342,6 +1353,7 @@ describe("ensure-ci-worker-image", () => {
 				join(bin, "timeout"),
 				[
 					"#!/bin/sh",
+					'[ "$1" = -- ] && shift',
 					`if [ "$2 $3" = "docker pull" ] && [ "$1" -lt ${stub.minPullBudgetSec ?? 0} ]; then exit 124; fi`,
 					"shift",
 					'exec "$@"',
@@ -1530,7 +1542,9 @@ describe("ensure-ci-worker-image", () => {
 		writeFileSync(calls, "");
 		writeFileSync(
 			join(bin, "timeout"),
-			["#!/bin/sh", "shift", 'exec "$@"', ""].join("\n"),
+			["#!/bin/sh", '[ "$1" = -- ] && shift', "shift", 'exec "$@"', ""].join(
+				"\n",
+			),
 			{ mode: 0o755 },
 		);
 		writeFileSync(join(bin, "sleep"), ["#!/bin/sh", "exit 0", ""].join("\n"), {
@@ -1718,6 +1732,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"shift",
 				'exec "$@"',
 				"",
@@ -1795,7 +1810,7 @@ describe("ensure-ci-worker-image", () => {
 			const shared = ciWorkerImagePublished({ now });
 			assert.equal(shared.ghcr, true);
 			const recorded = readFileSync(calls, "utf8");
-			assert.match(recorded, /timeout 45 docker manifest inspect /u);
+			assert.match(recorded, /timeout -- 45 docker manifest inspect -- /u);
 			assert.doesNotMatch(recorded, /docker pull /u);
 
 			writeFileSync(calls, "");
@@ -1839,6 +1854,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"shift",
 				'exec "$@"',
 				"",
@@ -1932,6 +1948,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'case " $* " in *build.sh*) exit 99 ;; esac',
 				"shift",
 				'exec "$@"',
@@ -1954,10 +1971,10 @@ describe("ensure-ci-worker-image", () => {
 				`if [ "$1" = login ]; then cat >/dev/null; exit ${mode === "login_failed" ? 1 : 0}; fi`,
 				'if [ "$1 $2" = "image inspect" ]; then',
 				candidatePresent
-					? '  case "$3" in hobo-ci-worker:v*) exit 0 ;; esac'
+					? '  case "$4" in hobo-ci-worker:v*) exit 0 ;; esac'
 					: "",
 				digestRef && mode !== "remote_digest"
-					? `  if [ "$3" = "${digestRef}" ]; then exit 0; fi`
+					? `  if [ "$4" = "${digestRef}" ]; then exit 0; fi`
 					: "  exit 1",
 				"  exit 1",
 				"fi",
@@ -2074,6 +2091,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				'case " $* " in *build.sh*) echo "build.sh $*" >> "${calls}"; exit 99 ;; esac',
 				'seconds="$1"; shift',
 				'if [ "$1 $2" = "docker pull" ]; then',
@@ -2137,13 +2155,13 @@ describe("ensure-ci-worker-image", () => {
 			assert.equal(materialized.failure.budgetSec, 7);
 			const afterMaterialize = readFileSync(calls, "utf8");
 			assert.equal(
-				afterMaterialize.match(/timeout 7 docker pull /gu)?.length,
+				afterMaterialize.match(/timeout -- 7 docker pull -- /gu)?.length,
 				1,
 			);
 			assert.equal(
 				afterMaterialize.match(
 					new RegExp(
-						`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull `,
+						`timeout -- ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull -- `,
 						"gu",
 					),
 				)?.length,
@@ -2210,7 +2228,7 @@ describe("ensure-ci-worker-image", () => {
 						recorded.includes(`docker tag ${digestRef} ${result.image}`),
 					);
 					if (mode === "remote_digest")
-						assert.ok(recorded.includes(`docker pull ${digestRef}`));
+						assert.ok(recorded.includes(`docker pull -- ${digestRef}`));
 				},
 				true,
 			);
@@ -2282,6 +2300,7 @@ describe("ensure-ci-worker-image", () => {
 			[
 				"#!/bin/sh",
 				`echo "timeout $*" >> "${calls}"`,
+				'[ "$1" = -- ] && shift',
 				"shift",
 				'exec "$@"',
 				"",
@@ -2297,14 +2316,14 @@ describe("ensure-ci-worker-image", () => {
 				'if [ "$1 $2" = "image inspect" ]; then exit 1; fi',
 				'if [ "$1" = login ]; then cat >/dev/null; exit 0; fi',
 				'if [ "$1 $2" = "manifest inspect" ]; then',
-				'  case "$3" in',
+				'  case "$4" in',
 				"    *:pr-*) exit 0 ;;",
 				"  esac",
 				"  echo 'registry unavailable' >&2",
 				"  exit 1",
 				"fi",
 				'if [ "$1" = pull ]; then',
-				'  case "$2" in',
+				'  case "$3" in',
 				"    *:pr-*) exit 0 ;;",
 				"  esac",
 				sources === "one"
@@ -2361,12 +2380,12 @@ describe("ensure-ci-worker-image", () => {
 			assert.equal(result.ok, true);
 			const recorded = readFileSync(calls, "utf8");
 			const pulls = recorded.match(
-				/timeout (\d+) docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/gmu,
+				/timeout -- (\d+) docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/gmu,
 			);
 			assert.ok(pulls);
 			assert.equal(pulls.length, 2);
 			for (const line of pulls) {
-				const seconds = Number(line.match(/timeout (\d+)/u)?.[1]);
+				const seconds = Number(line.match(/timeout -- (\d+)/u)?.[1]);
 				assert.ok(seconds > 45);
 			}
 		});
@@ -2375,15 +2394,15 @@ describe("ensure-ci-worker-image", () => {
 			assert.equal(result.ok, true);
 			const recorded = readFileSync(calls, "utf8");
 			const versionPulls = recorded.match(
-				/timeout (\d+) docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/gmu,
+				/timeout -- (\d+) docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:v[0-9a-f]{12}$/gmu,
 			);
 			assert.deepEqual(
-				versionPulls?.map((line) => line.match(/timeout (\d+)/u)?.[1]),
+				versionPulls?.map((line) => line.match(/timeout -- (\d+)/u)?.[1]),
 				["45"],
 			);
 			assert.match(
 				recorded,
-				/timeout 80 docker pull ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:pr-2953-v[0-9a-f]{12}$/mu,
+				/timeout -- 80 docker pull -- ghcr\.io\/hobo-labs\/hobo\/hobo-ci-worker:pr-2953-v[0-9a-f]{12}$/mu,
 			);
 		});
 	});

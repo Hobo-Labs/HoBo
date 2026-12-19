@@ -21,6 +21,7 @@ export {
 export {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_MANAGEMENT_API_ORIGIN,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	type ConvexResolverOptions,
 	convexResolverRegistry,
 	createConvexResolvers,
@@ -63,6 +64,7 @@ export {
 	type DeployConvexAppInput,
 	type DeployConvexAppResult,
 	deployConvexApp,
+	describeConvexTarget,
 	hasConvexCloudCredentials,
 	hasConvexSelfHostedCredentials,
 } from "./deploy.js";
@@ -146,18 +148,6 @@ export {
 	convexImpedanceFindings,
 	type ImpedanceFinding,
 } from "./impedance.js";
-export {
-	CONVEX_MANAGEMENT_API_BASE,
-	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
-	type ConvexDeploymentInfo,
-	type ConvexDeploymentRequest,
-	type ConvexDeploymentType,
-	type ConvexManagementClient,
-	type ConvexManagementClientOptions,
-	ConvexManagementCredentialsError,
-	createConvexManagementClient,
-	describeConvexTarget,
-} from "./management-api.js";
 export {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,

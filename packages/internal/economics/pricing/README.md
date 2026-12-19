@@ -97,6 +97,9 @@ them. Credit acquisition and remaining/used basis amounts have the same rule.
 Money credit balances, their basis, and acquisition amounts must use the same
 currency. Derived credits cannot carry nonzero economic basis, and credit
 consumption cannot allocate more basis than the recorded amount remaining.
+Each draw on an acquisition-basis credit is priced as the change in the
+cumulative proration of its face value, so the draws that exhaust a credit
+allocate exactly its acquisition amount.
 Unknown or inconsistent basis terms, including nonzero recorded basis on a
 zero-basis credit, are rejected even if no selected charge uses that credit.
 Spend commitment amounts and balances must all use the same currency.
@@ -290,6 +293,11 @@ test parses its scenario through protobuf JSON, rerates it, and compares the
 stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
 claimed.
+
+Tests that read files outside this package, such as the provider pricing
+scorecard and the dispatcher and CI sandbox sources, find them through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
 
 ## Architecture boundaries
 
@@ -536,3 +544,7 @@ amount and currency; a repeat that differs refuses the sync with
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
+
+## Ordering
+
+Commitment buckets compare action times as instants, and target names sort by UTF-16 code units from `@hobo/core/order`.

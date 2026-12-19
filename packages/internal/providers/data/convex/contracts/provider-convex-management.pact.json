@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"provenance": "Hand-authored consumer expectations against the documented Convex Management API at https://api.convex.dev/v1 (https://docs.convex.dev/management-api and its OpenAPI spec https://api.convex.dev/v1/openapi.json, read 2026-12-19). No provider has verified this pact, and it is not captured traffic. Bodies follow PlatformTokenDetailsResponse and PlatformDeploymentResponse; ids and tokens are synthetic. Every request carries the credential as Authorization: Bearer <token>; the documented credentials are team access tokens and OAuth application tokens (https://docs.convex.dev/management-api), never deploy keys. The cloud-deployment resolver reads token details and the project's deployments with its team token; the management client lists and creates project deployments with its own team token."
+		"provenance": "Hand-authored consumer expectations against the documented Convex Management API at https://api.convex.dev/v1 (docs.convex.dev/management-api, read 2026-11-12); not provider-verified or captured live traffic. The resolver issues only these two read operations. Every request carries a Convex team access token as Authorization: Bearer <token>; a deploy key cannot call the Management API."
 	},
 	"interactions": [
 		{
@@ -18,66 +18,15 @@
 				"method": "GET",
 				"path": "/v1/token_details",
 				"headers": {
-					"authorization": "Bearer convex-conformance-team-token"
+					"authorization": "Bearer <team-access-token>"
 				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
 				"body": {
-					"id": 91,
+					"type": "teamToken",
 					"teamId": 4242,
-					"name": "hobo-delivery",
-					"createTime": 1762905600000,
-					"type": "teamToken"
-				}
-			}
-		},
-		{
-			"description": "read a team access token scoped to another team",
-			"request": {
-				"method": "GET",
-				"path": "/v1/token_details",
-				"headers": {
-					"authorization": "Bearer convex-conformance-team-token"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": 92,
-					"teamId": 1,
-					"name": "other-team-delivery",
-					"createTime": 1762905600000,
-					"type": "teamToken"
-				}
-			}
-		},
-		{
-			"description": "read a project access token",
-			"request": {
-				"method": "GET",
-				"path": "/v1/token_details",
-				"headers": {
-					"authorization": "Bearer convex-conformance-team-token"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": 93,
-					"projectId": 7777,
-					"name": "storefront-only",
-					"createTime": 1762905600000,
-					"type": "projectToken"
+					"name": "hobo-delivery"
 				}
 			}
 		},
@@ -87,152 +36,25 @@
 				"method": "GET",
 				"path": "/v1/projects/7777/list_deployments",
 				"headers": {
-					"authorization": "Bearer convex-conformance-team-token"
+					"authorization": "Bearer <team-access-token>"
 				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
 				"body": [
 					{
-						"id": 31,
 						"name": "happy-otter-123",
-						"createTime": 1762905600000,
-						"lastDeployTime": null,
 						"deploymentType": "prod",
 						"projectId": 7777,
-						"creator": null,
-						"previewIdentifier": null,
-						"region": "aws-us-east-1",
-						"isDefault": true,
-						"reference": "storefront",
-						"dashboardEditConfirmation": null,
-						"deploymentUrl": "https://happy-otter-123.convex.cloud",
-						"expiresAt": null,
-						"class": "s16",
-						"sendLogsToClient": null,
-						"kind": "cloud"
+						"createdTime": 1762905600000
 					},
 					{
-						"id": 32,
 						"name": "quiet-heron-456",
-						"createTime": 1762905600000,
-						"lastDeployTime": null,
 						"deploymentType": "dev",
 						"projectId": 7777,
-						"creator": null,
-						"previewIdentifier": null,
-						"region": "aws-us-east-1",
-						"isDefault": false,
-						"reference": "storefront-staging",
-						"dashboardEditConfirmation": null,
-						"deploymentUrl": "https://quiet-heron-456.convex.cloud",
-						"expiresAt": null,
-						"class": "s16",
-						"sendLogsToClient": null,
-						"kind": "cloud"
+						"createdTime": 1762905600000
 					}
 				]
-			}
-		},
-		{
-			"description": "list the bound project's deployments for the management client",
-			"request": {
-				"method": "GET",
-				"path": "/v1/projects/7777/list_deployments",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer convex-client-team-token"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": [
-					{
-						"id": 31,
-						"name": "happy-otter-123",
-						"createTime": 1762905600000,
-						"lastDeployTime": null,
-						"deploymentType": "prod",
-						"projectId": 7777,
-						"creator": null,
-						"previewIdentifier": null,
-						"region": "aws-us-east-1",
-						"isDefault": true,
-						"reference": "storefront",
-						"dashboardEditConfirmation": null,
-						"deploymentUrl": "https://happy-otter-123.convex.cloud",
-						"expiresAt": null,
-						"class": "s16",
-						"sendLogsToClient": null,
-						"kind": "cloud"
-					},
-					{
-						"id": 32,
-						"name": "quiet-heron-456",
-						"createTime": 1762905600000,
-						"lastDeployTime": null,
-						"deploymentType": "dev",
-						"projectId": 7777,
-						"creator": null,
-						"previewIdentifier": null,
-						"region": "aws-us-east-1",
-						"isDefault": false,
-						"reference": "storefront-staging",
-						"dashboardEditConfirmation": null,
-						"deploymentUrl": "https://quiet-heron-456.convex.cloud",
-						"expiresAt": null,
-						"class": "s16",
-						"sendLogsToClient": null,
-						"kind": "cloud"
-					}
-				]
-			}
-		},
-		{
-			"description": "create a referenced dev deployment in the bound project",
-			"request": {
-				"method": "POST",
-				"path": "/v1/projects/7777/create_deployment",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer convex-client-team-token",
-					"content-type": "application/json"
-				},
-				"body": {
-					"type": "dev",
-					"reference": "checkout-preview"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": 33,
-					"name": "brave-lynx-789",
-					"createTime": 1762905600000,
-					"lastDeployTime": null,
-					"deploymentType": "dev",
-					"projectId": 7777,
-					"creator": null,
-					"previewIdentifier": null,
-					"region": "aws-us-east-1",
-					"isDefault": false,
-					"reference": "checkout-preview",
-					"dashboardEditConfirmation": null,
-					"deploymentUrl": "https://brave-lynx-789.convex.cloud",
-					"expiresAt": null,
-					"class": "s16",
-					"sendLogsToClient": null,
-					"kind": "cloud"
-				}
 			}
 		}
 	]

@@ -1,36 +1,23 @@
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
 
-// @hobo/runner-depot — the REAL Depot BuildService client.
-//
-// This forms the requests for Depot's public Connect-protocol API and parses
-// the responses; nothing here simulates the API shape. Grounded in Depot's
-// documented build API (depot.dev/docs — Connect RPC over HTTPS, JSON
-// encoding):
-//   POST https://api.depot.dev/depot.build.v1.BuildService/CreateBuild
-//     Authorization: Bearer <project token>   body: { "project_id": "..." }
-//     -> { "build_id": "...", "build_token": "..." }
-//   POST https://api.depot.dev/depot.build.v1.BuildService/GetBuild
-//     body: { "build_id": "..." } -> { "build_id", "status" }
-// The registered build is then executed by a BuildKit executor holding the
-// per-build token (the `depot` CLI drives this in the live lane); the
-// executor reports the pushed image digest and the shared-cache hit ratio.
-//
-// `fetch` is INJECTED so tests exercise the exact request formation against a
-// mocked transport with no network. HONEST SCOPE: the live calls are
-// credential-gated and NOT exercised in this sandbox — only request
-// formation + response parsing run in the replay lane.
-//
-// Credential posture (HOBO-110): the token is a BROKERED short-lived Depot
-// project token minted by the Yard broker per operation (Depot's OIDC trust
-// exchange) — never a static Depot token held by this package.
-
 // public-contract: typed gate when no brokered Depot project token exists.
 export const DEPOT_CREDENTIALS_MISSING = "DEPOT_CREDENTIALS_MISSING";
 // public-contract: typed failure for non-2xx Depot API responses.
 export const DEPOT_API_ERROR = "DEPOT_API_ERROR";
 
 const DEFAULT_BASE_URL = "https://api.depot.dev";
+const DEPOT_BUILD_EXECUTION_SERVICE = "depot.build.v1.BuildService";
+const DEPOT_BUILD_RECORDS_SERVICE = "depot.core.v1.BuildService";
+const DEPOT_BUILD_STATUS_PREFIX = "STATUS_";
+
+function buildStatusName(status: JsonValue | undefined): string {
+	if (!isJsonString(status) || !status.startsWith(DEPOT_BUILD_STATUS_PREFIX)) {
+		return "unknown";
+	}
+	const name = status.slice(DEPOT_BUILD_STATUS_PREFIX.length).toLowerCase();
+	return name === "" || name === "unspecified" ? "unknown" : name;
+}
 
 // The minimal fetch surface this client depends on — a subset of the WHATWG
 // `fetch`, injected so the client is testable with a mock transport.
@@ -141,9 +128,13 @@ export function createDepotClient(options: DepotClientOptions): DepotClient {
 	const transport = options.fetch ?? globalFetch;
 	const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
 
-	async function rpc(method: string, body: JsonObject): Promise<JsonValue> {
+	async function rpc(
+		service: string,
+		method: string,
+		body: JsonObject,
+	): Promise<JsonValue> {
 		const token = await options.token();
-		const url = `${baseUrl}/depot.build.v1.BuildService/${method}`;
+		const url = `${baseUrl}/${service}/${method}`;
 		const response = await transport(url, {
 			method: "POST",
 			headers: {
@@ -164,30 +155,35 @@ export function createDepotClient(options: DepotClientOptions): DepotClient {
 
 	return {
 		async createBuild() {
-			const payload = await rpc("CreateBuild", {
-				project_id: options.projectId,
+			const payload = await rpc(DEPOT_BUILD_EXECUTION_SERVICE, "CreateBuild", {
+				projectId: options.projectId,
 			});
 			if (
 				!isJsonObject(payload) ||
-				!isJsonString(payload.build_id) ||
-				payload.build_id.length === 0 ||
-				!isJsonString(payload.build_token) ||
-				payload.build_token.length === 0
+				!isJsonString(payload.buildId) ||
+				payload.buildId.length === 0 ||
+				!isJsonString(payload.buildToken) ||
+				payload.buildToken.length === 0
 			) {
 				throw new DepotApiError(
-					"runner-depot: CreateBuild response missing build_id/build_token",
+					"runner-depot: CreateBuild response missing buildId/buildToken",
 					200,
 				);
 			}
-			return { buildId: payload.build_id, buildToken: payload.build_token };
+			return { buildId: payload.buildId, buildToken: payload.buildToken };
 		},
 
 		async getBuild(buildId) {
-			const payload = await rpc("GetBuild", { build_id: buildId });
-			const document = isJsonObject(payload) ? payload : {};
+			const payload = await rpc(DEPOT_BUILD_RECORDS_SERVICE, "GetBuild", {
+				buildId,
+			});
+			const build =
+				isJsonObject(payload) && isJsonObject(payload.build)
+					? payload.build
+					: {};
 			return {
-				buildId: isJsonString(document.build_id) ? document.build_id : buildId,
-				status: isJsonString(document.status) ? document.status : "unknown",
+				buildId: isJsonString(build.buildId) ? build.buildId : buildId,
+				status: buildStatusName(build.status),
 			};
 		},
 	};

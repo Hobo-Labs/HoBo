@@ -1,0 +1,89 @@
+{
+  "consumer": {
+    "name": "HoboCiRelayFleetReads"
+  },
+  "provider": {
+    "name": "HoboFleetAuthority"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored consumer expectations of the three fleet authority reads relayFleetReads keeps (list members, a fleet's signed view and its verdict for a runner label), as @hobo/fleet-core's createFleetClient sends them without a credential. The paths and bodies are those of packages/internal/fleet/core/contracts/fleet-authority.pact.json, which the fleet authority's own handler verifies in packages/internal/fleet/authority/test/contracts/fleet-authority.pact.provider.test.ts; the bodies are protobuf JSON of MemberList, SignedEnvelope and FleetVerdict. No provider has verified this pact."
+  },
+  "interactions": [
+    {
+      "description": "list the members of one fleet",
+      "providerState": "fleet hobo has members",
+      "request": {
+        "method": "GET",
+        "path": "/v1/fleet/members?fleet=hobo",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "members": [
+            {
+              "context": "hobo-fleet/member-record/v1",
+              "keyId": "authority#1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "read a fleet's signed view",
+      "providerState": "fleet hobo has a view",
+      "request": {
+        "method": "GET",
+        "path": "/v1/fleet/fleets/hobo/view",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "context": "hobo-fleet/fleet-view/v1",
+          "keyId": "authority#1",
+          "algorithm": "KEY_ALGORITHM_EDDSA",
+          "payload": "CgNkZXY=",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+        }
+      }
+    },
+    {
+      "description": "read a fleet's verdict for a runner label",
+      "providerState": "fleet hobo has one live executor with a free slot",
+      "request": {
+        "method": "GET",
+        "path": "/v1/fleet/fleets/hobo/verdict?label=hobo",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "fleet": "hobo",
+          "label": "hobo",
+          "state": "VERDICT_STATE_OPEN",
+          "members": 1,
+          "freeSlots": 1
+        }
+      }
+    }
+  ]
+}

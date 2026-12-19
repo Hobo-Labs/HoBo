@@ -190,6 +190,8 @@ function liveGroup(pid: number): boolean {
 }
 
 async function stopProcessGroup(pid: number): Promise<void> {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, "SIGTERM");
 	} catch (error) {
@@ -459,8 +461,8 @@ export async function runLocal(
 		const server = spawn(
 			process.execPath,
 			[
-				"--import",
-				TYPESCRIPT_LOADER,
+				`--import=${TYPESCRIPT_LOADER}`,
+				"--",
 				join(CI_CF_ROOT, "src/local-server.ts"),
 				directory,
 			],

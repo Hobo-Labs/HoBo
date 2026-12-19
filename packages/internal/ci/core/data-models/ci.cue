@@ -57,7 +57,7 @@ import "list"
 	concurrency:          int & >=1 & <=1000
 	observedAt:           string & !=""
 	validUntil:           string & !=""
-	sourceUrl:            string & =~"^https://"
+	sourceUrl:            string & =~"^https://[^/?#@]+([/?#].*)?$"
 	bridgeAcknowledged:   bool
 	backend:              string & =~"^[A-Za-z0-9_-]{1,80}$"
 	sandboxPricing?:      #SandboxPricing

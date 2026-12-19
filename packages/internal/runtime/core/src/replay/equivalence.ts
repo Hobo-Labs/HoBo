@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import {
+	compareCodeUnits,
+	compareSequences,
+	type Ordering,
+	sequence,
+} from "@hobo/core/order";
 import { must, mustGet } from "@hobo/core/total-access";
 import {
 	cloneAsJson,
@@ -14,7 +20,6 @@ import {
 	workflowSeed,
 } from "../workflow-identity.js";
 import { isNonEmptyPrimitiveString } from "../workflow-value.js";
-import { compareCanonicalStrings } from "./canonicalization.js";
 import { createDeterministicContext } from "./context.js";
 import { ReplayDivergenceError } from "./divergence.js";
 import type {
@@ -207,7 +212,9 @@ export function interleaveStreams(
 	const queues = new Map(
 		Object.entries(streams).map(([streamId, events]) => [
 			streamId,
-			[...events].sort((left, right) => left.seq - right.seq),
+			[...events].sort((left, right) =>
+				compareSequences(sequence(left.seq), sequence(right.seq)),
+			),
 		]),
 	);
 	const interleaved: EventEnvelope[] = [];
@@ -233,12 +240,12 @@ export function interleaveStreams(
 export function compareCanonicalEventOrder(
 	left: EventEnvelope,
 	right: EventEnvelope,
-): number {
+): Ordering {
 	return (
-		compareCanonicalStrings(left.streamId, right.streamId) ||
-		left.seq - right.seq ||
-		compareCanonicalStrings(String(left.type), String(right.type)) ||
-		compareCanonicalStrings(String(left.id), String(right.id))
+		compareCodeUnits(left.streamId, right.streamId) ||
+		compareSequences(sequence(left.seq), sequence(right.seq)) ||
+		compareCodeUnits(String(left.type), String(right.type)) ||
+		compareCodeUnits(String(left.id), String(right.id))
 	);
 }
 
@@ -248,11 +255,11 @@ export function stableValue(value: JsonValue): JsonValue {
 			.map(([key, entry]) => [stableValue(key), stableValue(entry)])
 			.sort(
 				([leftKey, leftValue], [rightKey, rightValue]) =>
-					compareCanonicalStrings(
+					compareCodeUnits(
 						stableStringify(leftKey ?? null),
 						stableStringify(rightKey ?? null),
 					) ||
-					compareCanonicalStrings(
+					compareCodeUnits(
 						stableStringify(leftValue ?? null),
 						stableStringify(rightValue ?? null),
 					),
@@ -263,7 +270,7 @@ export function stableValue(value: JsonValue): JsonValue {
 		return [...value]
 			.map((entry) => stableValue(entry))
 			.sort((left, right) =>
-				compareCanonicalStrings(
+				compareCodeUnits(
 					stableStringify(left ?? null),
 					stableStringify(right ?? null),
 				),
@@ -316,7 +323,7 @@ function stableObject<T extends JsonObject>(value: T): T {
 	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: sorting and rebuilding preserves the object's own JSON entries.
 	return Object.fromEntries(
 		Object.entries(value).sort(([left], [right]) =>
-			compareCanonicalStrings(left, right),
+			compareCodeUnits(left, right),
 		),
 	) as T;
 }
@@ -365,8 +372,6 @@ function withAmbientNondeterminism<T>(
 export function toSeqVectorEntries(vector: SeqVector) {
 	const entries = Object.entries(vector)
 		.map(([streamId, seq]) => ({ streamId, seq }))
-		.sort((left, right) =>
-			compareCanonicalStrings(left.streamId, right.streamId),
-		);
+		.sort((left, right) => compareCodeUnits(left.streamId, right.streamId));
 	return Object.freeze(entries.map((entry) => Object.freeze(entry)));
 }
