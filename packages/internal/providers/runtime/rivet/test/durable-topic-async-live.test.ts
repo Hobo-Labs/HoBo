@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(packageRoot, "..", "..", "..", "runtime", "wit");
+const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const jcoApi = requireFromWit.resolve("@bytecodealliance/jco");
 const componentize = requireFromWit.resolve("componentize-qjs");
