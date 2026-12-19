@@ -3577,13 +3577,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
-      '@hobo/repo-root':
-        specifier: workspace:*
-        version: link:../../../../../tools/repo-root
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       typescript:
         specifier: 6.0.3
         version: 6.0.3

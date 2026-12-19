@@ -30,7 +30,9 @@ after your Dockerfile's trimmed text.
 
 Local mode runs inside a HoBo checkout: the runtime starts its server from
 TypeScript source with the repository's `scripts/lib/ts-loader.mts`, which it
-finds through `@hobo/repo-root`.
+finds relative to its own module. Its scripts and tests find repository files
+through `@hobo/repo-root`, a dev dependency, because the package boundary check
+refuses a runtime import of tooling.
 
 `local:run` prepares committed source, starts its private local runtime, submits
 one native Workflow, waits for its actual terminal result, verifies artifact
