@@ -54,6 +54,7 @@ jobs:
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
       reported: ${{ steps.gate.outputs.reported }}
+      gates-nothing: ${{ steps.preflight.outputs.gates-nothing }}
       stack-base: ${{ steps.stack-base.outputs.base }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -128,13 +129,14 @@ jobs:
           fi
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
+        id: preflight
         if: github.event_name != 'pull_request'
         with:
           tools: betterleaks
           install-toolchain: "false"
       - name: Verify PR coverage before restoring dependencies
         id: scope
-        if: steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes != ''
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes != ''
         continue-on-error: true
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -144,7 +146,7 @@ jobs:
         run: node --no-warnings scripts/ci/workflow.mts prepare-merge-group
       - name: Plan independent validation jobs
         id: distribute
-        if: github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
+        if: steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node --no-warnings scripts/ci/workflow.mts distribute
@@ -160,16 +162,16 @@ jobs:
           tools: all
           install-toolchain: "false"
       - name: Reconstruct the plan before installing packages
-        if: github.job == 'validate-parts'
+        if: steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate-parts'
         run: node --no-warnings scripts/ci/workflow.mts plan-part
       - name: Restore Turbo task results
-        if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
         with:
           preferred-job: ${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
       - name: Resolve verification dependencies
-        if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env: &verification-install
           HOBO_CI_PART: ${{ matrix.part }}
@@ -181,19 +183,19 @@ jobs:
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
       - name: Restore hosted pnpm store
-        if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/pnpm-store
         with:
           plugin-only: *plugin-only
           compact: "true"
       - name: Install dependencies
         id: install
-        if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
         env: *verification-install
         run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: check
-        if: steps.distribute.outputs.groups == '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
@@ -277,7 +279,7 @@ jobs:
           fi
       - name: Prune Turbo task results
         id: turbo-prune
-        if: "!cancelled() && steps.checkout.outcome == 'success' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        if: "!cancelled() && steps.preflight.outputs.gates-nothing != 'true' && steps.checkout.outcome == 'success' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
         continue-on-error: true
         run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save new Turbo task results
@@ -508,7 +510,7 @@ jobs:
   required-checks:
     name: PR impact gate
     needs: [validate, validate-direct, validate-retry, validate-parts]
-    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
+    if: ${{ always() && needs.validate.outputs.gates-nothing != 'true' && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
