@@ -139,7 +139,7 @@ describe("parity catalog", () => {
 
 	it("rejects the same case id twice", () => {
 		const text = JSON.stringify({
-			...JSON.parse(JSON.stringify(catalog())),
+			...catalog(),
 			cases: [...catalog().cases, catalog().cases[0]],
 		});
 		assert.throws(() => parseCatalog(text), /R02/);

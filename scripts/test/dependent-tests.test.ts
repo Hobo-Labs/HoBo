@@ -185,6 +185,22 @@ describe("parallel workspace shards", () => {
 			assert.ok(!command.includes("@t/lib#build"));
 		}
 	});
+	it("runs the Rivet composition suite exclusively while shard commands share one checkout", () => {
+		const dir = "tools/rivet-composition";
+		const spec: TestPlan = {
+			mode: "scoped",
+			full: [dir],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks: TestGraph = () =>
+			graph([]).map((t) => ({ ...t, directory: dir, command: "vitest run" }));
+		const commands = sharedWorkspaceCommands([spec], tasks, "4");
+		assert.equal(commands?.tests[0]?.[0]?.exclusive, true);
+		assert.ok(commands?.tests[0]?.[0]?.args.includes("--no-file-parallelism"));
+		const regular = sharedWorkspaceCommands([plan("a.test.ts")], graph, "4");
+		assert.equal(regular?.tests[0]?.[0]?.exclusive, false);
+	});
 	it("prewarms Wasmtime only for a reachable runtime or an unknown build", () => {
 		const spec = plan("x.test.ts");
 		const regular = sharedWorkspaceCommands([spec], graph, "4");

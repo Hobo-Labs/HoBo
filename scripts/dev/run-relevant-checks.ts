@@ -309,7 +309,14 @@ const batch =
 if (!all && !batch) {
 	if (explain) console.log("- lint:pr-scope (one workspace per PR)");
 	else {
-		const status = lintPrScope(staged, staged ? requestedBase : base);
+		const stackTopParent =
+			event === "pull_request" && process.env.PR_STACK_BASE
+				? process.env.PR_BASE_SHA
+				: undefined;
+		const status = lintPrScope(
+			staged,
+			staged ? requestedBase : (stackTopParent ?? base),
+		);
 		if (status !== 0) process.exit(status);
 	}
 }

@@ -22,6 +22,7 @@ import {
 } from "../ci/validation-pool.mts";
 import { activeMergeGroups } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const workflow = workflowDocument(
 	readFileSync(
@@ -712,7 +713,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 	const cli = "apps/cli/package.json";
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), description: "old" }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { description: "old" }),
+			),
 		),
 		false,
 	);
@@ -735,7 +738,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 		assert.equal(pricingPushRequired(changed, before), true);
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), dependencies: {} }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { dependencies: {} }),
+			),
 		),
 		true,
 	);

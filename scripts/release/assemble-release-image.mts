@@ -340,7 +340,11 @@ if (process.argv[1] === import.meta.filename) {
 	try {
 		const started = performance.now();
 		const digest = await assembleReleaseImage({
-			...args,
+			imageId: args.imageId,
+			dockerfile: args.dockerfile,
+			contextDir: args.contextDir,
+			toolchainRef: args.toolchainRef,
+			candidateRef: args.candidateRef,
 			buildArgs: new Map(Object.entries(args.buildArgs)),
 			labels: new Map(Object.entries(args.labels)),
 		});

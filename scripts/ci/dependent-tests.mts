@@ -2018,7 +2018,7 @@ export function sharedWorkspaceCommands(
 					),
 				);
 				return planCommands(single, [], "1", () => [task]).map((command) => {
-					const exclusive = buildsWorkspace(
+					const exclusive = exclusiveWorkspaceAccess(
 						dir,
 						files,
 						command.find((arg) => arg.startsWith("--shard=")),
@@ -2092,15 +2092,16 @@ export function queueWorkspaceTests(
 		.sort((a, b) => b.seconds - a.seconds);
 }
 
-function buildsWorkspace(
+function exclusiveWorkspaceAccess(
 	dir: string,
 	files: readonly string[] | undefined,
 	shard: string | undefined,
 ) {
 	return (
-		dir === "apps/cli" &&
-		(!files || files.some(buildsCliWorkspace)) &&
-		(!shard || shard.startsWith("--shard=1/"))
+		dir === "tools/rivet-composition" ||
+		(dir === "apps/cli" &&
+			(!files || files.some(buildsCliWorkspace)) &&
+			(!shard || shard.startsWith("--shard=1/")))
 	);
 }
 

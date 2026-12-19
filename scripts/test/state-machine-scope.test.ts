@@ -61,7 +61,7 @@ const baseWorkspaces: readonly Workspace[] = [
 
 const baseFiles = {
 	...Object.fromEntries(DRIVERS.map((path) => [path, "#!/usr/bin/env bash\n"])),
-	".agents/skills/verify-a/SKILL.md": [
+	".agents/skills/verify-a/VERIFY.md": [
 		"## Covered code",
 		"- `packages/internal/economics/pricing/src/{quote,state}.ts`: selection.",
 		"- `src/quote.ts` relative to its package.",
@@ -154,7 +154,7 @@ describe("state-machine-scope", () => {
 
 	it("needs verification for every input the skills exercise", () => {
 		for (const path of [
-			".agents/skills/verify-a/SKILL.md",
+			".agents/skills/verify-a/VERIFY.md",
 			".agents/skills/verify-new/tests/check.mts",
 			"scripts/checks/all-state-machines.sh",
 			"scripts/checks/state-machine.sh",
@@ -278,7 +278,7 @@ describe("state-machine-scope", () => {
 
 	it("selects only the skills a change reaches", () => {
 		const tree = memoryTree({
-			".agents/skills/verify-b/SKILL.md":
+			".agents/skills/verify-b/VERIFY.md":
 				"- `packages/internal/providers/provider-x/src/a.ts`: routing.",
 			".agents/skills/verify-b/models/B.tla": "---- MODULE B ----",
 		});
@@ -306,7 +306,7 @@ describe("state-machine-scope", () => {
 
 	it("selects every skill when a change reaches no single one or is shared", () => {
 		const tree = memoryTree({
-			".agents/skills/verify-b/SKILL.md":
+			".agents/skills/verify-b/VERIFY.md":
 				"- `packages/internal/providers/provider-x/src/a.ts`: routing.",
 		});
 		for (const paths of [
@@ -324,7 +324,7 @@ describe("state-machine-scope", () => {
 
 	it("widens a named path that is in no reached package to its nearest existing directory", () => {
 		const tree = memoryTree({
-			".agents/skills/verify-a/SKILL.md": "- `src/absent/thing.ts`",
+			".agents/skills/verify-a/VERIFY.md": "- `src/absent/thing.ts`",
 		});
 		const reached = stateMachineReach(tree);
 		assert.ok(!("unscoped" in reached));
@@ -334,7 +334,7 @@ describe("state-machine-scope", () => {
 
 	it("tracks a named file glob, including additions, removals and transitive imports", () => {
 		const tree = memoryTree({
-			".agents/skills/verify-a/SKILL.md":
+			".agents/skills/verify-a/VERIFY.md":
 				"- `scripts/test/routing-regression.*.property.test.ts`",
 			"scripts/test/routing-regression.live.property.test.ts":
 				"import './support/routing-helper.ts';",
@@ -425,7 +425,7 @@ describe("state-machine-scope", () => {
 			assert.ok(reached.packages.has(dirOf.get(name) ?? name), name);
 		const named = new Set<string>();
 		for (const path of tree.list(".agents/skills"))
-			if (/^\.agents\/skills\/verify-[^/]+\/SKILL\.md$/u.test(path))
+			if (/^\.agents\/skills\/verify-[^/]+\/VERIFY\.md$/u.test(path))
 				for (const match of (tree.read(path) ?? "").matchAll(
 					/`((?:packages|apps)\/[^`\s]+)\//gu,
 				)) {
