@@ -114,12 +114,16 @@ function inside(parent: string, child: string): boolean {
 	);
 }
 
+export type WebhookSecretInput =
+	| Readonly<{ file: string }>
+	| Readonly<{ text: string }>;
+
 /** Store self-hosted App keys outside the checkout; never write them to output. */
 export async function importGithubKey(input: {
 	home: string;
 	appId: string;
 	keyFile: string;
-	webhookSecretFile: string;
+	webhookSecret: WebhookSecretInput;
 	fetch?: typeof fetch | undefined;
 }): Promise<void> {
 	if (process.platform === "win32")
@@ -130,15 +134,16 @@ export async function importGithubKey(input: {
 	)
 		throw new Error("invalid App ID");
 	const pem = await fileText(input.keyFile, 32_768);
-	const secret = (await fileText(input.webhookSecretFile, 4096)).replace(
-		/\r?\n$/,
-		"",
-	);
+	const secret =
+		"file" in input.webhookSecret
+			? (await fileText(input.webhookSecret.file, 4096)).replace(/\r?\n$/, "")
+			: input.webhookSecret.text;
 	const key = createPrivateKey(pem);
 	if (
 		key.asymmetricKeyType !== "rsa" ||
 		(key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048 ||
-		Buffer.byteLength(secret) < 32
+		Buffer.byteLength(secret) < 32 ||
+		Buffer.byteLength(secret) > 4096
 	)
 		throw new Error("invalid App key or webhook secret");
 	const githubOptions: Parameters<typeof createGithubAppTransport>[0] = {

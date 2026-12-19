@@ -172,6 +172,51 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts a staged fold merge of a one-package layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+	});
+
+	it("rejects a staged fold merge of a layer that changes two packages", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("counts a staged fold merge's own resolution against the lower layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		write("apps/site/src/file.ts");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
 	it("accepts three layers that stack:land merges top down with merge commits", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
@@ -202,6 +247,39 @@ describe("lint:pr-scope", () => {
 		assert.match(
 			checkPrScope(false, "main", cwd) ?? "",
 			/changes span 2 workspace packages/u,
+		);
+	});
+
+	it("treats pull requests squash-merged into a stack branch as layers", () => {
+		const { cwd, write } = fixture();
+		const squash = (subject: string) =>
+			execFileSync("git", ["commit", "-qam", subject], {
+				cwd,
+				env: { ...env, GIT_COMMITTER_EMAIL: "noreply@github.com" },
+			});
+		write("packages/core/src/file.ts");
+		squash("test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		squash("test(cli): consumer (#2)");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		write("apps/site/src/file.ts");
+		write("apps/cli/src/file.ts", "again");
+		squash("test(site): mixed (#3)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("still counts a pull request's own commits together", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "test(cli): consumer (#2)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/PR changes span 2 workspace packages/u,
 		);
 	});
 
