@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const PROVEN_NONE =
 	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
@@ -60,6 +61,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.name === "Restore hosted pnpm store",
 	);
 	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
+	assert.equal(asObject(store?.with)?.compact, "true");
 	assert.match(asText(store?.if) ?? "", /github\.event_name != 'push'/u);
 	assert.match(
 		asText(store?.if) ?? "",
@@ -555,13 +557,14 @@ describe("base-controlled attestation verification", () => {
 			mkdirSync(join(workspace, ".hobo"), { recursive: true });
 			const policy = JSON.parse(readFileSync(".hobo/ci.json", "utf8"));
 			const trustedPolicy = (enabled: boolean) =>
-				JSON.stringify({
-					...policy,
-					runnerRouting: {
-						...policy.runnerRouting,
-						mergeGroup: { reusePrFabric: enabled },
-					},
-				});
+				JSON.stringify(
+					withFields(policy, {
+						runnerRouting: {
+							...policy.runnerRouting,
+							mergeGroup: { reusePrFabric: enabled, minPoolHealth: "healthy" },
+						},
+					}),
+				);
 			writeFileSync(
 				join(workspace, ".ci-trusted", ".hobo", "ci.json"),
 				trustedPolicy(false),

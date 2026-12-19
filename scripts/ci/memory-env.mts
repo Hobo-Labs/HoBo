@@ -58,7 +58,9 @@ export function recentPeakMbForJob(
 		const parsed = JSON.parse(
 			readFileSync(peaksPath, "utf8"),
 		) as MemoryPeakHistories;
-		const history = parsed[jobName];
+		const history = Object.hasOwn(parsed, jobName)
+			? parsed[jobName]
+			: undefined;
 		if (!history?.peaksMb?.length) return undefined;
 		return Math.max(...history.peaksMb);
 	} catch {

@@ -89,7 +89,6 @@ export function isGhProviderLabel(
 	label: string,
 ): boolean {
 	const lower = label.trim().toLowerCase();
-	if (provider === "boat") return lower === "boat";
 	if (provider === "runs-on") return RUNS_ON_PROVIDER_LABEL.test(lower);
 	for (const size of GH_AUTO_SIZES) {
 		const known = resolveGhAutoLabel(provider, size, 1);
