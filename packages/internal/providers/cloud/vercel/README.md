@@ -29,29 +29,24 @@ pnpm --filter @hobo/cloud-vercel test
 
 ### Local Vercel API emulation
 
-`test/emulator.test.ts` runs the project resolver against Vercel Labs'
-[`@emulators/vercel`](https://github.com/vercel-labs/emulate) 0.15.0 and
-`@emulators/core`. It seeds two teams and a project, then checks authorized
-adoption, update, read, deletion, and isolation between teams, as well as
-refusal when authorization is absent. The emulator is invoked
-in-process, after the normal production-host guard, so this lane makes no
-network calls or Vercel account changes. The existing scripted tests still
-cover lost responses, malformed payloads and other failures.
+`test/emulator.test.ts` runs the project resolver against
+`contracts/provider-vercel-emulator-projects.pact.json`, replayed in-process
+through `pactBackedTransport` from `@hobo/testing-core`. A `PactLifecycle`
+sequences the recorded project reads: the seeded project, the project after its
+build command was updated, the project after deletion, and a created project.
+The tests check authorized adoption, update, read, deletion, and isolation
+between teams, refusal when authorization is absent, and that a Git-linked
+creation whose readback names a different repository is refused without a
+second project on retry. Every world must end with no unmatched request and no
+fidelity violation; two negative controls show that an unrecorded credential
+and an unrecorded update body are reported. The replay runs after the normal
+production-host guard, so this lane makes no network calls or Vercel account
+changes. The scripted tests still cover lost responses, malformed payloads and
+other failures. It does not prove behavior against Vercel.
 
 ```sh
 pnpm --filter @hobo/cloud-vercel exec vitest run test/emulator.test.ts
 ```
-
-For interactive API debugging, `npx emulate@0.15.0 --service vercel` starts
-the same Vercel Labs service; see its [endpoint documentation](https://emulate.dev/docs/vercel).
-Point a test client explicitly at its local URL. This does not redirect HoBo's
-production transport or emulate deployed execution. The emulator implements
-project creation at `/v11/projects`, while the resolver uses `/v9/projects`
-without a Git repository. For Git-linked projects the resolver uses `/v11`,
-but emulator 0.15.0 returns the full `owner/repository` in `link.repo` with an
-empty `link.org`, so independent confirmation refuses it. The test checks that
-this failed confirmation does not produce a second project on retry. It does not
-prove successful project creation or behavior against Vercel.
 
 ## `vercel.sponsored-project-transfer/v1`
 
@@ -415,6 +410,23 @@ setting is a deployment that does not match what was asked for.
   no query string (that is where a code would ride), only the database item may
   owe a binding rotation, and `atomicSuccess` cannot coexist with an outstanding
   item.
+- `contracts/provider-vercel-git-and-preflight.pact.json` — hand-authored
+  consumer expectations for the documented project, deployment, team, Sandbox
+  list and Global Config reads and writes behind the supervised Git function
+  resolver, the Sandbox host preflight, the read-only Git deployment preflight
+  and the project and Global Config boundary defenses. Each scenario is keyed by
+  its own synthetic bearer token, and a `PactLifecycle` sequences the project
+  and deployment reads from absent to created to deleted.
+  `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
+  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
+  drive the real code through `pactBackedTransport` and require every request
+  to match a recorded interaction. The Sandbox list is sent to
+  `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
+  `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
+  API cannot produce: a lost deployment response, an incomplete deployment
+  inventory, a malformed project link, a Global Config without an owner, a
+  stalled body, and the GitHub contents reads, which are not Vercel's API. No
+  provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
   contract for the documented REST calls: create the transfer request, read
   `accountId` before and after the transfer, the forbidden read that means
@@ -436,6 +448,13 @@ setting is a deployment that does not match what was asked for.
   in those tests: the status-mapping table (418, 503 and the other statuses
   served with one body), a project body missing `id`, a deployment listing with
   id-less, non-object or non-string-meta entries, and a `__proto__` meta key.
+- `contracts/provider-vercel-emulator-projects.pact.json` — a hand-authored
+  consumer contract, written from Vercel's documented REST API, for the project
+  calls the project resolver makes (find by id or name, update, delete, create)
+  and the project lookup and file upload `createVercelDeploymentEmulator`
+  forwards to `projectFetch`. Its metadata lists the documentation pages it was
+  written from. `test/emulator.test.ts` and `test/deployment-emulator.test.ts`
+  replay it. No provider has verified this pact.
 - `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
   expectations for the Blob storage calls: list and read stores, create a
   private store, connect it to the project through OIDC, widen and narrow the
@@ -443,11 +462,19 @@ setting is a deployment that does not match what was asked for.
   drives the real Blob resolver through `pactBackedTransport` across those
   states and requires every request to match a recorded interaction. No
   provider has verified this pact; the edge-case tests keep the local emulator.
+- `contracts/provider-vercel-static-deployments.pact.json` — hand-authored
+  consumer expectations for the static deployment calls: the scoped project
+  read, the deployment list before and after the operation, the inline-file
+  preview create, the deployment read and delete, and the credential-free read
+  of the served bytes. `test/deployment-resolver.test.ts` drives the real
+  resolver through `pactBackedTransport` from create to adopt to delete. No
+  provider has verified this pact.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
 declaration shares a name with a message, the declaration carries a
-bare `parallel-type-allowed:` marker.
+bare `parallel-type-allowed:` marker. The CUE tests run the pinned cue v0.18.0
+from `cueBinary()` in `@hobo/repo-root` and fail when it is missing.
 
 Fields of a parsed Vercel response or `desired` record are read as own
 properties only, so an inherited name such as `constructor` reads as missing.
@@ -641,14 +668,15 @@ other fourteen portable offerings are declared absent with a reason
 ## Deployment test emulator
 
 `@hobo/cloud-vercel/testing` exports `createVercelDeploymentEmulator` for
-in-process tests. Give it a synthetic team and token and the Vercel Labs
-emulator's `app.fetch` as `projectFetch`, then seed the same project identity in
-both fixtures. It exposes both `fetch` and HoBo's `HttpTransport`, backed by the
-same isolated state. The adapter forwards project lookup and file uploads to the
-Labs emulator and supplies the deployment behavior that emulator does not yet
-model. It supports one synthetic team selected by `teamId`; slug scope and
+in-process tests. Give it a synthetic team and token and an in-process
+`projectFetch`, such as the `fetchImpl` of a `pactBackedTransport` world over
+`contracts/provider-vercel-emulator-projects.pact.json`, then seed the project
+identity that `projectFetch` answers for. It exposes both `fetch` and HoBo's
+`HttpTransport`, backed by the same isolated state. The adapter forwards project
+lookup and file uploads to `projectFetch` and supplies the deployment behavior
+itself. It supports one synthetic team selected by `teamId`; slug scope and
 duplicate team IDs are refused. It never chooses a network transport itself;
-`projectFetch` must be an in-process emulator, not the real provider.
+`projectFetch` must answer in-process, not reach the real provider.
 The `HttpTransport` uses HoBo's bounded fetch adapter and forwards its abort
 signal to `projectFetch`. An upstream operation that ignores cancellation can
 still have an uncertain outcome; delayed responses do not update the overlay.
@@ -685,38 +713,30 @@ exercises the HoBo resolver through the shared transport and the staged
 upload, project-promotion, rollback, and alias flow. These fixtures do not prove
 that a live provider has accepted or finished a promotion.
 
-A minimal paired fixture uses `@emulators/core` and `@emulators/vercel` as test
-dependencies:
+A minimal fixture replays the package's pact with `@hobo/testing-contract-harness`
+and `@hobo/testing-core` as test dependencies:
 
 ```ts
-import { createServer } from "@emulators/core";
-import { getVercelStore, seedFromConfig, vercelPlugin } from "@emulators/vercel";
+import { readFileSync } from "node:fs";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { createVercelDeploymentEmulator } from "@hobo/cloud-vercel/testing";
 
-const api = "https://api.vercel.com";
-const token = "synthetic-token";
-const { app, store } = createServer(vercelPlugin, {
-  baseUrl: api,
-  tokens: { [token]: { login: "fixture", id: 1 } },
-});
-vercelPlugin.seed?.(store, api);
-seedFromConfig(store, api, {
-  teams: [{ slug: "fixture" }],
-  projects: [{ name: "sample", team: "fixture" }],
-});
-const state = getVercelStore(store);
-const team = state.teams.findOneBy("slug", "fixture");
-const project = state.projects.findOneBy("name", "sample");
-if (!team || !project) throw new Error("Fixture is unavailable.");
+const path = "contracts/provider-vercel-emulator-projects.pact.json";
+const world = pactBackedTransport(
+  parsePactDocument(JSON.parse(readFileSync(path, "utf8")), path),
+);
 const emulator = createVercelDeploymentEmulator({
-  teamId: team.uid,
-  token,
-  projectFetch: (input, init) => app.fetch(new Request(input, init)),
+  teamId: "team_fixture",
+  token: "synthetic-vercel-token",
+  projectFetch: world.fetchImpl,
 });
-emulator.seedProject({ id: project.uid, name: project.name, teamId: team.uid });
+emulator.seedProject({ id: "prj_fixture", name: "sample", teamId: "team_fixture" });
 ```
 
-Pass `emulator.fetch` or `emulator.transport` to the service under test.
+Pass `emulator.fetch` or `emulator.transport` to the service under test, and
+check that `world.countUnmatched()` is 0 and `world.fidelityViolations()` is
+empty when it finishes.
 
 For tests of the source uploader, `opaqueSourceArchives: true` accepts exactly
 one `.vercel/source.tgz.part1` reference whose uploaded bytes, SHA-1 and size

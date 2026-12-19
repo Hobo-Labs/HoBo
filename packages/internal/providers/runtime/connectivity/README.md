@@ -258,6 +258,33 @@ shapes and failure handling are in
 
 In the published SDK, the Cloudflare and Vercel ports bundled under `dist/ports/` import their JSON helpers from `@hobo/core/json`; only Lakebed still ships a local `json.js`.
 
+### Hand-authored provider pacts
+
+These pacts are hand-authored from each provider's published API reference.
+No provider has verified these pacts, and none of them is captured traffic.
+
+| Pact | Written from | Replayed by |
+|------|--------------|-------------|
+| `contracts/pacts/cloudflare-dns-api.pact.json` | [DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/), [zones](https://developers.cloudflare.com/api/resources/zones/methods/list/), [response envelope](https://developers.cloudflare.com/fundamentals/api/how-to/make-api-calls/) | `test/cloudflare-dns-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
+| `contracts/pacts/route53-dns-api.pact.json` | [ListResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ListResourceRecordSets.html) | `test/pure/route53-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
+| `contracts/pacts/opa-policy-api.pact.json` | [OPA Data API](https://www.openpolicyagent.org/docs/latest/rest-api/#data-api) | `test/opa-policy-engine.test.ts` |
+| `contracts/pacts/traffic-routing-cloudflare.pact.json` | [load balancers](https://developers.cloudflare.com/api/resources/load_balancers/), [pools](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/), [pool health](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/subresources/health/methods/get/) | `test/pure/traffic-routing.test.ts` |
+| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts` |
+
+Each test replays its pact through `pactBackedTransport` (`test/support/pact-world.ts`)
+and fails if a request matched no interaction or broke its recorded path,
+headers or body. Outages, rate limits and truncated or malformed bodies come
+from `chaosTransport` faults over the pact. Records in different states are
+recorded under different ids (Cloudflare zones `zone-new`, `zone-held`,
+`zone-refusing`, `zone-locked`; load balancers `lb-weighted`, `lb-drifted`;
+OPA rules under `/v1/data/hobo/authz/<rule>`). Bodies the providers do not
+document stay served by an inline double: a Cloudflare record list whose
+`result` is not an array or is missing, a record without a TTL, a failure
+without an `errors` array, and a `200` load-balancer reply with
+`success: false` that still carries an id. The pool-create pact leaves the
+origin `weight` unrecorded: Cloudflare documents it between 0 and 1, and the
+driver sends the plan's percentage.
+
 ## How to test
 
 ```bash

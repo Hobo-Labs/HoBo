@@ -141,3 +141,10 @@ live hubs, so `pnpm --filter @hobo/cd-kube-fleet test` leaves it out, and
 4. `pnpm --filter @hobo/cd-kube-fleet test:integration`.
 
 Resource labels are copied from entries, so a label named `__proto__` reaches the rendered object as data.
+
+## Testing
+
+`pnpm --filter @hobo/cd-kube-fleet test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

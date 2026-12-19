@@ -36,6 +36,8 @@
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"selfsigned": "^5.5.0",
 		"vitest": "^5.1.2"
