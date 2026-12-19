@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { executePipeline, parsePipeline } from "@hobo/ci-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createDaggerBackend } from "../src/backend.js";
 import pact from "./sdk-graphql.pact.json" with { type: "json" };
 
@@ -59,8 +59,6 @@ it("drives the default connector through the real SDK and exact engine HTTP boun
 				.end('{"errors":[{"message":"consumer contract mismatch"}]}');
 		}
 	});
-	const oldPort = process.env.DAGGER_SESSION_PORT;
-	const oldToken = process.env.DAGGER_SESSION_TOKEN;
 	const listening = once(server, "listening");
 	server.listen(0, "127.0.0.1");
 	await listening;
@@ -69,8 +67,8 @@ it("drives the default connector through the real SDK and exact engine HTTP boun
 		throw new Error("missing local server address");
 	const port = Object.getOwnPropertyDescriptor(address, "port")?.value;
 	try {
-		process.env.DAGGER_SESSION_PORT = String(port);
-		process.env.DAGGER_SESSION_TOKEN = "local-contract-token";
+		vi.stubEnv("DAGGER_SESSION_PORT", String(port));
+		vi.stubEnv("DAGGER_SESSION_TOKEN", "local-contract-token");
 		const pipeline = parsePipeline(
 			JSON.stringify({
 				id: "real-sdk-contract",
@@ -94,10 +92,7 @@ it("drives the default connector through the real SDK and exact engine HTTP boun
 		expect(failures).toEqual([]);
 		expect(seen.size).toBe(pact.interactions.length);
 	} finally {
-		if (oldPort === undefined) delete process.env.DAGGER_SESSION_PORT;
-		else process.env.DAGGER_SESSION_PORT = oldPort;
-		if (oldToken === undefined) delete process.env.DAGGER_SESSION_TOKEN;
-		else process.env.DAGGER_SESSION_TOKEN = oldToken;
+		vi.unstubAllEnvs();
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	}
 });

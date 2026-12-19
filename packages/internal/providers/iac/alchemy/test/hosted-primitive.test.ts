@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { bindle } from "@hobo/bindles";
+import { repoPath } from "@hobo/repo-root";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -153,9 +154,9 @@ it("deploys and destroys distinct native resources with exact grants, keeping so
 	);
 	const expected = JSON.parse(
 		readFileSync(
-			new URL(
-				"../../alchemy-contracts/data-models/fixtures/hosted_primitive_props/valid/example.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/iac/alchemy-contracts/data-models/fixtures/hosted_primitive_props/valid/example.json",
 			),
 			"utf8",
 		),

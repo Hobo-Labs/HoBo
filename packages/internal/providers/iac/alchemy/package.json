@@ -138,11 +138,11 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
-		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"@hobo/data-core": "workspace:*",
+		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@hobo/yards": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*"
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"peerDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
@@ -166,6 +166,7 @@
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
 		"better-auth": "1.7.30",
