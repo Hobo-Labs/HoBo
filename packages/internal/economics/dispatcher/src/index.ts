@@ -1,4 +1,5 @@
 export type {
+	ConfirmRequest,
 	CreditAccount,
 	CreditFacts,
 	CreditGrant,
@@ -12,7 +13,18 @@ export type {
 	DispatchReservation,
 	HysteresisInput,
 	LedgerSequence,
+	Principal,
+	PrincipalAt,
+	ReclaimRequest,
+	ReleaseRequest,
+	ReservationCapability,
+	ReservationDenial,
 	ReservationLedger,
+	ReservationLedgerOptions,
+	ReservationOwner,
+	ReservationUse,
+	ReserveRequest,
+	StartRequest,
 } from "./dispatcher.js";
 export {
 	canonicalJson,

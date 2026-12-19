@@ -3,6 +3,7 @@ import {
 	type PrincipalRef,
 	parseFenceToken,
 } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import {
 	PromotionState,
 	ReconcileStatus,
@@ -496,8 +497,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				hash(app.observer) === last.executor ||
 				app.healthy !== true ||
 				![observed, app.observedAtMs].every(
-					(at) =>
-						positive(at) && at > last.atMs && at <= now && now - at < 60000,
+					(at) => positive(at) && at > last.atMs && isFresh(at, now, 60000, 0),
 				)
 			)
 				return "accepted";

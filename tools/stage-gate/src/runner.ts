@@ -201,24 +201,23 @@ function trimEvidence(output: string, exitCode: number): string {
 }
 
 function parseEvidenceJson(stdout: string | undefined): CheckEvidence {
-	const evidence: Record<string, string> = {};
 	if (!stdout) {
-		return evidence;
+		return {};
 	}
 	const lines = stdout.trim().split("\n");
 	const parsed = parseJsonText(lines.at(-1) ?? "");
 	if (parsed === undefined || parsed === null) {
-		evidence.stdout = stdout;
-		return evidence;
+		return { stdout };
 	}
+	const entries: [string, string][] = [];
 	for (const [key, value] of Object.entries(parsed)) {
 		if (isJsonString(value)) {
-			evidence[key] = value;
+			entries.push([key, value]);
 		} else if (value !== undefined && value !== null) {
-			evidence[key] = JSON.stringify(value);
+			entries.push([key, JSON.stringify(value)]);
 		}
 	}
-	return evidence;
+	return Object.fromEntries(entries);
 }
 
 function mergeArtifactEvidence(
@@ -325,9 +324,6 @@ export async function runStageGate(
 			Object.assign(evidence, rawEvidence);
 		}
 		const status = timedOut ? "not_run" : checkStatusOf(check, exitCode);
-		if (status === "passed") {
-			passed.set(check.checkId, evidence);
-		}
 		checkResults.push({
 			checkId: check.checkId,
 			command: check.command,
@@ -335,14 +331,10 @@ export async function runStageGate(
 			status,
 			evidence,
 		});
-		const artifactEvidence = mergeArtifactEvidence(evidence);
-		if (artifactEvidence) {
-			artifact = artifactEvidence;
-		}
-		const signatureEvidence = mergeSignatureEvidence(evidence);
-		if (signatureEvidence) {
-			signature = signatureEvidence;
-		}
+		if (status !== "passed") continue;
+		passed.set(check.checkId, evidence);
+		artifact = mergeArtifactEvidence(evidence) ?? artifact;
+		signature = mergeSignatureEvidence(evidence) ?? signature;
 	}
 
 	const finishedAt = new Date().toISOString();
