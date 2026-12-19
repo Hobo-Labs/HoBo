@@ -38,6 +38,22 @@ are accepted from release metadata.
   digest with a 512 MiB maximum. A temporary absence raises `SOURCE_PENDING`.
   Retry the original pin and respect `retryAfterMs` when present.
 
+`test/release-assets.test.ts` drives the reader through
+`pactBackedTransport` over the hand-authored
+`contracts/provider-github-releases.pact.json` (consumer
+`HoBoCdReleaseSource`, provider `GitHubRestApi`). No provider has verified
+this pact. It is written from GitHub's REST documentation for repositories,
+releases, release assets, pagination and rate limits, and a `PactLifecycle`
+selects which recorded answer each scenario reads: a mutable release, a
+digestless or oversized asset, a replaced upload, a newer release in the
+list, or a rate-limited binary request. Every world must end with no
+unmatched call and no fidelity violation, and a request carrying a token the
+pact does not record is reported as a header mismatch. Inline doubles remain
+only for answers GitHub does not document: an expired signed-URL 403 from the
+download host, a foreign or plain-HTTP redirect, a bodiless 404 or 429 with
+`retry-after`, truncated, altered or misdeclared bytes, a transport throw and
+a body read cancelled mid-stream.
+
 ## Pages binding
 
 The host binds everything a plan must not choose:
