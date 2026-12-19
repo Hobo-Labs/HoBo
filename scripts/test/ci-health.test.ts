@@ -8,6 +8,7 @@ import {
 	ABSENT_SLIP_WHYS,
 	createHttp,
 	evaluate,
+	githubApiAccess,
 	type HealthReport,
 	h2Breaches,
 	type JsonValue,
@@ -1129,5 +1130,62 @@ describe("ci-health workflow", () => {
 			"CI_HEALTH_STALL_MINUTES",
 		])
 			assert.match(workflow, new RegExp(`^  ${setting}: `, "m"));
+	});
+});
+
+describe("ci-health environment", () => {
+	it("defaults only a missing GitHub token and API origin", () => {
+		assert.deepEqual(githubApiAccess({}), {
+			token: undefined,
+			apiUrl: "https://api.github.com",
+		});
+		assert.deepEqual(
+			githubApiAccess({ GITHUB_TOKEN: "", GITHUB_API_URL: "" }),
+			{
+				token: undefined,
+				apiUrl: "https://api.github.com",
+			},
+		);
+		assert.deepEqual(
+			githubApiAccess({
+				GITHUB_TOKEN: "test-token",
+				GITHUB_API_URL: "https://ghe.example/api/v3",
+			}),
+			{ token: "test-token", apiUrl: "https://ghe.example/api/v3" },
+		);
+	});
+
+	it("refuses a blank token or API origin instead of defaulting it", () => {
+		assert.throws(
+			() => githubApiAccess({ GITHUB_TOKEN: "  " }),
+			/GITHUB_TOKEN/,
+		);
+		assert.throws(
+			() => githubApiAccess({ GITHUB_API_URL: " " }),
+			/GITHUB_API_URL/,
+		);
+	});
+
+	it("refuses an invalid threshold instead of using its default", async () => {
+		for (const value of ["abc", "0", "1.5"])
+			await assert.rejects(
+				main(
+					["--dry-run"],
+					{
+						GITHUB_REPOSITORY: REPOSITORY,
+						GITHUB_TOKEN: "test-token",
+						CI_HEALTH_STALL_MINUTES: value,
+					},
+					{
+						fetch: () => Promise.reject(new Error("no request expected")),
+						now: () => 0,
+						log: () => undefined,
+						relayConfig: "{}",
+						hoboConfig: "{}",
+						relayInputs: "[]",
+					},
+				),
+				/CI_HEALTH_STALL_MINUTES is invalid/,
+			);
 	});
 });

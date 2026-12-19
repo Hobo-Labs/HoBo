@@ -194,10 +194,11 @@ function segment(value: JsonObject): string {
 }
 
 function definedMembers(record: Readonly<Record<string, Claim>>): JsonObject {
-	const out: JsonObject = {};
-	for (const [name, value] of Object.entries(record))
-		if (value !== undefined) out[name] = value;
-	return out;
+	return Object.fromEntries(
+		Object.entries(record).filter(
+			(entry): entry is [string, JsonValue] => entry[1] !== undefined,
+		),
+	);
 }
 
 function signatureOf(

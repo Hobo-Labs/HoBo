@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { reduceDurableTopic } from "../src/durable-topic-reducer.js";
 
-type Lease = { sequence: number; token: string };
+type Lease = { sequence: number; leaseId: string };
 type Pending = {
 	sequence: number;
 	status: "pending" | "leased" | "settled";
@@ -70,23 +70,23 @@ function expectedTopicReceipt(model: Model) {
 		historyTruncated: model.subscriptionTruncated,
 	};
 }
-function settlement(token: Lease | undefined) {
+function settlement(held: Lease | undefined) {
 	return {
 		topic: "source",
 		consumerGroup: "group",
 		messageId: "id",
-		sequence: token?.sequence ?? 1,
-		leaseId: token?.token ?? "missing",
+		sequence: held?.sequence ?? 1,
+		leaseId: held?.leaseId ?? "missing",
 	};
 }
-function stillOwns(model: Model, token: Lease | undefined): boolean {
+function stillOwns(model: Model, held: Lease | undefined): boolean {
 	return (
-		token !== undefined &&
+		held !== undefined &&
 		model.message !== undefined &&
-		model.message.sequence === token.sequence &&
+		model.message.sequence === held.sequence &&
 		model.message.status === "leased" &&
 		model.message.deadline > model.now &&
-		token.token === `l${model.message.lease}`
+		held.leaseId === `l${model.message.lease}`
 	);
 }
 function advance(node: Node, action: Action): Node | undefined {
@@ -160,19 +160,19 @@ function advance(node: Node, action: Action): Node | undefined {
 				current.attempt++;
 				current.lease = ++model.leaseCounter;
 				current.deadline = model.now + 2;
-				const token = {
+				const held = {
 					sequence: current.sequence,
-					token: `l${current.lease}`,
+					leaseId: `l${current.lease}`,
 				};
-				model.oldest ??= token;
-				model.latest = token;
+				model.oldest ??= held;
+				model.latest = held;
 				delivery = [
 					{
 						message,
 						sequence: current.sequence,
 						topic: "source",
 						consumerGroup: "group",
-						leaseId: token.token,
+						leaseId: held.leaseId,
 						leaseExpiresAtMs: current.deadline,
 						deliveryAttempt: current.attempt,
 					},
@@ -181,12 +181,12 @@ function advance(node: Node, action: Action): Node | undefined {
 			expected = { status: "committed", value: delivery };
 		}
 	} else if (action === "ack" || action === "stale-ack" || action === "nack") {
-		const token = action === "stale-ack" ? model.oldest : model.latest;
-		if (token === undefined) return undefined;
+		const held = action === "stale-ack" ? model.oldest : model.latest;
+		if (held === undefined) return undefined;
 		method = action === "nack" ? "nack" : "ack";
-		fields = settlement(token);
+		fields = settlement(held);
 		if (action === "nack") fields.reason = "reason";
-		if (!stillOwns(model, token))
+		if (!stillOwns(model, held))
 			expected = { status: "rejected", code: "lease-lost" };
 		else {
 			const current = model.message;
