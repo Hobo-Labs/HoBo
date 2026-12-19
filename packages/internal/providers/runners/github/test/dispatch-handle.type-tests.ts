@@ -24,3 +24,8 @@ export async function trackingNeedsTheDispatchHandle() {
 	await trackWorkflowRun(client, dispatched);
 	await client.containerDigestForRun("checkout-api", dispatched);
 }
+
+export async function noNewestImageLookup() {
+	// @ts-expect-error
+	await client.latestContainerDigest("checkout-api");
+}
