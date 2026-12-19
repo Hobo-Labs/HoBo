@@ -1,5 +1,12 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createGithubOidcVerifier, type GithubClaims } from "../src/oidc.js";
 
 const NOW = Date.parse("2026-10-26T12:00:00Z");
@@ -9,15 +16,77 @@ const KID = "consumer-generated-rsa-key";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
 });
-const jwks = JSON.stringify({
-	keys: [
+const PACT_FILE = new URL(
+	"../contracts/github-actions-oidc-jwks.pact.json",
+	import.meta.url,
+);
+const RECORDED_TEXT = readFileSync(PACT_FILE, "utf8");
+const RECORDED_KEYS: PactDocument = parsePactDocument(
+	JSON.parse(RECORDED_TEXT),
+	PACT_FILE.pathname,
+);
+const RecordedJwks = z.object({
+	keys: z.tuple([
+		z.object({
+			kty: z.literal("RSA"),
+			alg: z.literal("RS256"),
+			use: z.literal("sig"),
+			kid: z.string(),
+			n: z.string(),
+			e: z.string(),
+		}),
+	]),
+});
+const MatchingRules = z.object({
+	interactions: z.tuple([
+		z.object({
+			response: z.object({
+				matchingRules: z.object({
+					body: z.record(
+						z.string(),
+						z.object({ matchers: z.array(z.object({ match: z.string() })) }),
+					),
+				}),
+			}),
+		}),
+	]),
+});
+const TYPE_MATCHED = Object.entries(
+	MatchingRules.parse(JSON.parse(RECORDED_TEXT)).interactions[0].response
+		.matchingRules.body,
+)
+	.filter(([, rule]) => rule.matchers.every(({ match }) => match === "type"))
+	.map(([path]) => path);
+const [recordedJwks] = RECORDED_KEYS.interactions;
+if (!recordedJwks) throw new Error("the JWKS pact records no interaction");
+const [recordedKey] = RecordedJwks.parse(recordedJwks.response.body).keys;
+const TEST_KEYS: PactDocument = {
+	...RECORDED_KEYS,
+	interactions: [
 		{
-			...publicKey.export({ format: "jwk" }),
-			kid: KID,
-			alg: "RS256",
-			use: "sig",
+			...recordedJwks,
+			response: {
+				...recordedJwks.response,
+				body: {
+					keys: [
+						{
+							...recordedKey,
+							kid: KID,
+							n: z.string().parse(publicKey.export({ format: "jwk" }).n),
+						},
+					],
+				},
+			},
 		},
 	],
+};
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
 });
 const validClaims: GithubClaims = {
 	iss: "https://token.actions.githubusercontent.com",
@@ -47,8 +116,14 @@ function token(
 	return `${input}.${signature}`;
 }
 
-function verifier(status = 200, body = jwks) {
+type Keys = "the test key" | "the recorded key";
+
+function verifier(keys: Keys = "the test key", fault?: Response) {
 	const requests: Parameters<typeof fetch>[] = [];
+	const world = pactBackedTransport(
+		keys === "the test key" ? TEST_KEYS : RECORDED_KEYS,
+	);
+	worlds.push(world);
 	const send: typeof fetch = async (input, init) => {
 		requests.push([input, init]);
 		expect(String(input)).toBe(
@@ -58,10 +133,7 @@ function verifier(status = 200, body = jwks) {
 		expect(init?.signal).toBeInstanceOf(AbortSignal);
 		expect(init?.signal?.aborted).toBe(false);
 		expect(new Headers(init?.headers).has("authorization")).toBe(false);
-		return new Response(body, {
-			status,
-			headers: { "Content-Type": "application/json" },
-		});
+		return fault ?? world.fetchImpl(input, init);
 	};
 	return {
 		identity: createGithubOidcVerifier(AUDIENCE, send, () => NOW),
@@ -70,6 +142,11 @@ function verifier(status = 200, body = jwks) {
 }
 
 describe("GitHub OIDC cryptographic verification", () => {
+	it("serves the test key only in the fields the JWKS pact matches by type", () => {
+		expect(TYPE_MATCHED).toEqual(["$.keys[*].kid", "$.keys[*].n"]);
+		expect(recordedKey.kid).not.toBe(KID);
+	});
+
 	it("verifies a real RSA signature against the pinned JWKS and returns claims", async () => {
 		const v = verifier();
 		await expect(v.identity.verify(token())).resolves.toEqual(validClaims);
@@ -196,7 +273,7 @@ describe("GitHub OIDC cryptographic verification", () => {
 	});
 
 	it("fails closed when JWKS is unavailable", async () => {
-		const v = verifier(503);
+		const v = verifier("the test key", new Response(null, { status: 503 }));
 		await expect(v.identity.verify(token())).rejects.toThrow(
 			"identity keys unavailable",
 		);
@@ -204,17 +281,36 @@ describe("GitHub OIDC cryptographic verification", () => {
 	});
 
 	it("fails closed when JWKS contains no matching signing key", async () => {
-		const v = verifier(200, JSON.stringify({ keys: [] }));
+		const v = verifier("the recorded key");
 		await expect(v.identity.verify(token())).rejects.toThrow(
 			"invalid identity signature",
 		);
 	});
 
 	it("rejects malformed JWKS instead of accepting unverified claims", async () => {
-		const v = verifier(200, JSON.stringify({ keys: [{ kid: KID }] }));
+		const v = verifier("the test key", Response.json({ keys: [{ kid: KID }] }));
 		await expect(v.identity.verify(token())).rejects.toMatchObject({
 			name: "ZodError",
 		});
+	});
+
+	it("reports a key read the JWKS pact does not record", async () => {
+		const world = pactBackedTransport(TEST_KEYS);
+		const identity = createGithubOidcVerifier(
+			AUDIENCE,
+			(_input, init) =>
+				world.fetchImpl(
+					"https://token.actions.githubusercontent.com/.well-known/openid-configuration",
+					init,
+				),
+			() => NOW,
+		);
+		await expect(identity.verify(token())).rejects.toThrow(
+			"identity keys unavailable",
+		);
+		expect(world.fidelityViolations()).toMatchObject([
+			{ kind: "unmatched-path", path: "/.well-known/openid-configuration" },
+		]);
 	});
 
 	it("propagates a Fetch redirect refusal without trying a second destination", async () => {

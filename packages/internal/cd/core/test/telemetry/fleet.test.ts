@@ -209,6 +209,33 @@ describe("hobo.cd.compliance.noncompliant_ratio", () => {
 			points.every((p) => p.name === CD_METRICS.complianceNoncompliantRatio),
 		).toBe(true);
 	});
+
+	it("keeps the latest evaluation by instant, not by text, across offsets", () => {
+		const points = compliancePoints(
+			[
+				record(
+					"c1",
+					RAIL_A,
+					ComplianceState.COMPLIANT,
+					"2026-11-12T00:30:00.000Z",
+				),
+				record(
+					"c1",
+					RAIL_A,
+					ComplianceState.NONCOMPLIANT,
+					"2026-11-12T01:00:00+01:00",
+				),
+			],
+			T0,
+		);
+		expect(
+			value(points, {
+				"hobo.rail.digest": RAIL_A,
+				"hobo.policy.control": "*",
+				"hobo.policy.mode": "enforce",
+			}),
+		).toBe(0);
+	});
 });
 
 const topology = (campId: string): CampTopology => ({
