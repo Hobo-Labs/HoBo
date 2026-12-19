@@ -38,6 +38,7 @@
 		"@hobo/identity-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/economics-broker": "workspace:*",
 		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/stations": "workspace:*",

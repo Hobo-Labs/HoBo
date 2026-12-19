@@ -48,7 +48,8 @@ reservation. Reconnect that supervisor and use the original budget ID to retry.
 
 The [canonical verb list](../../../../docs/reference/cli-verbs.md) comes from
 `@hobo/cli-shell`. The registry and [generated agent references](../../../../docs/agent-docs/llms.txt)
-follow that list. To check local hosting, run `hobo doctor`. Run `hobo up`
+follow that list; `scripts/regen-agent-docs.mts` rewrites them under the repository's
+`docs/agent-docs`, found with `repoPath` from `@hobo/repo-root`. To check local hosting, run `hobo doctor`. Run `hobo up`
 from the Bindle directory to deploy.
 
 Global flags: `--json`, `--camp <camp>`, `--cwd <path>`, `--verbose`, `-q`, `--help`.
