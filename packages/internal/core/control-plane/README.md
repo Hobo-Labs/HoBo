@@ -104,6 +104,11 @@ snapshot. The lowest total expected cost wins among complete eligible plans.
 Equal totals retain the first path in local price and definition order.
 The registry and capability checks must be deterministic across replays.
 
+When an intent names a region, Matching drops every capable definition whose
+declared regions exclude it and records the reason. If none is left it returns
+`placement.region-unavailable` instead of writing an unoffered region into the
+plan. A definition that declares no regions is not bound to one.
+
 The search visits at most 128 paths, including rejected branches. If more
 remain, the planner returns `budget.search-incomplete` without a commitment.
 Narrow placement criteria to reduce the search space. This result says
@@ -185,6 +190,12 @@ cross-process races remain the shared authority's responsibility. Provider billi
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
 ## Reviewing charges after a placement
+
+The estimate-versus-actual form of `reconcileCost` compares each charged line
+with its own estimate through `reconcileEntries` from `@hobo/core/decision`.
+The status is `reconciled` only when every line is within tolerance. Lines
+that diverge both ways are `mixed`, never netted against each other, and an
+amount that cannot be compared is `unverifiable`.
 
 Pass the authorized account’s recorded offer, measured usage, dated charges and
 final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
@@ -353,6 +364,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Projections** (`src/projections/`) — built on `@hobo/data-cqrs`'s `defineProjection`.
   The **DeploymentView** read store rebuilds from zero; a **snapshot** is only a
   cache, never a source of truth. Emits `projection.*`.
+  The **credential-audit** projection folds `identity.Issued`, `identity.Rotated`
+  and `identity.Revoked` with the token, session and connection families; an SVID
+  revocation lands on the correlation timeline and counts toward `revokeCount`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
   the Planner consults. Manifest installs append `resource.DefinitionRegistered`
@@ -381,6 +395,8 @@ constructors in `src/plan-types.ts` are the only way to build a plan value, so
 downstream code never re-validates a raw record. The orchestrator, compensation
 and compose review index plan resources with `resourcesByName`, which throws
 `DeploymentPlanError` for two resources with one name instead of keeping the last.
+Merged Yard binding realization parameters are a null-prototype record, so a
+parameter named `__proto__` stays data.
 
 ### Event catalog
 
