@@ -102,6 +102,7 @@ import {
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
 import { githubCiProviders } from "../provider-contracts.js";
 import { shouldAbortIsolatedLease } from "../runner-tiers.js";
+import { compareJournalPositions } from "./event-order.js";
 import {
 	isDeterministicLeaseId,
 	parseRelayJobKey,
@@ -3042,9 +3043,7 @@ export class RelayCacheStore {
 						event: entry.event,
 					});
 		}
-		return events
-			.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq)
-			.map((entry) => entry.event);
+		return events.sort(compareJournalPositions).map((entry) => entry.event);
 	}
 
 	observer(): CiObserver {

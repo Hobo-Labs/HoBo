@@ -9,47 +9,15 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isJsonNumber } from "@hobo/core/json";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(testDir, "../..");
-const repoRoot = join(packageRoot, "../..");
 const cueDir = join(packageRoot, "data-models/cue");
 const cueSchemaFile = join(cueDir, "hobo_manifest.cue");
 const goldenDir = join(packageRoot, "test/fixtures/manifests/golden");
 const invalidDir = join(packageRoot, "test/fixtures/manifests/invalid");
-
-function resolveCueBinary(): string {
-	const configured = process.env.HOBO_CUE_BIN;
-	if (configured && existsSync(configured)) {
-		return configured;
-	}
-
-	const cached = join(
-		repoRoot,
-		".tools",
-		"cue",
-		"v0.18.0",
-		process.platform === "win32" ? "cue.exe" : "cue",
-	);
-	if (existsSync(cached)) {
-		return cached;
-	}
-
-	try {
-		const lookup = process.platform === "win32" ? "where.exe" : "which";
-		return execFileSync(lookup, ["cue"], {
-			encoding: "utf8",
-			windowsHide: true,
-		})
-			.split(/\r?\n/u)[0]
-			.trim();
-	} catch {
-		throw new Error(
-			"CUE binary not found. Run root test:schema to populate .tools/cue/v0.18.0 or install cue v0.18.0 on PATH.",
-		);
-	}
-}
 
 function vetFixture(cueBin: string, fixturePath: string): number {
 	try {
@@ -72,7 +40,7 @@ function vetFixture(cueBin: string, fixturePath: string): number {
 }
 
 describe("hobo.manifest/v1 CUE gate", () => {
-	const cueBin = resolveCueBinary();
+	const cueBin = cueBinary();
 
 	for (const file of readdirSync(goldenDir).filter((name) =>
 		name.endsWith(".json"),

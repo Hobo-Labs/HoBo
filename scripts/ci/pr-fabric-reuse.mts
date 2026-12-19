@@ -312,22 +312,24 @@ export type ProvenTreeDecision = Readonly<{
 	laneCheckpoint?: string;
 }>;
 
+const localGit = (args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
+	execFileSync("git", args, {
+		stdio: "pipe",
+		encoding: "utf8",
+		env: { ...process.env, ...env, GIT_NO_LAZY_FETCH: "1" },
+	});
+
 function changedTestSettings(from: string, to: string) {
-	const raw = execFileSync(
-		"git",
-		[
-			"--no-lazy-fetch",
-			"diff",
-			"--raw",
-			"--no-renames",
-			"--no-abbrev",
-			"-z",
-			"--end-of-options",
-			from,
-			to,
-		],
-		{ stdio: "pipe", encoding: "utf8" },
-	);
+	const raw = localGit([
+		"diff",
+		"--raw",
+		"--no-renames",
+		"--no-abbrev",
+		"-z",
+		"--end-of-options",
+		from,
+		to,
+	]);
 	const fields = raw.split("\0");
 	if (fields.pop() !== "" || fields.length === 0 || fields.length % 2) return;
 	const paths: string[] = [];
@@ -360,20 +362,12 @@ export function independentSettingsBase(
 	)
 		return;
 	try {
-		const parent = execFileSync(
-			"git",
-			[
-				"--no-lazy-fetch",
-				"rev-parse",
-				"--verify",
-				"--end-of-options",
-				`${base}^1`,
-			],
-			{
-				stdio: "pipe",
-				encoding: "utf8",
-			},
-		).trim();
+		const parent = localGit([
+			"rev-parse",
+			"--verify",
+			"--end-of-options",
+			`${base}^1`,
+		]).trim();
 		if (!SHA.test(parent)) return;
 		const advanced = changedTestSettings(parent, base);
 		const queued = changedTestSettings(base, headTree);
@@ -386,11 +380,7 @@ export function independentSettingsBase(
 		const scratch = mkdtempSync(join(tmpdir(), "hobo-receipt-"));
 		try {
 			const git = (...args: string[]) =>
-				execFileSync("git", ["--no-lazy-fetch", ...args], {
-					stdio: "pipe",
-					encoding: "utf8",
-					env: { ...process.env, GIT_INDEX_FILE: join(scratch, "index") },
-				}).trim();
+				localGit(args, { GIT_INDEX_FILE: join(scratch, "index") }).trim();
 			git("read-tree", headTree);
 			git("restore", "--staged", `--source=${parent}`, "--", ...advanced.paths);
 			if (git("write-tree") === testedTree) return parent;

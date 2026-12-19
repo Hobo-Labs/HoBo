@@ -1,3 +1,4 @@
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type JournalMessage,
 	type JournalTransport,
@@ -77,17 +78,24 @@ export function createFakeJournalTransport(
 			open();
 			const end = stream.messages.length;
 			for (const message of stream.messages.slice(0, end)) {
-				if (message.seq < fromSeq) continue;
+				if (compareSequences(sequence(message.seq), sequence(fromSeq)) < 0)
+					continue;
 				if (subjectMatches(filter, message.subject)) yield copy(message);
 			}
 		},
 		async watch(filter, fromSeq, onMessage): Promise<JournalWatch> {
 			open();
 			for (const message of stream.messages)
-				if (message.seq >= fromSeq && subjectMatches(filter, message.subject))
+				if (
+					compareSequences(sequence(message.seq), sequence(fromSeq)) >= 0 &&
+					subjectMatches(filter, message.subject)
+				)
 					onMessage(copy(message));
 			const watcher = (message: JournalMessage) => {
-				if (message.seq >= fromSeq && subjectMatches(filter, message.subject))
+				if (
+					compareSequences(sequence(message.seq), sequence(fromSeq)) >= 0 &&
+					subjectMatches(filter, message.subject)
+				)
 					onMessage(message);
 			};
 			stream.watchers.add(watcher);
