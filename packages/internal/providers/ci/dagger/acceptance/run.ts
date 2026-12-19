@@ -42,7 +42,7 @@ try {
 		"invalid acceptance login",
 	);
 	await writeFile(join(root, "account", "config.toml"), "[modules]\n");
-	execFileSync("git", ["init", "--quiet", root]);
+	execFileSync("git", ["init", "--quiet"], { cwd: root });
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		INIT_CWD: root,
@@ -63,7 +63,7 @@ try {
 		return new Promise((done, reject) => {
 			const child = spawn(
 				process.execPath,
-				[cli, "--dagger", values.dagger, ...args],
+				[cli, `--dagger=${values.dagger}`, ...args],
 				{
 					cwd: root,
 					env,

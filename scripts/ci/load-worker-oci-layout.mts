@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 type Descriptor = Readonly<{ digest: string }>;
 type Index = Readonly<{ manifests: readonly Descriptor[] }>;
@@ -62,9 +62,9 @@ function load(layout: string, members: readonly string[]): boolean {
 		"sh",
 		[
 			"-c",
-			'dir="$1"; shift; tar -C "$dir" -cf - "$@" | docker load -q',
+			'dir="$1"; shift; tar -C "$dir" -cf - -- "$@" | docker load -q',
 			"sh",
-			layout,
+			resolve(layout),
 			...members,
 		],
 		{ stdio: ["ignore", "inherit", "inherit"] },

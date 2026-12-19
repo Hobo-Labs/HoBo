@@ -1,5 +1,13 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { sourceWorkspaceRoot } from "@hobo/mcp/source-workspace";
 import { describe, expect, it } from "vitest";
-import { observeToolLists } from "./support/mcp-tool-list-wire.mts";
+import {
+	MCP_SERVER_ENTRY,
+	observeToolLists,
+} from "./support/mcp-tool-list-wire.mts";
+
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 
 describe("MCP tool-list wire observer", () => {
 	it("forwards split request and response bytes unchanged and records only bounded metadata", async () => {
@@ -30,5 +38,11 @@ describe("MCP tool-list wire observer", () => {
 			{ requests: 1, responses: 1, toolCount: 1, errorCode: null },
 		]);
 		expect(JSON.stringify(snapshots)).not.toContain("marker");
+	});
+
+	it("starts the built server, which never rebuilds the checkout other suites are loading", () => {
+		const entry = pathToFileURL(`${REPO}${MCP_SERVER_ENTRY}`).href;
+		expect(existsSync(fileURLToPath(entry))).toBe(true);
+		expect(sourceWorkspaceRoot(entry)).toBeUndefined();
 	});
 });

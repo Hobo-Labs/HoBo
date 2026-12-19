@@ -74,6 +74,27 @@ function readResult(
 	}
 }
 
+export function claudeCodeArguments(input: {
+	readonly model: string;
+	readonly instructions: string;
+	readonly settings: string;
+}): string[] {
+	return [
+		"--bare",
+		"-p",
+		"--tools=",
+		"--strict-mcp-config",
+		"--no-session-persistence",
+		"--disable-slash-commands",
+		"--permission-mode=dontAsk",
+		"--max-turns=1",
+		"--output-format=json",
+		`--model=${input.model}`,
+		`--system-prompt=${input.instructions}`,
+		`--settings=${input.settings}`,
+	];
+}
+
 function runChild(
 	options: ClaudeCodeOptions,
 	root: string,
@@ -96,27 +117,11 @@ function runChild(
 	signal.throwIfAborted();
 	const child = spawn(
 		options.executable,
-		[
-			"--bare",
-			"-p",
-			"--tools",
-			"",
-			"--strict-mcp-config",
-			"--no-session-persistence",
-			"--disable-slash-commands",
-			"--permission-mode",
-			"dontAsk",
-			"--max-turns",
-			"1",
-			"--output-format",
-			"json",
-			"--model",
-			options.model,
-			"--system-prompt",
+		claudeCodeArguments({
+			model: options.model,
 			instructions,
-			"--settings",
-			JSON.stringify({ apiKeyHelper }),
-		],
+			settings: JSON.stringify({ apiKeyHelper }),
+		}),
 		{
 			detached: true,
 			cwd: join(root, "work"),

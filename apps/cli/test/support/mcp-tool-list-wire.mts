@@ -15,6 +15,8 @@ const Response = z
 	})
 	.loose();
 
+export const MCP_SERVER_ENTRY = "apps/cli/dist/bin/hobo-mcp.js";
+
 export function observeToolLists(
 	record: (value: {
 		requests: number;
@@ -82,11 +84,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const observer = observeToolLists((value) =>
 		writeFileSync(trace, JSON.stringify(value), { mode: 0o600 }),
 	);
-	const child = spawn(
-		process.execPath,
-		["--import", "./scripts/lib/ts-loader.mts", "apps/cli/src/bin/hobo-mcp.ts"],
-		{ stdio: ["pipe", "pipe", "inherit"] },
-	);
+	const child = spawn(process.execPath, [MCP_SERVER_ENTRY], {
+		stdio: ["pipe", "pipe", "inherit"],
+	});
 	process.stdin.pipe(observer.input).pipe(child.stdin);
 	child.stdout.pipe(observer.output).pipe(process.stdout);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
