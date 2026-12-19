@@ -1,3 +1,4 @@
+import { compareInstants, compareSemver, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -7,7 +8,7 @@ import { canonicalJson } from "../freight/canonical.js";
 import { isJsonString, jsonOf } from "../freight/json.js";
 import { refuse } from "../freight/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
-import { compareSemver, parseSemver } from "../sources/selection.js";
+import { parseSemver } from "../sources/selection.js";
 import {
 	inspectReleasePlan,
 	type ReleasePlanAssignment,
@@ -100,7 +101,13 @@ function checkDependency(
 		max = version(supportedClients?.max);
 	const oldest = version(oldestActiveClient),
 		proposed = version(proposedClient);
-	if (!min || !max || !oldest || !proposed || compareSemver(min, max) > 0)
+	if (
+		!min ||
+		!max ||
+		!oldest ||
+		!proposed ||
+		compareSemver(min.precedence, max.precedence) > 0
+	)
 		return incompatible(
 			dependency,
 			"Required client compatibility is unknown or contradictory",
@@ -109,7 +116,8 @@ function checkDependency(
 	if (
 		[oldest, proposed].some(
 			(client) =>
-				compareSemver(client, min) < 0 || compareSemver(client, max) > 0,
+				compareSemver(client.precedence, min.precedence) < 0 ||
+				compareSemver(client.precedence, max.precedence) > 0,
 		)
 	)
 		return incompatible(
@@ -137,7 +145,8 @@ function checkDependency(
 		);
 	if (
 		(migration === "contract" || migration === "destructive") &&
-		(!compatibilityClosed || compareSemver(oldest, proposed) < 0)
+		(!compatibilityClosed ||
+			compareSemver(oldest.precedence, proposed.precedence) < 0)
 	)
 		return incompatible(
 			dependency,
@@ -204,8 +213,8 @@ export function evaluateReleaseCompatibility(
 		!nonnegativeInteger(now) ||
 		!nonnegativeInteger(evidence.observedAt) ||
 		!nonnegativeInteger(evidence.expiresAt) ||
-		evidence.observedAt > now ||
-		now >= evidence.expiresAt ||
+		compareInstants(instant(evidence.observedAt), instant(now)) > 0 ||
+		compareInstants(instant(now), instant(evidence.expiresAt)) >= 0 ||
 		!Array.isArray(evidence.dependencies) ||
 		!evidence.dependencies.length ||
 		evidence.dependencies.length > 1024
