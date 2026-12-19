@@ -9,38 +9,67 @@ import {
 	ocmRealizer,
 } from "../src/index.js";
 import { parseJsonText, stringAt } from "../src/json.js";
-import { FakeKarmada, FakeOcmHub } from "./fake-hub.js";
 import { credentials, ctx, karmadaConfig, ocmConfig } from "./fixtures.js";
-import { describeRealizerConformance } from "./realizer-conformance.js";
-import { loadKubeFleetPact } from "./support/pact-world.js";
+import {
+	type ConformanceStates,
+	describeRealizerConformance,
+} from "./realizer-conformance.js";
+import {
+	loadKubeFleetPact,
+	pactHub,
+	pactReplays,
+} from "./support/pact-world.js";
+
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+function conformanceStates(
+	hub: "ocm" | "karmada",
+	settled: string,
+): ConformanceStates {
+	return {
+		pending: `${hub} conformance: nothing applied`,
+		settled: `${hub} conformance: ${settled}`,
+		observedAroundConverge: `${hub} conformance: observed, converged, observed`,
+		neverApplied: `${hub} conformance: observed before any apply`,
+		stamped: `${hub} conformance: nothing applied, fence 42 from rec-9`,
+		fencedAtNine: `${hub} conformance: nothing applied, fence 9`,
+		staleFence:
+			hub === "ocm"
+				? "ocm conformance: applied at fence 9, then a fence 7 pass"
+				: "karmada conformance: bound at fence 9, then a fence 7 pass",
+		unavailable: `${hub}: hub unavailable`,
+		tokenRefused: `${hub}: token refused`,
+	};
+}
 
 describeRealizerConformance("ocmRealizer", () => {
-	const hub = new FakeOcmHub();
+	const hub = pactHub("cd_kube_fleet_ocm", replays);
 	return {
 		hub,
+		states: conformanceStates("ocm", "applied and Available"),
 		realizer: (sink) =>
 			ocmRealizer({
 				config: ocmConfig({ "camp-a": "cluster-a" }),
-				http: hub.transport,
+				http: hub.http,
 				credentials: credentials(),
 				...(sink !== undefined ? { telemetry: sink } : undefined),
 			}),
-		settle: () => hub.agent(),
 	};
 });
 
 describeRealizerConformance("karmadaRealizer", () => {
-	const hub = new FakeKarmada();
+	const hub = pactHub("cd_kube_fleet_karmada", replays);
 	return {
 		hub,
+		states: conformanceStates("karmada", "bound and Healthy"),
 		realizer: (sink) =>
 			karmadaRealizer({
 				config: karmadaConfig({ "camp-a": "member-a" }),
-				http: hub.transport,
+				http: hub.http,
 				credentials: credentials(),
 				...(sink !== undefined ? { telemetry: sink } : undefined),
 			}),
-		settle: () => hub.schedule(),
 	};
 });
 

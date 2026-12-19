@@ -43,7 +43,7 @@ describe("isolated-worker-daemon.mts startup imports", {
 
 	it("refuses a shared Postgres store: the worker's journal is SQLite only", () => {
 		expect(run({ HOBO_CI_STORE: "postgres" })).toMatch(
-			/HOBO_CI_STORE must be sqlite/u,
+			/HOBO_CI_STORE is invalid/u,
 		);
 	});
 
