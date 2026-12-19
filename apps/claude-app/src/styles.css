@@ -758,6 +758,19 @@ label {
 	overflow-wrap: anywhere;
 }
 
+[data-slot="data-fields"] > [data-group] > dt {
+	grid-column: 1 / -1;
+	margin-top: 0.5rem;
+	color: var(--ui-foreground);
+	font-weight: 600;
+}
+
+[data-slot="data-fields"] > [data-group] > dd {
+	grid-column: 1 / -1;
+	padding-left: 0.75rem;
+	border-left: 2px solid var(--ui-muted-foreground);
+}
+
 [data-slot="verb-about"],
 [data-slot="explanation"] p {
 	white-space: pre-line;

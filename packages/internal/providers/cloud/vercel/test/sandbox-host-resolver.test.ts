@@ -1,9 +1,5 @@
-import type {
-	HttpTransport,
-	ResolveRequest,
-	TransportRequest,
-} from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import type { ResolveRequest } from "@hobo/core";
+import { afterEach, describe, expect, it } from "vitest";
 import type { VercelResolverOptions } from "../src/resolvers.js";
 import {
 	createVercelSandboxHostResolver,
@@ -12,6 +8,11 @@ import {
 	type VercelSandboxHostProof,
 	type VercelSandboxHostScope,
 } from "../src/sandbox-host-resolver.js";
+import {
+	discardPactWorld,
+	expectPactWorldsHonoured,
+	recordedPactWorld,
+} from "./support/pact-git-and-preflight.js";
 
 const scope: VercelSandboxHostScope = {
 	teamId: "team_123",
@@ -59,48 +60,30 @@ const proof: VercelSandboxHostProof = {
 	expiresAtMs: 1100000,
 	evidenceRef: "evidence/sandbox-123",
 };
+type SandboxProjectToken =
+	| "tok-sandbox-linked"
+	| "tok-sandbox-unlinked"
+	| "tok-sandbox-foreign-team"
+	| "tok-sandbox-other-repo";
 function fixture(
 	changes: {
-		project?: object;
-		status?: number;
+		token?: SandboxProjectToken;
 		evidence?: VercelSandboxHostProof;
 	} = {},
 ) {
-	const calls: TransportRequest[] = [];
-	const transport: HttpTransport = async (call) => {
-		calls.push(call);
-		const url = new URL(call.url);
-		if (url.hostname === "api.vercel.com")
-			return {
-				status: changes.status ?? 200,
-				headers: {},
-				body: JSON.stringify(
-					changes.project ?? {
-						id: scope.projectId,
-						accountId: scope.teamId,
-						link: {
-							type: "github",
-							org: scope.organization,
-							repo: scope.repository,
-						},
-					},
-				),
-			};
-		return {
-			status: 200,
-			headers: {},
-			body: JSON.stringify({ sandboxes: [] }),
-		};
-	};
+	const { world, calls, transport } = recordedPactWorld();
+	const token = changes.token ?? "tok-sandbox-linked";
 	const evidence = changes.evidence;
 	const options: VercelResolverOptions = {
 		teamId: scope.teamId,
-		resolveCredential: async () => "provider-private-token",
+		resolveCredential: async () => token,
 		sandboxNowMs: () => 1010000,
 		...(evidence ? { verifySandboxHost: async () => evidence } : undefined),
 	};
-	return { transport, calls, options };
+	return { transport, calls, options, world, token };
 }
+
+afterEach(expectPactWorldsHonoured);
 
 describe("Vercel Sandbox execution host", () => {
 	it("leaves creation permission, runtime identity, capacity and price unobserved after a successful read-only listing", async () => {
@@ -146,7 +129,7 @@ describe("Vercel Sandbox execution host", () => {
 		});
 		expect(
 			JSON.stringify(f.calls.map(({ method, url }) => ({ method, url }))),
-		).not.toContain("provider-private-token");
+		).not.toContain(f.token);
 	});
 	it.each([
 		{ ...proof, scope: { ...scope, revision: "f".repeat(40) } },
@@ -174,7 +157,7 @@ describe("Vercel Sandbox execution host", () => {
 	);
 	it("reports an unlinked project as a repairable plan but does not adopt it prematurely", async () => {
 		const f = fixture({
-			project: { id: scope.projectId, accountId: scope.teamId, link: null },
+			token: "tok-sandbox-unlinked",
 			evidence: proof,
 		});
 		expect(
@@ -194,7 +177,7 @@ describe("Vercel Sandbox execution host", () => {
 			),
 		).rejects.toThrow(/linked project/u);
 		const authorized = fixture({
-			project: { id: scope.projectId, accountId: scope.teamId, link: null },
+			token: "tok-sandbox-unlinked",
 			evidence: {
 				...proof,
 				gitLinkAuthorization: {
@@ -217,7 +200,7 @@ describe("Vercel Sandbox execution host", () => {
 			expiresAtMs: 1050000,
 		});
 		const expired = fixture({
-			project: { id: scope.projectId, accountId: scope.teamId, link: null },
+			token: "tok-sandbox-unlinked",
 			evidence: {
 				...proof,
 				gitLinkAuthorization: {
@@ -237,15 +220,11 @@ describe("Vercel Sandbox execution host", () => {
 		).rejects.toThrow(/authorization evidence/u);
 	});
 	it("rejects a foreign project, mismatched repository, or insufficient proxy capacity", async () => {
-		for (const project of [
-			{ id: scope.projectId, accountId: "team_other" },
-			{
-				id: scope.projectId,
-				accountId: scope.teamId,
-				link: { type: "github", org: "other", repo: scope.repository },
-			},
-		]) {
-			const f = fixture({ project, evidence: proof });
+		for (const token of [
+			"tok-sandbox-foreign-team",
+			"tok-sandbox-other-repo",
+		] as const) {
+			const f = fixture({ token, evidence: proof });
 			await expect(
 				createVercelSandboxHostResolver(f.options).reconcile(
 					request,
@@ -303,5 +282,20 @@ describe("Vercel Sandbox execution host", () => {
 			}).delete(known, f.transport),
 		).resolves.toBeUndefined();
 		expect(f.calls).toHaveLength(0);
+	});
+	it("reports a read under a credential the pact never recorded as a fidelity violation", async () => {
+		const f = fixture();
+		discardPactWorld(f.world);
+		await expect(
+			preflightVercelSandboxHost(
+				{ ...scope, credentialRef: request.credentialRef },
+				{ ...f.options, resolveCredential: async () => "tok-unrecorded" },
+				f.transport,
+			),
+		).resolves.toMatchObject({ projectLink: "linked" });
+		expect(f.world.fidelityViolations().map((v) => v.kind)).toEqual([
+			"header-mismatch",
+			"header-mismatch",
+		]);
 	});
 });

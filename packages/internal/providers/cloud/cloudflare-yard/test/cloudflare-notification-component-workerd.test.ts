@@ -2,15 +2,16 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 it("runs a verified async notification component against workerd email", async () => {
 	const root = dirname(dirname(fileURLToPath(import.meta.url)));
-	const witRoot = resolve(root, "../../../runtime/wit");
+	const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 	const requireFromWit = createRequire(join(witRoot, "package.json"));
 	const { componentize } = await import(
 		pathToFileURL(requireFromWit.resolve("componentize-qjs")).href

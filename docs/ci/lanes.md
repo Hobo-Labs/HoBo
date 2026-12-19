@@ -310,7 +310,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout and the payload marker before replacing workspace links.
   The fleet prewarm requests Linux through RelayRunner
   on changes to the lockfile or seed implementation. Routing can still choose
-  another provider. An unmounted worker copies complete packages up to 1 MiB
+  another provider. Its self-hosted sparse checkout lists every module the
+  prewarm entry loads at runtime, including the kernel CUE validators behind
+  the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
+  imports the entry from only those paths. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
