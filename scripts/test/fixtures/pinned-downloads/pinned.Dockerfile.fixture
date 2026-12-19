@@ -1,0 +1,4 @@
+ARG TOOL_SHA256=0000000000000000000000000000000000000000000000000000000000000000
+RUN curl -fsSL -o /tmp/tool "https://example.invalid/tool" \
+  && printf '%s  %s\n' "${TOOL_SHA256}" /tmp/tool | sha256sum -c - \
+  && install -m 0755 /tmp/tool /usr/local/bin/tool

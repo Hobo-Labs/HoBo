@@ -3,7 +3,12 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
 import { z } from "zod";
+import {
+	checkWorkerDrainTimeoutMs,
+	checkWorkerStopModeSetting,
+} from "./_generated/cue/ghactions/parse.js";
 import type {
 	RunnerControllerProcess,
 	RunnerControllerProcessState,
@@ -355,15 +360,25 @@ export function controllerStopPolicy(
 		HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: string;
 	}>;
 }> {
-	const mode = env.HOBO_CI_WORKER_STOP_MODE?.trim() || "drain";
-	if (mode !== "drain" && mode !== "handoff")
-		throw new Error("HOBO_CI_WORKER_STOP_MODE must be drain or handoff");
-	const raw = env.HOBO_CI_WORKER_DRAIN_TIMEOUT_MS?.trim();
-	const drainMs = raw ? Number(raw) : DEFAULT_WORKER_DRAIN_TIMEOUT_MS;
-	if (!Number.isSafeInteger(drainMs) || drainMs < 1_000)
-		throw new Error(
-			"HOBO_CI_WORKER_DRAIN_TIMEOUT_MS must be a whole number of milliseconds, at least 1000",
-		);
+	const mode = inputOrDefault(
+		"HOBO_CI_WORKER_STOP_MODE",
+		readEnvironment(
+			env,
+			"HOBO_CI_WORKER_STOP_MODE",
+			checkWorkerStopModeSetting,
+		),
+		"drain",
+	);
+	const drainMs = inputOrDefault(
+		"HOBO_CI_WORKER_DRAIN_TIMEOUT_MS",
+		readEnvironment(
+			env,
+			"HOBO_CI_WORKER_DRAIN_TIMEOUT_MS",
+			checkWorkerDrainTimeoutMs,
+			"number",
+		),
+		DEFAULT_WORKER_DRAIN_TIMEOUT_MS,
+	);
 	return Object.freeze({
 		stopTimeoutMs: drainMs + STOP_GRACE_MS,
 		childEnv: Object.freeze({
