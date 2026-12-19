@@ -152,6 +152,16 @@ describe("layers outside every stack", () => {
 		);
 	});
 
+	it("holds a layer whose base is the branch of two open pull requests", () => {
+		const twin = { ...pull(3, "elsewhere"), branch: "layer-2" };
+		const reasons = unplanned([pull(2, "other"), twin, pull(4, "layer-2")]);
+		const held = reasons.find((entry) => entry.pull.number === 4)?.reason ?? "";
+		assert.match(
+			held,
+			/^held: 2 open pull requests have branch layer-2 \(#2, #3\)/u,
+		);
+	});
+
 	it("places every open pull request in exactly one stack or reports it", () => {
 		const forest = fc
 			.array(fc.integer({ min: -2, max: 11 }), { minLength: 1, maxLength: 12 })
