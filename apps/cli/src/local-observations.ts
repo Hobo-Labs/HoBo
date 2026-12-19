@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { type PromotionRecord, PromotionState } from "@hobo/cd-core";
+import { PromotionState } from "@hobo/cd-core";
 import {
 	type AuthContext,
 	capabilityForTool,
@@ -8,7 +8,13 @@ import {
 	type ObservationProjections,
 	restrictMonitoring,
 } from "@hobo/mcp";
-import type { LocalDeploymentReceipt } from "./_generated/composition_pb.js";
+import {
+	type DeploymentRecord,
+	type DeploymentRecords,
+	isLiveDeployment,
+	unhandledDeploymentMode,
+	type YardDeploymentView,
+} from "./deployment-records.js";
 import { INCIDENT_STATES } from "./incident-command.js";
 
 type Page = Awaited<ReturnType<ObservationProjection>>;
@@ -23,12 +29,9 @@ export const LOCAL_OBSERVATION_SOURCES = Object.freeze([
 
 export interface LocalObservationHost {
 	readonly projectDir: string;
+	readonly deploymentId: string;
 	readonly now: () => number;
-	readonly deployment: () => Promise<LocalDeploymentReceipt | undefined>;
-	readonly alive: (pid: number) => boolean;
-	readonly promotions: (
-		signal: AbortSignal,
-	) => Promise<readonly PromotionRecord[]>;
+	readonly records: DeploymentRecords;
 }
 
 export interface MonitorTarget {
@@ -81,79 +84,135 @@ function sequenced(rows: readonly Unsequenced[]): readonly Row[] {
 		.map((row, index) => ({ ...row, seq: index + 1 }));
 }
 
-function promotionRows(
-	promotions: readonly PromotionRecord[],
-	incidents: boolean,
-): readonly Unsequenced[] {
-	return promotions
-		.filter(
-			(promotion) => !incidents || INCIDENT_STATES.includes(promotion.state),
-		)
-		.map((promotion) => ({
-			observedAtMs: Date.parse(promotion.requestedAt),
-			evidence: digest("promotion", promotion.promotionId),
-			state: releaseState(promotion.state),
-			metric: "deployment",
-			revisionRef: digest("freight", promotion.freightId),
-			...(incidents ? { severity: "error" } : undefined),
-		}));
+const YARD_INCIDENTS: readonly YardDeploymentView["status"][] = [
+	"rejected",
+	"rolled-back",
+	"needs-human",
+];
+
+function yardState(view: YardDeploymentView): Row["state"] {
+	switch (view.status) {
+		case "deployed":
+		case "rolled-back":
+			return "resolved";
+		case "rejected":
+		case "needs-human":
+			return "failed";
+		case "rolling-back":
+		case "pruning":
+			return "running";
+		default:
+			return "pending";
+	}
 }
 
-function leaseRows(
-	receipt: LocalDeploymentReceipt | undefined,
-	alive: (pid: number) => boolean,
-): readonly Unsequenced[] {
-	if (!receipt) return [];
-	return [
-		{
-			observedAtMs: Date.parse(receipt.startedAt),
-			evidence: digest("lease", receipt.leaseId, String(receipt.pid)),
-			state: alive(receipt.pid) ? "healthy" : "unhealthy",
-			metric: "deployment",
-			serviceRef: digest("service", receipt.primaryUrl),
-		},
-	];
+function evidenceOf(record: DeploymentRecord): string {
+	switch (record.mode) {
+		case "yard":
+			return digest("yard", record.deploymentId);
+		case "local":
+			return digest(
+				"lease",
+				record.receipt.leaseId,
+				String(record.receipt.pid),
+			);
+		case "promotion":
+			return digest("promotion", record.promotion.promotionId);
+		default:
+			return unhandledDeploymentMode(record);
+	}
+}
+
+function releaseRow(record: DeploymentRecord): Unsequenced {
+	switch (record.mode) {
+		case "yard":
+			return {
+				observedAtMs: Date.parse(record.recordedAt),
+				evidence: evidenceOf(record),
+				state: isLiveDeployment(record) ? "healthy" : yardState(record.view),
+				metric: "deployment",
+				...(record.view.bindleHash !== undefined
+					? { revisionRef: digest("bindle", record.view.bindleHash) }
+					: undefined),
+			};
+		case "local":
+			return {
+				observedAtMs: Date.parse(record.receipt.startedAt),
+				evidence: evidenceOf(record),
+				state: record.alive ? "healthy" : "unhealthy",
+				metric: "deployment",
+				serviceRef: digest("service", record.receipt.primaryUrl),
+			};
+		case "promotion":
+			return {
+				observedAtMs: Date.parse(record.promotion.requestedAt),
+				evidence: evidenceOf(record),
+				state: releaseState(record.promotion.state),
+				metric: "deployment",
+				revisionRef: digest("freight", record.promotion.freightId),
+			};
+		default:
+			return unhandledDeploymentMode(record);
+	}
+}
+
+function isIncident(record: DeploymentRecord): boolean {
+	switch (record.mode) {
+		case "yard":
+			return YARD_INCIDENTS.includes(record.view.status);
+		case "local":
+			return false;
+		case "promotion":
+			return INCIDENT_STATES.includes(record.promotion.state);
+		default:
+			return unhandledDeploymentMode(record);
+	}
 }
 
 export function createLocalObservationProjections(
 	host: LocalObservationHost,
 ): ObservationProjections {
-	const { projectDir, now, deployment, alive, promotions } = host;
+	const { projectDir, deploymentId, now, records } = host;
 	if (!isAbsolute(projectDir))
 		throw new Error("Local observations need an absolute project directory");
-	function bound(read: (request: Request) => Promise<readonly Row[]>) {
+	async function read(signal: AbortSignal) {
+		const set = await records.read(projectDir, deploymentId, signal);
+		const [gap] = set.unreadable;
+		if (gap) throw new Error(gap.reason);
+		return set.records;
+	}
+	function bound(
+		rows: (records: readonly DeploymentRecord[]) => readonly Row[],
+	) {
 		return async (request: Request): Promise<Page> => {
 			if (request.cwd !== projectDir)
 				throw new Error("Observation outside the monitored project");
 			request.signal.throwIfAborted();
-			const rows = await read(request);
+			const found = await read(request.signal);
 			request.signal.throwIfAborted();
-			return page(rows, request.after, request.limit);
+			return page(rows(found), request.after, request.limit);
 		};
 	}
 	return Object.freeze({
-		"monitoring-health": bound(async () => {
-			const receipt = await deployment();
-			if (!receipt) return [];
-			return [
-				{
-					seq: 1,
+		"monitoring-health": bound((found) =>
+			found
+				.filter((record) => record.mode === "local")
+				.map((record, index) => ({
+					seq: index + 1,
 					observedAtMs: now(),
-					evidence: digest("lease", receipt.leaseId, String(receipt.pid)),
-					state: alive(receipt.pid) ? "healthy" : "unhealthy",
+					evidence: evidenceOf(record),
+					state: record.alive ? "healthy" : "unhealthy",
 					metric: "health",
-					serviceRef: digest("service", receipt.primaryUrl),
-				},
-			];
-		}),
-		"monitoring-releases": bound(async ({ signal }) =>
-			sequenced([
-				...promotionRows(await promotions(signal), false),
-				...leaseRows(await deployment(), alive),
-			]),
+					serviceRef: digest("service", record.receipt.primaryUrl),
+				})),
 		),
-		"monitoring-incidents": bound(async ({ signal }) =>
-			sequenced(promotionRows(await promotions(signal), true)),
+		"monitoring-releases": bound((found) => sequenced(found.map(releaseRow))),
+		"monitoring-incidents": bound((found) =>
+			sequenced(
+				found
+					.filter(isIncident)
+					.map((record) => ({ ...releaseRow(record), severity: "error" })),
+			),
 		),
 	});
 }

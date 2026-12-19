@@ -246,18 +246,23 @@ describe("durable one-time action store", () => {
 		await store.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			owner: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: 2_000_000_000_000,
 			singleUse: true,
 		});
 		const redeemed = await store.redeem({
 			id: "action-db",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			principal: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 1_700_000_000_000,
+			}),
 			audience: "neon",
 			now: 1_700_000_000_000,
 		});
@@ -266,9 +271,11 @@ describe("durable one-time action store", () => {
 		await expect(
 			store.redeem({
 				id: "action-db",
-				tenantId: "default",
-				projectId: "deployment-1",
-				sessionId: "deployment-1",
+				principal: store.owner({
+					tenant: "default",
+					namespace: "deployment-1/deployment-1",
+					nowMs: 1_700_000_000_001,
+				}),
 				audience: "neon",
 				now: 1_700_000_000_001,
 			}),
@@ -277,22 +284,29 @@ describe("durable one-time action store", () => {
 
 	it("survives a new process against the same home", async () => {
 		const home = await tempDir("hobo-ota-persist-");
-		await createFileOneTimeActionStore({ home }).put({
+		const seeding = createFileOneTimeActionStore({ home });
+		await seeding.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			owner: seeding.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: 2_000_000_000_000,
 			singleUse: true,
 		});
 		// A second store instance is what a later CLI invocation gets.
-		const redeemed = await createFileOneTimeActionStore({ home }).redeem({
+		const later = createFileOneTimeActionStore({ home });
+		const redeemed = await later.redeem({
 			id: "action-db",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			principal: later.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 1_700_000_000_000,
+			}),
 			audience: "neon",
 			now: 1_700_000_000_000,
 		});
@@ -305,9 +319,12 @@ describe("durable one-time action store", () => {
 		await store.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			owner: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: 2_000_000_000_000,
 			singleUse: true,
@@ -315,9 +332,11 @@ describe("durable one-time action store", () => {
 		await expect(
 			store.redeem({
 				id: "action-db",
-				tenantId: "default",
-				projectId: "deployment-1",
-				sessionId: "someone-else",
+				principal: store.owner({
+					tenant: "default",
+					namespace: "deployment-1/someone-else",
+					nowMs: 1_700_000_000_000,
+				}),
 				audience: "neon",
 				now: 1_700_000_000_000,
 			}),
@@ -330,9 +349,12 @@ describe("durable one-time action store", () => {
 		await store.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			owner: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: 1_000,
 			singleUse: true,
@@ -340,9 +362,11 @@ describe("durable one-time action store", () => {
 		await expect(
 			store.redeem({
 				id: "action-db",
-				tenantId: "default",
-				projectId: "deployment-1",
-				sessionId: "deployment-1",
+				principal: store.owner({
+					tenant: "default",
+					namespace: "deployment-1/deployment-1",
+					nowMs: 2_000,
+				}),
 				audience: "neon",
 				now: 2_000,
 			}),
@@ -355,18 +379,23 @@ describe("durable one-time action store", () => {
 		await store.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			owner: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: 2_000_000_000_000,
 			singleUse: true,
 		});
 		await store.redeem({
 			id: "action-db",
-			tenantId: "default",
-			projectId: "deployment-1",
-			sessionId: "deployment-1",
+			principal: store.owner({
+				tenant: "default",
+				namespace: "deployment-1/deployment-1",
+				nowMs: 1_700_000_000_000,
+			}),
 			audience: "neon",
 			now: 1_700_000_000_000,
 		});
@@ -380,9 +409,12 @@ describe("durable one-time action store", () => {
 			store.put({
 				id: "../../escape",
 				value: "x",
-				tenantId: "default",
-				projectId: "p",
-				sessionId: "s",
+				owner: store.owner({
+					tenant: "default",
+					namespace: "p/s",
+					nowMs: 0,
+				}),
+				now: 0,
 				audience: "neon",
 				expiresAt: 2_000_000_000_000,
 				singleUse: true,

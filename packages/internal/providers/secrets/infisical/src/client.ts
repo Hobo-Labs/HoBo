@@ -658,7 +658,6 @@ function createInfisicalClientInternal(
 			async revoke() {
 				if (auth.method === "access-token") return;
 				const held = cached;
-				cached = undefined;
 				if (held === undefined) return;
 				const answer = await exchange(
 					"revoke token",
@@ -673,6 +672,7 @@ function createInfisicalClientInternal(
 					),
 				);
 				if (answer.status !== 200) throw failure("revoke token", answer);
+				if (cached === held) cached = undefined;
 			},
 			forBinding(other) {
 				if (other.siteUrl !== binding.siteUrl)

@@ -162,8 +162,8 @@ deprecations land. A lost or connection-reset reply comes from
 only after the pact has matched the request. Every test asserts that no
 request went unmatched and that no request broke the recorded headers or
 bodies. `test/contract.test.ts` checks that every interaction answers some
-scenario. The CUE lane needs the pinned `cue` binary
-(`.tools/cue/v0.18.0` or `HOBO_CUE_BIN`) and skips visibly without it. The
+scenario. The CUE lane resolves the pinned `cue` v0.18.0 through `cueBinary()` from
+`@hobo/repo-root` and fails without it. The
 live lane is read-only and skips visibly unless `HOBO_NPM_LIVE_REGISTRY`,
 `HOBO_NPM_LIVE_TOKEN`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`,
 `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` are set. Adding

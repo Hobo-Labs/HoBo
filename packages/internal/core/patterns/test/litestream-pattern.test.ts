@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { loadPatternCatalog, renderPattern } from "../src/index.js";
 
@@ -34,7 +35,7 @@ function withPattern(run: (root: string, source: string) => void): void {
 
 it("renders a typed SQLite store with explicit replication and restore commands", () => {
 	withPattern((root, source) => {
-		execFileSync(resolve(packageRoot, "../../../../node_modules/.bin/tsc"), [
+		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsc"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",
@@ -45,7 +46,7 @@ it("renders a typed SQLite store with explicit replication and restore commands"
 			"--target",
 			"ES2022",
 			"--typeRoots",
-			resolve(packageRoot, "../../../../node_modules/@types"),
+			repoPath(import.meta.url, "node_modules/@types"),
 			"--types",
 			"node",
 			source,
