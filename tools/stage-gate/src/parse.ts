@@ -79,20 +79,20 @@ function parseEvidence(
 	issues: string[],
 	path: string,
 ): CheckEvidence {
-	const evidence: Record<string, string> = {};
-	if (raw === undefined) return evidence;
+	if (raw === undefined) return {};
 	if (!isJsonObject(raw)) {
 		issues.push(`${path}.evidence: expected object`);
-		return evidence;
+		return {};
 	}
+	const evidence: [string, string][] = [];
 	for (const [key, value] of Object.entries(raw)) {
 		if (isJsonString(value)) {
-			evidence[key] = value;
+			evidence.push([key, value]);
 		} else {
 			issues.push(`${path}.evidence.${key}: expected string`);
 		}
 	}
-	return evidence;
+	return Object.fromEntries(evidence);
 }
 
 function parseCheckResult(

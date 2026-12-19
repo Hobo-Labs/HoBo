@@ -305,18 +305,8 @@ describe("Lambda container-image hosting resolver", () => {
 		).rejects.toThrow(/retirement is not confirmed/);
 	});
 	it("does not rewrite an unchanged configuration when provider initialization failed", async () => {
-		const initial = record();
-		const configuration = parseJsonObject(
-			JSON.stringify(initial.Configuration),
-		);
 		const fake = api({
-			initial: record({
-				Configuration: {
-					...configuration,
-					State: "Failed",
-					LastUpdateStatus: "Failed",
-				},
-			}),
+			initial: record({}, { State: "Failed", LastUpdateStatus: "Failed" }),
 		});
 		const result = await resolver().reconcile(request(), fake.transport);
 		expect(result.outputs.ready).toBe(false);
@@ -423,7 +413,9 @@ function versionApi(
 			if (call.method === "PUT") {
 				if (options.rejectWrite) return response({}, 412);
 				if (!options.lag)
-					alias = { ...alias, ...payload, RevisionId: `a${writes.length + 1}` };
+					alias = Object.assign(Object.create(null), alias, payload, {
+						RevisionId: `a${writes.length + 1}`,
+					});
 			}
 			return response(alias);
 		}

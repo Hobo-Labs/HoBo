@@ -187,6 +187,27 @@ export class DeploymentPlanError extends Error {
 const CREDENTIAL_KEY_PATTERN =
 	/(secret|password|token|credential|private[_-]?key|api[_-]?key)/i;
 
+const PROTOTYPE_BEARING_KEYS: ReadonlySet<string> = new Set([
+	"__proto__",
+	"constructor",
+	"prototype",
+]);
+
+function parameterKey(key: string, path: string, fail: Fail): void {
+	if (PROTOTYPE_BEARING_KEYS.has(key)) {
+		fail(
+			`${path}.${key}`,
+			"prototype-bearing key; assigning it into a record rewrites the record's prototype instead of adding a field, hiding the value from the plan digest",
+		);
+	}
+	if (CREDENTIAL_KEY_PATTERN.test(key)) {
+		fail(
+			`${path}.${key}`,
+			"realization parameters carry locators, never credential values; reference the secret by locator instead",
+		);
+	}
+}
+
 const RESOURCE_PLAN_KEYS = [
 	"name",
 	"port",
@@ -402,12 +423,14 @@ function parameterValue(
 				`expected a plain JSON object, received an instance of ${instanceName(value)}; it has no faithful canonical form`,
 			);
 		}
-		const out: MutableJsonObject = {};
-		for (const key of Object.keys(value)) {
-			if (!Object.hasOwn(value, key)) continue;
-			out[key] = parameterValue(value[key], `${path}.${key}`, fail);
-		}
-		return Object.freeze(out);
+		return Object.freeze(
+			Object.fromEntries(
+				Object.entries(value).map(([key, entry]) => {
+					parameterKey(key, path, fail);
+					return [key, parameterValue(entry, `${path}.${key}`, fail)];
+				}),
+			),
+		);
 	}
 	fail(
 		path,
@@ -421,24 +444,20 @@ function realizationParameters(
 	fail: Fail,
 ): JsonObject {
 	const source = record(value, path, fail);
-	const out: MutableJsonObject = {};
-	for (const key of Object.keys(source)) {
-		if (CREDENTIAL_KEY_PATTERN.test(key)) {
-			fail(
-				`${path}.${key}`,
-				"realization parameters carry locators, never credential values; reference the secret by locator instead",
-			);
-		}
-		const entry = source[key];
-		if (entry === undefined) {
-			fail(
-				`${path}.${key}`,
-				"realization parameter is present holding undefined; JSON.stringify drops it, so it would never reach the plan digest",
-			);
-		}
-		out[key] = parameterValue(entry, `${path}.${key}`, fail);
-	}
-	return Object.freeze(out);
+	return Object.freeze(
+		Object.fromEntries(
+			Object.entries(source).map(([key, entry]) => {
+				parameterKey(key, path, fail);
+				if (entry === undefined) {
+					fail(
+						`${path}.${key}`,
+						"realization parameter is present holding undefined; JSON.stringify drops it, so it would never reach the plan digest",
+					);
+				}
+				return [key, parameterValue(entry, `${path}.${key}`, fail)];
+			}),
+		),
+	);
 }
 
 function freezeResourcePlan(draft: ResourcePlanDraft): ResourcePlan {
@@ -652,13 +671,12 @@ function deploymentPlanJson(plan: DeploymentPlan): JsonObject {
 function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (isJsonRecord(value)) {
-		const out: MutableJsonObject = {};
-		for (const key of Object.keys(value).sort()) {
-			const entry = value[key];
-			if (entry === undefined) continue;
-			out[key] = sortKeys(entry);
-		}
-		return out;
+		return Object.fromEntries(
+			Object.entries(value)
+				.filter((pair): pair is [string, JsonValue] => pair[1] !== undefined)
+				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+				.map(([key, entry]) => [key, sortKeys(entry)]),
+		);
 	}
 	return value;
 }
