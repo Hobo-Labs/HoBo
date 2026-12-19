@@ -1,510 +1,405 @@
-/**
- * HTTP transports for remote PAM control planes.
- *
- * These clients mint credentials for privileged access, so the properties that
- * matter are about what leaves the process and what happens when the control
- * plane answers something unexpected.
- *
- * **Each vendor gets its own request shape, not a common one.** Teleport,
- * Boundary and JumpServer each name the same three things differently, and a
- * client that sent one shape everywhere would be rejected by two of them — or
- * worse, accepted with a field silently ignored, minting a session with the
- * wrong TTL or against the wrong target.
- *
- * **Every response field has a fallback, and the id fallback is synthesized.**
- * A control plane that returns no session id still has to yield *something*
- * addressable, or the caller holds a live remote session it cannot revoke.
- *
- * **A revoke treats 404 as success.** Revocation is what runs on the cleanup
- * path, and "already gone" is the outcome it wanted; failing there would leave
- * a caller retrying a session that no longer exists.
- *
- * **`mergeRemoteIntoHandle` takes the earlier of the two expiries.** The local
- * handle and the remote session expire independently, and a handle claiming to
- * outlive its remote session is a caller who thinks they still have access
- * after the control plane has revoked it.
- */
-
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@hobo/fleet-network/json";
-import { describe, expect, it } from "vitest";
-
+import {
+	loadPactDirectory,
+	type PactDocument,
+} from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { requirePact } from "../../contracts/helpers/pact-fetch.js";
 import {
 	createRemoteTransport,
 	mergeRemoteIntoHandle,
+	type RemotePamKind,
 } from "../../src/pam/remote-transport.js";
 
-type Call = { url: string; init: RequestInit };
+const PAM_PACTS = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../../contracts/pam",
+);
+const BOUNDARY_TOKEN = "at_1234567890_pam";
+const JUMPSERVER_TOKEN = "00000000-0000-4000-8000-0000000000aa";
+const BOUNDARY_TARGET = "ttcp_1234567890";
+const BOUNDARY_SESSION = "s_1234567890";
+const JUMPSERVER_ASSET = "00000000-0000-4000-8000-000000000001";
+const JUMPSERVER_TOKEN_ID = "00000000-0000-4000-8000-0000000000c1";
 
-function transport(
-	kind: string,
-	script: { status?: number; body?: unknown; text?: string }[] = [],
-	options: JsonObject = {},
+type Rewrite = (served: Response) => Response | Promise<Response>;
+
+const pacts: Partial<Record<RemotePamKind, PactDocument>> = {};
+const opened: PactWorld[] = [];
+
+beforeAll(async () => {
+	const loaded = await loadPactDirectory(PAM_PACTS);
+	pacts.boundary = requirePact(loaded, "BoundaryControllerApi");
+	pacts.jumpserver = requirePact(loaded, "JumpServerApi");
+});
+
+afterEach(() => {
+	for (const world of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
+function pactFor(kind: RemotePamKind): PactDocument {
+	const pact = pacts[kind];
+	if (pact === undefined) throw new Error(`no pact loaded for ${kind}`);
+	return pact;
+}
+
+function remote(
+	kind: RemotePamKind,
+	options: {
+		readonly authToken?: string;
+		readonly endpoint?: string;
+		readonly rewrites?: Readonly<Record<number, Rewrite>>;
+		readonly checked?: boolean;
+	} = {},
 ) {
-	const calls: Call[] = [];
-	let n = 0;
-	// SAFETY: assertion required at this I/O or test boundary.
-	const fetchImpl = (async (url: string | URL, init: RequestInit = {}) => {
-		calls.push({ url: String(url), init });
-		const entry = script[n++] ?? { body: {} };
-		const status = entry.status ?? 200;
-		const text = entry.text ?? JSON.stringify(entry.body ?? {});
-		// SAFETY: assertion required at this I/O or test boundary.
-		return {
-			ok: status >= 200 && status < 300,
-			status,
-			text: async () => text,
-		} as Response;
-	}) as typeof fetch;
+	const world = pactBackedTransport(pactFor(kind));
+	if (options.checked !== false) opened.push(world);
+	const rewrites = options.rewrites ?? {};
+	const fetchImpl: typeof fetch = async (url, init) => {
+		const rewrite = rewrites[world.calls.length + 1];
+		const served = await world.fetchImpl(url, init);
+		return rewrite === undefined ? served : rewrite(served);
+	};
 	return {
-		calls,
-		sent: (i = 0) =>
-			// SAFETY: assertion required at this I/O or test boundary.
-			JSON.parse(String(calls[i]?.init.body)) as JsonObject,
+		world,
 		api: createRemoteTransport({
-			// SAFETY: assertion required at this I/O or test boundary.
-			kind: kind as never,
-			endpoint: "https://pam.example.com",
-			authToken: "pam-secret",
+			kind,
+			endpoint:
+				options.endpoint ??
+				(kind === "boundary"
+					? "https://boundary.example.com"
+					: "https://jumpserver.example.com"),
+			authToken:
+				options.authToken ??
+				(kind === "boundary" ? BOUNDARY_TOKEN : JUMPSERVER_TOKEN),
 			fetchImpl,
-			...options,
 		}),
 	};
 }
 
-const request = {
+function replaced(status: number, body: string): Rewrite {
+	return () => new Response(body, { status });
+}
+
+function withBody(edit: (body: JsonObject) => JsonObject): Rewrite {
+	return async (served) =>
+		new Response(JSON.stringify(edit(await served.json())), {
+			status: served.status,
+			headers: { "content-type": "application/json" },
+		});
+}
+
+function without(field: string): Rewrite {
+	return withBody(({ [field]: _dropped, ...rest }) => rest);
+}
+
+function header(world: PactWorld, index: number, name: string) {
+	return world.calls[index]?.headers?.[name];
+}
+
+const boundaryRequest = {
 	subject: "alice",
-	target: "db-prod",
-	// SAFETY: assertion required at this I/O or test boundary.
-	isolationClass: "production" as never,
+	target: BOUNDARY_TARGET,
+	ttlSeconds: 600,
+};
+
+const jumpserverRequest = {
+	subject: "alice",
+	target: JUMPSERVER_ASSET,
 	ttlSeconds: 600,
 };
 
 describe("transport construction", () => {
 	it("reports the kind it speaks", () => {
-		expect(transport("teleport").api.kind).toBe("teleport");
+		expect(remote("boundary", { checked: false }).api.kind).toBe("boundary");
 	});
 
-	it("normalizes a trailing slash off the endpoint", () => {
-		// A doubled slash 404s against some gateways and works against every
-		// mock.
-		expect(
-			transport("teleport", [], { endpoint: "https://pam.example.com/" }).api
-				.endpoint,
-		).toBe("https://pam.example.com");
-	});
-
-	it("reports the normalized endpoint, not the raw one", () => {
-		expect(transport("teleport").api.endpoint).toBe("https://pam.example.com");
+	it("normalizes a trailing slash off the endpoint", async () => {
+		const t = remote("boundary", {
+			endpoint: "https://boundary.example.com/",
+		});
+		expect(t.api.endpoint).toBe("https://boundary.example.com");
+		await t.api.authorizeSession(boundaryRequest);
+		expect(t.world.calls[0]?.path).toBe(
+			`/v1/targets/${BOUNDARY_TARGET}:authorize-session`,
+		);
 	});
 });
 
 describe("the request envelope", () => {
 	it("bears the control-plane token", async () => {
-		const t = transport("teleport");
-		await t.api.authorizeSession(request);
-		const call = t.calls[0];
-		if (call === undefined) throw new Error("expected a request");
-		const headers = call.init.headers;
-		expect(
-			headers &&
-				!Array.isArray(headers) &&
-				!(headers instanceof Headers) &&
-				headers.authorization,
-		).toBe("Bearer pam-secret");
+		const t = remote("boundary");
+		await t.api.authorizeSession(boundaryRequest);
+		expect(header(t.world, 0, "authorization")).toBe(
+			`Bearer ${BOUNDARY_TOKEN}`,
+		);
 	});
 
-	it("declares and accepts JSON", async () => {
-		const t = transport("teleport");
-		await t.api.authorizeSession(request);
-		// SAFETY: assertion required at this I/O or test boundary.
-		const first = t.calls[0];
-		if (first === undefined) throw new Error("expected a request");
-		const headers = first.init.headers;
-		if (!headers || headers instanceof Headers || Array.isArray(headers)) {
-			throw new Error("expected header object");
-		}
-		expect(headers["content-type"]).toBe("application/json");
-		expect(headers.accept).toBe("application/json");
+	it("declares and accepts JSON when it sends a body", async () => {
+		const t = remote("boundary");
+		await t.api.authorizeSession(boundaryRequest);
+		expect(header(t.world, 0, "content-type")).toBe("application/json");
+		expect(header(t.world, 0, "accept")).toBe("application/json");
+	});
+
+	it("sends no content type when it sends no body", async () => {
+		const t = remote("jumpserver");
+		await t.api.revokeSession(JUMPSERVER_TOKEN_ID);
+		expect(header(t.world, 0, "content-type")).toBeUndefined();
+	});
+
+	it("names the kind, path and status of a refused authorization", async () => {
+		const t = remote("boundary", { authToken: "at_0000000000_revoked" });
+		await expect(t.api.authorizeSession(boundaryRequest)).rejects.toThrow(
+			/pam remote boundary POST \/v1\/targets\/ttcp_1234567890:authorize-session failed \(401\)/u,
+		);
 	});
 
 	it("keeps the token out of the failure message", async () => {
-		// A PAM failure is logged; the control-plane token must not be.
-		const t = transport("teleport", [{ status: 403, text: "denied" }]);
-		await expect(t.api.authorizeSession(request)).rejects.toThrow(
+		const t = remote("boundary", { authToken: "at_0000000000_revoked" });
+		await expect(t.api.authorizeSession(boundaryRequest)).rejects.toThrow(
 			expect.objectContaining({
-				message: expect.not.stringContaining("pam-secret"),
+				message: expect.not.stringContaining("at_0000000000_revoked"),
 			}),
 		);
 	});
 
-	it("names the kind, path and status on failure", async () => {
-		const t = transport("teleport", [{ status: 403, text: "denied" }]);
-		await expect(t.api.authorizeSession(request)).rejects.toThrow(
-			/pam remote teleport .* failed \(403\)/u,
-		);
-	});
-
 	it("tags the failure with a stable code and the status", async () => {
-		// Callers branch on this rather than on the message text.
-		const t = transport("teleport", [{ status: 503, text: "down" }]);
+		const t = remote("boundary", { rewrites: { 1: replaced(503, "down") } });
 		const error = await t.api
-			.authorizeSession(request)
-			// SAFETY: assertion required at this I/O or test boundary.
-			.catch((error: Error) => error);
-		expect(error.code).toBe("pam-remote-error");
-		expect(error.status).toBe(503);
+			.authorizeSession(boundaryRequest)
+			.catch((error: Error & { code?: string; status?: number }) => error);
+		expect(error).toMatchObject({ code: "pam-remote-error", status: 503 });
 	});
 
 	it("bounds the failure body it quotes", async () => {
-		const t = transport("teleport", [{ status: 500, text: "x".repeat(4000) }]);
+		const t = remote("boundary", {
+			rewrites: { 1: replaced(500, "x".repeat(4000)) },
+		});
 		const error = await t.api
-			.authorizeSession(request)
-			// SAFETY: assertion required at this I/O or test boundary.
+			.authorizeSession(boundaryRequest)
 			.catch((error: Error) => error);
 		expect(error.message.length).toBeLessThan(400);
 	});
 
-	it("keeps an unparseable body rather than discarding it", async () => {
-		// A control plane answering HTML on success is broken, but throwing away
-		// what it said would leave nothing to diagnose with.
-		const t = transport("nova", [{ text: "<html>maintenance</html>" }]);
-		const result = await t.api.authorizeSession(request);
-		expect(result.remoteSessionId).toMatch(/^nv-/u);
-	});
-
-	it("treats an empty body as an empty object rather than a parse error", async () => {
-		const t = transport("nova", [{ text: "" }]);
-		await expect(t.api.authorizeSession(request)).resolves.toBeDefined();
+	it("refuses an unparseable success body instead of minting a session", async () => {
+		const t = remote("jumpserver", {
+			rewrites: { 1: replaced(201, "<html>maintenance</html>") },
+		});
+		await expect(t.api.authorizeSession(jumpserverRequest)).rejects.toThrow(
+			expect.objectContaining({ code: "pam-remote-error" }),
+		);
 	});
 });
 
-describe("Teleport", () => {
-	it("posts to the webapi certificate endpoint", async () => {
-		const t = transport("teleport");
-		await t.api.authorizeSession(request);
-		expect(t.calls[0]?.url).toBe("https://pam.example.com/v1/webapi/ssh/certs");
-	});
-
-	it("sends the TTL as a seconds object, which is what Teleport reads", async () => {
-		// A bare number here is accepted and ignored, minting a session with the
-		// control plane's default lifetime instead of the requested one.
-		const t = transport("teleport");
-		await t.api.authorizeSession(request);
-		expect(t.sent().ttl).toEqual({ seconds: 600 });
-	});
-
-	it("names the subject as both user and login", async () => {
-		const t = transport("teleport");
-		await t.api.authorizeSession(request);
-		expect(t.sent()).toMatchObject({ user: "alice", login: "alice" });
-	});
-
-	it("carries the isolation class and reason for the audit record", async () => {
-		// A PAM grant with no recorded reason is a grant nobody can review.
-		const t = transport("teleport");
-		await t.api.authorizeSession({ ...request, reason: "incident-42" });
-		expect(t.sent()).toMatchObject({
-			env: "production",
-			reason: "incident-42",
+describe("Boundary", () => {
+	it("authorizes on the target's authorize-session action with no undocumented fields", async () => {
+		const t = remote("boundary");
+		await t.api.authorizeSession(boundaryRequest);
+		expect(t.world.calls[0]).toMatchObject({
+			method: "POST",
+			path: `/v1/targets/${BOUNDARY_TARGET}:authorize-session`,
+			body: {},
 		});
 	});
 
-	it("prefers the certificate over a token", async () => {
-		const t = transport("teleport", [
-			{ body: { session_id: "s1", cert: "CERT", token: "TOKEN" } },
-		]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("CERT");
+	it("reads the session id, authorization token and expiration it documents", async () => {
+		const t = remote("boundary");
+		expect(await t.api.authorizeSession(boundaryRequest)).toEqual({
+			remoteSessionId: BOUNDARY_SESSION,
+			authorization: "boundary-authorization-token",
+			expiresAt: "2030-01-01T08:00:00.000Z",
+		});
 	});
 
-	it("accepts the ssh_cert spelling", async () => {
-		const t = transport("teleport", [{ body: { ssh_cert: "CERT" } }]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("CERT");
+	it("percent-encodes the target in the path", async () => {
+		const seen: string[] = [];
+		const api = createRemoteTransport({
+			kind: "boundary",
+			endpoint: "https://boundary.example.com",
+			authToken: BOUNDARY_TOKEN,
+			fetchImpl: async (url) => {
+				seen.push(String(url));
+				throw new Error("recorded");
+			},
+		});
+		await expect(
+			api.authorizeSession({ ...boundaryRequest, target: "org/db prod" }),
+		).rejects.toThrow("recorded");
+		expect(seen[0]).toBe(
+			"https://boundary.example.com/v1/targets/org%2Fdb%20prod:authorize-session",
+		);
 	});
 
-	it("uses the expiry the control plane stated", async () => {
-		// The remote clock decides; a locally computed expiry that outlives it
-		// would let a caller believe a dead session is live.
-		const t = transport("teleport", [
-			{ body: { expires_at: "2030-01-01T00:00:00.000Z" } },
-		]);
-		expect((await t.api.authorizeSession(request)).expiresAt).toBe(
-			"2030-01-01T00:00:00.000Z",
+	it("refuses an authorization without a session id, since it could never be cancelled", async () => {
+		const t = remote("boundary", { rewrites: { 1: without("session_id") } });
+		await expect(t.api.authorizeSession(boundaryRequest)).rejects.toThrow(
+			/without session_id/u,
+		);
+	});
+
+	it("refuses an authorization without an authorization token", async () => {
+		const t = remote("boundary", {
+			rewrites: { 1: without("authorization_token") },
+		});
+		await expect(t.api.authorizeSession(boundaryRequest)).rejects.toThrow(
+			/without authorization_token/u,
 		);
 	});
 
 	it("computes an expiry from the TTL when none was stated", async () => {
-		const t = transport("teleport", [{ body: {} }]);
-		const result = await t.api.authorizeSession(request);
+		const t = remote("boundary", { rewrites: { 1: without("expiration") } });
+		const result = await t.api.authorizeSession(boundaryRequest);
 		const remaining = Date.parse(result.expiresAt) - Date.now();
 		expect(remaining).toBeGreaterThan(0);
 		expect(remaining).toBeLessThanOrEqual(600_000);
 	});
 
-	it("synthesizes a session id when none came back", async () => {
-		// Without an id the caller holds a live remote session it cannot revoke.
-		const t = transport("teleport", [{ body: { cert: "CERT" } }]);
-		expect((await t.api.authorizeSession(request)).remoteSessionId).toMatch(
-			/^tp-/u,
-		);
-	});
-
-	it("revokes through the sessions endpoint", async () => {
-		const t = transport("teleport");
-		await t.api.revokeSession("s1");
-		expect(t.calls[0]?.url).toBe(
-			"https://pam.example.com/v1/webapi/sessions/s1",
-		);
-		expect(t.calls[0]?.init.method).toBe("DELETE");
-	});
-});
-
-describe("Boundary", () => {
-	it("posts to the target's authorize-session action", async () => {
-		const t = transport("boundary");
-		await t.api.authorizeSession(request);
-		expect(t.calls[0]?.url).toBe(
-			"https://pam.example.com/v1/targets/db-prod:authorize-session",
-		);
-	});
-
-	it("percent-encodes the target in the path", async () => {
-		// Boundary target ids are opaque and can contain a slash, which would
-		// otherwise change the path segment.
-		const t = transport("boundary");
-		await t.api.authorizeSession({ ...request, target: "org/db prod" });
-		expect(t.calls[0]?.url).toContain("org%2Fdb%20prod");
-	});
-
-	it("sends the TTL in Boundary's duration spelling", async () => {
-		const t = transport("boundary");
-		await t.api.authorizeSession(request);
-		expect(t.sent().ttl).toBe("600s");
-	});
-
-	it("unwraps the item envelope Boundary wraps results in", async () => {
-		const t = transport("boundary", [
-			{ body: { item: { id: "b1", authorization_token: "TOK" } } },
+	it("cancels a session at the version it reads first", async () => {
+		const t = remote("boundary");
+		await t.api.revokeSession(BOUNDARY_SESSION);
+		expect(t.world.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+			`GET /v1/sessions/${BOUNDARY_SESSION}`,
+			`POST /v1/sessions/${BOUNDARY_SESSION}:cancel`,
 		]);
-		expect(await t.api.authorizeSession(request)).toMatchObject({
-			remoteSessionId: "b1",
-			authorization: "TOK",
-		});
+		expect(t.world.calls[1]?.body).toEqual({ version: 2 });
 	});
 
-	it("reads a flat response too, since not every version wraps", async () => {
-		const t = transport("boundary", [
-			{ body: { id: "b1", authorization_token: "TOK" } },
-		]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("TOK");
+	it("treats a session that no longer exists as revoked", async () => {
+		const t = remote("boundary");
+		await expect(t.api.revokeSession("s_0000000404")).resolves.toBeUndefined();
+		expect(t.world.calls).toHaveLength(1);
 	});
 
-	it("prefers the token id over the generic id", async () => {
-		// They address different things; the token id is what revokes the grant.
-		const t = transport("boundary", [
-			{ body: { item: { id: "b1", authorization_token_id: "at-1" } } },
-		]);
-		expect((await t.api.authorizeSession(request)).remoteSessionId).toBe(
-			"at-1",
+	it("refuses to cancel a session whose version it could not read", async () => {
+		const t = remote("boundary", { rewrites: { 1: without("version") } });
+		await expect(t.api.revokeSession(BOUNDARY_SESSION)).rejects.toThrow(
+			/without version/u,
 		);
+		expect(t.world.calls).toHaveLength(1);
 	});
 
-	it("synthesizes an id when the response carries none", async () => {
-		const t = transport("boundary", [{ body: { item: {} } }]);
-		expect((await t.api.authorizeSession(request)).remoteSessionId).toMatch(
-			/^bd-/u,
+	it("raises a failed cancel, since the session may still be live", async () => {
+		const t = remote("boundary", { rewrites: { 2: replaced(500, "boom") } });
+		await expect(t.api.revokeSession(BOUNDARY_SESSION)).rejects.toThrow(
+			expect.objectContaining({
+				code: "pam-remote-error",
+				message: expect.stringMatching(/POST .*:cancel failed \(500\)/u),
+			}),
 		);
-	});
-
-	it("uses Boundary's expiration_time field", async () => {
-		const t = transport("boundary", [
-			{ body: { item: { expiration_time: "2030-01-01T00:00:00.000Z" } } },
-		]);
-		expect((await t.api.authorizeSession(request)).expiresAt).toBe(
-			"2030-01-01T00:00:00.000Z",
-		);
-	});
-
-	it("revokes through the generic sessions endpoint", async () => {
-		const t = transport("boundary");
-		await t.api.revokeSession("b1");
-		expect(t.calls[0]?.url).toBe("https://pam.example.com/v1/sessions/b1");
 	});
 });
 
 describe("JumpServer", () => {
-	it("posts to the connection-token endpoint, trailing slash and all", async () => {
-		// JumpServer's REST API redirects without the trailing slash, which drops
-		// the POST body.
-		const t = transport("jumpserver");
-		await t.api.authorizeSession(request);
-		expect(t.calls[0]?.url).toBe(
-			"https://pam.example.com/api/v1/authentication/connection-token/",
-		);
-	});
-
-	it("names the target as an asset, in JumpServer's vocabulary", async () => {
-		const t = transport("jumpserver");
-		await t.api.authorizeSession(request);
-		expect(t.sent()).toMatchObject({ asset: "db-prod", user: "alice" });
-	});
-
-	it("sends the TTL as a bare number", async () => {
-		const t = transport("jumpserver");
-		await t.api.authorizeSession(request);
-		expect(t.sent().ttl).toBe(600);
-	});
-
-	it("records the reason as a comment, which is where JumpServer audits it", async () => {
-		const t = transport("jumpserver");
-		await t.api.authorizeSession({ ...request, reason: "incident-42" });
-		expect(t.sent().comment).toBe("incident-42");
-	});
-
-	it("prefers the token value over the token id as the authorization", async () => {
-		// The value is the credential; the id merely names it.
-		const t = transport("jumpserver", [
-			{ body: { id: "j1", value: "VALUE", token: "TOKEN" } },
-		]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("VALUE");
-	});
-
-	it("falls back to the id as the authorization when nothing else came back", async () => {
-		const t = transport("jumpserver", [{ body: { id: "j1" } }]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("j1");
-	});
-
-	it("uses JumpServer's date_expired field", async () => {
-		const t = transport("jumpserver", [
-			{ body: { id: "j1", date_expired: "2030-01-01T00:00:00.000Z" } },
-		]);
-		expect((await t.api.authorizeSession(request)).expiresAt).toBe(
-			"2030-01-01T00:00:00.000Z",
-		);
-	});
-
-	it("synthesizes an id when none came back", async () => {
-		const t = transport("jumpserver", [{ body: {} }]);
-		expect((await t.api.authorizeSession(request)).remoteSessionId).toMatch(
-			/^js-/u,
-		);
-	});
-
-	it("revokes through the connection-token path with its trailing slash", async () => {
-		const t = transport("jumpserver");
-		await t.api.revokeSession("j1");
-		expect(t.calls[0]?.url).toBe(
-			"https://pam.example.com/api/v1/authentication/connection-token/j1/",
-		);
-	});
-});
-
-describe("the generic control plane", () => {
-	it("posts to a plain sessions endpoint", async () => {
-		const t = transport("nova");
-		await t.api.authorizeSession(request);
-		expect(t.calls[0]?.url).toBe("https://pam.example.com/v1/sessions");
-	});
-
-	it("sends the request in snake_case", async () => {
-		const t = transport("nova");
-		await t.api.authorizeSession(request);
-		expect(t.sent()).toMatchObject({
-			subject: "alice",
-			target: "db-prod",
-			ttl_seconds: 600,
-			isolation_class: "production",
+	it("creates a connection token for the asset with a manually entered account", async () => {
+		const t = remote("jumpserver");
+		await t.api.authorizeSession(jumpserverRequest);
+		expect(t.world.calls[0]).toMatchObject({
+			method: "POST",
+			path: "/api/v1/authentication/connection-token/",
+		});
+		expect(t.world.calls[0]?.body).toEqual({
+			asset: JUMPSERVER_ASSET,
+			account: "@INPUT",
+			input_username: "alice",
+			connect_method: "web_cli",
 		});
 	});
 
-	it("prefers the token field over authorization", async () => {
-		const t = transport("nova", [{ body: { token: "T", authorization: "A" } }]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("T");
+	it("reads the token id and value, and states the expiry in ISO form", async () => {
+		const t = remote("jumpserver");
+		expect(await t.api.authorizeSession(jumpserverRequest)).toEqual({
+			remoteSessionId: JUMPSERVER_TOKEN_ID,
+			authorization: "jumpserver-connection-token-value",
+			expiresAt: "2030-01-01T00:05:00.000Z",
+		});
 	});
 
-	it("reports an empty authorization rather than the string undefined", async () => {
-		// Every field is stringified; an absent one must not become the literal
-		// text "undefined" in a credential field.
-		const t = transport("nova", [{ body: {} }]);
-		expect((await t.api.authorizeSession(request)).authorization).toBe("");
-	});
-
-	it("synthesizes an id when none came back", async () => {
-		const t = transport("nova", [{ body: {} }]);
-		expect((await t.api.authorizeSession(request)).remoteSessionId).toMatch(
-			/^nv-/u,
+	it("refuses a token without a value", async () => {
+		const t = remote("jumpserver", { rewrites: { 1: without("value") } });
+		await expect(t.api.authorizeSession(jumpserverRequest)).rejects.toThrow(
+			/without value/u,
 		);
 	});
 
-	it("revokes through the sessions endpoint", async () => {
-		const t = transport("nova");
-		await t.api.revokeSession("n1");
-		expect(t.calls[0]?.url).toBe("https://pam.example.com/v1/sessions/n1");
-	});
-});
-
-describe("revocation", () => {
-	it("percent-encodes the session id in the path", async () => {
-		const t = transport("nova");
-		await t.api.revokeSession("a/b c");
-		expect(t.calls[0]?.url).toContain("a%2Fb%20c");
-	});
-
-	it("sends no content type, since it sends no body", async () => {
-		const t = transport("nova");
-		await t.api.revokeSession("n1");
-		const first = t.calls[0];
-		if (first === undefined) throw new Error("expected a request");
-		const headers = first.init.headers;
-		expect(
-			headers &&
-				!Array.isArray(headers) &&
-				!(headers instanceof Headers) &&
-				headers["content-type"],
-		).toBeUndefined();
-	});
-
-	it("treats a 404 as success, because already-gone is the goal", async () => {
-		// Revocation runs on the cleanup path; failing on "not there" would have
-		// a caller retrying a session that no longer exists.
-		const t = transport("nova", [{ status: 404, text: "not found" }]);
-		await expect(t.api.revokeSession("n1")).resolves.toBeUndefined();
-	});
-
-	it("raises any other failure, since the session may still be live", async () => {
-		const t = transport("nova", [{ status: 500, text: "boom" }]);
-		await expect(t.api.revokeSession("n1")).rejects.toThrow(
-			/DELETE .* failed \(500\)/u,
+	it("refuses a token without an id", async () => {
+		const t = remote("jumpserver", { rewrites: { 1: without("id") } });
+		await expect(t.api.authorizeSession(jumpserverRequest)).rejects.toThrow(
+			/without id/u,
 		);
 	});
 
-	it("tags a revocation failure with the same code as an authorize failure", async () => {
-		const t = transport("nova", [{ status: 500 }]);
-		const error = await t.api
-			.revokeSession("n1")
-			// SAFETY: assertion required at this I/O or test boundary.
-			.catch((error: Error) => error);
-		expect(error.code).toBe("pam-remote-error");
+	it("revokes by expiring the token, trailing slash and all", async () => {
+		const t = remote("jumpserver");
+		await expect(
+			t.api.revokeSession(JUMPSERVER_TOKEN_ID),
+		).resolves.toBeUndefined();
+		expect(t.world.calls[0]).toMatchObject({
+			method: "PATCH",
+			path: `/api/v1/authentication/connection-token/${JUMPSERVER_TOKEN_ID}/expire/`,
+		});
+	});
+
+	it("treats an already expired token as revoked", async () => {
+		const t = remote("jumpserver");
+		await expect(
+			t.api.revokeSession("00000000-0000-4000-8000-000000000404"),
+		).resolves.toBeUndefined();
+	});
+
+	it("raises any other revocation failure with the shared code", async () => {
+		const t = remote("jumpserver", { rewrites: { 1: replaced(500, "boom") } });
+		await expect(t.api.revokeSession(JUMPSERVER_TOKEN_ID)).rejects.toThrow(
+			expect.objectContaining({
+				code: "pam-remote-error",
+				message: expect.stringMatching(/PATCH .* failed \(500\)/u),
+			}),
+		);
 	});
 
 	it("still fails usefully when the failure body cannot be read", async () => {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const fetchImpl = (async () =>
-			// SAFETY: assertion required at this I/O or test boundary.
-			({
-				ok: false,
-				status: 502,
-				text: async () => {
-					throw new Error("stream closed");
-				},
-			}) as Response) as typeof fetch;
-		const api = createRemoteTransport({
-			// SAFETY: assertion required at this I/O or test boundary.
-			kind: "nova" as never,
-			endpoint: "https://pam.example.com",
-			authToken: "t",
-			fetchImpl,
+		const unreadable: Rewrite = () =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.error(new Error("stream closed"));
+					},
+				}),
+				{ status: 502 },
+			);
+		const t = remote("jumpserver", { rewrites: { 1: unreadable } });
+		await expect(t.api.revokeSession(JUMPSERVER_TOKEN_ID)).rejects.toThrow(
+			/502/u,
+		);
+	});
+});
+
+describe("the pacts catch requests they do not record", () => {
+	it("reports a token the pact never recorded as a header mismatch", async () => {
+		const t = remote("boundary", {
+			authToken: "at_9999999999_unknown",
+			checked: false,
 		});
-		await expect(api.revokeSession("n1")).rejects.toThrow(/502/u);
+		await t.api.authorizeSession(boundaryRequest).catch(() => undefined);
+		expect(t.world.fidelityViolations().map((v) => v.kind)).toContain(
+			"header-mismatch",
+		);
+	});
+
+	it("reports an undocumented request body as a body mismatch", async () => {
+		const t = remote("jumpserver", { checked: false });
+		await t.api
+			.authorizeSession({ ...jumpserverRequest, subject: "mallory" })
+			.catch(() => undefined);
+		expect(t.world.fidelityViolations().map((v) => v.kind)).toContain(
+			"body-mismatch",
+		);
 	});
 });
 
@@ -516,7 +411,7 @@ describe("mergeRemoteIntoHandle", () => {
 		sessionToken: "signed-locally",
 	} as never;
 
-	const remote = (expiresAt: string, remoteSessionId = "r1") => ({
+	const remoteResult = (expiresAt: string, remoteSessionId = "r1") => ({
 		remoteSessionId,
 		authorization: "TOK",
 		expiresAt,
@@ -526,43 +421,37 @@ describe("mergeRemoteIntoHandle", () => {
 		expect(
 			mergeRemoteIntoHandle({
 				local,
-				remote: remote("2030-01-01T00:00:00.000Z"),
+				remote: remoteResult("2030-01-01T00:00:00.000Z"),
 			}).credentialRef,
 		).toBe("hobo-pam://session/local-1?remote=r1");
 	});
 
 	it("percent-encodes the remote id it binds in", () => {
-		// The reference is parsed as a URL downstream; an unencoded `&` would
-		// split it into two parameters.
 		expect(
 			mergeRemoteIntoHandle({
 				local,
-				remote: remote("2030-01-01T00:00:00.000Z", "a&b=c"),
+				remote: remoteResult("2030-01-01T00:00:00.000Z", "a&b=c"),
 			}).credentialRef,
 		).toContain("a%26b%3Dc");
 	});
 
 	it("keeps the locally signed session token", () => {
-		// The local signature is what HoBo verifies; replacing it with a remote
-		// credential would make the handle unverifiable.
 		expect(
 			// SAFETY: assertion required at this I/O or test boundary.
 			(
 				mergeRemoteIntoHandle({
 					local,
-					remote: remote("2030-01-01T00:00:00.000Z"),
+					remote: remoteResult("2030-01-01T00:00:00.000Z"),
 				}) as JsonObject
 			).sessionToken,
 		).toBe("signed-locally");
 	});
 
 	it("takes the remote expiry when it is the earlier one", () => {
-		// A handle outliving its remote session is a caller who believes they
-		// still have access after the control plane revoked it.
 		expect(
 			mergeRemoteIntoHandle({
 				local,
-				remote: remote("2029-01-01T00:00:00.000Z"),
+				remote: remoteResult("2029-01-01T00:00:00.000Z"),
 			}).expiresAt,
 		).toBe("2029-01-01T00:00:00.000Z");
 	});
@@ -571,7 +460,7 @@ describe("mergeRemoteIntoHandle", () => {
 		expect(
 			mergeRemoteIntoHandle({
 				local,
-				remote: remote("2031-01-01T00:00:00.000Z"),
+				remote: remoteResult("2031-01-01T00:00:00.000Z"),
 			}).expiresAt,
 		).toBe("2030-01-01T00:00:00.000Z");
 	});
@@ -580,19 +469,17 @@ describe("mergeRemoteIntoHandle", () => {
 		expect(
 			mergeRemoteIntoHandle({
 				local,
-				remote: remote("2030-01-01T00:00:00.000Z"),
+				remote: remoteResult("2030-01-01T00:00:00.000Z"),
 			}).expiresAt,
 		).toBe("2030-01-01T00:00:00.000Z");
 	});
 
 	it("freezes the merged handle", () => {
-		// It is passed across the connectivity boundary; a mutable expiry is an
-		// access window somebody downstream can extend.
 		expect(
 			Object.isFrozen(
 				mergeRemoteIntoHandle({
 					local,
-					remote: remote("2030-01-01T00:00:00.000Z"),
+					remote: remoteResult("2030-01-01T00:00:00.000Z"),
 				}),
 			),
 		).toBe(true);
@@ -601,7 +488,7 @@ describe("mergeRemoteIntoHandle", () => {
 	it("leaves the local handle unchanged", () => {
 		mergeRemoteIntoHandle({
 			local,
-			remote: remote("2029-01-01T00:00:00.000Z"),
+			remote: remoteResult("2029-01-01T00:00:00.000Z"),
 		});
 		// SAFETY: assertion required at this I/O or test boundary.
 		expect(local.expiresAt).toBe("2030-01-01T00:00:00.000Z");

@@ -1,9 +1,15 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { createAppRegistration } from "../src/app-registration.js";
 import {
 	createAppRegistrationHandler,
 	createGithubInstallationAdminVerifier,
 } from "../src/app-registration-http.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const USER_ADMIN = loadPackagePact("github-user-admin.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
 
 const actor = { accountId: "alice", subject: "u1" };
 function fixture() {
@@ -112,11 +118,10 @@ it("rejects unauthenticated callbacks, duplicate query parameters and oversized 
 	expect(g.bindings).toEqual([]);
 });
 it("checks a GitHub OAuth user against the installation owner or active organization admin", async () => {
-	let kind = "User",
-		role = "admin",
-		userId = 7;
-	let token: string | undefined = "oauth-secret";
-	const sent: string[] = [];
+	let kind = "User";
+	let token: string | undefined = "test-user-token";
+	const world = worlds.open(USER_ADMIN);
+	const redirects: (RequestRedirect | undefined)[] = [];
 	const verify = createGithubInstallationAdminVerifier({
 		github: {
 			async appRequest() {
@@ -131,22 +136,22 @@ it("checks a GitHub OAuth user against the installation owner or active organiza
 		async getUserToken() {
 			return token;
 		},
-		fetch: async (url, init) => {
-			sent.push(String(url));
-			expect(init?.redirect).toBe("error");
-			if (String(url).endsWith("/user")) return Response.json({ id: userId });
-			return Response.json({ role, state: "active" });
+		fetch: (url, init) => {
+			redirects.push(init?.redirect);
+			return world.fetchImpl(url, init);
 		},
 	});
 	expect(await verify(actor, 88)).toBe(true);
-	userId = 8;
+	token = "other-user-token";
 	expect(await verify(actor, 88)).toBe(false);
 	kind = "Organization";
+	token = "test-user-token";
 	expect(await verify(actor, 88)).toBe(true);
-	role = "member";
+	token = "member-token";
 	expect(await verify(actor, 88)).toBe(false);
 	token = undefined;
-	const before = sent.length;
+	const before = world.calls.length;
 	expect(await verify(actor, 88)).toBe(false);
-	expect(sent).toHaveLength(before);
+	expect(world.calls).toHaveLength(before);
+	expect(new Set(redirects)).toEqual(new Set(["error"]));
 });

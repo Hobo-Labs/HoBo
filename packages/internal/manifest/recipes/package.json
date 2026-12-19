@@ -28,15 +28,16 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/data-convex": "workspace:*",
-		"@hobo/testing-contract-harness": "workspace:*",
-		"@hobo/redaction-test-harness": "workspace:*",
-		"@types/node": "^22.15.29",
-		"vitest": "^5.1.2",
-		"@hobo/cloud-defaults": "workspace:*",
-		"effect": "4.2.1",
 		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/yard-cloudflare": "workspace:*"
+		"@hobo/cloud-defaults": "workspace:*",
+		"@hobo/data-convex": "workspace:*",
+		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/yard-cloudflare": "workspace:*",
+		"@types/node": "^22.15.29",
+		"effect": "4.2.1",
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

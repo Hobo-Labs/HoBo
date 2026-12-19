@@ -21,6 +21,8 @@
 		"test": "vitest run --config ../../../../../vitest.config.ts test/"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},

@@ -28,6 +28,7 @@
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.3"
 	}
 }

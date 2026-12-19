@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { cueBinary } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
@@ -22,14 +23,7 @@ import {
 
 afterEach(verifyNeonApisHonouredPact);
 
-const VENDORED_CUE = fileURLToPath(
-	new URL(
-		`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-		import.meta.url,
-	),
-);
-const cue =
-	process.env.HOBO_CUE_BIN || (existsSync(VENDORED_CUE) ? VENDORED_CUE : "cue");
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/provider_neon.cue", import.meta.url),
 );

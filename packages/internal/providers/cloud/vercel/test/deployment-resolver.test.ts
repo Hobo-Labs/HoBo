@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
@@ -7,7 +9,13 @@ import type {
 } from "@hobo/core";
 import { ResourceMutationNotSentError } from "@hobo/core";
 import type { JsonObject } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelStaticDeploymentResolver,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
@@ -18,6 +26,16 @@ import {
 	vercelProductionCapabilities,
 } from "../src/index.js";
 
+const STATIC_DEPLOYMENT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-static-deployments.pact.json",
+		import.meta.url,
+	),
+);
+const STATIC_DEPLOYMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(STATIC_DEPLOYMENT_PACT_PATH, "utf8")),
+	STATIC_DEPLOYMENT_PACT_PATH,
+);
 const files = { "/index.html": "approved bytes" };
 const marker = `sha256:${createHash("sha256")
 	.update(JSON.stringify(["operation-1", files]))
@@ -149,32 +167,77 @@ function fixture(
 		},
 	};
 }
-describe("Vercel immutable static deployments", () => {
-	it("creates only a preview in an already-scoped project and independently hashes served bytes", async () => {
-		const f = fixture();
-		const created = await f.resolver.reconcile(request, f.transport);
-		expect(created.action).toBe("create");
-		expect(created.outputs.ready).toBe(true);
-		expect(created.outputs.servingEndpoint).toBe(
-			"https://immutable.vercel.app",
-		);
-		expect(created.outputs.artifactDigest).toBe(
-			`sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`,
-		);
-		const post = f.calls.find((c) => c.method === "POST");
-		expect(post).toBeDefined();
-		const body = JSON.parse(post?.body ?? "{}");
-		expect(body.target).toBeUndefined();
-		expect(body.projectSettings).toBeUndefined();
-		expect(body.project).toBe("prj_owned");
-		expect(body.files).toEqual([
-			{ file: "index.html", data: "approved bytes", encoding: "utf-8" },
-		]);
+describe("Vercel static deployments against their hand-authored pact", () => {
+	const QUERY = "?teamId=team_owned";
+	const LIST = `GET /v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned`;
+	const READ = `GET /v13/deployments/dpl_owned${QUERY}`;
+	const CREATE = `POST /v13/deployments${QUERY}`;
+	const DELETE = `DELETE /v13/deployments/dpl_owned${QUERY}`;
+	const lifecycle: PactLifecycle = {
+		initial: "absent",
+		created: "created",
+		creates: [CREATE],
+		answers: {
+			absent: {
+				[LIST]:
+					"list the project's deployments before any carries the operation",
+				[READ]: "read a deployment that has been deleted",
+			},
+			created: {
+				[LIST]:
+					"list the project's deployments holding the operation's deployment",
+				[READ]: "read the ready deployment",
+			},
+		},
+		transitions: { [CREATE]: "created", [DELETE]: "absent" },
+	};
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+	function deployments() {
+		const world = pactBackedTransport(STATIC_DEPLOYMENT_PACT, { lifecycle });
+		worlds.push(world);
+		return { world, resolver: fixture().resolver };
+	}
+
+	it("creates only a preview, hashes the served bytes itself, adopts it and deletes it", async () => {
+		const { world, resolver } = deployments();
+		const created = await resolver.reconcile(request, world.transport);
+		expect(created).toMatchObject({
+			action: "create",
+			physicalId: "dpl_owned",
+			outputs: {
+				ready: true,
+				servingEndpoint: "https://immutable.vercel.app",
+				artifactDigest: `sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`,
+			},
+		});
+		const post = world.calls.find((call) => call.method === "POST");
+		expect(post?.body).not.toHaveProperty("target");
+		expect(post?.body).not.toHaveProperty("projectSettings");
 		expect(
-			f.calls.filter((c) => c.url.includes("immutable.vercel.app"))[0]?.headers
+			world.calls.find((call) => call.path === "/index.html")?.headers
 				.authorization,
 		).toBeUndefined();
+		expect((await resolver.reconcile(request, world.transport)).action).toBe(
+			"adopt",
+		);
+		await resolver.delete(
+			{ ...request, ref: { ...request.ref, physicalId: "dpl_owned" } },
+			world.transport,
+		);
+		expect(world.countCreates()).toBe(1);
+		expect(world.calls.filter((call) => call.method === "DELETE")).toHaveLength(
+			1,
+		);
 	});
+});
+
+describe("Vercel immutable static deployments", () => {
 	it("recovers the same deployment after a lost POST response without creating again", async () => {
 		const f = fixture({ lostPost: true });
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(

@@ -207,6 +207,13 @@ Every digest in this package's fixtures and contracts is a synthetic value. No
 real published image digest is asserted here; the concrete pins live in the
 capability packs.
 
+## Testing
+
+`pnpm --filter @hobo/packs-framework test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.
+
 ## Ordering
 
 Pack versions order by SemVer precedence with `compareSemver` from `@hobo/core/order`, so a version part beyond the safe integer range is still told apart. The package no longer exports its own `comparePackVersions`.

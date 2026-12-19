@@ -36,17 +36,18 @@
 		"@hobo-labs/platform-sdk": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/economics-backend-routing": "workspace:*",
-		"@hobo/identity-core": "workspace:*",
-		"@types/node": "^22.15.29",
-		"vitest": "^5.1.2",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@hobo/junctions": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/yards": "workspace:*",
+		"@types/node": "^22.15.29",
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
