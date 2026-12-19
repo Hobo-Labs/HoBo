@@ -231,7 +231,10 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 		expect(journal).not.toMatch(PASSWORD_PATTERN);
 		expect(journal).not.toContain("stub-admin-token");
 
-		const ceremony = (subcommand: "open" | "finalize") =>
+		const ceremony = (
+			subcommand: "open" | "finalize",
+			env: Readonly<Record<string, string>> = {},
+		) =>
 			runClaimCeremony({
 				subcommand,
 				args: ["secret-store"],
@@ -240,11 +243,17 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 				context: { cwd, projectDir: cwd, identity: null, clients: {} } as never,
 				deps: {
 					runtime,
-					env: {},
+					env,
 					now: () => NOW + 60_000,
 					verifyOwnership: secretStoreOwnershipVerifier({ env: {} }),
 				},
 			});
+		expect(
+			await ceremony("open", { HOBO_TENANT: "another-tenant" }),
+		).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/not redeemable/u),
+		});
 		// SAFETY: a successful open returns the redeemed action as data.actionUrl.
 		const opened = (await ceremony("open")) as { data: { actionUrl: string } };
 		const signIn = new URL(opened.data.actionUrl);
