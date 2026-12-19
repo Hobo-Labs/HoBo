@@ -1336,6 +1336,26 @@ describe("PR batch routing", () => {
 		}
 	});
 
+	it("gives every gate report the stack layers so a stack top posts checks on each layer", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		const reports = workflow
+			.split("      - name: Report the gate under the required check names\n")
+			.slice(1)
+			.map((step) => step.split(/\n {8}run: /u)[0] ?? "");
+		assert.equal(reports.length, 2);
+		assert.deepEqual(
+			reports.map((env) =>
+				/LAYER_SHAS: .*(?:needs\.stack-top|\['stack-top'\])\.outputs\.layers/u.test(
+					env,
+				),
+			),
+			[true, true],
+		);
+	});
+
 	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
