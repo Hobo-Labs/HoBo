@@ -907,6 +907,10 @@ without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
 builds, with a 15-minute pull budget (`HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS`) inside
 a 30-minute job; the 7-minute default timed out on fleet runners.
+The pulled layer is untrusted input: `scripts/ci/materialize-ghcr-deps-layer.mts`
+resolves every member, whiteout target and symlink or hardlink target with
+`resolveInside` from `@hobo/core/contained-path`, and refuses the layer when one
+would leave the payload or a whiteout names its own directory.
 **CI deps layer (pnpm)** builds the deps image in the runner's own Docker
 context. It runs on the fleet box, or on the runner the route picks when the
 fleet is not taking jobs; on a GitHub-hosted machine it first installs the
