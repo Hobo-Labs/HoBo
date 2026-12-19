@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
 	type ActiveSvidRecord,
 	createFixtureHostAttestor,
+	createInMemoryKms,
 	createInMemoryProviderStsExchange,
 	createInMemoryVault,
 	IdentityService,
@@ -321,6 +323,25 @@ describe("secret-scan: no static vaulted secret leaks outside the vault", () => 
 });
 
 describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
+	const ASSERTION_KID = "yard-oidc-1";
+	const kms = createInMemoryKms();
+	kms.generateRsaKey(ASSERTION_KID);
+	const signer = { kms, keyId: ASSERTION_KID };
+	const trustedJwks = { keys: [kms.publicJwk(ASSERTION_KID)] };
+
+	function exchange(
+		options: { available?: boolean; ttlSeconds?: number } = {},
+	) {
+		return createInMemoryProviderStsExchange({
+			provider: "object-host",
+			audience: "object-host",
+			issuer: ISSUER_URL,
+			jwks: trustedJwks,
+			ttlSeconds: options.ttlSeconds ?? 600,
+			available: options.available ?? true,
+		});
+	}
+
 	function stsBroker(
 		service: IdentityService,
 		options: { available?: boolean; ttlSeconds?: number } = {},
@@ -332,13 +353,44 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 				rootSecret: FIXTURE_ROOT_SECRET,
 			}),
 			audience: "object-host",
-			sts: createInMemoryProviderStsExchange({
-				provider: "object-host",
-				audience: "object-host",
-				ttlSeconds: options.ttlSeconds ?? 600,
-				available: options.available ?? true,
-			}),
+			issuer: ISSUER_URL,
+			federation: { sts: exchange(options), signer },
 		});
+	}
+
+	const SUBJECT = "spiffe://yard/tenant-a/agent/deployer";
+	const SCOPE = {
+		port: "database",
+		resource: "shop.db",
+		action: "read",
+	} as const;
+
+	function assertionToken(
+		overrides: { signer?: typeof signer; issuer?: string } = {},
+	) {
+		return mintOidcFederationAssertion({
+			issuer: overrides.issuer ?? ISSUER_URL,
+			subject: SUBJECT,
+			audience: "object-host",
+			scope: SCOPE,
+			now: NOW,
+			signer: overrides.signer ?? signer,
+			ttlSeconds: 120,
+		}).token;
+	}
+
+	function exchangeToken(oidcToken: string, now = NOW) {
+		return exchange().exchange({
+			oidcToken,
+			audience: "object-host",
+			subject: SUBJECT,
+			scope: SCOPE,
+			now,
+		});
+	}
+
+	function encodeSegment(value: JsonObject): string {
+		return Buffer.from(JSON.stringify(value)).toString("base64url");
 	}
 
 	it("mints a scoped provider token via the OIDC-federation exchange, no static secret", async () => {
@@ -409,55 +461,58 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 	});
 
 	it("the STS itself rejects a stale OIDC assertion (no token minted from expired input)", () => {
-		const sts = createInMemoryProviderStsExchange({
-			provider: "object-host",
-			audience: "object-host",
-			ttlSeconds: 600,
-		});
-		const scope = {
-			port: "database",
-			resource: "shop.db",
-			action: "read",
-		} as const;
-		const subject = "spiffe://yard/tenant-a/agent/deployer";
-		const assertion = mintOidcFederationAssertion({
-			issuer: "https://identity.yard.example",
-			subject,
-			audience: "object-host",
-			scope,
-			now: NOW,
-			ttlSeconds: 120,
-		});
 		const stale = new Date(Date.parse(NOW) + 121 * 1000).toISOString();
-		const result = sts.exchange({
-			oidcToken: assertion.token,
-			audience: "object-host",
-			subject,
-			scope,
-			now: stale,
+		expect(exchangeToken(assertionToken(), stale)).toMatchObject({
+			status: "rejected",
+			reason: "oidc-assertion-expired",
 		});
-		expect(result.status).toBe("rejected");
-		if (result.status === "rejected")
-			expect(result.reason).toBe("oidc-assertion-expired");
+		expect(exchangeToken(assertionToken())).toMatchObject({
+			status: "exchanged",
+		});
+	});
 
-		const [tag, , signature] = assertion.token.split(".");
-		const neverExpires = Buffer.from(
-			JSON.stringify({
-				iss: "https://identity.yard.example",
-				sub: subject,
-				aud: "object-host",
-				exp: "never",
-			}),
-		).toString("base64url");
+	it("refuses an assertion whose claims were rewritten under the original signature", () => {
+		const [header, , signature] = assertionToken().split(".");
+		const forged = encodeSegment({
+			iss: ISSUER_URL,
+			sub: SUBJECT,
+			aud: "object-host",
+			nbf: Math.floor(Date.parse(NOW) / 1000),
+			exp: Math.floor(Date.parse(NOW) / 1000) + 86_400,
+		});
+		expect(exchangeToken(`${header}.${forged}.${signature}`)).toMatchObject({
+			status: "rejected",
+			reason: "untrusted-oidc-assertion",
+		});
+	});
+
+	it("refuses an unsigned or HS256-confused assertion", () => {
+		const [, payload] = assertionToken().split(".");
+		const none = encodeSegment({ alg: "none", kid: ASSERTION_KID });
+		expect(exchangeToken(`${none}.${payload}.`)).toMatchObject({
+			status: "rejected",
+		});
+		const hs = encodeSegment({ alg: "HS256", kid: ASSERTION_KID });
+		const mac = createHmac("sha256", JSON.stringify(trustedJwks.keys[0]))
+			.update(`${hs}.${payload}`)
+			.digest("base64url");
+		expect(exchangeToken(`${hs}.${payload}.${mac}`)).toMatchObject({
+			status: "rejected",
+			reason: "untrusted-oidc-assertion",
+		});
+	});
+
+	it("refuses an assertion signed by a key outside the trusted issuer set", () => {
+		const rogue = createInMemoryKms();
+		rogue.generateRsaKey(ASSERTION_KID);
 		expect(
-			sts.exchange({
-				oidcToken: `${tag}.${neverExpires}.${signature}`,
-				audience: "object-host",
-				subject,
-				scope,
-				now: NOW,
-			}),
-		).toMatchObject({ status: "rejected", reason: "oidc-assertion-expired" });
+			exchangeToken(
+				assertionToken({ signer: { kms: rogue, keyId: ASSERTION_KID } }),
+			),
+		).toMatchObject({ status: "rejected", reason: "untrusted-oidc-assertion" });
+		expect(
+			exchangeToken(assertionToken({ issuer: "https://rogue.example" })),
+		).toMatchObject({ status: "rejected", reason: "issuer-not-trusted" });
 	});
 
 	it("falls back to the bounded static key only when federation is unavailable", async () => {

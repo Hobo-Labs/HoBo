@@ -597,6 +597,7 @@ export function parseArgs(argv: readonly string[]): BuildArguments {
 	let builders: number | undefined;
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
+		if (arg === "--") continue;
 		if (arg === "--clean") clean = true;
 		else if (arg === "--no-check") noCheck = true;
 		else if (arg === "--verify-generated") verifyGenerated = true;

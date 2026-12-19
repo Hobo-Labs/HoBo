@@ -285,3 +285,27 @@ describe("loadSecretStoreKms active key (amendment 2)", () => {
 		expect(() => kms.activeKeyId?.()).toThrow(/no active key/);
 	});
 });
+
+describe("verifyJwtWithJwks key binding (HOBO-1210)", () => {
+	it("refuses a JWKS key published for encryption or for another algorithm", async () => {
+		const secrets = createMemorySecretsPort();
+		const issuer = issuerOver(
+			await loadSecretStoreKms(secrets, { prefix: PREFIX }),
+		);
+		const now = Date.now();
+		const token = await issuer.signJwtSvid(claimsAt(now));
+		const [published] = issuer.jwks().keys;
+		if (published === undefined) throw new Error("the issuer published no key");
+		for (const rebound of [
+			{ ...published, use: "enc" },
+			{ ...published, alg: "RS384" },
+		])
+			await expect(
+				verifyJwtWithJwks(
+					token,
+					{ keys: [rebound] },
+					{ issuer: ISSUER, audience: AUDIENCE, now: Math.floor(now / 1000) },
+				),
+			).rejects.toThrow("JWKS key does not serve the JWT alg");
+	});
+});

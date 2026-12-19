@@ -129,8 +129,11 @@ verification:
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
 
 The claim URL is a bearer token. `buildClaimAction` returns it as a
-`SecretValue` and `storeClaimAction` deposits it in the `@hobo/claims` one-time
-action store; callers get a redacted handle.
+`SecretValue` and `storeClaimAction` deposits it in a `@hobo/claims` owned
+one-time action store, bound to the `owner` principal that stored it, so only
+that owner's current principal can redeem it; callers get a redacted handle.
+The package names `OwnerPrincipal` from `@hobo/claims` and has no runtime
+edge to `@hobo/identity-core`.
 
 ### Verified provider facts
 
@@ -433,6 +436,13 @@ setting is a deployment that does not match what was asked for.
   consumer expectations for the raw GitHub content reads (`vercel.json` and
   the function entries at the pinned revision) the same resolver makes. No
   provider has verified this pact.
+- `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
+  expectations for the Blob storage calls: list and read stores, create a
+  private store, connect it to the project through OIDC, widen and narrow the
+  connection, disconnect, and delete the empty store. `test/blob-resolver.test.ts`
+  drives the real Blob resolver through `pactBackedTransport` across those
+  states and requires every request to match a recorded interaction. No
+  provider has verified this pact; the edge-case tests keep the local emulator.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
