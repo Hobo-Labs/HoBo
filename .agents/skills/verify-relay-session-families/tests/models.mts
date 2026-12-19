@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createModelCheck } from "../../../../scripts/lib/model-check.mts";
+import { createModelCheck } from "@hobo/model-check";
 
 const NAME = "RelaySessionFamilies";
 const scratch = mkdtempSync(join(tmpdir(), "hobo-relay-session-model-"));
