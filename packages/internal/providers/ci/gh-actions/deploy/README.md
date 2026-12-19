@@ -597,3 +597,11 @@ its process lock. Both manifests allow 90 seconds before forced termination.
 After a forced kill, the worker tick marks a launch that was in flight uncertain
 once it is two minutes old rather than blindly retrying it. A healthy readiness response is service evidence; it does
 not certify vendor runner availability or final invoices.
+
+To restart the box worker, drain it with `deploy/restart-worker.sh`, which sends
+SIGTERM in drain mode and waits until every running job has finished, then
+start it again with `hobo ci serve --with-worker` from the same checkout. The
+daemon started on its own refuses to start, so a service unit that runs
+`scripts/isolated-worker-daemon.mts` directly must run `hobo ci serve
+--with-worker` instead: it opens the owner's secret store and hands the worker
+its App key over `HOBO_CI_WORKER_SECRETS_FD`.
