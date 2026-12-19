@@ -4,13 +4,14 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file action_outcome.proto.
  */
 export const file_action_outcome: GenFile = /*@__PURE__*/
-  fileDesc("ChRhY3Rpb25fb3V0Y29tZS5wcm90bxIPaG9iby5jbGF1ZGVfYXBwIokBCg1BY3Rpb25PdXRjb21lEhEKCWFjdGlvbl9pZBgBIAEoCRIMCgR0b29sGAIgASgJEhMKBnNlcnZlchgDIAEoCUgAiAEBEg0KBXN0YXRlGAQgASgJEhEKBGNvZGUYBSABKAlIAYgBARIMCgR0ZXh0GAYgASgJQgkKB19zZXJ2ZXJCBwoFX2NvZGUiYwoLQ2FsbEZhaWx1cmUSDAoEY29kZRgBIAEoCRIUCgdtZXNzYWdlGAIgASgJSACIAQESFgoJcmV0cnlhYmxlGAMgASgISAGIAQFCCgoIX21lc3NhZ2VCDAoKX3JldHJ5YWJsZWIGcHJvdG8z");
+  fileDesc("ChRhY3Rpb25fb3V0Y29tZS5wcm90bxIPaG9iby5jbGF1ZGVfYXBwIokBCg1BY3Rpb25PdXRjb21lEhEKCWFjdGlvbl9pZBgBIAEoCRIMCgR0b29sGAIgASgJEhMKBnNlcnZlchgDIAEoCUgAiAEBEg0KBXN0YXRlGAQgASgJEhEKBGNvZGUYBSABKAlIAYgBARIMCgR0ZXh0GAYgASgJQgkKB19zZXJ2ZXJCBwoFX2NvZGUinAEKC0NhbGxGYWlsdXJlEgwKBGNvZGUYASABKAkSFAoHbWVzc2FnZRgCIAEoCUgAiAEBEhYKCXJldHJ5YWJsZRgDIAEoCEgBiAEBEiwKBnJlc3VsdBgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RIAogBAUIKCghfbWVzc2FnZUIMCgpfcmV0cnlhYmxlQgkKB19yZXN1bHRiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
  * @generated from message hobo.claude_app.ActionOutcome
@@ -72,6 +73,11 @@ export type CallFailure = Message<"hobo.claude_app.CallFailure"> & {
    * @generated from field: optional bool retryable = 3;
    */
   retryable?: boolean | undefined;
+
+  /**
+   * @generated from field: optional google.protobuf.Struct result = 4;
+   */
+  result?: JsonObject | undefined;
 };
 
 /**

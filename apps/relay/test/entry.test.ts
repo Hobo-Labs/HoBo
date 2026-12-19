@@ -10,6 +10,7 @@ import {
 	createHttpEntry,
 	RELAY_START_STATES,
 	RelayStartError,
+	relayEventSource,
 	relayStartGaps,
 	relayStartState,
 } from "../src/entry.js";
@@ -18,6 +19,28 @@ import {
 	parseBundledStoreCoordinates,
 	RelayRuntimeConfigError,
 } from "../src/relay-runtime-config.js";
+
+describe("relay failure event source", () => {
+	it("defaults only an unset or empty tenant and deployment, and refuses a blank one", () => {
+		expect(relayEventSource({ HOBO_CI_EVENTS_TENANT: "" }, "ab12")).toEqual({
+			tenant: "hobo-ci",
+			streamId: "ci-relay/local/ab12",
+			actorId: "hobo-ci-relay",
+		});
+		expect(
+			relayEventSource(
+				{ HOBO_CI_EVENTS_TENANT: "acme", VERCEL_DEPLOYMENT_ID: "dpl_1" },
+				"ab12",
+			),
+		).toMatchObject({ tenant: "acme", streamId: "ci-relay/dpl_1/ab12" });
+		expect(() =>
+			relayEventSource({ HOBO_CI_EVENTS_TENANT: "  " }, "ab12"),
+		).toThrow(/HOBO_CI_EVENTS_TENANT is invalid/u);
+		expect(() =>
+			relayEventSource({ VERCEL_DEPLOYMENT_ID: " dpl_1" }, "ab12"),
+		).toThrow(/VERCEL_DEPLOYMENT_ID is invalid/u);
+	});
+});
 
 describe("Vercel HTTP entrypoint", () => {
 	it("disables body parsing and forwards the original request path", async () => {

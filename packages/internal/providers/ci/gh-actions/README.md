@@ -674,10 +674,21 @@ its own expiry.
 | `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
 | `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
 
-Codes and refresh tokens cannot be marked used without storage: a code is
-redeemable for its 60 seconds, and a rotated-out refresh token stays valid
-until its own expiry, while losing ownership ends every refresh at the next
-recheck. The documents are `relay_mcp_oauth.proto` with
+Every code and refresh token belongs to a session family: the code mints the
+family id, and each refresh token carries it with the time the owner signed in.
+`createRelayOwnerLogin`'s `families` (`CacheRelaySessionFamilies` over the relay cache;
+without one, a process-local set), shared with `createRelayMcpOauth`,
+records each spent code and refresh token with `putIfAbsent` until it expires.
+A second redemption of either is refused with `invalid_grant` and revokes the
+whole family for 30 days (RFC 6749 §4.1.2), so the tokens the first redemption
+issued stop working at once: the account authenticator refuses an access token
+whose family is revoked. Each refresh rotates the refresh token. A token is
+accepted only if its family was signed in at or after the owner account's
+`sessionsIssuedBeforeMs` (`ControlCredential` in `@hobo/ci-core`), which
+`POST /owner-login/sign-out-everywhere` raises; the check uses the family's
+sign-in time, never the token's own issue time, so a sign-in started before a
+sign-out cannot outlive it by redeeming or refreshing. Losing ownership still
+ends every refresh at the next recheck. The documents are `relay_mcp_oauth.proto` with
 `relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
 a fake GitHub through to an MCP request, and
 `contracts/github-org-admin-recheck.pact.json` pins the membership read.
@@ -863,7 +874,8 @@ The [project JSON Schema](schema/ci-project.schema.json) defines the configurati
 format using JSON Schema draft 2020-12. The example's `$schema` annotation points
 editors to that schema, and the package exports it as
 `@hobo/ci-gh-actions/schema/ci-project.schema.json`. The parser uses its shipped
-schemas and never fetches the `$schema` URL while loading configuration.
+schemas and never fetches the `$schema` URL while loading configuration. Records it builds from entries,
+such as an environment's `engineRelays`, keep keys such as `__proto__` as data.
 
 ### Provider shapes
 
@@ -1807,6 +1819,8 @@ the port's 30-day cap.
 | `oauth-state:<mac>`, `oauth-session:<mac>` | `RelayCacheSealed` holding `RelayCacheOAuthState` / `RelayCacheOAuthSession` | until the state (10 min) or session (15 min) expires | `CacheGithubOAuthSessionStore` |
 | `app-state:<mac>` | `RelayCacheAppState` | 10 min, consumed once | `CacheAppRegistrationStates` |
 | `app:installations:<accountId>`, `app:installation-owner:<installationId>` | `RelayCacheVerifiedInstallations`; owning account id | 24 h | `CacheVerifiedInstallations.bindInstallation` |
+| `owner-sign-out:<accountId>:lock` | random owner token | 1 min, released after the write | the host's sign-out-everywhere, so concurrent sign-outs never lower the epoch |
+| `session-grant:<mac>`, `session-family:<mac>` | `code:<id>` / `refresh:<id>` spent marker; revoked family marker | until the code or refresh token expires; 30 days | `CacheRelaySessionFamilies` |
 | `invitation:<mac>`, `owner-session:<mac>` | redemption time; `RelayCacheOwnerSession` | until the invitation expires; 10 min | `CacheOwnerBootstrap` |
 | `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/relay`) | 24 h | `@hobo/relay`'s `CacheWorkerHealth` |
 | `ring:{hobo-ci:<environment>:feed:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.CiEvent` JSON | 1 h, 500 entries per account | A lease's change of state; `ci.BudgetOverrun`, `ci.AssignmentUnknown`, `ci.LeaseRebuilt`; `ci.JobQueued`, `ci.JobExpired`, `ci.JobAssignmentCleared`, and `ci.JobCompleted` for a job no lease took. Not a write that leaves a lease's state alone (an observed job id, a Sandbox sub-stage) |

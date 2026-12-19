@@ -1,60 +1,18 @@
-const PLAIN_IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
+import {
+	TYPESCRIPT_GLOBALS,
+	TYPESCRIPT_RESERVED_WORDS,
+} from "@hobo/core/source-literals";
 
-const RESERVED = new Set([
-	"arguments",
-	"await",
-	"break",
-	"case",
-	"catch",
-	"class",
-	"const",
-	"continue",
-	"debugger",
-	"default",
-	"delete",
-	"do",
-	"else",
-	"enum",
-	"eval",
-	"export",
-	"extends",
-	"false",
-	"finally",
-	"for",
-	"function",
-	"if",
-	"implements",
-	"import",
-	"in",
-	"instanceof",
-	"interface",
-	"let",
-	"new",
-	"null",
-	"package",
-	"private",
-	"protected",
-	"public",
-	"return",
-	"static",
-	"super",
-	"switch",
-	"this",
-	"throw",
-	"true",
-	"try",
-	"typeof",
-	"var",
-	"void",
-	"while",
-	"with",
-	"yield",
-]);
+const PLAIN_IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 
 export function isPlainIdentifier(name: string): boolean {
 	return PLAIN_IDENTIFIER.test(name);
 }
 
 export function isReservedWord(name: string): boolean {
-	return RESERVED.has(name);
+	return TYPESCRIPT_RESERVED_WORDS.has(name);
+}
+
+export function shadowsGlobal(name: string): boolean {
+	return TYPESCRIPT_GLOBALS.has(name);
 }

@@ -68,6 +68,8 @@ export const RELAY_QUEUED_API_PER_MINUTE = 10;
 export const RELAY_QUEUED_SCAN_TTL_MS = 24 * HOUR;
 export const RELAY_VERIFIED_INSTALLATION_TTL_MS = 24 * HOUR;
 export const RELAY_WORKER_HEALTH_TTL_MS = 24 * HOUR;
+export const RELAY_REVOKED_SESSION_FAMILY_TTL_MS = EPHEMERAL_STATE_MAX_TTL_MS;
+export const RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS = MINUTE;
 
 export const RELAY_TTL = Object.freeze({
 	terminal: ttl(RELAY_TERMINAL_TTL_MS),
@@ -85,6 +87,8 @@ export const RELAY_TTL = Object.freeze({
 	queuedScan: ttl(RELAY_QUEUED_SCAN_TTL_MS),
 	verifiedInstallations: ttl(RELAY_VERIFIED_INSTALLATION_TTL_MS),
 	workerHealth: ttl(RELAY_WORKER_HEALTH_TTL_MS),
+	revokedSessionFamily: ttl(RELAY_REVOKED_SESSION_FAMILY_TTL_MS),
+	ownerSignOutLock: ttl(RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS),
 });
 
 export function relayTtlUntil(
@@ -137,6 +141,8 @@ export function relayCacheKeys(environment: string) {
 			key(`sbx:proxy-meter:${segment(leaseId, "lease id")}`),
 		repairLock: (scanner: "webhook" | "queued", appId: string) =>
 			key(`repair:${scanner}:${segment(appId, "App id")}:lock`),
+		ownerSignOutLock: (accountId: string) =>
+			key(`owner-sign-out:${segment(accountId, "account id")}:lock`),
 		webhookCursor: (appId: string) =>
 			key(`repair:webhook:${segment(appId, "App id")}:cursor`),
 		webhookClaim: (appId: string, guid: string) =>
@@ -161,7 +167,9 @@ export function relayCacheKeys(environment: string) {
 				| "oauth-session"
 				| "app-state"
 				| "owner-session"
-				| "invitation",
+				| "invitation"
+				| "session-grant"
+				| "session-family",
 			mac: string,
 		) => key(`${kind}:${segment(mac, "record mac")}`),
 		verifiedInstallations: (accountId: string) =>

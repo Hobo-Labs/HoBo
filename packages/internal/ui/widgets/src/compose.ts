@@ -24,6 +24,7 @@ export function composeDashboard(
 	library: WidgetLibrary,
 	program: string,
 	servedTools: Iterable<string>,
+	actionTools: Iterable<string> = servedTools,
 ): Composition {
 	const result = createParser(library.toJSONSchema(), library.root).parse(
 		program,
@@ -52,7 +53,7 @@ export function composeDashboard(
 	})();
 	if ("problem" in check)
 		return { ok: false, problems: [`schema: ${check.problem}`] };
-	const binding = bindDashboard(check.dashboard, servedTools);
+	const binding = bindDashboard(check.dashboard, servedTools, actionTools);
 	return binding.ok
 		? binding
 		: {
