@@ -64,7 +64,10 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 			return (
 				<dl data-slot="data-fields">
 					{node.entries.map((field) => (
-						<div key={field.key}>
+						<div
+							key={field.key}
+							data-group={field.node.kind === "text" ? undefined : ""}
+						>
 							<dt>{field.label}</dt>
 							<dd>
 								<DataNodeView node={field.node} depth={depth + 1} />
