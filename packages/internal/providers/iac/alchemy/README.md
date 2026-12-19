@@ -844,7 +844,7 @@ bounded `HttpUiMapping` model checks source attestation, disabled replay and one
 requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
 admission predicates and does not prove the implementations or providers.
 
-Its tests import other workspace packages by name, never through `../` into their files.
+Its tests import `@hobo/core` and `@hobo/runtime-core` by package name. The adapter boundary keeps `@hobo/bindles` and the economics packages out of its dependencies, so tests still reach those through relative paths.
 
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 
