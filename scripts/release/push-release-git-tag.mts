@@ -198,10 +198,14 @@ function remoteTagObject(tag: string, env: NodeJS.ProcessEnv): string {
 
 function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
 	const url = httpsRemote(env);
-	const result = spawnSync("git", ["push", url, `refs/tags/${tag}`], {
-		cwd: root,
-		encoding: "utf8",
-	});
+	const result = spawnSync(
+		"git",
+		["push", "--end-of-options", url, `refs/tags/${tag}`],
+		{
+			cwd: root,
+			encoding: "utf8",
+		},
+	);
 	if (result.status !== 0) {
 		throw new Error(
 			`git push (HTTPS) failed: ${result.stderr || result.stdout}`,

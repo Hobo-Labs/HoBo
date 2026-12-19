@@ -134,6 +134,11 @@ none).
   runtime), nothing runs after `destroy`, `destroy` is idempotent and removes
   the workload, the forwarder, the sockets and the bundle. An exec whose
   signal is already aborted answers 130.
+- **Runtime command line** (`oci-runtime.ts`). Paths go to the runtime bound
+  to their option (`--root=…`, `--bundle=…`, `--pid-file=…`, `--process=…`)
+  and the container id after `--`, so a value starting with `-` is never read
+  as a flag; `tar` gets absolute archive and target paths, and the S3 drivers
+  look their binary up with `command -v -- "$1"`.
 - **Self-test.** The runtime's `--version`, then a trial sandbox over the
   host's own read-only `/usr` (no image pull) with the full configuration and
   the forwarder, running `true`. A failure logs

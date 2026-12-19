@@ -26,6 +26,10 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
+A test that reaches a repository file through `repoPath(import.meta.url, ...)`
+from `@hobo/repo-root` is read the same way: dependent-test selection joins the
+call's string arguments into a path from the repository root, and
+`lint:test-deps` joins them after a computed root, as it does for `join`.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
 tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
