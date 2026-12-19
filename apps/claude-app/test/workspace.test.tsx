@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { CommandCaller } from "../src/command-run.js";
 import {
 	type DesktopBridge,
 	type ObservationWatcher,
@@ -143,6 +144,43 @@ it("says plainly when a layout still does not fit and keeps the dashboard", asyn
 	expect(screen.getByText("What HoBo refused").tagName).toBe("SUMMARY");
 	expect(screen.getByText("unavailable: monitoring-secrets")).toBeTruthy();
 	expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
+});
+
+it("opens the command a dashboard action names, without running it", async () => {
+	const callTool = vi.fn<CommandCaller["callTool"]>();
+	const sample = vi.fn<Sampler>(async () => ({
+		text: `root = Dashboard("Release watch", [releases], [check])
+releases = Widget("releases", "table", "monitoring-releases", "Deployments", 2)
+check = ToolAction("check", "Compare the deployed resources with the Bindle", "Check drift", "drift")`,
+		truncated: false,
+	}));
+	render(
+		<Workspace
+			mcp={quiet}
+			servedTools={defaultTools}
+			commandTools={["doctor", "drift"]}
+			runner={{ callTool }}
+			sample={sample}
+		/>,
+	);
+	openComposer();
+	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
+		target: { value: "Deployments with a drift check" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Compose" }));
+	const prompt = await vi.waitFor(() => {
+		const sent = sample.mock.calls[0]?.[0];
+		if (!sent) throw new Error("not sampled yet");
+		return sent;
+	});
+	expect(prompt).toContain("one of these commands: doctor, drift");
+	expect(prompt).not.toMatch(/observation tools: [^.]*\bdeploy\b/);
+	const heading = await vi.waitFor(() => {
+		fireEvent.click(screen.getByRole("button", { name: "Check drift" }));
+		return screen.getByRole("heading", { level: 2, name: "hobo drift" });
+	});
+	expect(heading.textContent).toBe("hobo drift");
+	expect(callTool).not.toHaveBeenCalled();
 });
 
 it("hides composing once the viewer declines Claude", async () => {

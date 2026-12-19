@@ -48,5 +48,8 @@
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*"
 	},
-	"devDependencies": {}
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	}
 }
