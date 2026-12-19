@@ -28,8 +28,6 @@ export type CiRouteOptions = Readonly<
 	Record<string, string | boolean | readonly string[] | undefined>
 >;
 
-export const CI_ROUTE_OPTIONS = ["public", "fork", "event", "facts"] as const;
-
 const PROJECT_FILE = join(".hobo", "ci.json");
 const MAX_FACTS_BYTES = 256 * 1024;
 

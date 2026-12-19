@@ -147,20 +147,21 @@ describe("the release workflow's fleet service images", () => {
 			condition,
 			/needs\.release-oci-build-cli\.result == 'success'/u,
 		);
-		assert.match(
-			condition,
-			/needs\.release-oci-build-mcp\.result == 'success'/u,
+		assert.ok(
+			condition.includes(
+				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+			),
 		);
 		assert.match(condition, /needs\.release-hobo-cli\.result == 'success'/u);
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)/u);
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/cli-v'\)/u);
 		assert.match(
 			relay,
-			/ {4}needs: \[release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli\]\n/u,
+			/ {4}needs: \[release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify\]\n/u,
 		);
 		assert.match(
 			block,
-			/ {4}needs: \[relay-release-service-images, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli\]\n/u,
+			/ {4}needs: \[relay-release-service-images, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify\]\n/u,
 		);
 		assert.match(
 			block,

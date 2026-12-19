@@ -15,7 +15,7 @@ import { runLocalGateway } from "./gateway/index.js";
 
 import { authorize } from "./policy.js";
 import type { Provider } from "./types.js";
-import { type Copy, hasList, isApp, trustedURL } from "./types.js";
+import { type Copy, hasList, isApp, isProvider, trustedURL } from "./types.js";
 import { question, runWorkload } from "./worker.js";
 
 export interface Deployment {
@@ -107,7 +107,7 @@ export function deploymentActions(
 		if (
 			path === "deploy" &&
 			(isApp(kind) || kind === "gateway" || kind === "sandbox") &&
-			(provider === "cloudflare" || provider === "netlify")
+			isProvider(provider)
 		) {
 			if (records.size >= 8)
 				throw new Error("This session already has eight deployments.");

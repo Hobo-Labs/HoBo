@@ -6,10 +6,13 @@
 import {
 	createHash,
 	createHmac,
+	createPublicKey,
 	sign as cryptoSign,
+	verify as cryptoVerify,
 	generateKeyPairSync,
 	type KeyObject,
 	randomBytes,
+	timingSafeEqual,
 } from "node:crypto";
 import type { IsolationClass } from "@hobo/fleet-network";
 import { isJsonString, type JsonValue } from "@hobo/fleet-network/json";
@@ -158,19 +161,34 @@ export function verifySessionToken(input: {
 				reason: "session subject mismatch",
 			};
 		}
-		const signingInput = `${hB64}.${pB64}`;
+		const signingInput = Buffer.from(`${hB64}.${pB64}`, "utf8");
+		const signature = Buffer.from(sB64, "base64url");
+		const badSignature = {
+			ok: false,
+			code: "bad-signature",
+			reason: "session token signature invalid",
+		} as const;
+		if (signature.toString("base64url") !== sB64) return badSignature;
 		if (header.alg === "HS256") {
 			const expected = createHmac("sha256", input.keys.hmacSecret)
 				.update(signingInput)
-				.digest("base64url");
-			if (expected !== sB64) {
-				return {
-					ok: false,
-					code: "bad-signature",
-					reason: "session token signature invalid",
-				};
-			}
-			return { ok: true, claims };
+				.digest();
+			const matches =
+				signature.length === expected.length &&
+				timingSafeEqual(signature, expected);
+			return matches ? { ok: true, claims } : badSignature;
+		}
+		if (header.alg === "ES256" && input.keys.privateKey) {
+			const matches = cryptoVerify(
+				"SHA256",
+				signingInput,
+				{
+					key: createPublicKey(input.keys.privateKey),
+					dsaEncoding: "ieee-p1363",
+				},
+				signature,
+			);
+			return matches ? { ok: true, claims } : badSignature;
 		}
 		return {
 			ok: false,

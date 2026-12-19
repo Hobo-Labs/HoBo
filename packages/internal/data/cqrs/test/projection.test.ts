@@ -133,4 +133,34 @@ describe("defineProjection read-model fold", () => {
 			reactivityClass: "reactive",
 		});
 	});
+
+	it("keeps rows whose keys name Object.prototype members", async () => {
+		const s = store();
+		await s.append(
+			"order:proto",
+			["toString", "constructor", "__proto__", "1001"].map((orderId) => ({
+				type: "order.Placed",
+				data: { orderId, totalCents: 1 },
+			})),
+			{ expectedSeq: 0, actor, tenant: "tenant-a" },
+		);
+
+		const snapshot = orderView.snapshot(
+			await orderView.rebuildFromZero(s, "order:proto"),
+		);
+
+		expect(orderView.get(snapshot, "toString")).toEqual({
+			orderId: "toString",
+			status: "placed",
+			totalCents: 1,
+		});
+		expect(orderView.get(snapshot, "__proto__")?.orderId).toBe("__proto__");
+		expect(orderView.get(snapshot, "hasOwnProperty")).toBeUndefined();
+		expect(
+			orderView
+				.query(snapshot)
+				.map((row) => row.orderId)
+				.sort(),
+		).toEqual(["1001", "__proto__", "constructor", "toString"]);
+	});
 });
