@@ -757,6 +757,9 @@ binary of over 100 MB to every install.
 `@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
 pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
 so protoplugin does not transpile through it.
+`miniflare>sharp` moves Wrangler's miniflare 4 from sharp 0.35.2 onto the
+0.35.5 that miniflare 5 uses, so one libvips build (about 18 MB per platform)
+is installed.
 When adding an override re-resolves unrelated peer contexts (for example,
 Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
 only the overridden edges in `pnpm-lock.yaml` and confirm with
