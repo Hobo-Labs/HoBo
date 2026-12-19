@@ -17,6 +17,9 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"dependencies": {
+		"@hobo/core": "workspace:*"
+	},
 	"devDependencies": {
 		"@hobo/runtime-componentize": "workspace:*",
 		"@types/node": "^22.19.11",

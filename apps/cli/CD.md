@@ -335,6 +335,10 @@ through the same gate. An agent principal's rollback is recorded as a proposal.
 reconciler over the Station's MANAGED Camps, `/v1/cd/` (read API for
 operators, delivery feed for enrolled agents), `/healthz` and `/readyz`.
 Agents connect outbound to `/v1/cd/`; the Station never dials an agent (I3).
+On a loopback listener, which has no operator login, every route answers 421
+unless the `Host` header names a loopback address (`127.0.0.1`, `localhost`
+or `[::1]`) with the bound port. A web page that rebinds its own host name to
+127.0.0.1 therefore cannot read releases, plans or readiness.
 
 The mount and the passes are `composeCdHost` (`src/cd-host.ts`), which
 `serve cd` runs behind `node:http` with the service's own tick loop. A

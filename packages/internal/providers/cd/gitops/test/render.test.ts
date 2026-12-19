@@ -5,6 +5,7 @@ import { create } from "@bufbuild/protobuf";
 import { SetRecordSchema } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
+	canonicalJson,
 	GitopsError,
 	k8sName,
 	MAX_SET_DOCUMENT_BYTES,
@@ -131,5 +132,16 @@ describe("renderPublication", () => {
 				syncWave: 1.5,
 			}),
 		).toThrow(/gitops-config-invalid/);
+	});
+});
+
+describe("canonicalJson", () => {
+	it("keeps prototype member names from parsed input as data keys", () => {
+		const parsed = JSON.parse(
+			'{"constructor":{"b":2},"__proto__":{"a":1},"toString":"x"}',
+		);
+		expect(canonicalJson(parsed)).toBe(
+			'{"__proto__":{"a":1},"constructor":{"b":2},"toString":"x"}',
+		);
 	});
 });
