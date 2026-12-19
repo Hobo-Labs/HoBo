@@ -114,7 +114,8 @@ alone does not establish an app deployment.
 Catalog positive rates are `pricingStatus: "estimate"`; a database included in an
 already-purchased plan is `"unknown"` until the parent plan and entitlement are
 authoritatively bound. It is not an independently free hosting product. Lifecycle
-regressions and actual `#CostFact` CUE fixtures cover these boundaries.
+regressions and actual `#CostFact` CUE fixtures cover these boundaries. `test/hosting-price-schema.test.ts` vets them with the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 1. **A hostname that matches twice is a refusal, not a coin flip.** Hostinger
    does not enforce hostname uniqueness, and picking one by listing order would

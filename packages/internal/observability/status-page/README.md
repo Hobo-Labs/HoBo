@@ -166,6 +166,10 @@ subscriber management here (HOBO-497 exclusions still hold). AvailabilityView
 (ADR-0078) stays internal-only and is intentionally **not** rendered on any
 public page.
 
+## Ordering
+
+Active incidents list newest opened first, recent incidents newest closed first and maintenances by window start, all by instant and not by text, so an offset or a fraction of a second no longer misorders them. Equal instants fall back to the timestamp text and then the id.
+
 ## Testing
 
 `pnpm --filter @hobo/observability-status-page test` runs the suite. The Vitest config finds

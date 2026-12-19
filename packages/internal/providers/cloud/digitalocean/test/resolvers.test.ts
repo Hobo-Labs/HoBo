@@ -1,13 +1,3 @@
-/**
- * DigitalOcean resolver tests, driven entirely through an injected fake
- * `HttpTransport`.
- *
- * The fake is the whole provider: that is what lets a test assert "reconcile
- * twice made exactly one create call" at all, which is the property the
- * resolvers exist to have. Nothing here touches a network, a credential, or a
- * DigitalOcean account — see the HONEST SCOPE section of `src/resolvers.ts`.
- */
-
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +19,12 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	DIGITALOCEAN_API_HOST,
 	DIGITALOCEAN_APP_JOB_PRODUCT_ID,
@@ -39,6 +34,7 @@ import {
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
 	DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
+	DIGITALOCEAN_MANAGED_MYSQL_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID,
 	DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
@@ -51,6 +47,19 @@ import {
 	guardedSpacesTransport,
 	redactDigitalOceanText,
 } from "../src/index.js";
+import {
+	assertWorldsHonouredThePact,
+	changedBy,
+	createdOnce,
+	DIGITALOCEAN_API_PACT,
+	DIGITALOCEAN_FUNCTIONS_PACT,
+	DIGITALOCEAN_PACT_TOKEN,
+	DIGITALOCEAN_SPACES_PACT,
+	digitaloceanWorld,
+	pactInState,
+} from "./support/pact-world.js";
+
+afterEach(assertWorldsHonouredThePact);
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
@@ -61,8 +70,7 @@ const pact = JSON.parse(
 );
 
 const CREDENTIAL_REF = "owner://DIGITALOCEAN_TOKEN";
-/** A token-shaped PAT. Never expected anywhere but one header. */
-const TOKEN = "dop_v1_fakepersonalaccesstoken0123456789abcdef";
+const TOKEN = DIGITALOCEAN_PACT_TOKEN;
 // SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 /** A 40-character token-shaped string, as providers echo them in error text. */
 const LEAKED_TOKEN = "abcdefghij0123456789ABCDEFGHIJ0123456789";
@@ -96,16 +104,34 @@ function record(request: TransportRequest): RecordedCall {
 	};
 }
 
-function fakeTransport(
-	handler: (call: RecordedCall) => TransportResponse,
-): Fake {
+function observed(world: PactWorld): Fake {
 	const calls: RecordedCall[] = [];
 	return {
 		transport: async (request) => {
-			const call = record(request);
-			calls.push(call);
-			return handler(call);
+			calls.push(record(request));
+			return world.transport(request);
 		},
+		calls,
+		countOf(method, path) {
+			return calls.filter(
+				(call) => call.method === method && call.path === path,
+			).length;
+		},
+	};
+}
+
+function apiWorld(state: string, lifecycle?: PactLifecycle): Fake {
+	return observed(digitaloceanWorld(state, { lifecycle }));
+}
+
+function namespaceHostAnswering(namespace: Rec): Fake {
+	const calls: RecordedCall[] = [];
+	const answer: HttpTransport = async (request) => {
+		calls.push(record(request));
+		return json(200, { namespace });
+	};
+	return {
+		transport: answer,
 		calls,
 		countOf(method, path) {
 			return calls.filter(
@@ -121,17 +147,6 @@ function json(status: number, payload: JsonValue): TransportResponse {
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(payload),
 	};
-}
-
-function noContent(): TransportResponse {
-	return { status: 204, headers: {}, body: "" };
-}
-
-function unexpected(call: RecordedCall): TransportResponse {
-	return json(500, {
-		id: "internal",
-		message: `the fake received an unexpected ${call.method} ${call.path}${call.search}`,
-	});
 }
 
 function bodyOf(call: RecordedCall): Rec {
@@ -217,204 +232,25 @@ function checked(outcome: ResolveOutcome): ResolveOutcome {
 	return parseResolveOutcome(outcome);
 }
 
-// ---------------------------------------------------------------------------
-// Fake DigitalOcean services
-// ---------------------------------------------------------------------------
-
 const DATABASES = "/v2/databases";
 const DROPLETS = "/v2/droplets";
 const LOAD_BALANCERS = "/v2/load_balancers";
 const APPS = "/v2/apps";
+const listOf = (path: string) => `GET ${path}?page=1&per_page=200`;
 
-/** A `/v2/databases` account holding zero or more clusters. */
-function databaseApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let clusters = [...initial];
-	let nextId = initial.length + 1;
-	return (call) => {
-		if (call.method === "GET" && call.path === DATABASES) {
-			return json(200, {
-				databases: clusters,
-				meta: { total: clusters.length },
-			});
-		}
-		if (call.method === "GET" && call.path.startsWith(`${DATABASES}/`)) {
-			const id = decodeURIComponent(call.path.slice(DATABASES.length + 1));
-			const found = clusters.find((cluster) => cluster.id === id);
-			return found === undefined
-				? json(404, { id: "not_found" })
-				: json(200, { database: found });
-		}
-		if (call.method === "POST" && call.path === DATABASES) {
-			const sent = bodyOf(call);
-			const created = {
-				id: `db-${nextId++}`,
-				name: sent.name,
-				engine: sent.engine,
-				version: sent.version ?? "16",
-				region: sent.region,
-				size: sent.size,
-				num_nodes: sent.num_nodes ?? 1,
-				status: "creating",
-				connection: {
-					host: `${String(sent.name)}.db.ondigitalocean.com`,
-					port: 25060,
-					database: "defaultdb",
-					user: "doadmin",
-					uri: "postgresql://doadmin:SUPERSECRETPASSWORD@host:25060/defaultdb",
-				},
-			};
-			clusters.push(created);
-			return json(201, { database: created });
-		}
-		if (call.method === "PUT" && call.path.endsWith("/resize")) {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const id = call.path.split("/")[3] as string;
-			clusters = clusters.map((cluster) =>
-				cluster.id === id
-					? {
-							...cluster,
-							size: bodyOf(call).size,
-							num_nodes: bodyOf(call).num_nodes,
-							status: "resizing",
-						}
-					: cluster,
-			);
-			return json(202, {});
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${DATABASES}/`)) {
-			const id = call.path.slice(DATABASES.length + 1);
-			clusters = clusters.filter((cluster) => cluster.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
-
-function dropletApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let droplets = [...initial];
-	let nextId = 100 + initial.length;
-	return (call) => {
-		if (call.method === "GET" && call.path === DROPLETS) {
-			return json(200, { droplets, meta: { total: droplets.length } });
-		}
-		if (call.method === "POST" && call.path === DROPLETS) {
-			const sent = bodyOf(call);
-			const created = {
-				id: nextId++,
-				name: sent.name,
-				status: "new",
-				size_slug: sent.size,
-				region: { slug: sent.region },
-				networks: { v4: [] },
-			};
-			droplets.push(created);
-			return json(202, { droplet: created });
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${DROPLETS}/`)) {
-			const id = Number(call.path.slice(DROPLETS.length + 1));
-			droplets = droplets.filter((entry) => entry.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
-
-function loadBalancerApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let balancers = [...initial];
-	let nextId = initial.length + 1;
-	return (call) => {
-		if (call.method === "GET" && call.path === LOAD_BALANCERS) {
-			return json(200, {
-				load_balancers: balancers,
-				meta: { total: balancers.length },
-			});
-		}
-		if (call.method === "POST" && call.path === LOAD_BALANCERS) {
-			const sent = bodyOf(call);
-			const created = {
-				id: `lb-${nextId++}`,
-				name: sent.name,
-				ip: "203.0.113.10",
-				status: "new",
-				algorithm: sent.algorithm ?? "round_robin",
-				redirect_http_to_https: sent.redirect_http_to_https ?? false,
-				region: { slug: sent.region },
-				forwarding_rules: sent.forwarding_rules,
-			};
-			balancers.push(created);
-			return json(202, { load_balancer: created });
-		}
-		if (call.method === "PUT" && call.path.startsWith(`${LOAD_BALANCERS}/`)) {
-			const id = call.path.slice(LOAD_BALANCERS.length + 1);
-			const sent = bodyOf(call);
-			balancers = balancers.map((entry) =>
-				entry.id === id
-					? {
-							...entry,
-							algorithm: sent.algorithm ?? entry.algorithm,
-							redirect_http_to_https:
-								sent.redirect_http_to_https ?? entry.redirect_http_to_https,
-							status: "active",
-						}
-					: entry,
-			);
-			const updated = balancers.find((entry) => entry.id === id);
-			return json(200, { load_balancer: updated });
-		}
-		if (
-			call.method === "DELETE" &&
-			call.path.startsWith(`${LOAD_BALANCERS}/`)
-		) {
-			const id = call.path.slice(LOAD_BALANCERS.length + 1);
-			balancers = balancers.filter((entry) => entry.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
-
-function appApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let apps = [...initial];
-	let nextId = initial.length + 1;
-	return (call) => {
-		if (call.method === "GET" && call.path === APPS) {
-			return json(200, { apps, meta: { total: apps.length } });
-		}
-		if (call.method === "POST" && call.path === APPS) {
-			const sent = bodyOf(call);
-			const created = {
-				id: `app-${nextId++}`,
-				spec: sent.spec,
-				live_url: undefined,
-				active_deployment: { phase: "PENDING_BUILD" },
-			};
-			apps.push(created);
-			return json(201, { app: created });
-		}
-		if (call.method === "PUT" && call.path.startsWith(`${APPS}/`)) {
-			const id = call.path.slice(APPS.length + 1);
-			const sent = bodyOf(call);
-			apps = apps.map((entry) =>
-				entry.id === id ? { ...entry, spec: sent.spec } : entry,
-			);
-			return json(200, { app: apps.find((entry) => entry.id === id) });
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${APPS}/`)) {
-			const id = call.path.slice(APPS.length + 1);
-			apps = apps.filter((entry) => entry.id !== id);
-			return noContent();
-		}
-		return unexpected(call);
-	};
-}
+const createdOnceIn = (
+	state: string,
+	collection: string,
+	afterCreate: string,
+): Fake =>
+	apiWorld(
+		state,
+		createdOnce({
+			create: `POST ${collection}`,
+			list: listOf(collection),
+			afterCreate: `${state}: ${afterCreate}`,
+		}),
+	);
 
 const POSTGRES_REQUEST = {
 	slot: "data",
@@ -439,22 +275,6 @@ const WORKER_COMPONENT = Object.freeze({
 	instance_count: 2,
 });
 
-/** An app carrying whatever components the test wants, plus a sibling service. */
-function appRecord(spec: Rec = {}): Rec {
-	return {
-		id: APP_ID,
-		live_url: `https://${APP_NAME}.ondigitalocean.app`,
-		active_deployment: { phase: "ACTIVE" },
-		spec: {
-			name: APP_NAME,
-			region: "nyc",
-			// A sibling nobody in these tests owns. It must survive every write.
-			services: [{ name: "web", instance_count: 1 }],
-			...spec,
-		},
-	};
-}
-
 function componentRequest(
 	productId: string,
 	logicalId: string,
@@ -472,29 +292,17 @@ function componentRequest(
 	});
 }
 
-/** A DigitalOcean account with one app, whose spec the fake keeps. */
-function appWorld(initial: Rec = {}): Fake {
-	let app = appRecord(initial);
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === APPS_PATH) {
-			return json(200, { apps: [app], meta: { total: 1 } });
-		}
-		if (call.method === "PUT" && call.path === `${APPS_PATH}/${APP_ID}`) {
-			app = { ...app, spec: bodyOf(call).spec };
-			return json(200, { app });
-		}
-		return unexpected(call);
-	});
-}
-
-/** An account with no app at all. */
-function emptyWorld(): Fake {
-	return fakeTransport((call) =>
-		call.method === "GET" && call.path === APPS_PATH
-			? json(200, { apps: [], meta: { total: 0 } })
-			: unexpected(call),
+const shopWorld = (state: string): Fake =>
+	apiWorld(
+		state,
+		changedBy({
+			write: `PUT ${APPS_PATH}/${APP_ID}`,
+			list: listOf(APPS_PATH),
+			afterWrite: `${state}: list apps after worker-one was added`,
+		}),
 	);
-}
+const appWorld = () => shopWorld("apps hold shop");
+const emptyWorld = () => apiWorld("apps absent");
 
 function specOf(fake: Fake): Rec {
 	const writes = fake.calls.filter((call) => call.method === "PUT");
@@ -548,10 +356,7 @@ describe("App Platform components converge inside the app that owns them", () =>
 	 * adding a worker would silently delete the app's services.
 	 */
 	it("carries every part of the spec it does not own through the write", async () => {
-		const fake = appWorld({
-			databases: [{ name: "db", engine: "PG" }],
-			domains: [{ domain: "shop.example" }],
-		});
+		const fake = apiWorld("apps hold shop with a database and a domain");
 		const resolver = resolverFor(DIGITALOCEAN_APP_WORKER_PRODUCT_ID);
 		await resolver.reconcile(
 			componentRequest(DIGITALOCEAN_APP_WORKER_PRODUCT_ID, "worker-one"),
@@ -566,9 +371,7 @@ describe("App Platform components converge inside the app that owns them", () =>
 	});
 
 	it("leaves a sibling component of the same kind alone", async () => {
-		const fake = appWorld({
-			workers: [{ name: "other-worker", instance_count: 5 }],
-		});
+		const fake = shopWorld("apps hold shop with another worker");
 		const resolver = resolverFor(DIGITALOCEAN_APP_WORKER_PRODUCT_ID);
 		await resolver.reconcile(
 			componentRequest(DIGITALOCEAN_APP_WORKER_PRODUCT_ID, "worker-one"),
@@ -666,9 +469,7 @@ describe("App Platform components converge inside the app that owns them", () =>
 	});
 
 	it("removes only its own component, leaving the app standing", async () => {
-		const fake = appWorld({
-			workers: [{ name: "other-worker", instance_count: 5 }],
-		});
+		const fake = shopWorld("apps hold shop with another worker");
 		const resolver = resolverFor(DIGITALOCEAN_APP_WORKER_PRODUCT_ID);
 		await resolver.reconcile(
 			componentRequest(DIGITALOCEAN_APP_WORKER_PRODUCT_ID, "worker-one"),
@@ -734,7 +535,6 @@ describe("App Platform components converge inside the app that owns them", () =>
 const NAMESPACE_ID = "cccccccc-dddd-eeee-ffff-000000000000";
 const NAMESPACE = "fn-cccccccc-dddd-eeee-ffff-000000000000";
 const FAAS_HOST = "faas-nyc1-2ef2e6cc.doserverless.co";
-const NAMESPACE_PATH = `/v2/functions/namespaces/${NAMESPACE_ID}`;
 const ACTION_PATH = `/api/v1/namespaces/${NAMESPACE}/actions/greet`;
 /** The namespace key is material: it belongs in one header and nowhere else. */
 const NAMESPACE_KEY = "d1zcd455h01mqjfs4s2eaewyejehi5f2uj4etqq3h7cera8iwkub";
@@ -750,40 +550,6 @@ const ACTION = Object.freeze({
 	]),
 });
 
-function namespaceRecord(): Rec {
-	return {
-		namespace: {
-			api_host: `https://${FAAS_HOST}`,
-			namespace: NAMESPACE,
-			uuid: NAMESPACE_ID,
-			key: NAMESPACE_KEY,
-			label: "prod",
-			region: "nyc1",
-		},
-	};
-}
-
-/** What OpenWhisk answers with: what was sent, plus fields it owns. */
-function actionRecord(sent: Rec): Rec {
-	return {
-		name: "greet",
-		namespace: NAMESPACE,
-		version: "0.0.1",
-		publish: false,
-		updated: 1_755_600_000_000,
-		exec: sent.exec,
-		limits: sent.limits,
-		parameters: [],
-		annotations: [
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			...((sent.annotations as Rec[] | undefined) ?? []),
-			// Platform-added: must not read as drift.
-			{ key: "exec", value: "nodejs:20" },
-			{ key: "provide-api-key", value: false },
-		],
-	};
-}
-
 function functionRequest(desired: Rec = {}): ResolveRequest {
 	return request({
 		slot: "service",
@@ -793,28 +559,32 @@ function functionRequest(desired: Rec = {}): ResolveRequest {
 	});
 }
 
-/** A namespace that starts with no action and keeps whatever is PUT to it. */
+const NO_ACTION = "functions namespace prod holds no greet action";
+const ACTION_READ = `GET ${ACTION_PATH}?code=true`;
+const ACTION_WRITE = `PUT ${ACTION_PATH}?overwrite=true`;
+const ACTION_DELETE = `DELETE ${ACTION_PATH}`;
+const ACTION_ABSENT_ON_DELETE = `${NO_ACTION}: delete the greet action, which does not exist`;
+
 function functionsWorld(): Fake {
-	let stored: Rec | undefined;
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === NAMESPACE_PATH) {
-			return json(200, namespaceRecord());
-		}
-		if (call.method === "GET" && call.path === ACTION_PATH) {
-			return stored === undefined
-				? json(404, { error: "The requested resource does not exist." })
-				: json(200, stored);
-		}
-		if (call.method === "PUT" && call.path === ACTION_PATH) {
-			stored = actionRecord(bodyOf(call));
-			return json(200, stored);
-		}
-		if (call.method === "DELETE" && call.path === ACTION_PATH) {
-			stored = undefined;
-			return json(200, { name: "greet" });
-		}
-		return unexpected(call);
-	});
+	return observed(
+		digitaloceanWorld(NO_ACTION, {
+			pact: DIGITALOCEAN_FUNCTIONS_PACT,
+			lifecycle: {
+				initial: "absent",
+				created: "written",
+				creates: [ACTION_WRITE],
+				identity: "client-supplied",
+				transitions: { [ACTION_WRITE]: "written", [ACTION_DELETE]: "deleted" },
+				answers: {
+					absent: { [ACTION_DELETE]: ACTION_ABSENT_ON_DELETE },
+					written: {
+						[ACTION_READ]: `${NO_ACTION}: read the greet action after it was written`,
+					},
+					deleted: { [ACTION_DELETE]: ACTION_ABSENT_ON_DELETE },
+				},
+			},
+		}),
+	);
 }
 
 describe("the Functions resolver converges an action on its namespace host", () => {
@@ -959,10 +729,10 @@ describe("the Functions resolver converges an action on its namespace host", () 
 	});
 
 	it("refuses to create the namespace it would live in", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === NAMESPACE_PATH
-				? json(404, { id: "not_found", message: "namespace not found" })
-				: unexpected(call),
+		const fake = observed(
+			digitaloceanWorld("functions namespace is missing", {
+				pact: DIGITALOCEAN_FUNCTIONS_PACT,
+			}),
 		);
 		const resolver = resolverFor(DIGITALOCEAN_FUNCTIONS_PRODUCT_ID);
 		const message = await messageOf(() =>
@@ -979,17 +749,14 @@ describe("the Functions resolver converges an action on its namespace host", () 
 	 * with the namespace's credentials.
 	 */
 	it("refuses a control-plane answer pointing somewhere that is not a Functions host", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === NAMESPACE_PATH
-				? json(200, {
-						namespace: {
-							// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-							...(namespaceRecord().namespace as Rec),
-							api_host: "https://evil.example.com",
-						},
-					})
-				: unexpected(call),
-		);
+		const fake = namespaceHostAnswering({
+			api_host: "https://evil.example.com",
+			namespace: NAMESPACE,
+			uuid: NAMESPACE_ID,
+			key: NAMESPACE_KEY,
+			label: "prod",
+			region: "nyc1",
+		});
 		const resolver = resolverFor(DIGITALOCEAN_FUNCTIONS_PRODUCT_ID);
 		await expect(
 			resolver.reconcile(functionRequest(), fake.transport),
@@ -1067,7 +834,11 @@ describe("the registry covers exactly the products that can converge", () => {
 
 describe("managed databases converge", () => {
 	it("creates a cluster that is absent, then makes no second create", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = createdOnceIn(
+			"databases absent",
+			DATABASES,
+			"list databases after the ledger create",
+		);
 		const resolver = resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(POSTGRES_REQUEST), fake.transport),
@@ -1088,7 +859,11 @@ describe("managed databases converge", () => {
 				entry.description ===
 				"reconcile a managed postgres cluster twice: one create call, one stable physicalId",
 		);
-		const fake = fakeTransport(databaseApi());
+		const fake = createdOnceIn(
+			"databases absent",
+			DATABASES,
+			"list databases after the ledger create",
+		);
 		const resolver = resolverFor(interaction.request.body.productId);
 		const first = checked(
 			await resolver.reconcile(
@@ -1123,7 +898,7 @@ describe("managed databases converge", () => {
 
 	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("reports 'creating' as accepted, not confirmed", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request(POSTGRES_REQUEST),
@@ -1134,7 +909,7 @@ describe("managed databases converge", () => {
 	});
 
 	it("never puts the connection URI (which carries the password) in outputs", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request(POSTGRES_REQUEST),
@@ -1147,20 +922,7 @@ describe("managed databases converge", () => {
 	});
 
 	it("resizes an existing cluster rather than replacing it", async () => {
-		const fake = fakeTransport(
-			databaseApi([
-				{
-					id: "db-1",
-					name: "ledger",
-					engine: "pg",
-					region: "nyc3",
-					size: "db-s-1vcpu-1gb",
-					num_nodes: 1,
-					status: "online",
-					connection: { host: "ledger.db.ondigitalocean.com", port: 25060 },
-				},
-			]),
-		);
+		const fake = apiWorld("databases hold the ledger cluster online");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request({
@@ -1180,20 +942,7 @@ describe("managed databases converge", () => {
 	});
 
 	it("reports an immutable region drift instead of destroying the data", async () => {
-		const fake = fakeTransport(
-			databaseApi([
-				{
-					id: "db-1",
-					name: "ledger",
-					engine: "pg",
-					region: "ams3",
-					size: "db-s-1vcpu-1gb",
-					num_nodes: 1,
-					status: "online",
-					connection: {},
-				},
-			]),
-		);
+		const fake = apiWorld("databases hold the ledger cluster in ams3");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).read(
 				request(POSTGRES_REQUEST),
@@ -1205,7 +954,7 @@ describe("managed databases converge", () => {
 	});
 
 	it("routes valkey through the same collection with its own engine slug", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		await resolverFor(DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID).reconcile(
 			request({
 				slot: "kv",
@@ -1224,18 +973,14 @@ describe("managed databases converge", () => {
 
 	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("deletes what exists and treats already-gone as success", async () => {
-		const fake = fakeTransport(
-			databaseApi([
-				{
-					id: "db-1",
-					name: "ledger",
-					engine: "pg",
-					region: "nyc3",
-					size: "db-s-1vcpu-1gb",
-					status: "online",
-					connection: {},
-				},
-			]),
+		const fake = apiWorld(
+			"databases hold the ledger cluster online",
+			changedBy({
+				write: "DELETE /v2/databases/4f6d8a2e-6c9b-4b1e-9a51-1f3c2d7e8b90",
+				list: listOf(DATABASES),
+				afterWrite:
+					"databases hold the ledger cluster online: list databases after the destroy",
+			}),
 		);
 		const resolver = resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID);
 		await resolver.delete(request(POSTGRES_REQUEST), fake.transport);
@@ -1248,7 +993,7 @@ describe("managed databases converge", () => {
 	});
 
 	it("read answers undefined for a cluster that is not there", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		await expect(
 			resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).read(
 				request(POSTGRES_REQUEST),
@@ -1260,16 +1005,7 @@ describe("managed databases converge", () => {
 
 describe("a name that matches twice is refused, never guessed", () => {
 	it("refuses rather than picking the first record", async () => {
-		const twin = {
-			id: "db-1",
-			name: "ledger",
-			engine: "pg",
-			region: "nyc3",
-			size: "db-s-1vcpu-1gb",
-			status: "online",
-			connection: {},
-		};
-		const fake = fakeTransport(databaseApi([twin, { ...twin, id: "db-2" }]));
+		const fake = apiWorld("databases hold two clusters named ledger");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request(POSTGRES_REQUEST),
@@ -1294,7 +1030,11 @@ describe("droplets", () => {
 	} as const;
 
 	it("creates once and adopts thereafter", async () => {
-		const fake = fakeTransport(dropletApi());
+		const fake = createdOnceIn(
+			"droplets absent",
+			DROPLETS,
+			"list droplets after the edge-1 create",
+		);
 		const resolver = resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(dropletRequest), fake.transport),
@@ -1308,7 +1048,7 @@ describe("droplets", () => {
 	});
 
 	it("refuses to invent an image, because an unrequested OS is not a default", async () => {
-		const fake = fakeTransport(dropletApi());
+		const fake = apiWorld("droplets absent");
 		const code = await codeOf(() =>
 			resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
 				request({
@@ -1323,7 +1063,7 @@ describe("droplets", () => {
 	});
 
 	it("refuses to invent a region, because placement is a residency decision", async () => {
-		const fake = fakeTransport(dropletApi());
+		const fake = apiWorld("droplets absent");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
 				request({
@@ -1337,20 +1077,7 @@ describe("droplets", () => {
 	});
 
 	it("reports a size drift rather than powering off a running machine", async () => {
-		const fake = fakeTransport(
-			dropletApi([
-				{
-					id: 101,
-					name: "edge-1",
-					status: "active",
-					size_slug: "s-1vcpu-1gb",
-					region: { slug: "nyc3" },
-					networks: {
-						v4: [{ type: "public", ip_address: "203.0.113.7" }],
-					},
-				},
-			]),
-		);
+		const fake = apiWorld("droplets hold edge-1 active");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
 				request({
@@ -1379,7 +1106,7 @@ describe("load balancers", () => {
 	} as const;
 
 	it("creates with a stated default forwarding rule", async () => {
-		const fake = fakeTransport(loadBalancerApi());
+		const fake = apiWorld("load balancers absent");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID).reconcile(
 				request(lbRequest),
@@ -1402,20 +1129,7 @@ describe("load balancers", () => {
 	});
 
 	it("sends the whole body on update, because DigitalOcean's PUT is a replace", async () => {
-		const fake = fakeTransport(
-			loadBalancerApi([
-				{
-					id: "lb-1",
-					name: "public-lb",
-					ip: "203.0.113.10",
-					status: "active",
-					algorithm: "round_robin",
-					redirect_http_to_https: false,
-					region: { slug: "nyc3" },
-					forwarding_rules: [],
-				},
-			]),
-		);
+		const fake = apiWorld("load balancers hold public-lb on round robin");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID).reconcile(
 				request({
@@ -1449,7 +1163,7 @@ describe("App Platform apps", () => {
 	} as const;
 
 	it("creates the app and forces the spec name to the resolver's name", async () => {
-		const fake = fakeTransport(appApi());
+		const fake = apiWorld("apps absent");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_APP_SERVICE_PRODUCT_ID).reconcile(
 				request(appRequest),
@@ -1467,20 +1181,7 @@ describe("App Platform apps", () => {
 	});
 
 	it("makes no update call when the spec already matches, key order aside", async () => {
-		const fake = fakeTransport(
-			appApi([
-				{
-					id: "app-1",
-					spec: {
-						services: [{ instance_size_slug: "basic-xxs", name: "web" }],
-						name: "storefront",
-						region: "nyc",
-					},
-					live_url: "https://storefront.ondigitalocean.app",
-					active_deployment: { phase: "ACTIVE" },
-				},
-			]),
-		);
+		const fake = apiWorld("apps hold storefront deployed");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_APP_SERVICE_PRODUCT_ID).reconcile(
 				request(appRequest),
@@ -1494,7 +1195,7 @@ describe("App Platform apps", () => {
 	});
 
 	it("refuses to invent a spec", async () => {
-		const fake = fakeTransport(appApi());
+		const fake = apiWorld("apps absent");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_APP_SERVICE_PRODUCT_ID).reconcile(
 				request({ ...appRequest, desired: {} }),
@@ -1507,7 +1208,7 @@ describe("App Platform apps", () => {
 
 describe("credentials are locators and never leak", () => {
 	it("sends the token in exactly one place: the authorization header", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request(POSTGRES_REQUEST),
@@ -1523,7 +1224,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses a credentialRef that is the token itself", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		const resolver = resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID);
 		const code = await codeOf(() =>
 			resolver.reconcile(
@@ -1544,7 +1245,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses when the host resolves the locator to nothing", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		const code = await codeOf(() =>
 			resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID, {
 				resolveCredential: async () => "",
@@ -1554,12 +1255,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("redacts token-shaped text out of provider error messages", async () => {
-		const fake = fakeTransport(() =>
-			json(422, {
-				id: "unprocessable_entity",
-				message: `request ${LEAKED_TOKEN} was rejected`,
-			}),
-		);
+		const fake = apiWorld("databases refuse the ledger create");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 				request(POSTGRES_REQUEST),
@@ -1582,8 +1278,8 @@ describe("credentials are locators and never leak", () => {
 
 describe("the transport guard bounds where a token can be sent", () => {
 	it("refuses a host that is not api.digitalocean.com", async () => {
-		const guarded = guardedDigitalOceanTransport(async () =>
-			json(200, { ok: true }),
+		const guarded = guardedDigitalOceanTransport(
+			apiWorld("databases absent").transport,
 		);
 		await expect(
 			guarded({
@@ -1595,7 +1291,7 @@ describe("the transport guard bounds where a token can be sent", () => {
 	});
 
 	it("keeps every real call on the allowlisted host", async () => {
-		const fake = fakeTransport(databaseApi());
+		const fake = apiWorld("databases absent");
 		await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID).reconcile(
 			request(POSTGRES_REQUEST),
 			fake.transport,
@@ -1609,22 +1305,7 @@ describe("the transport guard bounds where a token can be sent", () => {
 
 describe("a bounded listing refuses rather than concluding 'absent'", () => {
 	it("refuses when the page budget runs out before the collection ends", async () => {
-		// Every page comes back full, so the lookup never sees the end of the
-		// collection and never finds the name.
-		const page = Array.from({ length: 200 }, (_, index) => ({
-			id: `db-${index}`,
-			name: `other-${index}`,
-			engine: "pg",
-			region: "nyc3",
-			size: "db-s-1vcpu-1gb",
-			status: "online",
-			connection: {},
-		}));
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === DATABASES
-				? json(200, { databases: page })
-				: unexpected(call),
-		);
+		const fake = apiWorld("databases fill more than two pages");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID, {
 				maxListPages: 2,
@@ -1643,30 +1324,24 @@ describe("a bounded listing refuses rather than concluding 'absent'", () => {
 describe("Spaces is S3, on its own host with its own credential", () => {
 	const SPACES_BUCKET = "/hobo-assets";
 
-	/** A fake Spaces origin: HEAD answers presence, PUT creates, DELETE removes. */
-	function spacesApi(
-		exists = false,
-	): (call: RecordedCall) => TransportResponse {
-		let present = exists;
-		return (call) => {
-			if (call.path !== SPACES_BUCKET) return unexpected(call);
-			if (call.method === "HEAD") {
-				return present
-					? { status: 200, headers: {}, body: "" }
-					: { status: 404, headers: {}, body: "" };
-			}
-			if (call.method === "PUT") {
-				present = true;
-				return { status: 200, headers: {}, body: "" };
-			}
-			if (call.method === "DELETE") {
-				if (!present) return { status: 404, headers: {}, body: "" };
-				present = false;
-				return { status: 204, headers: {}, body: "" };
-			}
-			return unexpected(call);
-		};
-	}
+	const spacesWorld = (state: string, lifecycle?: PactLifecycle): Fake =>
+		observed(
+			digitaloceanWorld(state, {
+				pact: DIGITALOCEAN_SPACES_PACT,
+				lifecycle,
+			}),
+		);
+	const absentBucket = () =>
+		spacesWorld(
+			"bucket hobo-assets absent",
+			createdOnce({
+				create: `PUT ${SPACES_BUCKET}`,
+				list: `HEAD ${SPACES_BUCKET}`,
+				afterCreate:
+					"bucket hobo-assets absent: head the bucket after it was created",
+				identity: "client-supplied",
+			}),
+		);
 
 	const spacesRequest = {
 		slot: "bucket",
@@ -1676,7 +1351,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	} as const;
 
 	it("creates a bucket that is absent, then makes no second create", async () => {
-		const fake = fakeTransport(spacesApi());
+		const fake = absentBucket();
 		const resolver = resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(request(spacesRequest), fake.transport),
@@ -1696,7 +1371,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	 * nowhere on this path.
 	 */
 	it("signs with SigV4 and never sends the control-plane token", async () => {
-		const fake = fakeTransport(spacesApi());
+		const fake = absentBucket();
 		await resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).reconcile(
 			request(spacesRequest),
 			fake.transport,
@@ -1715,7 +1390,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 
 	it("is byte-stable, because the signing clock is injected", async () => {
 		const run = async () => {
-			const fake = fakeTransport(spacesApi());
+			const fake = absentBucket();
 			await resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).reconcile(
 				request(spacesRequest),
 				fake.transport,
@@ -1741,7 +1416,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	});
 
 	it("refuses on first use without an injected clock", async () => {
-		const fake = fakeTransport(spacesApi());
+		const fake = absentBucket();
 		const resolver = digitaloceanResolverRegistry({
 			resolveCredential: async () => TOKEN,
 			resolveSpacesCredential: async () => SPACES_KEYS,
@@ -1757,7 +1432,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	});
 
 	it("refuses on first use without a Spaces credential resolver", async () => {
-		const fake = fakeTransport(spacesApi());
+		const fake = absentBucket();
 		const resolver = digitaloceanResolverRegistry({
 			resolveCredential: async () => TOKEN,
 			nowMs: NOW_MS,
@@ -1773,7 +1448,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	});
 
 	it("refuses an incomplete key pair rather than half-signing", async () => {
-		const fake = fakeTransport(spacesApi());
+		const fake = absentBucket();
 		const code = await codeOf(() =>
 			resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID, {
 				resolveSpacesCredential: async () => ({
@@ -1791,11 +1466,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	 * Adopting it would be worse than failing.
 	 */
 	it("reports a taken bucket name rather than adopting it", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "HEAD"
-				? { status: 404, headers: {}, body: "" }
-				: { status: 409, headers: {}, body: "" },
-		);
+		const fake = spacesWorld("bucket name hobo-assets taken");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).reconcile(
 				request(spacesRequest),
@@ -1806,11 +1477,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 	});
 
 	it("refuses to empty a bucket to make a delete succeed", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "DELETE"
-				? { status: 409, headers: {}, body: "" }
-				: { status: 200, headers: {}, body: "" },
-		);
+		const fake = spacesWorld("bucket hobo-assets holds objects");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).delete(
 				request(spacesRequest),
@@ -1822,7 +1489,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 
 	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("treats an already-gone bucket as a successful delete", async () => {
-		const fake = fakeTransport(spacesApi(false));
+		const fake = absentBucket();
 		await expect(
 			resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).delete(
 				request(spacesRequest),
@@ -1833,7 +1500,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 
 	it("refuses a Spaces host the guard does not name", async () => {
 		const guarded = guardedSpacesTransport(
-			async () => ({ status: 200, headers: {}, body: "" }),
+			spacesWorld("bucket hobo-assets absent").transport,
 			"nyc3",
 		);
 		await expect(
@@ -1845,5 +1512,39 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 				maxResponseBytes: 1024,
 			}),
 		).rejects.toThrow();
+	});
+});
+
+describe("the pact refuses requests it does not record", () => {
+	it("reports a list sent with another token as a header mismatch", async () => {
+		const world = pactBackedTransport(
+			pactInState(DIGITALOCEAN_API_PACT, "databases absent"),
+		);
+		await resolverFor(DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID, {
+			resolveCredential: async () => `dop_v1_${"0".repeat(64)}`,
+		}).read(request(POSTGRES_REQUEST), world.transport);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
+	});
+
+	it("reports a create for an engine the pact does not record as a body mismatch", async () => {
+		const world = pactBackedTransport(
+			pactInState(DIGITALOCEAN_API_PACT, "databases absent"),
+		);
+		await resolverFor(DIGITALOCEAN_MANAGED_MYSQL_PRODUCT_ID).reconcile(
+			request({
+				...POSTGRES_REQUEST,
+				productId: DIGITALOCEAN_MANAGED_MYSQL_PRODUCT_ID,
+			}),
+			world.transport,
+		);
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				kind: "body-mismatch",
+				method: "POST",
+				path: DATABASES,
+			}),
+		]);
 	});
 });
