@@ -2589,6 +2589,9 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../core/yards
