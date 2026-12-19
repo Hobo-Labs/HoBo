@@ -7,6 +7,7 @@ import {
 	RELAY_SETUP_STATUS_TOOL,
 	RelaySetupWriteError,
 } from "@hobo/ci-gh-actions";
+import { repoPath } from "@hobo/repo-root";
 import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
@@ -30,9 +31,9 @@ import {
 const INFISICAL_PACT = parsePactDocument(
 	JSON.parse(
 		readFileSync(
-			new URL(
-				"../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
 			),
 			"utf8",
 		),
@@ -270,6 +271,29 @@ describe("the setup writer", () => {
 			{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
 			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 		);
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			"POST /api/v1/auth/token/revoke",
+		]);
+		expectContract(world);
+	});
+
+	it("fails closed when the store does not confirm the writer token revoke", async () => {
+		const { world, sent } = store();
+		const fetchImpl: typeof fetch = async (input, init) => {
+			const recorded = await world.fetchImpl(input, init);
+			return new URL(new Request(input).url).pathname ===
+				"/api/v1/auth/token/revoke"
+				? Response.json({ message: "not found" }, { status: 404 })
+				: recorded;
+		};
+		await expect(
+			createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+				{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
+			),
+		).rejects.toMatchObject({ code: "revocation-unconfirmed" });
 		expect(sent()).toEqual([
 			"POST /api/v1/auth/universal-auth/login",
 			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",

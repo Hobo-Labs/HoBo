@@ -15,6 +15,7 @@ import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -44,9 +45,7 @@ import { createRelayProject } from "./support/relay-project.js";
 // temporary journal. NO network, and no live Vercel call: nothing here
 // reaches api.vercel.com, and the verification probes answer from a fake.
 
-const RELAY_DIR = fileURLToPath(
-	new URL("../../../apps/relay/", import.meta.url),
-);
+const RELAY_DIR = repoPath(import.meta.url, "apps/relay/");
 const TOKEN = "synthetic-token-0123";
 /** Pact corpus uses `team_hobo`; override the committed binding team in tests. */
 const TEAM = "team_hobo";

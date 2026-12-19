@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CliContext } from "@hobo/commands";
 import { createBoundaryContract } from "@hobo/contracts";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { checkRelayDeployment } from "../src/ci-relay-preflight.js";
 import { createComposedHoboCli } from "../src/cli.js";
@@ -53,7 +54,7 @@ function runInput(cwd: string) {
 }
 
 it("requires production configuration on the actual relay Bindle before reporting compatibility", async () => {
-	const input = runInput(path.resolve(import.meta.dirname, "../../relay"));
+	const input = runInput(repoPath(import.meta.url, "apps/relay"));
 	const noSession = await createComposedHoboCli().run([
 		"can-deploy",
 		"--cwd",

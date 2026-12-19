@@ -1,8 +1,7 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import type { NotificationPort } from "@hobo/core/notification";
 import type { NotificationWitHost } from "@hobo/runtime-core/notification-wit-host";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,

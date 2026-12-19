@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { create, fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
 import type { HoboManifest } from "@hobo/bindles";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@hobo/cd-core/compose";
 import { compileProjectManifest } from "@hobo/commands";
 import { capability, type HttpTransport } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import type { Yard } from "@hobo/yards";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -42,7 +43,7 @@ import {
 } from "../src/ci-relay-delivery.js";
 import { loadRelayJoinedYards, loadRelayYard } from "../src/ci-relay-yard.js";
 
-const RELAY_DIR = resolve(import.meta.dirname, "../../../apps/relay");
+const RELAY_DIR = repoPath(import.meta.url, "apps/relay");
 const PREVIEW = "https://relay-preview.example.test";
 const PRODUCTION = "https://relay.example.test";
 const SHA = "1".repeat(40);

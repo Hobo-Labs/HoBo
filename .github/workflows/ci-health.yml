@@ -55,6 +55,11 @@ jobs:
             .hobo/hobo.json
             scripts/ci/relay-inputs.mts
             scripts/lib/pnpm-lockfile.mts
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
             pnpm-lock.yaml
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -97,6 +102,11 @@ jobs:
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
             scripts/ci/data-models/merge_flow.cue
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"

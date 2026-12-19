@@ -1,5 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_RUNNER_ORDER,
@@ -168,16 +171,16 @@ describe("runner order", () => {
 
 	it("rejects every invalid order fixture the schema rejects", () => {
 		const roots = [
-			new URL("invalid/", fixtures),
-			new URL(
-				"../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/invalid/",
+			fileURLToPath(new URL("invalid/", fixtures)),
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/invalid",
 			),
 		];
 		const invalid = roots.flatMap((root) =>
 			readdirSync(root)
 				.filter((name) => name.startsWith("order-"))
-				.map((name) => new URL(name, root)),
+				.map((name) => join(root, name)),
 		);
 		expect(invalid.length).toBeGreaterThanOrEqual(7);
 		for (const file of invalid)
@@ -371,9 +374,9 @@ describe("schema agreement", () => {
 			quoted(
 				"#HostedRunnerProvider",
 				readFileSync(
-					new URL(
-						"../../../providers/ci/gh-actions/data-models/ci_provider_rules.cue",
+					repoPath(
 						import.meta.url,
+						"packages/internal/providers/ci/gh-actions/data-models/ci_provider_rules.cue",
 					),
 					"utf8",
 				),

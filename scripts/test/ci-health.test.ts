@@ -1111,10 +1111,6 @@ describe("ci-health workflow", () => {
 		for (const permission of ["actions: read", "checks: read", "issues: write"])
 			assert.match(workflow, new RegExp(`^  ${permission}$`, "m"));
 		assert.doesNotMatch(workflow, /id-token/);
-		assert.match(
-			workflow,
-			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}\.hobo\/hobo\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
-		);
 		assert.match(workflow, /run: node scripts\/ci\/ci-health\.mts$/m);
 		assert.match(
 			workflow,

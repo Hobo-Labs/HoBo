@@ -428,8 +428,11 @@ describe("EVAL remote box: hobo ci app create with no receiver (owner hand-off)"
 				INFISICAL_PROJECT_ID: "proj-1",
 				INFISICAL_ENVIRONMENT: "prod",
 				INFISICAL_SECRET_PATH: "/hobo-ci-relay",
-				INFISICAL_TOKEN: "owner-access-token",
 			},
+			ownerInfisicalSession: async () => ({
+				ok: true,
+				session: "owner-access-token",
+			}),
 			fetch: routed,
 			emitProgress: () => {},
 		});
