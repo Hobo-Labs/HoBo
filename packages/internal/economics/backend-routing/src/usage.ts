@@ -17,6 +17,22 @@ export const FLEET_LEVEL_UNITS: readonly FleetUsageUnit[] = Object.freeze([
 	"storage-bytes",
 ]);
 
+export type FleetUsageTrend = {
+	readonly baseline: number;
+	readonly ratePerMs: number;
+};
+
+export function fleetUsageTrend(
+	unit: FleetUsageUnit,
+	workload: number,
+	spent: number,
+	elapsedMs: number,
+): FleetUsageTrend {
+	return FLEET_LEVEL_UNITS.includes(unit)
+		? { baseline: workload, ratePerMs: 0 }
+		: { baseline: spent, ratePerMs: workload / elapsedMs };
+}
+
 export function parseFleetUsageUnit(value: string): FleetUsageUnit {
 	const unit = FLEET_USAGE_UNITS.find((candidate) => candidate === value);
 	if (unit === undefined)

@@ -188,7 +188,7 @@ test("can-deploy: every migration.* contract replays clean against the pinned ba
 	for (const contract of MIGRATION_EVENT_CONTRACTS) {
 		const report = runCanDeployUpcasterGate(contract, {
 			baselineCorpus: {
-				...pinned,
+				schema: pinned.schema,
 				entries: pinned.entries.filter((entry) =>
 					entry.key.startsWith(`${contract.type}@`),
 				),

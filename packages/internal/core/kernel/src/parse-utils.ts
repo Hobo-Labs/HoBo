@@ -214,13 +214,3 @@ export function headerName(
 	}
 	return header;
 }
-
-export function canonicalJsonObject(
-	value: JsonValue | undefined,
-	field: string,
-	ErrorClass: ParseErrorClass,
-): JsonObject {
-	const source = expectObject(value, field, ErrorClass);
-	const cloned = cloneJson(source);
-	return isJsonObject(cloned) ? cloned : {};
-}
