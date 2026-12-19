@@ -204,7 +204,8 @@ boundary (`src/parse.ts`) and come out as **derived types**
 (`ParsedRegistry`, generated records) whose invariants mirror the CUE
 constraints, so invalid values are unrepresentable downstream. JSON fixtures,
 PACT inputs, and GitHub HTTP responses likewise cross explicit JSON/shape
-parsers before use; optional fields are added only when present.
+parsers before use; optional fields are added only when present. Parsed
+records are built with `Object.fromEntries`, so a `__proto__` key stays data.
 
 The flow is event-driven CQRS: `RebalanceRequested` is the **command**; the
 rebalance **actor** collects usage and appends `meter.UsageRecorded`,
