@@ -1076,12 +1076,28 @@ account's installations (a demoted or removed owner gets `not_owner`), and resol
 account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
 account credential that the account API (and the relay's MCP server) accept
 with the account's scopes. Any other entry is `not_resolvable`: the relay never
-returns its App private key or a stored entry. Nothing is written to the cache
-or the config service; every value is sealed and checked statelessly, and a
-configuration that drops the account ends its sessions. Refusals follow RFC 8628
+returns its App private key or a stored entry. Every value is sealed and checked
+statelessly, and a configuration that drops the account ends its sessions.
+
+Sessions, account credentials and MCP OAuth tokens carry the time their sign-in
+started and a session family, and are refused when that time is before the
+account's `sessionsIssuedBeforeMs` (the highest on its control credentials) or
+when the family is revoked. The relay keeps spent MCP codes, spent refresh
+tokens and revoked families in the cache (`CacheRelaySessionFamilies`).
+`POST /owner-login/sign-out-everywhere` takes an owner session as a bearer and
+a one-use `hobo-secret-writer` client id and secret in the body
+(`src/owner-sign-out.ts`): under the account's `owner-sign-out` cache lock it
+reads `HOBO_CI_CONTROL_TOKENS_JSON` fresh from the config service, sets the
+account's epoch to the later of its current value and now plus one
+millisecond, writes it back with the writer credential (never kept), drops the
+cached configuration and returns the epoch. The lock keeps two sign-outs from
+lowering it; a held lock, an unreadable store or a failed write is
+`store_unavailable`, a refused writer `writer_refused`. Only an Infisical
+config service offers it; elsewhere it is `not_configured`. Refusals follow RFC 8628
 (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) plus
 `not_owner`, `not_configured`, `device_flow_unavailable`, `session_required`,
-`not_bound`, `not_resolvable`, `invalid_request` and `github_refused`. The
+`not_bound`, `not_resolvable`, `invalid_request`, `github_refused`,
+`writer_refused` and `store_unavailable`. The
 messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)

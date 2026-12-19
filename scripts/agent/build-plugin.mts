@@ -23,6 +23,11 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const pluginRoot = path.join(repoRoot, "apps", "agent-plugin");
 const entry = path.join(repoRoot, "apps/cli/src/bin/hobo-mcp.ts");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
+export const typescriptRoot = path.dirname(
+	createRequire(path.join(repoRoot, "apps/cli/package.json")).resolve(
+		"typescript/package.json",
+	),
+);
 const buildLockPath = path.join(pluginRoot, ".agent-plugin-build.lock");
 const nonPublishingMarker = ".agent-plugin-nonpublishing.json";
 
@@ -224,6 +229,7 @@ function removeStaleOutputs(
 		path.join(targetPluginRoot, nonPublishingMarker),
 		targetOutfile,
 		targetFixtures,
+		path.join(targetPluginRoot, "node_modules"),
 	]) {
 		rmSync(stale, { recursive: true, force: true });
 		if (existsSync(stale)) {
@@ -308,6 +314,11 @@ export async function buildAgentPlugin(
 		return;
 	}
 	cpSync(fixturesSource, targetFixtures, { recursive: true });
+	cpSync(
+		typescriptRoot,
+		path.join(targetPluginRoot, "node_modules/typescript"),
+		{ recursive: true },
+	);
 	if (agentPluginBuildIsNonPublishing()) {
 		const marker = {
 			publishable: false,

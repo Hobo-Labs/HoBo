@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import type { ClaimBundle } from "@hobo/claims";
+import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
 import {
@@ -43,20 +42,20 @@ export interface ClaimCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly bundle?: ClaimBundle;
 	readonly verifyOwnership?: ClaimOwnershipVerifier;
-	readonly readTokenFile?: (path: string, cwd: string) => Promise<string>;
+	readonly readTokenFile?: (
+		source: SecretSource,
+		cwd: string,
+	) => Promise<string>;
 }
 
-export async function readClaimTokenFile(
-	path: string,
+export function readClaimTokenFile(
+	source: SecretSource,
 	cwd: string,
 ): Promise<string> {
-	if (path !== "-") return (await readFile(resolve(cwd, path), "utf8")).trim();
-	const chunks: Buffer[] = [];
-	for await (const chunk of process.stdin) {
-		chunks.push(Buffer.from(chunk));
-		if (Buffer.concat(chunks).includes(10)) break;
-	}
-	return Buffer.concat(chunks).toString("utf8").split("\n")[0]?.trim() ?? "";
+	return readSecretSource("--token-file", source, {
+		cwd,
+		stdin: process.stdin,
+	});
 }
 
 // `hobo claim` — bind an anonymous deployment to an account WITHOUT
@@ -112,10 +111,7 @@ export function createClaimCommand(deps: ClaimCommandDeps = {}): CommandModule {
 				broker: flags.broker,
 				brokerUri: flags.brokerUri,
 			});
-			const tokenFile =
-				isJsonString(flags.tokenFile) && flags.tokenFile.length > 0
-					? flags.tokenFile
-					: null;
+			const tokenFile = flags.tokenFile ?? null;
 
 			// Remote claim path
 			if (brokerUri !== null || tokenFile !== null) {

@@ -38,6 +38,7 @@ import {
 } from "@hobo/ci-gh-actions";
 import type { CommandResult } from "@hobo/commands";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createInfisicalClient,
@@ -226,52 +227,59 @@ async function manifestCallback(input: {
 	let manifest = "";
 	let used = false;
 	const expected = Buffer.from(input.state);
-	const server = createServer((request, response) => {
-		const url = new URL(request.url ?? "/", "http://127.0.0.1");
-		const headers = {
-			"content-type": "text/html; charset=utf-8",
-			"cache-control": "no-store",
-			"referrer-policy": "no-referrer",
-		};
-		if (request.method === "GET" && url.pathname === `${base}probe`) {
-			// Proof that the tunnel's edge reaches this listener: a token only
-			// this run knows, echoed back.
-			response
-				.writeHead(204, { "x-hobo-receiver": probeToken, ...headers })
-				.end();
-			return;
-		}
-		if (request.method === "GET" && url.pathname === base) {
-			response.writeHead(200, headers).end(startPage(input.action, manifest));
-			return;
-		}
-		if (
-			request.method === "GET" &&
-			url.pathname === `${base}callback` &&
-			!used
-		) {
-			const state = url.searchParams.get("state") ?? "";
-			const code = url.searchParams.get("code") ?? "";
-			const given = Buffer.from(state);
-			if (
-				given.length !== expected.length ||
-				!timingSafeEqual(given, expected) ||
-				!/^[A-Za-z0-9_-]{1,200}$/u.test(code)
-			) {
-				response.writeHead(400, headers).end("Invalid callback.");
-				return;
-			}
-			used = true;
-			response.writeHead(200, headers).end(DONE_PAGE);
-			settle.resolve(code);
-			return;
-		}
-		response.writeHead(404, headers).end("Not found.");
-	});
+	let tunnel: OpenTunnel | undefined;
+	const server = createServer(
+		guardLoopbackRequests(
+			(request, response) => {
+				const url = new URL(request.url ?? "/", "http://127.0.0.1");
+				const headers = {
+					"content-type": "text/html; charset=utf-8",
+					"cache-control": "no-store",
+					"referrer-policy": "no-referrer",
+				};
+				if (request.method === "GET" && url.pathname === `${base}probe`) {
+					// Proof that the tunnel's edge reaches this listener: a token only
+					// this run knows, echoed back.
+					response
+						.writeHead(204, { "x-hobo-receiver": probeToken, ...headers })
+						.end();
+					return;
+				}
+				if (request.method === "GET" && url.pathname === base) {
+					response
+						.writeHead(200, headers)
+						.end(startPage(input.action, manifest));
+					return;
+				}
+				if (
+					request.method === "GET" &&
+					url.pathname === `${base}callback` &&
+					!used
+				) {
+					const state = url.searchParams.get("state") ?? "";
+					const code = url.searchParams.get("code") ?? "";
+					const given = Buffer.from(state);
+					if (
+						given.length !== expected.length ||
+						!timingSafeEqual(given, expected) ||
+						!/^[A-Za-z0-9_-]{1,200}$/u.test(code)
+					) {
+						response.writeHead(400, headers).end("Invalid callback.");
+						return;
+					}
+					used = true;
+					response.writeHead(200, headers).end(DONE_PAGE);
+					settle.resolve(code);
+					return;
+				}
+				response.writeHead(404, headers).end("Not found.");
+			},
+			() => tunnel?.publicOrigin,
+		),
+	);
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	// SAFETY: a server listening on a TCP port reports an AddressInfo.
 	const { port } = server.address() as AddressInfo;
-	let tunnel: OpenTunnel | undefined;
 	try {
 		tunnel = await input.receiver?.open(port);
 		// A printed URL is not a working tunnel: prove the edge carries a

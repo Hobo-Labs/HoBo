@@ -38,10 +38,24 @@ export function checkPrScope(
 			.split("\0")
 			.filter(Boolean);
 	}
+	function automaticMerge(first: string, second: string) {
+		const result = spawnSync(
+			"git",
+			["merge-tree", "--write-tree", "--no-messages", first, second],
+			{ cwd, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
+		);
+		if (result.status !== 0 && result.status !== 1)
+			throw new Error(`git merge-tree failed: ${result.stderr}`);
+		return result.stdout.split("\n")[0] ?? "";
+	}
 	let resolution: string[] = [];
 	if (staged) {
-		let stagedPaths = pathsFrom();
-		for (const parent of parents) {
+		const [only, ...more] = parents;
+		let stagedPaths =
+			only && !more.length
+				? pathsFrom(automaticMerge("HEAD", only))
+				: pathsFrom();
+		for (const parent of only && !more.length ? [] : parents) {
 			const relativeToParent = new Set(pathsFrom(parent));
 			stagedPaths = stagedPaths.filter((path) => relativeToParent.has(path));
 		}
@@ -94,7 +108,21 @@ export function checkPrScope(
 				}).status === 0,
 		);
 	}
-	function commitPaths(commit: string, merge: boolean) {
+	function commitPaths(commit: string, parents: readonly string[]) {
+		const [first, second, ...more] = parents;
+		if (first && second && !more.length)
+			return git(
+				"diff",
+				"--no-renames",
+				"--name-only",
+				"-z",
+				automaticMerge(first, second),
+				commit,
+				"--",
+			)
+				.split("\0")
+				.filter(Boolean);
+		const merge = parents.length > 1;
 		return git(
 			"diff-tree",
 			"-r",
@@ -156,13 +184,16 @@ export function checkPrScope(
 		const landed = netPaths(floor, foldedHead(history, floor));
 		for (const line of history) {
 			const [commit = "", first = "", ...others] = line.split(" ");
-			const paths = commitPaths(commit, others.length > 0);
+			const paths = commitPaths(commit, [first, ...others]);
 			if (!others.length && isSquashedLayer(commit)) {
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });
 				continue;
 			}
+			const folds =
+				others.length === 1 &&
+				others.every((other) => isAncestor(first, [other]));
 			for (const path of paths)
-				if (others.length > 0 || landed.has(path)) own.paths.add(path);
+				if (folds || landed.has(path)) own.paths.add(path);
 			for (const other of others) {
 				if (isAncestor(other, [...floor, first])) continue;
 				if (isAncestor(first, [other])) {

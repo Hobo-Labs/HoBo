@@ -302,6 +302,29 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("ignores an update merge's edit that the folded layer later undoes", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-q", "layer");
+		write("packages/core/src/other.ts");
+		git("add", ".");
+		git("commit", "-qm", "contract fix");
+		git("switch", "-q", "upper");
+		git("merge", "-q", "--no-ff", "--no-commit", "layer");
+		write("apps/site/src/file.ts", "resolved by hand");
+		git("add", ".");
+		git("commit", "-qm", "update from layer");
+		write("apps/site/src/file.ts", "initial");
+		git("commit", "-qam", "undo the hand edit");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
 	it("counts a branch merged into a folded layer against that layer", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
@@ -318,6 +341,32 @@ describe("lint:pr-scope", () => {
 		assert.match(
 			checkPrScope(false, "main", cwd) ?? "",
 			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("counts only what a merge changes beyond git's automatic merge", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		const lines = (top: string, bottom: string) =>
+			`${top}\nb\nc\nd\n${bottom}\n`;
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "e"));
+		git("commit", "-qam", "lines");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "main");
+		for (const file of files) write(file, lines("A", "e"));
+		git("commit", "-qam", "layer edits");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "E"));
+		git("commit", "-qam", "main edits");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "main");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		for (const file of files) write(file, lines("A", "X"));
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
 		);
 	});
 

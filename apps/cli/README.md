@@ -575,6 +575,13 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
+control port, the CD listener, fleet pairing and the GitHub App callback)
+answers through `guardLoopbackRequests` from `@hobo/core/loopback`. A request
+whose `Host` is not a loopback name on the listener's port gets 421, and a
+foreign `Origin` gets 403. The GitHub App callback also accepts its tunnel's
+public origin.
+
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
 local loop. Omit the profile to use the base shell. This opt-in requires
@@ -1557,7 +1564,8 @@ the `extends` paths point there. Those files are part of the digest, so a
 change to a shared base needs a new approval. A base outside the project that
 sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
 `outDir`, `include`, `files`, `exclude` or `references`) is refused, because
-its paths would change meaning in the copy.
+its paths would change meaning in the copy. A path collected twice with
+different contents or mode stops the copy instead of keeping the later one.
 
 ```mermaid
 stateDiagram-v2
