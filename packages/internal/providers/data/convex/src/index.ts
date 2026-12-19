@@ -149,6 +149,8 @@ export {
 	CONVEX_MANAGEMENT_API_BASE,
 	ConvexCredentialsError,
 	type ConvexDeploymentInfo,
+	type ConvexDeploymentRequest,
+	type ConvexDeploymentType,
 	type ConvexManagementClient,
 	type ConvexManagementClientOptions,
 	createConvexManagementClient,

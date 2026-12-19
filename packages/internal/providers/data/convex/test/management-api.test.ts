@@ -1,11 +1,36 @@
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
-
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, it } from "vitest";
+import managementPactJson from "../contracts/provider-convex-management.pact.json" with {
+	type: "json",
+};
 import {
 	ConvexCredentialsError,
 	createConvexManagementClient,
 	describeConvexTarget,
 } from "../src/index.js";
+
+const pact = parsePactDocument(
+	managementPactJson,
+	"contracts/provider-convex-management.pact.json",
+);
+const TOKEN = "convex-client-team-token";
+const PROJECT = "7777";
+
+const worlds: PactWorld[] = [];
+function managementApi() {
+	const world = pactBackedTransport(pact);
+	worlds.push(world);
+	return world;
+}
+
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		assert.equal(world.countUnmatched(), 0);
+		assert.deepEqual(world.fidelityViolations(), []);
+	}
+});
 
 describe("management API — credential-gated, fail-closed", () => {
 	it("refuses unsafe management targets before any credentialed request", () => {
@@ -16,67 +41,128 @@ describe("management API — credential-gated, fail-closed", () => {
 			"https://api.convex.dev/v1#evil",
 		]) {
 			assert.throws(
-				() => createConvexManagementClient({ deployKey: "test-key", apiBase }),
+				() => createConvexManagementClient({ deployKey: TOKEN, apiBase }),
 				/management API base/u,
 			);
 		}
 	});
+	it("refuses a project id that is not a Convex project id", () => {
+		for (const projectId of ["../teams/1", "0", "77a"])
+			assert.throws(
+				() => createConvexManagementClient({ deployKey: TOKEN, projectId }),
+				/project id/u,
+			);
+	});
 	it("forbids credentialed redirect following", async () => {
+		const world = managementApi();
+		const redirects: (RequestRedirect | undefined)[] = [];
 		const client = createConvexManagementClient({
-			deployKey: "test-key",
-			fetchImpl: async (_url, init) => {
-				assert.equal(init?.redirect, "error");
-				return new Response("[]", { status: 200 });
+			deployKey: TOKEN,
+			projectId: PROJECT,
+			fetchImpl: (url, init) => {
+				redirects.push(init?.redirect);
+				return world.fetchImpl(url, init);
 			},
 		});
 		await client.listDeployments();
+		assert.deepEqual(redirects, ["error"]);
 	});
 	it("fails closed without a deploy key (never a silent no-op)", async () => {
-		const client = createConvexManagementClient({});
+		const world = managementApi();
+		const client = createConvexManagementClient({
+			projectId: PROJECT,
+			fetchImpl: world.fetchImpl,
+		});
 		assert.equal(client.live, false);
 		await assert.rejects(
 			() => client.listDeployments(),
 			ConvexCredentialsError,
 		);
+		assert.equal(world.calls.length, 0);
+	});
+	it("fails closed without the bound project before any request", async () => {
+		const world = managementApi();
+		const client = createConvexManagementClient({
+			deployKey: TOKEN,
+			fetchImpl: world.fetchImpl,
+		});
+		await assert.rejects(() => client.listDeployments(), /project-scoped/u);
+		assert.equal(world.calls.length, 0);
 	});
 
-	it("forms authenticated requests against the injected fetch", async () => {
-		const calls: { url: string; auth: string | undefined }[] = [];
+	it("lists the bound project's deployments with a bearer token", async () => {
+		const world = managementApi();
 		const client = createConvexManagementClient({
-			deployKey: "test-key",
-			fetchImpl: async (url, init) => {
-				const headers = new Headers(init?.headers);
-				calls.push({
-					url: String(url),
-					auth: headers.get("authorization") ?? undefined,
-				});
-				return new Response(
-					JSON.stringify([
-						{
-							name: "orders-us",
-							url: "https://x.convex.cloud",
-							state: "active",
-						},
-					]),
-					{ status: 200 },
-				);
-			},
+			deployKey: TOKEN,
+			projectId: PROJECT,
+			fetchImpl: world.fetchImpl,
 		});
-		const deployments = await client.listDeployments();
-		assert.equal(deployments[0]?.name, "orders-us");
-		assert.equal(calls[0]?.url, "https://api.convex.dev/v1/deployments");
-		assert.equal(calls[0]?.auth, "Bearer test-key");
+		assert.deepEqual(await client.listDeployments(), [
+			{
+				name: "happy-otter-123",
+				url: "https://happy-otter-123.convex.cloud",
+				deploymentType: "prod",
+			},
+			{
+				name: "quiet-heron-456",
+				url: "https://quiet-heron-456.convex.cloud",
+				deploymentType: "dev",
+			},
+		]);
+		assert.deepEqual(
+			world.calls.map(({ method, path }) => `${method} ${path}`),
+			["GET /v1/projects/7777/list_deployments"],
+		);
+	});
+
+	it("creates a referenced deployment in the bound project", async () => {
+		const world = managementApi();
+		const client = createConvexManagementClient({
+			deployKey: TOKEN,
+			projectId: PROJECT,
+			fetchImpl: world.fetchImpl,
+		});
+		assert.deepEqual(
+			await client.createDeployment({
+				type: "dev",
+				reference: " checkout-preview ",
+			}),
+			{
+				name: "brave-lynx-789",
+				url: "https://brave-lynx-789.convex.cloud",
+				deploymentType: "dev",
+			},
+		);
+	});
+
+	it("reports a token the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(pact);
+		await createConvexManagementClient({
+			deployKey: "convex-unrecorded-token",
+			projectId: PROJECT,
+			fetchImpl: world.fetchImpl,
+		})
+			.listDeployments()
+			.catch(() => undefined);
+		assert.deepEqual(
+			world.fidelityViolations().map(({ kind }) => kind),
+			["header-mismatch"],
+		);
 	});
 
 	it("parse-don't-validate rejects malformed deployment payloads", async () => {
 		const client = createConvexManagementClient({
-			deployKey: "test-key",
+			deployKey: TOKEN,
+			projectId: PROJECT,
 			fetchImpl: async () =>
 				new Response(JSON.stringify([{ name: "x" }]), {
 					status: 200,
 				}),
 		});
-		await assert.rejects(() => client.listDeployments(), /missing url/u);
+		await assert.rejects(
+			() => client.listDeployments(),
+			/missing deploymentUrl/u,
+		);
 	});
 
 	it("preflight inspects env presence only", () => {
