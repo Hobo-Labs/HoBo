@@ -2,7 +2,7 @@ import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-import { capVitestWorkers } from "../../../../../scripts/ci/vitest-max-workers.mts";
+import { capVitestWorkers } from "../../../../../vitest.config.ts";
 
 const LIVE_ENGINE_TESTS = "test/**/*live*.test.ts";
 const liveEngineSlots = capVitestWorkers(availableParallelism()) ?? 1;
