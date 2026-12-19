@@ -1,5 +1,6 @@
 import { createHmac, type KeyObject, timingSafeEqual } from "node:crypto";
 import type { DurableEventStore, EventPosition } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import type { UpgradeCheckpoint } from "../compose/release-upgrade.js";
 import type { CdContext, Digest, FeedRequest, Outcome } from "../ports.js";
@@ -224,7 +225,8 @@ function observedDetails(
 		observed &&
 		targets.some((t) => t.targetId === observed.targetId) &&
 		Number.isSafeInteger(observed.observedAt) &&
-		observed.observedAt <= reader.ctx.now()
+		compareInstants(instant(observed.observedAt), instant(reader.ctx.now())) <=
+			0
 			? observed
 			: undefined;
 	const counts = target?.exposure;
@@ -241,7 +243,8 @@ function observedDetails(
 		) &&
 		target?.targetId === latest.targetId &&
 		latest.revision === target.revision &&
-		latest.observedAt <= reader.ctx.now();
+		Number.isSafeInteger(latest.observedAt) &&
+		compareInstants(instant(latest.observedAt), instant(reader.ctx.now())) <= 0;
 	const installations = details?.installations;
 	const metrics = installations?.metrics;
 	const installationEvidence =
