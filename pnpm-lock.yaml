@@ -4142,6 +4142,10 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/cloud/flux:
     dependencies:
