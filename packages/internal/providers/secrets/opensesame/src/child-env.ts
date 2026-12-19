@@ -141,7 +141,7 @@ export function childEnvOf(input: ChildEnvInput): NodeJS.ProcessEnv {
 	refuseRealCredentials(input);
 	refuseBadPassEnv(input.passEnv);
 	const listed = new Set(input.passEnv);
-	const out: NodeJS.ProcessEnv = {};
+	const out: Array<[string, string]> = [];
 	let pathName: string | undefined;
 	for (const [name, value] of Object.entries(input.env)) {
 		if (value === undefined) continue;
@@ -157,14 +157,17 @@ export function childEnvOf(input: ChildEnvInput): NodeJS.ProcessEnv {
 				`${name} holds a NUL byte, which cannot be passed to a process`,
 			);
 		}
-		out[name] = value;
+		out.push([name, value]);
 	}
 	const name = pathName ?? (input.platform === "win32" ? "Path" : "PATH");
-	out[name] = trustedPath(
-		pathName === undefined ? undefined : input.env[pathName],
-		input.trust,
-		input.platform,
-		input.env,
-	);
-	return out;
+	out.push([
+		name,
+		trustedPath(
+			pathName === undefined ? undefined : input.env[pathName],
+			input.trust,
+			input.platform,
+			input.env,
+		),
+	]);
+	return Object.fromEntries(out);
 }

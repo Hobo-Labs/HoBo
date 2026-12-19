@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { ProfileImplementation } from "@hobo/manifest-profiles";
 
 import {
@@ -166,20 +167,32 @@ async function runCase(
 	};
 }
 
-function substantiated(
+function casesById(
 	cases: readonly ConformanceCase[],
+): ReadonlyMap<string, ConformanceCase> {
+	const unique = collectUnique(
+		cases,
+		(testCase) => testCase.id,
+		() => false,
+	);
+	if (unique.kind === "conflict")
+		throw new KvRedisCompatibleError(
+			"INVALID_CONFORMANCE_CASE",
+			`two conformance cases share the id ${unique.error.key}; each case needs its own id so its outcome cannot be mistaken for another`,
+		);
+	return unique.entries;
+}
+
+function substantiated(
+	cases: ReadonlyMap<string, ConformanceCase>,
 	results: readonly ConformanceCaseResult[],
 	transport: TransportKind,
 ): readonly string[] {
-	const outcomeById = new Map(
-		results.map((result) => [result.caseId, result.outcome]),
-	);
 	const required = new Map<string, boolean>();
-	for (const testCase of cases) {
-		const outcome = outcomeById.get(testCase.id);
-		for (const capability of testCase.substantiates) {
+	for (const result of results) {
+		for (const capability of cases.get(result.caseId)?.substantiates ?? []) {
 			const already = required.get(capability) ?? true;
-			required.set(capability, already && outcome === "pass");
+			required.set(capability, already && result.outcome === "pass");
 		}
 	}
 	const keys = [...required.entries()]
@@ -198,6 +211,7 @@ export async function runKvRedisConformance(
 	input: ConformanceRunInput,
 ): Promise<ConformanceReport> {
 	const cases = input.cases ?? KV_REDIS_CONFORMANCE_CASES;
+	const caseById = casesById(cases);
 	const keyPrefix = input.keyPrefix ?? "";
 	assertKeyPrefix(keyPrefix);
 	const fills = resolveFillSizes(input.limits?.maxValueBytes);
@@ -240,7 +254,11 @@ export async function runKvRedisConformance(
 		transport: input.transport,
 		outcome,
 		results,
-		substantiatedCapabilities: substantiated(cases, results, input.transport),
+		substantiatedCapabilities: substantiated(
+			caseById,
+			results,
+			input.transport,
+		),
 		failedCaseIds,
 		skippedCaseIds,
 	};

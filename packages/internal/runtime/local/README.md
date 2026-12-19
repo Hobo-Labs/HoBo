@@ -141,6 +141,9 @@ Release a partition when the worker drains so a replacement can claim it
 immediately. The replacement receives a higher fence token. A released
 worker cannot renew or checkpoint with its previous token.
 
+The storage worker client rebuilds each result object with `Object.fromEntries`
+when it revives `$bigint` values, so a key such as `__proto__` stays data.
+
 The crash recovery test starts a child process with the SQLite installer.
 The test build explicitly builds `@hobo/data-node-sqlite` so the child can
 load it from a clean checkout. Applications select the provider through

@@ -466,7 +466,10 @@ function verifyRejectionRank(run: (body: string) => string) {
 			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
 		) {
 			ok(!width);
-			deepStrictEqual(node.initializer?.getText(), "model.checks.length");
+			deepStrictEqual(
+				node.initializer?.getText(),
+				"BigInt(model.checks.length)",
+			);
 			width = true;
 		}
 		if (

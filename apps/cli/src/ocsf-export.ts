@@ -1,8 +1,9 @@
-import { createHash, createPublicKey, createVerify } from "node:crypto";
+import { createHash } from "node:crypto";
 import type {
 	CredentialAuditRow,
 	CredentialGrantAudit,
 } from "@hobo/control-plane";
+import { verifyJws } from "@hobo/fleet-core/keys";
 import { JWT_ALGORITHM, type JwtSvidIssuer } from "@hobo/identity-core";
 import type { EventEnvelope } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
@@ -421,38 +422,29 @@ export function verifyOcsfBatchSignature(
 	if (recomputed !== batch.sealDigest) {
 		return { valid: false, reason: "seal-digest-mismatch" };
 	}
-	const [encodedHeader, encodedPayload, encodedSignature] = seal.jws.split(".");
-	if (!encodedHeader || !encodedPayload || !encodedSignature) {
-		return { valid: false, reason: "malformed-jws" };
+	const keys = jwks.keys.filter((candidate) => candidate.kid === seal.kid);
+	if (keys.length === 0) return { valid: false, reason: "unknown-kid" };
+	const verified = verifyJws(
+		seal.jws,
+		{ keys },
+		{ algorithms: [JWT_ALGORITHM] },
+	);
+	if (!verified.ok) {
+		const reason = verified.error.detail?.reason;
+		return {
+			valid: false,
+			reason:
+				reason === "malformed"
+					? "malformed-jws"
+					: reason === "signature"
+						? "bad-signature"
+						: "header-mismatch",
+		};
 	}
-	let header: JsonObject;
-	let payload: JsonObject;
-	try {
-		header = JSON.parse(
-			Buffer.from(encodedHeader, "base64url").toString("utf8"),
-		);
-		payload = JSON.parse(
-			Buffer.from(encodedPayload, "base64url").toString("utf8"),
-		);
-	} catch {
-		return { valid: false, reason: "malformed-jws" };
-	}
-	if (header.alg !== JWT_ALGORITHM || header.kid !== seal.kid) {
-		return { valid: false, reason: "header-mismatch" };
-	}
-	if (payload.digest !== batch.sealDigest) {
+	if (verified.value.payload.digest !== batch.sealDigest) {
 		return { valid: false, reason: "signed-digest-mismatch" };
 	}
-	const key = jwks.keys.find((candidate) => candidate.kid === seal.kid);
-	if (!key) return { valid: false, reason: "unknown-kid" };
-	const verifier = createVerify("RSA-SHA256")
-		.update(`${encodedHeader}.${encodedPayload}`)
-		.end();
-	const valid = verifier.verify(
-		createPublicKey({ key, format: "jwk" }),
-		Buffer.from(encodedSignature, "base64url"),
-	);
-	return valid ? { valid: true } : { valid: false, reason: "bad-signature" };
+	return { valid: true };
 }
 
 function assembleBatch(
