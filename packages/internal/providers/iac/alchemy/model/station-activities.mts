@@ -1,3 +1,4 @@
+import "./station-attempt.mts";
 import "./station-cache.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
