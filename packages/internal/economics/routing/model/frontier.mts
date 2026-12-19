@@ -371,6 +371,32 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"Every discarded feasible rank has a surviving dominator or earlier equal, and the first minimum on the frontier wins",
 	);
+	const routeLimit = read("../data-models/routing.cue").match(
+		/^\s*limit:\s+uint32 & >0 & <=([0-9]+)$/m,
+	)?.[1];
+	ok(routeLimit && BigInt(routeLimit) <= 4294967295n);
+	const packed =
+		prefix +
+		read("Witness.smt2").split("(push)")[0] +
+		read("FrontierRanks.smt2").replaceAll("@limit", routeLimit);
+	deepStrictEqual(run(packed), "unsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(> s cursor)", "(< s cursor)", 0],
+		["(>= s cursor)", "(> s cursor)", 0],
+		["(<= slot cursor)", "(< slot cursor)", 0],
+		["(= firstSlot cursor)", "true", 0],
+		["(removePoint candidate (pointAt row))", "false", 0],
+		["(+ compacted 1)", "compacted", 3],
+		["(and insertCandidate (= r k))", "false", 3],
+	] as const)
+		deepStrictEqual(
+			run(packed.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Reverse splicing preserves the order of surviving ranks, their membership and the next scan position",
+	);
 	verified = solverContext;
 	return verified;
 }
@@ -389,10 +415,31 @@ function verifyRejectionRank(run: (body: string) => string) {
 			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`",
 		],
 	]);
+	const counters = new Map([
+		["const row", "i"],
+		["const { c, cursor }", "index"],
+	]);
 	let seed = false,
 		advance = false;
 	let width = false,
-		loops = 0;
+		pushes = 0;
+	function updates(node: ts.Node, name: string): number {
+		const own =
+			((ts.isPostfixUnaryExpression(node) ||
+				ts.isPrefixUnaryExpression(node)) &&
+				node.operand.getText() === name) ||
+			(ts.isBinaryExpression(node) &&
+				node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+				node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+				node.left.getText() === name)
+				? 1
+				: 0;
+		let nested = 0;
+		ts.forEachChild(node, (child) => {
+			nested += updates(child, name);
+		});
+		return own + nested;
+	}
 	function inspect(node: ts.Node) {
 		if (ts.isVariableDeclaration(node) && node.name.getText() === "rank") {
 			ok(!seed);
@@ -425,19 +472,48 @@ function verifyRejectionRank(run: (body: string) => string) {
 			);
 			width = true;
 		}
-		if (ts.isForOfStatement(node) && node.expression.getText() === "failures")
-			loops++;
 		if (
+			ts.isForOfStatement(node) &&
+			node.expression.getText() === "model.checks"
+		)
+			deepStrictEqual(
+				node.getText(),
+				"for (const c of model.checks) failures.push({ c });",
+			);
+		if (ts.isForOfStatement(node) && node.expression.getText() === "failures") {
+			const counter = counters.get(node.initializer.getText());
+			ok(counter);
+			counters.delete(node.initializer.getText());
+			ok(ts.isBlock(node.parent) && ts.isBlock(node.statement));
+			const statements = node.parent.statements;
+			deepStrictEqual(
+				statements[statements.indexOf(node) - 1]?.getText(),
+				`let ${counter} = 0n;`,
+			);
+			deepStrictEqual(
+				node.statement.statements.at(-1)?.getText(),
+				`${counter}++;`,
+			);
+			deepStrictEqual(updates(node.statement, counter), 1);
+		}
+		if (
+			ts.isCallExpression(node) &&
+			node.expression.getText() === "failures.push"
+		)
+			pushes++;
+		const site =
 			ts.isBinaryExpression(node) &&
 			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
 			node.left.getText() === "row.cursor"
-		) {
-			deepStrictEqual(node.getText(), positions.get("row.cursor"));
-			positions.delete("row.cursor");
-		}
-		if (ts.isVariableDeclaration(node) && node.name.getText() === "failure") {
-			deepStrictEqual(node.initializer?.getText(), positions.get("failure"));
-			positions.delete("failure");
+				? { key: "row.cursor", text: node.getText() }
+				: ts.isVariableDeclaration(node) && node.name.getText() === "failure"
+					? { key: "failure", text: node.initializer?.getText() }
+					: undefined;
+		if (site) {
+			const expected = positions.get(site.key);
+			ok(expected);
+			deepStrictEqual(site.text, expected);
+			positions.delete(site.key);
 		}
 		ts.forEachChild(node, inspect);
 	}
@@ -445,7 +521,8 @@ function verifyRejectionRank(run: (body: string) => string) {
 	ok(seed && advance);
 	deepStrictEqual(positions.size, 0);
 	ok(width);
-	deepStrictEqual(loops, 2);
+	deepStrictEqual(counters.size, 0);
+	deepStrictEqual(pushes, 1);
 	const rank = read("RejectionRank.smt2");
 	deepStrictEqual(run(rank), "unsat\nunsat\nsat\nsat\nsat");
 	for (const [from, to] of [

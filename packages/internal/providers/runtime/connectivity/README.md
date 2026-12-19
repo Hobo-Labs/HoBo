@@ -266,6 +266,20 @@ pnpm --filter @hobo/fleet-connectivity test
 pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
+The Tailscale minter tests (`test/minters/minters.test.ts`) and the Stripe
+provider tests (`test/pure/billing-provider.test.ts`) answer from the same
+pacts the consumer contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+`contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
+and `fetchFromTransport` from `@hobo/testing-core`. Failure paths inject
+`chaosTransport` faults over that pact world rather than scripting replies.
+After every test, no request may fall outside the pact
+(`countUnmatched() === 0`), every request must honour its recorded path,
+headers and body (`fidelityViolations()` empty) and every scheduled fault
+must have fired. The Stripe tests decode the form-encoded body into the field
+map the pact records before matching. Two replies the contracts rule out
+stay scripted: a Tailscale `200` without a key, and a Stripe error body longer
+than the provider quotes.
+
 | Scenario | Expectation |
 |----------|-------------|
 | Local without portless | Port URLs unchanged; hierarchical names still emitted; one-line portless hint |
@@ -274,6 +288,14 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
+
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
 
 ## Next-step surfaces (landed)
 
@@ -351,7 +373,20 @@ const invoice = billing.closePeriod({
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
-| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents |
+| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
+
+## Rego-lite decisions
+
+`evaluateRegoLite` decides through `decideRegoLite`, which combines rules with
+`conjunction` from `@hobo/core/decision`. A matching deny rule wins over any
+allow rule wherever it sits, a deny rule whose match cannot be decided (an
+untagged environment, for example) keeps the result from allowing, and an
+allow needs at least one allow rule to match or `default: "allow"`. An empty
+action, kind or tag list matches nothing. `parseRegoLiteDocument` throws on a
+malformed or unknown predicate, a non-string or empty list, or a bad
+`default` instead of dropping it. A cross-env grant in
+`renderEnvIsolationTailscaleAcl` lets only nodes holding the grant tag reach
+the target environment.
 
 ## Residual / operational follow-ons
 
@@ -427,4 +462,13 @@ const session = await gw.brokerSession({
   elevatedToken: elev.token,
 });
 // session.sessionToken is short-lived and verifiable; audit drained to Yard sink
+const renewed = await gw.renewSession(session.sessionId, {
+  subject: "user:alice",
+  elevatedToken: elev.token,
+});
 ```
+
+Only the subject that brokered a session can renew it. A production or
+capability-required renewal presents a valid elevated token again. A renewal
+never grants a longer lifetime than the session was brokered with, and a
+remotely authorized session keeps its remote binding in the renewed token.

@@ -1,6 +1,5 @@
 import { throws } from "node:assert/strict";
 import { type Network, route } from "../dist/index.js";
-import { indexRows } from "./index-rows.mts";
 
 function repeated(ids: readonly string[]) {
 	const seen = new Set<string>();
@@ -23,11 +22,7 @@ function firstFailure(n: Network) {
 	for (const e of n.events) remaining -= BigInt(e.probabilityBps);
 	if (remaining !== 0n || !baseline.required || baseline.failed?.length)
 		return "expected a required baseline and normalized event probabilities";
-	const resources = indexRows(
-		n.resources,
-		(r) => r.id,
-		(r) => r,
-	);
+	const resources = new Map(n.resources.map((r) => [r.id, r]));
 	const domains = new Set<string>();
 	for (const r of n.resources)
 		for (const domain of r.domains) domains.add(domain);
