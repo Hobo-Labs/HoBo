@@ -4,7 +4,7 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
-import { createModelCheck } from "../../../../../scripts/lib/model-check.mts";
+import { createModelCheck } from "@hobo/model-check";
 import { type Facts, githubPlan } from "../../scripts/github-plan.mts";
 
 const installations = [
