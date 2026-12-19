@@ -39,7 +39,7 @@ from `@hobo/stations` against this simple adapter and the built-in profiles.
 |---------|----------------------|----------------|
 | Simple | `inprocess.weighted` | Offline baseline; deterministic static weighted selection |
 | Cloudflare | `lb.lifecycle`, `lb.weighted`, `lb.health`* | Create pools+LB when unmapped; update when mapped; revoke deletes LB |
-| Funnel | `overlay.funnel`, `overlay.funnel.multi` | Multi-backend weighted selection + public Funnel tip (require multi-public opt-in) |
+| Funnel | `overlay.funnel`, `overlay.funnel.multi` | Multi-backend weighted selection + public Funnel tip (require multi-public opt-in); revoke reports `ok: true` only when no Funnel publish ran or the overlay refused it, and `ok: false` once a publish was enabled, unconfirmed or failed midway, since the overlay exposes no Funnel revoke |
 | Vercel | `edge.canary`, `edge.path`, `edge.header` | Rolling Releases + project routes (stage/promote); injectible `fetch`; Pact |
 | Lakebed | `inprocess.weighted`, `driver.route-bind` | Dual layer: in-process multi-backend + optional `lakebed:traffic-route` driver |
 
