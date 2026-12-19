@@ -5797,6 +5797,9 @@ importers:
       '@bytecodealliance/jco-transpile':
         specifier: 0.25.0
         version: 0.25.0
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
