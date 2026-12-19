@@ -13,8 +13,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { isJsonObject } from "../src/json.js";
 import {
@@ -25,11 +26,9 @@ import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
-const bindles = fileURLToPath(
-	new URL(
-		"../../../packages/internal/core/bindles/dist/index.js",
-		import.meta.url,
-	),
+const bindles = repoPath(
+	import.meta.url,
+	"packages/internal/core/bindles/dist/index.js",
 );
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -97,6 +96,24 @@ return {web: b.web(() => handler)};
 		if (live) await command(["down"]).catch(() => undefined);
 		await rm(project, { recursive: true, force: true });
 	}
+}
+
+async function workerExited(pid: number): Promise<void> {
+	await vi.waitFor(
+		() => {
+			const state = (() => {
+				try {
+					process.kill(pid, 0);
+					return "running";
+				} catch (error) {
+					return error instanceof Error && "code" in error ? error.code : error;
+				}
+			})();
+			if (state !== "ESRCH")
+				throw new Error(`worker ${pid} is ${String(state)}`);
+		},
+		{ timeout: 10_000, interval: 50 },
+	);
 }
 
 describe.concurrent("product self-hosted deployment process lifecycle", () => {
@@ -213,9 +230,7 @@ return new Response("application unavailable", {status: 503});
 					served: "v2",
 				},
 			);
-			await expect(
-				fetch(url, { signal: AbortSignal.timeout(1000) }),
-			).rejects.toThrow();
+			await workerExited(first.data.pid);
 			await writeFile(
 				join(project, "editor.tmp"),
 				"unrelated temporary output",
@@ -230,9 +245,7 @@ return new Response("application unavailable", {status: 503});
 				ok: true,
 				status: "destroyed",
 			});
-			await expect(
-				fetch(updated.data.primaryUrl, { signal: AbortSignal.timeout(1000) }),
-			).rejects.toThrow();
+			await workerExited(updated.data.pid);
 			const store = createRuntimeLocalEventStore({
 				dataDir: join(project, ".hobo/local-deployment-events"),
 			});

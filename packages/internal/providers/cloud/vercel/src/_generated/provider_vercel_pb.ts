@@ -402,9 +402,6 @@ export const SponsoredClaimReportSchema: GenMessage<SponsoredClaimReport> = /*@_
   messageDesc(file_provider_vercel, 7);
 
 /**
- * Every token that existed before the claim, invalidated. A token that is
- * already gone counts as revoked.
- *
  * @generated from message hobo.provider.vercel.SponsorAuthorityRevocationRecord
  */
 export type SponsorAuthorityRevocationRecord = Message<"hobo.provider.vercel.SponsorAuthorityRevocationRecord"> & {

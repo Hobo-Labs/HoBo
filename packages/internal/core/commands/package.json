@@ -44,15 +44,16 @@
 		"@hobo/deployment-client": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/data-cqrs": "workspace:*",
+		"@hobo/economics-broker": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/runtime-componentize": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^24.13.2",
-		"vitest": "^5.1.2",
-		"@hobo/economics-broker": "workspace:*",
-		"@hobo/data-cqrs": "workspace:*",
-		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/runtime-core": "workspace:*",
-		"@hobo/runtime-componentize": "workspace:*",
-		"typescript": "^6.0.3"
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
