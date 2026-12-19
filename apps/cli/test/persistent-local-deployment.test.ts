@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
@@ -25,11 +26,9 @@ import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
-const bindles = fileURLToPath(
-	new URL(
-		"../../../packages/internal/core/bindles/dist/index.js",
-		import.meta.url,
-	),
+const bindles = repoPath(
+	import.meta.url,
+	"packages/internal/core/bindles/dist/index.js",
 );
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -155,6 +154,15 @@ return new Response("application unavailable", {status: 503});
 					(await stat(join(project, ".hobo/local-deployment.token"))).mode &
 						0o777,
 				).toBe(0o600);
+			if (process.platform === "linux") {
+				const workerEnvironment = await readFile(
+					`/proc/${first.data.pid}/environ`,
+					"utf8",
+				);
+				expect(privateToken.length).toBeGreaterThan(0);
+				expect(workerEnvironment).not.toContain(privateToken);
+				expect(workerEnvironment).not.toContain("HOBO_LOCAL_CONTROL_TOKEN");
+			}
 			const receipt = JSON.parse(
 				await readFile(join(project, ".hobo/local-deployment.json"), "utf8"),
 			);

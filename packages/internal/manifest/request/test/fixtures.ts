@@ -13,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 
 import type {
 	ConformanceResult,
@@ -22,35 +23,17 @@ import type {
 } from "../src/index.js";
 import { isJsonString } from "../src/json.js";
 
-export const REPO_ROOT = join(
-	import.meta.dirname,
-	"..",
-	"..",
-	"..",
-	"..",
-	"..",
+export const SELECTION_CASES_PATH = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/profiles/test/selection.cases.jsonl",
 );
-export const CAPABILITY_PROFILES_DIR = join(
-	REPO_ROOT,
-	"packages",
-	"internal",
-	"manifest",
-	"profiles",
+export const SELECTION_SOURCE_PATH = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/profiles/src/selection.ts",
 );
-export const SELECTION_CASES_PATH = join(
-	CAPABILITY_PROFILES_DIR,
-	"test",
-	"selection.cases.jsonl",
-);
-export const SELECTION_SOURCE_PATH = join(
-	CAPABILITY_PROFILES_DIR,
-	"src",
-	"selection.ts",
-);
-export const CAPABILITY_PROFILES_INDEX_PATH = join(
-	CAPABILITY_PROFILES_DIR,
-	"src",
-	"index.ts",
+export const CAPABILITY_PROFILES_INDEX_PATH = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/profiles/src/index.ts",
 );
 /** This package's own declaration of the shape — the only one left. */
 export const CANDIDATE_SOURCE_PATH = join(
@@ -59,10 +42,9 @@ export const CANDIDATE_SOURCE_PATH = join(
 	"src",
 	"candidate.ts",
 );
-export const SELECTION_TEST_PATH = join(
-	CAPABILITY_PROFILES_DIR,
-	"test",
-	"selection.test.ts",
+export const SELECTION_TEST_PATH = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/profiles/test/selection.test.ts",
 );
 /**
  * `BINDLE_RUNTIMES` and `REALIZATION_KINDS` used to live in
@@ -71,14 +53,9 @@ export const SELECTION_TEST_PATH = join(
  * re-exports it. The restatement check below still compares two different
  * packages, so it still means something; only the path moved.
  */
-export const IDS_SOURCE_PATH = join(
-	REPO_ROOT,
-	"packages",
-	"internal",
-	"manifest",
-	"capability",
-	"src",
-	"ids.ts",
+export const IDS_SOURCE_PATH = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/capability/src/ids.ts",
 );
 
 /** A missing fixture is a failure, not a skipped test. */
