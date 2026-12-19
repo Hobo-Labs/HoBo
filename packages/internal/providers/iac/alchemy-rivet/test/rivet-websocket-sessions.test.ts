@@ -1,7 +1,7 @@
 import type { WebSocket as RivetWebSocket } from "@alchemy.run/rivet";
+import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { createWebSocketWitHost } from "../../../../runtime/core/src/websocket-wit-host.js";
 import {
 	bindRivetWebSocketSessions,
 	createRivetWebSocketSessions,

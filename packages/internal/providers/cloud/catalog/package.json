@@ -35,6 +35,10 @@
 		"./gcp-regions": {
 			"types": "./dist/gcp-regions.d.ts",
 			"default": "./dist/gcp-regions.js"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
 		}
 	},
 	"scripts": {
