@@ -114,6 +114,7 @@ export function checkPrScope(
 				"--write-tree",
 				"--name-only",
 				"--no-messages",
+				"--end-of-options",
 				first,
 				second,
 			],
