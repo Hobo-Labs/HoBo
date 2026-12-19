@@ -45,6 +45,11 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
+import {
+	parseSecretSource,
+	readSecretSource,
+	UsageError,
+} from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
@@ -115,12 +120,12 @@ type Sub = Readonly<{ usage: string; summary: string; run: Run }>;
 // ── Flag parsing (parse, don't validate) ─────────────────────────────────
 
 function text(flags: JsonObject, name: string): string | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return isJsonString(v) && v.trim() !== "" ? v.trim() : undefined;
 }
 
 function list(flags: JsonObject, name: string): readonly string[] {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (Array.isArray(v)) return v.filter(isJsonString).flatMap(splitList);
 	return isJsonString(v) ? splitList(v) : [];
 }
@@ -133,14 +138,14 @@ function splitList(v: string): string[] {
 }
 
 function num(flags: JsonObject, name: string): number | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (isJsonNumber(v)) return v;
 	if (isJsonString(v) && /^\d+$/.test(v.trim())) return Number(v.trim());
 	return undefined;
 }
 
 function bool(flags: JsonObject, name: string): boolean {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return v === true || v === "true";
 }
 
@@ -1279,7 +1284,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll (enrolls as hobo fleet enroll does; refuses --token and --jwk-file)",
+				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> (refuses --jwk-file)",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
@@ -1320,17 +1325,22 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const tenant = need(text(flags, "tenant"), "--tenant", usage);
 				const fleet = need(text(flags, "fleet"), "--fleet", usage);
 				const keyDir = need(text(flags, "key-dir"), "--key-dir", usage);
-				const { mkdir, readFile, writeFile } = await import("node:fs/promises");
+				const { mkdir, writeFile } = await import("node:fs/promises");
 				const { join, resolve } = await import("node:path");
 				let token: string;
 				try {
-					token = (await readFile(resolve(host.cwd, tokenFile), "utf8")).trim();
+					token = await readSecretSource(
+						"--token-file",
+						parseSecretSource("--token-file", tokenFile),
+						{ cwd: host.cwd, stdin: process.stdin },
+					);
 				} catch (error) {
+					if (!(error instanceof UsageError)) throw error;
 					return moduleRefusal("agent enroll", format, {
 						code: "token-file-unreadable",
-						message: error instanceof Error ? error.message : String(error),
+						message: error.message,
 						remediation:
-							"Pass --token-file naming the file `agent token` wrote.",
+							"Pass --token-file naming the file `agent token` wrote, or --token-file - and paste the token on standard input.",
 					});
 				}
 				let fleetId: ReturnType<typeof parseFleetId>;

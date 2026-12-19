@@ -249,7 +249,7 @@ function toCanonical<T>(node: T): JsonValue {
 	if (node instanceof Uint8Array)
 		return `bytes:${Buffer.from(node).toString("hex")}`;
 	if (node instanceof Map) {
-		const out: JsonBag = {};
+		const out: JsonBag = Object.create(null);
 		for (const [key, entry] of [...node.entries()].sort(([a], [b]) =>
 			String(a).localeCompare(String(b)),
 		)) {
@@ -259,7 +259,7 @@ function toCanonical<T>(node: T): JsonValue {
 	}
 	if (isJsonArray(node)) return node.map((entry) => toCanonical(entry));
 	if (isJsonObject(node)) {
-		const out: JsonBag = {};
+		const out: JsonBag = Object.create(null);
 		for (const key of Object.keys(node).sort()) {
 			const entry = node[key];
 			if (entry !== undefined) out[key] = toCanonical(entry);
