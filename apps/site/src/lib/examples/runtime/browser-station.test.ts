@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -252,10 +253,7 @@ describe("browser WIT Environment Station", () => {
 		});
 		const [wit, proto, cue] = await Promise.all([
 			readFile(
-				new URL(
-					"../../../../../../examples/browser-runtime/wit/station.wit",
-					import.meta.url,
-				),
+				repoPath(import.meta.url, "examples/browser-runtime/wit/station.wit"),
 				"utf8",
 			),
 			readFile(

@@ -995,6 +995,9 @@ importers:
       '@hobo/manifest-recipes':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/recipes
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser
