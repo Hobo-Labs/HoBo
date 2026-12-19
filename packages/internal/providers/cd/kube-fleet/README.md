@@ -30,7 +30,8 @@ observation), [`src/ocm/`](src/ocm/README.md),
 [`src/cluster-profile/`](src/cluster-profile/README.md),
 [`src/kube/`](src/kube/README.md); records in
 [`data-models/`](data-models/README.md); hub boundaries in
-[`contracts/`](contracts/README.md).
+[`contracts/`](contracts/README.md), whose pacts also answer the
+ClusterProfile inventory and API client unit tests.
 
 ## How it fits HoBo's event architecture
 
@@ -65,7 +66,8 @@ through the JSON guards in `src/json.ts`.
   Kubernetes form (`realizationParameters.manifest`, or a known `productId`
   with `realizationParameters.spec`) refuses the whole Set
   (`kube-object-unrenderable`): a partial apply would converge a Camp to
-  something nobody declared.
+  something nobody declared. Manifest metadata is copied into a
+  null-prototype record, so a key named `__proto__` stays data.
 - **Secrets never travel** (`kube-secret-refused`, I9).
 - **Make before break (OCM).** A new Set is a new ManifestWork; the previous
   work is deleted only after the new one is observed Applied and Available and every workload's WellKnownStatus feedback says ready (fail closed: an omitted ready count is zero, no feedback is `ocm-feedback-missing`).
