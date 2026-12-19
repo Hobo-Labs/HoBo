@@ -1441,3 +1441,6 @@ call to match a recorded interaction. Inline transport doubles remain only for
 replies an actor cannot produce: hanging or late responses, poisoned streams,
 forged `Response` objects, redirects, uncommitted statuses and malformed
 receipts.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
