@@ -644,7 +644,7 @@ The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
 assert the CI fabric contract against the checked-out workflows and lanes.
-The manual suite also runs the guard package tests and jactionlint.
+The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
