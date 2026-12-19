@@ -131,6 +131,17 @@ describe("@hobo/patterns", () => {
 		expect(cosineSimilarity(left, right)).toBeLessThan(1);
 	});
 
+	it("refuses a vocabulary that lists one feature twice", () => {
+		const [first] = vocabulary.features;
+		if (first === undefined) throw new Error("expected a feature");
+		expect(() =>
+			encodeOntologyVector([first], {
+				...vocabulary,
+				features: [first, ...vocabulary.features],
+			}),
+		).toThrow(`lists the feature ${first} twice`);
+	});
+
 	it("renders typed parameters and rejects path escape", () => {
 		const pattern = catalog.patterns.find((item) => item.id === "bindle.named");
 		assert(pattern, "catalog is missing the bindle.named pattern");

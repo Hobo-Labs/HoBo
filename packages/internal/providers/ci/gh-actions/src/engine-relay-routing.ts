@@ -37,18 +37,17 @@ export function parseEnvironmentEngineRelays(
 ): Readonly<Record<string, CiEngineRelayOverride>> | undefined {
 	if (raw === undefined) return undefined;
 	const parsed = EnvironmentEngineRelaysSchema.parse(raw);
-	const result: Record<string, CiEngineRelayOverride> = {};
+	const result: [string, CiEngineRelayOverride][] = [];
 	for (const [engine, value] of Object.entries(parsed)) {
 		if (!isKnownCiEngineId(engine))
 			throw new Error("invalid engine relay override");
 		const relayOrigin = value.relayOrigin;
-		if (relayOrigin !== undefined) {
-			result[engine] = Object.freeze({ relayOrigin });
-		} else {
-			result[engine] = Object.freeze({});
-		}
+		result.push([
+			engine,
+			Object.freeze(relayOrigin === undefined ? {} : { relayOrigin }),
+		]);
 	}
-	return Object.freeze(result);
+	return Object.freeze(Object.fromEntries(result));
 }
 
 export function resolveEnvironmentEngines(options: {

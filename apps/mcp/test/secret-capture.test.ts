@@ -1241,3 +1241,49 @@ describe("CapturedSecret redaction", () => {
 		expect(authorize).not.toHaveBeenCalled();
 	});
 });
+
+describe("secret capture specs", () => {
+	const webhook = {
+		name: "HOBO_CI_WEBHOOK_SECRET",
+		target: "runtime",
+		label: "Webhook signing secret",
+		purpose: "The source signs every webhook delivery to the relay with it.",
+		minBytes: 32,
+		maxBytes: 1024,
+		charset: "printable-line",
+	} as const;
+
+	it("accepts the same spec listed twice", () => {
+		const store = memoryConnector();
+		const app = createSecretCaptureApp({
+			specs: [secretCaptureSpec(webhook), secretCaptureSpec(webhook)],
+			connector: store.connector,
+		});
+		apps.push(app);
+		const capture = app
+			.tools(APPS)
+			.find((tool) => tool.name === CAPTURE_SECRET_TOOL);
+		expect(JSON.stringify(capture)).toContain(
+			'"enum":["HOBO_CI_WEBHOOK_SECRET"]',
+		);
+	});
+
+	it("refuses two different specs that share a name", () => {
+		const store = memoryConnector();
+		expect(() =>
+			createSecretCaptureApp({
+				specs: [
+					secretCaptureSpec(webhook),
+					secretCaptureSpec({ ...webhook, maxBytes: 2048 }),
+				],
+				connector: store.connector,
+			}),
+		).toThrow(
+			expect.objectContaining({
+				code: "SECRET_CAPTURE_INVALID_INPUT",
+				message:
+					"two different secret capture specs share the name HOBO_CI_WEBHOOK_SECRET",
+			}),
+		);
+	});
+});
