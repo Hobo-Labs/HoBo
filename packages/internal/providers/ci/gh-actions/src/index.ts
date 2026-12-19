@@ -70,6 +70,7 @@ export {
 	type CiEventSink,
 	type CiEventSource,
 	ciEventSinkFromEnv,
+	ciEventsTenantFromEnv,
 	cloudEventsHttpSink,
 	createCiEventEmitter,
 	toCiCloudEvent,
@@ -655,6 +656,7 @@ export {
 export {
 	createRelayTrace,
 	githubRoute,
+	otelServiceNameFromEnv,
 	otlpFileSink,
 	otlpHttpSink,
 	type RelaySpan,

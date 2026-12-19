@@ -37,11 +37,12 @@ async function serve(root: string) {
 	const server = createServer(async (request, response) => {
 		try {
 			const { active } = await state();
-			const path = request.url?.slice(1);
-			if (!active || (path !== entry && path !== asset))
-				return response.writeHead(404).end();
+			const served = [entry, asset].find(
+				(file) => file === request.url?.slice(1),
+			);
+			if (!active || served === undefined) return response.writeHead(404).end();
 			response.setHeader("x-hobo-freight", active.freight);
-			response.end(await readFile(join(dirname(active.entry), path)));
+			response.end(await readFile(join(dirname(active.entry), served)));
 		} catch {
 			response.writeHead(503).end();
 		}
