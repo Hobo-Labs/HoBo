@@ -149,6 +149,9 @@ for real ones. Known pins:
   `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
   `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
   `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `scripts/test/sparse-checkout-closure.test.ts` fails when a job's sparse
+  checkout leaves out a file its `run:` steps import or read; add the path to
+  the job's list rather than pinning the list in a test.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.

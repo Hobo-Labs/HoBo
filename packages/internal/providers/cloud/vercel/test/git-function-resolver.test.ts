@@ -2,13 +2,20 @@ import type {
 	HttpTransport,
 	ResolveRequest,
 	ResourceMutationJournal,
-	TransportRequest,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import type { PactLifecycle } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelGitFunctionResolver,
 	VERCEL_GIT_FUNCTION_PRODUCT_ID,
 } from "../src/git-function-resolver.js";
+import {
+	discardPactWorld,
+	expectPactWorldsHonoured,
+	recordedPactWorld,
+} from "./support/pact-git-and-preflight.js";
+
+afterEach(expectPactWorldsHonoured);
 
 const revision = "0123456789abcdef0123456789abcdef01234567";
 const artifact = `sha256:${"a".repeat(64)}`;
@@ -47,105 +54,123 @@ function journal(): ResourceMutationJournal {
 		async uncertain() {},
 	};
 }
+const PROJECT = "GET /v9/projects/hobo-cd?teamId=team_owned";
+const CREATE_PROJECT = "POST /v9/projects?teamId=team_owned";
+const DEPLOYMENTS =
+	"GET /v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned";
+const CREATE_DEPLOYMENT = "POST /v13/deployments?teamId=team_owned";
+const DEPLOYMENT =
+	"GET /v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned";
+const DELETE_DEPLOYMENT = "DELETE /v13/deployments/dpl_owned?teamId=team_owned";
+
+function deploymentLifecycle(label: string): PactLifecycle {
+	return {
+		initial: "absent",
+		created: "deployed",
+		creates: [CREATE_DEPLOYMENT],
+		answers: {
+			absent: {
+				[DEPLOYMENTS]: `${label}: list the project deployments before any exists`,
+				[DEPLOYMENT]: `${label}: read the deployment after it is gone`,
+			},
+			deployed: {
+				[DEPLOYMENTS]: `${label}: list the project deployments after the create`,
+				[DEPLOYMENT]: `${label}: read the deployment with Git repository info`,
+			},
+		},
+		transitions: {
+			[CREATE_DEPLOYMENT]: "deployed",
+			[DELETE_DEPLOYMENT]: "absent",
+		},
+	};
+}
+
+const LIFECYCLES = {
+	"tok-git-production": deploymentLifecycle("production"),
+	"tok-git-pinned": deploymentLifecycle("pinned project"),
+	"tok-git-preview": {
+		initial: "absent",
+		created: "deployed",
+		creates: [CREATE_DEPLOYMENT],
+		answers: {
+			absent: {
+				[DEPLOYMENTS]:
+					"preview: list the project deployments before any exists",
+			},
+			deployed: {
+				[DEPLOYMENTS]: "preview: list the project deployments after the create",
+			},
+		},
+		transitions: { [CREATE_DEPLOYMENT]: "deployed" },
+	},
+	"tok-git-new-project": {
+		initial: "no-project",
+		created: "deployed",
+		creates: [CREATE_PROJECT, CREATE_DEPLOYMENT],
+		answers: {
+			"no-project": {
+				[PROJECT]: "new project: read the project before it exists",
+			},
+			project: {
+				[PROJECT]: "new project: read the project after the create",
+				[DEPLOYMENTS]:
+					"new project: list the project deployments before any exists",
+			},
+			deployed: {
+				[PROJECT]: "new project: read the project after the create",
+				[DEPLOYMENTS]:
+					"new project: list the project deployments after the create",
+			},
+		},
+		transitions: {
+			[CREATE_PROJECT]: "project",
+			[CREATE_DEPLOYMENT]: "deployed",
+		},
+	},
+} satisfies Record<string, PactLifecycle>;
+
+type GitToken =
+	| keyof typeof LIFECYCLES
+	| "tok-git-env-blob"
+	| "tok-git-env-turso"
+	| "tok-git-preview-mismatch"
+	| "tok-git-other-commit"
+	| "tok-git-foreign-team"
+	| "tok-git-foreign-settings"
+	| "tok-git-source-built"
+	| "tok-git-inventory-denied";
+
+function lifecycleFor(token: GitToken): PactLifecycle | undefined {
+	return Object.hasOwn(LIFECYCLES, token)
+		? LIFECYCLES[token as keyof typeof LIFECYCLES]
+		: undefined;
+}
+
 function fixture(
+	token: GitToken,
 	options: {
-		projectExists?: boolean;
 		lostPost?: boolean;
 		noArtifact?: boolean;
-		wrongRevision?: boolean;
-		wrongTeam?: boolean;
-		preview?: boolean;
 		retirementProof?: boolean;
 		inventoryProof?: "valid" | "foreign" | "expired" | "denied";
 		verifyEnv?: boolean;
-		gitBuilt?: boolean;
-		foreignSettings?: boolean;
 	} = {},
 ) {
-	const calls: TransportRequest[] = [];
-	let projectExists = options.projectExists ?? true;
-	let created = options.gitBuilt ?? false;
-	let metadata: Record<string, string> = {};
+	const recorded = recordedPactWorld(lifecycleFor(token));
+	const { calls, world } = recorded;
 	const transport: HttpTransport = async (call) => {
-		calls.push(call);
-		const url = new URL(call.url);
-		if (url.pathname === "/v9/projects" && call.method === "POST") {
-			projectExists = true;
-			return {
-				status: 201,
-				headers: {},
-				body: JSON.stringify({ id: "prj_owned" }),
-			};
-		}
-		if (url.pathname.startsWith("/v9/projects/")) {
-			if (!projectExists) return { status: 404, headers: {}, body: "{}" };
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "prj_owned",
-					name: "hobo-cd",
-					accountId: options.wrongTeam ? "team_foreign" : "team_owned",
-					rootDirectory: options.foreignSettings ? "apps/site" : "apps/cli",
-					buildCommand: options.foreignSettings ? "next build" : "pnpm build",
-				}),
-			};
-		}
-		if (url.pathname === "/v7/deployments")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					deployments: created ? [{ uid: "dpl_owned", meta: metadata }] : [],
-					pagination: { next: null },
-				}),
-			};
-		if (url.pathname === "/v13/deployments" && call.method === "POST") {
-			const data = JSON.parse(call.body ?? "{}");
-			metadata = data.meta;
-			created = true;
-			if (options.lostPost) throw new Error("lost response");
-			return { status: 201, headers: {}, body: '{"id":"dpl_owned"}' };
-		}
+		const response = await recorded.transport(call);
 		if (
-			url.pathname === "/v13/deployments/dpl_owned" &&
-			call.method === "DELETE" &&
-			created
-		) {
-			created = false;
-			return { status: 200, headers: {}, body: "{}" };
-		}
-		if (
-			url.pathname === "/v13/deployments/dpl_owned" &&
-			call.method === "GET" &&
-			created
+			options.lostPost &&
+			call.method === "POST" &&
+			new URL(call.url).pathname === "/v13/deployments"
 		)
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "dpl_owned",
-					projectId: "prj_owned",
-					team: { id: "team_owned" },
-					target: options.preview ? null : "production",
-					readyState: "READY",
-					meta: {
-						...metadata,
-						githubCommitSha: options.wrongRevision ? "f".repeat(40) : revision,
-						...(options.preview
-							? { githubCommitRef: "hobo-preview" }
-							: undefined),
-						githubOrg: "Hobo-Labs",
-						githubRepo: "HoBo",
-					},
-					url: "cd-immutable.vercel.app",
-				}),
-			};
-		return { status: 404, headers: {}, body: "{}" };
+			throw new Error("lost response");
+		return response;
 	};
 	const resolver = createVercelGitFunctionResolver({
 		teamId: "team_owned",
-		resolveCredential: async () => "test-material",
+		resolveCredential: async () => token,
 		mutationJournal: journal(),
 		...(options.verifyEnv
 			? { verifyGitDeploymentEnvironment: async () => true }
@@ -180,7 +205,7 @@ function fixture(
 			? undefined
 			: { observeGitArtifact: async () => artifact }),
 	});
-	return { calls, resolver, transport };
+	return { calls, resolver, transport, world };
 }
 describe("supervised Vercel Git functions", () => {
 	it("pins approved public environment in the operation and deployment without project-wide mutation", async () => {
@@ -195,12 +220,12 @@ describe("supervised Vercel Git functions", () => {
 				environmentVariables,
 			},
 		};
-		const noAuthority = fixture();
+		const noAuthority = fixture("tok-git-env-blob");
 		await expect(
 			noAuthority.resolver.reconcile(withEnvironment, noAuthority.transport),
 		).rejects.toThrow(/trusted host verification/u);
 		expect(noAuthority.calls).toHaveLength(0);
-		const f = fixture({ verifyEnv: true });
+		const f = fixture("tok-git-env-blob", { verifyEnv: true });
 		await f.resolver.reconcile(withEnvironment, f.transport);
 		const post = f.calls.find(
 			(c) =>
@@ -213,7 +238,7 @@ describe("supervised Vercel Git functions", () => {
 				.filter((c) => c.method !== "GET")
 				.map((c) => new URL(c.url).pathname),
 		).toEqual(["/v13/deployments"]);
-		const other = fixture({ verifyEnv: true });
+		const other = fixture("tok-git-env-turso", { verifyEnv: true });
 		await other.resolver.reconcile(
 			{
 				...withEnvironment,
@@ -245,7 +270,7 @@ describe("supervised Vercel Git functions", () => {
 		).rejects.toThrow(/source adoption/u);
 	});
 	it("stages preview without selecting production and verifies the observed environment", async () => {
-		const f = fixture({ preview: true });
+		const f = fixture("tok-git-preview");
 		const preview = {
 			...request,
 			desired: {
@@ -272,13 +297,13 @@ describe("supervised Vercel Git functions", () => {
 		expect((await f.resolver.reconcile(preview, f.transport)).action).toBe(
 			"adopt",
 		);
-		const wrong = fixture();
+		const wrong = fixture("tok-git-preview-mismatch");
 		await expect(
 			wrong.resolver.reconcile(preview, wrong.transport),
 		).rejects.toThrow(/identity, scope, revision or operation/u);
 	});
 	it("rejects unsupported environments before contacting Vercel", async () => {
-		const f = fixture();
+		const f = fixture("tok-git-production");
 		await expect(
 			f.resolver.reconcile(
 				{ ...request, desired: { ...request.desired, environment: "staging" } },
@@ -316,7 +341,7 @@ describe("supervised Vercel Git functions", () => {
 		expect(f.calls).toHaveLength(0);
 	});
 	it("creates the project and stages the exact production build without routing it", async () => {
-		const f = fixture({ projectExists: false });
+		const f = fixture("tok-git-new-project");
 		const result = await f.resolver.reconcile(request, f.transport);
 		expect(result).toMatchObject({
 			action: "create",
@@ -357,7 +382,7 @@ describe("supervised Vercel Git functions", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(2);
 	});
 	it("recovers a lost deployment response without a second create", async () => {
-		const f = fixture({ lostPost: true });
+		const f = fixture("tok-git-production", { lostPost: true });
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
 			"mutation outcome is uncertain",
 		);
@@ -365,16 +390,17 @@ describe("supervised Vercel Git functions", () => {
 			"adopt",
 		);
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+		expect(f.world.countCreates()).toBe(1);
 	});
 	it("requires independent artifact evidence before creating anything", async () => {
-		const f = fixture({ projectExists: false, noArtifact: true });
+		const f = fixture("tok-git-new-project", { noArtifact: true });
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/artifact evidence/,
 		);
 		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("rejects another team before provider mutations", async () => {
-		const f = fixture({ wrongTeam: true });
+		const f = fixture("tok-git-foreign-team");
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/account/,
 		);
@@ -385,12 +411,12 @@ describe("supervised Vercel Git functions", () => {
 			...request,
 			desired: { ...request.desired, projectId: "prj_owned" },
 		};
-		const valid = fixture();
+		const valid = fixture("tok-git-pinned");
 		expect(
 			(await valid.resolver.reconcile(pinnedProject, valid.transport))
 				.physicalId,
 		).toBe("dpl_owned");
-		const wrong = fixture();
+		const wrong = fixture("tok-git-pinned");
 		await expect(
 			wrong.resolver.reconcile(
 				{ ...request, desired: { ...request.desired, projectId: "prj_other" } },
@@ -398,20 +424,20 @@ describe("supervised Vercel Git functions", () => {
 			),
 		).rejects.toThrow(/project identity/u);
 		expect(wrong.calls.every((call) => call.method === "GET")).toBe(true);
-		const absent = fixture({ projectExists: false });
+		const absent = fixture("tok-git-new-project");
 		await expect(
 			absent.resolver.reconcile(pinnedProject, absent.transport),
 		).rejects.toThrow(/approved Vercel project is absent/u);
 		expect(absent.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("does not accept a deployment built from another commit", async () => {
-		const f = fixture({ wrongRevision: true });
+		const f = fixture("tok-git-other-commit");
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/revision/,
 		);
 	});
 	it("requires a producer fence and drain proof before deleting an owning deployment", async () => {
-		const blocked = fixture();
+		const blocked = fixture("tok-git-production");
 		await blocked.resolver.reconcile(request, blocked.transport);
 		const pinned = {
 			...request,
@@ -421,7 +447,7 @@ describe("supervised Vercel Git functions", () => {
 			blocked.resolver.delete(pinned, blocked.transport),
 		).rejects.toThrow(/drain.*fence/u);
 		expect(blocked.calls.some((call) => call.method === "DELETE")).toBe(false);
-		const allowed = fixture({ retirementProof: true });
+		const allowed = fixture("tok-git-production", { retirementProof: true });
 		await allowed.resolver.reconcile(request, allowed.transport);
 		await allowed.resolver.delete(pinned, allowed.transport);
 		expect(
@@ -432,7 +458,10 @@ describe("supervised Vercel Git functions", () => {
 		).toBeUndefined();
 	});
 	it("proves absence only with scoped inventory permission, the exact project and a persistent drain fence", async () => {
-		const f = fixture({ retirementProof: true, inventoryProof: "valid" });
+		const f = fixture("tok-git-pinned", {
+			retirementProof: true,
+			inventoryProof: "valid",
+		});
 		const pinned = {
 			...request,
 			ref: { ...request.ref, physicalId: "dpl_owned" },
@@ -452,32 +481,33 @@ describe("supervised Vercel Git functions", () => {
 				),
 		).toBe(true);
 		for (const inventoryProof of ["foreign", "expired", "denied"] as const) {
-			const bad = fixture({ retirementProof: true, inventoryProof });
+			const bad = fixture("tok-git-pinned", {
+				retirementProof: true,
+				inventoryProof,
+			});
 			await expect(
 				bad.resolver.observeAbsence?.(pinned, bad.transport),
 			).rejects.toThrow(/permission/u);
 		}
-		const missingProof = fixture({ retirementProof: true });
+		const missingProof = fixture("tok-git-pinned", { retirementProof: true });
 		await expect(
 			missingProof.resolver.observeAbsence?.(pinned, missingProof.transport),
 		).rejects.toThrow(/inventory access/u);
-		const noProject = fixture({
+		const noProject = fixture("tok-git-new-project", {
 			retirementProof: true,
 			inventoryProof: "valid",
-			projectExists: false,
 		});
 		await expect(
 			noProject.resolver.observeAbsence?.(pinned, noProject.transport),
 		).rejects.toThrow(/project scope/u);
-		const wrongTeam = fixture({
+		const wrongTeam = fixture("tok-git-foreign-team", {
 			retirementProof: true,
 			inventoryProof: "valid",
-			wrongTeam: true,
 		});
 		await expect(
 			wrongTeam.resolver.observeAbsence?.(pinned, wrongTeam.transport),
 		).rejects.toThrow(/identity or account/u);
-		const noDrain = fixture({ inventoryProof: "valid" });
+		const noDrain = fixture("tok-git-pinned", { inventoryProof: "valid" });
 		await expect(
 			noDrain.resolver.observeAbsence?.(pinned, noDrain.transport),
 		).rejects.toThrow(/drain.*fence/u);
@@ -488,7 +518,10 @@ describe("supervised Vercel Git functions", () => {
 			ref: { ...request.ref, physicalId: "dpl_owned" },
 			desired: { ...request.desired, projectId: "prj_owned" },
 		};
-		const f = fixture({ retirementProof: true, inventoryProof: "valid" });
+		const f = fixture("tok-git-pinned", {
+			retirementProof: true,
+			inventoryProof: "valid",
+		});
 		const incomplete: HttpTransport = async (call) =>
 			new URL(call.url).pathname === "/v7/deployments"
 				? {
@@ -500,19 +533,21 @@ describe("supervised Vercel Git functions", () => {
 		await expect(
 			f.resolver.observeAbsence?.(pinned, incomplete),
 		).rejects.toThrow(/inventory is incomplete/u);
-		const denied: HttpTransport = async (call) =>
-			new URL(call.url).pathname === "/v7/deployments"
-				? { status: 403, headers: {}, body: "{}" }
-				: f.transport(call);
-		await expect(f.resolver.observeAbsence?.(pinned, denied)).rejects.toThrow();
-		const noAccess = fixture({ retirementProof: true });
+		const denied = fixture("tok-git-inventory-denied", {
+			retirementProof: true,
+			inventoryProof: "valid",
+		});
+		await expect(
+			denied.resolver.observeAbsence?.(pinned, denied.transport),
+		).rejects.toThrow(/HTTP 403/u);
+		const noAccess = fixture("tok-git-pinned", { retirementProof: true });
 		await expect(
 			noAccess.resolver.delete(pinned, noAccess.transport),
 		).rejects.toThrow(/inventory access/u);
 		expect(noAccess.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("can read an explicitly inventoried source from an earlier operation without accepting a foreign revision", async () => {
-		const f = fixture();
+		const f = fixture("tok-git-production");
 		await f.resolver.reconcile(request, f.transport);
 		const source = {
 			...request,
@@ -531,7 +566,7 @@ describe("supervised Vercel Git functions", () => {
 		).rejects.toThrow("exact approved native identity");
 	});
 	it("never deletes an adopted source deployment that lacks the HoBo operation marker", async () => {
-		const f = fixture({ gitBuilt: true, retirementProof: true });
+		const f = fixture("tok-git-source-built", { retirementProof: true });
 		const adopted = {
 			...request,
 			ref: { ...request.ref, physicalId: "dpl_owned" },
@@ -546,11 +581,29 @@ describe("supervised Vercel Git functions", () => {
 		expect(f.calls.some((call) => call.method === "DELETE")).toBe(false);
 	});
 	it("never rewrites an unpinned existing project HoBo did not create", async () => {
-		const f = fixture({ foreignSettings: true });
+		const f = fixture("tok-git-foreign-settings");
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
 			/did not create/u,
 		);
 		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 		expect(f.calls.some((call) => call.method === "PATCH")).toBe(false);
+	});
+	it("reports a deployment create whose operation marker the pact never recorded as a fidelity violation", async () => {
+		const f = fixture("tok-git-production");
+		discardPactWorld(f.world);
+		await expect(
+			f.resolver.reconcile(
+				{
+					...request,
+					desired: { ...request.desired, operationId: "operation-2" },
+				},
+				f.transport,
+			),
+		).rejects.toThrow(/identity, scope, revision or operation/u);
+		expect(
+			f.world.fidelityViolations().map(({ kind, path }) => ({ kind, path })),
+		).toEqual([
+			{ kind: "body-mismatch", path: "/v13/deployments?teamId=team_owned" },
+		]);
 	});
 });

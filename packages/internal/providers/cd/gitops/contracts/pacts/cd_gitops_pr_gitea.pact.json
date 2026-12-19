@@ -1,0 +1,126 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "GiteaApiV1"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored from the Gitea API documentation (https://gitea.com/api/swagger: repoCreateBranch, repoCreatePullRequest, repoMergePullRequest, repoGetPullRequest) and the PullRequest and CreateBranchRepoOption structs in https://github.com/go-gitea/gitea/blob/main/modules/structs/pull.go and https://github.com/go-gitea/gitea/blob/main/modules/structs/repo.go; Forgejo serves the same API. No provider has verified this pact. Identifiers are synthetic."
+	},
+	"interactions": [
+		{
+			"description": "create branch hobo/promote/prod/run-3 from sha-base-3",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/repos/acme/gitops/branches",
+				"headers": {
+					"authorization": "token gt-tok"
+				},
+				"body": {
+					"new_branch_name": "hobo/promote/prod/run-3",
+					"old_ref_name": "sha-base-3"
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"name": "hobo/promote/prod/run-3",
+					"commit": {
+						"id": "sha-base-3",
+						"message": "init"
+					},
+					"protected": false
+				}
+			}
+		},
+		{
+			"description": "open pull request 9 from hobo/promote/prod/run-3 into main",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/repos/acme/gitops/pulls",
+				"headers": {
+					"authorization": "token gt-tok"
+				},
+				"body": {
+					"head": "hobo/promote/prod/run-3",
+					"base": "main",
+					"title": "Promote v3",
+					"body": "Body"
+				}
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"id": 309,
+					"number": 9,
+					"url": "https://gitea.example.test/acme/gitops/pulls/9",
+					"html_url": "https://gitea.example.test/acme/gitops/pulls/9",
+					"title": "Promote v3",
+					"state": "open",
+					"merged": false,
+					"merge_commit_sha": null,
+					"head": {
+						"ref": "hobo/promote/prod/run-3",
+						"sha": "sha-head-gt-3"
+					},
+					"base": {
+						"ref": "main",
+						"sha": "sha-base-3"
+					}
+				}
+			}
+		},
+		{
+			"description": "merge pull request 9 with a merge commit",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/repos/acme/gitops/pulls/9/merge",
+				"headers": {
+					"authorization": "token gt-tok"
+				},
+				"body": {
+					"Do": "merge"
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "observe pull request 9 merged as sha-merged-gt-9",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/repos/acme/gitops/pulls/9",
+				"headers": {
+					"authorization": "token gt-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": 309,
+					"number": 9,
+					"url": "https://gitea.example.test/acme/gitops/pulls/9",
+					"html_url": "https://gitea.example.test/acme/gitops/pulls/9",
+					"title": "Promote v3",
+					"state": "closed",
+					"merged": true,
+					"merged_at": "2026-12-01T10:00:00Z",
+					"merge_commit_sha": "sha-merged-gt-9",
+					"head": {
+						"ref": "hobo/promote/prod/run-3",
+						"sha": "sha-head-gt-3"
+					},
+					"base": {
+						"ref": "main",
+						"sha": "sha-base-3"
+					}
+				}
+			}
+		}
+	]
+}

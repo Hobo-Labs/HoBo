@@ -26,5 +26,9 @@
 	"dependencies": {
 		"@hobo/core": "workspace:*"
 	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	},
 	"description": "HoBo Webernetes CloudProvider — equivalence + temporary/agent Environment Station contract."
 }

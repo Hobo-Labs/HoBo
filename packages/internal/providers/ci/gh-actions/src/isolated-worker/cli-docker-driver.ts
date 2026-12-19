@@ -259,7 +259,7 @@ export function createCliDockerDriver(options: {
 		async removeImage(tag) {
 			if (!/^hobo-ci-(?:deps(?:-fetch)?|worker):[A-Za-z0-9_.-]+$/u.test(tag))
 				throw new Error("invalid worker image tag");
-			await exec(docker, ["image", "rm", "--no-prune", tag], {
+			await exec(docker, ["image", "rm", "--no-prune", "--", tag], {
 				env,
 				timeout: 120_000,
 				maxBuffer: 1024 * 1024,
@@ -282,7 +282,7 @@ export function createCliDockerDriver(options: {
 		},
 		async containerExists(name) {
 			try {
-				await exec(docker, ["container", "inspect", name], {
+				await exec(docker, ["container", "inspect", "--", name], {
 					env,
 					timeout: 30_000,
 					maxBuffer: 1024 * 1024,
@@ -301,14 +301,14 @@ export function createCliDockerDriver(options: {
 		async pull(image) {
 			if (!IMAGE_REFERENCE.test(image))
 				throw new Error("invalid image reference");
-			await exec(docker, ["pull", image], {
+			await exec(docker, ["pull", "--", image], {
 				env,
 				timeout: 45 * 60_000,
 				maxBuffer: 1024 * 1024,
 			});
 		},
 		async inspectImage(image) {
-			const { stdout } = await exec(docker, ["image", "inspect", image], {
+			const { stdout } = await exec(docker, ["image", "inspect", "--", image], {
 				env,
 				timeout: 30_000,
 				maxBuffer: 1024 * 1024,
@@ -334,8 +334,8 @@ export function createCliDockerDriver(options: {
 						...hardened,
 						"--network",
 						"none",
-						"--user",
-						runAsUser,
+						`--user=${runAsUser}`,
+						"--",
 						image,
 						...argv,
 					],
@@ -380,8 +380,7 @@ export function createCliDockerDriver(options: {
 					// `sleep infinity` as PID 1 ignores SIGTERM, so without an init every
 					// `docker stop` waited out its full timeout while the slot stayed held.
 					"--init",
-					"--name",
-					spec.name,
+					`--name=${spec.name}`,
 					"--network",
 					"bridge",
 					"--label",
@@ -390,7 +389,7 @@ export function createCliDockerDriver(options: {
 					`hobo.ci/timeout-ms=${spec.timeoutMs}`,
 					...hardened,
 				];
-				if (spec.runAsUser) args.push("--user", spec.runAsUser);
+				if (spec.runAsUser) args.push(`--user=${spec.runAsUser}`);
 				if (spec.memoryMb !== undefined) {
 					if (!Number.isInteger(spec.memoryMb) || spec.memoryMb < 512)
 						throw new Error("invalid container memory limit");
@@ -420,8 +419,8 @@ export function createCliDockerDriver(options: {
 					);
 				}
 				for (const [key, value] of Object.entries(spec.env))
-					args.push("-e", `${key}=${value}`);
-				args.push(spec.image, ...spec.command);
+					args.push(`--env=${key}=${value}`);
+				args.push("--", spec.image, ...spec.command);
 				const { stdout } = await exec(docker, args, {
 					env,
 					timeout: 120_000,
@@ -434,11 +433,14 @@ export function createCliDockerDriver(options: {
 			});
 		},
 		async start(_name, containerId) {
-			await exec(docker, ["start", containerId], { env, timeout: 60_000 });
+			await exec(docker, ["start", "--", containerId], {
+				env,
+				timeout: 60_000,
+			});
 		},
 		async exec(_name, containerId, argv) {
 			try {
-				await exec(docker, ["exec", containerId, ...argv], {
+				await exec(docker, ["exec", "--", containerId, ...argv], {
 					env,
 					timeout: 3_600_000,
 					maxBuffer: 16 * 1024 * 1024,
@@ -462,7 +464,15 @@ export function createCliDockerDriver(options: {
 			await new Promise<void>((resolve, reject) => {
 				const child = spawn(
 					docker,
-					["exec", "-i", containerId, "sh", "-c", `umask 077 && cat > ${path}`],
+					[
+						"exec",
+						"-i",
+						"--",
+						containerId,
+						"sh",
+						"-c",
+						`umask 077 && cat > ${path}`,
+					],
 					{ env, stdio: ["pipe", "ignore", "ignore"] },
 				);
 				const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
@@ -480,7 +490,7 @@ export function createCliDockerDriver(options: {
 		},
 		async execDetached(_name, containerId, argv) {
 			try {
-				await exec(docker, ["exec", "-d", containerId, ...argv], {
+				await exec(docker, ["exec", "-d", "--", containerId, ...argv], {
 					env,
 					timeout: 60_000,
 					maxBuffer: 1024 * 1024,
@@ -491,7 +501,7 @@ export function createCliDockerDriver(options: {
 			}
 		},
 		async rename(containerId, name) {
-			await exec(docker, ["rename", containerId, name], {
+			await exec(docker, ["rename", "--", containerId, name], {
 				env,
 				timeout: 30_000,
 			});
@@ -503,6 +513,7 @@ export function createCliDockerDriver(options: {
 					[
 						"update",
 						...containerResourceArgs(weights, includeBlkio),
+						"--",
 						containerId,
 					],
 					{ env, timeout: 30_000, maxBuffer: 4096 },
@@ -514,11 +525,15 @@ export function createCliDockerDriver(options: {
 				"/sys/fs/cgroup/memory.peak",
 				"/sys/fs/cgroup/memory/memory.max_usage_in_bytes",
 			]) {
-				const output = await exec(docker, ["exec", containerId, "cat", path], {
-					env,
-					timeout: 30_000,
-					maxBuffer: 4096,
-				})
+				const output = await exec(
+					docker,
+					["exec", "--", containerId, "cat", path],
+					{
+						env,
+						timeout: 30_000,
+						maxBuffer: 4096,
+					},
+				)
 					.then(({ stdout }) => stdout)
 					.catch(() => undefined);
 				if (output !== undefined) return memoryPeakMb(output);
@@ -526,13 +541,16 @@ export function createCliDockerDriver(options: {
 			return undefined;
 		},
 		async stop(_name, containerId) {
-			await exec(docker, ["stop", "-t", "30", containerId], {
+			await exec(docker, ["stop", "-t", "30", "--", containerId], {
 				env,
 				timeout: 120_000,
 			});
 		},
 		async remove(_name, containerId) {
-			await exec(docker, ["rm", "-f", containerId], { env, timeout: 120_000 });
+			await exec(docker, ["rm", "-f", "--", containerId], {
+				env,
+				timeout: 120_000,
+			});
 		},
 		async isRunning(_name, containerId) {
 			const { stdout } = await exec(
@@ -541,6 +559,7 @@ export function createCliDockerDriver(options: {
 					"inspect",
 					"-f",
 					"{{if .State.Running}}running{{else}}stopped{{end}}",
+					"--",
 					containerId,
 				],
 				{ env, timeout: 30_000, maxBuffer: 4096 },
@@ -554,6 +573,7 @@ export function createCliDockerDriver(options: {
 					"inspect",
 					"--format",
 					"{{.State.ExitCode}} {{.State.OOMKilled}}",
+					"--",
 					containerId,
 				],
 				{ env, timeout: 30_000, maxBuffer: 4096 },
@@ -568,7 +588,7 @@ export function createCliDockerDriver(options: {
 			try {
 				const { stdout } = await exec(
 					docker,
-					["exec", containerId, "cat", path],
+					["exec", "--", containerId, "cat", path],
 					{
 						env,
 						timeout: 30_000,
@@ -588,7 +608,7 @@ export function createCliDockerDriver(options: {
 		async exists(_name, containerId, path) {
 			if (!/^\/[A-Za-z0-9_./-]+$/.test(path)) throw new Error("invalid path");
 			try {
-				await exec(docker, ["exec", containerId, "test", "-e", path], {
+				await exec(docker, ["exec", "--", containerId, "test", "-e", path], {
 					env,
 					timeout: 30_000,
 					maxBuffer: 4096,
