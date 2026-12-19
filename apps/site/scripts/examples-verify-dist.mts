@@ -3,7 +3,12 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
+import {
+	PathEscapeError,
+	resolveInside,
+} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -32,28 +37,47 @@ const TYPES: MimeByExt = {
 	".md": "text/markdown",
 };
 
+function distFile(dist: string, relative: string): string | undefined {
+	const inside = relative.replace(/^\/+/u, "");
+	if (inside === "") return resolve(dist);
+	try {
+		return resolveInside(dist, inside);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
+}
+
 function serve(dist: string, port: number): Promise<http.Server> {
-	const server = http.createServer((req, res) => {
-		const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
-		let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
-		if (path === "" || path.endsWith("/")) path += "index.html";
-		let file = join(dist, path);
-		if (!existsSync(file) && existsSync(join(dist, path, "index.html")))
-			file = join(dist, path, "index.html");
-		if (!existsSync(file)) {
-			res.writeHead(404, { "content-type": "text/html" });
-			res.end(
-				existsSync(join(dist, "404.html"))
-					? readFileSync(join(dist, "404.html"))
-					: "not found",
-			);
-			return;
-		}
-		res.writeHead(200, {
-			"content-type": TYPES[extname(file)] ?? "application/octet-stream",
-		});
-		res.end(readFileSync(file));
-	});
+	const server = http.createServer(
+		guardLoopbackRequests((req, res) => {
+			const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
+			let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
+			if (path === "" || path.endsWith("/")) path += "index.html";
+			let file = distFile(dist, path);
+			const index = distFile(dist, `${path}/index.html`);
+			if (
+				file !== undefined &&
+				!existsSync(file) &&
+				index !== undefined &&
+				existsSync(index)
+			)
+				file = index;
+			if (file === undefined || !existsSync(file)) {
+				res.writeHead(404, { "content-type": "text/html" });
+				res.end(
+					existsSync(join(dist, "404.html"))
+						? readFileSync(join(dist, "404.html"))
+						: "not found",
+				);
+				return;
+			}
+			res.writeHead(200, {
+				"content-type": TYPES[extname(file)] ?? "application/octet-stream",
+			});
+			res.end(readFileSync(file));
+		}),
+	);
 	return new Promise((ok) =>
 		server.listen(port, "127.0.0.1", () => ok(server)),
 	);
@@ -89,7 +113,7 @@ async function verifyTrials(browser: Browser, width: number) {
 			url.origin !== origin ||
 			request.method() !== "GET" ||
 			!url.pathname.startsWith("/HoBo/") ||
-			!existsSync(join(DIST, url.pathname.slice("/HoBo/".length)))
+			!existsSync(distFile(DIST, url.pathname.slice("/HoBo/".length)) ?? "")
 		) {
 			unexpected.push(url.pathname);
 			return route.abort();

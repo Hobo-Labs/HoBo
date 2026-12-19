@@ -1,4 +1,5 @@
-import { create } from "@bufbuild/protobuf";
+import { create, equals } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 
 import {
 	type BudgetEnvelope,
@@ -8,6 +9,7 @@ import {
 	type HardBlockSignal,
 	type RunnerProviderProfile,
 	type UsageSnapshot,
+	UsageSnapshotSchema,
 } from "./_generated/runner_balancing_pb.js";
 
 export interface LedgerInput {
@@ -59,9 +61,13 @@ function costView(provider: RunnerProviderProfile): CostView {
 }
 
 export function buildCreditLedgerView(input: LedgerInput): CreditLedgerView {
-	const bySnapshot = new Map(
-		input.snapshots.map((snapshot) => [snapshot.providerId, snapshot]),
+	const snapshots = collectUnique(
+		input.snapshots,
+		(snapshot) => snapshot.providerId,
+		(first, second) => equals(UsageSnapshotSchema, first, second),
 	);
+	if (snapshots.kind === "conflict") throw snapshots.error;
+	const bySnapshot = snapshots.entries;
 	const blockedProviders = new Set(
 		(input.hardBlocks ?? [])
 			.filter((signal) => signal.resource === "")

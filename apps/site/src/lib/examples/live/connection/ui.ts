@@ -236,10 +236,10 @@ export function connectionPanel(
 	});
 	signIn.onsubmit = (e) => {
 		e.preventDefault();
-		const input: Record<string, string> = {};
+		const fields: [string, string][] = [];
 		for (const [key, val] of new FormData(signIn))
-			if (val instanceof File) continue;
-			else input[key] = val;
+			if (!(val instanceof File)) fields.push([key, val]);
+		const input: Record<string, string> = Object.fromEntries(fields);
 		signIn.reset();
 		void perform(async () => {
 			const info = await request<{ restored: boolean }>("unlock", input);

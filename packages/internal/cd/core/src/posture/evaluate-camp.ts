@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	effectiveRemediation,
 	evaluatePosture,
@@ -19,6 +20,7 @@ import {
 	type ReconcileObservationRecord,
 } from "../_generated/cd_pb.js";
 import { classifyOwnership, type Ownership } from "./ownership.js";
+import { POSTURE_REASON, PostureJournalError } from "./reasons.js";
 
 const STATE = {
 	compliant: ComplianceState.COMPLIANT,
@@ -88,7 +90,21 @@ export function evaluateCamp(input: CampEvaluationInput): CampEvaluation {
 			remediations: [],
 		};
 	}
-	const rules: PostureRule[] = input.packs.flatMap((pack) => [...pack.rules]);
+	const collected = collectUnique(
+		input.packs,
+		(pack) => pack.pack,
+		(first, second) => first === second,
+	);
+	if (collected.kind === "conflict")
+		throw new PostureJournalError(
+			POSTURE_REASON.packInvalid,
+			`pack ${collected.error.key} is supplied twice with different content`,
+			"bind each posture pack once",
+		);
+	const packByName = collected.entries;
+	const rules: PostureRule[] = [...packByName.values()].flatMap((pack) => [
+		...pack.rules,
+	]);
 	const evaluation = evaluatePosture(rules, {
 		resources: input.observation.resources.map((r) => ({
 			resource: r.resource,
@@ -97,7 +113,6 @@ export function evaluateCamp(input: CampEvaluationInput): CampEvaluation {
 			attributes: { ...r.attributes },
 		})),
 	});
-	const packByName = new Map(input.packs.map((pack) => [pack.pack, pack]));
 	const ruleByKey = new Map(rules.map((rule) => [ruleKey(rule), rule]));
 	const mayEnforce =
 		!input.candidate && input.management !== CampManagement.OBSERVE_ONLY;

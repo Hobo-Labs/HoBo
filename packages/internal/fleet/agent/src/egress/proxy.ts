@@ -50,6 +50,16 @@ const HOP_HEADERS = new Set([
 	"upgrade",
 ]);
 
+function forwardableHeaders(
+	headers: IncomingMessage["headers"],
+): OutgoingHttpHeaders {
+	return Object.fromEntries(
+		Object.entries(headers).filter(
+			([name, value]) => !HOP_HEADERS.has(name) && value !== undefined,
+		),
+	);
+}
+
 export function createEgressProxyFactoryWith(
 	options: Readonly<{
 		fleetAllow: () => readonly string[];
@@ -210,11 +220,11 @@ async function forward(
 		return;
 	}
 	const port = target.port === "" ? (secure ? 443 : 80) : Number(target.port);
-	const headers: OutgoingHttpHeaders = {};
-	for (const [name, value] of Object.entries(req.headers))
-		if (!HOP_HEADERS.has(name) && value !== undefined) headers[name] = value;
-	headers.host = target.host;
-	headers.connection = "close";
+	const headers: OutgoingHttpHeaders = {
+		...forwardableHeaders(req.headers),
+		host: target.host,
+		connection: "close",
+	};
 	const createConnection = () => {
 		const raw = deps.connect(verdict.address, port);
 		track(raw);
@@ -235,11 +245,10 @@ async function forward(
 			createConnection,
 		},
 		(answer) => {
-			const forwarded: OutgoingHttpHeaders = {};
-			for (const [name, value] of Object.entries(answer.headers))
-				if (!HOP_HEADERS.has(name) && value !== undefined)
-					forwarded[name] = value;
-			res.writeHead(answer.statusCode ?? 502, forwarded);
+			res.writeHead(
+				answer.statusCode ?? 502,
+				forwardableHeaders(answer.headers),
+			);
 			answer.pipe(res);
 		},
 	);
