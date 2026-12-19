@@ -2,6 +2,12 @@
 
 import { randomUUID } from "node:crypto";
 import { clone, create } from "@bufbuild/protobuf";
+import {
+	compareInstants,
+	compareSequences,
+	parseInstant,
+	sequence,
+} from "@hobo/core/order";
 import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
@@ -808,7 +814,9 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.get(effect.id);
 			if (activeRow) {
 				const active = this.codec.read(WorkerDeliverySchema, body(activeRow));
-				if (active.expiresAt > now) {
+				if (
+					compareInstants(parseInstant(active.expiresAt), parseInstant(now)) > 0
+				) {
 					if (
 						active.workerId === input.workerId &&
 						active.ownerEpoch === input.ownerEpoch
@@ -903,7 +911,12 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				"worker, owner epoch or fence is stale",
 			);
 		const fence = FenceRow.parse(row);
-		if (fence.expires_at <= this.now())
+		if (
+			compareInstants(
+				parseInstant(fence.expires_at),
+				parseInstant(this.now()),
+			) <= 0
+		)
 			rejectFleet(
 				AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
 				"delivery lease expired",
@@ -1285,7 +1298,10 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					.parse(row);
 				if (
 					current.account_id !== observation.accountId ||
-					observation.sequence <= current.sequence
+					compareSequences(
+						sequence(observation.sequence),
+						sequence(current.sequence),
+					) <= 0
 				)
 					rejectFleet(
 						AssignmentRejectionCode.FLEET_REJECTION_CODE_OBSERVATION_SEQUENCE_REGRESSED,

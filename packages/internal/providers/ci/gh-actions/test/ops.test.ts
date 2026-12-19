@@ -86,7 +86,10 @@ it("retains ownership if the lock helper crashes while its parent is alive", asy
 		try {
 			const added = (await children()).filter((pid) => !before.includes(pid));
 			expect(added).toHaveLength(1);
-			process.kill(-Number(added[0]), "SIGKILL");
+			const helper = Number(added[0]);
+			if (!Number.isSafeInteger(helper) || helper < 2)
+				throw new Error(`ps reported lock helper pid ${added[0]}`);
+			process.kill(-helper, "SIGKILL");
 			await expect(acquirePartitionLock(path)).rejects.toThrow(/locked/);
 		} finally {
 			await lock.release();

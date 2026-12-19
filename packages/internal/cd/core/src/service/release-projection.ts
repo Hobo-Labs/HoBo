@@ -1,4 +1,5 @@
 import type { JsonObject, PositionedEvent, PrincipalRef } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
@@ -617,7 +618,7 @@ export function releaseProjection(
 					step.status === "READY" ||
 					step.status === "HEALTH_BREACH" ||
 					startedAt === undefined ||
-					startedAt > reader.ctx.now() ||
+					compareInstants(instant(startedAt), instant(reader.ctx.now())) > 0 ||
 					(step.startedAt !== 0 && startedAt !== step.startedAt) ||
 					(data.targetId !== undefined && data.targetId !== target.targetId) ||
 					(data.operationId !== undefined &&

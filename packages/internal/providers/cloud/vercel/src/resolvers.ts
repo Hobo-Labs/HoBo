@@ -1893,6 +1893,11 @@ function blobView(
 	options: VercelResolverOptions,
 ): BlobView {
 	const op = "Blob store observation";
+	if (record.type !== "blob")
+		throw unparseable(
+			op,
+			"store type, identity or owner does not match the selected Vercel account",
+		);
 	const id = requiredString(record, "id", op);
 	const name = requiredString(record, "name", op);
 	const region = requiredString(record, "region", op);
@@ -1902,7 +1907,6 @@ function blobView(
 	);
 	if (
 		!/^store_[A-Za-z0-9]+$/u.test(id) ||
-		record.type !== "blob" ||
 		(access !== "private" && access !== "public") ||
 		!options.teamId ||
 		owners.length === 0 ||

@@ -1,5 +1,6 @@
 import { createSign } from "node:crypto";
 import { z } from "zod";
+import { compareEntryKeys } from "./entry-order.js";
 import { createGithubAppManifest } from "./onboarding.js";
 
 const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -74,7 +75,7 @@ async function verifyGithubApp(
 	const expectedPermissions = Object.entries(expected.defaultPermissions);
 	if (organizationRunners)
 		expectedPermissions.push(["organization_self_hosted_runners", "write"]);
-	expectedPermissions.sort();
+	expectedPermissions.sort(compareEntryKeys);
 	const expectedEvents = [...expected.defaultEvents].sort();
 	function check(app: z.infer<typeof App>) {
 		const external = new URL(app.external_url);
@@ -88,7 +89,7 @@ async function verifyGithubApp(
 			external.hash ||
 			external.username ||
 			external.password ||
-			JSON.stringify(Object.entries(app.permissions).sort()) !==
+			JSON.stringify(Object.entries(app.permissions).sort(compareEntryKeys)) !==
 				JSON.stringify(expectedPermissions) ||
 			JSON.stringify([...app.events].sort()) !== JSON.stringify(expectedEvents)
 		)

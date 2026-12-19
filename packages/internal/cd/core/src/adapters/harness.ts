@@ -5,6 +5,7 @@ import {
 	toJson,
 } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	FeatureFlagStore,
 	OpenDeliveryEngine,
@@ -255,7 +256,11 @@ export function createHarnessRolloutEngine(
 			cached?.seq,
 		)) {
 			requireRolloutCommand(event);
-			if (!cached || event.seq > cached.seq) events.push(event);
+			if (
+				!cached ||
+				compareSequences(sequence(event.seq), sequence(cached.seq)) > 0
+			)
+				events.push(event);
 		}
 		if (events.length === 0) return cached;
 		const instance = cached ?? fresh();
