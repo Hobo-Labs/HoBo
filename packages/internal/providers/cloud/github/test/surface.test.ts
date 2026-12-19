@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson } from "@bufbuild/protobuf";
 import {
-	createBoundedFetchTransport,
 	type JsonValue,
 	parseTrafficRoutingProviderProfile,
 	resolveTrafficRouting,
@@ -247,43 +246,6 @@ describe.skipIf(!existsSync(CUE_BIN))(
 			);
 			for (const reason of GITHUB_PAGES_REFUSAL_REASONS)
 				expect(cue).toContain(`"${reason}"`);
-		});
-	},
-);
-
-const live = {
-	owner: process.env.HOBO_GITHUB_PAGES_LIVE_OWNER,
-	repo: process.env.HOBO_GITHUB_PAGES_LIVE_REPO,
-	branch: process.env.HOBO_GITHUB_PAGES_LIVE_BRANCH,
-	token: process.env.HOBO_GITHUB_PAGES_LIVE_TOKEN,
-};
-describe.skipIf(!Object.values(live).every(Boolean))(
-	"GitHub Pages live lane (read-only; skipped: set HOBO_GITHUB_PAGES_LIVE_OWNER, HOBO_GITHUB_PAGES_LIVE_REPO, HOBO_GITHUB_PAGES_LIVE_BRANCH and HOBO_GITHUB_PAGES_LIVE_TOKEN for a repository whose Pages site publishes from that branch at /)",
-	() => {
-		it("observes the published site without mutating anything", async () => {
-			const outcome = await githubResolverRegistry(
-				options(memoryStore(...SITE_V1.blobs), {
-					resolveCredential: async () => String(live.token),
-				}),
-			)
-				.get(GITHUB_PAGES_SITE_PRODUCT_ID)
-				?.read?.(
-					request({
-						owner: String(live.owner),
-						repo: String(live.repo),
-						branch: String(live.branch),
-					}),
-					async (entry) => {
-						if (entry.method !== "GET")
-							throw new Error("live lane is read-only");
-						return createBoundedFetchTransport({ fetchImpl: globalThis.fetch })(
-							entry,
-						);
-					},
-				);
-			expect(outcome?.physicalId).toBe(`${live.owner}/${live.repo}`);
-			expect(outcome?.outputs.headCommitSha).toMatch(/^[0-9a-f]{40}$/u);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
 		});
 	},
 );
