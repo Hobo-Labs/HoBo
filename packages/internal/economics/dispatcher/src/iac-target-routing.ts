@@ -1,4 +1,5 @@
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	areBoundedPricingInputs,
 	compareDecimal,
@@ -23,7 +24,6 @@ import {
 	ownDataFields,
 	uninspectable,
 } from "./iac-untrusted.js";
-import { compareCodeUnits } from "./order.js";
 
 export interface IacPricingCandidate {
 	readonly workloadRef: string;

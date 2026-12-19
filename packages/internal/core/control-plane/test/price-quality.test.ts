@@ -1,9 +1,12 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
 import {
 	assessCostObjective,
 	classifyPriceQuality,
 	compareCatalogDecimals,
+	compareCatalogPrices,
+	type DeclaredCost,
 	type PricedCandidate,
 } from "../src/planner/price-quality.js";
 
@@ -291,5 +294,61 @@ describe("assessCostObjective", () => {
 		const before = structuredClone(input);
 		assessCostObjective(input);
 		expect(input).toEqual(before);
+	});
+});
+
+describe("catalog price order laws", () => {
+	const catalogDecimals = fc
+		.record({
+			integer: fc.oneof(
+				fc.constantFrom("0", "1", "9", "10"),
+				fc.bigInt({ min: 0n, max: 10n ** 20n }).map(String),
+			),
+			fraction: fc.stringMatching(/^[0-9]{0,4}$/u),
+		})
+		.map(({ integer, fraction }) =>
+			fraction === "" ? integer : `${integer}.${fraction}`,
+		);
+
+	function decimalValue(text: string): string {
+		const [integer = "", fraction = ""] = text.split(".");
+		const trimmed = fraction.replace(/0+$/u, "");
+		return trimmed === "" ? integer : `${integer}.${trimmed}`;
+	}
+
+	it("compareCatalogDecimals is a total order on decimal value", () => {
+		assertTotalOrder(
+			(left: string, right: string) =>
+				compareCatalogDecimals(left, right) ?? Number.NaN,
+			catalogDecimals,
+			{ equals: (left, right) => decimalValue(left) === decimalValue(right) },
+		);
+	});
+
+	const declaredCosts = fc.record({
+		sku: fc.constantFrom("sku", " "),
+		unit: fc.constantFrom("hour", "unknown"),
+		marginalPrice: fc.oneof(
+			catalogDecimals,
+			fc.constantFrom("", "abc", "-1", "01"),
+		),
+		pricingStatus: fc.constantFrom(
+			undefined,
+			"unknown",
+			"estimate",
+			"verified-zero",
+		),
+	});
+
+	function priceKey(cost: DeclaredCost): string {
+		return classifyPriceQuality(cost) === "priced"
+			? decimalValue(cost.marginalPrice)
+			: "not-priced";
+	}
+
+	it("compareCatalogPrices is a total order on priced amount, with every unpriced or unparseable cost tied last", () => {
+		assertTotalOrder(compareCatalogPrices, declaredCosts, {
+			equals: (left, right) => priceKey(left) === priceKey(right),
+		});
 	});
 });
