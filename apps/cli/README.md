@@ -1101,7 +1101,9 @@ directory whose entries link to this repository. The launcher refuses a checkout
 nested under another one ("HoBo MCP cannot select a nested Git checkout."), so the
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
-covers that refusal.
+covers that refusal. When the server exits before it answers, the failure quotes
+the last 4000 characters of its stderr, so a CI run names the reason, such as that
+refusal when the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
