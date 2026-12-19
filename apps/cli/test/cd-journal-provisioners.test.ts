@@ -2,6 +2,8 @@ import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
+	type OnePasswordItem,
+	type OnePasswordSdkClient,
 	onePasswordBinding,
 } from "@hobo/secrets-1password";
 import {
@@ -17,7 +19,6 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { describe, expect, it, vi } from "vitest";
-import { createFake1Password } from "../../../packages/internal/providers/secrets/1password/test/support/fake-1password.js";
 import {
 	createFakeInfisical,
 	fakeJwt,
@@ -107,6 +108,63 @@ function secretsManager() {
 		}),
 	};
 	return { client, secrets };
+}
+
+function onePasswordVault() {
+	const items = new Map<
+		string,
+		Readonly<{ item: OnePasswordItem; createdAt: string }>
+	>();
+	let clock = Date.parse("2026-12-07T00:00:00Z");
+	let ids = 0;
+	const stored = (vaultId: string, id: string) => {
+		const entry = items.get(id);
+		if (entry === undefined || entry.item.vaultId !== vaultId)
+			throw new Error("item not found");
+		return entry;
+	};
+	const client: OnePasswordSdkClient = {
+		items: {
+			list: async (vaultId) =>
+				[...items.values()]
+					.filter(({ item }) => item.vaultId === vaultId)
+					.map(({ item, createdAt }) => ({
+						id: item.id,
+						title: item.title,
+						vaultId,
+						createdAt,
+					})),
+			get: async (vaultId, id) => structuredClone(stored(vaultId, id).item),
+			create: async ({ category, vaultId, title, fields }) => {
+				clock += 1000;
+				ids += 1;
+				const item: OnePasswordItem = {
+					id: `item${String(ids).padStart(22, "0")}`,
+					title,
+					category,
+					vaultId,
+					fields: structuredClone(fields),
+					version: 1,
+				};
+				items.set(item.id, { item, createdAt: new Date(clock).toISOString() });
+				return structuredClone(item);
+			},
+			put: async (item) => {
+				const entry = stored(item.vaultId, item.id);
+				const updated = {
+					...structuredClone(item),
+					version: entry.item.version + 1,
+				};
+				items.set(item.id, { ...entry, item: updated });
+				return structuredClone(updated);
+			},
+			delete: async (vaultId, id) => {
+				stored(vaultId, id);
+				items.delete(id);
+			},
+		},
+	};
+	return client;
 }
 
 const fixtureClaims = (store: OpenedSecretStore) =>
@@ -212,10 +270,10 @@ describe("the CD journal provisioner", () => {
 			vaultId: "abcdefghijklmnopqrstuvwxyz",
 			authMode: "service-account",
 		});
-		const vault = createFake1Password(binding.vaultId);
+		const client = onePasswordVault();
 		await expectOneDatabase(() => ({
 			id: "1password",
-			port: createOnePasswordSecretsPort({ client: vault.client, binding }),
+			port: createOnePasswordSecretsPort({ client, binding }),
 			reference: (name) => `op://fixture/${name}`,
 		}));
 	});
