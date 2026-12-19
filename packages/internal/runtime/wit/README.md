@@ -64,7 +64,7 @@ those imports through their host.
 - `wit/deps/hobo-*` — first-party interface packages (`hobo:runtime`, queue, scheduler, blob-events).
 - `wit/deps/wasi-*` — vendored `wasi:*` WIT sources with SHA-256 pins recorded in `wit-lock.json`.
 - `wit-lock.json` — schema `hobo.wit-toolchain-lock/v1`; exact toolchain floor per ADR-0085.
-- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`).
+- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`). A generated file with no import or export ends in an `export {};` line so it stays a module.
 - A staged `local-services` world generates type-only package exports for the pinned
   `@hobo/runtime-wit/wasi-keyvalue-store` and `@hobo/runtime-wit/wasi-blobstore` subsets used by
   local test services. These are the vendored interfaces, not the full WASI APIs.
@@ -99,7 +99,8 @@ roundtrip parity check likewise parses generated binding surfaces into derived c
 records rather than validating raw text. Wire forms for the lock, pins, surfaces, and parity
 reports live in `data-models/` as protobuf with CUE constraints. Compat-floor
 versions are read as own properties of the lock, so an inherited name never
-counts as a pinned version.
+counts as a pinned version. `extractWitContract` and `buildComponentManifest` build the
+normalized interface map with `Object.fromEntries`, so an interface name stays data.
 
 `surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
 are not orderings, so they no longer carry a `compare` name.

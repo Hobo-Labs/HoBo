@@ -153,6 +153,15 @@ describe("Agent37 offline fake", () => {
 		);
 	});
 
+	it("keeps a metadata key named __proto__ as data", async () => {
+		const created = await createInstance(fake, {
+			metadata: JSON.parse('{"__proto__":"x"}'),
+		});
+		expect(JSON.stringify(field(created.body, "metadata"))).toBe(
+			'{"__proto__":"x"}',
+		);
+	});
+
 	it("rejects wrong and missing credentials on both planes", async () => {
 		const wrongKey = generateAgent37TestApiKey();
 		expect(

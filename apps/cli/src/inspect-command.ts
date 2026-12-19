@@ -66,6 +66,23 @@ export function createInspectCommand(
 					deploymentId,
 				);
 				if (!graphRow) {
+					const { readLocalDeployment } = await import("./local-deployment.js");
+					const local = await readLocalDeployment(projectDir);
+					if (local)
+						return {
+							ok: true,
+							status: "local",
+							code: "HOBO_OK",
+							message: `hobo inspect graph: ${local.bindleName} runs locally at ${local.primaryUrl}; the topology graph is recorded for Yard deployments.`,
+							data: {
+								command: "inspect",
+								mode: "graph",
+								deploymentId,
+								found: false,
+								local: true,
+								primaryUrl: local.primaryUrl,
+							},
+						};
 					return {
 						ok: true,
 						status: "no_history",
@@ -139,6 +156,32 @@ export function createInspectCommand(
 			};
 
 			if (!row) {
+				const { readLocalDeployment } = await import("./local-deployment.js");
+				const local = await readLocalDeployment(projectDir);
+				if (local) {
+					emitProgress(`${local.bindleName}: running at ${local.primaryUrl}`);
+					return {
+						ok: true,
+						status: "deployed",
+						code: "HOBO_OK",
+						message: `hobo inspect: ${local.bindleName} is running locally at ${local.primaryUrl}`,
+						data: {
+							command: "inspect",
+							deploymentId,
+							found: true,
+							mode: "local",
+							deploymentStatus: "deployed",
+							bindleName: local.bindleName,
+							primaryUrl: local.primaryUrl,
+							providerId: local.providerId,
+							campId: local.campId,
+							brokerId: local.brokerId,
+							componentHost: local.componentHost,
+							startedAt: local.startedAt,
+							...namedEndpointsPayload,
+						},
+					};
+				}
 				return {
 					ok: true,
 					status: "no_history",

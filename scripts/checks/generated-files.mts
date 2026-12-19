@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { isSchemaToolsOutput } from "./generated-output-paths.mts";
 
 const staged = spawnSync(
 	"git",
@@ -50,11 +51,7 @@ const relayOfferInput = files.some(
 if (relayOfferInput && generated.every((file) => file === relayOffers))
 	process.exit(0);
 
-const protobufOutputs = generated.every((file) =>
-	/^(?:packages\/internal\/(?:providers\/)?[^/]+\/[^/]+|packages\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
-		file,
-	),
-);
+const protobufOutputs = generated.every(isSchemaToolsOutput);
 if (protobufOutputs) {
 	const check = spawnSync(
 		process.execPath,

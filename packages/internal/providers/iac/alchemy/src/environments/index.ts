@@ -96,13 +96,10 @@ export function createOwnerStoreConfigLayer(
 				options.perStageKeys !== undefined
 					? { ...options.keys, ...options.perStageKeys(stage) }
 					: options.keys;
-			const resolvedEntries: Record<string, string> = {};
-			if (options.nonSecretValues !== undefined) {
-				Object.assign(resolvedEntries, options.nonSecretValues);
-			}
-			if (options.perStageNonSecretValues !== undefined) {
-				Object.assign(resolvedEntries, options.perStageNonSecretValues(stage));
-			}
+			const resolvedEntries: Array<[string, string]> = [
+				...Object.entries(options.nonSecretValues ?? {}),
+				...Object.entries(options.perStageNonSecretValues?.(stage) ?? {}),
+			];
 			for (const [configKey, locator] of Object.entries(mapping)) {
 				const validatedLocator = parseOwnerCredentialLocator(locator);
 				const secretValue = yield* Effect.tryPromise({
@@ -122,9 +119,11 @@ export function createOwnerStoreConfigLayer(
 						message: `owner credential ${validatedLocator} resolved empty`,
 					});
 				}
-				resolvedEntries[configKey] = secretValue;
+				resolvedEntries.push([configKey, secretValue]);
 			}
-			return ConfigProvider.layer(ConfigProvider.fromUnknown(resolvedEntries));
+			return ConfigProvider.layer(
+				ConfigProvider.fromUnknown(Object.fromEntries(resolvedEntries)),
+			);
 		}),
 	);
 }
