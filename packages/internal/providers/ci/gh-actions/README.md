@@ -701,8 +701,9 @@ accepted only if its family was signed in at or after the owner account's
 sign-in time, never the token's own issue time, so a sign-in started before a
 sign-out cannot outlive it by redeeming or refreshing. Losing ownership still
 ends every refresh at the next recheck. The documents are `relay_mcp_oauth.proto` with
-`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
-a fake GitHub through to an MCP request, and
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow
+through to an MCP request, with GitHub answered from
+`contracts/github-relay-owner-sign-in.pact.json` over `pactBackedTransport`, and
 `contracts/github-org-admin-recheck.pact.json` pins the membership read.
 GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
 among its callback URLs: the manifest HoBo prefills lists it, and an App
