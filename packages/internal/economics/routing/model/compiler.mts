@@ -6,7 +6,11 @@ import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified:
-	| (() => { declarations: string; terms: Map<string, string> })
+	| (() => {
+			declarations: string;
+			baselineGuard: string;
+			terms: Map<string, string>;
+	  })
 	| undefined;
 export function verifyCompiler() {
 	if (verified) return verified();
@@ -311,7 +315,7 @@ const latency = $latency;
 (push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
 		answers.push("unsat", "sat");
 	}
-	admissionProof(holes, terms.get("admission"));
+	const baselineGuard = admissionProof(holes, terms.get("admission"));
 	deepStrictEqual(holes.size, 0);
 	const collections = read("Collections.smt2");
 	lines.push("(push)", collections, "(pop)");
@@ -396,6 +400,6 @@ const latency = $latency;
 		"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
 	);
 
-	verified = () => ({ declarations, terms: new Map(terms) });
+	verified = () => ({ declarations, baselineGuard, terms: new Map(terms) });
 	return verified();
 }
