@@ -2,6 +2,11 @@ import path from "node:path";
 
 import { UsageError } from "./errors.js";
 import {
+	parseSecretSource,
+	refuseSecretOnCommandLine,
+	STANDARD_INPUT_SECRET_SOURCE,
+} from "./secret-source.js";
+import {
 	acceptedOptions,
 	resolveSubcommand,
 	type SubcommandOptions,
@@ -48,7 +53,7 @@ export interface CliFlags {
 	readonly brokerUri: string | null;
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
-	readonly token: string | null;
+	readonly tokenFile?: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -117,7 +122,7 @@ export function parseArgv(
 		brokerUri: null,
 		anonymous: false,
 		temporary: false,
-		token: null,
+		tokenFile: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -184,7 +189,7 @@ export function parseArgv(
 					index = taken;
 					continue;
 				}
-				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(token))
+				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(optionName(token)))
 					throw unknownOption(token, verb);
 			}
 			index = parseOption(argv, index, flags, verb);
@@ -276,7 +281,11 @@ function takeSubcommandOption(
 	const equals = token.indexOf("=");
 	const name = token.slice(2, equals === -1 ? undefined : equals);
 	const kind = verbTable.options.get(name);
-	if (kind === undefined) return undefined;
+	if (kind === undefined) {
+		if (verbTable.options.get(`${name}-file`) === "secret")
+			throw refuseSecretOnCommandLine(`--${name}`, `--${name}-file`);
+		return undefined;
+	}
 	if (kind === "switch") {
 		if (equals !== -1)
 			throw new UsageError(`Option "--${name}" takes no value.`, [
@@ -284,6 +293,16 @@ function takeSubcommandOption(
 			]);
 		into.set(name, true);
 		return index;
+	}
+	if (kind === "secret") {
+		const raw =
+			equals === -1
+				? argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
+					? STANDARD_INPUT_SECRET_SOURCE
+					: takeValue(argv, index, token)
+				: token.slice(equals + 1);
+		into.set(name, parseSecretSource(`--${name}`, raw));
+		return equals === -1 ? index + 1 : index;
 	}
 	if (equals === -1) {
 		into.set(name, takeValue(argv, index, token));
@@ -318,22 +337,25 @@ function parseOption(
 	flags: MutableParserFlags,
 	verb: string | null,
 ): number {
-	const token = argv[index];
-	if (token === undefined) {
+	const argument = argv[index];
+	if (argument === undefined) {
 		return index;
 	}
 
-	if (token.startsWith("--logout="))
+	if (argument.startsWith("--logout="))
 		throw new UsageError("--logout takes no value.");
-	switch (token) {
+	const name = optionName(argument);
+	if (name !== argument)
+		return parseInlineOption(argv, index, flags, verb, name);
+	switch (argument) {
 		case "--json":
 			flags.json = true;
 			return index;
 		case "--camp":
-			flags.camp = takeValue(argv, index, token);
+			flags.camp = takeValue(argv, index, argument);
 			return index + 1;
 		case "--cwd":
-			flags.cwd = path.resolve(takeValue(argv, index, token));
+			flags.cwd = path.resolve(takeValue(argv, index, argument));
 			return index + 1;
 		case "--verbose":
 			flags.verbose = true;
@@ -346,7 +368,7 @@ function parseOption(
 			flags.help = true;
 			return index;
 		case "--to":
-			flags.to = takeValue(argv, index, token);
+			flags.to = takeValue(argv, index, argument);
 			return index + 1;
 		case "--rollback":
 			flags.rollback = true;
@@ -355,13 +377,13 @@ function parseOption(
 			flags.seed = true;
 			return index;
 		case "--restore":
-			flags.restore = takeValue(argv, index, token);
+			flags.restore = takeValue(argv, index, argument);
 			return index + 1;
 		case "--strategy":
-			flags.strategy = takeValue(argv, index, token);
+			flags.strategy = takeValue(argv, index, argument);
 			return index + 1;
 		case "--target":
-			flags.target = takeValue(argv, index, token);
+			flags.target = takeValue(argv, index, argument);
 			return index + 1;
 		case "--check":
 			flags.check = true;
@@ -371,7 +393,7 @@ function parseOption(
 			return index;
 		case "-t":
 		case "--template":
-			flags.template = takeValue(argv, index, token);
+			flags.template = takeValue(argv, index, argument);
 			return index + 1;
 		case "--force":
 			flags.force = true;
@@ -380,10 +402,19 @@ function parseOption(
 			flags.hold = true;
 			return index;
 		case "--runtime":
-			flags.runtime = takeValue(argv, index, token);
+			flags.runtime = takeValue(argv, index, argument);
 			return index + 1;
+		case "--token":
+			if (verb === "claim")
+				throw new UsageError(
+					"--token is refused: a claim token never goes on a command line.",
+					[
+						"Save the claim token to a file readable only by you and pass --token-file <path>, or pass --token-file - and paste it on standard input.",
+					],
+				);
+			throw unknownOption(argument, verb);
 		default:
-			return parseVerbScopedOption(argv, index, flags, verb, token);
+			return parseVerbScopedOption(argv, index, flags, verb, argument);
 	}
 }
 
@@ -406,6 +437,7 @@ type VerbScopedOption =
 			verbs: readonly string[];
 			key: ValueOptionKey;
 			value: true;
+			standardInput?: true;
 			validate?: (value: string) => void;
 	  }>
 	| Readonly<{
@@ -493,7 +525,10 @@ const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
 	["--broker-uri", { verbs: UP_CLAIM_LOGIN, key: "brokerUri", value: true }],
 	["--anonymous", { verbs: ["up"], key: "anonymous", value: false }],
 	["--temporary", { verbs: ["up"], key: "temporary", value: false }],
-	["--token", { verbs: ["claim"], key: "token", value: true }],
+	[
+		"--token-file",
+		{ verbs: ["claim"], key: "tokenFile", value: true, standardInput: true },
+	],
 ]);
 
 function parseVerbScopedOption(
@@ -507,13 +542,46 @@ function parseVerbScopedOption(
 	if (option === undefined || verb === null || !option.verbs.includes(verb))
 		throw unknownOption(token, verb);
 	if (option.value) {
-		const value = takeValue(argv, index, token);
+		const value =
+			option.standardInput && argv[index + 1] === "-"
+				? "-"
+				: takeValue(argv, index, token);
 		option.validate?.(value);
 		flags[option.key] = value;
 		return index + 1;
 	}
 	option.validate?.(flags);
 	flags[option.key] = option.set ?? true;
+	return index;
+}
+
+function optionName(token: string): string {
+	const equals = token.startsWith("--") ? token.indexOf("=") : -1;
+	return equals === -1 ? token : token.slice(0, equals);
+}
+
+function parseInlineOption(
+	argv: readonly string[],
+	index: number,
+	flags: MutableParserFlags,
+	verb: string | null,
+	name: string,
+): number {
+	const value = (argv[index] ?? "").slice(name.length + 1);
+	if (value === "")
+		throw new UsageError(`Option "${name}" requires a value.`, [
+			`Provide a value immediately after ${name}=.`,
+		]);
+	const expanded = [
+		...argv.slice(0, index),
+		name,
+		value,
+		...argv.slice(index + 1),
+	];
+	if (parseOption(expanded, index, flags, verb) === index)
+		throw new UsageError(`Option "${name}" takes no value.`, [
+			`Pass ${name} on its own.`,
+		]);
 	return index;
 }
 

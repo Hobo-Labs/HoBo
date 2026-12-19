@@ -60,6 +60,37 @@ describe("residual secrets isolation", () => {
 			}).kind,
 		).toBe("memory-fixture");
 	});
+	it("keeps config field names that match Object.prototype members as data", async () => {
+		const fixture = await createContractAssertedConfigFixtures(
+			{
+				kind: "config-schema",
+				schemaVersion: "hobo.config-schema/v1",
+				schemaHash: "sha256:prototype-names",
+				fields: {
+					constructor: {
+						kind: "config-field",
+						type: "string",
+						required: false,
+						sensitivity: "public",
+						source: "camp-value",
+						defaultValue: "camp-default",
+					},
+					["__proto__"]: {
+						kind: "config-field",
+						type: "string",
+						required: true,
+						sensitivity: "sensitive",
+						source: "bound-resource",
+					},
+				},
+			},
+			{ stationId: "prototype-names" },
+		);
+		expect(Object.hasOwn(fixture.campValues, "constructor")).toBe(true);
+		expect(fixture.campValues.constructor).toBe("camp-default");
+		expect(Object.hasOwn(fixture.boundTokens, "__proto__")).toBe(true);
+		expect(Object.getPrototypeOf(fixture.boundTokens)).toBeNull();
+	});
 	it("agent/events never receive residual material", async () => {
 		const port = createMemorySecretsPort();
 		await port.put("SERVICE_TOKEN", "residual-material-should-not-leak");
@@ -96,5 +127,22 @@ describe("residual secrets isolation", () => {
 			events: resolved.events,
 		});
 		expect(conf.ok).toBe(true);
+	});
+
+	it("keeps a __proto__ config field as data", async () => {
+		const resolved = await resolveConfigSchema({
+			tenant: "iso",
+			schema: {
+				kind: "config-schema",
+				schemaVersion: "hobo.config-schema/v1",
+				schemaHash: "sha256:iso",
+				fields: JSON.parse(
+					'{"__proto__":{"kind":"config-field","name":"__proto__","type":"string","required":true,"sensitivity":"public","source":"camp-value","defaultValue":"on"}}',
+				),
+			},
+			secretsPort: createMemorySecretsPort(),
+		});
+		expect(Object.keys(resolved.entries)).toEqual(["__proto__"]);
+		expect(Object.keys(resolved.agentView)).toEqual(["__proto__"]);
 	});
 });
