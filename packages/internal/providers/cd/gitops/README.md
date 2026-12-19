@@ -7,7 +7,7 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 only from the engine's own status API.
 
 Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). The
-Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher.
+Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher. `createPublisherRegistry` throws `gitops-publisher-duplicate` when two different publishers share one name; the same publisher listed twice is registered once.
 
 ## Layout written to Git
 
@@ -27,6 +27,10 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 - Operators bootstrap **one** root app (Argo CD app-of-apps) or root Flux
   `Kustomization` over `<path_prefix>`; HoBo never calls the engine's write
   API (pull, not push).
+- `yaml-scalar` updates write a key or string value as a plain scalar only when
+  it is a simple name; anything else (a colon, `#`, a reserved word, any
+  non-ASCII) is written by `quoteYamlString` from `@hobo/core/source-literals`
+  as a double-quoted scalar, so a key path cannot add structure to the file.
 
 ## Architecture
 
@@ -115,7 +119,7 @@ with Node loading the installed Alchemy modules directly.
 
 In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alchemy/domain/cd`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
 
-- **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`).
+- **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`). `applyJsonPathUpdate` copies each JSON object with `Object.fromEntries`, dropping only the forbidden keyPath segments.
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
 - **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.

@@ -54,6 +54,7 @@ import type {
 	StreamFilter,
 	Subscription,
 } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	POSTGRES_FLEET_LOCK_CLASS,
 	type PostgresBackend,
@@ -77,7 +78,6 @@ import {
 	readCurrentAssignment,
 } from "@hobo/fleet-core/assignment";
 import pg from "pg";
-
 import { POSTGRES_STORE_DEFAULTS, parsePostgresStoreConfig } from "./config.js";
 import { StoragePostgresError } from "./errors.js";
 import {
@@ -211,15 +211,17 @@ function unavailable(message: string): StoragePostgresError {
 export function createPostgresFleetEventStore(
 	options: PostgresFleetEventStoreOptions,
 ): PostgresFleetEventStore {
-	if (
-		new Set([...options.members, ...(options.witnesses ?? [])].map((m) => m.id))
-			.size !==
-		options.members.length + (options.witnesses?.length ?? 0)
-	)
+	const fleetById = collectUnique(
+		[...options.members, ...(options.witnesses ?? [])],
+		(member) => member.id,
+		() => false,
+	);
+	if (fleetById.kind === "conflict")
 		throw new StoragePostgresError(
 			"invalid-config",
-			"every member and witness needs its own id",
+			`every member and witness needs its own id; ${fleetById.error.key} is used twice`,
 		);
+	const memberIds = new Set(options.members.map((member) => member.id));
 	if (options.members.length === 0)
 		throw new StoragePostgresError(
 			"invalid-config",
@@ -276,7 +278,6 @@ export function createPostgresFleetEventStore(
 					},
 					executor: executorOf,
 				});
-	const memberById = new Map(options.members.map((m) => [m.id, m]));
 
 	const registerTable = `${quoteSchema(schemaName)}.${layout.assignmentTable}`;
 	const fenceWrite = async (client: PgClientLike, id: string) => {
@@ -298,7 +299,8 @@ export function createPostgresFleetEventStore(
 		const existing = stores.get(id);
 		if (existing !== undefined) return existing;
 		const pool = pools.get(id);
-		if (pool === undefined || !memberById.has(id))
+		const member = memberIds.has(id) ? fleetById.entries.get(id) : undefined;
+		if (pool === undefined || member === undefined)
 			throw unavailable(`the register names ${id}, which is not a member`);
 		const store = createPostgresEventStore({
 			config: {
@@ -318,7 +320,7 @@ export function createPostgresFleetEventStore(
 			listener: () =>
 				createPgListener(
 					parsePostgresStoreConfig({
-						connectionString: memberById.get(id)?.connectionString ?? "",
+						connectionString: member.connectionString,
 						schema,
 					}),
 				),

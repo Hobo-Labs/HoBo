@@ -25,6 +25,8 @@ pnpm --filter @hobo/ci-cf local:run \
 Put dependency installation and your checks in ordered steps. The default image
 includes Node/npm; pass `--dockerfile /absolute/path/to/Dockerfile` to extend the
 pinned Sandbox image with your project's toolchain **before preparation**.
+Preparation appends one `COPY` line for the source archive as its own line
+after your Dockerfile's trimmed text.
 
 `local:run` prepares committed source, starts its private local runtime, submits
 one native Workflow, waits for its actual terminal result, verifies artifact

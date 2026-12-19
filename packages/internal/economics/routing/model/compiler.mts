@@ -25,8 +25,10 @@ function unique(ids) {
         throw new RangeError("duplicate routing identifier");
 }
 function parseResourceIndex(n) {
-    const resources = new Map(n.resources.map((r) => [r.id, r]));
     unique(n.resources.map((r) => r.id));
+    const resources = new Map();
+    for (const r of n.resources)
+        resources.set(r.id, r);
     unique(n.demands.map((d) => d.id));
     unique(n.events.map((e) => e.id));
     if ($baseline)

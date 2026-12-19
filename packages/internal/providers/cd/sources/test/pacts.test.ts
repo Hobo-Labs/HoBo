@@ -93,10 +93,10 @@ function assertMatches(contract: PactRequest, request: TransportRequest): void {
 	expect(request.method).toBe(contract.method);
 	expect(url.pathname).toBe(contract.path);
 	if (contract.query) {
-		const actual: Record<string, string[]> = {};
+		const actual = new Map<string, string[]>();
 		for (const [key, value] of url.searchParams)
-			actual[key] = [...(actual[key] ?? []), value];
-		expect(actual).toEqual(contract.query);
+			actual.set(key, [...(actual.get(key) ?? []), value]);
+		expect(Object.fromEntries(actual)).toEqual(contract.query);
 	}
 	const headers = Object.fromEntries(
 		Object.entries(request.headers).map(([key, value]) => [

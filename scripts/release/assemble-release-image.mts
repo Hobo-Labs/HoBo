@@ -14,6 +14,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import {
+	checkNonNegativeInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
+import {
 	assembleOciImage,
 	readBaseImage,
 	UnsupportedDockerfile,
@@ -115,7 +120,16 @@ export async function assembleReleaseImage(
 ): Promise<string> {
 	const env = input.env ?? process.env;
 	const cacheDir = releaseOciCacheDir(env);
-	const epoch = Number(env.SOURCE_DATE_EPOCH?.trim() || "0");
+	const epoch = inputOrDefault(
+		"SOURCE_DATE_EPOCH",
+		readEnvironment(
+			env,
+			"SOURCE_DATE_EPOCH",
+			checkNonNegativeInteger,
+			"number",
+		),
+		0,
+	);
 	const outDir = candidateLayoutDir(input.imageId, cacheDir);
 	const image = await assembleOciImage({
 		dockerfile: input.dockerfile,

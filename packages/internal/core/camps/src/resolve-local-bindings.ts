@@ -32,12 +32,12 @@ export async function resolveLocalBindings(
 		);
 	}
 
-	const env: Record<string, string> = {};
+	const env = new Map<string, string>();
 	for (const resource of Object.values(manifest.resources)) {
 		for (const [key, value] of Object.entries(resource.env ?? {})) {
 			const match = LAZY_TOKEN_PATTERN.exec(value);
 			if (!match) {
-				env[key] = value;
+				env.set(key, value);
 				continue;
 			}
 			const [, tokenResourceId, property] = match;
@@ -45,11 +45,11 @@ export async function resolveLocalBindings(
 				parseResourceId(must(tokenResourceId)),
 				must(property),
 			);
-			env[key] = binding.value;
+			env.set(key, binding.value);
 		}
 	}
 
-	return Object.freeze(env);
+	return Object.freeze(Object.fromEntries(env));
 }
 
 export function canonicalManifestHash(manifest: WiringManifest): string {

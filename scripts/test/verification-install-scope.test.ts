@@ -638,3 +638,39 @@ test("plans a stack top's pull request against its main merge base", () => {
 		process.env = saved;
 	}
 });
+
+test("installs schema-tools for an affected package whose schema check runs it", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const calculator = workspaces.find(
+		(entry) => entry.name === "@hobo/economics-calculator",
+	);
+	assert.ok(calculator);
+	const lanes = {
+		mode: "filtered" as const,
+		filters: [`--filter=./${calculator.dir}`],
+	};
+	const schemaCheck = {
+		"test:schema":
+			"pnpm --dir ../../../.. exec node tools/schema-tools/src/cli.ts --check",
+	};
+	assert.ok(
+		affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			(dir) => (dir === calculator.dir ? schemaCheck : {}),
+		)?.includes("@hobo/schema-tools"),
+	);
+	assert.ok(
+		!affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			() => ({
+				lint: "biome check",
+			}),
+		)?.includes("@hobo/schema-tools"),
+	);
+});

@@ -13,6 +13,7 @@ import {
 	deploymentTransitionStarted,
 } from "../events.js";
 import type { CredentialBroker, Executor } from "../executor/executor.js";
+import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan } from "../plan-types.js";
 import { currentFenceToken } from "../store/index.js";
 import {
@@ -76,7 +77,7 @@ function reverseDependencyOrder(
 			s === "Destroyed"
 		);
 	};
-	const byName = new Map(plan.resources.map((r) => [r.name, r]));
+	const byName = resourcesByName(plan.resources);
 	const sorted: string[] = [];
 	const visiting = new Set<string>();
 	const visited = new Set<string>();
@@ -233,7 +234,7 @@ export async function runCompensation(
 	};
 	if (deps.verifyResume !== undefined)
 		actorDeps.verifyResume = deps.verifyResume;
-	const byName = new Map(plan.resources.map((r) => [r.name, r]));
+	const byName = resourcesByName(plan.resources);
 	const destroyedOrder: string[] = [];
 
 	let progressed = true;
@@ -256,12 +257,12 @@ export async function runCompensation(
 				events,
 				pendingOperations,
 			};
-		const states = new Map<string, ResourceActorState>(
-			plan.resources.map((r) => [
-				r.name,
-				foldResourceActor(events, { ...r, deploymentId }).state,
-			]),
-		);
+		const states = new Map<string, ResourceActorState>();
+		for (const [name, resource] of byName)
+			states.set(
+				name,
+				foldResourceActor(events, { ...resource, deploymentId }).state,
+			);
 		const recorded = recordedResources(events);
 		if (hasUnresolvedReconciliation(events))
 			return { status: "needs-human", destroyedOrder, events };
