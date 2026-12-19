@@ -104,7 +104,7 @@ describe("provider neutrality", () => {
 		expect(offences).toEqual([]);
 	});
 
-	it("depends only on the capability vocabulary, the engine-neutral data contract and the engine-neutral fleet register at runtime", () => {
+	it("depends only on the core kernel, the capability vocabulary, the engine-neutral data contract and the engine-neutral fleet register at runtime", () => {
 		const manifestPath = fileURLToPath(
 			new URL("../package.json", import.meta.url),
 		);
@@ -116,6 +116,7 @@ describe("provider neutrality", () => {
 		expect(names).toEqual([
 			"@hobo/economics-backend-routing",
 			"@hobo/manifest-profiles",
+			"@hobo/core",
 			"@hobo/data-core",
 			"@hobo/fleet-core",
 		]);

@@ -63,6 +63,10 @@ durable `DurableEventStore` behind `CdBase.store`):
 - Pack documents are parsed once by `parsePosturePack` into frozen derived
   types (`PosturePack`, `PostureRule`); a pack that does not parse makes
   the evaluation `UNKNOWN` (ratio 1) and emits `hobo.cd.posture.pack_invalid`.
+  A pack lookup that returns one pack name with two different documents is
+  treated the same way; a repeated identical document is evaluated once.
+  `evaluateCamp` throws `PostureJournalError` (`posture-pack-invalid`) when
+  it is handed two different packs under one name.
 - Journal bodies are decoded with the generated schemas (`decode`), never
   re-validated field by field; an undecodable body is skipped by the
   projection.

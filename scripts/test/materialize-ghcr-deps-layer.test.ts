@@ -1126,6 +1126,37 @@ try {
 		}
 	});
 
+	it("refuses whiteouts that name the payload, its directory or its parent", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-deps-whiteout-"));
+		try {
+			for (const whiteout of [".wh.", ".wh..", ".wh...", "sub/.wh.."]) {
+				const tree = join(root, `tree-${whiteout.length}`);
+				const payload = join(tree, "opt", "hobo-deps");
+				mkdirSync(payload, { recursive: true });
+				writeFileSync(join(payload, "w"), "");
+				const archive = join(root, `whiteout-${whiteout.length}.tar`);
+				writeFileSync(
+					archive,
+					gnuTar(tree, ["opt/hobo-deps/w"], false, [
+						"--transform",
+						`s,^opt/hobo-deps/w$,opt/hobo-deps/${whiteout},`,
+					]),
+				);
+				const target = join(root, `target-${whiteout.length}`, "payload");
+				mkdirSync(target, { recursive: true });
+				writeFileSync(join(target, "keep.txt"), "keep\n");
+				mkdirSync(join(target, "sub"));
+				await assert.rejects(
+					extractDepsTar(createReadStream(archive), target),
+					whiteout,
+				);
+				assert.equal(readFileSync(join(target, "keep.txt"), "utf8"), "keep\n");
+			}
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("refuses members that descend through a payload symlink", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-deps-symlink-"));
 		try {
@@ -1143,8 +1174,11 @@ try {
 				gnuTar(linkTree, ["opt/hobo-deps/evil"], false),
 			);
 			const linkPayload = join(root, "link-payload");
-			await extractDepsTar(createReadStream(linkArchive), linkPayload);
-			assert.equal(readlinkSync(join(linkPayload, "evil")), outside);
+			await assert.rejects(
+				extractDepsTar(createReadStream(linkArchive), linkPayload),
+				{ name: "PathEscapeError", reason: "link-escape" },
+			);
+			assert.equal(existsSync(join(linkPayload, "evil")), false);
 			assert.equal(snapshotTree(outside), before);
 
 			const rejectThrough = async (
@@ -1157,7 +1191,7 @@ try {
 				const tree = join(root, label);
 				const payload = join(tree, "opt", "hobo-deps");
 				mkdirSync(payload, { recursive: true });
-				symlinkSync(outside, join(payload, "evil"));
+				symlinkSync("inside", join(payload, "evil"));
 				const spec = prepare(payload);
 				const archive = join(root, `${label}.tar`);
 				writeFileSync(

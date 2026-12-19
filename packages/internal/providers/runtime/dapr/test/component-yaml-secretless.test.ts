@@ -48,6 +48,21 @@ const spec = <Overrides extends object>(overrides?: Overrides) =>
 		...overrides,
 	});
 
+describe("metadata keys", () => {
+	it("keeps a __proto__ metadata key as data", () => {
+		const parsed = parseDaprComponentSpec({
+			name: "pubsub",
+			type: "pubsub.kafka",
+			metadata: JSON.parse('{"__proto__":"x","brokers":"fromBinding:kafka"}'),
+		});
+		expect(Object.entries(parsed.metadata)).toEqual([
+			["__proto__", "x"],
+			["brokers", "fromBinding:kafka"],
+		]);
+		expect(Object.getPrototypeOf(parsed.metadata)).toBe(Object.prototype);
+	});
+});
+
 describe("credentials the spec refuses", () => {
 	for (const key of [
 		"password",
