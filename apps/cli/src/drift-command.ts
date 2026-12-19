@@ -151,6 +151,23 @@ export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
 			const held = new Map(estate.map((state) => [state.resource, state]));
 
 			if (held.size === 0 && Object.keys(row?.resources ?? {}).length === 0) {
+				const { readLocalDeployment } = await import("./local-deployment.js");
+				const local = await readLocalDeployment(projectDir);
+				if (local)
+					return {
+						ok: true,
+						status: "local",
+						code: "HOBO_OK",
+						message: `hobo drift: ${local.bindleName} runs locally at ${local.primaryUrl}; a local deployment holds no IaC state to compare.`,
+						data: {
+							command: "drift",
+							backend,
+							deploymentId,
+							checked: 0,
+							mode: "local",
+							primaryUrl: local.primaryUrl,
+						},
+					};
 				return {
 					ok: true,
 					status: "no_deployment",

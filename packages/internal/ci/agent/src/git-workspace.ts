@@ -186,9 +186,10 @@ export function createGitWorkspace(options: {
 			[`GIT_CONFIG_VALUE_${index}`]: `AUTHORIZATION: basic ${basic}`,
 		};
 	}
-	async function blob(id: string): Promise<string | undefined> {
+	async function blob(id: string, path?: string): Promise<string | undefined> {
 		try {
-			const { stdout } = await run(["cat-file", "blob", object(id)], {
+			const spec = path === undefined ? object(id) : `${object(id)}:${path}`;
+			const { stdout } = await run(["cat-file", "blob", spec], {
 				maxBuffer: maxBlobBytes,
 			});
 			const text = new TextDecoder("utf-8", { fatal: true }).decode(stdout);
@@ -462,16 +463,8 @@ export function createGitWorkspace(options: {
 				await rm(directory, { recursive: true, force: true });
 			}
 		},
-		async read(commit, path) {
-			try {
-				const { stdout } = await run(
-					["cat-file", "blob", `${object(commit)}:${path}`],
-					{ maxBuffer: maxBlobBytes },
-				);
-				return new TextDecoder("utf-8", { fatal: true }).decode(stdout);
-			} catch {
-				return undefined;
-			}
+		read(commit, path) {
+			return blob(commit, path);
 		},
 		async push(commit, ref) {
 			// No `+` and no --force: the remote refuses anything but a fast-forward.

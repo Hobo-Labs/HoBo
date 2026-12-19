@@ -1517,3 +1517,23 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(publish).toContain('HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"');
 	});
 });
+
+describe("releaseSource repository", () => {
+	const env = { HOBO_RELEASE_REVISION: COMMIT };
+
+	it("defaults only a missing repository", () => {
+		expect(releaseSource(env).repository).toBe("Hobo-Labs/HoBo");
+		expect(releaseSource({ ...env, GITHUB_REPOSITORY: "" }).repository).toBe(
+			"Hobo-Labs/HoBo",
+		);
+		expect(
+			releaseSource({ ...env, GITHUB_REPOSITORY: "octo/fork" }).repository,
+		).toBe("octo/fork");
+	});
+
+	it("refuses a blank repository instead of releasing the default one", () => {
+		expect(() => releaseSource({ ...env, GITHUB_REPOSITORY: "  " })).toThrow(
+			/GITHUB_REPOSITORY is invalid/,
+		);
+	});
+});
