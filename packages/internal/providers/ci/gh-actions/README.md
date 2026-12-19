@@ -202,6 +202,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The test setup overrides process-global state only through
+`@hobo/core/scoped-overlay`: `tmpfs-tmpdir.ts` and the NATS support harness open
+`TMPDIR` and `HOBO_FLEET_NATS_CA` with `environmentOverlay()`, and
+`no-leaked-handles.ts` opens its tracking timers on `globalThis` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
