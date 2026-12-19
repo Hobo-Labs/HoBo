@@ -645,6 +645,8 @@ trailers.
   merge queue gets its own cumulative merge group, so a failure is attributed
   to one entry and ejects it. The agent's part is to notice the ejection,
   never re-add that commit, and batch the entry alone in its plan.
+- **Labelled pull requests are taken oldest first** by the instant they were
+  opened, not by the text of their timestamps.
 - **Speculation is GitHub's.** GitHub builds each entry's merge group on top
   of those ahead and sizes the concurrency. An adaptive window or a
   success-probability ordering, as in Uber's SubmitQueue, would need the
