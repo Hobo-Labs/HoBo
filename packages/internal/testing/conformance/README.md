@@ -19,7 +19,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `createConformanceSuiteRegistry(descriptors?)` — suite descriptor registry
 - `runConformanceSuite(definition, adapter, options?)` — event-logged runner
 - `evaluateSdkParity(input)` — SDK parity report boundary
-- `firstDiff(expected, actual)` — JSON-path first difference
+- `firstDiff(expected, actual)` — JSON-path first difference; a key present on
+  only one side (including a `null`-valued key) differs at the enclosing object
 - The provider-lifecycle suite sorts resource ids and canonical JSON keys with
   `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
@@ -157,6 +158,10 @@ unparseable answer is already a recorded `fail` with a failure code by the time
 the judge would have run. `parseLiveRunGrant` has no partially-permitted state,
 because a caller holding a half-checked grant is a caller who provisions on the
 half that passed.
+
+The scratch stack and the CD kit build canonical JSON on null-prototype
+records, so a parsed or `Map` key named `__proto__` is compared and scanned
+for secrets as data.
 
 ## Event architecture
 
@@ -323,6 +328,10 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
   under `devDependencies` *and* no file under `src/` imports it: one sighting
   under `src/` makes it a runtime edge, whatever the manifest says. A type-only
   import in `src/` is still a runtime edge.
+- **Provider adapters may reach the test harnesses from tests.** An adapter
+  may declare `@hobo/testing-contract-harness` or `@hobo/testing-core` (whose
+  `pactBackedTransport` and `chaosTransport` replay a pact) as a test-only edge.
+  A runtime edge to either is still refused.
 
 ## Boundaries
 

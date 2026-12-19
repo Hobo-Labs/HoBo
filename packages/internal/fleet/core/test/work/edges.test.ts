@@ -338,6 +338,11 @@ describe("loops at the edges", () => {
 			expiresAt: new Date(NOW - 1).toISOString(),
 			workKey: "old",
 		});
+		await publish(w.dispatcher, {
+			expiresAt: "not a time",
+			kind: "shell",
+			workKey: "undated",
+		});
 		await vi.advanceTimersByTimeAsync(100);
 		expect(reasons(w)).toEqual([]);
 		await publish(w.dispatcher, { kind: "shell", workKey: "a" });
