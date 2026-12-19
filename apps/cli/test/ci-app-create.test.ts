@@ -326,7 +326,7 @@ describe("hobo ci app create", () => {
 			"--owner-id",
 		);
 		expect(await call(["app", "list"])).toContain("hobo ci app create");
-		expect(await call(["app", "create", "--key-file", "x"])).toContain(
+		expect(await call(["app", "create", "--installation-id", "1"])).toContain(
 			"does not apply",
 		);
 		expect(await call(["status", "--owner-id", "1"])).toContain(

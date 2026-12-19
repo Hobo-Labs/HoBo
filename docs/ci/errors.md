@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-184 codes.
+183 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -114,7 +114,6 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_GITHUB_AUTH`](#hobo_ci_github_auth) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_DEVICE`](#hobo_ci_github_device) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_FAILED`](#hobo_ci_github_failed) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
-| [`HOBO_CI_GITHUB_KEY_ERROR`](#hobo_ci_github_key_error) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_GITHUB_NOT_READY`](#hobo_ci_github_not_ready) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `apps/ci/src/prepare.ts` |
@@ -1558,18 +1557,6 @@ GitHub found no such repository. Check --repo.
 What to do:
 
 - Check that HoBo's GitHub App is installed on the repository with Actions read permission, and Actions write permission for hobo ci rerun, then inspect the run before repeating a mutation.
-
-### HOBO_CI_GITHUB_KEY_ERROR
-
-Returned from `apps/cli/src/ci-command.ts`.
-
-Message:
-
-```text
-Could not verify or store the GitHub App key. Check the App ID, credential files, GitHub access, and that HoBo home is private and outside the repository.
-```
-
-What to do: follow the message.
 
 ### HOBO_CI_GITHUB_NOT_CONNECTED
 
