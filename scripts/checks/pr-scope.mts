@@ -163,6 +163,11 @@ export function checkPrScope(
 			.filter(Boolean);
 	}
 	type Layer = { tip: string; from: string; paths: Set<string> };
+	function landedOnBase(commit: string) {
+		if (base === undefined) return false;
+		const [mark] = git("cherry", base, commit, `${commit}^`).split(" ");
+		return mark === "-";
+	}
 	function foldedLayers(tip: string, floor: readonly string[]): Layer[] {
 		const layers: Layer[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
@@ -183,6 +188,7 @@ export function checkPrScope(
 		for (const line of history) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			if (lower.length && isAncestor(commit, lower)) break;
+			if (!others.length && landedOnBase(commit)) continue;
 			const paths = commitPaths(commit, [first, ...others]);
 			if (!others.length && isSquashedLayer(commit)) {
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });

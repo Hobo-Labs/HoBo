@@ -148,6 +148,9 @@ a file that both `main` and the stack changed counts as its own layer.
 The hook checks an ordinary commit on the bottom PR of a folded stack the same
 way, layer by layer.
 CI checks the PR merged into `main` with the same layers as the PR itself.
+A commit whose patch is already on the base, such as the bottom layer after
+its PR was squash-merged into `main`, counts toward no layer, so the rest of
+the stack can keep landing on top of it.
 
 ## Pull request expectations
 
