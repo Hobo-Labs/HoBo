@@ -34,6 +34,7 @@ import type { PatternCatalog } from "../src/catalog.js";
 import { composePatterns } from "../src/compose.js";
 import { PatternParseError } from "../src/parse.js";
 import { fillTemplate, parseParams } from "../src/render.js";
+import { starterNameIssue } from "../src/starter-name.js";
 import {
 	CLI_STARTER_IDS,
 	isCliStarterId,
@@ -110,6 +111,12 @@ describe("fillTemplate", () => {
 		);
 	});
 
+	it("refuses a token named after an inherited member that was not supplied", () => {
+		expect(() => fillTemplate("{{ constructor }}", {})).toThrow(
+			/missing parameter constructor/u,
+		);
+	});
+
 	it("substitutes an empty string without treating it as missing", () => {
 		// `value === undefined`, not falsiness. An empty parameter is a real
 		// value and must render as nothing rather than throwing.
@@ -151,6 +158,20 @@ describe("parseParams", () => {
 		});
 		expect(parseParams(pattern, undefined)).toEqual({ a: "fallback" });
 		expect(parseParams(pattern, {})).toEqual({ a: "fallback" });
+	});
+
+	it("reads supplied values by own property and keeps inherited names as data", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "constructor", defaultWire: "fallback" }),
+				param({ name: "__proto__", defaultWire: "unused" }),
+			],
+		});
+		const parsed = parseParams(pattern, JSON.parse('{"__proto__":"given"}'));
+		expect(Object.entries(parsed)).toEqual([
+			["constructor", "fallback"],
+			["__proto__", "given"],
+		]);
 	});
 
 	it("refuses a required parameter that is absent or empty", () => {
@@ -312,6 +333,67 @@ describe("parseParams", () => {
 				/not an allowed choice/u,
 			);
 		});
+	});
+
+	it("refuses reserved words and globals as TypeScript identifiers", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "a", kind: ParameterKind.TYPESCRIPT_IDENTIFIER }),
+			],
+		});
+		for (const value of ["class", "await", "undefined", "Promise", "process"]) {
+			expect(() => parseParams(pattern, { a: value })).toThrow(
+				/not a TypeScript identifier/u,
+			);
+		}
+	});
+
+	it("keeps string kinds inside the quotes their template puts around them", () => {
+		const pattern = manifest({
+			parameters: [
+				param({ name: "ts", kind: ParameterKind.TYPESCRIPT_STRING }),
+				param({ name: "json", kind: ParameterKind.JSON_STRING }),
+			],
+		});
+		const hostile = `x"; process.exit(1); //\n*/${"${"}\u2028\\`;
+		expect(
+			JSON.parse(`"${parseParams(pattern, { json: hostile }).json}"`),
+		).toBe(hostile);
+		for (const value of [
+			'x", y: "z',
+			"a\\b",
+			"a\nb",
+			"`${x}`",
+			"*/",
+			"a\u202eb",
+		]) {
+			expect(() => parseParams(pattern, { ts: value })).toThrow(
+				/ts is not text that fits between quotes/u,
+			);
+		}
+		expect(parseParams(pattern, { ts: "canary env" }).ts).toBe("canary env");
+	});
+
+	it("refuses malformed scalar kinds", () => {
+		for (const [kind, value, what] of [
+			[ParameterKind.INTEGER, "1; drop", "an integer"],
+			[ParameterKind.BOOLEAN, "yes", "a boolean"],
+			[ParameterKind.PACKAGE_NAME, 'pkg"; x', "a package name"],
+			[ParameterKind.PROFILE_ID, "a b", "a profile id"],
+			[ParameterKind.RELATIVE_PATH, "a\nb.ts", "a safe relative path"],
+		] as const) {
+			const pattern = manifest({ parameters: [param({ name: "a", kind })] });
+			expect(() => parseParams(pattern, { a: value })).toThrow(
+				new RegExp(`a is not ${what}`, "u"),
+			);
+		}
+	});
+
+	it("refuses control and format characters in a starter name", () => {
+		for (const value of ["app\nname", "app\u202ename", "app\u2028name"]) {
+			expect(starterNameIssue(value)).toBe("characters");
+		}
+		expect(starterNameIssue("my-app")).toBeUndefined();
 	});
 
 	it("validates every parameter, not just the first", () => {

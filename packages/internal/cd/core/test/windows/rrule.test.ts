@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	fromLocal,
 	occurrenceStarts,
@@ -70,6 +70,19 @@ describe("wall-clock conversion (golden)", () => {
 });
 
 describe("RRULE expansion across DST (golden)", () => {
+	it("counts local times that collapse into one instant in the spring-forward gap once", () => {
+		const starts = take(
+			series(
+				"FREQ=DAILY;BYHOUR=2,3;COUNT=6",
+				"2026-03-07T07:00:00Z",
+				"America/New_York",
+			),
+			10,
+		);
+		expect(starts).toHaveLength(6);
+		expect(new Set(starts).size).toBe(6);
+	});
+
 	it("keeps a daily 09:00 America/Chicago window at 09:00 local across spring forward", () => {
 		expect(
 			take(series("FREQ=DAILY", "2026-03-06T15:00:00Z", "America/Chicago"), 4),
@@ -249,6 +262,8 @@ describe("RRULE subset", () => {
 			"FREQ=WEEKLY;BYMONTHDAY=1",
 			"FREQ=DAILY;INTERVAL=0",
 			"FREQ=DAILY;UNTIL=20260231",
+			"FREQ=DAILY;UNTIL=20261104T106000Z",
+			"FREQ=DAILY;UNTIL=20261104T100060Z",
 		]) {
 			const parsed = parseRrule(bad);
 			expect(parsed.ok, bad).toBe(false);
@@ -278,5 +293,23 @@ describe("RRULE subset", () => {
 			"UTC",
 		);
 		expect(() => take(s, 1)).toThrow(RecurrenceLimitError);
+	});
+});
+
+describe("time-zone formatter cache", () => {
+	it("evicts the least recently used zone instead of growing with every distinct zone", () => {
+		const zones = Intl.supportedValuesOf("timeZone");
+		const [first] = zones;
+		if (first === undefined) throw new Error("no time zones");
+		for (const zone of zones) toLocal(0, zone);
+		const created = vi.spyOn(Intl, "DateTimeFormat");
+		try {
+			toLocal(0, zones.at(-1) ?? first);
+			expect(created).not.toHaveBeenCalled();
+			toLocal(0, first);
+			expect(created).toHaveBeenCalledTimes(1);
+		} finally {
+			created.mockRestore();
+		}
 	});
 });
