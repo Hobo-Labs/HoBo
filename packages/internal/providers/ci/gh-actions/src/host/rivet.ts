@@ -108,6 +108,9 @@ const PickRunnerRowSchema = Schema.Struct({
 	rescue_at_ms: Schema.Int,
 });
 
+const SELECT_PICK_RUNNER_JOB =
+	"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?";
+
 const decodePickRunnerRows = Schema.decodeUnknownSync(
 	Schema.Array(PickRunnerRowSchema),
 );
@@ -207,10 +210,7 @@ export function createGhPickRunnerRegistry(
 			enqueueJob: async (c, raw: JsonValue): Promise<GhPickRunnerJobRecord> => {
 				const input = decodeEnqueuePickRunnerInput(raw);
 				const existingRows = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						input.jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, input.jobId),
 				);
 				const existing = existingRows[0];
 				if (existing !== undefined) return toRecord(existing);
@@ -247,10 +247,7 @@ export function createGhPickRunnerRegistry(
 				input: ClaimPickRunnerInput,
 			): Promise<GhPickRunnerJobRecord | null> => {
 				const rows = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						input.jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, input.jobId),
 				);
 				const existing = rows[0];
 				if (existing === undefined) return null;
@@ -262,10 +259,7 @@ export function createGhPickRunnerRegistry(
 					input.jobId,
 				);
 				const afterClaim = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						input.jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, input.jobId),
 				);
 				const row = afterClaim[0];
 				if (
@@ -284,10 +278,7 @@ export function createGhPickRunnerRegistry(
 				input: AnswerPickRunnerInput,
 			): Promise<GhPickRunnerJobRecord | null> => {
 				const rows = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						input.jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, input.jobId),
 				);
 				const existing = rows[0];
 				if (existing === undefined) return null;
@@ -308,10 +299,7 @@ export function createGhPickRunnerRegistry(
 					input.nodeId,
 				);
 				const afterAnswer = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						input.jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, input.jobId),
 				);
 				const row = afterAnswer[0];
 				if (
@@ -331,10 +319,7 @@ export function createGhPickRunnerRegistry(
 				jobId: string,
 			): Promise<{ readonly rescued: boolean; readonly jobId: string }> => {
 				const rows = decodePickRunnerRows(
-					await c.db.execute(
-						"SELECT job_id, repository, runs_on, status, node_id, chosen_runner, queued_at_ms, rescue_at_ms FROM gh_pick_runner_jobs WHERE job_id = ?",
-						jobId,
-					),
+					await c.db.execute(SELECT_PICK_RUNNER_JOB, jobId),
 				);
 				const existing = rows[0];
 				if (existing === undefined || existing.status !== "queued") {

@@ -46,6 +46,7 @@ import {
 	InfisicalCreateProjectRequestSchema,
 	InfisicalCreateProjectResponseSchema,
 	InfisicalIdentityResponseSchema,
+	type InfisicalProjectIdentityListMembership,
 	InfisicalProjectIdentityListResponseSchema,
 } from "./_generated/adapter_infisical_pb.js";
 import { parseInfisicalBinding } from "./binding.js";
@@ -60,6 +61,8 @@ const DISPLAY_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/u;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,35}$/u;
 const IDENTITY_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const FOLDER = /^[A-Za-z0-9_-]{1,64}$/u;
+const MEMBERSHIP_PAGE = 100;
+const MEMBERSHIP_MAX_OFFSET = 10_000;
 
 /** A self-hosted instance after its one bootstrap. Never log a field of it. */
 export type BootstrappedInfisical = Readonly<{
@@ -407,18 +410,25 @@ export function createInfisicalAdmin(options: {
 		async findProjectIdentity({ projectId, name }) {
 			const operation = "find identity";
 			input(operation, ID.test(projectId) && IDENTITY_NAME.test(name));
-			const answer = await call(
-				operation,
-				"GET",
-				`/api/v1/projects/${encodeURIComponent(projectId)}/memberships/identities?limit=100`,
-			);
-			const body = okBody(operation, answer);
-			const parsed = parse(operation, () =>
-				fromJson(InfisicalProjectIdentityListResponseSchema, body, {
-					ignoreUnknownFields: true,
-				}),
-			);
-			const named = parsed.identityMemberships.filter(
+			const memberships: InfisicalProjectIdentityListMembership[] = [];
+			for (let offset = 0; ; offset += MEMBERSHIP_PAGE) {
+				if (offset > MEMBERSHIP_MAX_OFFSET)
+					throw new InfisicalError(operation, "invalid-response");
+				const answer = await call(
+					operation,
+					"GET",
+					`/api/v1/projects/${encodeURIComponent(projectId)}/memberships/identities?limit=${MEMBERSHIP_PAGE}&offset=${offset}`,
+				);
+				const body = okBody(operation, answer);
+				const page = parse(operation, () =>
+					fromJson(InfisicalProjectIdentityListResponseSchema, body, {
+						ignoreUnknownFields: true,
+					}),
+				).identityMemberships;
+				memberships.push(...page);
+				if (page.length < MEMBERSHIP_PAGE) break;
+			}
+			const named = memberships.filter(
 				(membership) => membership.identity?.name === name,
 			);
 			if (named.length === 0) return undefined;

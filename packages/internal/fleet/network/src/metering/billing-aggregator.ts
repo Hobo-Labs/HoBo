@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MeteringSink, TenantId, UsageEvent } from "@hobo/core";
 import { createUsageEvent } from "@hobo/core";
 import type {
@@ -93,7 +94,6 @@ export function createBillingAggregator(options?: {
 	const charges = new Map<string, Promise<BillingChargeResult>>();
 	const provider = options?.billingProvider;
 	const priceBook = options?.priceBook ?? DEFAULT_PRICE_BOOK;
-	let invoiceSeq = 0;
 
 	function bucketKey(tenantId: string, eventType: string): string {
 		return `${tenantId}::${eventType}`;
@@ -111,6 +111,16 @@ export function createBillingAggregator(options?: {
 				event.eventType === "billing.period_close"
 			) {
 				return;
+			}
+			const unitPrice = priceBook.prices[event.eventType] ?? 0;
+			if (
+				!Number.isFinite(event.quantity) ||
+				event.quantity < 0 ||
+				!Number.isInteger(unitPrice * event.quantity)
+			) {
+				throw new Error(
+					`billing: refused ${event.eventType} quantity ${event.quantity} (it must be a non-negative amount that prices to whole minor currency units)`,
+				);
 			}
 			events.push(event);
 			const k = bucketKey(event.tenantId, event.eventType);
@@ -201,9 +211,8 @@ export function createBillingAggregator(options?: {
 				.filter((line) => line.quantity > 0);
 
 			const total = lines.reduce((sum, l) => sum + l.amount, 0);
-			invoiceSeq += 1;
 			const invoice: Invoice = {
-				invoiceId: `inv_${input.tenantId}_${invoiceSeq}`,
+				invoiceId: `inv_${input.tenantId}_${createHash("sha256").update(periodKey).digest("hex").slice(0, 24)}`,
 				tenantId: input.tenantId,
 				currency: priceBook.currency,
 				periodStart: input.periodStart,

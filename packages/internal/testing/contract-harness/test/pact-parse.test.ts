@@ -64,6 +64,20 @@ describe("parsePactDocument", () => {
 		}
 	});
 
+	it("accepts a HEAD request, which carries no body", () => {
+		const pact = parsePactDocument({
+			...validPact,
+			interactions: [
+				{
+					description: "check a missing object",
+					request: { method: "HEAD", path: "/bucket/key" },
+					response: { status: 404 },
+				},
+			],
+		});
+		expect(pact.interactions[0]?.request.method).toBe("HEAD");
+	});
+
 	it("rejects invalid HTTP methods", () => {
 		try {
 			parsePactDocument({

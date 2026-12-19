@@ -24,8 +24,19 @@ keeps secret values away from the model.
 
 The official SDK (`@1password/sdk`) is not a dependency. A composition that
 has it passes `await createClient({ auth, integrationName, integrationVersion })`;
-its `items` (`list`, `get`, `create`, `put`) satisfies `OnePasswordSdkClient`
-(`src/sdk-port.ts`). Tests pass an in-memory stand-in.
+its `items` (`list`, `get`, `create`, `put`, `delete`) satisfies
+`OnePasswordSdkClient` (`src/sdk-port.ts`). A client without `delete` gets a
+port without `createOnly`. Tests pass an in-memory stand-in.
+
+## Create-only claims
+
+1Password has no conditional create: two items can share a title. `createOnly`
+emulates the claim: it creates the item, lists the vault again, and keeps the
+earliest by `createdAt` (then id). A caller that finds an earlier item deletes
+its own and reports `created: false`; reads and `put` use the same earliest
+item. A title that repeats without a creation time on every item is refused
+as `invalid-response`. If a losing caller stops before its delete, the extra
+item stays in the vault but is never read.
 
 ## Gates
 

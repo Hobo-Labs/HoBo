@@ -239,7 +239,7 @@ function globPattern(glob: string): RegExp {
 		else if (character === "?") source += "[^/]";
 		else source += character.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 	}
-	return new RegExp(`^${source}$`);
+	return new RegExp(`^${source}$`, "s");
 }
 
 /** Whether a repository-relative path matches any glob (`**`, `*`, `?`). */
