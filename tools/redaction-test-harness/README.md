@@ -17,6 +17,7 @@ redactor keeps on purpose, are passed in.
 | `@hobo/redaction-test-harness/linear-time` | `measureGrowth`, `assertGrowsLinearly`, `assertScreensLinearAsync`, `repeatedTo` |
 | `@hobo/redaction-test-harness/linear-sweep` | the growth sweep, `assertPatternSweepLinear`, `assertInputLinear` |
 | `@hobo/redaction-test-harness/redaction-differential` | `assertRevealsNoMore`, `assertFindsNoLess` |
+| `@hobo/redaction-test-harness/describe-redaction` | `describeRedaction`, the Vitest suite a cloud provider runs against its own redactor: long token runs, short secrets, control characters, the 400-character limit, the shared JWT/private-key/URL-credential shapes and the shared long-token profile |
 
 ## Linear time
 

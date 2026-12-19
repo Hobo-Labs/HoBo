@@ -71,6 +71,17 @@ also relies on the host's clock not moving backward between observations.
   token check, an engine whose guard port is taken keeps retrying the bind
   while the fixture's registry joins the other engine, and later fails with
   `pool.not_found` when the other engine stops.
+- Live engine tests run in the vitest `live` project, which takes every
+  `test/**/*live*.test.ts` file. It starts after the `unit` project finishes,
+  runs one test at a time per worker, and runs at most one worker per CPU
+  (lowered by `HOBO_TEST_MAX_WORKERS`). So the package never runs more live
+  engines than the host has CPUs, and a fixture's time budget is spent on its
+  own engine, not on waiting for others. Each engine test has its own file so
+  the workers share them evenly. Start a live fixture through
+  `runLiveFixture` or `expectRivetEngineFixturePasses` in
+  `test/support/live-fixture.ts`. They refuse to start outside the `live`
+  project, so an engine test in a file named outside that pattern fails
+  instead of running unbounded.
 - A live fixture exits as soon as it reports success. RivetKit 3.1.3 releases
   its native callbacks only when V8 collects the registry, so a finished
   fixture otherwise stays alive until the next idle garbage collection, which
