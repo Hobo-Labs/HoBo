@@ -3678,6 +3678,12 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@pact-foundation/pact':
         specifier: 17.1.4
         version: 17.1.4

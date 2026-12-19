@@ -2205,8 +2205,10 @@ and day each was read.
   whose reading is over three hours old, falls back to the ledger.
 
 `contracts/depot-usage.pact.json`, `namespace-usage.pact.json` and
-`warpbuild-usage.pact.json` hold one reading and one refused token each;
-`contracts/provider-usage.consumer.test.ts` drives each reader through them.
+`warpbuild-usage.pact.json` hold one reading and one refused token each,
+and Depot's also an empty month and an internal error. They are hand-authored;
+no provider has verified these pacts. `contracts/provider-usage.consumer.test.ts`
+drives each reader through them over `pactBackedTransport`.
 No reader has called a vendor and the relay does not construct the spend
 reader yet: built, not proven.
 
