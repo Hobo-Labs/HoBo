@@ -58,6 +58,31 @@ Official references: [App installation tokens](https://docs.github.com/en/rest/a
 [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
 and [repository JIT runner configuration](https://docs.github.com/en/rest/actions/self-hosted-runners#create-configuration-for-a-just-in-time-runner-for-a-repository).
 
+## GitHub REST pacts replayed through `pactBackedTransport`
+
+These pacts are hand-authored from GitHub's REST and OAuth documentation. No
+provider has verified these pacts. The tests named here drive the shipped code
+through `pactBackedTransport` (`../test/support/pact-world.ts`) and require
+every world to end with no unmatched call and no fidelity violation; each has a
+negative control that an unrecorded request is reported.
+
+| Pact | Recorded interactions | Replayed by |
+| --- | --- | --- |
+| `github-billing-usage.pact.json` | [Plans](https://docs.github.com/en/rest/orgs/orgs#get-an-organization) and [billing usage](https://docs.github.com/en/rest/billing/enhanced-billing) for an organization under, at and without a published plan limit, a user, a locked organization and an unknown account | `github-billing-usage.consumer.test.ts`, `../test/billing-usage.test.ts` |
+| `relay-checks.pact.json` | The commit [archive](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar) 302 and its codeload download, for a fixed commit and for the relay-mode lint run's commit | `relay-checks.consumer.test.ts`, `../test/relay-checks.test.ts` |
+| `app-registration-boundary.pact.json` | [Manifest conversion](https://docs.github.com/en/rest/apps/apps#create-a-github-app-from-a-manifest) for the pinned owner, another user and an organization, and the installation read | `app-registration.consumer.test.ts`, `../test/app-registration.test.ts` |
+| `github-user-admin.pact.json` | [The signed-in user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) and [their organization membership](https://docs.github.com/en/rest/orgs/members#get-an-organization-membership-for-the-authenticated-user), as owner, as another user and as a member who is not an admin | `github-user-admin.consumer.test.ts`, `../test/app-registration-http.test.ts` |
+| `github-app-verification.pact.json` | [The authenticated App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) and its [webhook configuration](https://docs.github.com/en/rest/apps/webhooks#get-a-webhook-configuration-for-an-app), as reviewed and in each drift the verifier refuses, and a refused JWT; a test replays only the App and webhook state it names | `../test/github-app-manifest-validation.test.ts` |
+| `github-oauth-session.pact.json` | The [OAuth code exchange](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#2-users-are-redirected-back-to-your-site-by-github) for three codes and the user it identifies | `../test/github-oauth-session.test.ts` |
+| `github-app-webhook-deliveries.pact.json` | [App webhook deliveries](https://docs.github.com/en/rest/apps/webhooks#list-deliveries-for-an-app-webhook) pages and [redelivery](https://docs.github.com/en/rest/apps/webhooks#redeliver-a-delivery-for-an-app-webhook), one scenario per description prefix | `../test/webhook-repair.test.ts` |
+
+Inline doubles stay only for answers GitHub does not document: delivery lists
+with malformed, null or string IDs, a body that is not JSON, a pagination link
+to another host, an archive redirect to another host, a manifest conversion with
+no owner, and transport failures. The GitHub OIDC verifier's JWKS stays inline
+too: it carries a key generated for each run, and a recorded key would need its
+private half committed.
+
 Relay HTTP provider boundary: `relay-boundary.pact.json` is exercised by
 `relay.provider.test.ts` over real loopback HTTP with simulated GitHub/identity
 ports, through the shared HTTP handler and Node adapter. It verifies all
