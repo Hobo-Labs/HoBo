@@ -6,7 +6,7 @@ import managementPactJson from "../contracts/provider-convex-management.pact.jso
 	type: "json",
 };
 import {
-	ConvexCredentialsError,
+	ConvexManagementCredentialsError,
 	createConvexManagementClient,
 	describeConvexTarget,
 } from "../src/index.js";
@@ -41,7 +41,7 @@ describe("management API — credential-gated, fail-closed", () => {
 			"https://api.convex.dev/v1#evil",
 		]) {
 			assert.throws(
-				() => createConvexManagementClient({ deployKey: TOKEN, apiBase }),
+				() => createConvexManagementClient({ teamAccessToken: TOKEN, apiBase }),
 				/management API base/u,
 			);
 		}
@@ -49,7 +49,8 @@ describe("management API — credential-gated, fail-closed", () => {
 	it("refuses a project id that is not a Convex project id", () => {
 		for (const projectId of ["../teams/1", "0", "77a"])
 			assert.throws(
-				() => createConvexManagementClient({ deployKey: TOKEN, projectId }),
+				() =>
+					createConvexManagementClient({ teamAccessToken: TOKEN, projectId }),
 				/project id/u,
 			);
 	});
@@ -57,7 +58,7 @@ describe("management API — credential-gated, fail-closed", () => {
 		const world = managementApi();
 		const redirects: (RequestRedirect | undefined)[] = [];
 		const client = createConvexManagementClient({
-			deployKey: TOKEN,
+			teamAccessToken: TOKEN,
 			projectId: PROJECT,
 			fetchImpl: (url, init) => {
 				redirects.push(init?.redirect);
@@ -67,7 +68,7 @@ describe("management API — credential-gated, fail-closed", () => {
 		await client.listDeployments();
 		assert.deepEqual(redirects, ["error"]);
 	});
-	it("fails closed without a deploy key (never a silent no-op)", async () => {
+	it("fails closed without a team access token (never a silent no-op)", async () => {
 		const world = managementApi();
 		const client = createConvexManagementClient({
 			projectId: PROJECT,
@@ -76,14 +77,17 @@ describe("management API — credential-gated, fail-closed", () => {
 		assert.equal(client.live, false);
 		await assert.rejects(
 			() => client.listDeployments(),
-			ConvexCredentialsError,
+			(error) =>
+				error instanceof ConvexManagementCredentialsError &&
+				error.message.includes("owner://CONVEX_TEAM_ACCESS_TOKEN") &&
+				error.message.includes("team access token"),
 		);
 		assert.equal(world.calls.length, 0);
 	});
 	it("fails closed without the bound project before any request", async () => {
 		const world = managementApi();
 		const client = createConvexManagementClient({
-			deployKey: TOKEN,
+			teamAccessToken: TOKEN,
 			fetchImpl: world.fetchImpl,
 		});
 		await assert.rejects(() => client.listDeployments(), /project-scoped/u);
@@ -93,7 +97,7 @@ describe("management API — credential-gated, fail-closed", () => {
 	it("lists the bound project's deployments with a bearer token", async () => {
 		const world = managementApi();
 		const client = createConvexManagementClient({
-			deployKey: TOKEN,
+			teamAccessToken: TOKEN,
 			projectId: PROJECT,
 			fetchImpl: world.fetchImpl,
 		});
@@ -118,7 +122,7 @@ describe("management API — credential-gated, fail-closed", () => {
 	it("creates a referenced deployment in the bound project", async () => {
 		const world = managementApi();
 		const client = createConvexManagementClient({
-			deployKey: TOKEN,
+			teamAccessToken: TOKEN,
 			projectId: PROJECT,
 			fetchImpl: world.fetchImpl,
 		});
@@ -138,7 +142,7 @@ describe("management API — credential-gated, fail-closed", () => {
 	it("reports a token the pact does not record as a fidelity violation", async () => {
 		const world = pactBackedTransport(pact);
 		await createConvexManagementClient({
-			deployKey: "convex-unrecorded-token",
+			teamAccessToken: "convex-unrecorded-token",
 			projectId: PROJECT,
 			fetchImpl: world.fetchImpl,
 		})
@@ -152,7 +156,7 @@ describe("management API — credential-gated, fail-closed", () => {
 
 	it("parse-don't-validate rejects malformed deployment payloads", async () => {
 		const client = createConvexManagementClient({
-			deployKey: TOKEN,
+			teamAccessToken: TOKEN,
 			projectId: PROJECT,
 			fetchImpl: async () =>
 				new Response(JSON.stringify([{ name: "x" }]), {
@@ -168,11 +172,14 @@ describe("management API — credential-gated, fail-closed", () => {
 	it("preflight inspects env presence only", () => {
 		assert.deepEqual(describeConvexTarget({}), {
 			live: false,
-			missing: ["CONVEX_DEPLOY_KEY"],
+			missing: ["CONVEX_TEAM_ACCESS_TOKEN"],
 		});
-		assert.deepEqual(describeConvexTarget({ CONVEX_DEPLOY_KEY: "present" }), {
-			live: true,
-			missing: [],
-		});
+		assert.deepEqual(
+			describeConvexTarget({ CONVEX_TEAM_ACCESS_TOKEN: "present" }),
+			{
+				live: true,
+				missing: [],
+			},
+		);
 	});
 });

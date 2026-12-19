@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"provenance": "Hand-authored consumer expectations against the documented Convex Management API at https://api.convex.dev/v1 (https://docs.convex.dev/management-api and its OpenAPI spec https://api.convex.dev/v1/openapi.json, read 2026-12-19). No provider has verified this pact, and it is not captured traffic. Bodies follow PlatformTokenDetailsResponse and PlatformDeploymentResponse; ids and tokens are synthetic. The cloud-deployment resolver reads token details and the project's deployments with its team token; the management client lists and creates project deployments with its own team token."
+		"provenance": "Hand-authored consumer expectations against the documented Convex Management API at https://api.convex.dev/v1 (https://docs.convex.dev/management-api and its OpenAPI spec https://api.convex.dev/v1/openapi.json, read 2026-12-19). No provider has verified this pact, and it is not captured traffic. Bodies follow PlatformTokenDetailsResponse and PlatformDeploymentResponse; ids and tokens are synthetic. Every request carries the credential as Authorization: Bearer <token>; the documented credentials are team access tokens and OAuth application tokens (https://docs.convex.dev/management-api), never deploy keys. The cloud-deployment resolver reads token details and the project's deployments with its team token; the management client lists and creates project deployments with its own team token."
 	},
 	"interactions": [
 		{

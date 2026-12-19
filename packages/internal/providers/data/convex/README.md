@@ -28,8 +28,14 @@ credential-gated Management API client.
   the `document` paradigm fact, and `convexImpedanceFindings()` producing
   plan-time evidence for the PortabilityReport (ADR-0024).
 - **Management API client** (`src/management-api.ts`): injected-`fetch`,
-  presence-only credential gating, fails closed with remediation when no
-  broker-minted key is present. It is project-scoped: `listDeployments()`
+  presence-only credential gating, fails closed with
+  `ConvexManagementCredentialsError` when no `teamAccessToken` is present.
+  The Management API takes a Convex team access token or OAuth application
+  token as `Authorization: Bearer <token>`; the owner store entry is
+  `owner://CONVEX_TEAM_ACCESS_TOKEN`. A deploy key cannot call it: deploy
+  keys only push function code through `deployConvexApp`
+  (`owner://CONVEX_DEPLOY_KEY`, `ConvexDeployCredentialsError`). It is
+  project-scoped: `listDeployments()`
   reads `GET /v1/projects/{projectId}/list_deployments` and
   `createDeployment({ type, reference })` calls
   `POST /v1/projects/{projectId}/create_deployment`, returning each
@@ -211,8 +217,9 @@ capability documents those flows consume.
 ## Honesty scope
 
 Realize/IR paths are deterministic and offline. The Management API lane is
-**credential-gated**: without `CONVEX_DEPLOY_KEY` (see
-`describeConvexTarget`) every live call throws `ConvexCredentialsError` —
+**credential-gated**: without a team access token (`CONVEX_TEAM_ACCESS_TOKEN`;
+see `describeConvexTarget`) every live call throws
+`ConvexManagementCredentialsError` —
 fail closed, never a stub. Registered in
 [docs/reference/live-provider-matrix.md](../../../../../docs/reference/live-provider-matrix.md).
 

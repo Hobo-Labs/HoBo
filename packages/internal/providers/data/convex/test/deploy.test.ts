@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	ConvexDeployCredentialsError,
 	ConvexDeployError,
 	type ConvexSpawn,
 	deployConvexApp,
@@ -8,7 +9,6 @@ import {
 
 type ConvexSpawnCall = Parameters<ConvexSpawn>[0];
 
-import { ConvexCredentialsError } from "../src/management-api.js";
 import {
 	describeWorkOsAuthKit,
 	requireWorkOsAuthKit,
@@ -18,7 +18,7 @@ import {
 describe("deployConvexApp", () => {
 	it("fails closed without deploy key or self-host pair", async () => {
 		await expect(deployConvexApp({ root: "/tmp/app" })).rejects.toBeInstanceOf(
-			ConvexCredentialsError,
+			ConvexDeployCredentialsError,
 		);
 	});
 

@@ -1,18 +1,10 @@
-// Credential-gated Convex Management API client. Honesty rules
-// (docs/design/live-provider-matrix.md): the live path activates only when a
-// broker-supplied deploy key is present, requests are formed against an
-// injected fetch so tests never need the network, and a missing credential
-// FAILS CLOSED with a remediation naming the broker path — never a silent
-// no-op. Env inspection is presence-only; values are never logged or echoed.
-
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
 
 export const CONVEX_MANAGEMENT_API_BASE = "https://api.convex.dev/v1";
 
 export interface ConvexManagementClientOptions {
-	/** Broker-minted deploy key; absence gates the client closed. */
-	readonly deployKey?: string;
+	readonly teamAccessToken?: string;
 	readonly projectId?: string;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
@@ -44,19 +36,21 @@ export interface ConvexDeploymentRequest {
 	readonly reference?: string;
 }
 
-export class ConvexCredentialsError extends Error {
+export const CONVEX_TEAM_ACCESS_TOKEN_ENTRY = "CONVEX_TEAM_ACCESS_TOKEN";
+
+export class ConvexManagementCredentialsError extends Error {
 	constructor() {
 		super(
-			"convex deploy is credential-gated: need broker CONVEX_DEPLOY_KEY " +
-				"(Convex Cloud) or CONVEX_SELF_HOSTED_URL + CONVEX_SELF_HOSTED_ADMIN_KEY " +
-				"(self-host). Route via secretRef / Yard token broker — never Bindle config.",
+			"convex management API is credential-gated: need a Convex team access token " +
+				"or OAuth application token, sent as Authorization: Bearer, from the owner " +
+				`store entry owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}. A deploy key cannot ` +
+				"call the Management API. Route via secretRef / Yard token broker — never Bindle config.",
 		);
-		this.name = "ConvexCredentialsError";
+		this.name = "ConvexManagementCredentialsError";
 	}
 }
 
 export interface ConvexManagementClient {
-	/** True when a credential is present (presence-only; value never exposed). */
 	readonly live: boolean;
 	listDeployments(): Promise<readonly ConvexDeploymentInfo[]>;
 	createDeployment(
@@ -67,7 +61,7 @@ export interface ConvexManagementClient {
 export function createConvexManagementClient(
 	options: ConvexManagementClientOptions = {},
 ): ConvexManagementClient {
-	const deployKey = options.deployKey?.trim();
+	const teamAccessToken = options.teamAccessToken?.trim();
 	const base = (options.apiBase ?? CONVEX_MANAGEMENT_API_BASE).replace(
 		/\/+$/u,
 		"",
@@ -100,15 +94,15 @@ export function createConvexManagementClient(
 	}
 
 	async function request(path: string, init?: RequestInit): Promise<JsonValue> {
-		if (!deployKey) {
-			throw new ConvexCredentialsError();
+		if (!teamAccessToken) {
+			throw new ConvexManagementCredentialsError();
 		}
 		const response = await fetchImpl(`${base}${path}`, {
 			...init,
 			redirect: "error",
 			headers: {
 				accept: "application/json",
-				authorization: `Bearer ${deployKey}`,
+				authorization: `Bearer ${teamAccessToken}`,
 				...(init?.body === undefined
 					? undefined
 					: { "content-type": "application/json" }),
@@ -143,7 +137,7 @@ export function createConvexManagementClient(
 	}
 
 	return {
-		live: Boolean(deployKey),
+		live: Boolean(teamAccessToken),
 		async listDeployments() {
 			const payload = await request(projectPath("list_deployments"));
 			if (!isJsonArray(payload)) {
@@ -170,15 +164,14 @@ export function createConvexManagementClient(
 	};
 }
 
-/**
- * Presence-only preflight (deploy-preflight pattern): report whether the
- * Convex lane could go live and what is missing — inspects env-var PRESENCE,
- * never values.
- */
-export function describeConvexTarget(env: Record<string, string | undefined>): {
+export function describeConvexTarget(
+	presentEntries: Record<string, string | undefined>,
+): {
 	live: boolean;
 	missing: readonly string[];
 } {
-	const missing = ["CONVEX_DEPLOY_KEY"].filter((name) => !env[name]?.trim());
+	const missing = [CONVEX_TEAM_ACCESS_TOKEN_ENTRY].filter(
+		(name) => !presentEntries[name]?.trim(),
+	);
 	return Object.freeze({ live: missing.length === 0, missing });
 }
