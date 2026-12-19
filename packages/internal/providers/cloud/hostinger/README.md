@@ -174,7 +174,9 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
   describe: a 404 for an unknown machine id or an unheld domain's zone read, a
   paginated virtual-machine envelope, a record for a different machine, an
   undocumented machine state, a sparse website record, and provider error text
-  that echoes a token.
+  that echoes a token. In `test/hosting-lifecycle.test.ts` the virtual-machine
+  request still has to match the pact first; only then does the undocumented
+  answer replace the recorded one.
 - `contracts/provider-hostinger-boundary.pact.json` — HoBo's own boundary for
   this package (manifest, realize, resolve, fleet power).
 
