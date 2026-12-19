@@ -24,7 +24,7 @@ export function merge(
 	spawn(process.execPath, [
 		join(import.meta.dirname, "child.ts"),
 		`refs/heads/${branch}`,
-		3,
+		"3",
 	]);
 	spawnSync("git", ["show", `HEAD:${path}`]);
 	spawnSync("git", [

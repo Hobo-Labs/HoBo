@@ -12,10 +12,13 @@ child's option parser reads flags. Git revisions follow `--end-of-options`
 `--`, Docker, `gh`, `bash`, `sleep` and `timeout` operands follow `--`, and
 option values are bound as `--name=value` where the program accepts it. A path
 whose program has no such form is made absolute first. `bash -c` scripts read
-their data from the environment and pass it on after `--`.
-`scripts/test/ci-argv-operands.test.ts` drives the git and Docker callers with
-recording executables and checks that values starting with `-` arrive as one
-operand.
+their data from the environment and pass it on after `--`. `gh signoff` has
+no `--` or `=` form for its commit, so `local-attest.mts` passes it through
+`argvOperand` from `scripts/lib/argv-operand.mts`, which refuses a value that
+starts with `-`.
+`scripts/test/ci-argv-operands.test.ts` drives the git, Docker and `gh api`
+callers with recording executables and checks that values starting with `-`
+arrive as one operand.
 
 ## Playwright on Fabric runners
 
