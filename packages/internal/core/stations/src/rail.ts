@@ -111,11 +111,11 @@ function stringBag(
 	value: JsonValue | undefined,
 ): Record<string, string> | undefined {
 	if (!isJsonObject(value)) return undefined;
-	const out: Record<string, string> = {};
+	const out: [string, string][] = [];
 	for (const [key, item] of Object.entries(value)) {
-		if (isJsonString(item)) out[key] = item;
+		if (isJsonString(item)) out.push([key, item]);
 	}
-	return out;
+	return Object.fromEntries(out);
 }
 
 export function parseRail<T>(value: T): Rail {
