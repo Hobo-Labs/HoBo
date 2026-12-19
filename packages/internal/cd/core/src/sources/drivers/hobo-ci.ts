@@ -64,8 +64,10 @@ export function ciOutputs(
 			? (text(lease, "id") ?? text(result, "id"))
 			: text(result, "id");
 	if (!runId) return [];
-	const owners = [text(lease, "pipelineId"), text(lease, "repository")];
-	if (!owners.includes(locator)) return [];
+	const owner = locator.includes("/")
+		? text(lease, "repository")
+		: text(lease, "pipelineId");
+	if (owner !== locator) return [];
 	const commit =
 		text(lease, "headSha") ?? text(lease, "commit") ?? text(lease, "sha");
 	return list(result, "artifacts").flatMap((artifact) => {

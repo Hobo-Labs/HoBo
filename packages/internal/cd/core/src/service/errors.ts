@@ -4,7 +4,10 @@ import {
 	StorageWorkerTerminatedError,
 } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
+import { messageOf } from "../agent/errors.js";
 import type { Refusal } from "../ports.js";
+
+export { messageOf };
 
 export type ServiceFailureSpec = Readonly<{
 	status: number;
@@ -106,11 +109,6 @@ export function statusOf(refusal: Refusal): number {
 	return Object.hasOwn(SERVICE_FAILURES, code)
 		? SERVICE_FAILURES[code as ServiceFailureCode].status
 		: 400;
-}
-
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: JavaScript catch values are untrusted; only Error.message or String() is read.
-export function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: JavaScript catch values are untrusted; only instanceof against the core store errors is checked.

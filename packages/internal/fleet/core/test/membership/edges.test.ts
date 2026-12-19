@@ -217,12 +217,17 @@ describe("enrollment edges", () => {
 
 	it("answers the same key's enrollment again, and refuses it for another fleet", async () => {
 		const { h, admin } = await setup();
-		const subject = await pending(h, admin);
+		const subject = await device(h.clock.now());
+		const issued = await token(h, admin);
+		const proof = { case: "bootstrapToken" as const, value: issued };
+		value(
+			await h.authority.enroll(
+				enrollment(subject, { fleet: "build", proof }),
+				undefined,
+			),
+		);
 		const again = await h.authority.enroll(
-			enrollment(subject, {
-				fleet: "",
-				proof: { case: "bootstrapToken", value: "hft_x" },
-			}),
+			enrollment(subject, { fleet: "", proof }),
 			undefined,
 		);
 		expect(code(again)).toBe("ok");
@@ -231,7 +236,7 @@ describe("enrollment edges", () => {
 				await h.authority.enroll(
 					enrollment(subject, {
 						fleet: "other",
-						proof: { case: "bootstrapToken", value: "hft_x" },
+						proof,
 					}),
 					undefined,
 				),

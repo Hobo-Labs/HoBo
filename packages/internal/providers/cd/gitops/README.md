@@ -22,6 +22,8 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 - Bytes are stable: sorted keys, two-space indent, trailing newline, names
   derived from the Camp id only (DNS-1123, hashed when unsafe). Golden files:
   `test/golden/*.golden`.
+- Keys from the resolved set are copied as data into null-prototype objects, so
+  names such as `__proto__` and `constructor` keep their values in the output.
 - Operators bootstrap **one** root app (Argo CD app-of-apps) or root Flux
   `Kustomization` over `<path_prefix>`; HoBo never calls the engine's write
   API (pull, not push).
