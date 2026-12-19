@@ -183,8 +183,8 @@ result does not depend on order or duplicates; `test/decision.property.test.ts`
 checks this and the lattice laws with fast-check.
 
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
-contract refuses a pair of blank identifiers. Core schema tests use CUE on
-PATH or `HOBO_CUE_BIN` and pass JSON over stdin.
+contract refuses a pair of blank identifiers. Core schema tests run the cue v0.18.0
+that `cueBinary()` from `@hobo/repo-root` resolves and pass JSON over stdin.
 
 Run `pnpm run test:mutation:core` to mutate the three parse boundaries.
 The literal regex test reads the original source because instrumentation
@@ -294,6 +294,31 @@ and `0` (already expired) for unusable input. `test/freshness.property.test.ts`
 checks both against exact integer arithmetic over generated tuples, including
 `NaN` and far-future values. The `anti-slop-hobo/no-unguarded-freshness` lint
 rule rejects `Date.now() - stamp` window comparisons outside `isFresh`.
+
+## Scoped overlays of process-global state
+
+`@hobo/core/scoped-overlay` is the one way to override process-global state
+for a scope. Saving the old value and writing it back on close is correct only
+when scopes close in the reverse order they opened; when two overlapping scopes
+close in another order, the first close reverts a value the other still needs.
+An overlay keeps one baseline per key, captured when the first open scope
+touches that key, and recomputes each key on every open, `set` and `close`: the
+visible value is the value of the most recently opened scope that holds the
+key, or the baseline once none does. `close()` is idempotent, and `set` on a
+closed scope throws `ClosedOverlayScopeError`.
+
+- `environmentOverlay()` overlays `process.env`; `undefined` unsets a key.
+- `propertyOverlay(owner)` overlays own properties of an object such as
+  `globalThis`, `console`, `Date` or `Math`, and restores each property's
+  original descriptor, or removes it when it had none.
+- `createScopedOverlay(target)` builds an overlay over any other state.
+
+Both shared overlays live in one process-wide registry, so every caller of
+`environmentOverlay()` or of `propertyOverlay(owner)` for one owner composes,
+even through two copies of this package. `test/scoped-overlay.property.test.ts`
+is an `fc.commands` state machine over random interleavings of open, set, close
+and double close. The `anti-slop-hobo/no-lifo-global-restore` lint rule
+rejects code that writes a saved value back into process-global state.
 
 ## Commands
 
