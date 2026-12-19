@@ -32,6 +32,15 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/fetch-pinned` entrypoint is the one download path for
+bytes HoBo then executes, extracts or installs. `fetchPinned(url, sha256)`
+streams the response, hashes it and returns the bytes only when they match the
+pinned digest (bare hex or `sha256:` prefixed); it refuses a malformed pin
+before any request, an unsuccessful response, and a body past `maxBytes`, each
+as a `PinnedFetchError` with a `code`. `pnpm run standards:check` refuses a
+download-then-use that bypasses it or a pinned digest
+(`scripts/checks/pinned-downloads.mts`).
+
 The `@hobo/core/loopback` entrypoint is the one DNS-rebinding guard for
 HTTP servers that listen on loopback. Wrap the request handler in
 `guardLoopbackRequests`. It accepts a Host of `127.0.0.0/8`, `[::1]` or
