@@ -47,6 +47,11 @@ A human can own the infrastructure while the pre-claim agent is revoked. An
 - A stale fence cannot complete a claim or migration after the lease moved.
 - Migration cutover happens only after destination verification; source cleanup
   only after cutover and the configured rollback window.
+- Settled states never leave. A completed, expired, failed or compensating item
+  ignores later observations and ownership reports. An expired, destroyed or
+  compensating deployment keeps its lifecycle when a late offer, reservation,
+  provisioned subject or lease expiry arrives, so a redelivered command cannot
+  revive it.
 
 ## Parse, don't validate
 

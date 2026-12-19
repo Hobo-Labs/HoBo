@@ -270,6 +270,33 @@ describe("agent guardrails", () => {
 		expect(canAgentProceed(forged).canProceed).toBe(false);
 	});
 
+	it("adversarial: satisfying the action approval alone does not release an over-cap spend", () => {
+		const blocked = evaluateAgentGuardrail({
+			request: decisionRequest({ context: { costEstimateUsd: 10000 } }),
+			policy: agentPolicy({ spendCapUsd: 1 }),
+		});
+		const obligations = blocked.decision.obligations;
+		expect(obligations.map((obligation) => obligation.kind)).toEqual([
+			"agent.approval.required",
+			"spend.agent-cap-approval",
+		]);
+		const satisfy = (obligation: JsonObject) =>
+			obligationSatisfied({
+				id: obligation.id,
+				effectRef: obligation.effectRef,
+				agentId: obligation.agentId,
+			});
+
+		const actionOnly = [...blocked.events, satisfy(obligations[0])];
+		expect(canAgentProceed(actionOnly).canProceed).toBe(false);
+
+		const spendOnly = [...blocked.events, satisfy(obligations[1])];
+		expect(canAgentProceed(spendOnly).canProceed).toBe(false);
+
+		const both = [...actionOnly, satisfy(obligations[1])];
+		expect(canAgentProceed(both).canProceed).toBe(true);
+	});
+
 	it("adversarial: denied action class stays denied even with approval present", () => {
 		const denied = evaluateAgentGuardrail({
 			request: decisionRequest({ action: "hobo:admin:impersonate" }),
@@ -348,5 +375,39 @@ describe("agent guardrail consumer boundary", () => {
 		expect(denied.events.some((event) => event.type === "policy.Decided")).toBe(
 			true,
 		);
+	});
+
+	it("requires every approval obligation, not only the first", () => {
+		const blocked = evaluateAgentGuardrail({
+			request: decisionRequest({
+				action: "hobo:deployment:apply",
+				context: { costEstimateUsd: 10_000 },
+			}),
+			policy: agentPolicy({ spendCapUsd: 1 }),
+			meteringView: meteringView(),
+		});
+		const obligations: readonly JsonObject[] =
+			blocked.events[0].data.obligations;
+		expect(obligations.map((obligation) => obligation.kind).sort()).toEqual([
+			"agent.approval.required",
+			"spend.agent-cap-approval",
+		]);
+		const satisfy = (obligation: JsonObject) =>
+			obligationSatisfied({
+				id: obligation.id,
+				effectRef: obligation.effectRef,
+				agentId: obligation.agentId,
+				action: obligation.action,
+			});
+
+		for (const only of obligations) {
+			expect(
+				canAgentProceed([...blocked.events, satisfy(only)]).canProceed,
+			).toBe(false);
+		}
+		expect(
+			canAgentProceed([...blocked.events, ...obligations.map(satisfy)])
+				.canProceed,
+		).toBe(true);
 	});
 });

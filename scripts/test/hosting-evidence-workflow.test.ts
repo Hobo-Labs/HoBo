@@ -13,33 +13,27 @@ import { lintActionsRepository } from "../checks/lint-actions.ts";
 import { inspectHostingEvidence } from "../ci/hosting-evidence.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
 
-const credentialFreeBindingText = `${JSON.stringify(
-	{
-		kind: "infisical-cloud-attach",
-		endpoint: "https://app.infisical.com",
-		projectId: "00000000-0000-0000-0000-000000000001",
-		environment: "prod",
-		secretPath: "/hobo-ci-relay",
-		relayIdentityId: "00000000-0000-0000-0000-000000000002",
-		deployIdentityId: "00000000-0000-0000-0000-000000000003",
-		vercelTeamId: "team_synthetic",
-		claimBundleId: "secret-store:hobo-ci-relay:connect-1",
-		claimState: "claimed",
-	},
-	null,
-	"\t",
-)}\n`;
-const bindingText = `${JSON.stringify(
-	{
-		...JSON.parse(credentialFreeBindingText),
-		deployProjectId: "proj-deploy",
-		deployCredentialIdentityId: "deploy-credential-identity",
-		deployOidcSubject:
-			"repo:Hobo-Labs@344805935/HoBo@1274791462:environment:hobo-ci-app-credentials",
-	},
-	null,
-	"\t",
-)}\n`;
+const credentialFreeBinding = {
+	kind: "infisical-cloud-attach",
+	endpoint: "https://app.infisical.com",
+	projectId: "00000000-0000-0000-0000-000000000001",
+	environment: "prod",
+	secretPath: "/hobo-ci-relay",
+	relayIdentityId: "00000000-0000-0000-0000-000000000002",
+	deployIdentityId: "00000000-0000-0000-0000-000000000003",
+	vercelTeamId: "team_synthetic",
+	claimBundleId: "secret-store:hobo-ci-relay:connect-1",
+	claimState: "claimed",
+};
+const credentialFreeBindingText = `${JSON.stringify(credentialFreeBinding, null, "\t")}\n`;
+const binding = {
+	...credentialFreeBinding,
+	deployProjectId: "proj-deploy",
+	deployCredentialIdentityId: "deploy-credential-identity",
+	deployOidcSubject:
+		"repo:Hobo-Labs@344805935/HoBo@1274791462:environment:hobo-ci-app-credentials",
+};
+const bindingText = `${JSON.stringify(binding, null, "\t")}\n`;
 const workflow = readFileSync(".github/workflows/hosting-evidence.yml", "utf8");
 const baseEnv = {
 	GITHUB_ACTIONS: "true",
@@ -96,7 +90,7 @@ function fakeTransport(options: FakeOptions = {}) {
 				200,
 				JSON.stringify({
 					project: {
-						id: JSON.parse(bindingText).projectId,
+						id: binding.projectId,
 						environments: [{ slug: "prod" }, { slug: "dev" }],
 					},
 				}),
@@ -104,10 +98,7 @@ function fakeTransport(options: FakeOptions = {}) {
 		}
 		if (url.pathname === "/api/v2/folders") {
 			assert.equal(method, "GET");
-			assert.equal(
-				url.searchParams.get("projectId"),
-				JSON.parse(bindingText).projectId,
-			);
+			assert.equal(url.searchParams.get("projectId"), binding.projectId);
 			assert.equal(url.searchParams.get("recursive"), "false");
 			if (url.searchParams.get("environment") === "dev")
 				return answer(403, "{}");
@@ -306,7 +297,7 @@ describe("trusted-main hosting evidence", () => {
 			{ claimState: "pending" },
 		]) {
 			const fake = fakeTransport();
-			const foreign = { ...JSON.parse(bindingText), ...change };
+			const foreign = { ...binding, ...change };
 			const result = await inspectHostingEvidence({
 				env: baseEnv,
 				bindingText: JSON.stringify(foreign),
@@ -335,8 +326,9 @@ describe("trusted-main hosting evidence", () => {
 
 	it("refuses a malformed binding", async () => {
 		for (const removed of ["deployProjectId", "deployOidcSubject"]) {
-			const malformed: Record<string, string> = JSON.parse(bindingText);
-			delete malformed[removed];
+			const malformed = Object.fromEntries(
+				Object.entries(binding).filter(([key]) => key !== removed),
+			);
 			const fake = fakeTransport();
 			const result = await inspectHostingEvidence({
 				env: baseEnv,
