@@ -98,6 +98,9 @@ current and `authorizeUse` matches it to the recorded owner. A copied, ended or
 expired principal, another owner, another tenant or another namespace is
 refused. `authorizeOwnedAction` is that check on its own, for a durable store
 that keeps the recorded owner and expiry itself (the CLI's file store).
+Every time it takes is whole milliseconds: `put` refuses an unknown, infinite or
+fractional `now` or `expiresAt`, and `redeem` and `expire` refuse an unknown
+clock with `ONE_TIME_ACTION_EXPIRED` instead of matching nothing.
 The package re-exports `createOwnerAuthority` and the `OwnerAuthority` and
 `OwnerPrincipal` types, so a provider adapter that
 passes an owner through, and its tests, name them from `@hobo/claims`.

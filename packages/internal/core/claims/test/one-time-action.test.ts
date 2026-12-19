@@ -72,6 +72,35 @@ describe("owned one-time action store", () => {
 		expect(audit).toContain("redeemed");
 		expect(audit).not.toContain("abc123def456");
 	});
+
+	it.each([
+		["an unknown", Number.NaN],
+		["an infinite", Number.POSITIVE_INFINITY],
+		["a fractional", NOW + 0.5],
+	])("refuses to store an action with %s expiry", async (_name, expiresAt) => {
+		const actions = store();
+		await expect(actions.put(put({ expiresAt }))).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		expect(await actions.expire(NOW + 7_200_000)).toBe(0);
+	});
+
+	it("refuses to redeem or expire against an unknown clock", async () => {
+		const actions = store();
+		await actions.put(put());
+		await expect(
+			actions.redeem({
+				id: "action-1",
+				principal: owner,
+				audience: "cloudflare-account-claim",
+				now: Number.NaN,
+			}),
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
+		await expect(actions.expire(Number.NaN)).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		expect(await actions.expire(NOW + 7_200_000)).toBe(1);
+	});
 });
 
 describe("event secret guard", () => {
