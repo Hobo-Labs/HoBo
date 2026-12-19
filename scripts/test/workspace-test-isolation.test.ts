@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import {
+	compareSequences,
+	sequence,
+} from "../../packages/internal/core/kernel/src/order.ts";
+import {
 	runWorkspaceQueue,
 	sharedWorkspaceCommands,
 	type TestGraph,
@@ -97,7 +101,12 @@ it("drains parallel readers before each exclusive build and keeps failures", asy
 			},
 		);
 		assert.equal(peak, 2);
-		assert.deepEqual(completed.sort(), [0, 1, 2, 3, 4]);
+		assert.deepEqual(
+			completed.sort((left, right) =>
+				compareSequences(sequence(left), sequence(right)),
+			),
+			[0, 1, 2, 3, 4],
+		);
 		assert.equal(status, failing === undefined ? 0 : 1);
 	}
 });
