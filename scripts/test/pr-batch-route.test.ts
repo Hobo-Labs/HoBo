@@ -1214,11 +1214,11 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validate-docker\]$/mu,
 		);
 		assert.match(
 			report,
-			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\| needs\.validate-direct\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
+			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\|\s+\(needs\.validate-direct\.result == 'success' &&\s+\(needs\.validate-direct\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'\)\) \|\|\s+\(needs\.validate\.result == 'success' &&\s+\(needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'\) &&/u,
 		);
 		assert.match(
 			report,
@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ always\(\) && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
+			/^ {4}if: \$\{\{ always\(\) && needs\.validate\.outputs\.gates-nothing != 'true' && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
 		const gate =
@@ -1242,7 +1242,7 @@ describe("PR batch routing", () => {
 		assert.match(gate, /^ {8}continue-on-error: true$/mu);
 		assert.match(
 			gate,
-			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == '' && \(github\.event_name == 'merge_group' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)$/mu,
+			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == '' && steps\.distribute\.outputs\.docker-lanes == '' && \(github\.event_name == 'merge_group' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)$/mu,
 		);
 		assert.match(gate, /^ {10}GATE: "true"$/mu);
 		assert.match(gate, /^ {10}REPORT_GATE_JOB: PR impact gate$/mu);
@@ -1370,7 +1370,7 @@ describe("PR batch routing", () => {
 			writeFileSync(
 				join(directory, "scripts/ci/ci-lanes.mts"),
 				`if (process.argv[2] === "plan") {
-	console.log(JSON.stringify({ buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+	console.log(JSON.stringify({ planned: ${JSON.stringify(plan.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
 } else {
 	console.log(process.argv[3]);
 }
