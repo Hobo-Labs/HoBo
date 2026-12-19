@@ -39,6 +39,7 @@ import {
 	type SubscriptionLease,
 	UNCLAIMED_STREAM_EPOCH,
 } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type PostgresStoreConfig,
 	type PostgresStoreConfigInput,
@@ -1312,7 +1313,7 @@ SELECT EXISTS (
 				int8(headRow, "owner_epoch"),
 				fenceToken,
 			);
-			if (snapshotSeq > headSeq)
+			if (compareSequences(sequence(snapshotSeq), sequence(headSeq)) > 0)
 				throw new SnapshotAheadError(id, snapshotSeq, headSeq);
 			await client.query(
 				`INSERT INTO ${s}.snapshots (stream_id, seq, state_codec, state, saved_at)
