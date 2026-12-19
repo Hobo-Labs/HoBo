@@ -55,7 +55,8 @@ export function bundleDistributions(
 	const dirs = packageDirsByName(root);
 	const scope = loadNpmScopeMap();
 	const revision = (path: string) =>
-		execFileSync("git", ["-C", path, "rev-parse", "HEAD"], {
+		execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: path,
 			encoding: "utf8",
 		}).trim();
 	const revisions = {

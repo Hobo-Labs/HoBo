@@ -33,7 +33,9 @@ else. Each field in the code names the file it came from, and so does each
 interaction in
 [`contracts/github-runner-service.pact.json`](../../contracts/github-runner-service.pact.json).
 That pact is hand-authored consumer expectations, not captured traffic;
-`test/runner-protocol-pact.test.ts` executes every interaction in order.
+`test/runner-protocol-pact.test.ts` executes every interaction in order
+over `pactBackedTransport`, so each request is matched against the pact's
+path, query, headers and body.
 
 | Step | Call | Read from (under `src/`) |
 | --- | --- | --- |
@@ -58,7 +60,9 @@ The run's facts come from the job's `github` context: `repository`, `run_id`,
 event payload `repository.private`, `sender.id` and the pull request's head
 repository (a fork when it says so or names another repository). A payload
 that does not say whether the repository is private is read as public, which
-machines refuse. The message carries no relay inputs: a job's inputs are never
+machines refuse. `run_id` and `run_attempt` must be positive whole numbers:
+a job whose context lacks either, or holds anything else, is unreadable,
+never read as run 0. The message carries no relay inputs: a job's inputs are never
 read. Each step becomes its `uses:` and `with:`.
 
 The client takes only a check job: one made only of the supported
