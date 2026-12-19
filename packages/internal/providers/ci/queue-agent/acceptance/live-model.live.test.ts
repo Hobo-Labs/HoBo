@@ -7,20 +7,9 @@ import {
 	createRepositories,
 	type Repositories,
 } from "../../../../ci/agent/test/fixtures/repository.js";
-import {
-	createAiSdkEngine,
-	createConfiguredEngines,
-} from "../src/ai-sdk-engine.js";
+import { createAiSdkEngine } from "../src/ai-sdk-engine.js";
 import { parseAgentConfig } from "../src/config.js";
 
-/**
- * One pass of the agent with a real model behind the AI Gateway, against
- * real git: two pull requests change the same lines of a TypeScript file in
- * compatible ways, and the agent must commit a merge that keeps both.
- *
- * Run with `pnpm --filter @hobo/ci-agent test:live`; it needs
- * AI_GATEWAY_API_KEY, and HOBO_CI_AGENT_LIVE_MODEL picks the model.
- */
 const BASE = `export type Price = {
 	amount: number;
 };
@@ -38,16 +27,10 @@ const THEIRS = BASE.replace(
 	"	amount: number;\n	discount?: number;\n",
 ).replace("sum + price.amount", "sum + price.amount - (price.discount ?? 0)");
 
-/**
- * Where the model is: an OpenAI-compatible server at
- * HOBO_CI_AGENT_LIVE_BASE_URL (a local llama.cpp or Ollama server with an
- * open-weights model, which costs nothing), or else the AI Gateway.
- */
 const local = process.env.HOBO_CI_AGENT_LIVE_BASE_URL;
-const gateway = process.env.AI_GATEWAY_API_KEY;
 
-describe.skipIf(!local && !gateway)(
-	`live model (${local ? "OpenAI-compatible server" : "AI Gateway"})`,
+describe.skipIf(!local)(
+	"live model (OpenAI-compatible server)",
 	// A small model on a CPU answers in minutes, not seconds.
 	{ timeout: 900_000 },
 	() => {
@@ -80,7 +63,7 @@ describe.skipIf(!local && !gateway)(
 					// 0.8 it abstains on some runs, which is the guardrail working.
 					// The content assertions below still decide whether it merged
 					// correctly.
-					resolution: { minConfidence: local ? 0.5 : 0.8 },
+					resolution: { minConfidence: 0.5 },
 				}),
 			);
 			const comments: string[] = [];
@@ -119,21 +102,17 @@ describe.skipIf(!local && !gateway)(
 				workspace: repos.workspace(),
 				// The configuration allows only an https base URL; a local server is
 				// plain http, so its engine is built from the model directly.
-				engines: local
-					? [
-							createAiSdkEngine({
-								id: "live",
-								modelName: process.env.HOBO_CI_AGENT_LIVE_MODEL ?? "local",
-								model: createOpenAICompatible({
-									name: "local",
-									baseURL: local,
-									supportsStructuredOutputs: false,
-								})(process.env.HOBO_CI_AGENT_LIVE_MODEL ?? "local"),
-							}),
-						]
-					: await createConfiguredEngines(config, {
-							credential: () => undefined,
-						}),
+				engines: [
+					createAiSdkEngine({
+						id: "live",
+						modelName: process.env.HOBO_CI_AGENT_LIVE_MODEL ?? "local",
+						model: createOpenAICompatible({
+							name: "local",
+							baseURL: String(local),
+							supportsStructuredOutputs: false,
+						})(process.env.HOBO_CI_AGENT_LIVE_MODEL ?? "local"),
+					}),
+				],
 				journal: createMemoryJournal(),
 			});
 

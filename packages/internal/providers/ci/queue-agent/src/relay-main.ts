@@ -11,10 +11,13 @@ import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
 import {
 	type AgentEnginePorts,
 	createConfiguredEngines,
-	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
 import type { EvidenceScheduler } from "./evidence-scheduler.js";
+import {
+	type OwnerStorePorts,
+	ownerStoreCredentials,
+} from "./owner-credentials.js";
 import { createRelayAgent, reportLogEntries } from "./relay.js";
 
 /**
@@ -27,17 +30,15 @@ import { createRelayAgent, reportLogEntries } from "./relay.js";
  * has no `agent` block, the relay starts exactly as it does without this
  * package. `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval
  * (60 by default).
- *
- * Model credentials are read from this process's environment by the names
- * the block references; a referenced name that is not set stops startup.
  */
 export async function startRelayWithAgentFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
 	/** In-memory App secrets from the host's trusted vault (see the relay's own startup). */
-	ports: AgentEnginePorts & {
-		readonly evidence?: EvidenceScheduler;
-		readonly secrets?: RelaySecrets;
-	} = {},
+	ports: AgentEnginePorts &
+		OwnerStorePorts & {
+			readonly evidence?: EvidenceScheduler;
+			readonly secrets?: RelaySecrets;
+		} = {},
 ): Promise<Awaited<ReturnType<typeof startRelayFromEnvironment>>> {
 	const path = env.HOBO_CI_AGENT_CONFIG;
 	const block = path
@@ -52,7 +53,7 @@ export async function startRelayWithAgentFromEnvironment(
 	if (!Number.isInteger(seconds) || seconds < 10 || seconds > 86_400)
 		throw new Error("invalid agent interval");
 	const config = parseAgentConfig(block);
-	const credential = environmentCredentials(env);
+	const credential = ownerStoreCredentials(ports);
 	const engines = await createConfiguredEngines(
 		config,
 		{
@@ -69,7 +70,7 @@ export async function startRelayWithAgentFromEnvironment(
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference
-		? credential(signingReference)
+		? await credential(signingReference)
 		: undefined;
 	if (signingReference && !signingText)
 		throw new Error(`CI agent credential is not set: ${signingReference}`);
