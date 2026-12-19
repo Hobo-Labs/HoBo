@@ -1,5 +1,6 @@
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { verifyJws } from "@hobo/fleet-core/keys";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createGithubAppTransport } from "../src/github.js";
@@ -218,12 +219,11 @@ describe("GitHub App repository onboarding REST consumer contract", () => {
 						JSON.parse(Buffer.from(payload, "base64url").toString()),
 					).toEqual({ iat: issued, exp: issued + 600, iss: "17" });
 					expect(
-						verify(
-							"RSA-SHA256",
-							Buffer.from(`${header}.${payload}`),
-							publicKey,
-							Buffer.from(signature, "base64url"),
-						),
+						verifyJws(
+							`${header}.${payload}.${signature}`,
+							{ keys: [{ ...publicKey.export({ format: "jwk" }) }] },
+							{ algorithms: ["RS256"] },
+						).ok,
 					).toBe(true);
 				}
 				if (url.pathname === exchange.request.path) {

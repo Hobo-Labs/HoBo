@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	create,
 	fromBinary,
@@ -36,6 +35,7 @@ import {
 	WorkStatusSchema,
 	WorkSubmissionSchema,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import {
 	CLAIM_CONTEXT,
 	LOG_CONTEXT,
@@ -45,7 +45,8 @@ import {
 	SESSION_CLOSE_CONTEXT,
 	WORK_SUBMISSION_CONTEXT,
 } from "../contexts.js";
-import { FLEET_LOG_EVENTS, type FleetEventType } from "../events.js";
+import type { FleetEventType } from "../events.js";
+import { logNameOf } from "../fleets/support.js";
 import {
 	type FleetId,
 	type MemberId,
@@ -58,7 +59,6 @@ import { createReliabilityLedger } from "../observation/index.js";
 import type {
 	AuthorityDeps,
 	BusStart,
-	FleetLogEvent,
 	Outcome,
 	Subscription,
 } from "../ports.js";
@@ -113,24 +113,12 @@ type SessionState = {
 
 type LogEntry = Readonly<{ chunk: WorkLogChunk; from: MemberId }>;
 
-function sha256Hex(bytes: Uint8Array): string {
-	return createHash("sha256").update(bytes).digest("hex");
-}
-
 function json<T extends Message>(schema: GenMessage<T>, message: T) {
 	return pbJson(toJson(schema, message));
 }
 
-function logNameOf(type: string): FleetLogEvent | undefined {
-	const name = `hobo_fleet_${type
-		.replace(/^fleet\./u, "")
-		.replace(/([a-z0-9])([A-Z])/gu, "$1_$2")
-		.toLowerCase()}`;
-	return FLEET_LOG_EVENTS.find((candidate) => candidate === name);
-}
-
 function partyOf(data: JsonObject, field: string): string {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	if (isJsonObject(value)) return textOf(value, "memberId");
 	const flat = textOf(data, field);
 	if (flat.length > 0) return flat;
