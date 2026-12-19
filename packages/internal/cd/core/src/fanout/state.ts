@@ -143,10 +143,12 @@ export function apply<T>(
 					break;
 				case "bound":
 					slot.promotionId = fact.promotionId;
-					break;
+					if (fact.reasons.length > 0) slot.reasons = fact.reasons;
+					return;
 				case "rolled-back":
 					slot.rolledBack = true;
-					break;
+					if (fact.reasons.length > 0) slot.reasons = fact.reasons;
+					return;
 				default:
 					slot.state = fact.outcome;
 			}

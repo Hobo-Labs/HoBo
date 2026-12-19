@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
 	blockingFindings,
+	CapabilityMatrixError,
 	type CapabilityMatrixFinding,
 	generateCapabilityMatrix,
+	renderCapabilityMatrixMarkdown,
 	validateCapabilityMatrix,
 } from "../src/index.js";
 import { DAY, matrixInput, NOW } from "./fixtures.js";
@@ -123,5 +125,28 @@ describe("validation findings", () => {
 		);
 		expect(findingsFor(empty.findings, "uncovered-cell")).toHaveLength(50);
 		expect(blockingFindings(empty)).toHaveLength(0);
+	});
+});
+
+describe("repeated cells", () => {
+	const matrix = generateCapabilityMatrix(matrixInput());
+	const [first, second] = matrix.cells;
+	if (first === undefined || second === undefined)
+		throw new Error("fixture matrix has fewer than two cells");
+	const repeated = {
+		...matrix,
+		cells: [first, { ...second, key: first.key }, ...matrix.cells.slice(2)],
+	};
+
+	it("refuses to validate a matrix that repeats a cell key", () => {
+		expect(() => validateCapabilityMatrix(repeated)).toThrow(
+			CapabilityMatrixError,
+		);
+	});
+
+	it("refuses to render a matrix that repeats a cell key", () => {
+		expect(() => renderCapabilityMatrixMarkdown(repeated)).toThrow(
+			/found .* twice/u,
+		);
 	});
 });

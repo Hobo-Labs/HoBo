@@ -47,11 +47,13 @@ export function createJournalHttpTransport(
 							finish("Upstash Blob journal redirect refused");
 							return;
 						}
-						const headers: Record<string, string> = {};
-						for (const [name, value] of Object.entries(response.headers)) {
-							if (Array.isArray(value)) headers[name] = value.join(", ");
-							else if (value !== undefined) headers[name] = value;
-						}
+						const headers: Record<string, string> = Object.fromEntries(
+							Object.entries(response.headers).flatMap(([name, value]) =>
+								value === undefined
+									? []
+									: [[name, Array.isArray(value) ? value.join(", ") : value]],
+							),
+						);
 						if (
 							headers["content-encoding"] &&
 							headers["content-encoding"] !== "identity"

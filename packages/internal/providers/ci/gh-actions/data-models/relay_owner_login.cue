@@ -27,8 +27,15 @@ package ghactions
 	expires_in: int & >0 & <=3600
 }
 
+#RelayOwnerSignOutRequest: {
+	writer_client_id:     string & =~"^[A-Za-z0-9._-]{1,200}$"
+	writer_client_secret: string & =~"^\\S{16,1000}$"
+}
+
+#RelayOwnerSignOut: {sessions_issued_before_ms: int & >0 & <=9007199254740991}
+
 #RelayOwnerLoginError: {
-	error: "authorization_pending" | "access_denied" | "expired_token" | "invalid_request" | "not_owner" | "not_configured" | "device_flow_unavailable" | "session_required" | "not_resolvable" | "not_bound" | "github_refused"
+	error: "authorization_pending" | "access_denied" | "expired_token" | "invalid_request" | "not_owner" | "not_configured" | "device_flow_unavailable" | "session_required" | "not_resolvable" | "not_bound" | "github_refused" | "writer_refused" | "store_unavailable"
 } | {
 	error:    "slow_down"
 	interval: int & >=1 & <=120
@@ -36,4 +43,4 @@ package ghactions
 
 #RelayOwnerLogin: *#RelayOwnerLoginMessage | #Onboarding
 
-#RelayOwnerLoginMessage: #RelayOwnerDeviceAuthorization | #RelayOwnerTokenRequest | #RelayOwnerSession | #RelayOwnerCredentialRequest | #RelayOwnerCredential | #RelayOwnerLoginError
+#RelayOwnerLoginMessage: #RelayOwnerDeviceAuthorization | #RelayOwnerTokenRequest | #RelayOwnerSession | #RelayOwnerCredentialRequest | #RelayOwnerCredential | #RelayOwnerSignOutRequest | #RelayOwnerSignOut | #RelayOwnerLoginError

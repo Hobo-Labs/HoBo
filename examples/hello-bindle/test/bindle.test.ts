@@ -121,6 +121,34 @@ describe("hello-bindle", () => {
 		});
 	});
 
+	it("api refuses a blank GREETING_PREFIX instead of greeting with the default", async () => {
+		process.env.GREETING_PREFIX = "   ";
+		const res = await api.request("/hello?name=X");
+		expect(res.status).toBe(500);
+	});
+
+	it("api treats an empty GREETING_PREFIX as unset", async () => {
+		process.env.GREETING_PREFIX = "";
+		const res = await api.request("/hello?name=X");
+		expect(await res.json()).toEqual({
+			message: "hello, X",
+			greetingPrefix: "hello",
+		});
+	});
+
+	it("web refuses an APP_TITLE padded with spaces instead of using the default", async () => {
+		process.env[API] = "http://api.test/";
+		process.env.APP_TITLE = " howdy ";
+		const original = globalThis.fetch;
+		globalThis.fetch = async () =>
+			Response.json({ message: "hello, bindle", greetingPrefix: "hello" });
+		try {
+			expect((await web.request("/?name=bindle")).status).toBe(500);
+		} finally {
+			globalThis.fetch = original;
+		}
+	});
+
 	it("web calls api via services__api__http__0 and uses APP_TITLE", async () => {
 		process.env[API] = "http://api.test/";
 		process.env.APP_TITLE = "howdy";
