@@ -155,8 +155,9 @@ against the real provider in `test/boundary.contract.test.ts`, and
 protobuf + CUE boundary shapes in `data-models/`.
 `test/endpoint-cue.test.ts` runs the actual CUE validator against loopback,
 IPv6, private-network and overlay records, and rejects public locators labelled
-local, mismatched authority fields and invalid IPv4 ranges. The CUE tests use `HOBO_CUE_BIN`, then the
-repository `.tools/cue/v0.18.0` binary, then `cue` on `PATH`. The temporary station
+local, mismatched authority fields and invalid IPv4 ranges. The CUE tests resolve the pinned cue v0.18.0
+through `cueBinary()` from `@hobo/repo-root`: `HOBO_CUE_BIN`, then the
+repository `.tools/cue/v0.18.0` binary, then `cue` on `PATH`, each version-checked. The temporary station
 test also serves and probes a real loopback HTTP endpoint through the injected host.
 
 ## Delivery coverage (ADR-0182: I14)
