@@ -213,7 +213,7 @@ absent one, so the absences are declared rather than discovered at deploy time.
 ### HONEST SCOPE — what is and is not proven
 
 **Proven:** the request and response shapes this package composes and accepts,
-against an injected fake transport that models one subscription — convergence
+against the hand-authored ARM pact described under [Contracts](#contracts) — convergence
 (reconcile twice ⇒ one resource, one `physicalId`, one create call), delete and
 delete-when-absent, long-running-operation following *and* the honest
 unconfirmed report, redaction of provider error text, refusal of non-locator
@@ -227,6 +227,32 @@ The guard constrains the request this package composes and the response it
 accepts; it cannot prove the injected transport honours `timeoutMs`, refuses a
 302 itself, or terminates TLS against the real ARM certificate. Passing this
 package's tests is not evidence that an Azure deployment works.
+
+### Contracts
+
+- `contracts/provider-azure-boundary.pact.json` — the HoBo-internal resolver
+  boundary (manifest publish, realize, resolve).
+- `contracts/provider-azure-arm.pact.json` — hand-authored consumer
+  expectations for the Azure Resource Manager calls the resolvers make on
+  storage accounts, blob containers and queues, Service Bus namespaces, queues
+  and topics, Key Vault, Cosmos DB accounts, tables and throughput settings,
+  Azure Cache for Redis and Container Apps. They were written from the
+  [Azure REST API reference](https://learn.microsoft.com/en-us/rest/api/azure/),
+  the [ARM asynchronous operations guide](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/async-operations)
+  and the [ARM error format](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/common-deployment-errors),
+  with a synthetic subscription, tenant and bearer token.
+
+No provider has verified this pact. Each interaction description starts with
+the subscription state it belongs to (`key vault hobo-vault absent: …`), and
+`test/support/pact-world.ts` builds a `pactBackedTransport` world from one
+state's interactions. A `PactLifecycle` moves a resource to present after its
+`PUT` and back to absent after its `DELETE`, because the client chooses ARM
+resource ids. A long-running operation polls a world in which it is still
+running before the world in which it settled. `resolvers.test.ts` asserts
+after every test that no call went unmatched and none broke the recorded
+headers or bodies, and two negative controls show that a wrong token and an
+unrecorded create body are reported. One inline double remains: a resource
+read answered with an HTML gateway page, which ARM does not document.
 
 ### Budgeted Container Apps execution
 

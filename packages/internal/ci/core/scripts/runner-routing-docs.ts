@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
+import { repoPath } from "@hobo/repo-root";
 import {
 	RUNNER_FINANCIAL_MODELS,
 	type RunnerModelId,
@@ -34,10 +35,7 @@ const AT = new Date(
 	.replace(".000Z", "Z");
 const BOX_SLOTS = 3;
 
-const PAGES = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"../../../../../apps/site/src/pages",
-);
+const PAGES = repoPath(import.meta.url, "apps/site/src/pages");
 
 function policy(limitMicros: number): BudgetPolicy {
 	return parseBudgetPolicy({

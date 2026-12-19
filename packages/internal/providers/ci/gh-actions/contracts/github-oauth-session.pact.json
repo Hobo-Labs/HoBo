@@ -1,0 +1,31 @@
+{
+  "consumer": { "name": "HoBoCiGithubOAuthSession" },
+  "provider": { "name": "GitHubOAuth" },
+  "interactions": [
+    {
+      "description": "exchange the OAuth code owner-code with its PKCE verifier for a user access token",
+      "providerState": "GitHub issued the code owner-code to the HoBo CI App for this redirect URI",
+      "request": { "method": "POST", "path": "/login/oauth/access_token", "headers": { "accept": "application/json", "content-type": "application/json" }, "body": { "client_id": "Iv1.client_1", "client_secret": "client-secret", "code": "owner-code", "redirect_uri": "https://ci.hobo.test/ci/app-registration/oauth/callback" } },
+      "response": { "status": 200, "body": { "access_token": "github-secret", "token_type": "bearer", "scope": "" } }
+    },
+    {
+      "description": "exchange the OAuth code oauthcode with its PKCE verifier for a user access token",
+      "providerState": "GitHub issued the code oauthcode to the HoBo CI App for this redirect URI",
+      "request": { "method": "POST", "path": "/login/oauth/access_token", "headers": { "accept": "application/json", "content-type": "application/json" }, "body": { "client_id": "Iv1.client_1", "client_secret": "client-secret", "code": "oauthcode", "redirect_uri": "https://ci.hobo.test/ci/app-registration/oauth/callback" } },
+      "response": { "status": 200, "body": { "access_token": "github-secret", "token_type": "bearer", "scope": "" } }
+    },
+    {
+      "description": "exchange the OAuth code c with its PKCE verifier for a user access token",
+      "providerState": "GitHub issued the code c to the HoBo CI App for this redirect URI",
+      "request": { "method": "POST", "path": "/login/oauth/access_token", "headers": { "accept": "application/json", "content-type": "application/json" }, "body": { "client_id": "Iv1.client_1", "client_secret": "client-secret", "code": "c", "redirect_uri": "https://ci.hobo.test/ci/app-registration/oauth/callback" } },
+      "response": { "status": 200, "body": { "access_token": "github-secret", "token_type": "bearer", "scope": "" } }
+    },
+    {
+      "description": "identify the user the access token belongs to",
+      "providerState": "github-secret is a user access token for user 42",
+      "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer github-secret", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "login": "test-owner", "id": 42, "type": "User" } }
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "3.0.0" } }
+}

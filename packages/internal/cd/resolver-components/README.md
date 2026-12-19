@@ -139,3 +139,10 @@ provider state — provider state is always re-read (`read`), never cached.
 Folder READMEs: [`src/`](src/README.md), [`src/guest/`](src/guest/README.md),
 [`src/build/`](src/build/README.md), [`src/conformance/`](src/conformance/README.md),
 [`src/components/`](src/components/README.md).
+
+## Testing
+
+`pnpm --filter @hobo/cd-resolver-components test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

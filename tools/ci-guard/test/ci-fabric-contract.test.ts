@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { createHoboCiFabricContract } from "../src/contract.js";
 import {
@@ -81,11 +81,9 @@ describe("ci-fabric contract", () => {
 	it("keeps the real affected command filtered and fails closed on missing checks", async () => {
 		const files = [
 			...(await loadWorkflowFiles(
-				fileURLToPath(new URL("../../../.github/workflows", import.meta.url)),
+				repoPath(import.meta.url, ".github/workflows"),
 			)),
-			...(await loadLaneFiles(
-				fileURLToPath(new URL("../../../scripts/ci/lanes", import.meta.url)),
-			)),
+			...(await loadLaneFiles(repoPath(import.meta.url, "scripts/ci/lanes"))),
 		];
 		const contract = createHoboCiFabricContract();
 		assertCiFabricContract(contract, files);
