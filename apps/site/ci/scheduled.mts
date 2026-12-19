@@ -9,7 +9,8 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 import { z } from "zod";
 import {
 	decidePagesDeploy,
@@ -18,7 +19,7 @@ import {
 } from "../../../scripts/lib/release-pages-stale.mts";
 import { loadReleasePagesPathFilters } from "../../../scripts/lib/release-path-filters.mts";
 
-const root = resolve(import.meta.dirname, "../../..");
+const root = repoRoot(import.meta.url);
 
 function required(name: string): string {
 	const value = process.env[name];

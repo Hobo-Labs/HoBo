@@ -190,6 +190,8 @@ function liveGroup(pid: number): boolean {
 }
 
 async function stopProcessGroup(pid: number): Promise<void> {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, "SIGTERM");
 	} catch (error) {

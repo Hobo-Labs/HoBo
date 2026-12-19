@@ -47,7 +47,7 @@ if (
 const args = rest[0] === "--" ? rest.slice(1) : rest;
 const shell = process.platform === "win32" ? "sh" : "/bin/sh";
 const bin = join(root, "node_modules", ".bin");
-const result = spawnSync(shell, ["-c", `${script} "$@"`, name, ...args], {
+const result = spawnSync(shell, ["-c", "--", `${script} "$@"`, name, ...args], {
 	cwd: root,
 	stdio: "inherit",
 	env: {

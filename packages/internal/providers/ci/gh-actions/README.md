@@ -202,6 +202,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -483,6 +489,10 @@ transaction that makes it (`ci.JobQueued`, `ci.LeaseReserved`,
 store, read with the store's cursor (`eventsSince`, see
 [`@hobo/ci-core`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
 replays from any cursor because the journal is the source.
+
+Events from several accounts are merged by the instant they happened, then by
+journal sequence, and leases are listed newest first by creation instant, not
+by the text of their timestamps.
 
 **`wait_for_events` on every host.** Call it with the `cursor` of your last
 result. The relay polls its own journal once a second inside the call and

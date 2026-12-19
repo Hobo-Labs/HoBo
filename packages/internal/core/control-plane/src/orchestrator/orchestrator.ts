@@ -5,6 +5,7 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import { emit } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	CLOUD_EVENTS,
 	type DeploymentTransitionData,
@@ -488,7 +489,7 @@ export async function runOrchestrator(
 
 		const failed = events.find(
 			(e) =>
-				e.seq > epochStart &&
+				compareSequences(sequence(e.seq), sequence(epochStart)) > 0 &&
 				e.type === CLOUD_EVENTS.ResourceFailed &&
 				(e.data as { crossedNoGoThreshold?: boolean }).crossedNoGoThreshold,
 		);
@@ -547,7 +548,8 @@ export async function runOrchestrator(
 
 	if (triggeringFailure) {
 		const beforeEpoch = initialEvents.filter(
-			(event) => event.seq <= epochStart,
+			(event) =>
+				compareSequences(sequence(event.seq), sequence(epochStart)) <= 0,
 		);
 		const previousStates = resourceStates(beforeEpoch, plan, deploymentId);
 		if (

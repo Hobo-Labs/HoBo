@@ -129,7 +129,7 @@ describe("CI deps image mounted-job contract", () => {
 					"-e",
 					`HOBO_CI_DEPS_LAYER=${key}`,
 					"-e",
-					`HOBO_CI_DEPS_EXPECTED_KEY=${key}`,
+					`HOBO_CI_DEPS_EXPECTED_DIGEST=${key}`,
 					image,
 					"sh",
 					"-c",

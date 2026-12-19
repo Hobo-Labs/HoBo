@@ -1,6 +1,4 @@
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { cadence } from "../../../../../core/bindles/src/cadence.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
+import { bindle, cadence, sessionReplay } from "@hobo/bindles";
 import { bindleCloudflareWorker } from "../../src/cloudflare-runtime.js";
 
 let calls = 0;

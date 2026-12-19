@@ -1,79 +1,108 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { fromJson } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { GithubReleasePinSchema } from "../src/_generated/provider_github_pb.js";
 import {
 	createGithubReleaseSource,
 	type GithubReleaseSourceOptions,
 } from "../src/release-assets.js";
 
-const bytes = Uint8Array.of(0, 255, 1, 2, 3);
-const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+const bytes = new TextEncoder().encode("site\n");
+const digest =
+	"sha256:ba1759da69db12eb17bd9914d1f27d9674eae0e2c47ea5fadef5bdf07de02d53";
 const otherDigest = `sha256:${"a".repeat(64)}`;
 const api = "https://api.github.com/repos/north/shop";
 const cdn =
 	"https://release-assets.githubusercontent.com/github-production-release-asset/42/item";
-const release = {
-	id: 10,
-	tag_name: "v2",
-	draft: false,
-	prerelease: false,
-	immutable: true,
-	zipball_url: "unused",
-	tarball_url: "unused",
-};
-const asset = {
-	id: 72,
-	name: "site.zip",
-	state: "uploaded",
-	size: bytes.length,
-	digest,
-};
+const signature = "synthetic-signature-0001";
+const token = "installation-token-0001";
 const ref = "github-app://north/shop";
 
+const RELEASES_PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-github-releases.pact.json", import.meta.url),
+);
+const RELEASES_PACT = parsePactDocument(
+	JSON.parse(readFileSync(RELEASES_PACT_PATH, "utf8")),
+	RELEASES_PACT_PATH,
+);
+
+const RELEASES = "GET /repos/north/shop/releases?per_page=100&page=1";
+const RELEASE_10 = "GET /repos/north/shop/releases/10";
+const ASSETS_PAGE_1 =
+	"GET /repos/north/shop/releases/10/assets?per_page=100&page=1";
+const ASSETS_PAGE_2 =
+	"GET /repos/north/shop/releases/10/assets?per_page=100&page=2";
+const ASSET_72 = "GET /repos/north/shop/releases/assets/72";
+
+const RELEASE_STATES = {
+	published: {},
+	"newer-release-listed": {
+		[RELEASES]: "list releases after a newer release was published",
+	},
+	"mutable-release": {
+		[RELEASE_10]: "read a mutable release by numeric id",
+	},
+	"digestless-asset": {
+		[ASSETS_PAGE_1]:
+			"list the release's only asset, published without a digest",
+	},
+	"oversized-asset": {
+		[ASSETS_PAGE_1]:
+			"list the release's only asset, larger than the download limit",
+	},
+	"replaced-upload": {
+		[ASSETS_PAGE_2]:
+			"list the second page after the asset was replaced by a new upload of the same name",
+	},
+	"rate-limited": {
+		[ASSETS_PAGE_1]: "list the release's only uploaded asset",
+		[ASSET_72]:
+			"request the selected binary while the installation is rate limited",
+	},
+} as const;
+
+type ReleaseState = keyof typeof RELEASE_STATES;
+
+function releaseLifecycle(initial: ReleaseState): PactLifecycle {
+	return {
+		initial,
+		created: "published",
+		creates: [],
+		identity: "client-supplied",
+		answers: RELEASE_STATES,
+		transitions: {},
+	};
+}
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function releaseWorld(state: ReleaseState): PactWorld {
+	const world = pactBackedTransport(RELEASES_PACT, {
+		lifecycle: releaseLifecycle(state),
+	});
+	worlds.push(world);
+	return world;
+}
+
 function fixture(overrides: Partial<GithubReleaseSourceOptions> = {}) {
-	const token = randomUUID();
-	const signature = randomUUID();
 	const headers: string[] = [];
 	const paths: string[] = [];
-	const metadata = new Map<string, () => Response>([
-		["", () => Response.json({ id: 42, full_name: "north/shop" })],
-		[
-			"/releases?per_page=100&page=1",
-			() =>
-				Response.json([
-					release,
-					{ ...release, id: 11, draft: true },
-					{ ...release, id: 12, prerelease: true },
-				]),
-		],
-		["/releases/10", () => Response.json(release)],
-		[
-			"/releases/10/assets?per_page=100&page=1",
-			() =>
-				Response.json(
-					[
-						{ ...asset, id: 71 },
-						{ ...asset, id: 70, state: "starter" },
-					],
-					{
-						headers: {
-							Link:
-								"<" +
-								api +
-								'/releases/10/assets?per_page=100&page=2>; rel="next"',
-						},
-					},
-				),
-		],
-		["/releases/10/assets?per_page=100&page=2", () => Response.json([asset])],
-		[
-			"/releases/assets/72",
-			() => Response.redirect(`${cdn}?sig=${signature}`, 302),
-		],
-		[cdn, () => new Response(bytes)],
-	]);
+	const faults = new Map<string, () => Response | undefined>();
+	let world = releaseWorld("published");
 	const source = createGithubReleaseSource({
 		credentialRef: ref,
 		repositoryId: "42",
@@ -106,7 +135,7 @@ function fixture(overrides: Partial<GithubReleaseSourceOptions> = {}) {
 						? url.slice(api.length)
 						: "unexpected";
 			paths.push(path);
-			return metadata.get(path)?.() ?? new Response(null, { status: 404 });
+			return faults.get(path)?.() ?? world.fetchImpl(input, init);
 		},
 		...overrides,
 	});
@@ -129,12 +158,13 @@ function fixture(overrides: Partial<GithubReleaseSourceOptions> = {}) {
 		source,
 		paths,
 		headers,
-		metadata,
-		signature,
-		token,
+		faults,
 		written,
 		outcomes,
 		sink,
+		enter(state: ReleaseState) {
+			world = releaseWorld(state);
+		},
 	};
 }
 
@@ -161,9 +191,7 @@ describe("GitHub Release asset reader", () => {
 			},
 			digest,
 		});
-		f.metadata.set("/releases?per_page=100&page=1", () =>
-			Response.json([{ ...release, id: 99 }]),
-		);
+		f.enter("newer-release-listed");
 		await expect(f.source.stream(pin, f.sink())).resolves.toEqual(pin);
 		expect(f.written).toEqual([...bytes]);
 		expect(f.outcomes).toEqual(["committed"]);
@@ -174,15 +202,11 @@ describe("GitHub Release asset reader", () => {
 			"GET manual application/octet-stream installation",
 			"GET manual application/octet-stream anonymous",
 		]);
-		expect(JSON.stringify(pin)).not.toContain(f.signature);
-		expect(JSON.stringify(pin)).not.toContain(f.token);
+		expect(JSON.stringify(pin)).not.toContain(signature);
+		expect(JSON.stringify(pin)).not.toContain(token);
 	});
 	it("excludes generated archives and opts in to draft and prerelease records independently", async () => {
 		const f = fixture({ includePrereleases: true, includeDrafts: true });
-		for (const id of [11, 12])
-			f.metadata.set(`/releases/${id}/assets?per_page=100&page=1`, () =>
-				Response.json([{ ...asset, id }]),
-			);
 		expect((await f.source.list()).map((a) => a.assetId)).toEqual([
 			"71",
 			"72",
@@ -225,9 +249,7 @@ describe("GitHub Release asset reader", () => {
 			trustedEvidence: async () =>
 				trusted ? { digest, evidenceRef: otherDigest } : undefined,
 		});
-		f.metadata.set("/releases/10", () =>
-			Response.json({ ...release, immutable: false }),
-		);
+		f.enter("mutable-release");
 		const selector = { releaseId: "10", assetId: "72" };
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "UNTRUSTED_PUBLISHER",
@@ -240,10 +262,7 @@ describe("GitHub Release asset reader", () => {
 			code: "UNTRUSTED_PUBLISHER",
 		});
 		expect(f.written).toEqual([]);
-		f.metadata.set("/releases/10", () => Response.json(release));
-		f.metadata.set("/releases/10/assets?per_page=100&page=1", () =>
-			Response.json([{ ...asset, digest: null }]),
-		);
+		f.enter("digestless-asset");
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "UNTRUSTED_PUBLISHER",
 		});
@@ -253,9 +272,7 @@ describe("GitHub Release asset reader", () => {
 	it("never substitutes a new upload with the same name", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		f.metadata.set("/releases/10/assets?per_page=100&page=2", () =>
-			Response.json([{ ...asset, id: 73 }]),
-		);
+		f.enter("replaced-upload");
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 		});
@@ -265,13 +282,13 @@ describe("GitHub Release asset reader", () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
 		let count = 0;
-		f.metadata.set(cdn, () =>
-			++count === 1 ? new Response(null, { status: 403 }) : new Response(bytes),
+		f.faults.set(cdn, () =>
+			++count === 1 ? new Response(null, { status: 403 }) : undefined,
 		);
 		await f.source.stream(pin, f.sink());
 		expect(f.paths.filter((p) => p === "/releases/assets/72")).toHaveLength(2);
 		for (const status of [404, 429]) {
-			f.metadata.set(
+			f.faults.set(
 				"/releases/assets/72",
 				() => new Response(null, { status, headers: { "retry-after": "30" } }),
 			);
@@ -291,7 +308,7 @@ describe("GitHub Release asset reader", () => {
 			new Response(new Uint8Array(5)),
 			new Response(bytes, { headers: { "content-length": "4" } }),
 		]) {
-			f.metadata.set("/releases/assets/72", () => response);
+			f.faults.set("/releases/assets/72", () => response);
 			await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 				code: "INTEGRITY_MISMATCH",
 			});
@@ -306,16 +323,16 @@ describe("GitHub Release asset reader", () => {
 			"https://objects.githubusercontent.com/foreign",
 			"http://release-assets.githubusercontent.com/github-production-release-asset/42/a",
 		]) {
-			f.metadata.set("/releases/assets/72", () =>
-				Response.redirect(`${location}?sig=${f.signature}`),
+			f.faults.set("/releases/assets/72", () =>
+				Response.redirect(`${location}?sig=${signature}`),
 			);
 			await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 				code: "WRONG_TARGET",
 			});
 			expect(f.paths.at(-1)).toBe("/releases/assets/72");
 		}
-		f.metadata.set("/releases/assets/72", () => {
-			throw new Error(f.signature + f.token);
+		f.faults.set("/releases/assets/72", () => {
+			throw new Error(signature + token);
 		});
 		await expect(f.source.stream(pin, f.sink())).rejects.toThrow(
 			/^SOURCE_PENDING$/u,
@@ -340,9 +357,7 @@ describe("GitHub Release asset reader", () => {
 		await expect(
 			f.source.stream({ ...pin, digest: otherDigest }, f.sink()),
 		).rejects.toMatchObject({ code: "INTEGRITY_MISMATCH" });
-		f.metadata.set("/releases/10/assets?per_page=100&page=1", () =>
-			Response.json([{ ...asset, size: 512 * 1024 * 1024 + 1 }]),
-		);
+		f.enter("oversized-asset");
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "LIMIT_EXCEEDED",
 		});
@@ -360,14 +375,14 @@ describe("GitHub Release asset reader", () => {
 	it("limits signed URL refreshes and aborts staging on cancellation during a body read", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		f.metadata.set(cdn, () => new Response(null, { status: 403 }));
+		f.faults.set(cdn, () => new Response(null, { status: 403 }));
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 		});
 		expect(f.paths.filter((path) => path === cdn)).toHaveLength(2);
 		const controller = new AbortController();
 		let cancelled = false;
-		f.metadata.set(
+		f.faults.set(
 			cdn,
 			() =>
 				new Response(
@@ -395,56 +410,42 @@ describe("GitHub Release asset reader", () => {
 		expect(cancelled).toBe(true);
 		expect(f.outcomes).toEqual(["aborted", "aborted"]);
 	});
-	it("replays the GitHub release pact and returns only the retry decision", async () => {
-		const pact: {
-			interactions: {
-				request: {
-					method: string;
-					path: string;
-					query?: string;
-					headers: Record<string, string>;
-				};
-				response: {
-					status: number;
-					headers: Record<string, string>;
-					body: object;
-				};
-			}[];
-		} = JSON.parse(
-			readFileSync(
-				new URL(
-					"../contracts/provider-github-releases.pact.json",
-					import.meta.url,
-				),
-				"utf8",
-			),
-		);
-		const requests: (typeof pact.interactions)[number]["request"][] = [];
-		const f = fixture({
-			fetchImpl: async (input, init) => {
-				const url = new URL(String(input));
-				const headers = new Headers(init?.headers);
-				const interaction = pact.interactions[requests.length];
-				requests.push({
-					method: init?.method ?? "GET",
-					path: url.pathname,
-					...(url.search ? { query: url.search.slice(1) } : undefined),
-					headers: {
-						accept: headers.get("accept") ?? "",
-						"x-github-api-version": headers.get("x-github-api-version") ?? "",
-					},
-				});
-				if (!interaction) return new Response(null, { status: 500 });
-				const { status, headers: responseHeaders, body } = interaction.response;
-				return Response.json(body, { status, headers: responseHeaders });
-			},
-		});
-		const pin = await fixture().source.select({ assetId: "72" });
+	it("replays the rate-limited binary request from the pact and returns only the retry decision", async () => {
+		const f = fixture();
+		const pin = await f.source.select({ assetId: "72" });
+		f.enter("rate-limited");
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 			retryAfterMs: 45000,
 		});
-		expect(requests).toEqual(pact.interactions.map((i) => i.request));
+		expect(f.paths.slice(-4)).toEqual([
+			"",
+			"/releases/10",
+			"/releases/10/assets?per_page=100&page=1",
+			"/releases/assets/72",
+		]);
 		expect(f.outcomes).toEqual(["aborted"]);
+	});
+	it("reports a request carrying a token the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(RELEASES_PACT, {
+			lifecycle: releaseLifecycle("published"),
+		});
+		const source = createGithubReleaseSource({
+			credentialRef: ref,
+			repositoryId: "42",
+			installationId: 90,
+			resolveInstallation: async (credentialRef) => ({
+				credentialRef,
+				installationId: 90,
+				contents: "read",
+				token: "installation-token-other",
+			}),
+			fetchImpl: world.fetchImpl,
+		});
+		await source.list();
+		expect(world.countUnmatched()).toBe(0);
+		expect(
+			world.fidelityViolations().map((v) => `${v.kind} ${v.path}`),
+		).toContain("header-mismatch /repos/north/shop");
 	});
 });

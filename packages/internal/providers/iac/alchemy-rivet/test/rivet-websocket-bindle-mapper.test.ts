@@ -10,6 +10,10 @@ import {
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
+import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
@@ -25,10 +29,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
 import {
 	makeScenario,
 	perUnitCharge,

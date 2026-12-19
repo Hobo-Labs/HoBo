@@ -18,6 +18,8 @@ import {
 const maximumBytes = 1024 * 1024;
 
 async function groupHasLiveProcesses(group: number): Promise<boolean> {
+	if (!Number.isSafeInteger(group) || group < 2)
+		throw new Error(`refusing to signal process group ${group}`);
 	try {
 		process.kill(-group, 0);
 	} catch (error) {
