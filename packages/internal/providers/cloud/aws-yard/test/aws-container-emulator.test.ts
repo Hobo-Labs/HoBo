@@ -16,6 +16,7 @@ import * as EC2 from "@distilled.cloud/aws/ec2";
 import * as ECS from "@distilled.cloud/aws/ecs";
 import * as IAM from "@distilled.cloud/aws/iam";
 import { NodeHttpClient, NodeServices } from "@effect/platform-node";
+import { bindle } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -32,7 +33,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { awsFargateContainerMappers } from "../src/aws-container-mapper.js";
 
 (process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip)(
