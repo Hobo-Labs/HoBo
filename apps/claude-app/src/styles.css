@@ -699,13 +699,15 @@ label {
 [data-slot="usage"] summary,
 [data-slot="reply-json"] summary,
 [data-slot="data-table"] summary,
-[data-slot="data-nested"] summary {
+[data-slot="data-nested"] summary,
+[data-slot="data-long"] summary {
 	cursor: pointer;
 	color: var(--ui-muted-foreground);
 }
 
 [data-slot="usage"] pre,
 [data-slot="reply-json"] pre,
+[data-slot="data-long"] pre,
 [data-slot="reply-text"],
 [data-slot="run-text"] {
 	margin: 0.5rem 0 0;
@@ -834,6 +836,11 @@ label {
 	text-align: left;
 	vertical-align: top;
 	border-bottom: 1px solid var(--ui-muted-foreground);
+	overflow-wrap: break-word;
+}
+
+[data-slot="data-table"] [data-token="long"] {
+	overflow-wrap: anywhere;
 }
 
 [data-slot="data-table"] th {
@@ -903,7 +910,6 @@ label {
 		gap: 0.75rem;
 		padding: 0.125rem 0;
 		border-bottom: none;
-		overflow-wrap: anywhere;
 	}
 
 	[data-slot="data-table"] td::before {
@@ -928,4 +934,8 @@ label {
 		position: static;
 		max-height: 18rem;
 	}
+}
+
+[data-slot="data-long"] summary {
+	overflow-wrap: anywhere;
 }
