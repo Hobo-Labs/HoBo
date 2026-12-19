@@ -106,4 +106,4 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
 
 ## Migration guidance
 
-When replacing an older local copy, compare its rules and diagnostics before overwriting. Keep project-specific rules in their own plugin. The default anti-slop plugin is intentionally generic; framework-specific policy belongs in an explicit opt-in group such as `anti-slop-effect`. Prefer inference, `as const`, `satisfies`, named owner contracts, and boundary parsing when resolving findings.
+When replacing an older local copy, compare its rules and diagnostics before overwriting. Keep project-specific rules in their own plugin. The default anti-slop plugin is intentionally generic; framework-specific policy belongs in an explicit opt-in group such as `anti-slop-effect` or `anti-slop-codegen` (template literals reaching file-write or eval sinks in generator code). Prefer inference, `as const`, `satisfies`, named owner contracts, and boundary parsing when resolving findings.
