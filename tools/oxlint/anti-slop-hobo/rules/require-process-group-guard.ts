@@ -3,6 +3,7 @@ import { defineRule } from "@oxlint/plugins";
 
 const SMALLEST_SAFE_PID = new Set([1, 2]);
 const ORDERING = new Set(["<", "<=", ">", ">="]);
+const LEADER_PID_BRAND = "GroupLeaderPid";
 
 type Expression = ESTree.Expression | ESTree.SpreadElement | ESTree.Node;
 
@@ -163,6 +164,24 @@ function checkedBefore(
 	);
 }
 
+function typedAsLeaderPid(
+	sourceCode: SourceCode,
+	identifier: ESTree.IdentifierReference,
+): boolean {
+	const variable = resolveVariable(sourceCode, identifier);
+	if (variable === null || variable.defs.length === 0) return false;
+	return variable.defs.every((definition) => {
+		const name = definition.name;
+		const annotation =
+			"typeAnnotation" in name ? name.typeAnnotation?.typeAnnotation : null;
+		return (
+			annotation?.type === "TSTypeReference" &&
+			annotation.typeName.type === "Identifier" &&
+			annotation.typeName.name === LEADER_PID_BRAND
+		);
+	});
+}
+
 function guardedGroup(
 	sourceCode: SourceCode,
 	call: ESTree.CallExpression,
@@ -171,7 +190,9 @@ function guardedGroup(
 	if (holdsChildPid(sourceCode, operand)) return true;
 	const value = unwrap(operand);
 	return (
-		value.type === "Identifier" && checkedBefore(sourceCode, call, value)
+		value.type === "Identifier" &&
+		(typedAsLeaderPid(sourceCode, value) ||
+			checkedBefore(sourceCode, call, value))
 	);
 }
 
@@ -189,7 +210,7 @@ export const requireProcessGroupGuardRule = defineRule({
 		},
 		messages: {
 			unguarded:
-				"This kill signals process group `-pid` with a pid that is neither a spawned child's `.pid` nor checked to be at least 2 in this function. A pid that is 0 (an empty or unparsed read, `?? 0`) signals the caller's own process group, and -1 signals every process it may. Check `pid < 2` and refuse it before the kill.",
+				"This kill signals process group `-pid` with a pid that is neither a spawned child's `.pid`, a `GroupLeaderPid`, nor checked to be at least 2 in this function. A pid that is 0 (an empty or unparsed read, `?? 0`) signals the caller's own process group, and -1 signals every process it may. Check `pid < 2` and refuse it before the kill.",
 			ownGroup:
 				"`kill(0)` signals the caller's own process group. Name the child's group with its `.pid` instead.",
 		},

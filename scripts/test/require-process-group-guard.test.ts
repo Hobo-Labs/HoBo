@@ -52,17 +52,20 @@ describe("require-process-group-guard", () => {
 			`${FIXTURES}/unguarded.ts:17:2`,
 			`${FIXTURES}/unguarded.ts:24:2`,
 			`${FIXTURES}/unguarded.ts:28:28`,
+			`${FIXTURES}/unguarded.ts:34:2`,
 		]);
 	});
 
-	it("accepts a spawned child's pid, a pid checked against 2 and child.kill", () => {
+	it("accepts a spawned child's pid, a GroupLeaderPid, a pid checked against 2 and child.kill", () => {
 		assert.deepEqual(findings("guarded.ts"), []);
 	});
 
 	it("is enabled for every linted file, tests included", () => {
 		const overrides = oxlintConfig.overrides ?? [];
-		const enabledAt = overrides.findLastIndex(
-			(override) => override.rules?.[RULE] === "error",
+		const enabledAt = overrides.reduce(
+			(last, override, index) =>
+				override.rules?.[RULE] === "error" ? index : last,
+			-1,
 		);
 		assert.deepEqual(overrides[enabledAt]?.files, ["**"]);
 		assert.ok(

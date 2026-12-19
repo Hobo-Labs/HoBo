@@ -27,3 +27,9 @@ export function stopInjected(
 export function stopEach(groups: readonly number[]): void {
 	for (let group of groups) process.kill(-group, "SIGTERM");
 }
+
+type LeaderPid = number & { readonly brand: "LeaderPid" };
+
+export function stopOtherBrand(group: LeaderPid): void {
+	process.kill(-group, "SIGTERM");
+}

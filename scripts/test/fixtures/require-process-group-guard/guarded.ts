@@ -23,3 +23,9 @@ export function stopRecorded(pid: number): void {
 	process.kill(-pid, "SIGKILL");
 	process.kill(pid, 0);
 }
+
+type GroupLeaderPid = number & { readonly brand: "GroupLeaderPid" };
+
+export function stopLeader(group: GroupLeaderPid): void {
+	process.kill(-group, "SIGTERM");
+}
