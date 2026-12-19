@@ -1,11 +1,18 @@
-import type { HttpTransport, ResolveRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import type { ResolveRequest } from "@hobo/core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelProvider,
 	VERCEL_PROJECT_PRODUCT_ID,
 	vercelResolvers,
 } from "../src/index.js";
 import { createFetchTransport } from "../src/transport.js";
+import {
+	discardPactWorld,
+	expectPactWorldsHonoured,
+	recordedPactWorld,
+} from "./support/pact-git-and-preflight.js";
+
+afterEach(expectPactWorldsHonoured);
 
 const request: ResolveRequest = {
 	ref: {
@@ -17,10 +24,10 @@ const request: ResolveRequest = {
 	desired: {},
 	credentialRef: "hobo-secret://vercel/account",
 };
-function resolver() {
+function resolver(token = "scoped-material") {
 	const value = vercelResolvers({
 		teamId: "team_expected",
-		resolveCredential: async () => "scoped-material",
+		resolveCredential: async () => token,
 	}).find((candidate) => candidate.productId === VERCEL_PROJECT_PRODUCT_ID);
 	if (!value) throw new Error("Vercel project resolver not registered");
 	return value;
@@ -34,19 +41,15 @@ describe("Vercel production boundary", () => {
 			).toBe("unknown");
 	});
 	it("refuses foreign project identity or team before applying any mutation", async () => {
-		for (const body of [
-			{ id: "prj_foreign", name: "example", accountId: "team_expected" },
-			{ id: "prj_expected", name: "example", accountId: "team_foreign" },
+		for (const token of [
+			"tok-boundary-foreign-project",
+			"tok-boundary-foreign-team",
 		]) {
-			const methods: string[] = [];
-			const transport: HttpTransport = async (call) => {
-				methods.push(call.method);
-				return { status: 200, headers: {}, body: JSON.stringify(body) };
-			};
-			await expect(resolver().reconcile(request, transport)).rejects.toThrow(
-				/identity|team/,
-			);
-			expect(methods).toEqual(["GET"]);
+			const { calls, transport } = recordedPactWorld();
+			await expect(
+				resolver(token).reconcile(request, transport),
+			).rejects.toThrow(/identity|team/);
+			expect(calls.map((call) => call.method)).toEqual(["GET"]);
 		}
 	});
 	it("bounds a stalled body and keeps its mutation outcome ambiguous", async () => {
@@ -66,10 +69,10 @@ describe("Vercel production boundary", () => {
 });
 
 describe("Vercel older resource scope and replay defenses", () => {
-	const edge = (options: { teamId?: string } = { teamId: "team_expected" }) => {
+	const edge = (token = "material") => {
 		const value = vercelResolvers({
-			resolveCredential: async () => "material",
-			...options,
+			resolveCredential: async () => token,
+			teamId: "team_expected",
 		}).find((r) => r.productId === "vercel.edge-config/v1");
 		if (!value) throw new Error("missing edge resolver");
 		return value;
@@ -84,89 +87,78 @@ describe("Vercel older resource scope and replay defenses", () => {
 		desired: { slug: "flags" },
 		credentialRef: "hobo-secret://vercel/account",
 	};
-	it.each([
-		{ id: "ecfg_foreign", slug: "flags", ownerId: "team_expected" },
-		{ id: "ecfg_owned", slug: "flags", ownerId: "team_foreign" },
-		{ id: "ecfg_owned", slug: "flags" },
-	])(
-		"refuses foreign or unscoped edge config readback %j before mutation",
-		async (record) => {
-			const methods: string[] = [];
+	it.each(["tok-boundary-edge-foreign-id", "tok-boundary-edge-foreign-team"])(
+		"refuses foreign edge config readback answered under %s before mutation",
+		async (token) => {
+			const { calls, transport } = recordedPactWorld();
 			await expect(
-				edge().reconcile(edgeRequest, async (call) => {
-					methods.push(call.method);
-					return { status: 200, headers: {}, body: JSON.stringify(record) };
-				}),
+				edge(token).reconcile(edgeRequest, transport),
 			).rejects.toThrow(/identity|team/);
-			expect(methods).toEqual(["GET"]);
+			expect(calls.map((call) => call.method)).toEqual(["GET"]);
 		},
 	);
-	it("does not allocate a new edge config after its pinned physical ID disappears", async () => {
+	it("refuses an edge config readback that names no owning team before mutation", async () => {
 		const methods: string[] = [];
 		await expect(
 			edge().reconcile(edgeRequest, async (call) => {
 				methods.push(call.method);
-				return { status: 404, headers: {}, body: "" };
-			}),
-		).rejects.toThrow(/fresh allocation/);
-		expect(methods).toEqual(["GET"]);
-	});
-	it("refuses ambiguous slug discovery instead of choosing the first account resource", async () => {
-		const methods: string[] = [];
-		await expect(
-			edge().reconcile(
-				{ ...edgeRequest, ref: { ...edgeRequest.ref, physicalId: undefined } },
-				async (call) => {
-					methods.push(call.method);
-					return {
-						status: 200,
-						headers: {},
-						body: JSON.stringify([
-							{ id: "ecfg_1", slug: "flags", ownerId: "team_expected" },
-							{ id: "ecfg_2", slug: "flags", ownerId: "team_expected" },
-						]),
-					};
-				},
-			),
-		).rejects.toThrow(/multiple/);
-		expect(methods).toEqual(["GET"]);
-	});
-	it("does not delete an edge config whose independent native read belongs to another team", async () => {
-		const methods: string[] = [];
-		await expect(
-			edge().delete(edgeRequest, async (call) => {
-				methods.push(call.method);
 				return {
 					status: 200,
 					headers: {},
-					body: JSON.stringify({
-						id: "ecfg_owned",
-						slug: "flags",
-						ownerId: "team_foreign",
-					}),
+					body: JSON.stringify({ id: "ecfg_owned", slug: "flags" }),
 				};
 			}),
-		).rejects.toThrow(/team/);
+		).rejects.toThrow(/identity|team/);
 		expect(methods).toEqual(["GET"]);
 	});
+	it("does not allocate a new edge config after its pinned physical ID disappears", async () => {
+		const { calls, transport } = recordedPactWorld();
+		await expect(
+			edge("tok-boundary-edge-gone").reconcile(edgeRequest, transport),
+		).rejects.toThrow(/fresh allocation/);
+		expect(calls.map((call) => call.method)).toEqual(["GET"]);
+	});
+	it("refuses ambiguous slug discovery instead of choosing the first account resource", async () => {
+		const { calls, transport } = recordedPactWorld();
+		await expect(
+			edge("tok-boundary-edge-ambiguous").reconcile(
+				{ ...edgeRequest, ref: { ...edgeRequest.ref, physicalId: undefined } },
+				transport,
+			),
+		).rejects.toThrow(/multiple/);
+		expect(calls.map((call) => call.method)).toEqual(["GET"]);
+	});
+	it("reports a Global Config read under an unrecorded credential as a fidelity violation", async () => {
+		const { world, transport } = recordedPactWorld();
+		discardPactWorld(world);
+		await edge("tok-unrecorded")
+			.reconcile(edgeRequest, transport)
+			.catch(() => undefined);
+		expect(world.fidelityViolations().map((v) => v.kind)).toEqual([
+			"header-mismatch",
+		]);
+	});
+	it("does not delete an edge config whose independent native read belongs to another team", async () => {
+		const { calls, transport } = recordedPactWorld();
+		await expect(
+			edge("tok-boundary-edge-foreign-team").delete(edgeRequest, transport),
+		).rejects.toThrow(/team/);
+		expect(calls.map((call) => call.method)).toEqual(["GET"]);
+	});
 	it("requires a durable journal before creating a project even if name discovery finds nothing", async () => {
-		const methods: string[] = [];
-		const r = resolver();
+		const { calls, transport } = recordedPactWorld();
+		const r = resolver("tok-boundary-no-project");
 		await expect(
 			r.reconcile(
 				{
 					...request,
 					ref: { ...request.ref, physicalId: undefined },
-					// Team and operation are present, so only the journal is missing.
 					desired: { operationId: "deploy-1" },
 				},
-				async (call) => {
-					methods.push(call.method);
-					return { status: 404, headers: {}, body: "" };
-				},
+				transport,
 			),
 		).rejects.toThrow(/journal/);
-		expect(methods).toEqual(["GET"]);
+		expect(calls.map((call) => call.method)).toEqual(["GET"]);
 	});
 	it("refuses unsupported desired fields before making provider calls", async () => {
 		let called = false;
