@@ -195,7 +195,7 @@ function fixture() {
 		},
 	};
 	const recordedObject = (value: JsonObject, key: string): JsonObject => {
-		const field = value[key];
+		const field = Object.hasOwn(value, key) ? value[key] : undefined;
 		if (!isJsonObject(field))
 			throw new Error(`the Neon pact records no object at ${key}`);
 		return field;

@@ -2505,6 +2505,26 @@ describe("planDependentTests", () => {
 		});
 	});
 
+	it("reads repoPath arguments as a path from the repository root", () => {
+		const rooted = extend(repo, {
+			"packages/none/test/joined.test.ts":
+				'const guide = repoPath(import.meta.url, "docs/guide.md");\n',
+			"packages/none/test/split.test.ts":
+				'const guide = repoPath(new URL(".", import.meta.url), "docs", "guide.md");\n',
+		});
+		assert.deepEqual(
+			scoped(planDependentTests(["docs/guide.md"], rooted)).subsets[
+				"packages/none"
+			],
+			["test/joined.test.ts", "test/split.test.ts", "test/x.test.ts"],
+		);
+		assert.deepEqual(scoped(planDependentTests(["docs/other.md"], rooted)), {
+			full: [],
+			subsets: {},
+			skipped: [],
+		});
+	});
+
 	it("limits a shared conformance helper to its readers and keeps uncertain dependents", () => {
 		const dir = "packages/internal/testing/conformance";
 		const helper = `${dir}/test/stack-fixture.ts`;
