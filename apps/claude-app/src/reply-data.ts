@@ -29,6 +29,10 @@ export const MAX_ROWS = 50;
 const MAX_COLUMNS = 6;
 const HIDDEN_KEYS: ReadonlySet<string> = new Set(["command", "subcommand"]);
 
+const OPTION_KEYS = ["subcommands", "available"] as const;
+
+const OptionsSchema = z.array(z.string()).min(1);
+
 const WORD_SPELLINGS: ReadonlyMap<string, string> = new Map([
 	["adr", "ADR"],
 	["api", "API"],
@@ -181,10 +185,13 @@ export const DataNodeSchema: z.ZodType<DataNode> = z.lazy(() =>
 
 export function replyData(
 	data: ParsedCommandReply["data"],
+	shownAsOptions?: string,
 ): DataNode | undefined {
 	if (data === undefined) return undefined;
 	const visible = Object.fromEntries(
-		Object.entries(data).filter(([key]) => !HIDDEN_KEYS.has(key)),
+		Object.entries(data).filter(
+			([key]) => !HIDDEN_KEYS.has(key) && key !== shownAsOptions,
+		),
 	);
 	const parsed = DataNodeSchema.safeParse(visible);
 	if (!parsed.success) return undefined;
@@ -203,4 +210,30 @@ export function replyData(
 			node: withoutRepeatsOf(shown, field.node),
 		})),
 	};
+}
+
+export type ReplyOptions = Readonly<{
+	kind: (typeof OPTION_KEYS)[number];
+	values: readonly string[];
+}>;
+
+export function optionsOf(reply: ParsedCommandReply): ReplyOptions | null {
+	for (const kind of OPTION_KEYS) {
+		if (kind === "available" && reply.ok) continue;
+		const parsed = OptionsSchema.safeParse(reply.data?.[kind]);
+		if (parsed.success) return { kind, values: parsed.data };
+	}
+	return null;
+}
+
+export type Step = Readonly<{ text: string; commands: readonly string[] }>;
+
+export function stepsOf(lines: readonly string[]): readonly Step[] {
+	const steps: { text: string; commands: string[] }[] = [];
+	for (const line of lines) {
+		const last = steps.at(-1);
+		if (last && /^\s/u.test(line)) last.commands.push(line.trim());
+		else steps.push({ text: line, commands: [] });
+	}
+	return steps;
 }
