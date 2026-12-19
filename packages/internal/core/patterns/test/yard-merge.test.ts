@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import * as ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -24,8 +25,9 @@ import {
 } from "../src/index.js";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
-const providerPattern = fileURLToPath(
-	new URL("../../../providers/cloud/azure/atoms/", import.meta.url),
+const providerPattern = repoPath(
+	import.meta.url,
+	"packages/internal/providers/cloud/azure/atoms",
 );
 const catalog = loadPatternCatalog({ providerAtomRoots: [providerPattern] });
 const roots: string[] = [];
@@ -97,7 +99,7 @@ describe("yard pattern application", () => {
 		if (!rendered) throw new Error("camp fragment missing");
 		const fragmentPath = join(root, "fragment.ts");
 		writeFileSync(fragmentPath, rendered.contents);
-		execFileSync(resolve(packageRoot, "../../../../node_modules/.bin/tsc"), [
+		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsc"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",

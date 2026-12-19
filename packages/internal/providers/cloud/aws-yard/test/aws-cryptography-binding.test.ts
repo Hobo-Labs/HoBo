@@ -1,7 +1,6 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import type { CryptographyPort } from "@hobo/core/cryptography";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import { withAwsKmsCryptography } from "../src/aws-cryptography-mapper.js";
 import {

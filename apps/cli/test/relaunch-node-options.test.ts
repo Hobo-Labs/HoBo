@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	CREDENTIAL_BINDINGS_FILE,
@@ -26,11 +27,9 @@ import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 
 const TYPESCRIPT_LOADER = typescriptLoaderFile();
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const FAKE_OPENSESAME = fileURLToPath(
-	new URL(
-		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
-		import.meta.url,
-	),
+const FAKE_OPENSESAME = repoPath(
+	import.meta.url,
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 );
 const PROBE = fileURLToPath(
 	new URL("./fixtures/relaunch-probe.mts", import.meta.url),

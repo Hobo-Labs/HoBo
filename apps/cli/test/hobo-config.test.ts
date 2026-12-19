@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	HoboConfigError,
@@ -10,7 +11,7 @@ import {
 	relayMcpEndpoint,
 } from "../src/hobo-config.js";
 
-const root = fileURLToPath(new URL("../../..", import.meta.url));
+const root = repoRoot(import.meta.url);
 const fixtures = fileURLToPath(
 	new URL("../data-models/fixtures/hobo_config", import.meta.url),
 );
