@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "..", "..");
+const KERNEL_SOURCES = "packages/internal/core/kernel/src";
 
 describe("release image bootstrap", () => {
 	it("starts in a checkout without installed workspace dependencies", () => {
@@ -15,6 +16,9 @@ describe("release image bootstrap", () => {
 					recursive: true,
 				});
 			}
+			cpSync(join(root, KERNEL_SOURCES), join(fixture, KERNEL_SOURCES), {
+				recursive: true,
+			});
 			const result = spawnSync(
 				process.execPath,
 				[

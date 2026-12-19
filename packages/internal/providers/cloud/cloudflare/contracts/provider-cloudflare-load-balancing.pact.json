@@ -1,0 +1,537 @@
+{
+	"consumer": {
+		"name": "HoboCloudflareTrafficRouting"
+	},
+	"provider": {
+		"name": "CloudflareLoadBalancingApi"
+	},
+	"interactions": [
+		{
+			"description": "create pool 1 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-0",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-0",
+								"address": "origin-0.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 2 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-2",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-1",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-1",
+								"address": "origin-1.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 3 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-3",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-2",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-2",
+								"address": "origin-2.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 4 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-4",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-3",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-3",
+								"address": "origin-3.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 5 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-5",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-4",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-4",
+								"address": "origin-4.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 6 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-6",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-5",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-5",
+								"address": "origin-5.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 7 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-7",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-6",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-6",
+								"address": "origin-6.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create pool 8 with its sole origin at full share",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"origins": [
+						{
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-8",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "hobo-backend-7",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origin_steering": {
+							"policy": "random"
+						},
+						"origins": [
+							{
+								"name": "backend-7",
+								"address": "origin-7.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create a load balancer splitting 80/20 across two pools",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-1",
+						"pool-2"
+					],
+					"fallback_pool": "pool-1",
+					"steering_policy": "random",
+					"enabled": true,
+					"random_steering": {
+						"pool_weights": {
+							"pool-1": 0.8,
+							"pool-2": 0.2
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "random",
+						"random_steering": {
+							"default_weight": 1,
+							"pool_weights": {
+								"pool-1": 0.8,
+								"pool-2": 0.2
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create a random-steering load balancer",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"fallback_pool": "pool-1",
+					"steering_policy": "random",
+					"enabled": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "random",
+						"random_steering": {
+							"default_weight": 1,
+							"pool_weights": {
+								"pool-1": 1
+							}
+						}
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"note": "Hand-authored from Cloudflare's documented v4 Load Balancing API. No provider has verified this pact. Origin weights and random-steering pool weights are unit fractions from 0 to 1.",
+		"sources": [
+			"https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/methods/create/",
+			"https://developers.cloudflare.com/api/resources/load_balancers/methods/create/",
+			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/standard-options/"
+		]
+	}
+}

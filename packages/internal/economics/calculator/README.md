@@ -303,7 +303,7 @@ factor has a failing control. The emitted settlement expressions conserve
 the available and billed amounts and clamp the current amount due. The
 allocation checks bind the search guard, branch direction, common scale
 and consumed prefix to the reservation and bigint laws. Number projection
-assumes correctly rounded, monotone decimal serialization of finite
+uses nearest rounding and round-trip decimal serialization of finite
 nonnegative binary64 values.
 
 ### Compose the bill
@@ -738,7 +738,7 @@ Projection.smt2 checks the increasing numerical order of nonnegative finite
 binary64 encodings. Reservation.smt2 checks bracket preservation, strict
 progress and the ceiling against a persisted reservation. A wire value means
 the exact decimal spelling that survives JSON serialization. The search
-assumes monotonic round-trip serialization and uses the infinity encoding as
+uses the wire order proved by WireOrder and the infinity encoding as
 an exclusive sentinel. The numeric adapter takes its price as `MinorUnits`
 from `@hobo/core/measure`, so a raw, fractional or non-finite price does not
 compile, and it rejects charges above the safe integer range.
@@ -952,7 +952,7 @@ AdmissionPrefix certifies the first validation or meter failure before search. T
 
 SearchFailure checks termination on the first failing evaluation, including the last permitted visit. A commercial execution rejection requires independent visit replay with the compiled journal, exact error agreement, and a solver check of the visit and pending branch count. Replay now includes independent offer probes, scenario outcomes and assessment. Meter and posting errors with identical text are distinguished by visit zero versus the first failing policy. Unknown exceptions still abort.
 
-A comparison rejection now reports the first reached error and the offer identifier when applicable. The independent funding replay follows residual wallets, schedule checks and reward grants in work order. Unpriced lines, unsupported credit refunds, shortfalls and incomplete searches skip unreachable checks. ComparisonFailure covers that control flow. CertificateBatch checks that a rejection in either mode takes precedence over incomplete results in any file order, including a rejected comparison that returns no offers.
+A comparison rejection now reports the first reached error and the offer identifier when applicable. The independent funding replay follows residual wallets, schedule checks and reward grants in work order. Unpriced lines, unsupported credit refunds, shortfalls and incomplete searches skip unreachable checks. CertificateBatch checks that a rejection in either mode takes precedence over incomplete results in any file order, including a rejected comparison that returns no offers.
 
 LotOrder links the compiled journal and validAt predicate to symbolic credit expiry and spending order. The model places a perpetual credit at 2^33, strictly after the largest sum of a uint32 start and lifetime. This avoids subtracting two infinities on ties. Z3 checks the safe integer range, expiry boundary and stable tie order.
 
@@ -1025,3 +1025,81 @@ RecordReplay binds the certificate record matcher and checks the union of value,
 OrderReplay binds the report verifier to the compiled provider comparator. For distinct admitted identifiers, every adjacent check agrees with strict order. Transitivity extends an accepted prefix to every earlier offer, including equal negative estimates and unresolved offers. Affordability of a later estimate implies affordability of each earlier one.
 
 RemainingReplay binds the certificate setup and final witness to the compiled deficit and balance operations. For each asset, the funding test includes reserves and settlement spends only usage. A zero purchase may introduce a symbolic amount without issuing a balance. Every accepted record retains the exact reserve and distinguishes missing assets from zero balances.
+
+RateReplay checks the first failing band and reason across arbitrary prefixes. Invalid basis takes precedence over package shape, and nonascending bands precede unit precision errors. RateScaleBridge relates the integer remainder at the compiled precision limit to the certificate quotient. The checks bind both the emitted guards and the rejection verifier and require counterexamples for eleven mutations.
+
+AdjustmentReplay compares the compiled pricing guards and adjustment arithmetic with rejection replay across arbitrary prefixes. Empty windows fail before filtering. Inactive or below-threshold steps skip limit checks. Eligible steps preserve the first failure or the exact adjusted subtotal. Seven witnesses and nine mutations exercise the boundary cases.
+
+FailureReplay binds the offer loop and comparison certificate to the compiled rate lookup, refund and funding guards. It distinguishes unpriced and incomplete offers from errors and relates the first failing offer to the precise prefix rechecked by the certificate. Eight witnesses and nine mutations cover rejection priority and prefix boundaries.
+
+IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker uses the same last positions for its distinctness formula and no longer sorts a copy of every key list.
+
+The commercial verifier checks every supplied report against the optimizer before returning an incomplete result. The structural proof binds rejection handling, visit accounting, report comparison and the final winner check. Six mutations exercise those paths. An incomplete report with an extra enumerable symbol now fails verification.
+
+FailureReplay relates the emitted request guards and the first failing offer to each returned status. An arbitrary offer has exactly one of five outcomes when comparison succeeds. Any earlier or later pricing error prevents its use. The engine can now reuse the checked predicates for a quoted resource.
+
+The rejection proof composes the compiled work limits and final funded-key lookup with replay. For an arbitrary terminal wallet check it distinguishes a missing receipt from exhausted work, including a retained receipt when either cutoff fires. The bundle validation result and frontier membership enter at this boundary. Four witnesses and five additional mutations check the composition.
+
+FailureReplay derives wallet rejection from the compiled bundle and credit checks at a terminal step. The probe selects exhaustion, a balance or reserve grant, or a bundle. Bundle and reward windows share a clock but retain distinct boundaries. Reward checks follow both work cutoffs. Seven witnesses cover duplicate IDs, invalid schedules, stage order, empty windows and unreachable bad rewards.
+
+The optimized map replaces a wallet only for a cheaper receipt or a new deficit key. Replay records every queued key. FundingMap proves pointwise membership agreement after each insertion and at the initial funded key. FailureReplay uses those same operations for its terminal lookup and scan, including ties, pruned rows and unresolved offers.
+
+FailureReplay carries the funded price alongside membership. The emitted addition and strict replacement comparison preserve the least paid amount witnessed by the purchase history. A cheaper unpaid row cannot replace a receipt. Equal prices retain the incumbent.
+
+DecimalReadback pairs each native magnitude prefix with the digits consumed after slicing the formatted integer and fraction. Padding starts at zero. Each step preserves the accumulator, and the final sign and scale recover the canonical input without a normalization step. This relies on native base-ten BigInt digit semantics and successful string allocation.
+
+Pointer checks the two replacement stages captured from the compiled CUE parser. Each UTF-16 unit emits a nonempty code of one or two units. No code contains a raw slash or prefixes the code for a different unit. Decoding therefore recovers the original field name, including literal escape sequences. The length step bounds expansion by twice the input size before the path separator. This assumes standard string operations and enough host space to construct the diagnostic.
+
+FrontierScan joins the compiled dominance scan to filter and insertion counts at an arbitrary plan position. A hit before, at or after that position blocks insertion. If an admitted plan enters, each removed plan loses to it and each survivor keeps its order. The resulting size stays within the next visit count and the JavaScript array bound. Five witnesses include insertion at the schema visit ceiling and removal of every prior row. The argument assumes standard array iteration semantics.
+
+The independent certificate builder now records both endpoints with each decision variable. A repeated key must match both endpoints before the verifier can reuse the variable. ChoiceMemo binds these checks to the TypeScript solver builder and verifies preservation of the original variable, fresh allocation, interval membership and isolation of arbitrary other keys. It assumes standard Map operations and successful solver input allocation. This changes the verifier only.
+
+ChoiceDomain applies the checked history, group and quantity key decomposition to the actual repeated-choice equality checks. Equal choice keys preserve mode, rule count and the selected repeat limit. Each plan constructs a fresh solver and every scenario in that plan uses it. Three witnesses include optional choices, distinct rule slots and the largest repeat bound. Seven mutations break slot identity, admissible ranges or bound agreement. Assumes immutable parsed plans and standard map and integer string semantics.
+
+ParserExit derives a reusable SMT function from the emitted JSON rejection, validator and success predicates. For every combination of structural failure and schema result a return is equivalent to passing both checks. Three witnesses exercise the return and each rejection branch. Three mutations drop one guard or bypass the check result. The proof uses the same generated wrapper checks, validator binding and JSON traversal as the parser suite. It relies on standard structured clone and freeze operations for finite input data.
+
+The automata for numeric, wire and identifier grammars now use the same partition of characters across all supported regular expression atoms. The product follows every reachable amount prefix together with both emitted decimal tests. No amount accepted by the schema can fail either parser guard, including zero with trailing fractional zeros. Mutations admit letters in digit positions, narrow fractional digits or reject unsigned zero. This uses standard JavaScript regular expression and integer conversion semantics.
+
+ComparisonWinner binds the emitted per-plan update to the independent receipt comparison for every eligible incumbent. At an arbitrary watched key the global winner leads its comparison row. When the winner belongs to that key the score and visit coincide. The update preserves this relation for a newly winning plan, a local improvement and an untouched key. Equal costs retain the earlier visit across all six objectives. Five witnesses and twelve mutations include negative unit costs, zero units, infeasibility and a partial search. Assumes unique validated plan IDs and standard map operations.
+
+FrontierWinner connects the emitted first-winner update and Pareto filter for all six commercial objectives. A blocking row rules out strict improvement. Starting from the first feasible visit, a surviving witness either is the first winner or arrives later and strictly dominates it at the same objective value. Thus a complete optimal report can omit the original winner from the frontier without losing its objective. The signed unit witness includes a refund tie with different outcome counts. An incomplete prefix gives no guarantee about unvisited choices.
+
+ShortcutRisk composes the compiled independent choice and ledger close with single-scenario scoring, request admission and the Pareto comparator. At every frame with a feasible rival, no larger prior cash and exposure imply no worse expected, worst, percentile, tail or breach score after the cheapest viable charge. A breach tie can hide a strict cash improvement. Request admission excludes the unit objective when the shortcut has no outcome. Five witnesses and ten mutations exercise refunds, confidence endpoints, prior exposure, ties and rejected results.
+
+IdentifierOrder supplies the real-valued identifier ranks used by the emitted comparator and adjacent receipt checks. Empty text has rank zero. Prepending a UTF-16 unit adds one to its unsigned value, adds the suffix rank and divides the sum by 65537. The result stays below one and preserves exactly the first differing unit or shorter prefix. This is a mathematical representation only. Five witnesses and eight mutations exercise prefixes, supplementary characters, equal cash, unequal costs and unresolved offers.
+
+PointerPath uses the replacement characters from the compiled CUE runtime. For any suffix, the next step recovers either a separator or the original UTF-16 unit and the exact suffix, strictly reducing the remaining length. Two streams agree only when their first step and remaining paths agree. This covers empty field names, embedded slashes and literal tilde escapes. Four witnesses and six mutations check boundaries, ordering, escape width and reversal.
+
+DeficitIdentity replaces the assumed funded-key equality with two independently allocated indexes. Starting from equal roots, the emitted shortfall after an added reward agrees with replay subtraction. Applying each index update preserves earlier entries and gives equal child keys within each index exactly when the prefixes and current deficits agree. Against the fully funded vector this is equivalent to no unpaid asset. Five witnesses and ten mutations cover unrelated numbering, collisions across indexes, surplus, old debt and full repayment. Uses the fixed asset order and canonical decimal representation.
+
+CanonicalKey connects the wallet index to decimal alignment. With the emitted maximum scale, at most one coefficient needs shifting. Every positive shift ends in a zero, incompatible with a canonical coefficient at the higher scale. The existing DecimalReadback result applied to both keys recovers sign, digits and scale, so equal text implies equal pairs. Deterministic formatting gives the converse. Five witnesses and nine mutations exercise both shift directions, zero, opposite signs and large scales.
+
+JsonWork derives the subtree bounds consumed by JsonTree from counts of nodes in the visited prefix, current child and pending suffix. Entry costs three times the expanded node count minus one. A scan costs three times its remaining nodes plus one. Descent adds the child entry to the suspended suffix and strictly reduces total work. Returning removes the completed frame. The same argument covers early rejection and frozen aliases. This proves logical progress for finite JSON under standard native traversal and sufficient host resources.
+
+DecimalAcceptance uses the transition and acceptance functions checked against the emitted decimal patterns by exhaustive product reachability. At each printed digit it checks the sign, integer or fraction state, the optional intervening point and whether a nonzero digit has appeared. At the exact final offset the parser accepts, including padded negative fractions and zero at arbitrary scale. Four witnesses and seven mutations exercise these transitions.
+
+The language verifier now shares the atom list with its regex compiler. It compares each native single-unit match vector with the automaton transitions for the nine representative symbols. Every UTF-16 code unit must agree with its independent character class. Every class must be reachable and distinct. This check runs once per verifier process before the decimal, identifier and wire language products.
+
+The regex verifier requires one anchored sequence at the root. Alternatives inside groups retain both anchors. A top-level alternative can let a native regex accept 12junk while the automaton still recognizes exactly the intended decimal language. The verifier rejects this form and lazy bounded repetitions before expansion. Six negative controls cover the emitted decimal mutation, alternative placement and empty input.
+
+WireOrder derives strict decimal order for distinct finite nonnegative binary64 values. A decimal that rounds back to its original value is at least as close to that value as to any rival. Deterministic parsing rules out equal decimals for distinct values. The compiled affordability term and stop guard then establish maximality against every affordable rival, including the exact shortcut, zero and the infinity sentinel. Four witnesses and twelve mutations check the proof. The host supplies standard nearest rounding, decimal round trips and DataView semantics.
+
+WireScale reads both bigint bases and the emitted shift, scale and alignment expressions. The two multiplication stages together apply exactly the exponent required by the original decimal at a common scale. Induction starts with the parsed digits and preserves the value through each factor of ten. Four witnesses and eight mutations cover subnormals, positive exponents, fixed fractions and zero. This assumes native nonnegative finite number spelling with at most 22 fractional digits and an exponent between -324 and 308, plus standard number and bigint parsing.
+
+WireSearch reads the emitted infinity sentinels, loop guard, midpoint and branch predicate. For any affordability predicate accepting zero, each active step keeps the lower endpoint affordable and the upper endpoint unaffordable or infinite. The midpoint stays finite and the width bound halves at every step from 2^63 to one. WireOrder then gives maximality for the wire predicate. Four witnesses and eight mutations check both branches and boundary cases. This uses standard binary64 encoding and bigint operations.
+
+WireCompare checks the scale selected by the emitted exact return path and the affordability predicate. Both select the least common decimal scale. Multiplication by any positive common factor preserves exact equality and the compiled budget comparison, including zero and nonunit divisors. Three witnesses and seven mutations cover scale selection, strict inequality, zero and mismatched alignment. This assumes standard bigint arithmetic.
+
+AllocationFold reads the initial and running scale, zero accumulator and consumption step from the emitted allocator. Each scale update preserves the least common scale. For every aligned prefix, the accumulated quantity plus the pending suffix equals the original total. The checked freeRemaining and takeAvailable terms then reserve the smaller of unconsumed capacity and requested duration. Three witnesses and eight mutations cover empty consumption, overuse and partial reservations.
+
+AllocationBill checks the emitted billing scale, payable kernel and overflow guard. Given nonnegative aligned duration and reservation, a nonnegative integer price and positive scale factor, the charge is the least integer covering the unpaid duration. The numeric API rejects exactly when raw cost exceeds the safe integer limit multiplied by the scale factor. Four witnesses and seven mutations cover exact and fractional charges, full reservation and the first unsafe increment.
+
+ConfigurationWinner joins the emitted visit and replacement guards with the signed cost comparator. At each visit the incumbent is the earliest feasible minimum, with the payload of that rank. A truncated search publishes no choice even with a cheaper candidate still unseen. Four witnesses and ten mutations cover ties, first admission, infeasibility and exhaustion. The public callback must describe a deterministic finite tree and return stable cost and value fields. Explicit reads preserve those fields for inherited getters and non-enumerable properties that object spread dropped.
+
+JournalMerge follows an arbitrary grant by stream and position, so two records with identical expiry and value still have distinct identities. A prefix induction counts strictly earlier grants on the right and earlier or tied grants on the left. The compiled merge yields the tracked grant exactly once at its own position plus that count. Four witnesses cover equal expiries, exhaustion and a rank beyond the safe integer range. Twelve solver mutations challenge the prefix split, tie handling, cursor steps and emission count.
+
+DisplayOrder composes the verified strict score comparison with the signed half-up display function used for unit and tail costs. Rounding to 18 places never reverses an ordering. Equal displays imply a gap strictly below one display unit. Even then the lower exact score wins, while equal exact scores retain the incumbent. Five witnesses and six mutations exercise both signs, zero, exact halves and replacement on equality.
+
+## Ordering
+
+Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.
