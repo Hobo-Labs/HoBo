@@ -41,10 +41,7 @@ const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
 	result: z.record(z.string(), z.json()).optional(),
 });
-const PNPM_STORE_SETTINGS = new Set([
-	"npm_config_store_dir",
-	"npm_config_package_import_method",
-]);
+const InstalledModules = z.object({ storeDir: z.string() });
 
 // Loading the full server under a loaded test run takes a while: a budget
 // for the test, not a wait in the product.
@@ -91,11 +88,14 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 				cwd: launchDirectory,
 				stdio: ["pipe", "pipe", "pipe"],
 				env: {
-					...Object.fromEntries(
-						Object.entries(process.env).filter(([name]) =>
-							PNPM_STORE_SETTINGS.has(name.toLowerCase()),
+					npm_config_store_dir: InstalledModules.parse(
+						JSON.parse(
+							readFileSync(
+								path.join(root, "node_modules/.modules.yaml"),
+								"utf8",
+							),
 						),
-					),
+					).storeDir,
 					PATH: process.env.PATH ?? "",
 					HOBO_HOME: stateDir,
 					XDG_CONFIG_HOME: path.join(stateDir, "config"),
