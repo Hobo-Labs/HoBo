@@ -22,7 +22,7 @@ fails when that count changes without the test.
 | `*.feature` | One scenario per case, one file per area |
 | [`steps/driver.ts`](steps/driver.ts) | `ParityDriver`, the one interface routing steps drive a relay through, and `FakeParityDriver` over the in-memory ports of `@hobo/ci-core/runner-order/testing` and the real `answerRelayJob` |
 | [`steps/parity.steps.ts`](steps/parity.steps.ts) | The step definitions |
-| [`test/features/cucumber.yaml`](test/features/cucumber.yaml) | The suite on its own, without the `@pending` and `@met-differently` scenarios |
+| [`cucumber.yaml`](cucumber.yaml) | The suite on its own, without the `@pending` and `@met-differently` scenarios |
 
 ## Tags
 

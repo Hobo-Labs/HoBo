@@ -33,6 +33,7 @@ import {
 	encodeRecordKey,
 	envelopeOf,
 	FencedWriteError,
+	fenceTokenMatches,
 	type JsonValue,
 	parseDatasetSchema,
 	type RecordMutation,
@@ -278,7 +279,10 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
 		});
 		const fenced = new Set(
 			documents
-				.filter((document) => textField(document, "token") !== fenceToken)
+				.filter(
+					(document) =>
+						!fenceTokenMatches(textField(document, "token"), fenceToken),
+				)
 				.map((document) => textField(document, "tenant") ?? ""),
 		);
 		if (fenced.size === 0) return;
@@ -745,9 +749,9 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
 					await requireDataset(dataset);
 					const id = metadataId("fence", dataset, tenant);
 					await executor.transaction(async (session) => {
-						const token = textField(await entry(session, id), "token");
-						if (token === undefined) return;
-						if (token !== request.fenceToken) {
+						const storedFence = textField(await entry(session, id), "token");
+						if (storedFence === undefined) return;
+						if (!fenceTokenMatches(storedFence, request.fenceToken)) {
 							throw new DataCoreError(
 								"FENCE_TOKEN_MISMATCH",
 								"only the fence token holder may release a fence",
@@ -778,14 +782,17 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
 					// Token check, digest, and delete share one snapshot: the
 					// scope that is deleted is exactly the scope that was proven.
 					return executor.transaction(async (session) => {
-						const token = textField(
+						const storedFence = textField(
 							await entry(
 								session,
 								metadataId("fence", scope.dataset, scope.tenant),
 							),
 							"token",
 						);
-						if (token === undefined || token !== request.fenceToken) {
+						if (
+							storedFence === undefined ||
+							!fenceTokenMatches(storedFence, request.fenceToken)
+						) {
 							retireRefused(
 								scope.dataset,
 								"retire needs the raised fence's token; the store may still be authoritative",

@@ -16,11 +16,14 @@ const server = await createControlApiServer({
 CLI: `hobo serve control` or programmatic start above.
 
 The station, connection, Yard and CD routes have no login, so the server
-answers only same-origin loopback requests. It sends no CORS headers. It
-refuses a `Host` other than the bound host and port (for loopback and
-wildcard binds: `127.0.0.1`, `localhost` or `[::1]`), a foreign `Origin` and
-a cross-site `Sec-Fetch-Site`. It also requires `application/json` on every
-POST, so a web page cannot change or read the owner's local state.
+answers only same-origin loopback requests. It sends no CORS headers. Every
+request passes the shared `guardLoopbackRequests` from `@hobo/core/loopback`:
+a `Host` other than `127.0.0.0/8`, `localhost` or `[::1]` on the listening
+port gets 421 and a foreign `Origin` gets 403. The configured
+`operations.origin` (or the CD actions `origin`) is also accepted as Host and
+Origin, for a proxy that preserves Host. The server also refuses a cross-site
+`Sec-Fetch-Site` and requires `application/json` on every POST, so a web page
+cannot change or read the owner's local state.
 
 PACT: `contracts/pacts/control-api.pact.json`
 
