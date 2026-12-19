@@ -2195,6 +2195,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../data/sqlite
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
