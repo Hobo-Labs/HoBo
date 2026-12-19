@@ -23,8 +23,12 @@ checks the password separately, so the password is not in the pact.
 
 `provider-hetzner-object-storage.pact.json` records the Signature Version 4
 `HeadBucket`, `CreateBucket` and `DeleteBucket` requests, including the
-`BucketNotEmpty`, `BucketAlreadyExists`, `NoSuchBucket` and `AccessDenied`
-refusals.
+`BucketNotEmpty`, `NoSuchBucket` and `AccessDenied` refusals and three
+`CreateBucket` 409 answers in S3's Error XML: `BucketAlreadyOwnedByYou`,
+which the resolver adopts, `BucketAlreadyExists`, which it refuses, and
+`OperationAborted`, which it refuses as an unknown conflict. The
+`BucketAlreadyOwnedByYou` answer drives the race test, in which the existence
+check finds no bucket and a concurrent reconcile creates it before the create.
 
 The metadata of each pact lists its reference pages. Ids, the project token,
 the access key and the token-shaped text in one error message are synthetic.
