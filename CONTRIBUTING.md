@@ -168,7 +168,8 @@ names the layer to fix. It merges with merge commits only once both the reposito
 the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
 requires squashing, it merges each layer into the one below with a merge commit
 itself, top down, and then queues the `main`-based PR alone. When GitHub refuses to
-merge a single layer of a stack, it lands the remaining stack as one unit instead. The folded layers stay
+merge a single layer of a stack, it lands the remaining stack as one unit instead; it reads
+that refusal from the error text `gh api` prints. The folded layers stay
 merge commits, so `lint:pr-scope` checks each layer as one package: a merge whose second
 parent descends from its first is a folded layer, and a layer counts the paths it
 changes against the layer below, including those another branch merged into it. A squash would

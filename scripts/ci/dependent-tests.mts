@@ -17,6 +17,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
 import { buildWorkspace } from "../dev/build-workspace.mts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	isManualVerificationTest,
 	isManualVerificationWorkspace,
@@ -170,6 +171,11 @@ const CLI_PACKAGES = new Set([
 	"packages/internal/core/deployment-client",
 ]);
 const RIVET_IAC = "packages/internal/providers/iac/alchemy-rivet";
+const RIVET_ENGINE_SUITES: ReadonlySet<string> = new Set([
+	RIVET_IAC,
+	"packages/internal/providers/runtime/rivet",
+]);
+export const RIVET_ENGINE_MUTEX = "rivet-engine";
 const PROVIDER = "packages/internal/providers/ci/gh-actions";
 const shardConfigs = new Map([
 	[PROVIDER, "../../../../../scripts/ci/actions-vitest-shard.config.ts"],
@@ -394,7 +400,10 @@ function balanceCliSlices(
 ) {
 	const cli = "apps/cli";
 	const weights = new Map(
-		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
+		[...new Set(units)].map((unit) => [
+			unit,
+			shardUnitSeconds(plan, unit, repo, durations),
+		]),
 	);
 	const weight = (unit: string) =>
 		weights.get(unit) ?? durations.defaultSeconds;
@@ -948,7 +957,11 @@ function boundaryIdentifier(
 }
 
 export function createWalker(repo: Repo, changes: readonly string[] = []) {
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const dirs = new Set<string>(["."]);
 	for (const file of repo.files)
 		for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir))
@@ -956,7 +969,11 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 	const manifests = new Map<string, JsonObject | undefined>();
 	const edgeCache = new Map<string, Edges>();
 
-	const byDir = new Map(repo.workspaces.map((ws) => [ws.dir, ws]));
+	const byDir = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.dir,
+		(first, second) => first.name === second.name,
+	);
 	const owners = new Map<string, Workspace | undefined>();
 	const ownerOf = (path: string): Workspace | undefined => {
 		if (owners.has(path)) return owners.get(path);
@@ -1394,7 +1411,11 @@ export function planDependentTests(
 		)
 			changedPackages.add(owner.dir);
 	}
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const dependents = new Set<string>(
 		[...supportOwners].filter((dir) => !changedPackages.has(dir)),
 	);
@@ -2021,6 +2042,9 @@ export function sharedWorkspaceCommands(
 								: undefined,
 						warmWasmtime: warmup.has(task.taskId),
 						exclusive,
+						...(RIVET_ENGINE_SUITES.has(dir)
+							? { mutex: RIVET_ENGINE_MUTEX }
+							: undefined),
 						args: exclusive
 							? [
 									...args,
@@ -2045,6 +2069,7 @@ export function sharedWorkspaceCommands(
 
 type WorkspaceTestCommand = Readonly<{
 	exclusive?: boolean;
+	mutex?: string;
 	wholeSuite?: string | undefined;
 	warmWasmtime?: boolean;
 	args: readonly string[];
@@ -2089,17 +2114,48 @@ function exclusiveWorkspaceAccess(
 	);
 }
 
-export async function runWorkspaceQueue<T extends { exclusive?: boolean }>(
+export async function runWorkspaceQueue<
+	T extends { exclusive?: boolean; mutex?: string },
+>(
 	work: readonly T[],
 	concurrency: number,
 	run: (item: T) => Promise<number>,
 ): Promise<number> {
 	const readers = work.filter((item) => !item.exclusive);
+	const held = new Set<string>();
+	let wake = () => {};
+	let released = new Promise<void>((resolve) => {
+		wake = resolve;
+	});
+	const takeRunnable = () => {
+		const index = readers.findIndex(
+			(item) => item.mutex === undefined || !held.has(item.mutex),
+		);
+		return index < 0 ? undefined : readers.splice(index, 1)[0];
+	};
 	let failed = false;
 	await Promise.all(
 		Array.from({ length: Math.min(concurrency, readers.length) }, async () => {
-			for (let item = readers.shift(); item; item = readers.shift()) {
-				if ((await run(item)) !== 0) failed = true;
+			while (readers.length > 0) {
+				const item = takeRunnable();
+				if (item === undefined) {
+					await released;
+					continue;
+				}
+				const { mutex } = item;
+				if (mutex !== undefined) held.add(mutex);
+				try {
+					if ((await run(item)) !== 0) failed = true;
+				} finally {
+					if (mutex !== undefined) {
+						held.delete(mutex);
+						const notify = wake;
+						released = new Promise<void>((resolve) => {
+							wake = resolve;
+						});
+						notify();
+					}
+				}
 			}
 		}),
 	);
