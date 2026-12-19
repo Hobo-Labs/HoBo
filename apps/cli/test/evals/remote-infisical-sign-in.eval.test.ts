@@ -8,6 +8,7 @@ import {
 	createHoboMcpServer,
 	createSecretCaptureApp,
 	SECRET_CAPTURE_SEAL_SOURCE,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -109,7 +110,12 @@ const capture = z.object({
 	structuredContent: z.object({
 		ticketId: z.string(),
 		name: z.string(),
-		key: z.custom<CapturePublicKey>(),
+	}),
+	_meta: z.object({
+		[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY]: z.object({
+			formToken: z.string(),
+			key: z.custom<CapturePublicKey>(),
+		}),
 	}),
 });
 const submitted = z.object({
@@ -182,12 +188,16 @@ describe("EVAL remote dev box: Infisical sign-in through the HoBo MCP App, end t
 
 		// 2. The owner signs in and hands Infisical's copied session over in the
 		// MCP App form, sealed in their browser.
-		const ticket = capture.parse(
+		const opened = capture.parse(
 			await rpc("tools/call", {
 				name: "capture_secret",
 				arguments: { name: INFISICAL_CLI_SESSION },
 			}),
-		).structuredContent;
+		);
+		const ticket = {
+			...opened.structuredContent,
+			...opened._meta[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY],
+		};
 		const sealed = await hoboSeal(
 			globalThis.crypto.subtle,
 			ticket.key,
@@ -200,6 +210,7 @@ describe("EVAL remote dev box: Infisical sign-in through the HoBo MCP App, end t
 				name: "submit_secret_value",
 				arguments: {
 					ticketId: ticket.ticketId,
+					formToken: ticket.formToken,
 					sealed: { ticketId: ticket.ticketId, ...sealed },
 				},
 			}),

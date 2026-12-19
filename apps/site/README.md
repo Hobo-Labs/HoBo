@@ -190,7 +190,8 @@ validated values at input boundaries.
 `src/lib/examples/compose-review.ts` reads a Compose JSON export in memory.
 It accepts up to 256 KiB of UTF-8 text and 1–64 services. It never reads files,
 runs commands, parses YAML or sends data. Only service names and links between
-declared services survive as free text. Keep secrets out of service names.
+declared services survive as free text. Keep secrets out of service names. Service
+options are read as named fields of the parsed service, never by computed key.
 
 The reader infers roles from common names and images. Port lists group container
 targets by number across protocols. A published port can still be restricted to
@@ -239,7 +240,8 @@ owning-package lanes; broader affected checks can supply a larger machine budget
 
 From the repository root, build the site and its workspace dependencies once before starting
 the dev server. The site reads the apps and Yard modules in `@hobo/example-try-site` while
-it builds the Examples catalog. Turbo builds the provider packages those modules import
+it builds the Examples catalog, keeping the loaded app modules and catalogs of a bounded
+number of repository roots per process. Turbo builds the provider packages those modules import
 before Astro renders the pages.
 
 ```sh
@@ -484,6 +486,8 @@ from [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)
 and [OpenAI](https://developers.openai.com/api/docs/pricing) in `gateway/catalog.ts`.
 OpenRouter and Vercel AI Gateway load searchable text models and prices
 from their public catalogs. These lookups send no key or question.
+A loaded model list is reused for less than one minute, and a list dated after
+the browser clock (the clock moved back) is fetched again.
 
 Select a provider, choose a model, enter a limited key and press **Use model**.
 Repeat for another provider to allow fallback. **Ask model** sends the request.
@@ -560,11 +564,14 @@ Notes:
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
   them through their built `dist/`.
-- To provision webernetes/lakebed stations for the Pool, start the optional
-  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
-  explicitly select Webernetes or Lakebed. Deployment checks the configured
-  bridge directly. If that station fails, the browser station remains usable.
+- To provision webernetes/lakebed stations for the Pool, build the site, start
+  the optional local bridge with `pnpm --filter @hobo/site run examples:bridge`,
+  then open `http://127.0.0.1:8787/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  The bridge serves the built site itself and answers only same-origin loopback
+  requests through `guardLoopbackRequests` from `@hobo/core/loopback`, so another
+  site cannot drive it. Choose a multi-host preset and explicitly select
+  Webernetes or Lakebed. Deployment checks the configured bridge directly. If
+  that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 

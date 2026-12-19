@@ -48,7 +48,8 @@ if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_f
 		fi
 		MISE_VERSION="v${mise_version}"
 		MISE_INSTALL_URL="file://${installer_dir}/${installer_name}"
-		export MISE_VERSION MISE_INSTALL_URL
+		MISE_INSTALL_SHA256="$checksum"
+		export MISE_VERSION MISE_INSTALL_URL MISE_INSTALL_SHA256
 		mise_ensure_on_path
 	fi
 	hobo_mise trust ./mise.toml
