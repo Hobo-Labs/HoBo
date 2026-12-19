@@ -234,7 +234,7 @@ Multi-arch builds are **native-only** on `hobo` runners (amd64 or arm64 per box)
 
 The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependencies and the release CLI in one Turbo graph. Astro checks and builds the site. The assembled site includes `.nojekyll`, and the browser WIT runtime. Its examples and landing page run against the built files before upload. The build attests a manifest binding the source SHA, site tree, and release CLI archive.
 
-The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo Freight. Candidate and stable use the same artifact and Freight journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
+The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo Freight. `gh attestation verify` receives the repository, signer workflow and source digest as `--flag=<value>` and the manifest path after `--`, so no value is read as another flag. Candidate and stable use the same artifact and Freight journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
 
 ### Signing, SBOM, and provenance
 
