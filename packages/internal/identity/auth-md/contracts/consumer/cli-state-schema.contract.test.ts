@@ -65,7 +65,10 @@ describe("generated CLI auth.md state wire boundary", () => {
 		expect(toJson(CliAuthMdStateRecordSchema, record)).toEqual(fixture);
 		const injected = JSON.parse(
 			readFileSync(
-				join(contracts, "fixtures/public/invalid/private-key-in-public.json"),
+				join(
+					contracts,
+					"fixtures/public/invalid/identity-assertion-in-public.json",
+				),
 				"utf8",
 			),
 		);
