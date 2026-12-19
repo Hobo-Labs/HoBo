@@ -101,6 +101,7 @@ try {
 			GateAlways: "GateSound",
 			GateReadsPlan: "GateSound",
 			GateReadsParts: "GateSound",
+			GateReadsDocker: "GateSound",
 		},
 		ReleaseStage: {
 			KeepAffectedCandidate: "AffectedCandidate",

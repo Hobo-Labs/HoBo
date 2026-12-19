@@ -4529,6 +4529,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/redaction
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -5854,6 +5857,9 @@ importers:
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../../tools/model-check
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit

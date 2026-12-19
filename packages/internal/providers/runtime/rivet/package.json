@@ -30,6 +30,7 @@
 	},
 	"devDependencies": {
 		"@hobo/model-check": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
