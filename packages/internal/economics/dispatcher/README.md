@@ -263,9 +263,28 @@ accessors cannot redirect a checked write. Provider and billing
 authorities remain responsible for their own effects and financial holds. Reconciliation requires independent evidence that the old
 source cannot act again before authorizing a new request.
 
+Each reservation belongs to the principal that made it. `reserve` takes the
+caller's current `principal` (an `@hobo/identity-core` SVID) and `now`, records
+the principal's subject, tenant and namespace as the reservation's `owner`, and
+returns a `capability` that only this ledger can mint. `start`, `confirm` and
+`release` take `{ reservation: capability, principal, now }` instead of a
+reservation id, and refuse with `not-authorized` and no ledger change unless
+the capability came from this ledger and `authorizeUse` accepts the principal.
+`createReservationLedger(view, { identity })` takes the `SvidAuthority` that
+issued the principals; a principal it no longer holds as current (revoked or
+rotated away) is refused with `principal-not-current`, and the owner's rotated
+successor keeps access. A copied capability, another agent, another tenant or
+another namespace is refused. After a restart the owner gets a fresh capability with
+`reclaim({ reservationId, principal, now })`; `decideAndReserveDispatch` takes
+`principal` and `now` and reclaims on replay. A restored ledger view must carry
+an `owner` on every reservation. `expire` remains a ledger-time action.
+`test/reservation-authority.property.test.ts` drives reserve, start, confirm,
+release and forged uses through `fc.commands` over four issued principals, and
+checks revocation and rotation.
+
 `CreditAccount.reservedCost` holds pending monetary exposure in the account's
 declared currency, using the existing `budgetCap`/`listUnitCost` number units.
-`reserve({ expectedSeq, reservationId, providerId, dimension, units, unitCost?,
+`reserve({ principal, now, expectedSeq, reservationId, providerId, dimension, units, unitCost?,
 switchingCost?, estimatedCost?, expiresAt? })` checks budget and capacity in the
 same CAS operation. `estimatedCost` may raise the reservation to a quoted
 all-in total; it cannot lower the modelled exposure. A caller must supply the
