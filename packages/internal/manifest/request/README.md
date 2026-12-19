@@ -63,6 +63,9 @@ PACT carries (`neon.claimable-postgres/v1` and
 `cloudflare.temporary-hyperdrive/v1`, transcribed from their provider
 packages — the widest row in the repository and the one that implements no
 profile at all).
+The tests name each of those files by its path from the repository root through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
 
 - **All 36 survive** `domain → record → JSON → record → domain`, byte-identical
   and digest-identical on the second encode, with no field lost and with
