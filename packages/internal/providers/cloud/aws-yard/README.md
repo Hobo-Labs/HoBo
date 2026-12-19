@@ -199,7 +199,10 @@ runs the mapped AWS resources and budget-routing scenarios against both the
 Vercel Labs AWS emulator and the official AWS Emulator. The runner verifies the pinned package
 before starting Docker. On hosted pushes Actions caches the archive and the
 runner verifies it again on every hit. Seven mapper suites run while the
-isolated containers start. The remaining suites use the live endpoints.
+isolated containers start. The remaining suites use the live endpoints. The component
+scenarios load the repository TypeScript loader and the WIT toolchain through
+`repoPath()` from `@hobo/repo-root`, so they do not depend on where the
+package sits in the tree.
 Supplying Vitest arguments keeps one invocation with the complete file list.
 By default the executable is staged in a temporary volume mounted read-only.
 An existing copy of the same package may be supplied with
