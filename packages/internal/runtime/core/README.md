@@ -18,6 +18,8 @@ deterministic-replay library that backs them.
 - **Deterministic replay** (`./replay` export) — the replay/divergence/
   equivalence engine (ADR-0086).
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Naming: `runtime` vs `runtimes/`
 
 These are different concerns that share a word:
