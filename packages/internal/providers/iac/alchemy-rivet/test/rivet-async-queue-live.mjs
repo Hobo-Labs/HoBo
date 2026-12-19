@@ -28,10 +28,7 @@ import {
 } from "../src/rivet-queue.ts";
 import { jobs, registry } from "./fixtures/rivet-async-queue-definition.mjs";
 import { testStateOwnership } from "./route-fixture.ts";
-import {
-	digestPoolSources,
-	preparePoolBundle,
-} from "./support/pool-fixture.js";
+import { preparePoolBundle, trackPoolSources } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -69,9 +66,8 @@ try {
 	const stream = fileURLToPath(
 		new URL("../src/rivet-queue-stream.ts", import.meta.url),
 	);
-	const hashSources = () =>
-		digestPoolSources([main, definition, runtime, stream]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([main, definition, runtime, stream]);
+	const sourceDigest = trackedSources.digest;
 	let poolProgram;
 	const source = {
 		main,
@@ -82,17 +78,18 @@ try {
 			sourceDigest,
 			environmentDigest: `sha256:${"d".repeat(64)}`,
 			proofRef: "host:source",
-			verify: () => hashSources() === sourceDigest,
+			verify: () => trackedSources.unchanged(),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		registry,
 		binding: jobs,
 		verifySource: (claim) =>
-			claim.main === main &&
-			claim.registry === registry &&
-			claim.binding === jobs &&
-			hashSources() === sourceDigest,
+			trackedSources.verifyClaim({
+				main: claim.main === main,
+				registry: claim.registry === registry,
+				binding: claim.binding === jobs,
+			}),
 	};
 
 	const providers = Layer.effect(

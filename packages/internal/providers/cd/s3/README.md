@@ -10,7 +10,7 @@ A conditional create protects each digest from concurrent writers. Uploads over 
 
 `contracts/artifacts.pact.json` records the S3 requests the store and the release source reader issue: conditional create, read, existence check, delete, listing, multipart upload and versioned external reads. Each request carries the exact SigV4 headers the client signs at the fixed test clock. `contracts/artifacts.consumer.test.ts` drives every recorded interaction through `pactBackedTransport` from `@hobo/testing-core`, sequencing absent and present blob states, and requires no unmatched request, no fidelity violation and the recorded request bodies.
 
-`test/fake-s3.ts` stays for what the pact does not record: the shared cd-core store suite over many digests and at-rest tampering, injected 403 and connection-reset faults, a failed multipart part with its abort, and a truncated multi-page listing.
+`test/store.test.ts` runs the shared cd-core store suite and the backend fault cases against the same pact. Those interactions are signed with temporary credentials (a session token): conditional create, an existing blob, a blob tampered with at rest and its replacement, deletion, a refused put, the start, first part and abort of a multipart upload, and a listing over three pages. `test/store-pact.ts` sequences them with a `PactLifecycle`, starts a fresh world in the tampered state when the suite corrupts a blob, and injects the connection reset and the failed part with `chaosTransport`. Each test requires no unmatched request and no fidelity violation, and the file requires every recorded request to be sent.
 
 ## Operations
 

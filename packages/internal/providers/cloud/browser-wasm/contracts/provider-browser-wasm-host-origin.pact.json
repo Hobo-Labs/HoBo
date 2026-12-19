@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/cloud-browser-wasm"
+		"name": "HoboCloudBrowserWasm"
 	},
 	"provider": {
 		"name": "BrowserWasmHostAssetOrigin"
@@ -212,6 +212,25 @@
 					"code": "GUEST_NOT_FOUND",
 					"message": "no guest bundle is published for \"ghost\"",
 					"guestId": "ghost"
+				}
+			}
+		},
+		{
+			"description": "report GUEST_NOT_FOUND for try-site before the host page publishes it",
+			"request": {
+				"method": "GET",
+				"path": "/_hobo/guests/try-site/manifest.json"
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"schemaVersion": "hobo.browser-wasm.host-fault/v1",
+					"code": "GUEST_NOT_FOUND",
+					"message": "no guest bundle is published for \"try-site\"",
+					"guestId": "try-site"
 				}
 			}
 		}
