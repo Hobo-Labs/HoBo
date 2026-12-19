@@ -769,6 +769,9 @@ const RESOLVE_CALL = /(?<!\bpath\.)\bresolve\(\s*["']([^"'\n]+)["']\s*\)/g;
 const PATH_LITERAL =
 	/["'`]((?:\.\.?\/|packages\/|apps\/|tools\/|examples\/)[^"'`\n$]*)["'`]/g;
 const BARE_DIR = /^\.\.?\/$/;
+const REPO_PATH_CALL =
+	/\brepoPath\(\s*[^,()]*(?:\([^()]*\)[^,()]*)?,((?:\s*(["'`])[^"'`\n$]*\2\s*,?)+)\s*\)/g;
+const STRING_ARGUMENT = /(["'`])([^"'`\n$]*)\1/g;
 const TSCONFIG = /(?:[\w.-]+\/)*tsconfig(?:\.[\w-]+)?\.json\b/g;
 const EXTENDS = /"extends"\s*:\s*(\[[^\]]*\]|"[^"\n]*")/;
 const BUNDLERS = ["tsup", "vite"];
@@ -1247,16 +1250,26 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 					isolatedTest(path),
 			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
+		const literals: { literal: string; bases: string[]; bare: boolean }[] = [];
 		for (const match of text.matchAll(PATH_LITERAL)) {
 			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
 				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
 			if (bare && isStringTest(text, match)) continue;
-			const prefix = literal.endsWith("/");
 			const bases = /^(?:apps|packages|examples|tools)\//.test(literal)
 				? ["."]
 				: [posix.dirname(file), ...(owner ? [owner.dir] : [])];
+			literals.push({ literal, bases, bare });
+		}
+		for (const call of text.matchAll(REPO_PATH_CALL)) {
+			const segments = [...(call[1] ?? "").matchAll(STRING_ARGUMENT)].map(
+				(argument) => argument[2] ?? "",
+			);
+			literals.push({ literal: segments.join("/"), bases: ["."], bare: false });
+		}
+		for (const { literal, bases, bare } of literals) {
+			const prefix = literal.endsWith("/");
 			for (const base of bases) {
 				const path = posix
 					.normalize(posix.join(base, literal))
