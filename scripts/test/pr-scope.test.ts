@@ -357,6 +357,32 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("checks a base merge's resolution of files both sides changed on its own", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`, "bottom");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`, "upper");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		write(`${second}/src/file.ts`, "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		write(`${second}/src/file.ts`, "upper and trunk");
+		git("add", ".");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		write(`${first}/src/file.ts`, "bottom again");
+		write("apps/cli/src/file.ts", "slipped in");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/changes span 3 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
