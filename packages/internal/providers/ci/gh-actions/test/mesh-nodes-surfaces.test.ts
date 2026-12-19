@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { create, fromJsonString, toBinary } from "@bufbuild/protobuf";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import {
@@ -19,6 +20,8 @@ import {
 	VerdictState,
 } from "@hobo/fleet-core";
 import { createFleetClient } from "@hobo/fleet-core/client";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -50,6 +53,14 @@ const HOBO = parseFleetId("hobo");
 const BOX_A = `dev_${"a".repeat(32)}`;
 const BOX_B = `dev_${"b".repeat(32)}`;
 const READS = ["listMembers", "fleetView", "fleetVerdict"];
+const FLEET_READS_PACT_FILE = new URL(
+	"../contracts/fleet-authority-reads.pact.json",
+	import.meta.url,
+);
+const FLEET_READS_PACT = parsePactDocument(
+	JSON.parse(readFileSync(FLEET_READS_PACT_FILE, "utf8")),
+	FLEET_READS_PACT_FILE.pathname,
+);
 
 const Structured = z.object({
 	isError: z.boolean().optional(),
@@ -485,32 +496,48 @@ describe("the MCP server's fleet tools and hobo-ci://fleet/members", () => {
 });
 
 describe("relayFleetReads", () => {
-	it("keeps only the client's reads, each a call through @hobo/fleet-core/client", async () => {
-		const requests: string[] = [];
+	function authorityReads() {
+		const world = pactBackedTransport(FLEET_READS_PACT);
 		const client = createFleetClient({
 			origin: "https://fleet.example",
-			fetch: async (input, init) => {
-				requests.push(
-					`${init?.method ?? "GET"} ${new URL(`${input}`).pathname}`,
-				);
-				return new Response(JSON.stringify({ members: [] }), {
-					status: 200,
-					headers: { "content-type": "application/json" },
-				});
-			},
+			fetch: world.fetchImpl,
 			auth: undefined,
 		});
-		const reads = relayFleetReads(client);
+		return { world, reads: relayFleetReads(client) };
+	}
+	const requests = (world: ReturnType<typeof authorityReads>["world"]) =>
+		world.calls.map((call) => `${call.method} ${call.path}`);
+
+	it("keeps only the client's reads, each a call through @hobo/fleet-core/client", async () => {
+		const { world, reads } = authorityReads();
 		expect(Object.keys(reads).sort()).toEqual([...READS].sort());
 		const h = await relay({ reads, fleetId: HOBO });
 		const response = await h.get(RELAY_FLEET_MEMBERS_PATH, READER);
 		expect(response.status).toBe(200);
-		expect(requests).toEqual(["GET /v1/fleet/members"]);
-		await reads.fleetView({ fleetId: HOBO });
-		await reads.fleetVerdict({ fleetId: HOBO, label: "hobo" });
-		expect(requests.slice(1)).toEqual([
+		expect(requests(world)).toEqual(["GET /v1/fleet/members?fleet=hobo"]);
+		expect((await reads.fleetView({ fleetId: HOBO })).ok).toBe(true);
+		expect(
+			await reads.fleetVerdict({ fleetId: HOBO, label: "hobo" }),
+		).toMatchObject({
+			ok: true,
+			value: { fleet: "hobo", state: VerdictState.OPEN, freeSlots: 1 },
+		});
+		expect(requests(world).slice(1)).toEqual([
 			"GET /v1/fleet/fleets/hobo/view",
-			"GET /v1/fleet/fleets/hobo/verdict",
+			"GET /v1/fleet/fleets/hobo/verdict?label=hobo",
+		]);
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	});
+
+	it("reports a read of a fleet the authority pact does not record", async () => {
+		const { world, reads } = authorityReads();
+		expect((await reads.fleetView({ fleetId: parseFleetId("other") })).ok).toBe(
+			false,
+		);
+		expect(world.countUnmatched()).toBe(1);
+		expect(world.fidelityViolations()).toMatchObject([
+			{ kind: "unmatched-path", path: "/v1/fleet/fleets/other/view" },
 		]);
 	});
 });

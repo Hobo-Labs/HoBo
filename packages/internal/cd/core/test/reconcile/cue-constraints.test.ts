@@ -1,9 +1,10 @@
 /* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test fixtures brand ids minted by the fake journal, build partial generated records, and read controlled JSON fixtures at the test boundary. */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { ReconcilerMode } from "../../src/_generated/cd_pb.js";
 import {
@@ -30,43 +31,12 @@ const schema = fileURLToPath(
 	new URL("../../data-models/reconcile.cue", import.meta.url),
 );
 
-function cueBinaryOnPath(
-	command: string,
-	args: readonly string[],
-): string | undefined {
-	try {
-		return (
-			execFileSync(command, args, { encoding: "utf8" }).trim() || undefined
-		);
-	} catch {
-		return undefined;
-	}
-}
-
-function findCue(): string | undefined {
-	if (process.env.HOBO_CUE_BIN && existsSync(process.env.HOBO_CUE_BIN))
-		return process.env.HOBO_CUE_BIN;
-	return (
-		cueBinaryOnPath("which", ["cue"]) ??
-		cueBinaryOnPath("mise", ["which", "cue"])
-	);
-}
-
-const cue = findCue();
-if (
-	!cue &&
-	(process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true")
-) {
-	throw new Error(
-		"cue binary is required in CI; run `mise install` before agent:check",
-	);
-}
+const cue = cueBinary();
 
 function vet(
 	definition: string,
 	value: unknown,
 ): { ok: boolean; output: string } {
-	if (!cue) throw new Error("cue missing");
 	const dir = mkdtempSync(join(tmpdir(), "hobo-cd-reconcile-cue-"));
 	const file = join(dir, "data.json");
 	writeFileSync(file, JSON.stringify(value));
@@ -82,7 +52,7 @@ function vet(
 	}
 }
 
-describe.skipIf(!cue)("data-models/reconcile.cue", () => {
+describe("data-models/reconcile.cue", () => {
 	it("accepts every status event body a real reconcile pass writes", async () => {
 		const clock = createClock();
 		const store = createFakeStore(clock);

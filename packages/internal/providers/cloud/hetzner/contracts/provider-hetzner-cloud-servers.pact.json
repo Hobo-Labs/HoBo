@@ -1,0 +1,547 @@
+{
+  "consumer": {
+    "name": "HoboHetznerServerResolver"
+  },
+  "provider": {
+    "name": "HetznerCloudApi"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "interactions": [
+    {
+      "description": "search servers by exact name before any server named api exists",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers?name=api",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "servers": [],
+          "meta": {
+            "pagination": {
+              "page": 1,
+              "per_page": 25,
+              "previous_page": null,
+              "next_page": null,
+              "last_page": 1,
+              "total_entries": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "create server api carrying split artifact and owner hash labels",
+      "request": {
+        "method": "POST",
+        "path": "/v1/servers",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "api",
+          "server_type": "cx22",
+          "image": "ubuntu-24.04",
+          "location": "fsn1",
+          "labels": {
+            "hobo-artifact-a": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "hobo-artifact-b": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "hobo-owner-a": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "hobo-owner-b": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 41,
+            "name": "api",
+            "status": "initializing",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {
+              "hobo-artifact-a": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "hobo-artifact-b": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "hobo-owner-a": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "hobo-owner-b": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          },
+          "action": {
+            "id": 9101,
+            "command": "create_server",
+            "status": "running",
+            "progress": 0,
+            "started": "2026-12-01T09:00:00+00:00",
+            "finished": null,
+            "resources": [
+              {
+                "id": 41,
+                "type": "server"
+              }
+            ],
+            "error": null
+          },
+          "next_actions": [
+            {
+              "id": 9102,
+              "command": "start_server",
+              "status": "running",
+              "progress": 0,
+              "started": "2026-12-01T09:00:00+00:00",
+              "finished": null,
+              "resources": [
+                {
+                  "id": 41,
+                  "type": "server"
+                }
+              ],
+              "error": null
+            }
+          ],
+          "root_password": null
+        }
+      }
+    },
+    {
+      "description": "read the created server 41 carrying its hosting labels",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/41",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 41,
+            "name": "api",
+            "status": "running",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {
+              "hobo-artifact-a": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "hobo-artifact-b": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "hobo-owner-a": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "hobo-owner-b": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "replace the labels of server 41 with an empty set",
+      "request": {
+        "method": "PUT",
+        "path": "/v1/servers/41",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access",
+          "content-type": "application/json"
+        },
+        "body": {
+          "labels": {}
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 41,
+            "name": "api",
+            "status": "running",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read server 41 after its labels were replaced",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/41",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 41,
+            "name": "api",
+            "status": "running",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read running server 17",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/17",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 17,
+            "name": "api",
+            "status": "running",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read server 21 while it is starting",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/21",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 21,
+            "name": "api",
+            "status": "starting",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read server 23 in status unknown",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/23",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 23,
+            "name": "api",
+            "status": "unknown",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read server 31 after it was renamed outside HoBo",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/31",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "server": {
+            "id": 31,
+            "name": "renamed",
+            "status": "running",
+            "created": "2026-12-01T09:00:00+00:00",
+            "labels": {},
+            "server_type": {
+              "id": 22,
+              "name": "cx22"
+            },
+            "datacenter": {
+              "id": 4,
+              "name": "fsn1-dc14",
+              "location": {
+                "id": 1,
+                "name": "fsn1"
+              }
+            },
+            "public_net": {
+              "ipv4": {
+                "id": 7001,
+                "ip": "203.0.113.17"
+              },
+              "ipv6": {
+                "id": 7002,
+                "ip": "2001:db8::/64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "delete server 31",
+      "request": {
+        "method": "DELETE",
+        "path": "/v1/servers/31",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "action": {
+            "id": 9131,
+            "command": "delete_server",
+            "status": "running",
+            "progress": 0,
+            "started": "2026-12-01T09:00:00+00:00",
+            "finished": null,
+            "resources": [
+              {
+                "id": 31,
+                "type": "server"
+              }
+            ],
+            "error": null
+          }
+        }
+      }
+    },
+    {
+      "description": "read server 29 after it was deleted",
+      "request": {
+        "method": "GET",
+        "path": "/v1/servers/29",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer fixture-access"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "server with ID '29' not found",
+            "details": {}
+          }
+        }
+      }
+    }
+  ]
+}

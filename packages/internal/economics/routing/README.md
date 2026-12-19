@@ -424,3 +424,7 @@ BaselineProjection uses the emitted baseline rejection guard, path choice and pr
 DwellReplay binds the trace verifier and instantiates the emitted baseline choice at the last path of an arbitrary demand group. For any later scan state, reading one more snapshot and then its prefix recovers the same path and start time as the forward update. Empty histories, reset boundaries, skipped decisions, repeated assignments and external locks are covered.
 
 AdmissionReplay binds the independent network rejection scan to the nine emitted admission predicates. Prefix induction checks repeated identifiers, remaining probability, and the first failure. Integer majority by division agrees with the compiled doubled threshold even at the largest odd and even voter counts. The proof checks the nonempty identifier and positive quorum schema constraints.
+
+## Ordering
+
+A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
