@@ -302,8 +302,11 @@ truncated bodies come from `chaosTransport` faults over that pact. Each test
 fails if a request matched no interaction or broke the recorded contract.
 The pact also records a truncated listing for hosted zone `ZPAGED`: its first
 page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
-consumer contract reads the second page by that cursor and reports the records
-of both pages.
+provider tests read the second page by that cursor and report the records of
+both pages. Hosted zone `ZTXT` lists TXT record sets as Route53 returns them,
+as quoted character-strings: one string, a 255-character string followed by a
+second one, and one with escaped quotes and a backslash. The provider reports
+each as its unquoted content. These interactions are hand-authored.
 
 The Tailscale and NetBird API client tests (`test/pure/tailscale-api.test.ts`,
 `test/pure/netbird-api.test.ts`) replay
