@@ -99,3 +99,7 @@ because nothing here is ambient.
   an override that misses a recorded code authorizing nothing.
   `test/contract.test.ts` verifies this package as the provider by running the
   real gate against every recorded interaction.
+
+## Ordering
+
+Evidence sources order by url, then `checkedAt` text, then note, so two sources that differ only by note no longer make the evidence digest depend on authoring order. All other sorts use `compareCodeUnits` from `@hobo/core/order` instead of `localeCompare`.
