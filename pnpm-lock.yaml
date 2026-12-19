@@ -1853,6 +1853,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../runtime/componentize
