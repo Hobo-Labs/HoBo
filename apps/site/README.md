@@ -618,3 +618,5 @@ From a build with current evidence, run `pnpm -C apps/site exec node scripts/app
 Omit an unverified journey. Remove its evidence and reopen its tracking issue immediately after a regression, charge, data exposure, unhandled negative test or incomplete teardown. A revision change requires fresh evidence for that journey. Reviews expire after 30 UTC days. Automated sessions and fixture results do not count toward the five-person minimum. Cold-start timing, monthly cost, recovery time and reliability need independent evidence before making further claims.
 
 Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible four-of-five release and `unsat` for a counterexample to the arithmetic and safety rule. The abstract model treats evidence eligibility as an input. Package tests cover actual review selection, independent failure, duplicate participants and the safety rule over bounded cohorts. The gate checks recorded outcomes. It cannot authenticate human observations.
+
+Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.
