@@ -532,10 +532,7 @@ describe("pages-deployment mode", () => {
 			return sent.method === "POST" && path.endsWith("/pages/deployments")
 				? {
 						...answer,
-						body: JSON.stringify({
-							...JSON.parse(answer.body),
-							id: Number(minted),
-						}),
+						body: answer.body.replace(`"id":"${tree}"`, `"id":${minted}`),
 					}
 				: answer;
 		};
