@@ -185,6 +185,10 @@ hobo ci github import-key --app-id 12345 \
 hobo ci github key-status
 ```
 
+`--webhook-secret-file -` reads the webhook secret from standard input instead
+of a file; the secret is never accepted as an argument. `hobo ci activity` and
+`hobo ci usage` read `--token-file` the same way.
+
 The CLI verifies the RSA key against GitHub's App identity before changing the
 active version. It stores files with owner-only permissions under
 `HOBO_HOME/ci/github-credentials/`, refuses a HoBo home inside a Git
@@ -900,7 +904,8 @@ the form, opened in the `hobo-mcp` process and written with a one-use
 `hobo-secret-writer` session (`src/mcp-secret-capture.ts`). Tools:
 `capture_secret`, `secret_capture_status`, `end_secret_capture`, and the
 form's own `submit_secret_value` (listed only to MCP Apps hosts, with
-`visibility: ["app"]`). `HOBO_SECRET_STORE_PROJECT` names the relay project
+`visibility: ["app"]`, and sent with the form token the capture result gives
+the view in `_meta`). `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).

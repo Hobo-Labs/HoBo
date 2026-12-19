@@ -392,18 +392,6 @@ export function parseRunStepCompletedFact(
 	return parsed;
 }
 
-export function replayStepCompletedResult<T>(data: JsonValue): T {
-	const step = parseRunStepCompletedFact(data);
-	if (step.result === undefined) {
-		return undefined as T;
-	}
-	const replayed = terminalCompletedHandleResult<T>(step.result);
-	if (replayed === undefined) {
-		return undefined as T;
-	}
-	return replayed;
-}
-
 export function parseRunFailedFact(data: JsonValue): ParsedRunFailed {
 	if (!isJsonObject(data)) throw new TypeError("invalid run.Failed");
 	assertOnlyFactKeys(data, new Set(["message", "step"]), "invalid run.Failed");

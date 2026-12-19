@@ -15,6 +15,7 @@ import type {
 	ReadAllOptions,
 } from "@hobo/core";
 import { CD_DEFAULTS } from "../events.js";
+import { abortableSleep } from "../reconcile/backoff.js";
 import { serviceReason } from "./errors.js";
 import { encode, stringify, type WireValue } from "./wire.js";
 
@@ -66,19 +67,6 @@ export function frameOf(e: PositionedEvent, projection?: WireValue): string {
 	return `id: ${position}\nevent: ${e.event.type}\ndata: ${stringify(data)}\n\n`;
 }
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-	return new Promise((resolve) => {
-		if (signal.aborted) return resolve();
-		const timer = setTimeout(done, ms);
-		function done() {
-			clearTimeout(timer);
-			signal.removeEventListener("abort", done);
-			resolve();
-		}
-		signal.addEventListener("abort", done, { once: true });
-	});
-}
-
 export async function* cdEventStream(
 	o: StreamOptions,
 ): AsyncIterable<Uint8Array> {
@@ -124,7 +112,7 @@ export async function* cdEventStream(
 				lastBeat = now;
 				yield encode(": heartbeat\n\n");
 			}
-			await wait(
+			await abortableSleep(
 				Math.min(o.pollMs, Math.max(1, o.maxMs - (now - startedAt))),
 				o.signal,
 			);

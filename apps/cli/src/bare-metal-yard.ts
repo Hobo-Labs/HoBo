@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { YardRuntime } from "@hobo/commands";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 import type { BindleDefinition } from "@hobo-labs/sdk";
 import { camp } from "@hobo-labs/sdk/primitives/camps";
 import { type Yard, yard } from "@hobo-labs/sdk/primitives/yards";
@@ -15,10 +16,7 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "./json.js";
-import {
-	BARE_METAL_PROVIDER_ID,
-	createBareMetalProvider,
-} from "./local-provider.js";
+import { BARE_METAL_PROVIDER_ID } from "./local-provider.js";
 
 // public-contract: yard document schema id persisted under HOBO_HOME.
 export const BARE_METAL_YARD_SCHEMA = "hobo.yard/v1" as const;
@@ -171,7 +169,7 @@ export function initBareMetalYard(
 		);
 	}
 	const config = scaffoldBareMetalYardConfig(options);
-	mkdirSync(hoboHome, { recursive: true });
+	ensureHoboHome(hoboHome);
 	mkdirSync(config.dataDir, { recursive: true });
 	writeFileSync(configPath, `${JSON.stringify(config, null, "\t")}\n`, "utf8");
 	return { config, configPath };
@@ -260,8 +258,4 @@ export function composeBareMetalTopology(
 			dataDir: options.dataDir,
 		},
 	});
-}
-
-export function bareMetalProvider() {
-	return createBareMetalProvider();
 }
