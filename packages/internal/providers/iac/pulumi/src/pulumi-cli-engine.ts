@@ -138,7 +138,7 @@ export function renderPulumiYamlProgram(
 	].join("\n");
 }
 
-const PULUMI_LOGICAL_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/u;
+const PULUMI_LOGICAL_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/u;
 
 function pulumiLogicalName(text: string): string {
 	if (!PULUMI_LOGICAL_NAME.test(text)) {
@@ -152,7 +152,7 @@ function pulumiLogicalName(text: string): string {
 
 const PLAIN_YAML_SCALAR = /^[A-Za-z][A-Za-z0-9_.:/-]*$/u;
 const YAML_KEYWORD = /^(?:true|false|null|yes|no|on|off|y|n)$/iu;
-const PULUMI_INTERPOLATION = /^\$\{[A-Za-z][A-Za-z0-9_.[\]-]*\}$/u;
+const PULUMI_INTERPOLATION = /^\$\{[A-Za-z_][A-Za-z0-9_.[\]-]*\}$/u;
 
 function isPlainYamlScalar(text: string): text is SafeLiteral<"yaml"> {
 	return PLAIN_YAML_SCALAR.test(text) && !YAML_KEYWORD.test(text);
