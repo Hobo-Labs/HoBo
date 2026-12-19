@@ -115,6 +115,10 @@ claimable site nothing tracks, sitting unclaimed until Netlify reaped it.
   `anonymousAuthorityRevoked` starts `false` and the candidate declares
   `creatorAuthorityAfterClaim: "rotatable"` — not `"absent"`, because absence
   cannot be asserted from here.
+  `revokeAnonymousAuthority` always drops HoBo's one-time claim action, but
+  sets `anonymousAuthorityRevoked` only when the probe finds the anonymous
+  material unusable; without a probe it refuses with
+  `BOOTSTRAP_AUTHORITY_REMAINS`.
 - **No binding rotation obligation is invented.** A static site produces no
   credentialed binding for a workload to consume.
 
@@ -196,6 +200,20 @@ credentials.
   missing-account response that fails closed. `test/boundary.contract.test.ts`
   replays it through `createNetlifyClient`. The anonymous deploy itself never
   appears in it, because it has no credential to call the API with.
+- `contracts/provider-netlify-api-transport.pact.json` — hand-authored from the
+  documented site read and file-digest deploy. `test/production-boundary.test.ts`
+  and `test/custody-scanner-transport.test.ts` drive `createNetlifyClient` and
+  `createFetchTransport` through `pactBackedTransport`. No provider has verified
+  this pact.
+- `contracts/provider-netlify-drop-password-gate.pact.json` — hand-authored from
+  the documented site password protection and the form the 2026-10-30 anonymous
+  acceptance observed: the password form, the login that sets the session
+  cookie, the served artifact, and an unprotected page.
+  `test/anonymous-health.test.ts` drives `observeNetlifyAnonymousSite` through
+  it. No provider has verified this pact.
+- The tests keep inline doubles only for responses Netlify does not document: a
+  redirect to a foreign origin, a site body naming a different site, oversized
+  multi-byte bodies, a stalled stream and a dropped connection.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript

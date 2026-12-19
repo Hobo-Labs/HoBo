@@ -65,6 +65,48 @@
       "providerState": "the token may not read locked-org's billing",
       "request": { "method": "GET", "path": "/organizations/locked-org/settings/billing/usage", "query": { "year": ["2026"], "month": ["11"] }, "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
       "response": { "status": 403, "body": { "message": "Resource not accessible by integration" } }
+    },
+    {
+      "description": "read octo's plan",
+      "providerState": "octo is an organization on the team plan",
+      "request": { "method": "GET", "path": "/orgs/octo", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 200, "body": { "login": "octo", "plan": { "name": "team" } } }
+    },
+    {
+      "description": "read octo's billing usage this month",
+      "providerState": "octo used 1800 Linux minutes and some Actions storage this month",
+      "request": { "method": "GET", "path": "/organizations/octo/settings/billing/usage", "query": { "year": ["2026"], "month": ["11"] }, "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 200, "body": { "usageItems": [{ "date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "actions_linux", "quantity": 1000, "unitType": "minutes", "pricePerUnit": 0.006, "grossAmount": 6, "discountAmount": 6, "netAmount": 0, "organizationName": "octo", "repositoryName": "app" }, { "date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "actions_linux", "quantity": 800, "unitType": "minutes", "pricePerUnit": 0.006, "grossAmount": 4.8, "discountAmount": 4.8, "netAmount": 0, "organizationName": "octo", "repositoryName": "app" }, { "date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "actions_storage", "quantity": 5, "unitType": "gigabytehours", "pricePerUnit": 0.008, "grossAmount": 0.04, "discountAmount": 0, "netAmount": 0.04, "organizationName": "octo", "repositoryName": "app" }] } }
+    },
+    {
+      "description": "read over-org's plan",
+      "providerState": "over-org is an organization on the team plan",
+      "request": { "method": "GET", "path": "/orgs/over-org", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 200, "body": { "login": "over-org", "plan": { "name": "team" } } }
+    },
+    {
+      "description": "read over-org's billing usage this month",
+      "providerState": "over-org used 2500 Linux minutes and some Actions storage this month",
+      "request": { "method": "GET", "path": "/organizations/over-org/settings/billing/usage", "query": { "year": ["2026"], "month": ["11"] }, "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 200, "body": { "usageItems": [{ "date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "actions_linux", "quantity": 2500, "unitType": "minutes", "pricePerUnit": 0.006, "grossAmount": 15, "discountAmount": 15, "netAmount": 0, "organizationName": "over-org", "repositoryName": "app" }, { "date": "2026-11-02T00:00:00Z", "product": "actions", "sku": "actions_storage", "quantity": 5, "unitType": "gigabytehours", "pricePerUnit": 0.008, "grossAmount": 0.04, "discountAmount": 0, "netAmount": 0.04, "organizationName": "over-org", "repositoryName": "app" }] } }
+    },
+    {
+      "description": "read a plan with no published included minutes",
+      "providerState": "legacy-org is on a plan with no published included minutes",
+      "request": { "method": "GET", "path": "/orgs/legacy-org", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 200, "body": { "login": "legacy-org", "plan": { "name": "legacy" } } }
+    },
+    {
+      "description": "an organization plan read of an unknown account is not found",
+      "providerState": "no account is named never-seen-owner",
+      "request": { "method": "GET", "path": "/orgs/never-seen-owner", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 404, "body": { "message": "Not Found" } }
+    },
+    {
+      "description": "a user plan read of an unknown account is not found",
+      "providerState": "no account is named never-seen-owner",
+      "request": { "method": "GET", "path": "/users/never-seen-owner", "headers": { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28" } },
+      "response": { "status": 404, "body": { "message": "Not Found" } }
     }
   ],
   "metadata": { "pactSpecification": { "version": "3.0.0" } }

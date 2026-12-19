@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineCiPolicy } from "@hobo/ci-core";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it, vi } from "vitest";
 import {
 	applyCiEnvironmentPolicy,
@@ -16,9 +17,9 @@ import { githubCiProviders } from "../src/provider-contracts.js";
 
 const policy = JSON.parse(
 	readFileSync(
-		new URL(
-			"../../../../ci/core/data-models/fixtures/valid/desired-policy.json",
+		repoPath(
 			import.meta.url,
+			"packages/internal/ci/core/data-models/fixtures/valid/desired-policy.json",
 		),
 		"utf8",
 	),

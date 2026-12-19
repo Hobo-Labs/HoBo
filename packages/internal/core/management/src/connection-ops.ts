@@ -35,20 +35,20 @@ export function connectionCreate(
 			},
 		);
 	}
-	const service = ctx.loadConnectionService(tenant);
 	try {
-		const { connection } = service.create({
-			provider: input.provider,
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: existing boundary or test contract.
-			flow: (input.flow as ConnectionFlow | undefined) ?? "oauth2-obo",
-			// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
-			...(input.alias !== undefined ? { alias: input.alias } : {}),
-			subject: { kind: actor.kind, id: actor.id },
-			createdBy: { kind: actor.kind, id: actor.id },
-			scopes: [...(input.scopes ?? [])],
-			stationId,
-		});
-		ctx.persistConnections(tenant, service);
+		const { connection } = ctx.updateConnections(tenant, (service) =>
+			service.create({
+				provider: input.provider,
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: existing boundary or test contract.
+				flow: (input.flow as ConnectionFlow | undefined) ?? "oauth2-obo",
+				// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
+				...(input.alias !== undefined ? { alias: input.alias } : {}),
+				subject: { kind: actor.kind, id: actor.id },
+				createdBy: { kind: actor.kind, id: actor.id },
+				scopes: [...(input.scopes ?? [])],
+				stationId,
+			}),
+		);
 		return okResult(
 			`connection ${connection.alias ?? connection.id} created (pending authorize)`,
 			{
@@ -86,21 +86,21 @@ export function connectionAuthorize(
 	}
 	const actor = ctx.resolveActor();
 	const tenant = input.tenant ?? actor.tenant;
-	const service = ctx.loadConnectionService(tenant);
 	try {
-		const { connection } = service.authorize({
-			idOrAlias: input.idOrAlias,
-			actor: { kind: actor.kind, id: actor.id },
-			// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
-			...(input.grantedScopes !== undefined
-				? { grantedScopes: [...input.grantedScopes] }
-				: {}),
-			// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
-			...(input.installationId !== undefined
-				? { installationId: input.installationId }
-				: {}),
-		});
-		ctx.persistConnections(tenant, service);
+		const { connection } = ctx.updateConnections(tenant, (service) =>
+			service.authorize({
+				idOrAlias: input.idOrAlias,
+				actor: { kind: actor.kind, id: actor.id },
+				// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
+				...(input.grantedScopes !== undefined
+					? { grantedScopes: [...input.grantedScopes] }
+					: {}),
+				// oxlint-disable-next-line anti-slop/no-conditional-empty-object-spread -- SAFETY: existing boundary or test contract.
+				...(input.installationId !== undefined
+					? { installationId: input.installationId }
+					: {}),
+			}),
+		);
 		return okResult(
 			`connection ${connection.alias ?? connection.id} authorized (status=${connection.status})`,
 			{
@@ -185,14 +185,14 @@ export function connectionRevoke(
 	}
 	const actor = ctx.resolveActor();
 	const tenant = input.tenant ?? actor.tenant;
-	const service = ctx.loadConnectionService(tenant);
 	try {
-		const { connection } = service.revoke({
-			idOrAlias: input.idOrAlias,
-			actor: { kind: actor.kind, id: actor.id },
-			reason: input.reason ?? "user-revoked",
-		});
-		ctx.persistConnections(tenant, service);
+		const { connection } = ctx.updateConnections(tenant, (service) =>
+			service.revoke({
+				idOrAlias: input.idOrAlias,
+				actor: { kind: actor.kind, id: actor.id },
+				reason: input.reason ?? "user-revoked",
+			}),
+		);
 		return okResult(
 			`connection ${connection.alias ?? connection.id} revoked`,
 			{
@@ -221,13 +221,13 @@ export function connectionRotate(
 	}
 	const actor = ctx.resolveActor();
 	const tenant = input.tenant ?? actor.tenant;
-	const service = ctx.loadConnectionService(tenant);
 	try {
-		const { connection } = service.rotate({
-			idOrAlias: input.idOrAlias,
-			actor: { kind: actor.kind, id: actor.id },
-		});
-		ctx.persistConnections(tenant, service);
+		const { connection } = ctx.updateConnections(tenant, (service) =>
+			service.rotate({
+				idOrAlias: input.idOrAlias,
+				actor: { kind: actor.kind, id: actor.id },
+			}),
+		);
 		return okResult(
 			`connection ${connection.alias ?? connection.id} credential rotated`,
 			{
