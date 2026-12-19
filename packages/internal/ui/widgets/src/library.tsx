@@ -68,10 +68,9 @@ export function WidgetDataProvider({
 	);
 }
 
-export function createWidgetLibrary(
-	views: () => WidgetViews = () => new Map(),
-	onAction?: ActionRequest,
-) {
+const NO_VIEWS: WidgetViews = new Map();
+
+export function createWidgetLibrary() {
 	const Widget = defineComponent({
 		name: "Widget",
 		description:
@@ -83,7 +82,7 @@ export function createWidgetLibrary(
 			return widget.ok ? (
 				<WidgetFrame
 					widget={widget.value}
-					view={(data?.views ?? views()).get(widget.value.id)}
+					view={(data?.views ?? NO_VIEWS).get(widget.value.id)}
 				/>
 			) : null;
 		},
@@ -97,10 +96,7 @@ export function createWidgetLibrary(
 			const data = useContext(WidgetDataContext);
 			const action = checkAction(props);
 			return action.ok ? (
-				<ActionButton
-					action={action.value}
-					onAction={data ? data.onAction : onAction}
-				/>
+				<ActionButton action={action.value} onAction={data?.onAction} />
 			) : null;
 		},
 	});

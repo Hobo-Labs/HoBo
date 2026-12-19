@@ -1,7 +1,6 @@
+import type { BindleRuntimeContext } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,

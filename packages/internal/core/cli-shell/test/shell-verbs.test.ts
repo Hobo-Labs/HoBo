@@ -61,6 +61,40 @@ describe("public CLI verbs", () => {
 		);
 	});
 
+	it.each(canonicalVerbNames)(
+		"gives hobo %s usage and examples of that verb, in user terms",
+		(name) => {
+			for (const implemented of [true, false, undefined]) {
+				const help = verbHelpText(name, { implemented });
+				expect(help).not.toMatch(/dispatches|composition root/u);
+				const usage = help.split("Usage:\n")[1]?.split("\n\n")[0] ?? "";
+				const usageLines = usage.split("\n").filter((line) => line !== "");
+				expect(usageLines.length).toBeGreaterThan(0);
+				expect(usageLines[0]?.trim()).toMatch(
+					new RegExp(`^hobo ${name}(\\s|$)`, "u"),
+				);
+				const examples =
+					help.split(/^Examples?:\n/mu)[1]?.split("\n\n")[0] ?? "";
+				for (const line of examples.split("\n").filter(Boolean))
+					expect(line.trim()).toMatch(new RegExp(`^hobo ${name}(\\s|$)`, "u"));
+			}
+		},
+	);
+
+	it("names every verb's required arguments and how to run it", () => {
+		for (const verb of CANONICAL_VERBS) {
+			for (const line of verb.usage ?? [])
+				expect(line.startsWith(`hobo ${verb.name}`)).toBe(true);
+			for (const line of verb.examples ?? [])
+				expect(line.startsWith(`hobo ${verb.name} `)).toBe(true);
+		}
+		const help = verbHelpText("offer", { implemented: true });
+		expect(help).toContain("hobo offer <recipe-id>");
+		expect(help).toContain("Compile a deployment offer");
+		expect(verbHelpText("add")).toContain("hobo add <provider>");
+		expect(verbHelpText("runbook")).toContain("hobo runbook <file>");
+	});
+
 	it("distinguishes doctor advice from permission repairs", () => {
 		const help = verbHelpText("doctor");
 		expect(help).toMatch(/--assist .*advice/u);
