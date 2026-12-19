@@ -17,63 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
-  stack-top:
-    name: Stack position
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      below: ${{ steps.above.outputs.below }}
-      layers: ${{ steps.layers.outputs.layers }}
-    steps:
-      - name: Find a pull request stacked above this one
-        id: above
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          set -euo pipefail
-          above=0
-          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
-            above="$(curl -fsS --retry 2 --max-time 15 -G -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") \
-              --data-urlencode state=open --data-urlencode "base=$HEAD_REF" --data-urlencode per_page=1 \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls" | jq length)"
-          fi
-          below=false
-          [ "$above" -gt 0 ] && below=true
-          echo "below=$below" >> "$GITHUB_OUTPUT"
-      - name: List the layers below a stack top
-        id: layers
-        if: steps.above.outputs.below == 'false' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          TOP_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          api() {
-            curl -fsS --retry 2 --max-time 15 -G -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") "$@"
-          }
-          layers=""
-          ref="$BASE_REF"
-          for _ in $(seq 1 50); do
-            [ "$ref" = main ] && break
-            pull="$(api --data-urlencode state=open --data-urlencode "head=${GITHUB_REPOSITORY%%/*}:$ref" \
-              --data-urlencode per_page=1 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls" | jq -c '.[0] // empty')"
-            [ -n "$pull" ] || break
-            sha="$(jq -r .head.sha <<<"$pull")"
-            status="$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$sha...$TOP_SHA" | jq -r .status)"
-            case "$status" in ahead | identical) layers="$layers $sha" ;; *) break ;; esac
-            ref="$(jq -r .base.ref <<<"$pull")"
-          done
-          echo "layers=${layers# }" >> "$GITHUB_OUTPUT"
-
   relay-validate:
-    needs: [stack-top]
-    if: ${{ !cancelled() && github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') }}
+    if: ${{ github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
@@ -82,7 +27,7 @@ jobs:
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
-    needs: [relay-validate, stack-top]
+    needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
@@ -352,13 +297,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: "true"
           REPORT_GATE_JOB: PR impact gate
-          LAYER_SHAS: ${{ github.job == 'validate' && fromJSON(toJSON(needs))['stack-top'].outputs.layers || '' }}
         run: &report-gate |
           set -euo pipefail
           conclusion=failure
           [ "$GATE" = true ] && conclusion=success
           pids=()
-          for sha in "$HEAD_SHA" ${LAYER_SHAS:-}; do
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
             "artifact signing and install verification" "hobo dev cold loop (offline <=60s)" \
             ${REPORT_GATE_JOB:+"$REPORT_GATE_JOB"}; do
@@ -369,12 +312,11 @@ jobs:
                 summary="Result of PR impact gate. Developer verification runs on demand."
               fi
               printf '{"name":"%s","head_sha":"%s","status":"completed","conclusion":"%s","output":{"title":"%s","summary":"%s"}}' \
-                "$name" "$sha" "$result" "$name" "$summary" \
+                "$name" "$HEAD_SHA" "$result" "$name" "$summary" \
                 | curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") -H "Content-Type: application/json" \
                     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
             ) &
             pids+=("$!")
-          done
           done
           reported=true
           for pid in "${pids[@]}"; do
@@ -555,8 +497,8 @@ jobs:
 
   validate-retry:
     name: Validate planned checks (retry)
-    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate, stack-top]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
+    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
@@ -565,8 +507,8 @@ jobs:
 
   required-checks:
     name: PR impact gate
-    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]
-    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true'))) }}
+    needs: [validate, validate-direct, validate-retry, validate-parts]
+    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -619,5 +561,4 @@ jobs:
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
               needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
-          LAYER_SHAS: ${{ needs.stack-top.outputs.layers }}
         run: *report-gate
