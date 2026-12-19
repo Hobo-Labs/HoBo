@@ -826,10 +826,11 @@ describe("receiver-bound budget settlement generated histories", () => {
 								const receipt = JSON.parse(proof.fenceOperationReceiptJson);
 								altered = {
 									...proof,
-									fenceOperationReceiptJson: JSON.stringify({
-										...receipt,
-										operationId: "other-operation",
-									}),
+									fenceOperationReceiptJson: JSON.stringify(
+										Object.assign(Object.create(null), receipt, {
+											operationId: "other-operation",
+										}),
+									),
 								};
 								break;
 							}
