@@ -1,4 +1,5 @@
 import type { DurableEventStore } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../freight/canonical.js";
@@ -134,7 +135,13 @@ function schedule(
 	const seen = new Set<string>();
 	const lanes = new Map<string, Step[]>();
 	const ordered = [];
-	const assignments = new Map(plan.assignments.map((s) => [s.stepId, s]));
+	const collected = collectUnique(
+		plan.assignments,
+		(step) => step.stepId,
+		() => false,
+	);
+	if (collected.kind !== "ok") return;
+	const assignments = collected.entries;
 	for (const id of plan.stepOrder) {
 		const step = assignments.get(id);
 		const policy = policies.get(id);

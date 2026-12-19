@@ -10,6 +10,7 @@ import {
 	type GitHubGet,
 	type GitHubResponse,
 	livenessExitCode,
+	member,
 	mergeGroupBase,
 	mergeGroupLiveness,
 	mergeGroupRefUrl,
@@ -72,6 +73,14 @@ describe("merge-group liveness", () => {
 		const liveness = await mergeGroupLiveness(env, answer(200, refBody(sha)));
 		expect(liveness).toEqual({ kind: "live", ref });
 		expect(livenessExitCode(liveness)).toBe(0);
+	});
+
+	it("reads only the members a response body holds", () => {
+		const body = JSON.parse('{"__proto__":"kept","sha":"abc"}');
+		expect(member(body, "__proto__")).toBe("kept");
+		expect(member(body, "sha")).toBe("abc");
+		expect(member(body, "constructor")).toBeUndefined();
+		expect(member(body, "toString")).toBeUndefined();
 	});
 
 	it("reads the base branch from the queue ref", () => {

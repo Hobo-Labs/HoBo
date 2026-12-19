@@ -9,6 +9,7 @@ import {
 	type Pull,
 	parseArgs,
 	plan,
+	runCommand,
 	stacks,
 } from "../dev/land-stacks.mts";
 
@@ -375,5 +376,29 @@ describe("merge method", () => {
 		assert.equal(allowedMethod(true, rules(["squash"])), "squash");
 		assert.equal(allowedMethod(false, rules(["merge"])), "squash");
 		assert.equal(allowedMethod(true, "[]"), "merge");
+	});
+});
+
+describe("command runner", () => {
+	it("throws the command's stderr, where gh prints GitHub's refusal", () => {
+		assert.throws(
+			() =>
+				runCommand(
+					process.execPath,
+					"-e",
+					"process.stderr.write('gh: Merging stacked PRs via this endpoint is not supported. (HTTP 403)\\n'); process.exit(1)",
+				),
+			{
+				message:
+					"gh: Merging stacked PRs via this endpoint is not supported. (HTTP 403)",
+			},
+		);
+	});
+
+	it("returns stdout when the command succeeds", () => {
+		assert.equal(
+			runCommand(process.execPath, "-e", "process.stdout.write('ok')"),
+			"ok",
+		);
 	});
 });
