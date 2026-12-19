@@ -175,7 +175,8 @@ the bad case:
 - `parseNeonDatabaseResponse` turns the raw JSON body into `NeonDatabaseResponse`
   — a UUID-shaped id, one of the three documented statuses, and a
   provider-reported `expires_at` instant. A body that is merely *close* is a
-  `PROVIDER_CONTRACT_CHANGED`, not a partially-trusted object.
+  `PROVIDER_CONTRACT_CHANGED`, not a partially-trusted object. It reads each
+  response field, like the managed quota fields, as an own property only.
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
