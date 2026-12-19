@@ -268,6 +268,16 @@ describe("parseKafkaClusterSpec — shape", () => {
 		expect(spec.labels).toEqual({ team: "platform" });
 	});
 
+	it("keeps a label named __proto__ as data", () => {
+		const spec = parseKafkaClusterSpec({
+			...CLUSTER,
+			labels: JSON.parse('{"__proto__":"platform"}'),
+		});
+		expect(Object.entries(spec.labels ?? {})).toEqual([
+			["__proto__", "platform"],
+		]);
+	});
+
 	it("omits labels when none are given or they are not an object", () => {
 		expect(Object.hasOwn(parseKafkaClusterSpec(CLUSTER), "labels")).toBe(false);
 		expect(
