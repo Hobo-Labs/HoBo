@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createSecretAccessedEvent,
 	requireNoPlaintextConformance,
@@ -23,6 +24,14 @@ import { createOpenSesameSecretsPort } from "../src/port.js";
 import { onlyBinding, parsed } from "./fixtures/bindings.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+function environmentSnapshot(): string {
+	return JSON.stringify(
+		Object.entries(process.env).sort(([left], [right]) =>
+			compareCodeUnits(left, right),
+		),
+	);
+}
 const FAKE = join(here, "fixtures/fake-opensesame.mts");
 const CHILD = join(here, "fixtures/child.mts");
 
@@ -60,7 +69,7 @@ describe("a failing child's output, and a sealed token, reach nothing the adapte
 			writeFileSync(stderrFile, `${HOSTILE}\n`);
 			const sealed = join(work, "sealed-token.txt");
 			writeFileSync(sealed, DUMMY);
-			const before = JSON.stringify(Object.entries(process.env).sort());
+			const before = environmentSnapshot();
 			const sink = new PassThrough();
 			sink.resume();
 			const record = join(work, "record.json");
@@ -112,7 +121,7 @@ describe("a failing child's output, and a sealed token, reach nothing the adapte
 			}
 
 			// The parent's environment is untouched, and nothing is left in the temp root.
-			expect(JSON.stringify(Object.entries(process.env).sort())).toBe(before);
+			expect(environmentSnapshot()).toBe(before);
 			expect(readdirSync(tmp)).toEqual([]);
 
 			// What the stand-in saw as argv and schema: references only.

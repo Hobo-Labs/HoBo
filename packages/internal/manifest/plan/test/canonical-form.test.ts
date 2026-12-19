@@ -80,23 +80,6 @@ describe("the canonical form itself", () => {
 		);
 	});
 
-	it("keeps __proto__ and constructor parameter keys as data in the canonical bytes", () => {
-		const parsed = parseDeploymentPlan(
-			planWith(
-				JSON.parse(
-					'{"constructor":"kept","nested":{"__proto__":{"tier":"gold"}}}',
-				),
-			),
-		);
-		expect(canonicalPlanJson(parsed)).toContain(
-			'"realizationParameters":{"constructor":"kept","nested":{"__proto__":{"tier":"gold"}}}',
-		);
-		const shadowed = parseDeploymentPlan(
-			planWith(JSON.parse('{"constructor":"kept","nested":{}}')),
-		);
-		expect(hashDeploymentPlan(parsed)).not.toBe(hashDeploymentPlan(shadowed));
-	});
-
 	it("hashes the canonical bytes, not the object", () => {
 		const a = parseDeploymentPlan(planWith({ b: 1, a: 2 }));
 		const b = parseDeploymentPlan(planWith({ a: 2, b: 1 }));

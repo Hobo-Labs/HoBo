@@ -10,6 +10,7 @@ import {
 	modelId,
 	nativeModels,
 	type Offer,
+	offersFresh,
 	outputTokens,
 	type Provider,
 	providers,
@@ -117,7 +118,6 @@ async function listed(fetcher: typeof fetch, source: Provider) {
 		return [];
 	}
 }
-export const offerLifetime = 60_000;
 const recent = new WeakMap<
 	typeof fetch,
 	Map<string, { at: number; list: Promise<Offer[]> }>
@@ -126,7 +126,7 @@ function remembered(fetcher: typeof fetch, source: Provider, fresh: boolean) {
 	const lists = recent.get(fetcher) ?? new Map();
 	recent.set(fetcher, lists);
 	const hit = lists.get(source.tag);
-	if (!fresh && hit && Date.now() - hit.at < offerLifetime) return hit.list;
+	if (!fresh && hit && offersFresh(hit.at)) return hit.list;
 	const entry = { at: Date.now(), list: listed(fetcher, source) };
 	lists.set(source.tag, entry);
 	void entry.list.then((list) => {

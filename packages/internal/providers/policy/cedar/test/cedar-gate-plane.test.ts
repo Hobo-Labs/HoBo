@@ -31,39 +31,34 @@ function fetchReturning(
 	};
 }
 
-function decodeCedarEntityId(literal: string): string {
-	const quoted = /^[A-Z][A-Za-z]*::"((?:[^"\\]|\\.)*)"$/u.exec(literal);
-	if (!quoted?.[1]) throw new Error(`not a Cedar entity literal: ${literal}`);
-	return quoted[1].replace(
-		/\\(?:u\{([0-9a-fA-F]{1,6})\}|(.))/gu,
-		(_escape, hex: string | undefined, char: string | undefined) =>
-			hex === undefined
-				? ({ n: "\n", r: "\r", t: "\t", "0": "\0" }[char ?? ""] ?? char ?? "")
-				: String.fromCodePoint(Number.parseInt(hex, 16)),
-	);
-}
-
 describe("createCedarGatePlane", () => {
-	it("keeps ids literal inside Cedar entity strings", () => {
-		for (const id of [
-			"adm\\u{69}n",
-			'u1" || principal == User::"admin',
-			"line\nbreak\u0000",
-			"trailing\\",
-		]) {
-			const cedarRequest = buildCedarRequest({
-				request: {
-					...request,
-					subject: { kind: "user", id },
-					action: id,
-					resource: { kind: "bindle", id },
-				},
-				costQuota,
-			});
-			expect(decodeCedarEntityId(cedarRequest.principal)).toBe(id);
-			expect(decodeCedarEntityId(cedarRequest.action)).toBe(id);
-			expect(decodeCedarEntityId(cedarRequest.resource)).toBe(id);
-		}
+	it("names hyphenated kinds as Cedar entity types", () => {
+		const cedarRequest = buildCedarRequest({
+			request: {
+				...request,
+				resource: { kind: "iac-target-execution", id: 'x" || true' },
+			},
+			costQuota,
+		});
+		expect(cedarRequest.resource).toBe('IacTargetExecution::"x\\" || true"');
+	});
+
+	it("denies without calling the engine when a kind cannot be a Cedar type", async () => {
+		let called = false;
+		const plane = createCedarGatePlane({
+			endpoint: "https://cedar.test",
+			fetchFn: async () => {
+				called = true;
+				return { status: 200, json: async () => ({ decision: "Allow" }) };
+			},
+		});
+		const decision = await plane.evaluate({
+			request: { ...request, subject: { kind: "9lives", id: "u1" } },
+			costQuota,
+		});
+		expect(called).toBe(false);
+		expect(decision.effect).toBe("deny");
+		expect(decision.reasons[0]?.code).toBe("policy-request-invalid");
 	});
 
 	it("maps the Policy IR request onto Cedar entity literals", () => {

@@ -167,6 +167,55 @@ describe("parseResourcePlan: realization parameters", () => {
 		);
 	});
 
+	it.each([
+		[
+			{ db: { password: "hunter2" } },
+			"resource.realizationParameters.db.password",
+		],
+		[
+			{ pools: [{ name: "a", apiKey: "k" }] },
+			"resource.realizationParameters.pools[0].apiKey",
+		],
+	])(
+		"refuses a credential-shaped key nested at any depth: %j",
+		(parameters, path) => {
+			const error = refusal(() =>
+				parseResourcePlan(node({ realizationParameters: parameters })),
+			);
+			expect(error.path).toBe(path);
+			expect(error.message).toContain(
+				"realization parameters carry locators, never credential values",
+			);
+		},
+	);
+
+	it.each([
+		[
+			'{"__proto__":{"password":"hunter2","tier":"x"},"size":"s"}',
+			"resource.realizationParameters.__proto__",
+		],
+		[
+			'{"limits":{"__proto__":{"cpu":2}}}',
+			"resource.realizationParameters.limits.__proto__",
+		],
+		[
+			'{"constructor":{"tier":"x"}}',
+			"resource.realizationParameters.constructor",
+		],
+		[
+			'{"limits":{"prototype":1}}',
+			"resource.realizationParameters.limits.prototype",
+		],
+	])("refuses the prototype-bearing key in %s", (json, path) => {
+		const error = refusal(() =>
+			parseResourcePlan(
+				node({ realizationParameters: JSON.parse(json) as PlanParseInput }),
+			),
+		);
+		expect(error.path).toBe(path);
+		expect(error.message).toContain("prototype-bearing key");
+	});
+
 	it("admits a key that merely contains a credential word as a substring of a longer word only when the pattern does not match", () => {
 		// `tier` and `ttlSeconds` are locators; neither matches the pattern.
 		const parsed = parseResourcePlan(
@@ -189,46 +238,6 @@ describe("parseResourcePlan: realization parameters", () => {
 		expect(parsed.realizationParameters).toEqual({
 			limits: { cpu: 2, memory: null, flags: [true, "x"] },
 		});
-	});
-
-	it("refuses a credential-shaped key nested two levels deep", () => {
-		const error = refusal(() =>
-			parseResourcePlan(
-				node({
-					realizationParameters: {
-						database: { connection: { password: "x" } },
-					},
-				}),
-			),
-		);
-		expect(error.path).toBe(
-			"resource.realizationParameters.database.connection.password",
-		);
-		expect(error.message).toContain(
-			"realization parameters carry locators, never credential values",
-		);
-	});
-
-	it("refuses a credential-shaped key inside an array entry", () => {
-		const error = refusal(() =>
-			parseResourcePlan(
-				node({ realizationParameters: { hosts: [{ apiToken: "x" }] } }),
-			),
-		);
-		expect(error.path).toBe("resource.realizationParameters.hosts[0].apiToken");
-	});
-
-	it("keeps a __proto__ parameter key as data", () => {
-		const parsed = parseResourcePlan(
-			node({
-				realizationParameters: JSON.parse('{"__proto__":{"tier":"gold"}}'),
-			}),
-		);
-		const parameters = parsed.realizationParameters ?? {};
-		expect(Object.hasOwn(parameters, "__proto__")).toBe(true);
-		expect(Object.entries(parameters)).toEqual([
-			["__proto__", { tier: "gold" }],
-		]);
 	});
 
 	it("refuses a non-finite number, which JSON.stringify would silently turn into null", () => {

@@ -143,12 +143,12 @@ array is fine — absent and empty hash differently); an unknown field; an
 optional field present holding `undefined` or `null`; a duplicate resource name;
 a `schema` other than `hobo.deployment-plan/v1`; a credential-shaped
 realization-parameter key at any depth, matching `CREDENTIAL_KEY_PATTERN` in
-`packages/internal/core/yards/src/canonical.ts` character for character; a non-finite number,
+`packages/internal/core/yards/src/canonical.ts` character for character; a
+`__proto__`, `constructor` or `prototype` key at any depth, which an assignment
+would turn into a prototype change hidden from the plan digest; a non-finite number,
 a function, a `Date` or any class instance inside `realizationParameters` —
 each of those canonicalizes to something other than itself, so admitting one
-would mean the parsed value and the hashed bytes disagree. Parameter objects
-are rebuilt as null-prototype records, so keys such as `__proto__` and
-`constructor` stay data in both the parsed value and the hashed bytes.
+would mean the parsed value and the hashed bytes disagree.
 
 Deliberately admitted, each pinned by a test in the "what this boundary
 deliberately admits" block:
