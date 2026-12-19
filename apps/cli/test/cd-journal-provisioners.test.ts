@@ -19,13 +19,10 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { describe, expect, it, vi } from "vitest";
-import {
-	createFakeInfisical,
-	fakeJwt,
-} from "../../../packages/internal/providers/secrets/infisical/test/support/fake-infisical.js";
 
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { secretStoreClaims } from "../src/secret-store-claims.js";
+import { infisicalClaimStore } from "./support/infisical-claim-store.js";
 
 // Neon Claimable Postgres has no server-side idempotency: a second create is a
 // second anonymous database, and its credential is lost. The provisioner
@@ -233,36 +230,30 @@ describe("the CD journal provisioner", () => {
 	});
 
 	it("guards journal creates with an Infisical store", async () => {
-		const jwt = fakeJwt("deploy");
-		const infisical = createFakeInfisical();
-		infisical.identities.push({
-			kind: "oidc",
-			identityId: "deploy-id",
-			jwt,
-			access: "write",
-		});
-		const server = await infisical.listen();
-		try {
-			const machine = (): OpenedSecretStore => ({
-				id: "infisical",
-				port: createInfisicalSecretsPort({
-					client: createInfisicalClient({
-						binding: parseInfisicalBinding({
-							siteUrl: server.url,
-							projectId: "proj-1",
-							environment: "prod",
-							secretPath: "/hobo-cd",
-						}),
-						auth: oidcAuth({ identityId: "deploy-id", jwt: async () => jwt }),
-						sleep: async () => {},
+		const jwt = "fixture-header.fixture-payload.fixture-signature";
+		const infisical = infisicalClaimStore({ identityId: "deploy-id", jwt });
+		const machine = (): OpenedSecretStore => ({
+			id: "infisical",
+			port: createInfisicalSecretsPort({
+				client: createInfisicalClient({
+					binding: parseInfisicalBinding({
+						siteUrl: "https://infisical.example.test",
+						projectId: "proj-1",
+						environment: "prod",
+						secretPath: "/hobo-cd",
 					}),
+					auth: oidcAuth({ identityId: "deploy-id", jwt: async () => jwt }),
+					fetch: infisical.fetch,
+					sleep: async () => {},
 				}),
-				reference: (name) => `infisical://proj-1/prod/hobo-cd/${name}`,
-			});
-			await expectOneDatabase(machine);
-		} finally {
-			await server.close();
-		}
+			}),
+			reference: (name) => `infisical://proj-1/prod/hobo-cd/${name}`,
+		});
+		await expectOneDatabase(machine);
+		expect([...infisical.values.keys()]).toEqual([
+			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1",
+			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
+		]);
 	});
 
 	it("guards journal creates with a 1Password store", async () => {
