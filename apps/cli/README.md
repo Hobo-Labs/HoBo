@@ -85,6 +85,16 @@ promote that exact version with `hobo deploy promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
+## Command options
+
+`hobo access`, `connection`, `identity`, `trails`, `replay`, `station`,
+`broker` and `offer` read their options from `flags.subcommandOptions`, which
+`@hobo/cli-shell` fills from each verb's subcommand table under the option's
+dashed name, so `--installation-id` arrives as `installation-id`. `--home`
+arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
+anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+address and return. Each verb's `--help` lists the options it reads.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
