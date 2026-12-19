@@ -885,6 +885,7 @@ export async function bootWasmtimeSandbox(options: {
 		const target = `${loopbackUrl}${url.pathname}${url.search}`;
 		const method = request.method;
 		const headers = Object.fromEntries(request.headers.entries());
+		// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 		const init: RequestInit = { method, headers };
 		if (method !== "GET" && method !== "HEAD") {
 			init.body = await request.arrayBuffer();

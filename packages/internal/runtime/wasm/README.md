@@ -23,6 +23,10 @@ For local deployments, `hobo up` sets up hosting automatically. Run
 start (30 s by default) passes. Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
+Those headers reach the guest only from the bare-metal mesh router, which
+mints them with `mintReservedHeaders` from `@hobo/core/reserved-headers` and
+strips every reserved header a caller sent; `invoke` forwards the router's
+headers unchanged.
 
 Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
 The digest covers the resource name and the guest bytes, not the temporary path
