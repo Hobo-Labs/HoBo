@@ -681,3 +681,7 @@ admission, while the bounded model checks selection and accounting under its
 stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
+
+Its tests import shared fixtures through package exports
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+through `../` paths into another package.

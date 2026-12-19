@@ -4121,6 +4121,9 @@ importers:
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
