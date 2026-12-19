@@ -1214,7 +1214,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, stack-top\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
 		);
 		assert.match(
 			report,
