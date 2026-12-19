@@ -39,6 +39,8 @@ built-ins.
 OPFS-backed journal open through a provider that stores databases in OPFS. When OPFS/WASM cannot open and `allowTransient` is
 false, the factory throws `PersistenceUnavailableError` — it never pretends
 memory is durable. Unit tests use `allowTransient: true` for semantic coverage.
+The package's `vitest.config.ts` installs the repository SQLite provider setup,
+found with `repoPath` from `@hobo/repo-root`.
 
 ## Support matrix
 

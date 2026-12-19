@@ -18,6 +18,7 @@ import {
 	type RunnerProgram,
 } from "../src/machine-worker/executor.js";
 import { fakeHostProcess } from "../src/machine-worker/testing.js";
+import { runnerReleaseWorld } from "./support/runner-release-pact.js";
 
 const CLI_ENV = {
 	PATH: "/usr/bin",
@@ -36,10 +37,26 @@ const SECRET_NAMES = Object.keys(CLI_ENV).filter(
 );
 
 let scratch: string | undefined;
+const worlds: ReturnType<typeof runnerReleaseWorld>[] = [];
 afterEach(async () => {
 	if (scratch) await rm(scratch, { recursive: true, force: true });
 	scratch = undefined;
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
 });
+
+function releaseWorld() {
+	const world = runnerReleaseWorld();
+	worlds.push(world);
+	const asked: string[] = [];
+	const send: typeof fetch = (input, init) => {
+		asked.push(String(input));
+		return world.fetchImpl(input, init);
+	};
+	return { asked, send };
+}
 
 describe("a machine job's environment", () => {
 	it("gives a container the pinned runner for its architecture and the proxy, nothing else", () => {
@@ -106,13 +123,10 @@ describe("the host executor", () => {
 describe("the pinned runner program", () => {
 	it("downloads the pinned archive and refuses one whose checksum does not match", async () => {
 		scratch = await mkdtemp(join(tmpdir(), "hobo-machine-runner-"));
-		const asked: string[] = [];
+		const release = releaseWorld();
 		const host = fakeHostProcess(async () => 0);
 		const program = pinnedRunnerProgram({
-			fetch: async (input) => {
-				asked.push(String(input));
-				return new Response("not the runner");
-			},
+			fetch: release.send,
 			cacheDir: scratch,
 			arch: "arm64",
 			process: host.process,
@@ -121,7 +135,7 @@ describe("the pinned runner program", () => {
 		await expect(program.prepare(new AbortController().signal)).rejects.toThrow(
 			/does not match its pinned checksum/u,
 		);
-		expect(asked).toEqual([RUNNER_URL_ARM64]);
+		expect(release.asked).toEqual([RUNNER_URL_ARM64]);
 		expect(host.calls).toEqual([]);
 		expect(await readdir(scratch)).toEqual([]);
 	});
@@ -132,12 +146,9 @@ describe("the pinned runner program", () => {
 			join(scratch, `actions-runner-x64-${RUNNER_VERSION}.tar.gz`),
 			"tampered",
 		);
-		const asked: string[] = [];
+		const release = releaseWorld();
 		const program = pinnedRunnerProgram({
-			fetch: async (input) => {
-				asked.push(String(input));
-				return new Response("still not the runner");
-			},
+			fetch: release.send,
 			cacheDir: scratch,
 			arch: "x64",
 			process: fakeHostProcess(async () => 0).process,
@@ -146,6 +157,6 @@ describe("the pinned runner program", () => {
 		await expect(program.prepare(new AbortController().signal)).rejects.toThrow(
 			/checksum/u,
 		);
-		expect(asked).toEqual([RUNNER_URL]);
+		expect(release.asked).toEqual([RUNNER_URL]);
 	});
 });

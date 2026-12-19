@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { isJsonObject, type JsonValue } from "@hobo/core/json";
+import { compareSemver } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 import { POLICY_IR_SCHEMA_VERSION } from "../../src/policy-ir.js";
 import {
-	compareSemver,
 	effectiveRemediation,
 	evaluateClause,
 	evaluatePosture,
@@ -13,6 +13,7 @@ import {
 	type PostureComplianceInput,
 	PosturePackError,
 	parsePosturePack,
+	parseSemver,
 	resolvePostureBindings,
 	toOscalAssessmentResults,
 } from "../../src/posture/index.js";
@@ -162,6 +163,12 @@ describe("evaluator golden vectors (every operator)", () => {
 		["semver-gte", { value: "1.2.0" }, "1.2.0-rc.1", false],
 		["semver-gte", { value: "1.2.0-rc.2" }, "1.2.0-rc.10", true],
 		["semver-gte", { value: "1.2" }, "TLSv1.2", undefined],
+		[
+			"semver-gte",
+			{ value: "1.0.0-9007199254740993" },
+			"1.0.0-9007199254740992",
+			false,
+		],
 	];
 
 	it("covers the whole fixed operator set", () => {
@@ -189,13 +196,19 @@ describe("evaluator golden vectors (every operator)", () => {
 		expect(evaluateClause(clause, attributes)).toBe(expected);
 	});
 
+	function precedence(left: string, right: string): number | undefined {
+		const a = parseSemver(left);
+		const b = parseSemver(right);
+		return a === undefined || b === undefined ? undefined : compareSemver(a, b);
+	}
+
 	it("orders semver per precedence (prerelease below release, numeric identifiers numerically)", () => {
-		expect(compareSemver("1.0.0-alpha", "1.0.0-alpha.1")).toBeLessThan(0);
-		expect(compareSemver("1.0.0-alpha.beta", "1.0.0-beta")).toBeLessThan(0);
-		expect(compareSemver("1.0.0-beta.11", "1.0.0-rc.1")).toBeLessThan(0);
-		expect(compareSemver("1.0.0+build.5", "1.0.0")).toBe(0);
-		expect(compareSemver("2.0.0", "10.0.0")).toBeLessThan(0);
-		expect(compareSemver("x", "1.0.0")).toBeUndefined();
+		expect(precedence("1.0.0-alpha", "1.0.0-alpha.1")).toBeLessThan(0);
+		expect(precedence("1.0.0-alpha.beta", "1.0.0-beta")).toBeLessThan(0);
+		expect(precedence("1.0.0-beta.11", "1.0.0-rc.1")).toBeLessThan(0);
+		expect(precedence("1.0.0+build.5", "1.0.0")).toBe(0);
+		expect(precedence("2.0.0", "10.0.0")).toBeLessThan(0);
+		expect(precedence("x", "1.0.0")).toBeUndefined();
 	});
 });
 
