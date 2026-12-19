@@ -358,6 +358,9 @@ ones already on `main`.
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
+  `stack:land` refuses a stack whose branch tip differs from the head GitHub
+  reports, which happens for a few seconds after a push; run it again once
+  GitHub shows the push (`docs/ci/stack-landing.md`).
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
   names any setting on GitHub that differs from it.

@@ -1,6 +1,5 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { captureAwsHttpGraph } from "../src/aws-http-graph.js";
 import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";

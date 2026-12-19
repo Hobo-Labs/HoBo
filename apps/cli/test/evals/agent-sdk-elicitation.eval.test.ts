@@ -4,8 +4,6 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import {
 	type ElicitationRequest,
 	type ElicitationResult,
@@ -14,12 +12,13 @@ import {
 	type SDKMessage,
 	type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { repoRoot } from "@hobo/repo-root";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import type { JsonObject } from "../../src/json.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO_ROOT = repoRoot(import.meta.url);
 const TOOL = "mcp__hobo__choose_secret_store";
 const TOOL_USE_ID = "toolu_hobo_store_form";
 const DONE = "The owner answered the store form.";
