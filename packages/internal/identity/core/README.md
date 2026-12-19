@@ -35,7 +35,9 @@ append-only credential-audit event stream, and a per-deploy token broker.
   again. A narrowing rotation (a role change) retires the predecessor at once.
   `revokeSvid` retires an SVID, emits `identity.Revoked`, and stops its token at
   the gateway and every grant minted from it. A grant never outlives its SVID,
-  and each SVID token carries its identity as `jti`.
+  and each SVID token carries its identity as `jti`. SVID standing is private
+  to the service: read it with `currentSvid` and `isCurrent`, and change it only
+  by issuing, rotating or revoking.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
   `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. Development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.

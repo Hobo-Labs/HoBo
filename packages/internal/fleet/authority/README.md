@@ -36,7 +36,8 @@ Each part has its own README next to its code.
   `EnrollmentAuthority` (41 routes plus `/healthz` and `/readyz`, each with
   its auth mode checked before the method runs), its composition for both
   profiles from one `FleetAuthorityConfig` file, the identity pieces (RS256
-  token issuer carrying the incarnation, assertion verifier, directory,
+  token issuer carrying the incarnation and verifying through `verifyJws`
+  from `@hobo/fleet-core/keys` against its key ring, assertion verifier, directory,
   accounts, tag-based fail-closed policy engine, decision recorder), the
   sign-in factories imported by the operator, and the binaries
   `hobo-fleet-authority --config <file>` and `hobo-fleet-witness --config
