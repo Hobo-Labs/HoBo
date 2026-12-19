@@ -134,6 +134,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-fail-open-decision": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},
