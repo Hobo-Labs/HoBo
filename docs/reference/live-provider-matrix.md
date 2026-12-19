@@ -194,7 +194,7 @@ its environment is absent. Status is recorded here only when a lane has run.
 
 | Source | Providers | Status |
 |---|---|---|
-| Process environment (`VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`) | Vercel, Cloudflare | Default; the process holds the credential |
+| Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
 | `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_CREDENTIALS=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
 | `@hobo/secrets-opensesame` | AWS | **Refused** (`provider_not_brokered`): SigV4 signs in process from a live key, and OpenSesame's STS mint does not exist yet |
 
