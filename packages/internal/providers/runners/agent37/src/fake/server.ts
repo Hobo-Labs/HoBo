@@ -3,10 +3,12 @@ import {
 	createServer,
 	type IncomingHttpHeaders,
 	type IncomingMessage,
+	type Server,
 	type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 
 const BODY_LIMIT = 1_048_576;
 const EXEC_OUTPUT_LIMIT = 512 * 1024;
@@ -192,7 +194,7 @@ export type FakeAgent37ServerOptions = {
 	readonly walletUsd?: number;
 	readonly memoryLimitGb?: number;
 	readonly now?: () => Date;
-	readonly host?: string;
+	readonly host?: "0.0.0.0";
 	readonly port?: number;
 	readonly webhookFetch?: typeof globalThis.fetch;
 	readonly webhookTimeoutMs?: number;
@@ -1041,11 +1043,14 @@ export async function createAgent37FakeServer(
 		return notFound();
 	}
 
-	const server = createServer(
-		(request: IncomingMessage, response: ServerResponse) => {
-			void dispatch(request, response);
-		},
-	);
+	const answer = (request: IncomingMessage, response: ServerResponse) => {
+		void dispatch(request, response);
+	};
+	const port = options.port ?? 0;
+	const server =
+		options.host === "0.0.0.0"
+			? await serveContainer(answer, port)
+			: await serveLoopback(answer, port);
 
 	async function dispatch(
 		request: IncomingMessage,
@@ -1084,18 +1089,10 @@ export async function createAgent37FakeServer(
 		);
 	}
 
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(
-			{ host: options.host ?? "127.0.0.1", port: options.port ?? 0 },
-			resolve,
-		);
-	});
-	const port = addressPort(server.address()) ?? options.port ?? 0;
 	const host = options.host ?? "127.0.0.1";
 	let closed = false;
 	return {
-		baseUrl: `http://${host}:${port}`,
+		baseUrl: `http://${host}:${addressPort(server.address()) ?? port}`,
 		apiKey,
 		state,
 		async close() {
@@ -1109,4 +1106,32 @@ export async function createAgent37FakeServer(
 			});
 		},
 	};
+}
+
+async function listening(server: Server, listen: (ready: () => void) => void) {
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
+		listen(resolve);
+	});
+	return server;
+}
+
+function serveLoopback(
+	answer: (request: IncomingMessage, response: ServerResponse) => void,
+	port: number,
+) {
+	const server = createServer(guardLoopbackRequests(answer));
+	return listening(server, (ready) =>
+		server.listen({ host: "127.0.0.1", port }, ready),
+	);
+}
+
+function serveContainer(
+	answer: (request: IncomingMessage, response: ServerResponse) => void,
+	port: number,
+) {
+	const server = createServer(answer);
+	return listening(server, (ready) =>
+		server.listen({ host: "0.0.0.0", port }, ready),
+	);
 }
