@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { BINDLE_BUCKET_WIT_INTERFACE } from "@hobo/runtime-core/bindle-bucket-host";
 import { BINDLE_KV_WIT_INTERFACE } from "@hobo/runtime-core/bindle-kv-host";
 import {
@@ -13,8 +14,6 @@ import {
 } from "@hobo/runtime-core/bindle-storage-component";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,

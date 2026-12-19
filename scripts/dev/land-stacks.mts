@@ -25,6 +25,7 @@ export type Gh = Readonly<{
 	mergeMethod(): MergeMethod;
 	allowsMergeCommits?(): boolean;
 	mergeLayer?(layer: Pull): LandResult;
+	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
 }>;
@@ -121,6 +122,17 @@ const queueRefusesMethod = /Custom merge params are not supported/u;
 
 export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
+}
+
+export function staleLayers(gh: Gh, planned: Plan): string[] {
+	return [planned.bottom, ...planned.ready].flatMap((layer) => {
+		const tip = gh.branchTip(layer.branch);
+		return tip === layer.head
+			? []
+			: [
+					`#${layer.number} is at ${tip.slice(0, 10)} on ${layer.branch}, but GitHub reports ${layer.head.slice(0, 10)}`,
+				];
+	});
 }
 
 export function describe(plans: readonly Plan[]): string {
@@ -236,6 +248,14 @@ function landOne(
 		const last = top(planned);
 		let result: LandResult;
 		try {
+			const stale = staleLayers(gh, planned);
+			if (stale.length > 0) {
+				report.push(
+					`#${last.number}: refused: GitHub has not caught up with the branch; run again once it shows the push`,
+					...stale.map((line) => `  ${line}`),
+				);
+				return report;
+			}
 			const attempt = (chosen?: MergeMethod) => {
 				const answer = gh.landStack(last, chosen);
 				return answer.status === "pending" && answer.request
@@ -337,6 +357,11 @@ export const runCommand: Run = (command, ...args) => {
 
 export function github(run: Run, repo: string): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
+	const remote = `https://github.com/${repo}`;
+	const tip = (branch: string) => {
+		run("git", "fetch", "--quiet", "--no-tags", remote, `refs/heads/${branch}`);
+		return run("git", "rev-parse", "FETCH_HEAD").trim();
+	};
 	return {
 		pulls() {
 			const all: Pull[] = [];
@@ -353,20 +378,9 @@ export function github(run: Run, repo: string): Gh {
 				api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true"
 			);
 		},
+		branchTip: tip,
 		mergeLayer(layer) {
 			try {
-				const remote = `https://github.com/${repo}`;
-				const tip = (branch: string) => {
-					run(
-						"git",
-						"fetch",
-						"--quiet",
-						"--no-tags",
-						remote,
-						`refs/heads/${branch}`,
-					);
-					return run("git", "rev-parse", "FETCH_HEAD").trim();
-				};
 				if (tip(layer.branch) !== layer.head)
 					return { status: "failed", message: "Head branch was modified" };
 				const base = tip(layer.base);
