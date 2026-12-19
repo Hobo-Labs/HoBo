@@ -56,6 +56,16 @@ RFC or proposal.
 The anti-slop installer leaves its comment-required assertion rule disabled so
 the lint configuration follows the same source policy.
 
+The repo-local anti-slop rule `no-untrusted-record-member-access` flags `in`,
+computed keys, `Object.assign` and object spread on parsed records (values
+from `JSON.parse`, `.json()`, YAML parsers, or typed `JsonObject`,
+`Record<string, JsonValue>` or `UntrustedRecord`), where a key such as
+`__proto__`, `constructor` or `toString` would act as a member instead of
+data. Read such keys with `Object.hasOwn`, build records with
+`Object.create(null)`, or parse into a `Map` with `parseUntrustedRecord` from
+`@hobo/core/untrusted-record`. `scripts/test/anti-slop-untrusted-record.test.ts`
+holds its flagged and allowed fixtures.
+
 Third-party AI-coding tools are wired into this repo for **Claude Code**, **Cursor**, **Codex**, and **GitHub Copilot**. Install binaries with [`../../scripts/agent/setup-tools.sh`](../../scripts/agent/setup-tools.sh). The checked-in `repo`, `sdlc`, `alchemy-domain`, `gh-stack`, and `optimizexp` skills follow the common rules in [`../../AGENTS.md`](../../AGENTS.md).
 
 For EffectTS and Alchemy v2 work, [`tsconfig.base.json`](../../tsconfig.base.json) enables `@effect/language-service` through `@effect/tsgo` (`pnpm run typecheck:effect -- --staged` checks only impacted Effect/Alchemy packages; changes to the checker, `tools/effect-tsgo/package.json`, or either root TypeScript config run diagnostics across every Effect and Alchemy workspace; `--packages=<pkg>` accepts short or workspace-relative names and fails closed if none match; a git listing failure exits `2`), [`oxlint.config.ts`](../../oxlint.config.ts) enables the vendored `anti-slop-effect` rule on Effect/Alchemy domain, cluster, and IaC paths, and `pnpm run lint:domain-boundaries` verifies that every `@alchemy.run/domain` model stays free of raw I/O, `../host` layer escapes, case-sensitive secret-shaped fields, and ships both `await Effect.runPromise(story())` and `@alchemy.run/domain/Story` BDD story tests while treating `rivetkit` and `@alchemy.run/*` as domain-pure imports. Session hooks in [`scripts/agent/session-policy.mts`](../../scripts/agent/session-policy.mts) also refuse unfiltered `turbo run build test` alongside other broad test sweeps unless `HOBO_ALLOW_BROAD_TESTS=1` is set. Agents look up Alchemy docs from `https://alchemy.run/llms.txt` (fetching `https://alchemy.run/llms-full.txt` only for specific per-resource API references) and read version-matched Effect v4 docs in `node_modules/effect/AGENTS.md`.
