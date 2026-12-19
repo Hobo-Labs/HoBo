@@ -26,6 +26,7 @@ export { type Composition, composeDashboard } from "./compose.js";
 export {
 	type ActionRequest,
 	createWidgetLibrary,
+	WidgetDataProvider,
 	type WidgetViews,
 } from "./library.js";
 export { ActionButton, WidgetFrame } from "./views.js";

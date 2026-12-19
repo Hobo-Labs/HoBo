@@ -521,7 +521,7 @@ export function compileCacheEnv(appDir: string) {
 
 function fillCompileCache(appDir: string, entries: readonly string[]): void {
 	for (const entry of entries)
-		spawnSync(process.execPath, [join(appDir, entry), "--help"], {
+		spawnSync(process.execPath, ["--", join(appDir, entry), "--help"], {
 			cwd: appDir,
 			env: {
 				...process.env,
@@ -699,7 +699,7 @@ export function stubPackages(appDir: string, names: readonly string[]): void {
 }
 
 export function pinnedToolBinary(root: string, tool: string): string {
-	const result = spawnSync("mise", ["which", tool], {
+	const result = spawnSync("mise", ["which", "--", tool], {
 		cwd: root,
 		encoding: "utf8",
 	});

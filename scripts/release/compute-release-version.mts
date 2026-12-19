@@ -8,7 +8,7 @@ import { computeFixedTrainReleaseFromGit } from "../lib/nbgv-release-version.mts
 const root = join(import.meta.dirname, "..", "..");
 
 function gitRevParse(rev: string): string {
-	const result = spawnSync("git", ["rev-parse", rev], {
+	const result = spawnSync("git", ["rev-parse", "--end-of-options", rev], {
 		cwd: root,
 		encoding: "utf8",
 	});
