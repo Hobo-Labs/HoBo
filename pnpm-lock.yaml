@@ -1506,6 +1506,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../identity/core
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
