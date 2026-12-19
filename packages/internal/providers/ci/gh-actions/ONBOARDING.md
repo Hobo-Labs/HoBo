@@ -54,7 +54,11 @@ installation in the caller's repository permissions.
 
 For development, the focused OAuth tests use mocked GitHub requests, and the
 stateless onboarding tests run on the in-memory cache. They do not contact
-GitHub or verify a deployed service.
+GitHub or verify a deployed service. The installation page's script is driven
+against the hand-authored pact
+[`app-installation-page.pact.json`](contracts/app-installation-page.pact.json),
+written from the relay's `oauth/start` and `state` handlers and replayed through
+`pactBackedTransport`. No provider has verified this pact.
 
 ## Public repositories and pull requests
 

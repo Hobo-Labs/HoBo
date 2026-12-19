@@ -8,6 +8,22 @@ Shared by:
 - MCP control tools
 - `@hobo/ui-control-api` (local HTTP + SSE for Station management)
 
+## Connection journal
+
+Connection commands write `HOBO_HOME/connections/events.jsonl` through
+`ctx.updateConnections(tenant, command)`. It reads the journal, runs the
+command on the folded connections and appends only the lines the command
+added. The append takes `events.jsonl.lock` and commits only while the
+journal still has the length it read; otherwise the command runs again on a
+fresh read, so a rotation that read before a concurrent revoke is refused
+instead of overwriting it. A lock whose holder has exited is taken over. A
+lock held by a live process for longer than a second fails the command with
+`connection-store-busy`, and a journal that kept changing across eight
+attempts fails it with `connection-store-conflict`. The
+`verify-lifecycle-monotonic` skill and `test/connection-store.model.test.ts`
+check that a revoke is never lost and that no stale line regresses a
+connection.
+
 ## Reattach a controller after host loss
 
 Use `createControlRecovery(store, tenant, controller, authorize)` with one independently durable event journal. It must support atomic append and queue effects, expected revisions, monotonic bigint fences and stream heads. Keep its partition independent of the controller host. Never run replacements against separate copies of a partition. A checkpoint alone cannot recreate a lost journal.

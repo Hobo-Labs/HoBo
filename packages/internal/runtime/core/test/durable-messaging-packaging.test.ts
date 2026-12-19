@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
 const runtime = dirname(dirname(fileURLToPath(import.meta.url)));
-const packages = dirname(dirname(runtime));
 const PACKAGE_DIRS = {
-	core: join(packages, "core", "kernel"),
-	wit: join(packages, "runtime", "wit"),
+	core: repoPath(import.meta.url, "packages/internal/core/kernel"),
+	wit: repoPath(import.meta.url, "packages/internal/runtime/wit"),
 	runtime,
 } as const;
 const SCOPED_NAMES = {
