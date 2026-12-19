@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createModelCheck } from "../../../../../scripts/lib/model-check.mts";
+import { createModelCheck } from "@hobo/model-check";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(join(root, "YardQuoteSearch.tla"), "utf8");

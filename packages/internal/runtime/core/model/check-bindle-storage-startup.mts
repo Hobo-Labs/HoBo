@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	assertModelCheckExited,
 	runBoundedModelCheck,
-} from "../../../../../scripts/lib/model-check.mts";
+} from "@hobo/model-check";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(join(root, "BindleStorageStartup.tla"), "utf8");
