@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { ClaimBundle } from "@hobo/claims";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
@@ -41,6 +43,20 @@ export interface ClaimCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly bundle?: ClaimBundle;
 	readonly verifyOwnership?: ClaimOwnershipVerifier;
+	readonly readTokenFile?: (path: string, cwd: string) => Promise<string>;
+}
+
+export async function readClaimTokenFile(
+	path: string,
+	cwd: string,
+): Promise<string> {
+	if (path !== "-") return (await readFile(resolve(cwd, path), "utf8")).trim();
+	const chunks: Buffer[] = [];
+	for await (const chunk of process.stdin) {
+		chunks.push(Buffer.from(chunk));
+		if (Buffer.concat(chunks).includes(10)) break;
+	}
+	return Buffer.concat(chunks).toString("utf8").split("\n")[0]?.trim() ?? "";
 }
 
 // `hobo claim` — bind an anonymous deployment to an account WITHOUT
@@ -96,37 +112,69 @@ export function createClaimCommand(deps: ClaimCommandDeps = {}): CommandModule {
 				broker: flags.broker,
 				brokerUri: flags.brokerUri,
 			});
-			const token =
-				isJsonString(flags.token) && flags.token.length > 0
-					? flags.token
+			const tokenFile =
+				isJsonString(flags.tokenFile) && flags.tokenFile.length > 0
+					? flags.tokenFile
 					: null;
 
 			// Remote claim path
-			if (brokerUri !== null || token !== null) {
+			if (brokerUri !== null || tokenFile !== null) {
 				if (brokerUri === null) {
 					return {
 						ok: false,
 						status: "usage",
 						code: "HOBO_CLAIM_NO_BROKER",
 						message:
-							"hobo claim: remote claim requires --broker <uri> with --token <claimToken>.",
+							"hobo claim: remote claim requires --broker <uri> with --token-file <path|->.",
 						remediation: [
-							"Example: `hobo claim acme --broker https://public.example.com --token <claimToken>`.",
+							"Example: `hobo claim acme --broker https://public.example.com --token-file -`, then paste the claim token.",
 							"Or omit both for local event-store claim after `hobo up`.",
 						],
 						data: { command: "claim" },
 					};
 				}
-				if (token === null) {
+				if (tokenFile === null) {
 					return {
 						ok: false,
 						status: "usage",
 						code: "HOBO_CLAIM_NO_TOKEN",
 						message:
-							"hobo claim: remote claim requires --token <claimToken> (from anonymous `hobo up`).",
+							"hobo claim: remote claim requires --token-file <path|-> holding the claimToken from anonymous `hobo up`.",
 						remediation: [
 							"Copy claimToken from anonymous `hobo up --broker ... --anonymous` output.",
-							`Example: \`hobo claim ${account} --broker ${brokerUri} --token <claimToken>\`.`,
+							`Example: \`hobo claim ${account} --broker ${brokerUri} --token-file -\`, then paste the claim token.`,
+						],
+						data: { command: "claim", brokerUri },
+					};
+				}
+
+				const cwd = flags.cwd ?? context.cwd;
+				let token: string;
+				try {
+					token = await (deps.readTokenFile ?? readClaimTokenFile)(
+						tokenFile,
+						cwd,
+					);
+				} catch (error) {
+					return {
+						ok: false,
+						status: "usage",
+						code: "HOBO_CLAIM_TOKEN_UNREADABLE",
+						message: `hobo claim: could not read the claim token from ${tokenFile === "-" ? "standard input" : tokenFile}: ${error instanceof Error ? error.message : String(error)}`,
+						remediation: [
+							"Pass --token-file naming a file that holds the claimToken, or --token-file - and paste it.",
+						],
+						data: { command: "claim", brokerUri },
+					};
+				}
+				if (token.length === 0) {
+					return {
+						ok: false,
+						status: "usage",
+						code: "HOBO_CLAIM_NO_TOKEN",
+						message: `hobo claim: ${tokenFile === "-" ? "standard input" : tokenFile} held no claim token.`,
+						remediation: [
+							"Copy claimToken from anonymous `hobo up --broker ... --anonymous` output.",
 						],
 						data: { command: "claim", brokerUri },
 					};
@@ -202,7 +250,7 @@ export function createClaimCommand(deps: ClaimCommandDeps = {}): CommandModule {
 							remediation: [
 								"Ensure the claim token is from a recent anonymous `hobo up` and has not expired.",
 								"Request a new temporary deploy if the TTL elapsed.",
-								"Local claim: run without --broker/--token against a local deployment.",
+								"Local claim: run without --broker/--token-file against a local deployment.",
 							],
 							data: {
 								command: "claim",
