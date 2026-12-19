@@ -5,7 +5,7 @@ import { join } from "node:path";
 import {
 	assertModelCheckExited,
 	runBoundedModelCheck,
-} from "../../../../../scripts/lib/model-check.mts";
+} from "@hobo/model-check";
 
 const model = String.raw`------------------------ MODULE WorkerOccurrence ------------------------
 EXTENDS Naturals, FiniteSets
