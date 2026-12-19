@@ -482,6 +482,9 @@ This in-process controller reuses the CUE owner-name rule from the release plan.
 
 The release consumer test exercises the complete in-process flow from a reviewed settings change to dispatch, a worker commit, web read, retry and stop. It verifies one route, a revoked reader, retained records and no pending jobs.
 
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

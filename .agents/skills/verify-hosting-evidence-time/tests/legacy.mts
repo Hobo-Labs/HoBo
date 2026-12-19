@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const cases=[
   ['FinancialFreshness','NoFuture','CONSTRAINT ValidInput\n'],
   ['FinancialFreshness','ValidCalendar',''],
