@@ -1,6 +1,6 @@
 {
-  "supported": 110,
-  "total": 137,
+  "supported": 114,
+  "total": 141,
   "definitions": [
     {
       "name": "InstalledOffer",
@@ -537,6 +537,30 @@
           "via": "#RunnerIntegrationAuth"
         }
       ]
+    },
+    {
+      "name": "WorkerStopModeSetting",
+      "file": "machine_worker.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "WorkerDrainTimeoutMs",
+      "file": "machine_worker.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "WorkerStoreKind",
+      "file": "machine_worker.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "WorkerJobPollMs",
+      "file": "machine_worker.cue",
+      "line": 57,
+      "supported": true
     },
     {
       "name": "JitBootstrapResponse",
