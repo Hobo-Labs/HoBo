@@ -61,8 +61,8 @@ export async function resolveConfigSchema(
 		allowed = allowed.filter((s) => s !== "static-escape");
 	}
 
-	const entries: Record<string, ResolvedConfigEntry> = {};
-	const agentView: Record<string, string> = {};
+	const resolvedEntries: [string, ResolvedConfigEntry][] = [];
+	const agentViewEntries: [string, string][] = [];
 	const events: ConfigSecretEvent[] = [];
 	let seq = 0;
 
@@ -91,8 +91,8 @@ export async function resolveConfigSchema(
 			continue;
 		}
 
-		entries[name] = result.entry;
-		agentView[name] = result.entry.placeholder;
+		resolvedEntries.push([name, result.entry]);
+		agentViewEntries.push([name, result.entry.placeholder]);
 
 		seq += 1;
 		const resolvedEvt = createConfigResolvedEvent({
@@ -124,8 +124,8 @@ export async function resolveConfigSchema(
 	}
 
 	return Object.freeze({
-		entries: Object.freeze(entries),
-		agentView: Object.freeze(agentView),
+		entries: Object.freeze(Object.fromEntries(resolvedEntries)),
+		agentView: Object.freeze(Object.fromEntries(agentViewEntries)),
 		events: Object.freeze(events),
 	});
 }

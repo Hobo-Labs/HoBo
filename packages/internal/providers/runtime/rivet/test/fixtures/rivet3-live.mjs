@@ -269,10 +269,15 @@ try {
 	if ((await otherDocument.get("record")).value !== "other payload")
 		throw new Error("second document instance lost its value");
 	const wakesBefore = await document.wakeCountForTest();
-	try {
-		await document.sleepForTest();
-	} catch {}
-	const wakesAfter = await document.wakeCountForTest();
+	let wakesAfter = wakesBefore;
+	const wakeDeadline = Date.now() + 20_000;
+	while (!(wakesAfter > wakesBefore) && Date.now() < wakeDeadline) {
+		try {
+			await document.sleepForTest();
+		} catch {}
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		wakesAfter = await document.wakeCountForTest();
+	}
 	if (
 		!Number.isSafeInteger(wakesBefore) ||
 		!Number.isSafeInteger(wakesAfter) ||

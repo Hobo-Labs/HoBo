@@ -13,6 +13,7 @@ Implemented: metric lowering onto `@agentv/core` assertion runners (pinned
 exact — the `agentv` npm package is CLI-only), per-metric scoring, and the
 `AgentVGrade` + core `TrajectoryReward` (`source: "live-eval"`) outputs that
 `@hobo/training-pipeline`'s `aggregateEvalResults` folds into an `EvalResult`.
+Per-metric scores are collected in order and built with `Object.fromEntries`.
 LLM judging is deliberately not ambient: agentV `LlmGrader` judges enter only
 through the `custom` escape hatch with caller-injected provider/keys —
 secretless-first, no network calls of this package's own. The grader holds no

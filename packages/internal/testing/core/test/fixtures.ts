@@ -33,17 +33,21 @@ export function fakeBindle(options: FakeBindleOptions = {}) {
 		db: { kind: "data", dependsOn: [] },
 		cache: { kind: "kv", dependsOn: [] },
 	};
-	const records: Record<string, FakeResourceRecord> = {};
-	for (const [alias, entry] of Object.entries(resources)) {
-		records[alias] = {
-			kind: entry.kind,
-			name: alias,
-			stableId: `${entry.kind}:${alias}`,
-			declaredAllow: [],
-			annotations: [],
-			dependsOn: entry.dependsOn ?? [],
-		};
-	}
+	const records = Object.fromEntries(
+		Object.entries(resources).map(
+			([alias, entry]): [string, FakeResourceRecord] => [
+				alias,
+				{
+					kind: entry.kind,
+					name: alias,
+					stableId: `${entry.kind}:${alias}`,
+					declaredAllow: [],
+					annotations: [],
+					dependsOn: entry.dependsOn ?? [],
+				},
+			],
+		),
+	);
 	return {
 		name: options.name ?? "demo",
 		resources: records,

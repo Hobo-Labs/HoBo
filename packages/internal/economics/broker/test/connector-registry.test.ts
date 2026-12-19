@@ -36,6 +36,22 @@ describe("parseConnectorConfig", () => {
 		);
 	});
 
+	it("keeps a __proto__ setting as data", () => {
+		const connector = parseConfig(
+			{
+				id: "lab",
+				kind: "team-runner",
+				displayName: "Team runner",
+				settings: JSON.parse('{"__proto__":"x","region":"north"}'),
+			},
+			[{ kind: "team-runner", requiredSettings: ["region"] }],
+		);
+		expect(Object.entries(connector.settings)).toEqual([
+			["__proto__", "x"],
+			["region", "north"],
+		]);
+	});
+
 	it("parses each well-known connector kind with its required settings", () => {
 		const githubApp = parseConnectorConfig({
 			id: "conn-github",

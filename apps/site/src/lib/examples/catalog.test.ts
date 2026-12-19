@@ -150,6 +150,16 @@ describe("Examples catalog", () => {
 		expect(() => parseExamplesCatalog(catalog)).toThrow(/action is invalid/);
 	}, 60_000);
 
+	it("keeps a runtime resource named __proto__ as data", async () => {
+		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
+		catalog[0].runtime.resources = JSON.parse(
+			'{"__proto__":{"kind":"kv","initial":null}}',
+		);
+
+		const [first] = parseExamplesCatalog(catalog);
+		expect(Object.keys(first?.runtime.resources ?? {})).toEqual(["__proto__"]);
+	}, 60_000);
+
 	it("keeps policy layers sparse and provider selection on individual Yards", async () => {
 		const catalog = await loadExamplesCatalog();
 		const hello = catalog.find(({ id }) => id === "hello-world");

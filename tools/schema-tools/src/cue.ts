@@ -13,6 +13,7 @@ import {
 import { arch, homedir, platform } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { isJsonNumber } from "./json.js";
 import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
 
@@ -89,6 +90,23 @@ async function pathCueMatches(cuePath: string): Promise<boolean> {
 	}
 }
 
+const MISE_LOCK_ENTRY = /^\[[^\]\n]+\]\n(?:[^[\n][^\n]*\n)*/gmu;
+
+export function pinnedCueArchiveDigest(
+	miseLock: string,
+	archive: string,
+): string {
+	const url = `https://github.com/cue-lang/cue/releases/download/${CUE_VERSION}/${archive}`;
+	for (const [entry] of `${miseLock}\n`.matchAll(MISE_LOCK_ENTRY)) {
+		if (!entry.includes(`url = "${url}"`)) continue;
+		const checksum = /^checksum = "sha256:([0-9a-f]{64})"$/mu.exec(entry);
+		if (checksum?.[1]) return checksum[1];
+	}
+	throw new Error(
+		`mise.lock pins no sha256 for ${archive}; refusing to download CUE ${CUE_VERSION} unverified. Run mise install to put cue on PATH, or update mise.lock with mise lock.`,
+	);
+}
+
 async function downloadCue(repoRoot: string): Promise<string> {
 	const target = cachedCuePath(repoRoot);
 	if (existsSync(target)) return target;
@@ -99,22 +117,19 @@ async function downloadCue(repoRoot: string): Promise<string> {
 	const cacheDir = join(repoRoot, ".tools", "cue", CUE_VERSION);
 	await mkdir(cacheDir, { recursive: true });
 
-	let response: Response;
+	const digest = pinnedCueArchiveDigest(
+		await readFile(join(repoRoot, "mise.lock"), "utf8"),
+		archive,
+	);
+	let bytes: Uint8Array;
 	try {
-		response = await fetch(url);
+		bytes = await fetchPinned(url, digest);
 	} catch (error) {
 		throw new Error(
-			`CUE ${CUE_VERSION} is not cached at ${target} and download failed (offline?). Run mise install to put cue ${CUE_VERSION} on PATH. ${String(error)}`,
+			`CUE ${CUE_VERSION} is not cached at ${target} and its pinned download failed. Run mise install to put cue ${CUE_VERSION} on PATH. ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
-	if (!response.ok || !response.body) {
-		throw new Error(
-			`CUE ${CUE_VERSION} download failed (${response.status}). Run mise install to put cue ${CUE_VERSION} on PATH.`,
-		);
-	}
-
 	const tarPath = join(cacheDir, archive);
-	const bytes = Buffer.from(await response.arrayBuffer());
 	await writeFile(tarPath, bytes);
 	const extractArgs =
 		os === "windows"

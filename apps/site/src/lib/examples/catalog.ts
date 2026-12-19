@@ -621,17 +621,19 @@ function parseRuntime(value: JsonValue): ExampleRuntimeDescriptor {
 		throw new TypeError("runtime.schemaVersion must be hobo.try-runtime/v1");
 	}
 	const resourcesInput = record(input.resources, "runtime.resources");
-	const resources: Record<string, ExampleRuntimeResource> = {};
-	for (const [name, raw] of Object.entries(resourcesInput)) {
-		const resource = record(raw, `runtime.resources.${name}`);
-		if (resource.kind !== "kv" && resource.kind !== "queue") {
-			throw new TypeError(`runtime resource ${name} has an invalid kind`);
-		}
-		resources[name] = {
-			kind: resource.kind,
-			initial: resource.initial ?? null,
-		};
-	}
+	const resources: Record<string, ExampleRuntimeResource> = Object.fromEntries(
+		Object.entries(resourcesInput).map(([name, raw]) => {
+			const resource = record(raw, `runtime.resources.${name}`);
+			if (resource.kind !== "kv" && resource.kind !== "queue") {
+				throw new TypeError(`runtime resource ${name} has an invalid kind`);
+			}
+			const parsed: ExampleRuntimeResource = {
+				kind: resource.kind,
+				initial: resource.initial ?? null,
+			};
+			return [name, parsed];
+		}),
+	);
 	if (!isJsonArray(input.routes) || input.routes.length === 0) {
 		throw new TypeError("runtime.routes must be a non-empty array");
 	}
