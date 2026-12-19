@@ -413,7 +413,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   leaving too little of its 20-minute job for dependent workspace tests. PR and merge-group validation
   now delegate workspace tests to bounded shards; the PR's build, lint, schema, and contract lanes
   get a separate job. `dependent-tests.mts` assigns each whole suite or dependent subset to exactly one
-  shard and verifies that a repo-wide run discovers every Turbo test workspace. The validation job
+  shard and verifies that a repo-wide run discovers every Turbo test workspace. A unit listed twice
+  must carry one weight; two weights for one unit stop the plan instead of keeping the later one. The validation job
   plans the matrix (`--plan-shards=8`): one shard per four planned suites, eight for a repo-wide plan or
   whenever the plan is missing. Each shard splits by its position in the matrix GitHub built, so the
   list cannot drop a suite. Shards prefer the
