@@ -8,6 +8,8 @@
  */
 
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { isJsonObject } from "@hobo/core/json";
 import type {
 	ControlCoverageReport,
@@ -203,11 +205,19 @@ export function emitOscalAssessmentEvidence(
 		);
 	}
 	const base = uuidSeedBase(pack, "assessment");
-	const missingByControl = new Map(
-		report.missing.map((entry) => [entry.controlId, entry.missingRefs]),
+	const missing = collectUnique(
+		report.missing,
+		(entry) => entry.controlId,
+		(first, second) => isDeepStrictEqual(first, second),
 	);
+	if (missing.kind === "conflict") {
+		throw new TypeError(
+			`coverage report lists control ${missing.error.key} twice with different missing evidence`,
+		);
+	}
+	const missingByControl = missing.entries;
 	const findings = pack.controls.map((control): OscalFinding => {
-		const missingRefs = missingByControl.get(control.controlId);
+		const missingRefs = missingByControl.get(control.controlId)?.missingRefs;
 		return {
 			uuid: deterministicUuid(`${base}|finding|${control.controlId}`),
 			title: control.title,

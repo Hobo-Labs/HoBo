@@ -246,6 +246,17 @@ describe("password", () => {
 });
 
 describe("connection parameters", () => {
+	it("keeps a __proto__ parameter as data", () => {
+		const { parameters } = parsePostgresConnectionUri(
+			"postgres://a:b@db.example/main?__proto__=x&sslmode=require",
+		);
+		expect(Object.entries(parameters)).toEqual([
+			["__proto__", "x"],
+			["sslmode", "require"],
+		]);
+		expect(Object.getPrototypeOf(parameters)).toBe(Object.prototype);
+	});
+
 	it("keeps parameters with libpq-shaped keys", () => {
 		expect(
 			parsePostgresConnectionUri(

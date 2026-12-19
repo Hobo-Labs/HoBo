@@ -187,6 +187,15 @@ describe("parseTopicSpec", () => {
 		expect(parsed.labels).toEqual({ team: "core" });
 	});
 
+	it("keeps a label named __proto__ as data", () => {
+		const parsed = parseTopicSpec(
+			topic({ labels: JSON.parse('{"__proto__":"core"}') }),
+		);
+		expect(Object.entries(parsed.labels ?? {})).toEqual([
+			["__proto__", "core"],
+		]);
+	});
+
 	it("ignores a non-object labels field", () => {
 		expect(parseTopicSpec(topic({ labels: "team=core" }))).not.toHaveProperty(
 			"labels",

@@ -58,7 +58,7 @@ command transport, the key/value data types, expiry, the atomic operations the
 profile promises, behaviour at a declared payload bound, and the consistency a
 single client can actually observe.
 
-Three rules keep a report from over-claiming:
+Four rules keep a report from over-claiming:
 
 1. **A case that could not run is `skipped`, never `pass`.** No time control
    means the expiry case is skipped rather than assumed. No declared value-size
@@ -67,6 +67,9 @@ Three rules keep a report from over-claiming:
    projects to `conformance: "unknown"`, which selection fails closed on.
 3. **A capability is substantiated only when every case that substantiates it
    passed.** One of two is not evidence.
+4. **Every case has its own id.** A suite with two cases sharing an id is
+   refused with `INVALID_CONFORMANCE_CASE` before anything runs, so one
+   case's pass can never stand in for another's failure.
 
 `restTransport` is the one capability the cases cannot establish, because it is
 a property of how the run reached the store rather than of any command. The

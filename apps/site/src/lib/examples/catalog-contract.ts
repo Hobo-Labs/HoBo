@@ -309,17 +309,19 @@ function parseRuntime(
 		throw new TypeError(`${label}.schemaVersion is invalid`);
 	}
 	const resourcesInput = record(input.resources, `${label}.resources`);
-	const resources: Record<string, ExampleRuntimeResource> = {};
-	for (const [name, raw] of Object.entries(resourcesInput)) {
-		const resource = record(raw, `${label}.resources.${name}`);
-		resources[name] = {
-			kind: oneOf(resource.kind, `${label}.resources.${name}.kind`, [
-				"kv",
-				"queue",
-			] as const),
-			initial: resource.initial ?? null,
-		};
-	}
+	const resources: Record<string, ExampleRuntimeResource> = Object.fromEntries(
+		Object.entries(resourcesInput).map(([name, raw]) => {
+			const resource = record(raw, `${label}.resources.${name}`);
+			const parsed: ExampleRuntimeResource = {
+				kind: oneOf(resource.kind, `${label}.resources.${name}.kind`, [
+					"kv",
+					"queue",
+				] as const),
+				initial: resource.initial ?? null,
+			};
+			return [name, parsed];
+		}),
+	);
 	if (!isJsonArray(input.routes) || input.routes.length === 0) {
 		throw new TypeError(`${label}.routes must be a non-empty array`);
 	}

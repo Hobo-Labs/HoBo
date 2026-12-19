@@ -1433,16 +1433,18 @@ export function parseProviderLedger(text: string): ProviderLedger | undefined {
 		!labels
 	)
 		return undefined;
-	const entries: Record<string, ProviderLedgerEntry> = {};
+	const entries: [string, ProviderLedgerEntry][] = [];
 	for (const [label, value] of Object.entries(labels)) {
 		const entry = asObject(value);
 		const minutes = wholeNumber(entry?.minutes, 0);
 		if (minutes === undefined || !EXTERNAL_LABEL.test(label)) return undefined;
 		const lastPickupAtMs = wholeNumber(entry?.lastPickupAtMs, 0);
-		entries[label] =
-			lastPickupAtMs === undefined ? { minutes } : { minutes, lastPickupAtMs };
+		entries.push([
+			label,
+			lastPickupAtMs === undefined ? { minutes } : { minutes, lastPickupAtMs },
+		]);
 	}
-	return { month, observedAtMs, labels: entries };
+	return { month, observedAtMs, labels: Object.fromEntries(entries) };
 }
 
 export function ledgerReservePerSlot(ageMs: number): number {

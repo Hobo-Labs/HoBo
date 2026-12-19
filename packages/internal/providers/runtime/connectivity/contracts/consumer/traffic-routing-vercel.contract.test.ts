@@ -2,24 +2,36 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRoutingPlan } from "@hobo/core";
 import { loadPactDirectory } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 
 import { createVercelTrafficRouting } from "../../src/index.js";
-import { createPactFetch } from "../helpers/pact-fetch.js";
+import { requirePact } from "../helpers/pact-fetch.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
 );
 
+async function vercelPact() {
+	return requirePact(
+		await loadPactDirectory(path.join(contractsDir, "pacts")),
+		"VercelTrafficRoutingApi",
+	);
+}
+
+function sent(world: PactWorld): string[] {
+	return world.calls.map(({ method, path }) => `${method} ${path}`);
+}
+
+function expectContract(world: PactWorld) {
+	expect(world.countUnmatched()).toBe(0);
+	expect(world.fidelityViolations()).toEqual([]);
+}
+
 describe("VercelTrafficRoutingApi consumer contract", () => {
 	it("applies rolling release, observes, and revokes through the Pact mock", async () => {
-		const pacts = await loadPactDirectory(path.join(contractsDir, "pacts"));
-		const pact = pacts.find(
-			({ provider }) => provider.name === "VercelTrafficRoutingApi",
-		);
-		expect(pact).toBeDefined();
-		if (!pact) throw new Error("Vercel TrafficRouting Pact is missing");
+		const world = pactBackedTransport(await vercelPact());
 
 		const plan = parseRoutingPlan({
 			planId: "plan:checkout:rr",
@@ -70,7 +82,7 @@ describe("VercelTrafficRoutingApi consumer contract", () => {
 				"backend:canary": "dpl_canary",
 			},
 			mode: "rolling-release",
-			fetchImpl: createPactFetch(pact),
+			fetchImpl: world.fetchImpl,
 		});
 
 		await expect(routing.apply(plan)).resolves.toMatchObject({
@@ -86,15 +98,17 @@ describe("VercelTrafficRoutingApi consumer contract", () => {
 			ok: true,
 			notes: [],
 		});
+		expect(sent(world)).toEqual([
+			"PATCH /v1/projects/prj_checkout/rolling-release/config",
+			"POST /v1/projects/prj_checkout/rolling-release/start",
+			"GET /v1/projects/prj_checkout/rolling-release",
+			"DELETE /v1/projects/prj_checkout/rolling-release/config",
+		]);
+		expectContract(world);
 	});
 
 	it("applies path rewrites, observes, and revokes through the Pact mock", async () => {
-		const pacts = await loadPactDirectory(path.join(contractsDir, "pacts"));
-		const pact = pacts.find(
-			({ provider }) => provider.name === "VercelTrafficRoutingApi",
-		);
-		expect(pact).toBeDefined();
-		if (!pact) throw new Error("Vercel TrafficRouting Pact is missing");
+		const world = pactBackedTransport(await vercelPact());
 
 		const plan = parseRoutingPlan({
 			planId: "plan:checkout:rewrites",
@@ -130,7 +144,7 @@ describe("VercelTrafficRoutingApi consumer contract", () => {
 			token: "test-token",
 			projectIdOrName: "prj_checkout",
 			mode: "rewrites",
-			fetchImpl: createPactFetch(pact),
+			fetchImpl: world.fetchImpl,
 		});
 
 		await expect(routing.apply(plan)).resolves.toMatchObject({
@@ -150,5 +164,13 @@ describe("VercelTrafficRoutingApi consumer contract", () => {
 			ok: true,
 			notes: [],
 		});
+		expect(sent(world)).toEqual([
+			"PUT /v1/projects/prj_checkout/routes",
+			"POST /v1/projects/prj_checkout/routes/versions",
+			"GET /v1/projects/prj_checkout/routes",
+			"PUT /v1/projects/prj_checkout/routes",
+			"POST /v1/projects/prj_checkout/routes/versions",
+		]);
+		expectContract(world);
 	});
 });
