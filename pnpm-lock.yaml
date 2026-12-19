@@ -451,6 +451,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../packages/internal/core/claims
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/aws
@@ -2549,6 +2552,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../pricing
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
     devDependencies:
       '@hobo/fleet-connectivity':
         specifier: workspace:*
@@ -5208,6 +5214,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

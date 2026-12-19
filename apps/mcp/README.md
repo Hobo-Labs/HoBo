@@ -182,8 +182,9 @@ Pin the tenant, workload subject, identity ID, audience, profile, version,
 workspace and Camp. Never copy these from tool arguments or HTTP headers.
 The host must have the active issued SVID record. Use a TLS endpoint,
 keep bearer values out of logs and check the current policy and HoBo
-session in `isCurrent`. Loss of that state denies access. Removing or
-replacing the active identity record invalidates old handles. Rebind
+session in `isCurrent`. Loss of that state denies access. The verifier
+also asks the identity service whether the SVID is still current, so
+`revokeSvid` or a role-change rotation invalidates old handles. Rebind
 on rotation. The verifier grants no owner authority or secret access.
 
 ### Inspect an agent run
@@ -344,18 +345,38 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
 
 ### Security boundaries
 
-- **The form carries a token the model never sees.** Every capture result
-  for an MCP Apps host mints a per-ticket form token and returns it, with the
-  sealing key, in the result `_meta` under `hobo/secretCaptureForm`; the form
-  reads both from there and sends the token with `submit_secret_value`. MCP
-  Apps 2026-01-26 (Data Passing) keeps `_meta` out of model context and
-  delivers it to the view in `ui/notifications/tool-result`. Covered by
-  `test/secret-capture-view.test.ts`.
+- **The form, not the ticket id, authorizes a submission.** Every capture
+  result for an MCP Apps host mints a per-ticket form token and returns it,
+  with the sealing key, only in the result `_meta` under
+  `hobo/secretCaptureForm`. The model-visible `content` and
+  `structuredContent` carry the ticket id and never the token or key.
+  `submit_secret_value` and the loopback POST accept a value only with a
+  token the server minted for that ticket, compared as SHA-256 digests in
+  constant time; anything else is refused as an unknown ticket and does not
+  count against the capture. `_meta.ui.visibility: ["app"]` hides the tool,
+  and the token is what the server checks. The submit path takes a
+  `FormAuthority` that only `authorizeForm` in
+  `src/secret-capture/form-token.ts` creates. Hosts keep `_meta` out of
+  the model's context: MCP Apps 2026-01-26 (Data Passing) says `_meta` is
+  "not intended for model context" and delivers it to the view in
+  `ui/notifications/tool-result`; the OpenAI Apps SDK calls it
+  "client-specific data hidden from the model". Enforced by
+  `test/secret-capture-form-authority.test.ts` (a fast-check state machine:
+  a submission without the token its form was given is always refused,
+  whatever ticket id, token or sealed value it carries) and
+  `test/secret-capture-view.test.ts` (the form reads the token from `_meta`
+  and submits with it), and by the pact interaction "submit_secret_value
+  without the form token".
 - **No network access.** The form loads no external script, stylesheet, font,
   image, or other resource. Only the sealed value goes to the app-owned
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by
   `test/secret-capture-design-lint.test.ts` → `"loads nothing from the network:
   no external script, style, font or image"`.
+- **Loopback Host and Origin.** The loopback page answers through
+  `guardLoopbackRequests` from `@hobo/core/loopback`: a request whose `Host`
+  is not a loopback name on the page's port gets 421, and a foreign `Origin`
+  gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
+  Host, a foreign Origin and a wrong token"`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and
