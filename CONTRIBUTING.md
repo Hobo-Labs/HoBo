@@ -169,7 +169,9 @@ the `main` ruleset allow them, and squashes otherwise. When only the `main` rule
 requires squashing, it merges each layer into the one below with a merge commit
 itself, top down, and then queues the `main`-based PR alone. When GitHub refuses to
 merge a single layer of a stack, it lands the remaining stack as one unit instead. The folded layers stay
-merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
+merge commits, so `lint:pr-scope` checks each layer as one package: a merge whose second
+parent descends from its first is a folded layer, and a layer counts the paths it
+changes against the layer below, including those another branch merged into it. A squash would
 fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
 failures on the same branch.
 

@@ -283,6 +283,44 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("attributes to a folded layer only the paths it changes against the layer below", () => {
+		const { cwd, git, write } = fixture();
+		git("switch", "-qc", "stale");
+		write("packages/core/src/file.ts", "contract");
+		git("commit", "-qam", "contract, first version");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("add", ".");
+		git("commit", "-qm", "consumer");
+		git("switch", "-q", "layer");
+		write("packages/core/src/file.ts", "contract");
+		git("commit", "-qam", "contract, rebuilt");
+		git("switch", "-q", "upper");
+		git("merge", "-q", "--no-edit", "layer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("counts a branch merged into a folded layer against that layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "side", "main");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "unrelated");
+		git("switch", "-qc", "upper", "layer");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("merge", "-q", "--no-edit", "side");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

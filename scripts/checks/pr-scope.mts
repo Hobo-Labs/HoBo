@@ -118,6 +118,26 @@ export function checkPrScope(
 			.split("\0");
 		return email === "noreply@github.com" && /\(#\d+\)$/u.test(subject);
 	}
+	function foldedHead(history: readonly string[], floor: readonly string[]) {
+		let head = history[0]?.split(" ")[0] ?? "";
+		for (const line of history) {
+			const [commit = "", first = "", ...others] = line.split(" ");
+			if (commit !== head || others.length !== 1) break;
+			const [other = ""] = others;
+			if (!isAncestor(first, [other]) || isAncestor(other, floor)) break;
+			head = first;
+		}
+		return head;
+	}
+	function netPaths(floor: readonly string[], head: string) {
+		const lower = floor.at(-1);
+		if (!head || !lower) return new Set<string>();
+		return new Set(
+			git("diff", "--name-only", "-z", "--no-renames", `${lower}...${head}`)
+				.split("\0")
+				.filter(Boolean),
+		);
+	}
 	function foldedLayers(tip: string, floor: readonly string[]) {
 		const layers: { tip: string; from: string; paths: Set<string> }[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
@@ -133,6 +153,7 @@ export function checkPrScope(
 			.trim()
 			.split("\n")
 			.filter(Boolean);
+		const landed = netPaths(floor, foldedHead(history, floor));
 		for (const line of history) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			const paths = commitPaths(commit, others.length > 0);
@@ -140,10 +161,17 @@ export function checkPrScope(
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });
 				continue;
 			}
-			for (const path of paths) own.paths.add(path);
-			for (const other of others)
-				if (!isAncestor(other, [...floor, first]))
+			for (const path of paths)
+				if (others.length > 0 || landed.has(path)) own.paths.add(path);
+			for (const other of others) {
+				if (isAncestor(other, [...floor, first])) continue;
+				if (isAncestor(first, [other])) {
 					layers.push(...foldedLayers(other, [...floor, first]));
+					continue;
+				}
+				for (const path of netPaths([first], other))
+					if (landed.has(path)) own.paths.add(path);
+			}
 		}
 		return layers;
 	}
