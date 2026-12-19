@@ -898,6 +898,13 @@ operations fail with `VaultError`.
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
+The test helpers override process-global state only through
+`@hobo/core/scoped-overlay`. `test/alchemy-home.setup.ts`, `withPlanDirectory`
+and the Better Auth host harness open `ALCHEMY_HOME` (and
+`ALCHEMY_TELEMETRY_DISABLED`) with `environmentOverlay()`, and
+`test/bounded-operation-poison.mjs` poisons `globalThis` and `Math` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 ### Network routing signals
 
 Use the backend-routing export's RoutingSignals model with Domain.InMemory
