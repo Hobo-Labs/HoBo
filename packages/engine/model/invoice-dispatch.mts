@@ -372,6 +372,23 @@ function simplifyQuery(script: string) {
 		"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
 	);
 }
+function checkPrecisions(
+	prefix: string,
+	links: readonly string[],
+	scale: number,
+) {
+	ok(links.length > 0);
+	const batchSize = 6;
+	for (let offset = 0; offset < links.length; offset += batchSize) {
+		const batch = links.slice(offset, offset + batchSize);
+		const script = simplifyQuery([prefix, ...batch].join("\n"));
+		strictEqual(
+			check(script),
+			`unsat${"\nunsat\nsat".repeat(batch.length)}`,
+			`invoice scale ${scale}, observation scales ${offset}–${offset + batch.length - 1}`,
+		);
+	}
+}
 const charged = readFileSync(
 	new URL("ObservationSettlement.smt2", import.meta.url),
 	"utf8",
@@ -402,12 +419,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	const account = script.split("(define-fun validity")[0];
 	ok(account?.includes("(define-fun referenceBill"));
 	const prefix = [account, rows, eventContext, entryFacts].join("\n");
-	const request = simplifyQuery([prefix, ...billLinks].join("\n"));
-	strictEqual(
-		check(request),
-		"unsat" + "\nunsat\nsat".repeat(billLinks.length),
-		String(scale),
-	);
+	checkPrecisions(prefix, billLinks, scale);
 	if (scale === 6) {
 		const last = billLinks.at(-1);
 		ok(last);
@@ -449,12 +461,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 		settlementContext,
 		settlementResult.slice(0, start),
 	].join("\n");
-	const linkedWire = simplifyQuery([handoff, ...wireLinks].join("\n"));
-	strictEqual(
-		check(linkedWire),
-		"unsat" + "\nunsat\nsat".repeat(wireLinks.length),
-		String(scale),
-	);
+	checkPrecisions(handoff, wireLinks, scale);
 
 	if (scale === 6) {
 		const last = wireLinks.at(-1);

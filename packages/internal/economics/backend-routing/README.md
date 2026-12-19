@@ -2,6 +2,8 @@
 
 `selectBudgetTarget` selects a healthy offer from the Yards supplied by the Station and returns that same offer, including its target object and endpoint. It subtracts the remaining credits from the monthly estimate and compares the net cost with the cap, all in integer micros. Equal cost and credits follow the Station’s declared order. Pass an incumbent target object to retain it until the minimum savings threshold is met. The selector runs synchronously. Catch `BudgetRouterError` and inspect its `reason`. `no-healthy-offers` means every endpoint is unavailable or the Station has no offers, and `budget-exhausted` means every healthy offer exceeds the cap.
 
+Fallback uses the same target object identity as incumbent selection. It returns the highest-ranked healthy, affordable offer with a different target, or `undefined` when there is none. Distinct handles can still share an endpoint or a failure domain. `BudgetFallback.smt2` checks the first distinct rank, including repeated offers and retention of the incumbent.
+
 Cost-based choosing for a one-active fleet: whether to keep the active member,
 hold, switch to another or fail over, and which eligible member to prefer, by
 what each member costs. Nothing here knows an engine.
@@ -156,6 +158,12 @@ during a scan. BudgetOrder.smt2 checks credit tie breaking, the signed
 difference range and the savings threshold against an arbitrary
 qualifying competitor. A retained incumbent stays within budget and
 its extra cost is strictly below the switching threshold.
+
+OfferProjection joins the emitted adapter guards and net price with the routing allocation projection. An arbitrary path prefix preserves provider cost and combined health at every priced key. For an optimal decision each served event returns the exact offer handle for its selected path. Unserved events have no offer, later rows preserve the baseline choice and nonoptimal decisions expose no target. Eight witnesses and thirteen mutations cover price keys, the first event, missing service and later events. Assumes immutable validated inputs and standard Map and array operations.
+
+FleetWitness tracks the earliest matching index through the compiled candidate scan. At every nonempty prefix, admission implies that the same row supplies the requested backend, eligibility and, for fenced failover, the reported lag. An empty scan blocks admission. Four witnesses include zero lag, duplicate matches and two incompatible rows whose evidence cannot be combined. Eight mutations break the cursor, field bindings or admission link.
+
+FleetProjection encodes an absent witness by the prefix length. The base and step preserve this encoding. The selected row projects into the emitted candidate predicate, which succeeds exactly when the prefix has a witness. Five mutations challenge the projected fields and first-match invariant.
 
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.

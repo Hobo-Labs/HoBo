@@ -3,7 +3,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
-import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
+import {
+	staleGate,
+	verifyFrontier,
+} from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -305,11 +308,16 @@ const dispatch = read("Dispatch.smt2").replace(
 );
 const premise = dispatch.match(/^ (\(<= until cutoff\).*?)\)\)$/m)?.[1];
 ok(premise);
+const gate = staleGate();
 const expiry = read("ResourceExpiry.smt2")
 	.replace("; compiled", `${shorten}\n${invalid}`)
+	.replace("@gate", gate)
 	.replace("@premise", premise);
-strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	[gate, "(> emitted 1)"],
+	["(+ count 1) count)", "count count)"],
+	["(+ count 1) count)", "(+ count 1) 0)"],
 	[bound, "(+ time maxAge)"],
 	[stale, "false"],
 	["(or staleInput (invalid (stamp size)))", "(invalid (stamp size))"],
@@ -920,6 +928,32 @@ console.log(
 	"Both mailbox reactions release their successor while the durable journal preserves pending and completed evidence",
 );
 const handoffPrefix = actorHandoff.split("(push)")[0];
+ok(handoffPrefix?.includes("(define-fun canStartNext"));
+const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
+strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(and sentInitial held wrote)", "(and sentInitial held accepted)"],
+	["(and sentInitial issued)", "(and sentInitial issued acknowledgeFirst)"],
+	[
+		"(and settleAttempt deliverLast)",
+		"(and settleAttempt deliverLast acknowledgeLast)",
+	],
+	["(and settleAttempt deliverLast)", "settleAttempt"],
+	["(and sentInitial issued)", "issued"],
+	["(unit holdWrite)", "0"],
+	["(unit grantWrite)", "0"],
+	["(unit closeWrite)", "0"],
+	["(<= afterGrants 4503599627370495)", "(< afterGrants 4503599627370495)"],
+	["(unit (= (phase s) 2))", "0"],
+] as const)
+	strictEqual(
+		check(balanceTrace.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Durable holds, reservations and settlements account for every actor journal position",
+);
 const racePart = read("JournalRaces.smt2").split("(check-sat)")[0];
 ok(racePart);
 ok(handoffPrefix && racePart.includes("(define-fun attempted"));
@@ -939,6 +973,66 @@ ok(settlementStart > 0 && settlementEnd > settlementStart);
 export const settlementContext = interleaving
 	.slice(settlementStart, settlementEnd)
 	.replaceAll(/\b(issued|prior|answer|enabled)\b/g, "journal_$1");
+const tally = read("ActorBalance.smt2").split("(define-fun holdWrite")[0];
+ok(tally?.includes("(define-fun balanced"));
+const consistency = read("ActorHandoff.smt2").split(
+	"(declare-const nextRev",
+)[0];
+ok(savedContext);
+ok(consistency);
+ok(consistency.includes("(define-fun consistent"));
+const delayBalance =
+	savedContext + consistency + tally + read("DelayBalance.smt2");
+strictEqual(check(delayBalance), `unsat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(and granted (not acknowledgeFirst))", "granted"],
+	["(and resume (not invoke))", "resume"],
+	["(and admit held wrote)", "(and admit held accepted)"],
+	["(count (and admit issued))", "(count schedule)"],
+	["(count (and (not admit) (distinct prior next)))", "(count (not admit))"],
+	["(or schedule (and waiting (not resume)))", "schedule"],
+	["(+ calls (count invoke))", "(+ calls (count resume))"],
+	["(and waiting release)", "release"],
+	["(count q) d", "(count q) 0"],
+	["(+ lost stop", "(+ lost 0"],
+	["(+ lost stop", "(+ 0 stop"],
+] as const)
+	strictEqual(
+		check(delayBalance.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Each tracked grant is either unacknowledged, waiting, abandoned or invoked across interfering writes",
+);
+const raceBalance =
+	interleaving.slice(0, settlementEnd) + tally + read("ActorRaceBalance.smt2");
+strictEqual(check(raceBalance), `unsat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to, index] of [
+	[
+		"(balanced stored holds (+ grants 1) closes)",
+		"(balanced stored holds grants closes)",
+		0,
+	],
+	["(unit otherHold)", "0", 1],
+	["(unit otherGrant)", "0", 1],
+	["(unit otherClose)", "0", 1],
+	["(unit actorWon)", "(unit attempted)", 1],
+	["(unit actorWon)", "(unit (and actorWon acknowledgeLast))", 1],
+	["(unit (and appended (not nextReserve)))", "0", 1],
+	["(unit (and appended nextReserve))", "0", 1],
+	["(unit (or otherClose actorWon))", "(unit installed)", 1],
+	["(<= grants g1 g3 4503599627370495)", "(< g3 4503599627370495)", 1],
+	["(+ (position currentRow) 2)", "(+ (position currentRow) 1)", 1],
+] as const)
+	strictEqual(
+		check(raceBalance.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"A competing settlement, actor retry and next reservation preserve journal counts without double settlement",
+);
 strictEqual(check(interleaving), "unsat" + "\nsat".repeat(7));
 for (const [from, to] of [
 	[

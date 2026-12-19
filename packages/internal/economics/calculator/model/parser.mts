@@ -427,6 +427,26 @@ export function cueParser(definition, validate) {
 		});
 	}
 	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
+	const tokenRules = encoding(pointerLiterals).split("(push)")[0];
+	ok(tokenRules?.includes("(define-fun decode"));
+	const fullPath =
+		tokenRules +
+		readFileSync(new URL("PointerPath.smt2", import.meta.url), "utf8");
+	strictEqual(run(fullPath), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		['(ite boundary "/"', '(ite boundary "~1"'],
+		["(piece boundary x) suffix", "suffix (piece boundary x)"],
+		['(str.at s 0) "/"', '(str.at s 1) "/"'],
+		['"~") 2 1', '"~") 1 1'],
+		["(str.substr s (width s) (str.len s))", "(str.substr s 1 (str.len s))"],
+		['(= x "~1") "/"', '(= x "~1") "~"'],
+	] as const) {
+		ok(fullPath.includes(from), from);
+		strictEqual(run(fullPath.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Every JSON pointer step recovers its exact boundary or UTF-16 unit and remaining path",
+	);
 	for (const [id, value] of [
 		["from1", "0"],
 		["from2", "~"],
@@ -490,6 +510,36 @@ export function cueParser(definition, validate) {
 		ok(program.includes(from), from);
 		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
 	}
+	const bound = tree.match(
+		/\(> size 0\)[\s\S]*?\(\+ childSize visited\) size\)\)\)/,
+	)?.[0];
+	ok(bound);
+	const work = readFileSync(new URL("JsonWork.smt2", import.meta.url), "utf8")
+		.replaceAll("@bounds", bound)
+		.replace(/@(\w+)/g, (_, id: string) => {
+			const term = jsonGuards.get(id);
+			ok(term, id);
+			return term;
+		});
+	strictEqual(run(work), "unsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		run(work.replace("(size (+ visited 1))", "(size visited)")).split("\n")[0],
+		"sat",
+	);
+	for (const [from, to] of [
+		["(< 0 childSize)", "(<= 0 childSize)"],
+		["(forest cursor visited)", "true"],
+		["(forest pending rest)", "true"],
+		["(+ childSize rest)", "rest"],
+		["(- (* 3 n) 1)", "(* 3 n)"],
+		["(+ suspended (scan rest))", "(+ suspended (scan remaining))"],
+		["(ite array (not present) invalidKey)", "invalidKey"],
+		["(ite array childBad childBad)", "false"],
+	] as const)
+		strictEqual(run(work.replace(from, to)).split("\n")[3], "sat", from);
+	console.log(
+		"Finite JSON forests supply child bounds and a decreasing measure across calls, returns and short circuits",
+	);
 	const forest = readFileSync(
 		new URL("JsonForest.smt2", import.meta.url),
 		"utf8",
