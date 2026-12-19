@@ -5,7 +5,7 @@
  (<= 0 epoch) (<= epoch 4294967295)
  (<= 0 pathEpoch) (<= pathEpoch 4294967295)))
 (define-fun targetAuthorized () Bool
- (and single (or switching failover) targetPresent witnessed (evidenceAt fleetPick) matching eligible
+ (and single (or switching failover) targetPresent witnessed (qualifies fleetPick) matching eligible
   present incumbent (not unchanged) same
   safeTime (<= (* observed 1000) at) (< at (* 1000 (+ observed 1)))
   (= writer fencing)

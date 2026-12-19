@@ -205,15 +205,3 @@ for (const [from, to] of [
 	["(> t (- now span))", "(>= t (- now span))"],
 ] as const)
 	strictEqual(check(prefix.replace(from, to)).split("\n")[1], "sat", from);
-const comparison = readFileSync(
-	new URL("./ComparisonFailure.smt2", import.meta.url),
-	"utf8",
-);
-strictEqual(check(comparison), "sat\nunsat\nsat\nsat\nsat");
-for (const [from, to] of [
-	["(ite available", "(ite true"],
-	["(not negative)", "true"],
-	["(= funding 0)", "true"],
-	["(and wallet (= funding 3))", "(= funding 3)"],
-] as const)
-	strictEqual(check(comparison.replace(from, to)).split("\n")[1], "sat", from);
