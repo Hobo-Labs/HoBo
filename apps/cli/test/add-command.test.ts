@@ -90,6 +90,9 @@ describe("createAddCommand", () => {
 		const noArg = envelope((await cli.run(["add", "--json"])).stdout);
 		expect(noArg.ok).toBe(false);
 		expect(noArg.code).toBe("HOBO_ADD_NO_PROVIDER");
+		expect(noArg.remediation).toEqual([
+			"Name one of the available providers, for example `hobo add 1password`.",
+		]);
 	});
 
 	it("extends the installable catalog via registerInstallable", () => {

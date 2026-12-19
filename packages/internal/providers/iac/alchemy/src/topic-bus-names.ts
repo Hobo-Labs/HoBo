@@ -1,6 +1,6 @@
 import { types } from "node:util";
+import { compareCodeUnits } from "@hobo/core/order";
 import { DURABLE_TOPIC_REDUCER_LIMITS } from "@hobo/runtime-core/durable-topic-reducer";
-import { compareCodeUnits } from "./code-unit-order.js";
 import { AlchemyIacError } from "./errors.js";
 
 /* oxlint-disable anti-slop/no-runtime-typeof */

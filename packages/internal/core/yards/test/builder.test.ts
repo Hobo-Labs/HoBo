@@ -5,7 +5,9 @@ import {
 	type SlotBinding,
 	slotBinding,
 } from "@hobo/core";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
+import { compareCampIds } from "../src/builder.js";
 import {
 	BuilderError,
 	buildCamp,
@@ -505,5 +507,17 @@ describe("camp builder", () => {
 			),
 		).toThrow(/envType/);
 		expect(buildCamp("prod", (c) => c.preview()).envType).toBe("ephemeral");
+	});
+});
+
+describe("camp order laws", () => {
+	it("compareCampIds is a total order on camp id", () => {
+		assertTotalOrder(
+			compareCampIds,
+			fc
+				.constantFrom("api", "preview", "Api", "worker")
+				.map((id) => camp(id, { envType: "production" })),
+			{ equals: (left, right) => left.id === right.id },
+		);
 	});
 });

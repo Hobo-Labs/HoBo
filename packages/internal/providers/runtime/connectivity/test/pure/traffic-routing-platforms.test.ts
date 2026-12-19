@@ -167,10 +167,61 @@ describe("Funnel traffic routing", () => {
 		const routing = createFunnelTrafficRouting({
 			overlay: overlay([], "checkout.example.ts.net", false),
 		});
+		const routingPlan = plan();
 
-		await expect(routing.apply(plan())).resolves.toMatchObject({
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
 			realized: "none",
 			unmet: ["funnel-unconfirmed"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: false,
+			notes: ["overlay does not expose Funnel revoke"],
+		});
+	});
+
+	it("does not report a revoke after a publish that failed midway", async () => {
+		const routing = createFunnelTrafficRouting({
+			overlay: {
+				...overlay([]),
+				async publishGateway() {
+					throw new Error("tailscale exited after enabling Funnel");
+				},
+			},
+		});
+		const routingPlan = plan();
+
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["provider-error"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: false,
+			notes: ["overlay does not expose Funnel revoke"],
+		});
+	});
+
+	it("ends nothing when the overlay refused the publish", async () => {
+		const routing = createFunnelTrafficRouting({
+			overlay: {
+				...overlay([]),
+				async publishGateway() {
+					return {
+						enabled: false,
+						gatewayHostname: null,
+						notes: ["Funnel not enabled in the tailnet policy"],
+					};
+				},
+			},
+		});
+		const routingPlan = plan();
+
+		await expect(routing.apply(routingPlan)).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["funnel-unavailable"],
+		});
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: true,
+			notes: ["the overlay refused the Funnel publish"],
 		});
 	});
 
@@ -200,6 +251,10 @@ describe("Funnel traffic routing", () => {
 			unmet: ["backend-target"],
 		});
 		expect(published).toEqual([]);
+		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
+			ok: true,
+			notes: ["no Funnel publish was attempted"],
+		});
 	});
 });
 

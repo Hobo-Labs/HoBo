@@ -1,3 +1,9 @@
+import {
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 import { type DatasetSchema, instantMicros } from "./canonical.js";
 import { type PolicyVerdict, uncoveredCustodyRoles } from "./custody.js";
 import { DataCoreError } from "./errors.js";
@@ -406,30 +412,28 @@ function evaluateCandidate(
 function orderKey(
 	candidate: MigrationCandidate,
 	estimates: SelectionEstimates | undefined,
-): readonly (number | string)[] {
+): KeyTuple {
 	const custody = usableEstimate(estimates?.custodyPoints?.[candidate.pattern]);
 	const cost = usableEstimate(estimates?.costMinorUnits?.[candidate.pattern]);
-	return [
+	return keyTuple(
 		-rank(candidate.rollbackInSoak),
 		FREEZE_RANK[candidate.writeFreeze],
 		candidate.realization === "native" ? 0 : 1,
 		custody ?? Number.MAX_SAFE_INTEGER,
 		cost ?? Number.MAX_SAFE_INTEGER,
 		candidate.pattern,
-	];
+	);
 }
 
-function compareKeys(
-	left: readonly (number | string)[],
-	right: readonly (number | string)[],
-): number {
-	for (let index = 0; index < left.length; index += 1) {
-		const a = left[index] ?? 0;
-		const b = right[index] ?? 0;
-		if (a < b) return -1;
-		if (a > b) return 1;
-	}
-	return 0;
+export function compareMigrationCandidates(
+	left: MigrationCandidate,
+	right: MigrationCandidate,
+	estimates?: SelectionEstimates,
+): Ordering {
+	return compareKeyTuples(
+		orderKey(left, estimates),
+		orderKey(right, estimates),
+	);
 }
 
 function candidateToJson(candidate: MigrationCandidate): JsonObject {
@@ -494,10 +498,7 @@ export function selectMigrationPattern(
 	const survivors = candidates
 		.filter((candidate) => candidate.eligible)
 		.sort((left, right) =>
-			compareKeys(
-				orderKey(left, request.estimates),
-				orderKey(right, request.estimates),
-			),
+			compareMigrationCandidates(left, right, request.estimates),
 		);
 	const selected = survivors[0];
 	const catalogDigest = patternCatalogDigest();

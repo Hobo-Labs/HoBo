@@ -5,7 +5,7 @@ import type { IacProgram } from "@hobo/control-plane";
 
 import type { EventStore } from "@hobo/core";
 import { at, first } from "@hobo/core/total-access";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CloudflareFetch,
 	type CloudflareFetchResponse,
@@ -13,15 +13,6 @@ import {
 	createCloudflareDeployProvider,
 	selectIacProvider,
 } from "../src/index.js";
-
-// Request-formation + provider-selection + fallback tests for the REAL Cloudflare
-// Workers deploy path. NO network: `fetch` is injected/mocked throughout. The live
-// call activates only when a real `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`
-// reach the client and is NOT exercised here — this file proves the request SHAPE
-// (grounded in Cloudflare's Workers Script Upload API,
-// PUT /accounts/{account_id}/workers/scripts/{script_name}, multipart module
-// upload), the workers.dev URL derivation, and the env-gated selection with the
-// Vercel + in-memory fallbacks intact.
 
 const WORKER_MODULE = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -339,25 +330,13 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 	};
 	const { fetch: cfFetch } = mockFetch("acme");
 
-	let savedCfToken: string | undefined;
-	let savedCfAccount: string | undefined;
-	const savedVercel = process.env.VERCEL_TOKEN;
-
 	afterEach(() => {
-		const restore = (key: string, value: string | undefined): void => {
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		};
-		restore("CLOUDFLARE_API_TOKEN", savedCfToken);
-		restore("CLOUDFLARE_ACCOUNT_ID", savedCfAccount);
-		restore("VERCEL_TOKEN", savedVercel);
+		vi.unstubAllEnvs();
 	});
 
 	it("ignores a real CLOUDFLARE_API_TOKEN in the process environment: secrets come from the store", () => {
-		savedCfToken = process.env.CLOUDFLARE_API_TOKEN;
-		savedCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
-		process.env.CLOUDFLARE_API_TOKEN = "cf_from_env";
-		process.env.CLOUDFLARE_ACCOUNT_ID = "acct_from_env";
+		vi.stubEnv("CLOUDFLARE_API_TOKEN", "cf_from_env");
+		vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "acct_from_env");
 		const provider = selectIacProvider({
 			...pulumiDeps,
 			cloudflareFetch: cfFetch,

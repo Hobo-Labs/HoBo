@@ -7,11 +7,12 @@ import { computeFixedTrainReleaseFromGit } from "../lib/nbgv-release-version.mts
 
 const root = join(import.meta.dirname, "..", "..");
 
-function gitRevParse(rev: string): string {
-	const result = spawnSync("git", ["rev-parse", "--end-of-options", rev], {
-		cwd: root,
-		encoding: "utf8",
-	});
+export function gitRevParse(rev: string, cwd = root): string {
+	const result = spawnSync(
+		"git",
+		["rev-parse", "--verify", "--end-of-options", `${rev}^{commit}`],
+		{ cwd, encoding: "utf8" },
+	);
 	if (result.status !== 0) {
 		throw new Error(
 			`git rev-parse ${rev} failed: ${result.stderr || result.stdout}`,
