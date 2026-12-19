@@ -28,6 +28,21 @@ export function prorate(
 	return divideDecimal(multiplyDecimal(consumed, acquisition), face);
 }
 
+export function prorateSlice(
+	consumedBefore: Decimal,
+	consumed: Decimal,
+	acquisition: Decimal,
+	face: Decimal,
+) {
+	const through = prorate(
+		addDecimal(consumedBefore, consumed),
+		acquisition,
+		face,
+	);
+	const before = prorate(consumedBefore, acquisition, face);
+	return through && before && subtractDecimal(through, before);
+}
+
 export function settle(
 	line: { billed: Decimal; effective: Decimal; dueNow: Decimal },
 	available: Decimal,

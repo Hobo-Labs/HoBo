@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
 	NpmOtpRequiredError,
@@ -20,15 +20,18 @@ import {
 	digestOf,
 	ID_TOKEN,
 	memoryStore,
+	NPM_SCENARIOS,
 	options,
-	PUBLISH_TOKEN,
-	publishedPackument,
+	type RegistryWorld,
 	registryWorld,
 	request,
 	TARBALL,
 	UNSCOPED_NAME,
 	UNSCOPED_TARBALL,
+	verifyRegistryWorldsHonouredPact,
 } from "./support/world.js";
+
+afterEach(verifyRegistryWorldsHonouredPact);
 
 interface Interaction {
 	readonly description: string;
@@ -72,7 +75,7 @@ function matches(interaction: Interaction, request: TransportRequest): boolean {
 	for (const name of Object.keys(interaction.request.headers))
 		if (!(name in request.headers)) return false;
 	if (interaction.request.body === undefined) return request.body === undefined;
-	const body: unknown = JSON.parse(request.body ?? "null");
+	const body: JsonValue = JSON.parse(request.body ?? "null");
 	return (
 		JSON.stringify(keySet(body)) ===
 		JSON.stringify(keySet(interaction.request.body))
@@ -132,9 +135,9 @@ describe("npm registry consumer pact", () => {
 		expect(pact.provider.name).toBe("NpmCompatibleRegistry");
 	});
 
-	it("declares every request of the full lifecycle, and the lifecycle exercises every interaction", async () => {
+	it("declares every request of the full lifecycle", async () => {
 		const seen: TransportRequest[] = [];
-		const record = (world: ReturnType<typeof registryWorld>) => {
+		const record = (world: RegistryWorld) => {
 			const transport: HttpTransport = async (entry) => {
 				seen.push(entry);
 				return world.transport(entry);
@@ -150,38 +153,49 @@ describe("npm registry consumer pact", () => {
 				resolveCredential: async () => ID_TOKEN,
 			}),
 		).get(NPM_PACKAGE_VERSION_PRODUCT_ID);
-		const fresh = registryWorld();
+		const fresh = registryWorld("fresh");
 		await token?.reconcile(request(), record(fresh));
 		await token?.reconcile(request({ distTag: "stable" }), record(fresh));
-		await token?.delete(request(), record(fresh));
+		await token?.delete(request(), record(registryWorld("latestOnly")));
 		await oidc?.read?.(
 			request({
 				packageName: UNSCOPED_NAME,
 				artifactDigest: digestOf(UNSCOPED_TARBALL),
 			}),
-			record(
-				registryWorld({
-					bearer: PUBLISH_TOKEN,
-					idToken: ID_TOKEN,
-					name: UNSCOPED_NAME,
-					packument: publishedPackument(
-						UNSCOPED_TARBALL,
-						{ candidate: "1.2.3" },
-						"1.2.3",
-						UNSCOPED_NAME,
-					),
-				}),
-			),
+			record(registryWorld("oidcUnscopedPublished")),
 		);
+		expect(seen.map((entry) => entry.method)).toEqual([
+			"GET",
+			"PUT",
+			"GET",
+			"GET",
+			"PUT",
+			"GET",
+			"GET",
+			"PUT",
+			"GET",
+			"POST",
+			"GET",
+		]);
 		for (const entry of seen)
 			expect(
 				pact.interactions.some((interaction) => matches(interaction, entry)),
 				`${entry.method} ${entry.url} is not declared by the pact`,
 			).toBe(true);
+	});
+
+	it("answers some scenario with every recorded interaction", () => {
+		const answered = new Set(
+			Object.values(NPM_SCENARIOS).flatMap((scenario) =>
+				Object.values(scenario.answers).flatMap((answers) =>
+					Object.values(answers),
+				),
+			),
+		);
 		for (const interaction of pact.interactions)
 			expect(
-				seen.some((entry) => matches(interaction, entry)),
-				`interaction "${interaction.description}" is never exercised`,
+				answered.has(interaction.description),
+				`interaction "${interaction.description}" answers no scenario`,
 			).toBe(true);
 	});
 

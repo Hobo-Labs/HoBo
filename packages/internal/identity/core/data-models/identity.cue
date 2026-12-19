@@ -102,7 +102,7 @@ package hobo
 }
 
 #ProviderStsExchangeRequest: {
-	oidcToken: =~"^hobo-oidc\\."
+	oidcToken: =~"^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
 	audience:  string & !=""
 	subject:   =~"^spiffe://yard/"
 	scope:     #TokenScope

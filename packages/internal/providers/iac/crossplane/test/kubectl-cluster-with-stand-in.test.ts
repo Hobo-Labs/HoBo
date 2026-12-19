@@ -26,9 +26,16 @@
  * The stand-in `kubectl` is a real script on disk, so exit codes and stderr
  * are genuine.
  */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -135,7 +142,7 @@ describe("reaching the cluster", () => {
 	it("passes a context through to kubectl", () => {
 		const created = cluster(
 			`
-			if (!(argv.includes("--context") && argv.includes("prod"))) {
+			if (!argv.includes("--context=prod")) {
 				process.stderr.write("wrong context");
 				process.exit(1);
 			}
@@ -220,7 +227,7 @@ describe("reading a claim", () => {
 		const created = cluster(
 			`
 			if (argv[0] === "get") {
-				if (!(argv.includes("-n") && argv.includes("hobo-system"))) {
+				if (!argv.includes("--namespace=hobo-system")) {
 					process.stderr.write("wrong namespace");
 					process.exit(1);
 				}
@@ -372,4 +379,102 @@ describe("writing and removing claims", () => {
 		// half-sent to a cluster that cannot take it.
 		expect(() => created.applyClaim({ name: "hello" } as never)).toThrow();
 	});
+});
+
+const PFLAG_PARSER = `
+	const stringFlags = { context: "context", namespace: "namespace", n: "namespace", output: "output", o: "output", filename: "filename", f: "filename" };
+	const boolFlags = new Set(["client", "ignore-not-found"]);
+	const flags = {};
+	const operands = [];
+	for (let index = 0; index < argv.length; index += 1) {
+		const arg = argv[index];
+		if (arg === "--") { operands.push(...argv.slice(index + 1)); break; }
+		if (arg.startsWith("--")) {
+			const [name, ...rest] = arg.slice(2).split("=");
+			if (boolFlags.has(name)) { flags[name] = rest.join("=") || "true"; continue; }
+			if (!(name in stringFlags)) { process.stderr.write("unknown flag: --" + name); process.exit(2); }
+			flags[stringFlags[name]] = rest.length > 0 ? rest.join("=") : argv[++index];
+			continue;
+		}
+		if (arg.startsWith("-") && arg.length > 1) {
+			const name = arg[1];
+			if (!(name in stringFlags)) { process.stderr.write("unknown shorthand flag: " + name); process.exit(2); }
+			flags[stringFlags[name]] = arg.length > 2 ? arg.slice(2) : argv[++index];
+			continue;
+		}
+		operands.push(arg);
+	}
+`;
+
+const argvValue = fc
+	.oneof(
+		fc.string({ minLength: 1 }),
+		fc.string().map((value) => `-${value}`),
+		fc.string().map((value) => `--${value}`),
+	)
+	.filter((value) => !value.includes("\0"));
+
+describe("argv built from claim data", () => {
+	it("hands kubectl every context, namespace and claim name as the same single value", () => {
+		fc.assert(
+			fc.property(
+				argvValue,
+				argvValue,
+				argvValue,
+				(context, namespace, name) => {
+					const dir = tempDir("hobo-xp-argv-");
+					const log = join(dir, "parsed.jsonl");
+					const kubectlBin = join(dir, "kubectl");
+					writeFileSync(
+						kubectlBin,
+						[
+							"#!/usr/bin/env node",
+							"const argv = process.argv.slice(2);",
+							PFLAG_PARSER,
+							`require("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify({ flags, operands }) + "\\n");`,
+							`if (operands[1] === "namespace") process.exit(0);`,
+							`process.stdout.write(${JSON.stringify(claimJson("claim"))});`,
+						].join("\n"),
+						{ mode: 0o755 },
+					);
+					const created = createKubectlCrossplaneCluster({
+						kubectlBin,
+						env: { PATH: dirname(process.execPath) },
+						pollIntervalMs: 1,
+						context,
+						namespace,
+					});
+					created.getClaim(name);
+					created.deleteClaim(name);
+					const calls = readFileSync(log, "utf8")
+						.trim()
+						.split("\n")
+						.map(
+							(line) =>
+								JSON.parse(line) as {
+									flags: Record<string, string>;
+									operands: string[];
+								},
+						);
+					expect(calls.map((call) => call.flags.context)).toEqual([
+						context,
+						context,
+						context,
+						context,
+					]);
+					expect(calls.map((call) => call.operands)).toEqual([
+						["version"],
+						["get", "namespace", namespace],
+						["get", "hoboresourceclaims.hobo.dev", name],
+						["delete", "hoboresourceclaims.hobo.dev", name],
+					]);
+					expect(calls.slice(2).map((call) => call.flags.namespace)).toEqual([
+						namespace,
+						namespace,
+					]);
+				},
+			),
+			{ numRuns: 30 },
+		);
+	}, 60_000);
 });
