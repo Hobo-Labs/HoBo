@@ -1,4 +1,5 @@
 import { fromBinary } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	AuditCheckpointSchema,
 	type AuditEntry,
@@ -167,8 +168,9 @@ export function witness(deps: WitnessDeps, pollMs = WITNESS_POLL_MS): Witness {
 		}
 		decided.add(entry.sequence);
 		consecutiveRefused = 0;
-		for (const sequence of window.keys())
-			if (sequence <= checkpoint.sequence) window.delete(sequence);
+		for (const held of window.keys())
+			if (compareSequences(sequence(held), sequence(checkpoint.sequence)) <= 0)
+				window.delete(held);
 		if (final !== undefined) return;
 		const cosignature = await signEnvelope(
 			deps.signer,

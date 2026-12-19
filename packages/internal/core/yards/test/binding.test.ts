@@ -1,5 +1,7 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
+import { compareRows } from "../src/binding.js";
 import {
 	parseYardBindings,
 	YARD_BINDING_CONTRACT,
@@ -283,5 +285,29 @@ describe("parseYardBindings() — rows are a set, not an ordered list", () => {
 		const input = [...authored];
 		parseYardBindings(input);
 		expect(input).toEqual(authored);
+	});
+});
+
+describe("binding row order laws", () => {
+	const identifier = fc.constantFrom("a", "b", "Z", "ä");
+	const rows = fc.record(
+		{
+			contract: fc.constant(YARD_BINDING_CONTRACT),
+			profile: identifier,
+			productId: fc.oneof(identifier, fc.constant("")),
+			connectivityId: fc.oneof(identifier, fc.constant("")),
+			require: fc.constant([]),
+			properties: fc.constant({}),
+		},
+		{ requiredKeys: ["contract", "profile", "require", "properties"] },
+	);
+
+	it("compareRows is a total order on profile, product id and connectivity id", () => {
+		assertTotalOrder(compareRows, rows, {
+			equals: (left, right) =>
+				left.profile === right.profile &&
+				(left.productId ?? "") === (right.productId ?? "") &&
+				(left.connectivityId ?? "") === (right.connectivityId ?? ""),
+		});
 	});
 });

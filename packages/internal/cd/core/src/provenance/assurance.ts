@@ -1,5 +1,6 @@
 import { clone, equals, toJson } from "@bufbuild/protobuf";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -302,9 +303,12 @@ async function verifyBytes(
 		!window ||
 		!Number.isSafeInteger(window.issuedAt) ||
 		!Number.isSafeInteger(window.expiresAt) ||
-		window.issuedAt > verifiedAt + policy.clockSkewMs ||
-		verifiedAt >= window.expiresAt ||
-		window.expiresAt <= window.issuedAt
+		compareInstants(
+			instant(window.issuedAt),
+			instant(verifiedAt + policy.clockSkewMs),
+		) > 0 ||
+		compareInstants(instant(verifiedAt), instant(window.expiresAt)) >= 0 ||
+		compareInstants(instant(window.expiresAt), instant(window.issuedAt)) <= 0
 	)
 		return refuseProvenance(
 			PROVENANCE_REASON.signatureInvalid,

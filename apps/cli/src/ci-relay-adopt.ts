@@ -28,7 +28,7 @@ import {
 import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import type { DeliveryModule } from "./cd-delivery-module.js";
 import { loadDeliveryFile } from "./cd-delivery-module.js";
-import { envCredentials } from "./cd-runtime.js";
+import { jobTokenCredentials } from "./cd-runtime.js";
 import {
 	deliverRelay,
 	RELAY_DELIVERY_FILE,
@@ -344,7 +344,7 @@ export async function runCiRelayAdopt(
 			"The relay's Bindle did not compile to a declaration, so there is nothing to record as Freight.",
 		);
 
-	const credentials = envCredentials(env);
+	const credentials = jobTokenCredentials(env);
 	const token = async () => {
 		const resolved = await credentials.resolve(
 			RELAY_ADOPT_CREDENTIAL_REF,

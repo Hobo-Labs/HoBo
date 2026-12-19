@@ -623,6 +623,25 @@ describe("a one-use writer session", () => {
 		);
 	});
 
+	it("keeps the token after a refused revoke and revokes it on the next attempt", async () => {
+		const runtime = client(writer);
+		await runtime.signIn();
+		const [token] = fake.issuedTokens;
+		fake.fail((request) => request.path === "/api/v1/auth/token/revoke", {
+			status: 403,
+			headers: { "content-type": "application/json" },
+			body: { statusCode: 403, message: "denied" },
+		});
+		await expect(runtime.revoke()).rejects.toBeInstanceOf(InfisicalError);
+		expect(fake.revokedTokens).toEqual([]);
+		await runtime.revoke();
+		expect(fake.revokedTokens).toEqual([token]);
+		const revokes = fake.requests.filter(
+			(request) => request.path === "/api/v1/auth/token/revoke",
+		);
+		expect(revokes).toHaveLength(2);
+	});
+
 	it("refuses to bind a client to another Infisical origin", () => {
 		expect(() =>
 			client(writer).forBinding(
