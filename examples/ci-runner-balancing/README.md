@@ -142,7 +142,9 @@ HOBO_RB_REPO=owner/repo HOBO_RB_RUNNER_TOKEN=<repo-admin PAT> \
 ```
 
 The host runner downloads the official `actions/runner` build for this
-platform (Linux/macOS), registers **ephemeral** (one job per registration,
+platform (Linux/macOS) through `fetchPinned` from `@hobo/core/fetch-pinned`,
+unpacking it only when it matches the `sha256_checksum` GitHub publishes for
+that asset, registers **ephemeral** (one job per registration,
 auto-deregisters), serves the `hobo-last-resort` label, and re-registers
 while queued runs remain (`--once` / `--max N` to bound it). GitHub does not
 bill self-hosted minutes, so the last resort also costs $0 in Actions spend.

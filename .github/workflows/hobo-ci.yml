@@ -352,6 +352,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: "true"
           REPORT_GATE_JOB: PR impact gate
+          LAYER_SHAS: ${{ github.job == 'validate' && fromJSON(toJSON(needs))['stack-top'].outputs.layers || '' }}
         run: &report-gate |
           set -euo pipefail
           conclusion=failure

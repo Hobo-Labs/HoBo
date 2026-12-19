@@ -283,6 +283,106 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("counts only what a merge changes beyond git's automatic merge", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		const lines = (top: string, bottom: string) =>
+			`${top}\nb\nc\nd\n${bottom}\n`;
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "e"));
+		git("commit", "-qam", "lines");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "main");
+		for (const file of files) write(file, lines("A", "e"));
+		git("commit", "-qam", "layer edits");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "E"));
+		git("commit", "-qam", "main edits");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "main");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		for (const file of files) write(file, lines("A", "X"));
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
+		);
+	});
+
+	it("splits layers folded into the bottom pull request in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still rejects a two-package layer folded in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("checks a base merge's resolution of files both sides changed on its own", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`, "bottom");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`, "upper");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		write(`${second}/src/file.ts`, "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		write(`${second}/src/file.ts`, "upper and trunk");
+		git("add", ".");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		write(`${first}/src/file.ts`, "bottom again");
+		write("apps/cli/src/file.ts", "slipped in");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/changes span 3 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

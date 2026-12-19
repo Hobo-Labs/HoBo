@@ -13,21 +13,30 @@ const ASSETS = [
 		os: "linux",
 		architecture: "x64",
 		download_url: "u1",
+		sha256_checksum: "0".repeat(64),
 		filename: "l-x64.tgz",
 	},
 	{
 		os: "linux",
 		architecture: "arm64",
 		download_url: "u2",
+		sha256_checksum: "0".repeat(64),
 		filename: "l-a64.tgz",
 	},
 	{
 		os: "osx",
 		architecture: "arm64",
 		download_url: "u3",
+		sha256_checksum: "0".repeat(64),
 		filename: "o-a64.tgz",
 	},
-	{ os: "win", architecture: "x64", download_url: "u4", filename: "w-x64.zip" },
+	{
+		os: "win",
+		architecture: "x64",
+		download_url: "u4",
+		sha256_checksum: "0".repeat(64),
+		filename: "w-x64.zip",
+	},
 ];
 
 describe("pickRunnerAsset", () => {

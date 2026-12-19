@@ -1,0 +1,797 @@
+{
+	"consumer": {
+		"name": "HoboNeonManagedPostgres"
+	},
+	"provider": {
+		"name": "NeonManagementApi"
+	},
+	"interactions": [
+		{
+			"description": "read the approved organization",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/organizations/org-shiny-bar-70268179",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "org-shiny-bar-70268179",
+					"name": "shiny-bar",
+					"plan": "free",
+					"handle": "shiny-bar",
+					"created_at": "2026-12-19T00:00:00Z",
+					"updated_at": "2026-12-19T00:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "list the projects of an organization that has none",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects?org_id=org-shiny-bar-70268179&limit=100",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"projects": [],
+					"applications": {},
+					"integrations": {}
+				}
+			}
+		},
+		{
+			"description": "list the projects of an organization that owns the created project",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects?org_id=org-shiny-bar-70268179&limit=100",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"projects": [
+						{
+							"id": "careful-river-12345678",
+							"platform_id": "aws",
+							"region_id": "aws-us-east-1",
+							"name": "hobo-5936d27dc25a94efdae3d329ba94a0604b75fcb3",
+							"provisioner": "k8s-neonvm",
+							"default_endpoint_settings": {
+								"autoscaling_limit_min_cu": 0.25,
+								"autoscaling_limit_max_cu": 0.25,
+								"suspend_timeout_seconds": 300
+							},
+							"settings": {
+								"quota": {
+									"active_time_seconds": 100000,
+									"compute_time_seconds": 90000,
+									"data_transfer_bytes": 1000000,
+									"logical_size_bytes": 2000000,
+									"written_data_bytes": 3000000
+								},
+								"allowed_ips": {
+									"ips": [],
+									"protected_branches_only": false
+								},
+								"enable_logical_replication": false,
+								"block_public_connections": false,
+								"block_vpc_connections": false,
+								"hipaa": false
+							},
+							"pg_version": 17,
+							"proxy_host": "us-east-1.aws.neon.tech",
+							"store_passwords": true,
+							"creation_source": "console",
+							"history_retention_seconds": 86400,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z",
+							"owner_id": "org-shiny-bar-70268179",
+							"org_id": "org-shiny-bar-70268179"
+						}
+					],
+					"unavailable_project_ids": [],
+					"applications": {},
+					"integrations": {}
+				}
+			}
+		},
+		{
+			"description": "create a project with one branch, database and read-write endpoint",
+			"request": {
+				"method": "POST",
+				"path": "/api/v2/projects",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"name": "hobo-5936d27dc25a94efdae3d329ba94a0604b75fcb3",
+						"org_id": "org-shiny-bar-70268179",
+						"region_id": "aws-us-east-1",
+						"pg_version": 17,
+						"store_passwords": true,
+						"branch": {
+							"name": "main",
+							"database_name": "hobo_journal",
+							"role_name": "hobo_journal_owner"
+						},
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"id": "careful-river-12345678",
+						"platform_id": "aws",
+						"region_id": "aws-us-east-1",
+						"name": "hobo-5936d27dc25a94efdae3d329ba94a0604b75fcb3",
+						"provisioner": "k8s-neonvm",
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							},
+							"allowed_ips": {
+								"ips": [],
+								"protected_branches_only": false
+							},
+							"enable_logical_replication": false,
+							"block_public_connections": false,
+							"block_vpc_connections": false,
+							"hipaa": false
+						},
+						"pg_version": 17,
+						"proxy_host": "us-east-1.aws.neon.tech",
+						"store_passwords": true,
+						"creation_source": "console",
+						"history_retention_seconds": 86400,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"owner_id": "org-shiny-bar-70268179",
+						"org_id": "org-shiny-bar-70268179"
+					},
+					"connection_uris": [
+						{
+							"connection_uri": "postgresql://hobo_journal_owner:fake-value@ep-ready.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require",
+							"connection_parameters": {
+								"database": "hobo_journal",
+								"password": "fake-value",
+								"role": "hobo_journal_owner",
+								"host": "ep-ready.us-east-1.aws.neon.tech",
+								"pooler_host": "ep-ready-pooler.us-east-1.aws.neon.tech"
+							}
+						}
+					],
+					"roles": [
+						{
+							"branch_id": "br-main-123",
+							"name": "hobo_journal_owner",
+							"password": "fake-value",
+							"protected": false,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					],
+					"databases": [
+						{
+							"id": 1000000,
+							"branch_id": "br-main-123",
+							"name": "hobo_journal",
+							"owner_name": "hobo_journal_owner",
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					],
+					"operations": [
+						{
+							"id": "00000000-0000-0000-0000-000000000000",
+							"project_id": "careful-river-12345678",
+							"branch_id": "br-main-123",
+							"action": "create_timeline",
+							"status": "running",
+							"failures_count": 0,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z",
+							"total_duration_ms": 0
+						}
+					],
+					"branch": {
+						"id": "br-main-123",
+						"project_id": "careful-river-12345678",
+						"name": "main",
+						"current_state": "init",
+						"primary": true,
+						"default": true,
+						"protected": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"pending_state": "ready"
+					},
+					"endpoints": [
+						{
+							"host": "ep-ready.us-east-1.aws.neon.tech",
+							"id": "ep-ready",
+							"project_id": "careful-river-12345678",
+							"branch_id": "br-main-123",
+							"type": "read_write",
+							"region_id": "aws-us-east-1",
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300,
+							"disabled": false,
+							"current_state": "init",
+							"pooler_enabled": false,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read the created project",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/careful-river-12345678",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"id": "careful-river-12345678",
+						"platform_id": "aws",
+						"region_id": "aws-us-east-1",
+						"name": "hobo-5936d27dc25a94efdae3d329ba94a0604b75fcb3",
+						"provisioner": "k8s-neonvm",
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							},
+							"allowed_ips": {
+								"ips": [],
+								"protected_branches_only": false
+							},
+							"enable_logical_replication": false,
+							"block_public_connections": false,
+							"block_vpc_connections": false,
+							"hipaa": false
+						},
+						"pg_version": 17,
+						"proxy_host": "us-east-1.aws.neon.tech",
+						"store_passwords": true,
+						"creation_source": "console",
+						"history_retention_seconds": 86400,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"owner_id": "org-shiny-bar-70268179",
+						"org_id": "org-shiny-bar-70268179"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's default branch",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/careful-river-12345678/branches/br-main-123",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"branch": {
+						"id": "br-main-123",
+						"project_id": "careful-river-12345678",
+						"name": "main",
+						"current_state": "ready",
+						"primary": true,
+						"default": true,
+						"protected": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's read-write endpoint",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/careful-river-12345678/endpoints/ep-ready",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"endpoint": {
+						"host": "ep-ready.us-east-1.aws.neon.tech",
+						"id": "ep-ready",
+						"project_id": "careful-river-12345678",
+						"branch_id": "br-main-123",
+						"type": "read_write",
+						"region_id": "aws-us-east-1",
+						"autoscaling_limit_min_cu": 0.25,
+						"autoscaling_limit_max_cu": 0.25,
+						"suspend_timeout_seconds": 300,
+						"disabled": false,
+						"current_state": "idle",
+						"pooler_enabled": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's database",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/careful-river-12345678/branches/br-main-123/databases/hobo_journal",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"database": {
+						"id": 1000000,
+						"branch_id": "br-main-123",
+						"name": "hobo_journal",
+						"owner_name": "hobo_journal_owner",
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the direct connection URI of the created database",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/careful-river-12345678/connection_uri?branch_id=br-main-123&endpoint_id=ep-ready&database_name=hobo_journal&role_name=hobo_journal_owner&pooled=false",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"uri": "postgresql://hobo_journal_owner:fake-value@ep-ready.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require"
+				}
+			}
+		},
+		{
+			"description": "create a project for another deployment with one branch, database and read-write endpoint",
+			"request": {
+				"method": "POST",
+				"path": "/api/v2/projects",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"name": "hobo-57fbe21eee780312fe5954ab231f9ec83896876b",
+						"org_id": "org-shiny-bar-70268179",
+						"region_id": "aws-us-east-1",
+						"pg_version": 17,
+						"store_passwords": true,
+						"branch": {
+							"name": "main",
+							"database_name": "hobo_journal",
+							"role_name": "hobo_journal_owner"
+						},
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"id": "quiet-meadow-87654321",
+						"platform_id": "aws",
+						"region_id": "aws-us-east-1",
+						"name": "hobo-57fbe21eee780312fe5954ab231f9ec83896876b",
+						"provisioner": "k8s-neonvm",
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							},
+							"allowed_ips": {
+								"ips": [],
+								"protected_branches_only": false
+							},
+							"enable_logical_replication": false,
+							"block_public_connections": false,
+							"block_vpc_connections": false,
+							"hipaa": false
+						},
+						"pg_version": 17,
+						"proxy_host": "us-east-1.aws.neon.tech",
+						"store_passwords": true,
+						"creation_source": "console",
+						"history_retention_seconds": 86400,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"owner_id": "org-shiny-bar-70268179",
+						"org_id": "org-shiny-bar-70268179"
+					},
+					"connection_uris": [
+						{
+							"connection_uri": "postgresql://hobo_journal_owner:fake-value@ep-second.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require",
+							"connection_parameters": {
+								"database": "hobo_journal",
+								"password": "fake-value",
+								"role": "hobo_journal_owner",
+								"host": "ep-second.us-east-1.aws.neon.tech",
+								"pooler_host": "ep-second-pooler.us-east-1.aws.neon.tech"
+							}
+						}
+					],
+					"roles": [
+						{
+							"branch_id": "br-main-456",
+							"name": "hobo_journal_owner",
+							"password": "fake-value",
+							"protected": false,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					],
+					"databases": [
+						{
+							"id": 1000001,
+							"branch_id": "br-main-456",
+							"name": "hobo_journal",
+							"owner_name": "hobo_journal_owner",
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					],
+					"operations": [
+						{
+							"id": "00000000-0000-0000-0000-000000000001",
+							"project_id": "quiet-meadow-87654321",
+							"branch_id": "br-main-456",
+							"action": "create_timeline",
+							"status": "running",
+							"failures_count": 0,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z",
+							"total_duration_ms": 0
+						}
+					],
+					"branch": {
+						"id": "br-main-456",
+						"project_id": "quiet-meadow-87654321",
+						"name": "main",
+						"current_state": "init",
+						"primary": true,
+						"default": true,
+						"protected": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"pending_state": "ready"
+					},
+					"endpoints": [
+						{
+							"host": "ep-second.us-east-1.aws.neon.tech",
+							"id": "ep-second",
+							"project_id": "quiet-meadow-87654321",
+							"branch_id": "br-main-456",
+							"type": "read_write",
+							"region_id": "aws-us-east-1",
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300,
+							"disabled": false,
+							"current_state": "init",
+							"pooler_enabled": false,
+							"created_at": "2026-12-19T00:00:00Z",
+							"updated_at": "2026-12-19T00:00:00Z"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read the created project for another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/quiet-meadow-87654321",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"project": {
+						"id": "quiet-meadow-87654321",
+						"platform_id": "aws",
+						"region_id": "aws-us-east-1",
+						"name": "hobo-57fbe21eee780312fe5954ab231f9ec83896876b",
+						"provisioner": "k8s-neonvm",
+						"default_endpoint_settings": {
+							"autoscaling_limit_min_cu": 0.25,
+							"autoscaling_limit_max_cu": 0.25,
+							"suspend_timeout_seconds": 300
+						},
+						"settings": {
+							"quota": {
+								"active_time_seconds": 100000,
+								"compute_time_seconds": 90000,
+								"data_transfer_bytes": 1000000,
+								"logical_size_bytes": 2000000,
+								"written_data_bytes": 3000000
+							},
+							"allowed_ips": {
+								"ips": [],
+								"protected_branches_only": false
+							},
+							"enable_logical_replication": false,
+							"block_public_connections": false,
+							"block_vpc_connections": false,
+							"hipaa": false
+						},
+						"pg_version": 17,
+						"proxy_host": "us-east-1.aws.neon.tech",
+						"store_passwords": true,
+						"creation_source": "console",
+						"history_retention_seconds": 86400,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z",
+						"owner_id": "org-shiny-bar-70268179",
+						"org_id": "org-shiny-bar-70268179"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's default branch for another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/quiet-meadow-87654321/branches/br-main-456",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"branch": {
+						"id": "br-main-456",
+						"project_id": "quiet-meadow-87654321",
+						"name": "main",
+						"current_state": "ready",
+						"primary": true,
+						"default": true,
+						"protected": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's read-write endpoint for another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/quiet-meadow-87654321/endpoints/ep-second",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"endpoint": {
+						"host": "ep-second.us-east-1.aws.neon.tech",
+						"id": "ep-second",
+						"project_id": "quiet-meadow-87654321",
+						"branch_id": "br-main-456",
+						"type": "read_write",
+						"region_id": "aws-us-east-1",
+						"autoscaling_limit_min_cu": 0.25,
+						"autoscaling_limit_max_cu": 0.25,
+						"suspend_timeout_seconds": 300,
+						"disabled": false,
+						"current_state": "idle",
+						"pooler_enabled": false,
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the created project's database for another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/quiet-meadow-87654321/branches/br-main-456/databases/hobo_journal",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"database": {
+						"id": 1000001,
+						"branch_id": "br-main-456",
+						"name": "hobo_journal",
+						"owner_name": "hobo_journal_owner",
+						"created_at": "2026-12-19T00:00:00Z",
+						"updated_at": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the direct connection URI of the created database for another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/projects/quiet-meadow-87654321/connection_uri?branch_id=br-main-456&endpoint_id=ep-second&database_name=hobo_journal&role_name=hobo_journal_owner&pooled=false",
+				"headers": {
+					"authorization": "Bearer test-management-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"uri": "postgresql://hobo_journal_owner:fake-value@ep-second.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require"
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

@@ -1564,7 +1564,8 @@ the `extends` paths point there. Those files are part of the digest, so a
 change to a shared base needs a new approval. A base outside the project that
 sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
 `outDir`, `include`, `files`, `exclude` or `references`) is refused, because
-its paths would change meaning in the copy.
+its paths would change meaning in the copy. A path collected twice with
+different contents or mode stops the copy instead of keeping the later one.
 
 ```mermaid
 stateDiagram-v2
