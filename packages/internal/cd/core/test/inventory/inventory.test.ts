@@ -339,6 +339,44 @@ describe("claims narrow, never grant (I19)", () => {
 		]);
 	});
 
+	it("a reconcile observation naming one claim with two values is not merged, and a repeated identical claim is", async () => {
+		const h = harness();
+		await h.inventory.tick(h.station);
+		h.desired.observations.set(
+			"us-1",
+			create(ReconcileObservationRecordSchema, {
+				campId: "us-1",
+				reconcilerId: "rec-9",
+				claims: [
+					create(CampClaimRecordSchema, { name: "region", value: "us-east-1" }),
+					create(CampClaimRecordSchema, { name: "region", value: "eu-west-1" }),
+				],
+			}),
+		);
+		await h.store.reconcileEvent("us-1");
+		await h.inventory.tick(h.station);
+		expect((await h.inventory.status(camp("us-1")))?.claims).toEqual([]);
+
+		h.desired.observations.set(
+			"us-1",
+			create(ReconcileObservationRecordSchema, {
+				campId: "us-1",
+				reconcilerId: "rec-9",
+				claims: [
+					create(CampClaimRecordSchema, { name: "region", value: "us-east-1" }),
+					create(CampClaimRecordSchema, { name: "region", value: "us-east-1" }),
+				],
+			}),
+		);
+		await h.store.reconcileEvent("us-1");
+		await h.inventory.tick(h.station);
+		expect(
+			(await h.inventory.status(camp("us-1")))?.claims.map(
+				(claim) => `${claim.name}=${claim.value}`,
+			),
+		).toEqual(["region=us-east-1"]);
+	});
+
 	it("consistent claims keep CLAIMS_CONSISTENT=true", async () => {
 		const h = harness();
 		await contact(h, "eu-1");

@@ -134,11 +134,11 @@ async function validateTree(
 			);
 		}
 	}
-	const paths = new Set<string>();
+	const artifactsByPath = new Map<string, CodegenArtifact>();
 	for (const artifact of artifacts) {
 		const path = safePath(artifact.path);
 		if (
-			paths.has(path) ||
+			artifactsByPath.has(path) ||
 			!(
 				files.includes(path) ||
 				owned.some((root) => path.startsWith(`${root}/`))
@@ -150,10 +150,11 @@ async function validateTree(
 				{ path },
 			);
 		}
-		paths.add(path);
+		artifactsByPath.set(path, artifact);
 		await rejectSymlinks(base, path);
 	}
-	return { base, owned, files };
+	const expected: ReadonlyMap<string, CodegenArtifact> = artifactsByPath;
+	return { base, owned, files, expected };
 }
 
 export interface GeneratedTreeOptions {
@@ -411,7 +412,7 @@ export async function compareGeneratedTree(
 	generatedRoots: readonly string[],
 	options: GeneratedTreeOptions = {},
 ): Promise<readonly DriftEntry[]> {
-	const { base, owned, files } = await validateTree(
+	const { base, owned, files, expected } = await validateTree(
 		projectRoot,
 		artifacts,
 		generatedRoots,
@@ -420,9 +421,6 @@ export async function compareGeneratedTree(
 	const lock = await acquireTreeLock(base);
 	try {
 		await recoverInterruptedTrees(base, owned, files);
-		const expected = new Map(
-			artifacts.map((artifact) => [normalizePath(artifact.path), artifact]),
-		);
 		const actual = await readGeneratedTree(base, owned, files);
 		const paths = [...new Set([...expected.keys(), ...actual.keys()])].sort();
 		const drift: DriftEntry[] = [];

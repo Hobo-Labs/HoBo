@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 /**
  * Idempotency and adoption for a CLI-shaped provider.
  *
@@ -59,9 +60,13 @@ export interface IdempotencyStore {
 export function createInMemoryIdempotencyStore(
 	seed: readonly IdempotencyRecord[] = [],
 ): IdempotencyStore {
-	const records = new Map<string, IdempotencyRecord>(
-		seed.map((record) => [record.key, record]),
+	const seeded = collectUnique(
+		seed,
+		(record) => record.key,
+		() => false,
 	);
+	if (seeded.kind === "conflict") throw seeded.error;
+	const records = new Map<string, IdempotencyRecord>(seeded.entries);
 	return {
 		visibility: "private-custody",
 		async claim(record) {

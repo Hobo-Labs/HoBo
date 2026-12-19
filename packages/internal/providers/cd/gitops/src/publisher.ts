@@ -24,6 +24,7 @@ import {
 	type TelemetrySink,
 } from "@hobo/cd-core";
 import type { HttpTransport } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { GitHost, GitopsEngine } from "./_generated/gitops_pb.js";
 import type { PublisherConfig } from "./config.js";
 import { ENGINE_CREDENTIAL_SCOPE, observeEngine } from "./engines/index.js";
@@ -286,7 +287,19 @@ export function createPublisherRegistry(
 		port: PublisherPort;
 	}>[],
 ): PublisherRegistry {
-	const byName = new Map(publishers.map((p) => [p.config.name, p.port]));
+	const collected = collectUnique(
+		publishers,
+		(publisher) => publisher.config.name,
+		(first, second) => first.port === second.port,
+	);
+	if (collected.kind === "conflict")
+		throw new GitopsError(
+			"gitops-publisher-duplicate",
+			`two different publishers are named ${collected.error.key}`,
+		);
+	const byName = new Map(
+		[...collected.entries].map(([name, publisher]) => [name, publisher.port]),
+	);
 	return {
 		get(name) {
 			const port = byName.get(name);
