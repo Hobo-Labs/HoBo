@@ -1800,3 +1800,7 @@ must find counterexamples. The proof assumes atomic, monotonic revisions
 and truthful provider capacities. Vitest checks the actual delivery gate,
 the complete 64-case sleep table and randomized reservations through two
 connections. It cannot establish correctness of provider observations.
+
+## Ordering
+
+Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.
