@@ -1766,7 +1766,7 @@
         "method": "GET",
         "path": "/example/_apis/distributedtask/pools?poolName=hobo-local&api-version=7.1",
         "headers": {
-          "authorization": "Bearer fixture-pat",
+          "authorization": "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaXh0dXJlIn0.Zml4dHVyZQ",
           "content-type": "application/json"
         }
       },
