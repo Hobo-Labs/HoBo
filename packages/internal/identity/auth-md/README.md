@@ -121,7 +121,9 @@ anonymous registration changes nothing about what this package will do.
   tokens, private keys, and access tokens live in a `SensitiveRef` whose
   material is held in a module-private `WeakMap` — never an own-property — so
   `JSON.stringify` yields `"[redacted]"`. `formatRedacted` is the defence-in-depth
-  formatter for everything else; `AuthMdError` scrubs its own message and details.
+  formatter for everything else, and it rebuilds objects from entries, so a
+  `__proto__` field is redacted and kept like any other; `AuthMdError` scrubs
+  its own message and details.
   `redactText` keeps line breaks and length; its private-key and JWT patterns are
   the shared linear ones from `@hobo/redaction`.
 - **Pre-claim authorization is bound to four things at once**: session, tenant/project,
@@ -224,7 +226,8 @@ Transport deadlines remain active while reading the response body. The stalled-b
 regression checks cancellation after headers, alongside successful streaming reads.
 
 Tests include bounded transport fixtures and real self-hosted HTTPS exchanges
-with Ed25519, ES256, and RS256 assertions. The composed CLI lifecycle proof is
+with Ed25519, ES256, and RS256 assertions, each verified through `verifyJws`
+from `@hobo/fleet-core/keys`. The composed CLI lifecycle proof is
 `apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 

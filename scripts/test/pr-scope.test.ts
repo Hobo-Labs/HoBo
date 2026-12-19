@@ -250,6 +250,65 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("treats pull requests squash-merged into a stack branch as layers", () => {
+		const { cwd, write } = fixture();
+		const squash = (subject: string) =>
+			execFileSync("git", ["commit", "-qam", subject], {
+				cwd,
+				env: { ...env, GIT_COMMITTER_EMAIL: "noreply@github.com" },
+			});
+		write("packages/core/src/file.ts");
+		squash("test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		squash("test(cli): consumer (#2)");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		write("apps/site/src/file.ts");
+		write("apps/cli/src/file.ts", "again");
+		squash("test(site): mixed (#3)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("still counts a pull request's own commits together", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "test(cli): consumer (#2)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/PR changes span 2 workspace packages/u,
+		);
+	});
+
+	it("counts only what a merge changes beyond git's automatic merge", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		const lines = (top: string, bottom: string) =>
+			`${top}\nb\nc\nd\n${bottom}\n`;
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "e"));
+		git("commit", "-qam", "lines");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "main");
+		for (const file of files) write(file, lines("A", "e"));
+		git("commit", "-qam", "layer edits");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "E"));
+		git("commit", "-qam", "main edits");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "main");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		for (const file of files) write(file, lines("A", "X"));
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

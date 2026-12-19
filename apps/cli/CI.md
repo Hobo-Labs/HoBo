@@ -191,7 +191,8 @@ of a file; the secret is never accepted as an argument. `hobo ci activity` and
 
 The CLI verifies the RSA key against GitHub's App identity before changing the
 active version. It stores files with owner-only permissions under
-`HOBO_HOME/ci/github-credentials/`, refuses a HoBo home inside a Git
+`HOBO_HOME/ci/github-credentials/`, one version directory per import named
+from the parsed numeric App ID and a random UUID, refuses a HoBo home inside a Git
 checkout, and never prints the key or secret. File import currently requires
 POSIX permissions; on Windows use the relay's mounted secret files instead.
 `hobo ci serve` takes the App's credentials, in this order: mounted files the

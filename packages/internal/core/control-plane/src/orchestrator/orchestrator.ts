@@ -15,6 +15,7 @@ import {
 	deploymentTransitionStarted,
 } from "../events.js";
 import type { CredentialBroker, Executor } from "../executor/executor.js";
+import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
 import { currentFenceToken } from "../store/index.js";
 import { type CompensationResult, runCompensation } from "./compensation.js";
@@ -129,7 +130,7 @@ function resourceStates(
 function depsProvisioned(
 	resource: ResourcePlan,
 	snapshots: Map<string, ResourceActorSnapshot>,
-	resources: Map<string, ResourcePlan>,
+	resources: ReadonlyMap<string, ResourcePlan>,
 ): boolean {
 	return resource.deps.every((dep) => {
 		const snapshot = snapshots.get(dep);
@@ -462,9 +463,7 @@ export async function runOrchestrator(
 			blockedProviderMoves,
 		};
 	}
-	const resources = new Map(
-		plan.resources.map((resource) => [resource.name, resource]),
-	);
+	const resources = resourcesByName(plan.resources);
 	const attempted = new Set<string>();
 	let lateBlocked: BlockedProviderMove | undefined;
 

@@ -168,12 +168,12 @@ function declaredJsonByName(input: StringKeyed<Input>): JsonObject {
 	return json;
 }
 
-function fieldsByName(params: StringKeyed<Params>) {
-	const described: Record<string, FieldDescription> = {};
-	for (const [name, field] of Object.entries(params)) {
-		described[name] = fieldOf(field);
-	}
-	return described;
+function fieldsByName(
+	params: StringKeyed<Params>,
+): Record<string, FieldDescription> {
+	return Object.fromEntries(
+		Object.entries(params).map(([name, field]) => [name, fieldOf(field)]),
+	);
 }
 
 type Declares<T, Key extends PropertyKey> = T extends unknown

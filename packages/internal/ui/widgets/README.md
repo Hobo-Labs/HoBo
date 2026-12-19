@@ -19,9 +19,10 @@ mistaken for a page that is still loading.
 `hobo-codegen` generates the types, validators and `parseDashboard` and
 `parseWidget` from it into `src/_generated/`.
 
-`bindDashboard(dashboard, servedTools)` takes a dashboard from `parseDashboard` and checks every
+`bindDashboard(dashboard, servedTools, actionTools?)` takes a dashboard from `parseDashboard` and checks every
 widget's source against the tools HoBo serves to this viewer, as the app's
-`listTools()` returns them. The CUE schema only constrains a source's form.
+`listTools()` returns them, and every action's tool against `actionTools`,
+which defaults to `servedTools`. The CUE schema only constrains a source's form.
 Which observation tools exist, and which ones a viewer may read, are known
 only to the running server, so the list is never copied here.
 
@@ -42,7 +43,7 @@ is also why the CUE uses `strings.MinRunes(1)` and not `!=""`: Zod cannot conver
 the `not` keyword. `library.prompt()` is what the app sends to Claude with the
 artifact runtime's `sample`.
 
-`composeDashboard(library, program, servedTools)` parses Claude's OpenUI Lang
+`composeDashboard(library, program, servedTools, actionTools?)` parses Claude's OpenUI Lang
 answer. Any OpenUI error (an unknown component or a wrong type), an unfinished
 program, a CUE violation, or a widget whose tool this viewer is not served makes
 it return `{ ok: false, problems }`. Otherwise it returns the parsed
@@ -54,13 +55,13 @@ A dashboard may also hold up to 8 `Action`s. Each names one HoBo MCP tool, a
 short title, a `summary` that says in plain words what the call will do, and
 an optional flat `input` of strings, numbers and booleans. In OpenUI Lang the
 component is `ToolAction`, because OpenUI reserves `Action` for its own
-action plans. `bindDashboard` checks action tools against the served tools,
-like widget sources.
+action plans. `bindDashboard` checks action tools against `actionTools`, a
+list of their own, so an app can let actions name tools that no widget reads.
 
 An action renders as a button and never calls anything itself. Pass
 `onAction` as the second argument of `createWidgetLibrary` and the button
-hands the parsed `Action` to the app, which asks the person to confirm before
-it calls the tool. Without `onAction` the button is disabled.
+hands the parsed `Action` to the app, which asks the person before the tool
+runs. Without `onAction` the button is disabled.
 
 Widgets draw a `WidgetView`: the headline, value, points or items that the app
 derives from an observation page, with the time it was observed. Every value is
