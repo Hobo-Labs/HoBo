@@ -5,6 +5,7 @@ import {
 	machineRunner,
 	type OwnerChannel,
 	type OwnerStoreDeps,
+	openInBrowser,
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
@@ -69,7 +70,6 @@ import {
 import { isCdReleaseCommand } from "./cd-release-command.js";
 import type { CdReleaseClient } from "./cd-release-session.js";
 import { createCiCommand } from "./ci-command.js";
-import { openBrowser } from "./ci-github-connect.js";
 import { secretStoreOwnershipVerifier } from "./ci-secret-store.js";
 import {
 	createCiRelayPlanCommand,
@@ -588,7 +588,9 @@ export function createComposedHoboCli(
 						? {
 								relay: {
 									sessions: options.relaySessions,
-									...(process.stderr.isTTY ? { openBrowser } : undefined),
+									...(process.stderr.isTTY
+										? { openBrowser: openInBrowser }
+										: undefined),
 								},
 								privateProgress: (message: string) =>
 									process.stderr.write(`${message}\n`),

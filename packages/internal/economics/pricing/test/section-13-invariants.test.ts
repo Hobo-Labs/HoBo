@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	ActualChargeObservedSchema,
@@ -59,11 +60,17 @@ it("documents customer billing tax and invoices out of scope", () => {
 
 it("CI sandbox pricing remains independent of dispatcher credit accounts", () => {
 	const translator = readFileSync(
-		join(import.meta.dirname, "../../../ci/core/src/sandbox-pricing.ts"),
+		repoPath(
+			import.meta.url,
+			"packages/internal/ci/core/src/sandbox-pricing.ts",
+		),
 		"utf8",
 	);
 	const dispatcher = readFileSync(
-		join(import.meta.dirname, "../../dispatcher/src/dispatcher.ts"),
+		repoPath(
+			import.meta.url,
+			"packages/internal/economics/dispatcher/src/dispatcher.ts",
+		),
 		"utf8",
 	);
 	const accountStart = dispatcher.indexOf("export interface CreditAccount {");

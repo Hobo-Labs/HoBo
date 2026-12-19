@@ -118,7 +118,10 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`. Package tests let Node load the
 installed Alchemy modules directly. The workerd tests load
-`worker-boundary` from the built `@hobo/iac-alchemy` package.
+`worker-boundary` from the built `@hobo/iac-alchemy` package. The component tests
+find the WIT toolchain (`packages/internal/runtime/wit`) and, for the storage
+proxy, the `@hobo/iac-alchemy` boundary sources through `repoPath()` from
+`@hobo/repo-root`.
 The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
 would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
 run on the same workerd build as Alchemy and the install keeps one copy.

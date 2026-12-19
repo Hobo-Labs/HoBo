@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 const SOURCE_ROOT = new URL("../src/", import.meta.url);
 const ENTRIES = [new URL("relay-answer/index.ts", SOURCE_ROOT)];
 const RUNNER_ORDER_ENTRY = "@hobo/ci-runner-catalog/runner-order";
-const RUNNER_ORDER_SOURCE = new URL(
-	"../../runner-catalog/src/runner-order.ts",
-	import.meta.url,
+const RUNNER_ORDER_SOURCE = pathToFileURL(
+	repoPath(
+		import.meta.url,
+		"packages/internal/providers/ci/runner-catalog/src/runner-order.ts",
+	),
 );
 
 const ALLOWED = new Set([
