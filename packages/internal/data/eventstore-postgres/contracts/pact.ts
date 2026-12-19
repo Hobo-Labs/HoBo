@@ -18,7 +18,7 @@ export type Pact = Readonly<{
 }>;
 
 function partyName(document: JsonObject, field: string): string {
-	const party = document[field];
+	const party = Object.hasOwn(document, field) ? document[field] : undefined;
 	if (!isJsonObject(party) || !isJsonString(party.name)) {
 		throw new Error(`pact.${field}.name missing`);
 	}
