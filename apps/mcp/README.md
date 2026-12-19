@@ -293,6 +293,16 @@ used zero network requests and zero model tokens. Measure transport and
 collector charges separately at onboarding. For rollback, revoke the grant,
 remove these projections and retain deterministic HoBo CD checks and alerts.
 
+## Source checkout start
+
+Started from a source checkout, the server installs the locked dependencies
+when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
+`@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
+store recorded in `node_modules/.modules.yaml` through `npm_config_store_dir`.
+A host environment that names another store, or none, would otherwise make
+pnpm ask to purge `node_modules`, and with no terminal to answer that prompt
+the install fails with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
