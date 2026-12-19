@@ -25,6 +25,7 @@ import {
 	boxGitMirrorPath,
 	boxLeaseIdsOf,
 	ciEventSinkFromEnv,
+	ciEventsTenantFromEnv,
 	controllerDigestFromEnv,
 	countLiveBoxContainers,
 	createBoxGitMirror,
@@ -75,6 +76,7 @@ import {
 	localWorkerFreeSlots,
 	mainShardParallelLaunchCapacity,
 	mergeHeldPruneWitness,
+	otelServiceNameFromEnv,
 	parseWorkerStopMode,
 	type RepositoryRunnersView,
 	ROUTING_SLIP_SAMPLE_MS,
@@ -190,10 +192,11 @@ function secretOrFile(name: string): string {
 // HOBO_CI_TRACE_FILE is set. Every log event below is also a span, and so is
 // every GitHub call that changes something: see src/relay-trace.ts.
 const traceExport = relayTraceSinkFromEnv(process.env);
+const serviceName = otelServiceNameFromEnv(process.env, "hobo-ci-worker");
 const relayTrace = createRelayTrace({
 	sink: traceExport.sink,
 	resource: {
-		"service.name": process.env.OTEL_SERVICE_NAME || "hobo-ci-worker",
+		"service.name": serviceName,
 		"service.instance.id": hostname(),
 	},
 	// Written directly: sending it through log() would trace the trace.
@@ -208,10 +211,10 @@ const relayTrace = createRelayTrace({
 const eventExport = ciEventSinkFromEnv(process.env);
 const ciEvents = createCiEventEmitter({
 	source: {
-		tenant: process.env.HOBO_CI_EVENTS_TENANT || "hobo-ci",
+		tenant: ciEventsTenantFromEnv(process.env),
 		// One ordered stream per start of this worker on this host.
 		streamId: `ci-worker/${hostname()}/${randomBytes(4).toString("hex")}`,
-		actorId: process.env.OTEL_SERVICE_NAME || "hobo-ci-worker",
+		actorId: serviceName,
 	},
 	sink: eventExport.sink,
 	onProblem: (problem) =>
