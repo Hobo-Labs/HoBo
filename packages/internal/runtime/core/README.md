@@ -410,7 +410,9 @@ stateDiagram-v2
 
 `assertReplayEqualsLive` synchronously runs a fold with different `Date.now`
 and `Math.random` values, then restores their original property descriptors,
-including if setup or the fold throws. Those temporary overrides affect any
+including if setup or the fold throws. It opens both overrides as
+`propertyOverlay` scopes from `@hobo/core/scoped-overlay`, so they compose with
+any other overlay of `Date` or `Math` whatever order the scopes close in. Those temporary overrides affect any
 synchronous code called by the fold. They cannot detect all nondeterminism,
 such as `new Date()` or reads from external state, and callbacks must not make
 the intrinsic properties impossible to restore.
