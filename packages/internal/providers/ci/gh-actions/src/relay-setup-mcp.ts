@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { create, toJsonString } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { compareInstants, type Instant, instant } from "@hobo/core/order";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -215,7 +216,14 @@ export function createRelaySetupMcp(
 	const maxSessions = options.maxSessions ?? 16;
 	const sessionIdleMs = options.sessionIdleMs ?? 15 * 60_000;
 	const formTimeoutMs = options.formTimeoutMs ?? 240_000;
-	const catalog = new Map(options.entries.map((entry) => [entry.name, entry]));
+	const collected = collectUnique(
+		options.entries,
+		(entry) => entry.name,
+		(first, second) =>
+			first.title === second.title && first.description === second.description,
+	);
+	if (collected.kind === "conflict") throw collected.error;
+	const catalog = collected.entries;
 	const sessions = new Map<string, Session>();
 
 	async function status(): Promise<CallToolResult> {

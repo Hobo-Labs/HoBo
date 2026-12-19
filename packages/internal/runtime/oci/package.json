@@ -22,7 +22,8 @@
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
-		"@types/node": ">=24.0.0"
+		"@types/node": ">=24.0.0",
+		"fast-check": "^4.3.0"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

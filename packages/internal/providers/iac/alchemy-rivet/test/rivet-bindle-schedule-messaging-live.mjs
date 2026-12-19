@@ -46,11 +46,7 @@ import {
 } from "../../../../economics/pricing/test/fixtures.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
-import {
-	digestPoolSources,
-	preparePoolBundle,
-	trackPoolSources,
-} from "./support/pool-fixture.js";
+import { preparePoolBundle, trackPoolSources } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -178,7 +174,6 @@ try {
 		...componentSources,
 	];
 	const trackedSources = trackPoolSources(poolSources);
-	const hashSources = () => digestPoolSources(poolSources);
 	const sourceDigest = trackedSources.digest;
 	let poolMain;
 	let poolEnvironment;
@@ -209,23 +204,16 @@ try {
 				sourceDigest,
 				environmentDigest: bus.semanticDigest,
 				proofRef: "host:source",
-				verify: () => hashSources() === sourceDigest,
+				verify: () => trackedSources.unchanged(),
 			},
 			registry,
 			binding: application.http,
-			verifySource: (claim) => {
-				const unverified = [
-					...(claim.main === main ? [] : ["main"]),
-					...(claim.registry === registry ? [] : ["registry"]),
-					...(claim.binding === application.http ? [] : ["binding"]),
-					...(hashSources() === sourceDigest
-						? []
-						: [`sources ${JSON.stringify(trackedSources.changed())}`]),
-				];
-				if (unverified.length > 0)
-					console.error(`rivet-source-unverified: ${unverified.join(", ")}`);
-				return unverified.length === 0;
-			},
+			verifySource: (claim) =>
+				trackedSources.verifyClaim({
+					main: claim.main === main,
+					registry: claim.registry === registry,
+					binding: claim.binding === application.http,
+				}),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,

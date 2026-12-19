@@ -51,6 +51,8 @@ and is reserved for nightly.
 Schemathesis runs only when the binary is on `PATH` **and**
 `HOBO_FUZZ_API_URL` points at an ephemeral local control plane
 (`@hobo/ui-control-api` serves `GET /v1/openapi.json`). Missing tools skip.
+The URL goes to Schemathesis as `--url=<value>` and the schema location after
+`--`, so a value starting with `-` is never read as an option.
 `HOBO_FUZZ_DOCKER=0` disables Toxiproxy / Testcontainers / RESTler.
 
 ## Invariants
