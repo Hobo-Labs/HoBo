@@ -557,7 +557,7 @@ function parseInterfacePinRecord(
 
 function readExactVersion(floor: JsonObject, ...keys: string[]): string {
 	for (const key of keys) {
-		const value = floor[key];
+		const value = Object.hasOwn(floor, key) ? floor[key] : undefined;
 		if (isJsonString(value) && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(value)) {
 			return value;
 		}

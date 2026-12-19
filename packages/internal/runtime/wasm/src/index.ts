@@ -3,7 +3,6 @@ export {
 	ensureWasmRuntime,
 } from "./host.js";
 export {
-	applyHoboMeshEnvHeaders,
 	bootWasmtimeSandbox,
 	bundleAppModuleAsWasiHttpGuest,
 	type ComponentizeResult,
@@ -22,6 +21,9 @@ export {
 	resolveJcoTool,
 	resolvePrivateWasmGuest,
 	WASM_TOOLCHAIN_PLUGIN,
+	WASMTIME_ARCHIVES,
+	type WasmtimeArchive,
+	type WasmtimeArchives,
 	type WasmtimeBinary,
 	type WasmtimeSandbox,
 	wasmToolchainPluginDir,

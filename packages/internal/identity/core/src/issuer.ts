@@ -85,6 +85,7 @@ export type JwtSvidClaims = Readonly<{
 	nbf: number;
 	iat: number;
 	iss?: string;
+	jti?: string;
 }>;
 
 export class JwtSvidIssuer {

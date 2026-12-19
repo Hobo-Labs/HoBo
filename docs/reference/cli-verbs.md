@@ -16,6 +16,10 @@ The first-level verbs of the `hobo` binary. `npm run docs:cli-lint` reads both
 tables: fenced command examples may use only canonical verbs, and package
 summaries may not list a retired or rejected one.
 
+An option that takes a value accepts both `--name value` and `--name=value`
+(`hobo dev --port=8080`). An empty inline value is refused, and so is an
+inline value on a switch such as `--once=true`.
+
 ## Canonical CLI Verbs
 
 | Verb | Role | Semantics | Implementation issues |
@@ -35,7 +39,7 @@ summaries may not list a retired or rejected one.
 | `cd` | delivery | **Lifecycle family** for the CD project: `cd up` / `cd down` / `cd plan` / `cd status` converge it through the same engine as `up`/`down`/`plan`. Any other subcommand is `deploy` (`hobo cd freight list` ≡ `hobo deploy freight list`). | ADR-0182 |
 | `fleet` | control plane | HoBo Fleet: sign a person in to the fleet authority (`login`, `logout`), enroll this device (`enroll --token-file`, `--oidc` or `--fleet`), run the agent (`run`, `service install/uninstall/status`), and read or manage fleets, members, tokens, sessions (`connect`, `cp`), submitted work (`submit`, `work show/logs`), the audit chain (`audit verify/export`) and operator tasks (`ops provision/ceremony/rotate-key/backup/restore`). Works without a Bindle. Reference: [`@hobo/fleet-core`](../../packages/internal/fleet/core/README.md). | ADR-0181 |
 | `incident` | delivery | CD failure disposition (`status` lists failed, rolled-back and rejected promotions and open failovers; `open` rolls the Camp back through the HoBo.CD gate, then A2H or sandboxed self-heal). Default A2H; self-heal only in ADR-0076 lane; an agent principal's rollback is a proposal. | ADR-0082, ADR-0094, ADR-0076, ADR-0182 |
-| `claim` | identity | Bind an anonymous deployment to an account while preserving state and URL. Local: event-store rebind. Remote: `hobo claim <account> --broker <uri> --token <claimToken>` exchanges the claim token without re-provision. Provider ownership is a separate ceremony: `status` lists every claim item with its own deadline and outstanding obligations, `open <item>` redeems that item's one-time action, and `finalize <item>` verifies ownership and discharges obligations before the item may complete. | HOBO-136, HOBO-164, ADR-0151 |
+| `claim` | identity | Bind an anonymous deployment to an account while preserving state and URL. Local: event-store rebind. Remote: `hobo claim <account> --broker <uri>` with `--token-file <path>` or `--token-file -` reads the claim token from a file or standard input, never the command line, and exchanges it without re-provision. Provider ownership is a separate ceremony: `status` lists every claim item with its own deadline and outstanding obligations, `open <item>` redeems that item's one-time action, and `finalize <item>` verifies ownership and discharges obligations before the item may complete. | HOBO-136, HOBO-164, ADR-0151 |
 | `recipes` | read-only | List and inspect deployment recipes (`list`, `show <recipe-id>`): Yards, placements, bootstrap classes, claim terms, and required consents, before any provider login. | ADR-0151 |
 | `offer` | read-only | Compile the signed `DeploymentOffer` a human consents to before any effectful provider call: providers, realization, claim count and earliest deadline, custody, disclosures, sponsored cost cap, and portability. Read-only by construction. | ADR-0151 |
 | `plan` | read-only | Dry-run the `up` decision: DeploymentPlan, Matching choices, cost, and warnings as an approvable diff. | HOBO-125, HOBO-203, HOBO-208 |
@@ -65,6 +69,20 @@ summaries may not list a retired or rejected one.
 | `replay` | observability | **Session Replay** (DOM/session reconstruction on every **App Kit**) — subcommands `list`, `get`, `open`, `summarize`, `retention`, `doctor`. Distinct from control-plane event-log replay and auth `session.*`. Local dual fixtures default-on for all App Kits (not only `web`); production flag/sample gated; `HOBO_REPLAY=0` kill switch. MCP parity via CANONICAL_VERBS. | ADR-0137 |
 | `derivative` | extensibility | Manage derived HoBo implementations; `derivative upgrade` checks descriptors, runs upcasters, and reruns conformance. | HOBO-36, HOBO-336, HOBO-386 |
 | `runbook` | SRE | Execute or replay declarative incident runbooks; write actions still pass through policy obligations. | HOBO-260, HOBO-285 |
+
+## Secret options
+
+An option that carries a secret (a token, password, API key or credential)
+never takes the secret itself. `@hobo/cli-shell` declares it with the
+`secret` option kind, whose value is a file path or `-` for standard input:
+`hobo deploy agent enroll --token-file agent.token`, or
+`hobo deploy agent enroll --token-file -` and paste the token. The parser
+returns a branded `SecretSource` (constrained in
+`packages/internal/core/cli-shell/data-models/secret_source.cue`), the only
+value `readSecretSource` reads. Passing the secret itself (`--token <value>`)
+is refused without repeating it, because shell history and process listings
+keep command lines. Commands that parse their own options declare a secret
+option with `secretOption()` and parse its value with `parseSecretSource`.
 
 ## Retired or Rejected Commands
 
