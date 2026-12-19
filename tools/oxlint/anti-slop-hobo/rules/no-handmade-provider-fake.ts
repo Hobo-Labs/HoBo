@@ -20,6 +20,10 @@ const TRANSPORT_TYPE = /Transport$/u;
 const RESPONSE_TYPE = /^(?!Pact).*Response$/u;
 const PROMISE_TYPE = "Promise";
 const PACT_WORLD_FACTORY = "pactBackedTransport";
+const NAMES_PACT_WORLD_FACTORY = new RegExp(`\\b${PACT_WORLD_FACTORY}\\b`, "u");
+const RELATIVE_IMPORT = /^\.\.?\//u;
+const SCRIPT_EXTENSION = /\.[cm]?js$/u;
+const TYPESCRIPT_EXTENSIONS = [".ts", ".mts", ".cts", ".tsx"];
 const MINIMUM_STATIC_MATCHES = 2;
 
 type Segments = readonly string[];
@@ -119,6 +123,30 @@ function packagePactPaths(file: string): readonly Segments[] {
 	const loaded = loadPactPaths(root);
 	pactPathsByPackage.set(root, loaded);
 	return loaded;
+}
+
+const pactBackedModules = new Map<string, boolean>();
+
+function importCandidates(file: string): string[] {
+	if (SCRIPT_EXTENSION.test(file))
+		return TYPESCRIPT_EXTENSIONS.map((extension) =>
+			file.replace(SCRIPT_EXTENSION, extension),
+		).concat(file);
+	return [file, ...TYPESCRIPT_EXTENSIONS.map((extension) => file + extension)];
+}
+
+function importsPactWorld(importer: string, specifier: string): boolean {
+	if (!RELATIVE_IMPORT.test(specifier)) return false;
+	const target = path.resolve(path.dirname(importer), specifier);
+	const known = pactBackedModules.get(target);
+	if (known !== undefined) return known;
+	const found = importCandidates(target).some(
+		(candidate) =>
+			existsSync(candidate) &&
+			NAMES_PACT_WORLD_FACTORY.test(readFileSync(candidate, "utf8")),
+	);
+	pactBackedModules.set(target, found);
+	return found;
 }
 
 function literalPath(value: string): Segments | undefined {
@@ -311,6 +339,10 @@ export const noHandmadeProviderFakeRule = defineRule({
 			},
 			Identifier(node) {
 				if (node.name === PACT_WORLD_FACTORY) pactBacked = true;
+			},
+			ImportDeclaration(node) {
+				if (importsPactWorld(context.filename, String(node.source.value)))
+					pactBacked = true;
 			},
 			Literal(node) {
 				if (STRING_QUOTE.test(node.raw ?? ""))

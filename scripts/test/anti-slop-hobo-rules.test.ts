@@ -86,6 +86,13 @@ describe("anti-slop-hobo rules", () => {
 		assert.deepEqual(findings(`${PROVIDER_FAKE}/pact-backed.test.ts`), []);
 	});
 
+	it("trusts a suite that imports a pact-backed support module, and only that one", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/support-backed.test.ts`), []);
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/support-unbacked.test.ts`), [
+			"5 no-handmade-provider-fake",
+		]);
+	});
+
 	it("enables both rules for production sources in the repository config", () => {
 		const production = oxlintConfig.overrides?.find(
 			(override) =>
