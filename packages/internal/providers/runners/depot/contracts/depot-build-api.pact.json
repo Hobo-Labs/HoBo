@@ -1,0 +1,97 @@
+{
+	"consumer": { "name": "RunnersDepotClient" },
+	"provider": { "name": "DepotApi" },
+	"interactions": [
+		{
+			"description": "the build execution service creates a build and returns its id and per-build token",
+			"request": {
+				"method": "POST",
+				"path": "/depot.build.v1.BuildService/CreateBuild",
+				"headers": {
+					"Authorization": "Bearer depot-pact-project-token",
+					"Content-Type": "application/json"
+				},
+				"body": { "projectId": "proj-1" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": { "buildId": "bld-pact-01", "buildToken": "depot-pact-build-token" }
+			}
+		},
+		{
+			"description": "a revoked project token is refused as unauthenticated",
+			"request": {
+				"method": "POST",
+				"path": "/depot.build.v1.BuildService/CreateBuild",
+				"headers": {
+					"Authorization": "Bearer depot-pact-revoked-token",
+					"Content-Type": "application/json"
+				},
+				"body": { "projectId": "proj-1" }
+			},
+			"response": {
+				"status": 401,
+				"headers": { "Content-Type": "application/json" },
+				"body": { "code": "unauthenticated", "message": "invalid token" }
+			}
+		},
+		{
+			"description": "the build records service reports a running build",
+			"request": {
+				"method": "POST",
+				"path": "/depot.core.v1.BuildService/GetBuild",
+				"headers": {
+					"Authorization": "Bearer depot-pact-project-token",
+					"Content-Type": "application/json"
+				},
+				"body": { "buildId": "bld-pact-01" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"build": {
+						"buildId": "bld-pact-01",
+						"status": "STATUS_RUNNING",
+						"createdAt": "2026-12-19T00:00:00Z",
+						"startedAt": "2026-12-19T00:00:02Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "the build records service omits an unspecified status",
+			"request": {
+				"method": "POST",
+				"path": "/depot.core.v1.BuildService/GetBuild",
+				"headers": {
+					"Authorization": "Bearer depot-pact-project-token",
+					"Content-Type": "application/json"
+				},
+				"body": { "buildId": "bld-pact-02" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"build": {
+						"buildId": "bld-pact-02",
+						"createdAt": "2026-12-19T00:00:00Z"
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": { "version": "3.0.0" },
+		"sources": [
+			"https://depot.dev/docs/api/sdk-reference",
+			"https://depot.dev/docs/api/authentication",
+			"https://buf.build/depot/api/docs/main:depot.build.v1#depot.build.v1.BuildService",
+			"https://buf.build/depot/api/docs/main:depot.core.v1#depot.core.v1.BuildService",
+			"https://connectrpc.com/docs/protocol"
+		],
+		"checked": "2026-12-19"
+	}
+}

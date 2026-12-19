@@ -1,5 +1,6 @@
 import { evaluateResidency } from "@hobo/core";
 import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { first } from "@hobo/core/total-access";
 import { hasUnverifiedYardCamps } from "./camp-constraints.js";
 import { parseYardResidencyTag } from "./residency.js";
@@ -304,7 +305,7 @@ function residencyFailure(
 	}
 }
 
-function compareCandidates(
+export function compareCandidates(
 	a: YardCandidateDecision,
 	b: YardCandidateDecision,
 	objective: string,
@@ -329,7 +330,7 @@ function compareCandidates(
 	for (const key of keys) {
 		if (sa[key] !== sb[key]) return Number(sb[key]) - Number(sa[key]);
 	}
-	return a.yardId < b.yardId ? -1 : a.yardId > b.yardId ? 1 : 0;
+	return compareCodeUnits(a.yardId, b.yardId);
 }
 
 function countExactLabels(

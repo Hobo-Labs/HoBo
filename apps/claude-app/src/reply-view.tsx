@@ -1,6 +1,14 @@
+import { useId } from "react";
 import type { ParsedCommandReply } from "./_generated/cue/claude_app/parse.js";
 import { ownerHandoff } from "./owner-handoff.js";
-import { type DataNode, MAX_ROWS, replyData } from "./reply-data.js";
+import {
+	type DataNode,
+	isLeaf,
+	MAX_ROWS,
+	optionsOf,
+	replyData,
+	stepsOf,
+} from "./reply-data.js";
 
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
 
@@ -47,7 +55,7 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 				</span>
 			);
 		case "list":
-			return node.items.length === 0 ? (
+			return isLeaf(node) ? (
 				<span data-slot="value" data-tone="none">
 					None
 				</span>
@@ -61,10 +69,17 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 				</ul>
 			);
 		case "fields":
-			return (
+			return isLeaf(node) ? (
+				<span data-slot="value" data-tone="none">
+					None
+				</span>
+			) : (
 				<dl data-slot="data-fields">
 					{node.entries.map((field) => (
-						<div key={field.key}>
+						<div
+							key={field.key}
+							data-group={isLeaf(field.node) ? undefined : ""}
+						>
 							<dt>{field.label}</dt>
 							<dd>
 								<DataNodeView node={field.node} depth={depth + 1} />
@@ -129,17 +144,37 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 	}
 }
 
-export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
-	const data = replyData(reply.data);
+function headlineOf(message: string): string {
+	return message.trim().split("\n", 1)[0] ?? "";
+}
+
+export function ReplyView({
+	reply,
+	onUse,
+}: Readonly<{
+	reply: ParsedCommandReply;
+	onUse?: (args: string) => void;
+}>) {
 	const handoff = ownerHandoff(reply);
 	const steps = handoff?.steps ?? reply.remediation ?? [];
+	const options = optionsOf(reply);
+	const data = replyData(reply.data, options?.kind);
+	const optionsLabel = useId();
 	return (
 		<article data-slot="reply" data-ok={reply.ok}>
 			<header data-slot="reply-head">
 				<span data-slot="reply-state">{reply.ok ? "Done" : "Failed"}</span>
 				<code>{reply.code}</code>
 			</header>
-			{reply.message.includes("\n") ? (
+			{reply.message.includes("\n") && data ? (
+				<>
+					<p data-slot="reply-message">{headlineOf(reply.message)}</p>
+					<details data-slot="reply-full-text">
+						<summary>Full text</summary>
+						<pre>{reply.message.trim()}</pre>
+					</details>
+				</>
+			) : reply.message.includes("\n") ? (
 				<pre data-slot="reply-text">{reply.message.trim()}</pre>
 			) : reply.message ? (
 				<p data-slot="reply-message">{reply.message}</p>
@@ -158,10 +193,35 @@ export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 				<section data-slot="reply-steps">
 					<h3>{reply.ok ? "Suggestions" : "How to fix it"}</h3>
 					<ol>
-						{steps.map((step) => (
-							<li key={step}>{step}</li>
+						{stepsOf(steps).map((step) => (
+							<li key={step.text}>
+								{step.text}
+								{step.commands.length > 0 ? (
+									<pre>{step.commands.join("\n")}</pre>
+								) : null}
+							</li>
 						))}
 					</ol>
+				</section>
+			) : null}
+			{options ? (
+				<section data-slot="reply-subcommands">
+					<h3 id={optionsLabel}>
+						{options.kind === "subcommands" ? "Subcommands" : "Available"}
+					</h3>
+					<ul aria-labelledby={optionsLabel}>
+						{options.values.map((name) => (
+							<li key={name}>
+								{onUse ? (
+									<button type="button" onClick={() => onUse(name)}>
+										<code>{name}</code>
+									</button>
+								) : (
+									<code>{name}</code>
+								)}
+							</li>
+						))}
+					</ul>
 				</section>
 			) : null}
 			{data ? (

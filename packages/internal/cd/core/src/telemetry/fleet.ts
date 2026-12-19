@@ -1,3 +1,4 @@
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import {
 	CampConditionType,
 	type CampStatusRecord,
@@ -122,7 +123,14 @@ export function compliancePoints(
 	for (const r of records) {
 		const key = `${r.campId}\u0000${r.railDigest}\u0000${r.candidate}`;
 		const prior = latest.get(key);
-		if (!prior || r.evaluatedAt >= prior.evaluatedAt) latest.set(key, r);
+		if (
+			!prior ||
+			compareInstants(
+				parseInstant(r.evaluatedAt),
+				parseInstant(prior.evaluatedAt),
+			) >= 0
+		)
+			latest.set(key, r);
 	}
 	const tallies = new Map<string, Tally>();
 	const tally = (rail: string, mode: string, control: string, bad: boolean) => {

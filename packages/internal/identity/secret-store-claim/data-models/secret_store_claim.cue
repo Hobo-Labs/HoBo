@@ -54,5 +54,5 @@ package secret_store_claim
 #ClaimAction: {
 	verificationUri: #VerificationUri
 	userCode:        #UserCode
-	expiresAtMs:     int & >0 & <=9007199254740991
+	expiresAtMs:     int & >0 & <=8640000000000000
 }

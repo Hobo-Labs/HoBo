@@ -16,9 +16,11 @@
  * because a claim where HoBo can still deploy or still read the database has
  * moved the invoice, not the ownership.
  */
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isJsonString, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { accessEnded } from "@hobo/core/revocation";
 import {
 	type CapabilityBinding,
 	type CapabilityBindingInput,
@@ -267,11 +269,19 @@ export async function revokeSponsorAuthority(
 		);
 	}
 	const revoked: string[] = [];
+	const unconfirmed: string[] = [];
 	for (const tokenId of input.tokenIdsKnownBeforeClaim) {
-		const result = await revokeSponsoringToken(transport, credential, {
+		const outcome = await revokeSponsoringToken(transport, credential, {
 			tokenId,
 		});
-		revoked.push(result.tokenId);
+		if (accessEnded(outcome)) revoked.push(outcome.id);
+		else unconfirmed.push(outcome.reason);
+	}
+	if (unconfirmed.length > 0) {
+		throw new VercelProviderError(
+			"CLAIM_NOT_VERIFIED",
+			`sponsor-authority revocation is not confirmed: ${unconfirmed.join("; ")}`,
+		);
 	}
 	return {
 		evidenceRef: input.evidenceRef,

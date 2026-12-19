@@ -17,6 +17,10 @@ export function isJsonNumber<T>(value: T): value is T & number {
 	return tagOf.call(value) === "[object Number]";
 }
 
+export function isJsonBoolean<T>(value: T): value is T & boolean {
+	return tagOf.call(value) === "[object Boolean]";
+}
+
 export function isJsonObject<T>(value: T): value is T & JsonObject {
 	return (
 		value !== undefined &&

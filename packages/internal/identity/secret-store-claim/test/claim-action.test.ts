@@ -1,4 +1,5 @@
 import { createOwnedOneTimeActionStore } from "@hobo/claims";
+import { type EpochMs, epochMs } from "@hobo/core/measure";
 import { createOwnerAuthority } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,10 +11,10 @@ import {
 	sealOwnedClaimAction,
 } from "../src/index.js";
 
-const PROVISIONED_AT = Date.UTC(2026, 7, 8, 12);
+const PROVISIONED_AT = epochMs(Date.UTC(2026, 7, 8, 12));
 const CODE_TTL_MS = 10 * 60_000;
 const CLAIM_TOKEN_TTL_MS = 24 * 60 * 60_000;
-const CLAIM_TOKEN_EXPIRES = PROVISIONED_AT + CLAIM_TOKEN_TTL_MS;
+const CLAIM_TOKEN_EXPIRES = epochMs(PROVISIONED_AT + CLAIM_TOKEN_TTL_MS);
 const VERIFICATION_URI =
 	"https://auth.example.test/login?return_to=%2Fclaim%3Fclaim_attempt_token%3Dfixture";
 
@@ -62,16 +63,19 @@ function seeded(seed: number): () => number {
 	};
 }
 
-type Step = Readonly<{ atMs: number; by: "owner" | "stranger" }>;
+type Step = Readonly<{ atMs: EpochMs; by: "owner" | "stranger" }>;
 
 function scenario(seed: number): readonly Step[] {
 	const random = seeded(seed);
 	const steps: Step[] = [];
-	let atMs = PROVISIONED_AT;
+	let atMs: number = PROVISIONED_AT;
 	for (let index = 0; index < 12; index += 1) {
 		atMs += Math.floor(random() * 4 * CODE_TTL_MS);
 		if (random() < 0.05) atMs += CLAIM_TOKEN_TTL_MS;
-		steps.push({ atMs, by: random() < 0.2 ? "stranger" : "owner" });
+		steps.push({
+			atMs: epochMs(atMs),
+			by: random() < 0.2 ? "stranger" : "owner",
+		});
 	}
 	return steps;
 }
