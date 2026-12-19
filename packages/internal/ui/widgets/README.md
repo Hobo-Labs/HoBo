@@ -35,7 +35,7 @@ if (!binding.ok) showUnavailable(binding.unavailable);
 
 ## Claude composes, CUE decides
 
-`createWidgetLibrary(views, onAction?)` registers three OpenUI components,
+`createWidgetLibrary()` registers three OpenUI components,
 `Dashboard`, `Widget` and `ToolAction`. Their props come from the CUE JSON Schema (`schema.ts`, emitted because
 `package.json` sets `"hobo": { "cueJsonSchema": true }`) through Zod's
 `z.fromJSONSchema`, so the field list and constraints are never restated. That
@@ -59,9 +59,19 @@ action plans. `bindDashboard` checks action tools against `actionTools`, a
 list of their own, so an app can let actions name tools that no widget reads.
 
 An action renders as a button and never calls anything itself. Pass
-`onAction` as the second argument of `createWidgetLibrary` and the button
-hands the parsed `Action` to the app, which asks the person before the tool
-runs. Without `onAction` the button is disabled.
+`onAction` to `WidgetDataProvider` and the button hands the parsed `Action` to
+the app, which decides what the person sees next. Without `onAction` the
+button is disabled.
+
+## Live data
+
+Wrap the `Renderer` in `WidgetDataProvider`, with the current `views` and
+`onAction`. Widgets read both from it, so build the library once: a new
+`views` map then redraws the widgets in place, and the dashboard keeps its
+open details, focus and scroll position. A library built for each update
+would give OpenUI new component types and remount the whole dashboard.
+`createWidgetLibrary(views, onAction)` still reads a `views` getter and an
+`onAction` when no provider is above the `Renderer`.
 
 Widgets draw a `WidgetView`: the headline, value, points or items that the app
 derives from an observation page, with the time it was observed. Every value is

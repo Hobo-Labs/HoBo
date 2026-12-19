@@ -14,7 +14,8 @@ Each resource gets a DNS-1123 Kubernetes name. Two resources that map to the
 same name are refused, and whatever was already scheduled is rolled back. The handler forwards
 the request body of every method except `GET` and `HEAD`. When kubectl is
 missing, `ensureKubectlBinary` downloads the pinned release and installs it
-only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform.
+only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform, through
+`fetchPinned` from `@hobo/core/fetch-pinned`; nothing unverified reaches disk.
 
 ## Kubectl transport (PACT boundary)
 
@@ -36,7 +37,9 @@ All cluster I/O goes through `KubectlTransport` — an HTTP-shaped port matching
   The read probes (`version`, `cluster-info`) are bounded by `probeTimeoutMs`
   (default 4 s; `cluster-info` also passes `--request-timeout`), so an
   unreachable cluster answers 503 instead of waiting out kubectl's discovery
-  retries; write paths keep a 120 s limit
+  retries; write paths keep a 120 s limit. Namespaces, deployment and
+  service names from a request go to kubectl as `--namespace=<value>` or
+  after `--`, so a value starting with `-` is never read as a flag
 - **Tests:** `createMockProviderFromPact(pact)` from the kubectl-cluster contract
 
 There is **no shell kubectl shim** and **no in-memory fake client class**.

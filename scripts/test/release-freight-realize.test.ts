@@ -1107,11 +1107,7 @@ describe.skipIf(!built)(
 
 		it("npm: scoped OIDC candidate publishes the signed tarball and stable observes anonymously", async () => {
 			const { npm, signer, sigstore } = fx;
-			const world = npm.registryWorld({
-				publicReads: true,
-				bearer: npm.PUBLISH_TOKEN,
-				idToken: npm.ID_TOKEN,
-			});
+			const world = npm.registryWorld("releaseCandidate");
 			const seen: TransportRequest[] = [];
 			const fixtures = {
 				...seams(withProbes(world.transport, seen)),
@@ -1164,9 +1160,7 @@ describe.skipIf(!built)(
 				labels: { "hobo.cd/npm.dist-tag": "alpha" },
 			});
 			expect(verdict.outcome).toBe("qualified");
-			const published = world.packument();
-			expect(published?.["dist-tags"]?.alpha).toBe("1.2.3");
-			expect(published?.versions?.["1.2.3"]?.dist.attestations).toBeDefined();
+			expect(world.state()).toBe("released");
 			// The publish carried exactly the signed bundle, with the token.
 			const put = world.requests.find(
 				(r) => r.method === "PUT" && r.body?.includes("_attachments"),
@@ -1179,17 +1173,19 @@ describe.skipIf(!built)(
 				`/-/npm/v1/oidc/token/exchange/package/${npm.NAME.replace("/", "%2f")}`,
 			);
 			expect(exchange?.headers.authorization).toBe(`Bearer ${npm.ID_TOKEN}`);
-			expect(published?.versions?.["1.2.3"]?.dist.integrity).toBe(
+			if (!put) throw new Error("npm publish PUT was not recorded");
+			const sent = JSON.parse(put.body ?? "{}");
+			expect(sent["dist-tags"]).toEqual({ alpha: "1.2.3" });
+			expect(sent.versions["1.2.3"].dist.integrity).toBe(
 				`sha512-${createHash("sha512").update(npm.TARBALL).digest("base64")}`,
 			);
-			if (!put) throw new Error("npm publish PUT was not recorded");
 			const putIndex = world.requests.indexOf(put);
 			expect(
 				world.requests
 					.slice(putIndex + 1)
 					.some((r) => r.method === "GET" && r.url.includes("?write=true")),
 			).toBe(true);
-			const attachments = JSON.parse(put?.body ?? "{}")._attachments;
+			const attachments = sent._attachments;
 			expect(attachments[`${npm.NAME}-1.2.3.sigstore`]?.data).toBe(
 				new TextDecoder().decode(signed.bundle),
 			);
@@ -1201,9 +1197,14 @@ describe.skipIf(!built)(
 				`${npm.NAME}@1.2.3.sigstore`,
 			);
 			// Stable re-observes the public package without the npm token.
-			const before = world.requests.length;
-			expect(await promoteReleaseStable(home, env, fixtures)).toBe(true);
-			const stableReads = world.requests.slice(before);
+			const publicRegistry = npm.registryWorld("releasePublic");
+			expect(
+				await promoteReleaseStable(home, env, {
+					...fixtures,
+					http: withProbes(publicRegistry.transport, seen),
+				}),
+			).toBe(true);
+			const stableReads = publicRegistry.requests;
 			expect(stableReads.length).toBeGreaterThan(0);
 			expect(stableReads.every((r) => r.method === "GET")).toBe(true);
 			expect(
@@ -1211,6 +1212,7 @@ describe.skipIf(!built)(
 			).toBe(true);
 			expect(journalText(home)).not.toContain(npm.PUBLISH_TOKEN);
 			expect(journalText(home)).not.toContain(npm.ID_TOKEN);
+			npm.verifyRegistryWorldsHonouredPact();
 		});
 
 		it("npm: a tarball without its Sigstore bundle blocks; nothing reaches the registry and nothing else publishes", async () => {
