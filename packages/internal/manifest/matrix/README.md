@@ -134,7 +134,9 @@ event-driven control plane honestly:
 - **Read store** — the rendered Markdown and the parsed matrix are what the read
   side serves: docs, the coverage page, and any gate consuming
   `validateCapabilityMatrix`. `parseCapabilityMatrix` is the boundary those
-  readers come back through.
+  readers come back through. Rendering and validation refuse a matrix that
+  repeats a cell key with `INVALID_CAPABILITY_MATRIX` rather than reading
+  whichever of the two cells came last.
 
 Time enters this system exactly once, as `nowMs`, which is why a projection over
 expiring evidence stays replayable.

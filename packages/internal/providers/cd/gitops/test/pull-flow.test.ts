@@ -479,6 +479,17 @@ describe("deterministic typed manifest updaters", () => {
 		).toThrow(/must not contain newlines/);
 	});
 
+	it("quotes inserted keys that would change the document's structure", () => {
+		const inserted = applyYamlScalarUpdate(
+			"image:\n  tag: v1\n",
+			["labels", "team: evil", "#note", "a\u2028b"],
+			"x: y",
+		);
+		expect(inserted).toBe(
+			'image:\n  tag: v1\nlabels:\n  "team: evil":\n    "#note":\n      "a\\u2028b": "x: y"\n',
+		);
+	});
+
 	it.each([
 		"5e12345",
 		"1e10",

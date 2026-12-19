@@ -21,6 +21,10 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `evaluateSdkParity(input)` — SDK parity report boundary
 - `firstDiff(expected, actual)` — JSON-path first difference; a key present on
   only one side (including a `null`-valued key) differs at the enclosing object
+- `runDeliveryRecordsConformance(subject, module)` — delivery-as-code checks
+  (`hobo.cd.delivery-records/v1`). A pipeline that repeats a node name fails
+  `nodeNamesAreUnique` and every graph assertion, because its upstream graph
+  is ambiguous; no node is silently dropped from the closure.
 - The provider-lifecycle suite sorts resource ids and canonical JSON keys with
   `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
@@ -372,3 +376,5 @@ contracts. The calculator has no workspace dependencies. The network
 planner consumes calculator quotes and returns decisions. Provider I/O,
 health collection, and lease enforcement belong outside these libraries.
 The outward dependency check also applies to both libraries.
+
+`checksFromReports` and `aggregateChecks` build their check records from entries, so a check named `__proto__` or `constructor` is kept as data.

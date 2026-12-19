@@ -128,3 +128,128 @@ describe("Route53 TXT values are DNS character-strings", () => {
 		expect(sentValue(bodies[0])).toBe(returned);
 	});
 });
+
+describe("Route53 listing follows every page of a truncated zone", () => {
+	const set = (name: string, value: string) =>
+		`<ResourceRecordSet><Name>${name}.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>${value}.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>`;
+	const page = (sets: string, tail: string) =>
+		`<?xml version="1.0"?><ListResourceRecordSetsResponse><ResourceRecordSets>${sets}</ResourceRecordSets>${tail}<MaxItems>100</MaxItems></ListResourceRecordSetsResponse>`;
+
+	function pagedProvider(pages: ReadonlyMap<string, string>) {
+		const asked: string[] = [];
+		const provider = createRoute53DnsProvider({
+			...options,
+			offlineCache: false,
+			fetchImpl: async (url) => {
+				const query = new URL(String(url)).search;
+				asked.push(query);
+				const body = pages.get(query);
+				return body === undefined
+					? new Response("no such page", { status: 400 })
+					: new Response(body, { status: 200 });
+			},
+		});
+		return { provider, asked };
+	}
+
+	it("reads the next page from NextRecordName and NextRecordType until IsTruncated is false", async () => {
+		const { provider, asked } = pagedProvider(
+			new Map([
+				[
+					"?maxitems=100",
+					page(
+						set("a.example.test", "one.example"),
+						"<IsTruncated>true</IsTruncated><NextRecordName>b.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType>",
+					),
+				],
+				[
+					"?maxitems=100&name=b.example.test.&type=CNAME",
+					page(
+						set("b.example.test", "two.example"),
+						"<IsTruncated>false</IsTruncated>",
+					),
+				],
+			]),
+		);
+		const listed = await provider.list(tenant, zone);
+		expect(listed.map((record) => record.name)).toEqual([
+			"a.example.test",
+			"b.example.test",
+		]);
+		expect(asked).toEqual([
+			"?maxitems=100",
+			"?maxitems=100&name=b.example.test.&type=CNAME",
+		]);
+	});
+
+	it("deletes a record that Route53 lists only on a later page", async () => {
+		const bodies: string[] = [];
+		const pages = new Map([
+			[
+				"?maxitems=100",
+				page(
+					set("a.example.test", "one.example"),
+					"<IsTruncated>true</IsTruncated><NextRecordName>web.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType>",
+				),
+			],
+			[
+				"?maxitems=100&name=web.example.test.&type=CNAME",
+				page(
+					set("web.example.test", "funnel.example"),
+					"<IsTruncated>false</IsTruncated>",
+				),
+			],
+		]);
+		const provider = createRoute53DnsProvider({
+			...options,
+			offlineCache: false,
+			fetchImpl: async (url, init) => {
+				if (init?.method === "POST") {
+					bodies.push(String(init.body));
+					return new Response("<ChangeResourceRecordSetsResponse/>", {
+						status: 200,
+					});
+				}
+				const body = pages.get(new URL(String(url)).search) ?? "";
+				return new Response(body, { status: 200 });
+			},
+		});
+		await provider.remove(tenant, zone, "web.example.test", "CNAME");
+		expect(bodies[0]).toContain("<Name>web.example.test.</Name>");
+		expect(bodies[0]).toContain("<Value>funnel.example.</Value>");
+	});
+
+	it("refuses a truncated page that names no next record", async () => {
+		const { provider } = pagedProvider(
+			new Map([
+				[
+					"?maxitems=100",
+					page(
+						set("a.example.test", "one.example"),
+						"<IsTruncated>true</IsTruncated>",
+					),
+				],
+			]),
+		);
+		await expect(provider.list(tenant, zone)).rejects.toMatchObject({
+			code: "ROUTE53_UNREADABLE_RESPONSE",
+		});
+	});
+
+	it("refuses a page cursor that repeats instead of looping", async () => {
+		const looping = page(
+			set("a.example.test", "one.example"),
+			"<IsTruncated>true</IsTruncated><NextRecordName>a.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType>",
+		);
+		const { provider, asked } = pagedProvider(
+			new Map([
+				["?maxitems=100", looping],
+				["?maxitems=100&name=a.example.test.&type=CNAME", looping],
+			]),
+		);
+		await expect(provider.list(tenant, zone)).rejects.toMatchObject({
+			code: "ROUTE53_UNREADABLE_RESPONSE",
+		});
+		expect(asked).toHaveLength(2);
+	});
+});

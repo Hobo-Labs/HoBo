@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,12 +19,12 @@ for (const override of [false, true]) for (const existing of [false, true]) for 
     const target = override ? path.join(dir, 'selected', custom ? 'custom-mise' : 'mise') : path.join(home, '.local/bin/mise');
     mkdirSync(tools);
     mkdirSync(home);
-    for (const name of ['bash', 'sh', 'dirname', 'mkdir', 'cat', 'chmod']) {
+    for (const name of ['bash', 'sh', 'dirname', 'mkdir', 'cat', 'chmod', 'mktemp', 'sha256sum', 'rm']) {
       const command = [`/usr/bin/${name}`, `/bin/${name}`].find(existsSync);
       assert.ok(command, `missing test command ${name}`);
       writeExecutable(path.join(tools, name), `#!/bin/sh\nexec "${command}" "$@"\n`);
     }
-    writeExecutable(path.join(tools, 'curl'), '#!/bin/sh\ncat "$HOBO_BOOTSTRAP_INSTALLER"\n');
+    writeExecutable(path.join(tools, 'curl'), '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\ncat "$HOBO_BOOTSTRAP_INSTALLER" > "$2"\n');
     const fake = '#!/bin/sh\nprintf "%s|%s\\n" "$0" "$*" >> "$HOBO_BOOTSTRAP_LOG"\n';
     if (system) writeExecutable(path.join(tools, 'mise'), fake);
     if (existing) {
@@ -45,6 +46,7 @@ for (const override of [false, true]) for (const existing of [false, true]) for 
       HOME: home,
       HOBO_SKIP_DOTFILES: '1',
       MISE_INSTALL_URL: 'https://unused.invalid/mise',
+      MISE_INSTALL_SHA256: createHash('sha256').update(readFileSync(installer)).digest('hex'),
       HOBO_BOOTSTRAP_INSTALLER: installer,
       HOBO_BOOTSTRAP_LOG: log,
       HOBO_BOOTSTRAP_INSTALLS: installs,

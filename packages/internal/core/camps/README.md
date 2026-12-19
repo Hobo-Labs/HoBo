@@ -36,6 +36,8 @@ canonical manifest hashing (`canonicalManifestHash`, sorted-key sha256), and
 a `WiringManifest`'s env through a caller-supplied `BindingResolverPort` — and
 refuses any camp whose **derived/inferred** provider is not `local`. Not here: no
 deployment, no cloud provider calls, no binding resolver implementation of its own.
+The resolved env is built with `Object.fromEntries`, so a key such as `__proto__`
+stays data.
 
 ## Commands
 

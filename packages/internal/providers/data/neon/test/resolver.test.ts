@@ -5,7 +5,7 @@ import type {
 	ResourceRecordRepository,
 } from "@hobo/core";
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -14,23 +14,21 @@ import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { createNeonClaimableResolver } from "../src/resolver.js";
 import {
 	createStubCustody,
-	createStubTransport,
 	FIXTURE_NOW_MS,
-	fixture,
+	neonApi,
+	verifyNeonApisHonouredPact,
 } from "./harness.js";
+
+afterEach(verifyNeonApisHonouredPact);
 
 describe("Neon resolver actual driver composition", () => {
 	it("performs one native allocation, then independently reads it; persisted outcomes contain custody locators", async () => {
-		const transport = createStubTransport([
-			{ status: 201, body: fixture("create-database.unclaimed.json") },
-			{ status: 200, body: fixture("create-database.unclaimed.json") },
-			{ status: 200, body: fixture("create-database.unclaimed.json") },
-		]);
+		const transport = neonApi();
 		const custody = createStubCustody();
 		const clock = () => FIXTURE_NOW_MS;
 		const driver = createNeonClaimableDatabaseDriver({
 			client: createNeonClient({
-				transport,
+				transport: transport.transport,
 				store: createInMemoryIdempotencyStore(),
 				clock,
 			}),
@@ -91,7 +89,7 @@ describe("Neon resolver actual driver composition", () => {
 				productId: resolver.productId,
 				logicalId: "database",
 			},
-			desired: { idempotencyKey: "author-key", ref: "hobo-validation" },
+			desired: { idempotencyKey: "author-key", ref: "hobo-test" },
 			credentialRef: "vault://anonymous/provider",
 		};
 		const unexpected = async () => {
@@ -116,7 +114,7 @@ describe("Neon resolver actual driver composition", () => {
 			...configuration,
 			driver: createNeonClaimableDatabaseDriver({
 				client: createNeonClient({
-					transport,
+					transport: transport.transport,
 					store: createInMemoryIdempotencyStore(),
 					clock,
 				}),
