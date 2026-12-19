@@ -34,6 +34,13 @@ export const RUNNER_ROUTING_PINS = [
 ] as const;
 export type RunnerRoutingPin = (typeof RUNNER_ROUTING_PINS)[number];
 
+export const MERGE_GROUP_POOL_HEALTH = [
+	"healthy",
+	"degraded",
+	"unproven",
+] as const;
+export type MergeGroupPoolHealth = (typeof MERGE_GROUP_POOL_HEALTH)[number];
+
 export const RunnerRoutingSchema = z
 	.object({
 		pin: z.enum(RUNNER_ROUTING_PINS),
@@ -59,7 +66,12 @@ export const RunnerRoutingSchema = z
 				reuseMergeQueue: z.boolean(),
 			})
 			.strict(),
-		mergeGroup: z.object({ reusePrFabric: z.boolean() }).strict(),
+		mergeGroup: z
+			.object({
+				reusePrFabric: z.boolean(),
+				minPoolHealth: z.enum(MERGE_GROUP_POOL_HEALTH),
+			})
+			.strict(),
 		selfUpdate: z
 			.object({ enabled: z.boolean(), intervalHours: whole(1, 168) })
 			.strict(),

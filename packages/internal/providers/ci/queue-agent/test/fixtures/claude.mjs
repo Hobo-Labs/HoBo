@@ -13,7 +13,7 @@ for (const flag of [
 	"--disable-slash-commands",
 ])
 	assert.ok(args.includes(flag));
-assert.equal(option("--model"), "claude-sonnet-4-5-20250929");
+assert.equal(option("--model"), "claude-sonnet-5-5");
 assert.equal(option("--output-format"), "json");
 assert.equal(option("--tools"), "");
 assert.equal(option("--max-turns"), "1");

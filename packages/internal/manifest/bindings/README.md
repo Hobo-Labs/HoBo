@@ -145,3 +145,7 @@ most widely replicated surface in the system.
 Neon, Prisma Postgres and Upstash use the `/claimable` module to check custody locators, protect native identifiers during observation and wrap uncertain driver outcomes. Their own modules select the permitted secret purposes, error codes, idempotency policy, inputs and observation rules. The provider tests exercise this boundary through each public adapter.
 
 The `/postgres` module constructs argument arrays for an injected process runner. The runner must avoid a shell and pass only the supplied environment. Each provider supplies its connection parser, credential patterns, errors and redaction. Neon alone exposes logical copy and execution of its source statements.
+
+## Ordering
+
+Endpoints order by every field they carry (protocol, role, host, port, path, tls) through `compareBindingEndpoints`, so two equivalent bindings parse alike even when endpoints share protocol, role and host. Applied row keys order segment by segment through `compareAppliedRowKeys`; the package no longer exports `compareCanonical`.

@@ -182,7 +182,8 @@ reload the conversation separately as described in step 5.
 [llama.cpp](https://github.com/ggml-org/llama.cpp) serves the
 [Qwen3.5-2B Q4_K_M model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae).
 The [model adapter](src/model-api.mts) exposes the configured context size
-to Nod and forwards streaming replies. The [privacy notice](owner.md)
+to Nod and forwards streaming replies. It copies the llama.cpp catalog into
+null-prototype records, so its fields stay data. The [privacy notice](owner.md)
 explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)

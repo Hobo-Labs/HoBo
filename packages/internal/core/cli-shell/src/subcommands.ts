@@ -1,4 +1,6 @@
-export type SubcommandOptionKind = "value" | "switch";
+import type { OptionKind } from "./_generated/cue/clishell/types.js";
+
+export type SubcommandOptionKind = OptionKind;
 
 export type SubcommandOptionValue = string | true;
 
@@ -42,6 +44,7 @@ function table(input: TableInput): VerbSubcommandTable {
 
 const value = (name: string) => [name, "value"] as const;
 const flag = (name: string) => [name, "switch"] as const;
+const secret = (name: string) => [name, "secret"] as const;
 
 export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 	strict: true,
@@ -64,8 +67,12 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		value("to"),
 		value("camp-set"),
 		value("mode"),
-		value("token"),
+		secret("token-file"),
 		value("jwk-file"),
+		value("authority"),
+		value("tenant"),
+		value("fleet"),
+		value("key-dir"),
 		value("feed"),
 		value("reconciler"),
 		value("key-file"),
@@ -120,7 +127,10 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		["preview list", []],
 		["verify show", []],
 		["agent token", ["camp-set", "camp", "mode", "ttl-ms"]],
-		["agent enroll", ["token", "jwk-file"]],
+		[
+			"agent enroll",
+			["token-file", "jwk-file", "authority", "tenant", "fleet", "key-dir"],
+		],
 		["agent approve-key", []],
 		["agent accept", ["camp"]],
 		["agent run", ["feed", "reconciler", "key-file", "svid-file", "camp"]],
