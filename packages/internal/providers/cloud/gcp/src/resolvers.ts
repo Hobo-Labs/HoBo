@@ -326,23 +326,27 @@ export function redactGcpText(text: string, limit = 400): string {
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
+function ownField(record: JsonObject, key: string): JsonValue | undefined {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function optionalBoolean(record: JsonObject, key: string): boolean | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonBoolean(value) ? value : undefined;
 }
 
 function optionalInteger(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
 function optionalNumber(record: JsonObject, key: string): number | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonNumber(value) && Number.isFinite(value) ? value : undefined;
 }
 
@@ -350,13 +354,13 @@ function optionalStringArray(
 	record: JsonObject,
 	key: string,
 ): readonly string[] | undefined {
-	const value = record[key];
+	const value = ownField(record, key);
 	if (!isJsonArray(value)) return undefined;
 	return value.every(isJsonString) ? [...value] : undefined;
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = ownField(record, key);
 	return isJsonObject(value) ? value : {};
 }
 
