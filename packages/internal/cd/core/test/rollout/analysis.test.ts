@@ -195,5 +195,7 @@ describe("withAnalysisWebhooks (boundaries)", () => {
 		expect(pointer(doc, "")).toEqual(doc);
 		expect(pointer(doc, "nope")).toBeUndefined();
 		expect(pointer(doc, "/a~1b/m~0n/9")).toBeUndefined();
+		for (const index of ["", "01", "1e0", " 1", "-0"])
+			expect(pointer(doc, `/a~1b/m~0n/${index}`), index).toBeUndefined();
 	});
 });

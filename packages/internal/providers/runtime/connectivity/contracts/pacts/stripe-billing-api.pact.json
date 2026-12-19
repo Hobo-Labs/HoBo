@@ -17,6 +17,27 @@
 			}
 		},
 		{
+			"description": "payment intent declined",
+			"request": {
+				"method": "POST",
+				"path": "/v1/payment_intents",
+				"body": {
+					"currency": "usd",
+					"amount": "99999999"
+				}
+			},
+			"response": {
+				"status": 402,
+				"body": {
+					"error": {
+						"type": "card_error",
+						"code": "card_declined",
+						"message": "Your card was declined."
+					}
+				}
+			}
+		},
+		{
 			"description": "create payment intent",
 			"request": {
 				"method": "POST",
@@ -36,18 +57,22 @@
 			}
 		},
 		{
-			"description": "payment intent declined",
+			"description": "create payment intent in euros",
 			"request": {
 				"method": "POST",
 				"path": "/v1/payment_intents",
 				"body": {
-					"currency": "usd",
-					"amount": "99999999"
+					"currency": "eur",
+					"confirm": "false"
 				}
 			},
 			"response": {
-				"status": 402,
-				"body": { "error": { "message": "card_declined" } }
+				"status": 200,
+				"body": {
+					"id": "pi_pact_eur_1",
+					"object": "payment_intent",
+					"status": "requires_payment_method"
+				}
 			}
 		}
 	],

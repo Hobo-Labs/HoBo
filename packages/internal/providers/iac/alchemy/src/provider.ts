@@ -3325,8 +3325,8 @@ export function createAlchemyIacProvider<
 				"EXECUTION_LIMIT",
 				"provider execution capacity reached",
 			);
-		const token = Symbol("alchemy-execution");
-		fenceMapSet(pending, fenceKey, token);
+		const execution = Symbol("alchemy-execution");
+		fenceMapSet(pending, fenceKey, execution);
 		let started = false;
 		return boundedOperation(
 			deadline,
@@ -3342,12 +3342,12 @@ export function createAlchemyIacProvider<
 						fenceKey,
 					);
 				} finally {
-					if (fenceMapGet(pending, fenceKey) === token)
+					if (fenceMapGet(pending, fenceKey) === execution)
 						fenceMapDelete(pending, fenceKey);
 				}
 			},
 			() => {
-				if (!started && fenceMapGet(pending, fenceKey) === token)
+				if (!started && fenceMapGet(pending, fenceKey) === execution)
 					fenceMapDelete(pending, fenceKey);
 				fenceMapSet(
 					unresolved,

@@ -529,11 +529,13 @@ function descriptors(value: Json | undefined): LayoutDescriptor[] {
 	const out: LayoutDescriptor[] = [];
 	for (const entry of value) {
 		if (!isObject(entry)) continue;
-		const annotations: Record<string, string> = {};
+		const notes: [string, string][] = [];
 		if (isObject(entry.annotations))
 			for (const [key, note] of Object.entries(entry.annotations))
-				if (isString(note)) annotations[key] = note;
-		const descriptor: LayoutDescriptor = { annotations };
+				if (isString(note)) notes.push([key, note]);
+		const descriptor: LayoutDescriptor = {
+			annotations: Object.fromEntries(notes),
+		};
 		if (isString(entry.mediaType)) descriptor.mediaType = entry.mediaType;
 		if (isString(entry.digest)) descriptor.digest = entry.digest;
 		if (isCount(entry.size)) descriptor.size = entry.size;
