@@ -197,10 +197,21 @@ function flattenedElements(sourceCode: SourceCode, array: ESTree.ArrayExpression
   });
 }
 
-function argumentElements(sourceCode: SourceCode, node: ESTree.Node | undefined): readonly Element[] | null {
-  if (node === undefined || node.type === "SpreadElement") return null;
+function argumentArrays(sourceCode: SourceCode, node: ESTree.Node, depth: number): readonly ESTree.ArrayExpression[] {
   const array = arrayLiteral(sourceCode, node);
-  return array === null ? null : flattenedElements(sourceCode, array, 0);
+  if (array !== null) return [array];
+  const expression = unwrap(node);
+  const branches = expression.type === "ConditionalExpression" ? expression : constInit(sourceCode, expression);
+  if (branches?.type !== "ConditionalExpression" || depth > 4) return [];
+  return [
+    ...argumentArrays(sourceCode, branches.consequent, depth + 1),
+    ...argumentArrays(sourceCode, branches.alternate, depth + 1),
+  ];
+}
+
+function argumentElementLists(sourceCode: SourceCode, node: ESTree.Node | undefined): readonly (readonly Element[])[] {
+  if (node === undefined || node.type === "SpreadElement") return [];
+  return argumentArrays(sourceCode, node, 0).map((array) => flattenedElements(sourceCode, array, 0));
 }
 
 export const noArgvOptionInjectionRule = defineRule({
@@ -220,34 +231,38 @@ export const noArgvOptionInjectionRule = defineRule({
     },
   },
   createOnce(context) {
+    function reportElements(elements: readonly Element[]): void {
+      let previousFlag: string | null = null;
+      for (const element of elements) {
+        if (element === null) continue;
+        if (element.type === "SpreadElement") {
+          previousFlag = null;
+          continue;
+        }
+        const prefix = staticPrefix(context.sourceCode, element, new Set());
+        if (prefix !== null && END_OF_OPTIONS_MARKERS.has(prefix) && unwrap(element).type !== "TemplateLiteral") return;
+        if (prefix === null || prefix === "") {
+          context.report(
+            previousFlag === null
+              ? { node: element, messageId: "unguardedOperand" }
+              : {
+                  node: element,
+                  messageId: previousFlag.startsWith("--") ? "valueAfterLongFlag" : "valueAfterShortFlag",
+                  data: { flag: previousFlag },
+                },
+          );
+          previousFlag = null;
+          continue;
+        }
+        previousFlag = flagExpectingValue(prefix, element);
+      }
+    }
+
     return {
       CallExpression(node) {
         if (!isChildProcessCallee(context.sourceCode, node.callee)) return;
-        const elements = argumentElements(context.sourceCode, node.arguments[1]);
-        if (elements === null) return;
-        let previousFlag: string | null = null;
-        for (const element of elements) {
-          if (element === null) continue;
-          if (element.type === "SpreadElement") {
-            previousFlag = null;
-            continue;
-          }
-          const prefix = staticPrefix(context.sourceCode, element, new Set());
-          if (prefix !== null && END_OF_OPTIONS_MARKERS.has(prefix) && unwrap(element).type !== "TemplateLiteral") return;
-          if (prefix === null || prefix === "") {
-            context.report(
-              previousFlag === null
-                ? { node: element, messageId: "unguardedOperand" }
-                : {
-                    node: element,
-                    messageId: previousFlag.startsWith("--") ? "valueAfterLongFlag" : "valueAfterShortFlag",
-                    data: { flag: previousFlag },
-                  },
-            );
-            previousFlag = null;
-            continue;
-          }
-          previousFlag = flagExpectingValue(prefix, element);
+        for (const elements of argumentElementLists(context.sourceCode, node.arguments[1])) {
+          reportElements(elements);
         }
       },
     };

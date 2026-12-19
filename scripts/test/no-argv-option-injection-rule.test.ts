@@ -54,6 +54,8 @@ describe("anti-slop/no-argv-option-injection", () => {
 			"22:42 --stat",
 			"24:31 -f",
 			"32:48 --commit",
+			"38:45 operand",
+			"38:53 operand",
 		]);
 	});
 

@@ -40,3 +40,7 @@ export function signoff(sha: string): void {
 	spawnSync("gh", ["signoff", "create", "--commit", head, "ci"]);
 	spawnSync("gh", ["signoff", "create", "--commit", argvOperand(sha)]);
 }
+
+export function openBrowser(url: string, windows: boolean): void {
+	spawnSync("opener", windows ? ["--target", "--", url] : ["--", url]);
+}

@@ -31,3 +31,10 @@ function argvOperand(value: string): string {
 export function signoff(head: string): void {
 	spawn("gh", ["signoff", "create", "--commit", argvOperand(head)]);
 }
+
+export function openBrowser(url: string, windows: boolean): void {
+	spawn(
+		windows ? "rundll32" : "xdg-open",
+		windows ? ["url.dll,FileProtocolHandler", url] : [url],
+	);
+}
