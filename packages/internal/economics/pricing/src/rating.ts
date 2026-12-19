@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import {
 	bandCost,
 	packageCost,
-	prorate,
+	prorateSlice,
 	settle,
 } from "@hobo/economics-calculator";
 import {
@@ -646,7 +646,8 @@ function applyCredits(
 			if (grant.economicBasis?.kind === "acquisition") {
 				const acquisition = grant.economicBasis.acquisitionAmount;
 				requireCurrency(acquisition, rateCard.currency, "credit acquisition");
-				const allocated = prorate(
+				const allocated = prorateSlice(
+					subtractDecimal(faceTotal, available),
 					consumed,
 					moneyDecimal(acquisition, "credit acquisition"),
 					faceTotal,
