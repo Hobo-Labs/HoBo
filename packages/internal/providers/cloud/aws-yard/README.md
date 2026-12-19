@@ -188,6 +188,8 @@ and network limits. The bounded `AwsHttpIngress` model covers dispatch,
 timeout and ingress slot retention with abstract body units. It treats the
 application call as complete when its response promise settles and assumes the
 parser, transport, timer, cancellation and application behave as modeled.
+The ingress tests dispatch to a source built by `defineAwsHttpSource` from a
+Bindle web entrypoint, the same source the listener serves.
 Streaming responses, connectors and session replay are not supported.
 The bounded `AwsHttpBindings` model checks request retirement, grant
 revalidation and timed-out capacity. It assumes host verification and transport
