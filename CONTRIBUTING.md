@@ -136,7 +136,10 @@ Separate commits on one branch still count together. For an upper layer, set
 A stack lands as one PR: merge each layer into its parent from the top down,
 then queue the bottom PR. CI then checks each folded layer on its own. The
 commits a layer adds, and any change made while merging it, must stay within
-one package.
+one package. The pre-commit hook applies the same rule to a fold merge you
+commit locally: it reads the pending `MERGE_HEAD` as a folded layer, so you
+can commit the merge against the bottom PR's base without overriding
+`HOBO_ARCHITECTURE_BASE`.
 
 ## Pull request expectations
 
@@ -160,7 +163,11 @@ everything above it. When a layer is not a descendant of the layer below it,
 `stack:land` lands the layers under it first, and that layer becomes the
 bottom of the remaining stack. Any other refusal stops before queueing and
 names the layer to fix. It merges with merge commits only once both the repository settings and
-the `main` ruleset allow them, and squashes otherwise. Keep ready PRs ready and fix
+the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
+requires squashing, it merges each layer into the one below with a merge commit
+itself, top down, and then queues the `main`-based PR alone. The folded layers stay
+merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
+fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
 failures on the same branch.
 
 Every PR should include:

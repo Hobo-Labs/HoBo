@@ -881,7 +881,7 @@ describe("scheduled Pages release", () => {
 		);
 		expect(job("candidate")).toContain("needs: [relay-candidate, freshness]");
 		expect(job("candidate")).toContain(
-			"if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}",
+			"if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.result == 'success' && needs.freshness.outputs.deploy == 'true' }}",
 		);
 		expect(job("relay-publish")).toContain("needs: candidate");
 		expect(job("relay-publish")).toContain(
