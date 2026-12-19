@@ -172,6 +172,29 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts a lower layer merged up into a layer that already holds a fold", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-qc", "top");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "surface");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		git("switch", "-q", "layer");
+		write("packages/core/src/other.ts");
+		git("add", ".");
+		git("commit", "-qm", "contract fix");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-edit", "layer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
 	it("accepts a staged fold merge of a one-package layer", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
