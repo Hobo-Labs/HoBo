@@ -214,5 +214,17 @@ export default defineConfig({
 				"anti-slop-hobo/no-direct-deployment-record-read": "off",
 			},
 		},
+		{
+			files: ["**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-process-group-guard": "error",
+			},
+		},
 	],
 });

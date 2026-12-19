@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { changedFiles } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
-import { validationPart } from "./validation-pool.mts";
+import { validationPart, withoutDocker } from "./validation-pool.mts";
 import {
 	providerInstallDirs,
 	verificationInstallDirs,
@@ -121,6 +121,8 @@ function defaultSchedule(callback: () => void, delayMs: number): () => void {
 }
 
 function defaultKillProcessGroup(pid: number, signal: NodeJS.Signals): void {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, signal);
 	} catch (error) {
@@ -395,7 +397,8 @@ if (
 					const { event, base } = verificationContext();
 					const selected = planVerification(event, base);
 					const planned =
-						validationPart(selected.planned, process.env) ?? selected.planned;
+						validationPart(withoutDocker(selected.planned), process.env) ??
+						selected.planned;
 					lanes = planned;
 					dirs = verificationInstallDirs({ planned }, base, event);
 					const lane = planned[0];
