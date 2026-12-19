@@ -153,6 +153,18 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 (10 minutes, as it may build first), stops the relay and fails the command.
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
+The relay and the worker start from the box's accounts and connections when it
+names them: **`HOBO_CI_CONFIG`** (a file) or **`HOBO_CI_CONFIG_JSON`** (inline;
+`ci serve` writes it to `<HOBO_HOME>/ci/serve/config.json`), never both.
+Without either, `ci serve` seeds an empty configuration there. The relay seeds
+its journal from it on first start and keeps its persisted configuration after
+that; the worker applies it to its own journal at every start. The
+configuration holds no credential: `ci serve` parses it as the `Configuration`
+record of `@hobo/ci-core` (`ci.cue` `#Configuration`, closed), and a field that
+record does not declare, such as `token` or `privateKey`, stops startup with
+the field's name and never its value. Every credential still comes from the
+owner's secret store.
+
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
