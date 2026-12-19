@@ -1,20 +1,16 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type {
-	HttpTransport,
-	TransportRequest,
-	TransportResponse,
-} from "@hobo/core";
+import { isJsonArray, isJsonObject, type JsonObject } from "@hobo/core/json";
 import {
-	isJsonArray,
-	isJsonNumber,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-	parseJsonValue,
-} from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+	type PactInteraction,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type ArcRunnerSetClient,
 	createArcRunnerSetClient,
@@ -23,132 +19,101 @@ import {
 
 const API_SERVER_URL = "https://arc.cluster.example.test:6443";
 const TOKEN = "synthetic-arc-bearer-token-0123456789abcdef";
+const READONLY_TOKEN = "synthetic-arc-readonly-token-0123456789abcdef";
+const JOBS = "POST /apis/batch/v1/namespaces/arc-runners/jobs";
 
-type Interaction = Readonly<{
-	description: string;
-	method: string;
-	path: string;
-	query: string;
-	headers: JsonObject;
-	body: JsonValue | undefined;
-	status: number;
-	responseBody: JsonValue;
-}>;
-
-function objectAt(value: JsonValue | undefined, what: string): JsonObject {
-	if (!isJsonObject(value))
-		throw new Error(`the pact's ${what} is not an object`);
-	return value;
-}
-
-function stringAt(value: JsonValue | undefined, what: string): string {
-	if (!isJsonString(value))
-		throw new Error(`the pact's ${what} is not a string`);
-	return value;
-}
-
-function parseInteraction(value: JsonValue): Interaction {
-	const entry = objectAt(value, "interaction");
-	const request = objectAt(entry.request, "request");
-	const response = objectAt(entry.response, "response");
-	const status = response.status;
-	if (!isJsonNumber(status))
-		throw new Error("the pact's status is not a number");
-	return {
-		description: stringAt(entry.description, "description"),
-		method: stringAt(request.method, "method"),
-		path: stringAt(request.path, "path"),
-		query: request.query === undefined ? "" : stringAt(request.query, "query"),
-		headers:
-			request.headers === undefined ? {} : objectAt(request.headers, "headers"),
-		body: request.body,
-		status,
-		responseBody: response.body ?? null,
-	};
-}
-
-const document = objectAt(
-	parseJsonValue(
-		readFileSync(
-			fileURLToPath(
-				new URL(
-					"../contracts/provider-kubernetes-arc-runner-sets.pact.json",
-					import.meta.url,
-				),
-			),
-			"utf8",
-		),
+const PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-kubernetes-arc-runner-sets.pact.json",
+		import.meta.url,
 	),
-	"document",
 );
-const source = objectAt(
-	objectAt(document.metadata, "metadata").source,
-	"source",
-);
-const interactions = isJsonArray(document.interactions)
-	? document.interactions.map(parseInteraction)
-	: [];
+const RAW_PACT = JSON.parse(readFileSync(PACT_PATH, "utf8"));
+const PACT = parsePactDocument(RAW_PACT, PACT_PATH);
 
-function interaction(fragment: string): Interaction {
-	const found = interactions.find((entry) =>
+const PREWARM_JOB_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [JOBS],
+	identity: "client-supplied",
+	answers: {
+		present: {
+			[JOBS]:
+				"report AlreadyExists when that commit's prewarm Job is already there",
+		},
+	},
+	transitions: { [JOBS]: "present" },
+};
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function interaction(fragment: string): PactInteraction {
+	const found = PACT.interactions.find((entry) =>
 		entry.description.includes(fragment),
 	);
 	if (found === undefined) throw new Error(`no interaction ${fragment}`);
 	return found;
 }
 
-function replaying(entry: Interaction) {
-	const requests: TransportRequest[] = [];
-	const transport: HttpTransport = async (request) => {
-		requests.push(request);
-		const response: TransportResponse = {
-			status: entry.status,
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(entry.responseBody),
-		};
-		return response;
-	};
+function replaying(
+	options: Readonly<{ lifecycle?: PactLifecycle; bearerToken?: string }> = {},
+) {
+	const world = pactBackedTransport(
+		PACT,
+		options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle },
+	);
+	worlds.push(world);
 	return {
-		requests,
+		world,
 		client: createArcRunnerSetClient({
-			transport,
+			transport: world.transport,
 			apiServerUrl: API_SERVER_URL,
-			bearerToken: TOKEN,
+			bearerToken: options.bearerToken ?? TOKEN,
 		}),
 	};
 }
 
-function objectBody(entry: Interaction): JsonObject {
-	return objectAt(entry.body, `${entry.description} body`);
+function objectBody(entry: PactInteraction): JsonObject {
+	if (!isJsonObject(entry.request.body))
+		throw new Error(`${entry.description} carries no object body`);
+	return entry.request.body;
 }
 
-function arrayBody(entry: Interaction): JsonValue[] {
-	if (!isJsonArray(entry.body))
+function arrayBody(entry: PactInteraction) {
+	if (!isJsonArray(entry.request.body))
 		throw new Error(`${entry.description} carries no array body`);
-	return entry.body;
+	return entry.request.body;
 }
 
-function sent(requests: readonly TransportRequest[], entry: Interaction): void {
-	expect(requests).toHaveLength(1);
-	const [request] = requests;
-	if (request === undefined) throw new Error("no request was sent");
-	const url = new URL(request.url);
-	expect(request.method).toBe(entry.method);
-	expect(url.pathname).toBe(entry.path);
-	expect(url.search.replace(/^\?/u, "")).toBe(entry.query);
-	for (const [name, value] of Object.entries(entry.headers))
-		expect(request.headers[name]).toBe(value);
-	expect(request.headers.Authorization).toBe(`Bearer ${TOKEN}`);
-	if (entry.body !== undefined)
-		expect(parseJsonValue(request.body ?? "null")).toEqual(entry.body);
-	else expect(request.body).toBeUndefined();
+function sent(world: PactWorld, entries: readonly PactInteraction[]): void {
+	expect(
+		world.calls.map((call) => ({
+			method: call.method,
+			path: call.path,
+			body: call.body,
+		})),
+	).toEqual(
+		entries.map((entry) => ({
+			method: entry.request.method,
+			path: entry.request.path,
+			body: entry.request.body,
+		})),
+	);
 }
 
 async function refusal(
 	run: (client: ArcRunnerSetClient) => Promise<object | undefined>,
-	entry: Interaction,
+	bearerToken?: string,
 ) {
-	const { client } = replaying(entry);
+	const { client } = replaying(
+		bearerToken === undefined ? {} : { bearerToken },
+	);
 	const error = await run(client).then(
 		() => undefined,
 		(caught) => caught,
@@ -159,56 +124,53 @@ async function refusal(
 
 describe("ARC runner-set apiserver contract", () => {
 	it("records where and when the surface was checked", () => {
-		expect(source.url).toBe(
+		expect(RAW_PACT.metadata.source.url).toBe(
 			"https://kubernetes.io/docs/reference/kubernetes-api/",
 		);
-		expect(stringAt(source.checkedAt, "checkedAt")).toMatch(
-			/^\d{4}-\d{2}-\d{2}$/u,
-		);
-		expect(interactions.length).toBeGreaterThan(0);
+		expect(RAW_PACT.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+		expect(PACT.interactions.length).toBeGreaterThan(0);
 	});
 
 	it("lists the runner scale sets in a namespace", async () => {
 		const entry = interaction("list the runner scale sets");
-		const { client, requests } = replaying(entry);
+		const { client, world } = replaying();
 		const list = await client.listRunnerSets("arc-runners");
-		sent(requests, entry);
-		expect(list).toEqual(entry.responseBody);
+		sent(world, [entry]);
+		expect(list).toEqual(entry.response.body);
 	});
 
 	it("reads one runner scale set, and reads NotFound as absent", async () => {
 		const found = interaction("read one runner scale set");
-		const reading = replaying(found);
-		expect(
-			await reading.client.readRunnerSet("arc-runners", "hobo-trunk"),
-		).toEqual(found.responseBody);
-		sent(reading.requests, found);
 		const gone = interaction("NotFound for a scale set");
-		const missing = replaying(gone);
+		const { client, world } = replaying();
+		expect(await client.readRunnerSet("arc-runners", "hobo-trunk")).toEqual(
+			found.response.body,
+		);
 		expect(
-			await missing.client.readRunnerSet("arc-runners", "hobo-gone"),
+			await client.readRunnerSet("arc-runners", "hobo-gone"),
 		).toBeUndefined();
-		sent(missing.requests, gone);
+		sent(world, [found, gone]);
 	});
 
 	it("sends the JSON patch with the json-patch media type", async () => {
 		const entry = interaction("JSON-patch the node caches");
-		const { client, requests } = replaying(entry);
+		const { client, world } = replaying();
 		const patched = await client.patchRunnerSet(
 			"arc-runners",
 			"hobo-trunk",
 			arrayBody(entry),
 		);
-		sent(requests, entry);
-		expect(patched).toEqual(entry.responseBody);
+		sent(world, [entry]);
+		expect(world.calls[0]?.headers?.["Content-Type"]).toBe(
+			"application/json-patch+json",
+		);
+		expect(patched).toEqual(entry.response.body);
 	});
 
 	it("reads a failed resourceVersion test as a conflict to retry", async () => {
 		const entry = interaction("resourceVersion test no longer holds");
-		const error = await refusal(
-			(client) =>
-				client.patchRunnerSet("arc-runners", "hobo-trunk", arrayBody(entry)),
-			entry,
+		const error = await refusal((client) =>
+			client.patchRunnerSet("arc-runners", "hobo-trunk", arrayBody(entry)),
 		);
 		expect(error?.code).toBe("PROVISIONING_CONFLICT");
 	});
@@ -218,41 +180,67 @@ describe("ARC runner-set apiserver contract", () => {
 		const error = await refusal(
 			(client) =>
 				client.patchRunnerSet("arc-runners", "hobo-trunk", arrayBody(entry)),
-			entry,
+			READONLY_TOKEN,
 		);
 		expect(error?.code).toBe("PROVIDER_AUTH_FAILED");
-		expect(error?.message).not.toContain(TOKEN);
+		expect(error?.message).not.toContain(READONLY_TOKEN);
 	});
 
 	it("creates the prewarm Job, and reads AlreadyExists as already done", async () => {
 		const create = interaction("create the store prewarm Job");
-		const creating = replaying(create);
-		expect(
-			await creating.client.createJob("arc-runners", objectBody(create)),
-		).toBe("created");
-		sent(creating.requests, create);
 		const again = interaction("AlreadyExists");
-		const repeating = replaying(again);
-		expect(
-			await repeating.client.createJob("arc-runners", objectBody(again)),
-		).toBe("exists");
-		sent(repeating.requests, again);
+		const { client, world } = replaying({ lifecycle: PREWARM_JOB_LIFECYCLE });
+		expect(await client.createJob("arc-runners", objectBody(create))).toBe(
+			"created",
+		);
+		expect(await client.createJob("arc-runners", objectBody(again))).toBe(
+			"exists",
+		);
+		sent(world, [create, again]);
+		expect(world.countCreates()).toBe(2);
 	});
 
 	it("lists a scale set's prewarm Jobs by label selector", async () => {
 		const entry = interaction("prewarm Jobs by label");
-		const { client, requests } = replaying(entry);
+		const { client, world } = replaying();
 		const list = await client.listJobs(
 			"arc-runners",
 			"hobo.ci/store-prewarm=hobo-trunk",
 		);
-		sent(requests, entry);
-		expect(list).toEqual(entry.responseBody);
+		sent(world, [entry]);
+		expect(list).toEqual(entry.response.body);
+	});
+
+	it("reports a bearer token the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(PACT);
+		await createArcRunnerSetClient({
+			transport: world.transport,
+			apiServerUrl: API_SERVER_URL,
+			bearerToken: "synthetic-arc-unrecorded-token",
+		}).listRunnerSets("arc-runners");
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
+	});
+
+	it("reports a patch body the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(PACT);
+		await createArcRunnerSetClient({
+			transport: world.transport,
+			apiServerUrl: API_SERVER_URL,
+			bearerToken: TOKEN,
+		})
+			.patchRunnerSet("arc-runners", "hobo-trunk", [
+				{ op: "test", path: "/metadata/resourceVersion", value: "1" },
+			])
+			.catch(() => undefined);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["body-mismatch"]);
 	});
 
 	it("refuses names that would leave the runner-set routes before any call", async () => {
-		const entry = interaction("read one runner scale set");
-		const { client, requests } = replaying(entry);
+		const { client, world } = replaying();
 		for (const attempt of [
 			() => client.readRunnerSet("arc-runners", "../../../api/v1/secrets"),
 			() => client.readRunnerSet("kube-system/secrets", "x"),
@@ -267,16 +255,19 @@ describe("ARC runner-set apiserver contract", () => {
 				error instanceof KubernetesProviderError ? error.code : undefined,
 			).toBe("ROUTE_REFUSED");
 		}
-		expect(requests).toEqual([]);
+		expect(world.calls).toEqual([]);
 	});
 
 	it("refuses a cleartext apiserver before a token is sent", () => {
+		const world = pactBackedTransport(PACT);
+		worlds.push(world);
 		expect(() =>
 			createArcRunnerSetClient({
-				transport: async () => ({ status: 200, headers: {}, body: "{}" }),
+				transport: world.transport,
 				apiServerUrl: "http://arc.cluster.example.test:6443",
 				bearerToken: TOKEN,
 			}),
 		).toThrow(KubernetesProviderError);
+		expect(world.calls).toEqual([]);
 	});
 });

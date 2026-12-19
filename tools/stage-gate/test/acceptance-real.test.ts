@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { defineReleaseGate } from "../src/definition.js";
@@ -13,12 +13,7 @@ import {
 import { runStageGate } from "../src/runner.js";
 import type { RunStageGateResult } from "../src/types.js";
 
-const REPO_ROOT = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"..",
-	"..",
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 const SELECTED = process.env.HOBO_AI_BDD_CMD !== undefined;
 const TIMEOUT = 600_000;
 

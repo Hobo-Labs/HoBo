@@ -384,6 +384,20 @@ rejects with code `ROUTE53_UNREADABLE_RESPONSE`, so a partial zone is never
 reported as the whole zone. `remove` looks records up through the same listing,
 so it finds a record that Route53 lists only on a later page.
 
+## Route53 contract
+
+`contracts/provider-aws-route53.pact.json` is a hand-authored pact of the
+Route53 `ListResourceRecordSets` and `ChangeResourceRecordSets` calls the DNS
+provider makes, written from the Amazon Route 53 API Reference. No provider
+has verified this pact. `test/route53.test.ts` replays it through
+`pactBackedTransport`, one provider state per scenario, and fails on any
+unmatched request or fidelity violation: the 403 `AccessDenied` refusal, the
+quoted and split TXT upserts with their exact XML bodies, the delete of a
+listed TXT record, and paging across a truncated zone. Inline doubles remain
+only for what the documented API cannot answer: a response stream that errors,
+a connection that fails, a truncated page that names no next record, and a
+cursor that repeats.
+
 ## Ordering
 
 Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

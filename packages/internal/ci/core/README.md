@@ -462,6 +462,10 @@ completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
 Tests that alter a parsed policy or relay message change a typed protobuf
 clone or a null-prototype copy, never a spread of `JSON.parse` output.
+Tests, the Vitest configs and `scripts/runner-routing-docs.ts` reach files
+outside this package (the GitHub Actions provider rules fixtures, the site's
+reference pages, the relay's `vercel.json`, the shared Vitest setup) through
+`@hobo/repo-root`, by their path from the repository root.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test

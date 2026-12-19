@@ -7,7 +7,7 @@ export const INCOMPLETE_MIRROR_REASON =
 function readConfig(gitDir: string, key: string): string {
 	const result = spawnSync(
 		"git",
-		[`--git-dir=${gitDir}`, "config", "--get", key],
+		[`--git-dir=${gitDir}`, "config", "--get", "--end-of-options", key],
 		{ encoding: "utf8" },
 	);
 	return result.status === 0 ? result.stdout.trim() : "";
@@ -16,7 +16,14 @@ function readConfig(gitDir: string, key: string): string {
 function readBoolConfig(gitDir: string, key: string): boolean {
 	const result = spawnSync(
 		"git",
-		[`--git-dir=${gitDir}`, "config", "--bool", "--get", key],
+		[
+			`--git-dir=${gitDir}`,
+			"config",
+			"--bool",
+			"--get",
+			"--end-of-options",
+			key,
+		],
 		{ encoding: "utf8" },
 	);
 	return result.status === 0 && result.stdout.trim() === "true";

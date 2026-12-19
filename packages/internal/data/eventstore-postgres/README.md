@@ -143,7 +143,9 @@ Every member and witness needs its own id: a repeated id is refused with
 ## Defaults
 
 Mirrors `CD_DEFAULTS` (PostgreSQL 16 or newer; statement timeout 5 s;
-pool 10). A unit test holds the parity.
+pool 10). A unit test holds the parity: it reads
+`packages/internal/cd/core/src/events.ts` through `repoPath` from
+`@hobo/repo-root`.
 
 | Setting | Env | Default | Range |
 |---|---|---|---|

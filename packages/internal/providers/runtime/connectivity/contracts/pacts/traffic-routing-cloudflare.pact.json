@@ -39,6 +39,16 @@
 						}
 					}
 				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.random_steering.pool_weights.*": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+						}
+					}
+				}
 			}
 		},
 		{
@@ -93,7 +103,7 @@
 							"name": "backend-primary",
 							"address": "checkout.example.test",
 							"enabled": true,
-							"weight": 100
+							"weight": 1
 						}
 					],
 					"enabled": true,
@@ -105,6 +115,16 @@
 				"body": {
 					"success": true,
 					"result": { "id": "pool-created-primary" }
+				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.origins[*].weight": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+						}
+					}
 				}
 			}
 		},
@@ -145,6 +165,16 @@
 						}
 					}
 				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.random_steering.pool_weights.*": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+						}
+					}
+				}
 			}
 		},
 		{
@@ -170,6 +200,484 @@
 			"response": {
 				"status": 200,
 				"body": { "success": true }
+			}
+		},
+		{
+			"description": "apply a weighted rule across two mapped pools",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-weighted",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-primary",
+						"pool-canary"
+					],
+					"fallback_pool": "pool-primary",
+					"steering_policy": "random",
+					"enabled": true,
+					"random_steering": {
+						"pool_weights": {
+							"pool-primary": 0.8,
+							"pool-canary": 0.2
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-weighted",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": true,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "random",
+						"random_steering": {
+							"pool_weights": {
+								"pool-primary": 0.8,
+								"pool-canary": 0.2
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a weighted rule across two mapped pools",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-weighted",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-weighted",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": true,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "random",
+						"random_steering": {
+							"pool_weights": {
+								"pool-primary": 0.8,
+								"pool-canary": 0.2
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "revoke a weighted rule across two mapped pools",
+			"request": {
+				"method": "DELETE",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-weighted",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-weighted"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a healthy pool",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools/pool-primary/health",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"pool_id": "pool-primary",
+						"pop_health": {
+							"Amsterdam, NL": {
+								"healthy": true,
+								"origins": [
+									{
+										"203.0.113.10": {
+											"healthy": true,
+											"rtt": "12.1ms",
+											"failure_reason": "No failures",
+											"response_code": 200
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe an unhealthy pool",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools/pool-canary/health",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"pool_id": "pool-canary",
+						"pop_health": {
+							"Amsterdam, NL": {
+								"healthy": false,
+								"origins": [
+									{
+										"203.0.113.10": {
+											"healthy": false,
+											"rtt": "12.1ms",
+											"failure_reason": "HTTP timeout occurred",
+											"response_code": 0
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create the primary pool of a weighted plan",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "hobo-backend-primary",
+					"origins": [
+						{
+							"name": "backend-primary",
+							"address": "primary.example.test",
+							"enabled": true
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-created-primary",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"name": "hobo-backend-primary",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origins": [
+							{
+								"name": "backend-primary",
+								"address": "primary.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create the canary pool of a weighted plan",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "hobo-backend-canary",
+					"origins": [
+						{
+							"name": "backend-canary",
+							"address": "canary.example.test",
+							"enabled": true
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-created-canary",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"name": "hobo-backend-canary",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origins": [
+							{
+								"name": "backend-canary",
+								"address": "canary.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create a load balancer across two created pools",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-created-primary",
+						"pool-created-canary"
+					],
+					"fallback_pool": "pool-created-primary",
+					"steering_policy": "random",
+					"enabled": true,
+					"random_steering": {
+						"pool_weights": {
+							"pool-created-primary": 0.8,
+							"pool-created-canary": 0.2
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-created",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": true,
+						"default_pools": [
+							"pool-created-primary",
+							"pool-created-canary"
+						],
+						"fallback_pool": "pool-created-primary",
+						"steering_policy": "random",
+						"random_steering": {
+							"pool_weights": {
+								"pool-created-primary": 0.8,
+								"pool-created-canary": 0.2
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "apply a weighted rule an operator later changes",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-drifted",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-primary",
+						"pool-canary"
+					],
+					"fallback_pool": "pool-primary",
+					"steering_policy": "random",
+					"enabled": true,
+					"random_steering": {
+						"pool_weights": {
+							"pool-primary": 0.8,
+							"pool-canary": 0.2
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-drifted",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": true,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "random",
+						"random_steering": {
+							"pool_weights": {
+								"pool-primary": 0.8,
+								"pool-canary": 0.2
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a rule whose steering policy was changed",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-drifted",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-drifted",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": true,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "dynamic_latency",
+						"random_steering": {
+							"pool_weights": {
+								"pool-primary": 0.8,
+								"pool-canary": 0.2
+							}
+						}
+					}
+				}
 			}
 		}
 	],

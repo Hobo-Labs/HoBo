@@ -3,6 +3,7 @@ import {
 	access,
 	mkdir,
 	mkdtemp,
+	readdir,
 	readFile,
 	rm,
 	writeFile,
@@ -10,7 +11,7 @@ import {
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import pact from "../contracts/checks-cli.pact.json" with { type: "json" };
 import { runDaggerCheckCli } from "../src/check-cli.js";
 import {
@@ -386,6 +387,9 @@ it("bounds a hung check without a caller-provided abort signal", async () => {
 		const selected = parseDaggerCheckConfig(
 			JSON.stringify({ ...configJson, timeoutSeconds: 1 }),
 		);
+		const settingsParent = join(root, "tmp");
+		await mkdir(settingsParent);
+		vi.stubEnv("TMPDIR", settingsParent);
 		await expect(
 			runDaggerChecks(selected, {
 				cwd: root,
@@ -393,12 +397,9 @@ it("bounds a hung check without a caller-provided abort signal", async () => {
 				env: { ...process.env, FIXTURE_WAIT: "1" },
 			}),
 		).rejects.toBeInstanceOf(DaggerCheckTimeoutError);
-		const observation = JSON.parse(
-			(await readFile(join(root, "observed.jsonl"), "utf8")).split("\n")[0] ??
-				"{}",
-		);
-		await expect(access(observation.settings)).rejects.toThrow();
+		expect(await readdir(settingsParent)).toEqual([]);
 	} finally {
+		vi.unstubAllEnvs();
 		await rm(root, { recursive: true, force: true });
 	}
 });

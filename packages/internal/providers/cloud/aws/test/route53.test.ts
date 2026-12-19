@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { parseTenantId } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createRoute53DnsProvider,
 	parseListResourceRecordSets,
@@ -15,11 +20,65 @@ const options = {
 	offlineCache: true,
 };
 
+const ROUTE53_PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-aws-route53.pact.json", import.meta.url),
+);
+const ROUTE53_PACT_JSON = JSON.parse(readFileSync(ROUTE53_PACT_PATH, "utf8"));
+
+function inState<Entry>(entry: Entry, state: string): boolean {
+	return (
+		isJsonObject(entry) &&
+		isJsonArray(entry.providerStates) &&
+		entry.providerStates.some(
+			(recorded) => isJsonObject(recorded) && recorded.name === state,
+		)
+	);
+}
+
+const opened: PactWorld[] = [];
+
+function route53World(state: string) {
+	const interactions = (
+		isJsonArray(ROUTE53_PACT_JSON.interactions)
+			? ROUTE53_PACT_JSON.interactions
+			: []
+	).filter((entry) => inState(entry, state));
+	if (interactions.length === 0)
+		throw new Error(`the Route53 pact has no provider state ${state}`);
+	const world = pactBackedTransport(
+		parsePactDocument(
+			{
+				consumer: ROUTE53_PACT_JSON.consumer,
+				provider: ROUTE53_PACT_JSON.provider,
+				metadata: ROUTE53_PACT_JSON.metadata,
+				interactions,
+			},
+			`${ROUTE53_PACT_PATH} [${state}]`,
+		),
+	);
+	opened.push(world);
+	const bodies: string[] = [];
+	const asked: string[] = [];
+	const fetchImpl: typeof fetch = async (url, init) => {
+		asked.push(new URL(String(url)).search);
+		if (isJsonString(init?.body)) bodies.push(init.body);
+		return world.fetchImpl(url, init);
+	};
+	return { world, fetchImpl, bodies, asked };
+}
+
+afterEach(() => {
+	for (const world of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
 describe("Route53 offline recovery follows the failure boundary", () => {
 	it("preserves HTTP status even when the response detail contains (0)", async () => {
 		const provider = createRoute53DnsProvider({
 			...options,
-			fetchImpl: async () => new Response("Denied (0)", { status: 403 }),
+			fetchImpl: route53World("access denied").fetchImpl,
 		});
 		await expect(provider.list(tenant, zone)).rejects.toMatchObject({
 			code: "ROUTE53_HTTP_FAILURE",
@@ -29,14 +88,16 @@ describe("Route53 offline recovery follows the failure boundary", () => {
 
 	it("propagates signing and response stream failures", async () => {
 		const failure = new Error("unavailable");
+		const neverAsked = route53World("two pages");
 		const unsigned = createRoute53DnsProvider({
 			...options,
 			signRequest: async () => {
 				throw failure;
 			},
-			fetchImpl: async () => new Response(),
+			fetchImpl: neverAsked.fetchImpl,
 		});
 		await expect(unsigned.list(tenant, zone)).rejects.toBe(failure);
+		expect(neverAsked.world.calls).toEqual([]);
 
 		const interrupted = createRoute53DnsProvider({
 			...options,
@@ -64,24 +125,21 @@ describe("Route53 offline recovery follows the failure boundary", () => {
 });
 
 describe("Route53 TXT values are DNS character-strings", () => {
-	function recordingProvider(listBody = "") {
-		const bodies: string[] = [];
+	function recordingProvider(state: string) {
+		const { fetchImpl, bodies, world } = route53World(state);
 		const provider = createRoute53DnsProvider({
 			...options,
 			offlineCache: false,
-			fetchImpl: async (_url, init) => {
-				if (init?.body !== undefined) bodies.push(String(init.body));
-				return new Response(listBody, { status: 200 });
-			},
+			fetchImpl,
 		});
-		return { provider, bodies };
+		return { provider, bodies, world };
 	}
 
 	const sentValue = (body: string | undefined) =>
 		/<Value>([^<]*)<\/Value>/.exec(body ?? "")?.[1];
 
 	it("quotes a TXT value, which Route53 rejects unquoted", async () => {
-		const { provider, bodies } = recordingProvider();
+		const { provider, bodies } = recordingProvider("txt quoted");
 		await provider.upsert(tenant, zone, {
 			name: "_hobo",
 			type: "TXT",
@@ -92,8 +150,21 @@ describe("Route53 TXT values are DNS character-strings", () => {
 		);
 	});
 
+	it("reports an UPSERT body the contract does not record", async () => {
+		const { provider, world } = recordingProvider("txt quoted");
+		await provider.upsert(tenant, zone, {
+			name: "_hobo",
+			type: "TXT",
+			content: "v=hobo1 note=unrecorded",
+		});
+		opened.splice(opened.indexOf(world), 1);
+		expect(world.fidelityViolations()).toMatchObject([
+			{ kind: "body-mismatch", method: "POST" },
+		]);
+	});
+
 	it("splits a TXT value longer than one 255-character string", async () => {
-		const { provider, bodies } = recordingProvider();
+		const { provider, bodies } = recordingProvider("txt split");
 		await provider.upsert(tenant, zone, {
 			name: "_hobo",
 			type: "TXT",
@@ -121,9 +192,7 @@ describe("Route53 TXT values are DNS character-strings", () => {
 
 	it("deletes a listed TXT record with the exact value Route53 returned", async () => {
 		const returned = "&quot;v=hobo1 tenant=acme&quot;";
-		const { provider, bodies } = recordingProvider(
-			`<ListResourceRecordSetsResponse><ResourceRecordSets><ResourceRecordSet><Name>_hobo.example.test.</Name><Type>TXT</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>${returned}</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets></ListResourceRecordSetsResponse>`,
-		);
+		const { provider, bodies } = recordingProvider("txt listed");
 		await provider.remove(tenant, zone, "_hobo.example.test", "TXT");
 		expect(sentValue(bodies[0])).toBe(returned);
 	});
@@ -153,24 +222,12 @@ describe("Route53 listing follows every page of a truncated zone", () => {
 	}
 
 	it("reads the next page from NextRecordName and NextRecordType until IsTruncated is false", async () => {
-		const { provider, asked } = pagedProvider(
-			new Map([
-				[
-					"?maxitems=100",
-					page(
-						set("a.example.test", "one.example"),
-						"<IsTruncated>true</IsTruncated><NextRecordName>b.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType>",
-					),
-				],
-				[
-					"?maxitems=100&name=b.example.test.&type=CNAME",
-					page(
-						set("b.example.test", "two.example"),
-						"<IsTruncated>false</IsTruncated>",
-					),
-				],
-			]),
-		);
+		const { fetchImpl, asked } = route53World("two pages");
+		const provider = createRoute53DnsProvider({
+			...options,
+			offlineCache: false,
+			fetchImpl,
+		});
 		const listed = await provider.list(tenant, zone);
 		expect(listed.map((record) => record.name)).toEqual([
 			"a.example.test",
@@ -183,36 +240,11 @@ describe("Route53 listing follows every page of a truncated zone", () => {
 	});
 
 	it("deletes a record that Route53 lists only on a later page", async () => {
-		const bodies: string[] = [];
-		const pages = new Map([
-			[
-				"?maxitems=100",
-				page(
-					set("a.example.test", "one.example"),
-					"<IsTruncated>true</IsTruncated><NextRecordName>web.example.test.</NextRecordName><NextRecordType>CNAME</NextRecordType>",
-				),
-			],
-			[
-				"?maxitems=100&name=web.example.test.&type=CNAME",
-				page(
-					set("web.example.test", "funnel.example"),
-					"<IsTruncated>false</IsTruncated>",
-				),
-			],
-		]);
+		const { fetchImpl, bodies } = route53World("web on a later page");
 		const provider = createRoute53DnsProvider({
 			...options,
 			offlineCache: false,
-			fetchImpl: async (url, init) => {
-				if (init?.method === "POST") {
-					bodies.push(String(init.body));
-					return new Response("<ChangeResourceRecordSetsResponse/>", {
-						status: 200,
-					});
-				}
-				const body = pages.get(new URL(String(url)).search) ?? "";
-				return new Response(body, { status: 200 });
-			},
+			fetchImpl,
 		});
 		await provider.remove(tenant, zone, "web.example.test", "CNAME");
 		expect(bodies[0]).toContain("<Name>web.example.test.</Name>");
