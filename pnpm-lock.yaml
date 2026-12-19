@@ -5231,6 +5231,15 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../../core/bindles
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../../economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../../economics/dispatcher
+      '@hobo/runtime-wit':
+        specifier: workspace:*
+        version: link:../../../runtime/wit
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
