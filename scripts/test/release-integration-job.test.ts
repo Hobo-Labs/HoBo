@@ -148,6 +148,12 @@ function scopeRepository(changed = "README.md") {
 	for (const path of [
 		"scripts/ci/job-scope.mts",
 		"scripts/ci/affected-lanes.mts",
+		"scripts/lib/input-schemas.mts",
+		"packages/internal/core/kernel/src/_generated/cue/data_models/types.ts",
+		"packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts",
+		"packages/internal/core/kernel/src/collect-unique.ts",
+		"packages/internal/core/kernel/src/cue.ts",
+		"packages/internal/core/kernel/src/input.ts",
 		"scripts/lib/read-stdin.mts",
 		"scripts/lib/workspace-packages.mts",
 		`${LANE}.scope.sh`,

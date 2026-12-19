@@ -270,3 +270,5 @@ event engine. The gate run is the command, each check completion appends a
 `CheckResult` to the run record (append-only evidence, never mutated), the
 emitted `stage-gate-s0.record.json` is the current-run snapshot, and acceptance
 docs/CI artifacts are the read store that projects the latest passed record.
+
+Check evidence maps built from parsed records, runner output and handed-over acceptance evidence keep keys such as `__proto__` as data.

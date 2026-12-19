@@ -11,11 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
 	compareInstants,
 	parseInstant,
 } from "../../packages/internal/core/kernel/src/order.ts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
 	type divertSaturatedPrBatch,
@@ -228,7 +230,11 @@ export function projectedReader(
 	const visible = recording.runs
 		.filter((run) => ms(run.createdAt) <= atMs)
 		.sort((left, right) => right.id - left.id);
-	const byId = new Map(recording.runs.map((run) => [run.id, run]));
+	const byId = uniqueEntries(
+		recording.runs,
+		(run) => run.id,
+		isDeepStrictEqual,
+	);
 	return async (path) => {
 		const local = path.startsWith(prefix) ? path.slice(prefix.length) : path;
 		if (local.startsWith("/actions/runners"))

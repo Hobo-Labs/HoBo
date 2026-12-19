@@ -2,6 +2,10 @@
 
 Lifecycle commands open a loopback page when a provider needs credentials or configuration. The installed adapter supplies its label, store options and consent text. The UI SDK renders the current step. The flow on the server decides which action can happen next.
 
+The page loads two static files, `connect.js` and `connect.css`. The server
+looks each route up in a fixed asset map, so no part of the request URL is
+joined onto the assets directory.
+
 ## The generated component
 
 A flow's step (`ConnectStep`, data) becomes a view (`stepView`, `view.ts`): only
@@ -55,7 +59,10 @@ Rendered behavior is enforced beside this package:
 
 `configureThen` turns missing settings into a `configure` step, then hands the
 answers to `proceed`, which builds the provider's own flow (or returns field
-errors to show on the same page). `resolveSettings` reads each non-secret setting
+errors to show on the same page). Each setting owns one field name: the same
+setting listed twice counts once, and two different settings with one field
+name make `configureThen` throw rather than validate with whichever came last.
+`resolveSettings` reads each non-secret setting
 from the environment, then from earlier answers, then from its fallback, and
 lists what is still missing. A field of kind `secret` is read from the run's
 trusted vault only (`SecretHolder`; `createTrustedVault` in `@hobo/core`):

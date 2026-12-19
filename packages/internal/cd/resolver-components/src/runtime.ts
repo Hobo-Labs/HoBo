@@ -496,6 +496,7 @@ class ComponentRuntime implements LoadedResolverComponent {
 			mode: this.#options.mode,
 			resolveHost: this.#options.resolveHost,
 		});
+		call.meter.checkDeadline();
 		if (!verdict.ok)
 			return this.#denied(
 				call,
@@ -552,6 +553,7 @@ class ComponentRuntime implements LoadedResolverComponent {
 			}
 			call.scanner = createSecretScanner(call.material);
 		}
+		call.meter.checkDeadline();
 		const guarded = guardTransport(transport, {
 			allowedHosts: [verdict.entry.host],
 			allowedPathPrefixes: verdict.entry.pathPrefixes,

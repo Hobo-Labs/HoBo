@@ -471,6 +471,25 @@ describe("check results", () => {
 		expect(parsed.checks[0]?.evidence).toEqual({});
 	});
 
+	it("keeps a __proto__ evidence key as data", () => {
+		const parsed = parseStageGateRecord(
+			record({
+				checks: [
+					{
+						check_id: "c",
+						command: ["x"],
+						exit_code: 0,
+						status: "passed",
+						evidence: JSON.parse('{"__proto__":"kept"}'),
+					},
+				],
+			}),
+		);
+		expect(Object.entries(parsed.checks[0]?.evidence ?? {})).toEqual([
+			["__proto__", "kept"],
+		]);
+	});
+
 	it("requires evidence values to be strings", () => {
 		// Evidence is rendered into reports. A nested object would print as
 		// "[object Object]" in whatever reads it.

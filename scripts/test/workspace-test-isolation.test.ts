@@ -6,6 +6,7 @@ import {
 	sequence,
 } from "../../packages/internal/core/kernel/src/order.ts";
 import {
+	RIVET_ENGINE_MUTEX,
 	runWorkspaceQueue,
 	sharedWorkspaceCommands,
 	type TestGraph,
@@ -14,6 +15,7 @@ import {
 
 const writer = "test/mcp-cold-start.test.ts";
 const ceremony = "test/evals/owner-ceremony-smoke.eval.test.ts";
+const sourceLaunch = "test/evals/agent-sdk-elicitation.eval.test.ts";
 const reader = "test/broker-runtime.test.ts";
 
 it("fences only the CLI slice that rebuilds the source workspace", () => {
@@ -44,6 +46,7 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 			selected([reader], [0, 1]),
 			selected([ceremony, reader], [0, 1]),
 			selected([ceremony]),
+			selected([sourceLaunch, reader], [0, 1]),
 		],
 		graph,
 		"1",
@@ -59,6 +62,7 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 			[false, false],
 			[true, false],
 			[true],
+			[true, false],
 		],
 	);
 	for (const command of shared.tests.flat()) {
@@ -109,6 +113,39 @@ it("drains parallel readers before each exclusive build and keeps failures", asy
 		);
 		assert.equal(status, failing === undefined ? 0 : 1);
 	}
+});
+
+it("never overlaps two Rivet engine suites while other readers keep running", async () => {
+	const work = ["rivet", "rivet", "plain", "rivet", "plain", "plain"].map(
+		(kind, index) => ({
+			index,
+			...(kind === "rivet" ? { mutex: RIVET_ENGINE_MUTEX } : undefined),
+		}),
+	);
+	let engines = 0,
+		active = 0,
+		peak = 0,
+		enginePeak = 0;
+	const completed: number[] = [];
+	const status = await runWorkspaceQueue(work, 3, async ({ index, mutex }) => {
+		active++;
+		if (mutex) engines++;
+		peak = Math.max(peak, active);
+		enginePeak = Math.max(enginePeak, engines);
+		for (let tick = 0; tick < (mutex ? 3 : 1); tick++)
+			await new Promise<void>((done) => setImmediate(done));
+		if (mutex) engines--;
+		active--;
+		completed.push(index);
+		return index === 3 ? 1 : 0;
+	});
+	assert.equal(enginePeak, 1);
+	assert.equal(peak, 3);
+	assert.deepEqual(
+		completed.map(sequence).sort(compareSequences),
+		[0, 1, 2, 3, 4, 5],
+	);
+	assert.equal(status, 1);
 });
 
 it("isolates both source launchers in CLI shard one without losing readers", () => {

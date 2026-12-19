@@ -309,3 +309,5 @@ so a run can be saved and attached.
 ## Ordering
 
 `.env.schema` entries order by variable name through `compareBindingsByEnvName`, which uses `compareCodeUnits` from `@hobo/core/order`.
+
+`childEnvOf` builds the child environment from entries in the caller's order and adds the reduced PATH last.
