@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { createReservationLedger } from "../src/dispatcher.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 const SAFE_MAX = Number.MAX_SAFE_INTEGER;
 const MAX = (1n << 64n) - 1n;
@@ -20,7 +20,7 @@ const view = (seq: number | string) => ({
 	],
 });
 const reserve = (
-	ledger: ReturnType<typeof createReservationLedger>,
+	ledger: ReturnType<typeof ownedLedger>,
 	id: string,
 	expectedSeq: number | string,
 ) =>
@@ -33,7 +33,7 @@ const reserve = (
 		expiresAt: "2026-07-02T00:00:00.000Z",
 	});
 it("permits the final unsigned 64-bit revision, then refuses a new reservation without changing state", () => {
-	const ledger = createReservationLedger(view(String(MAX - 1n)));
+	const ledger = ownedLedger(view(String(MAX - 1n)));
 	expect(reserve(ledger, "first", String(MAX - 1n)).ok).toBe(true);
 	expect(ledger.snapshot().seq).toBe(String(MAX));
 	const before = ledger.snapshot(),
@@ -48,7 +48,7 @@ it("permits the final unsigned 64-bit revision, then refuses a new reservation w
 it.each(["start", "release", "confirm", "expire"] as const)(
 	"refuses %s at sequence exhaustion without changing state",
 	(action) => {
-		const ledger = createReservationLedger(view(String(MAX - 1n)));
+		const ledger = ownedLedger(view(String(MAX - 1n)));
 		expect(reserve(ledger, "first", String(MAX - 1n)).ok).toBe(true);
 		const before = ledger.snapshot(),
 			events = ledger.events();
@@ -66,7 +66,7 @@ it.each(["start", "release", "confirm", "expire"] as const)(
 	},
 );
 it("does not partially advance time or expire holds when there are too few remaining revisions", () => {
-	const ledger = createReservationLedger(view(String(MAX - 3n)));
+	const ledger = ownedLedger(view(String(MAX - 3n)));
 	expect(reserve(ledger, "first", String(MAX - 3n)).ok).toBe(true);
 	expect(reserve(ledger, "second", String(MAX - 2n)).ok).toBe(true);
 	const before = ledger.snapshot(),
@@ -78,7 +78,7 @@ it("does not partially advance time or expire holds when there are too few remai
 	expect(ledger.events()).toEqual(events);
 });
 it("expires the whole batch when exactly enough revisions remain", () => {
-	const ledger = createReservationLedger(view(String(MAX - 5n)));
+	const ledger = ownedLedger(view(String(MAX - 5n)));
 	expect(reserve(ledger, "first", String(MAX - 5n)).ok).toBe(true);
 	expect(reserve(ledger, "second", String(MAX - 4n)).ok).toBe(true);
 	expect(ledger.expire({ now: "2026-07-03T00:00:00.000Z" }).released).toBe(2);
@@ -89,7 +89,7 @@ it("expires the whole batch when exactly enough revisions remain", () => {
 	]);
 });
 it("allows an idempotent start and a no-op expiry after reaching the limit", () => {
-	const ledger = createReservationLedger(view(String(MAX - 2n)));
+	const ledger = ownedLedger(view(String(MAX - 2n)));
 	expect(reserve(ledger, "first", String(MAX - 2n)).ok).toBe(true);
 	expect(ledger.start({ reservationId: "first" }).ok).toBe(true);
 	const before = ledger.snapshot();
@@ -103,14 +103,12 @@ it("allows an idempotent start and a no-op expiry after reaching the limit", () 
 	expect(ledger.events()).toEqual(events);
 });
 it("crosses the safe-integer boundary and preserves the revision on JSON restart", () => {
-	const ledger = createReservationLedger(view(SAFE_MAX));
+	const ledger = ownedLedger(view(SAFE_MAX));
 	expect(reserve(ledger, "first", SAFE_MAX)).toMatchObject({
 		ok: true,
 		committedSeq: "9007199254740992",
 	});
-	const restored = createReservationLedger(
-		JSON.parse(JSON.stringify(ledger.snapshot())),
-	);
+	const restored = ownedLedger(JSON.parse(JSON.stringify(ledger.snapshot())));
 	expect(reserve(restored, "stale", SAFE_MAX)).toMatchObject({
 		ok: false,
 		actualSeq: "9007199254740992",
@@ -133,11 +131,11 @@ it("crosses the safe-integer boundary and preserves the revision on JSON restart
 it.each(["01", "1", "-1", "1e18", "18446744073709551616"])(
 	"rejects noncanonical or out of range persisted sequence %s",
 	(seq) => {
-		expect(() => createReservationLedger(view(seq))).toThrow(/seq/i);
+		expect(() => ownedLedger(view(seq))).toThrow(/seq/i);
 	},
 );
 it("rejects an unsafe sequence in an imported ledger snapshot", () => {
-	expect(() => createReservationLedger(view(SAFE_MAX + 1))).toThrow(/seq/i);
+	expect(() => ownedLedger(view(SAFE_MAX + 1))).toThrow(/seq/i);
 });
 it.each([
 	"expectedSeq",
@@ -147,20 +145,18 @@ it.each([
 	"releasedSeq",
 	"providerUsageSeq",
 ] as const)("rejects an unsafe reservation %s from a snapshot", (field) => {
-	const ledger = createReservationLedger(view(0));
+	const ledger = ownedLedger(view(0));
 	expect(reserve(ledger, "first", 0).ok).toBe(true);
 	const snapshot = ledger.snapshot();
 	const reservation = snapshot.reservations?.[0];
 	if (!reservation) throw new Error("missing reservation");
 	reservation[field] = SAFE_MAX + 1;
-	expect(() => createReservationLedger(snapshot)).toThrow(/safe integer/i);
+	expect(() => ownedLedger(snapshot)).toThrow(/safe integer/i);
 });
 it("never accepts more new reservations than remaining ledger revisions", () => {
 	fc.assert(
 		fc.property(fc.integer({ min: 0, max: 5 }), (remaining) => {
-			const ledger = createReservationLedger(
-				view(String(MAX - BigInt(remaining))),
-			);
+			const ledger = ownedLedger(view(String(MAX - BigInt(remaining))));
 			for (let i = 0; i < remaining; i++)
 				expect(
 					reserve(ledger, `r${i}`, String(MAX - BigInt(remaining) + BigInt(i)))
