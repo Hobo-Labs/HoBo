@@ -17,6 +17,7 @@ delivery decision: every decision stays in the module that owns it.
 | `simulate.ts` | The labelled `--simulate` realizer: every observation carries reason `simulated`. |
 | `ci-bridge.ts` | `hoboCiSource` (HOBO_CI subscription, C15) and `hoboSelfDeliverySources` (HoBo's own CI relay and runner fleet). |
 | `errors.ts` | `COMPOSE_FAILURES`: every code with its remediation; `ComposeError`. |
+| `release-upgrade.ts` | `projectReleaseUpgrade`: folds legacy Freight into the release projection, resuming from a checkpoint only when it belongs to the tenant, matches its digest and names each Freight and Camp once. |
 | `engines.ts` | `CdEngineRegistry`: pluggable CD engines (`gitops-publisher` first). |
 
 Engine names match exactly on registration and lookup. Duplicate names are rejected instead of replacing a publisher.

@@ -170,7 +170,7 @@ export async function importGithubKey(input: {
 	const canonicalRoot = await realpath(root);
 	if (!inside(home, canonicalRoot) || (await checkoutRoot(canonicalRoot)))
 		throw new Error("credential directory is outside the private home");
-	const version = `${input.appId}-${randomUUID()}`;
+	const version = `${Number(input.appId)}-${randomUUID()}`;
 	const directory = join(versions, version);
 	const temporary = join(root, `.current-${randomUUID()}`);
 	let saved = false;
