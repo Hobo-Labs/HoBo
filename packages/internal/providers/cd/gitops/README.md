@@ -27,6 +27,10 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 - Operators bootstrap **one** root app (Argo CD app-of-apps) or root Flux
   `Kustomization` over `<path_prefix>`; HoBo never calls the engine's write
   API (pull, not push).
+- `yaml-scalar` updates write a key or string value as a plain scalar only when
+  it is a simple name; anything else (a colon, `#`, a reserved word, any
+  non-ASCII) is written by `quoteYamlString` from `@hobo/core/source-literals`
+  as a double-quoted scalar, so a key path cannot add structure to the file.
 
 ## Architecture
 
