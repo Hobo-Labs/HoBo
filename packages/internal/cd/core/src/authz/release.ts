@@ -1,4 +1,5 @@
 import type { PrincipalRef } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { createApprovalLedger } from "../adapters/approval.js";
 import { parseDigest } from "../artifacts/digest.js";
 import type {
@@ -206,7 +207,10 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 			!(await authorizedChain(ctx.principal, request, action))
 		)
 			return "REVOKED";
-		if (!Number.isSafeInteger(ctx.now()) || ctx.now() >= plan.expiresAt)
+		if (
+			!Number.isSafeInteger(ctx.now()) ||
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0
+		)
 			return "STALE_PLAN";
 		const live = recheckReleasePlan(plan, await d.refresh(plan, ctx), ctx);
 		if (!live.ok) return "STALE_PLAN";
@@ -280,7 +284,7 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 		if (evidence.buildRequired !== false) return "BUILD_REQUIRED";
 		if (
 			!Number.isSafeInteger(evidence.expiresAt) ||
-			ctx.now() >= evidence.expiresAt
+			compareInstants(instant(ctx.now()), instant(evidence.expiresAt)) >= 0
 		)
 			return "INSUFFICIENT_EVIDENCE";
 		if (purpose === "resolve-uncertain") {
@@ -293,7 +297,11 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 			)
 				return "INSUFFICIENT_EVIDENCE";
 		} else if (resolution !== undefined) return "INCOMPATIBLE";
-		if (ctx.now() >= plan.expiresAt || ctx.signal?.aborted) return "STALE_PLAN";
+		if (
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
+			ctx.signal?.aborted
+		)
+			return "STALE_PLAN";
 		if (action === "propose") {
 			if (facts.decision !== undefined) return "STALE_PLAN";
 			if (!(await ledger.request(subject, plan.expiresAt, ctx)))
@@ -356,7 +364,8 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 		}
 		if (
 			reason === "AUTHORIZED" &&
-			(ctx.signal?.aborted || ctx.now() >= plan.expiresAt)
+			(ctx.signal?.aborted ||
+				compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
 		)
 			reason = "STALE_PLAN";
 		const verb = Object.hasOwn(governed, action) ? action : "unknown";
@@ -381,7 +390,8 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 				if (saved && saved.tenant === d.tenant) {
 					if (
 						reason === "AUTHORIZED" &&
-						(ctx.signal?.aborted || ctx.now() >= plan.expiresAt)
+						(ctx.signal?.aborted ||
+							compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
 					)
 						return record("STALE_PLAN");
 					return { allowed: reason === "AUTHORIZED", reason, decisionId };

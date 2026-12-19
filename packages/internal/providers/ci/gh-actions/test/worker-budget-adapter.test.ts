@@ -126,7 +126,7 @@ function quoteLease(row: Lease) {
 }
 
 describe("operator trusted worker budget adapter", () => {
-	it("closes the trusted adapter if daemon startup fails after opening its journal", () => {
+	it("applies a configuration with offers to its journal, then closes the trusted adapter when startup fails", () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-worker-startup-"));
 		cleanup.push(() => rmSync(root, { recursive: true, force: true }));
 		const bin = join(root, "bin");
@@ -209,7 +209,29 @@ export function createCiWorkerBudgetAdapter() {
 			HOME: root,
 			NODE_OPTIONS: "",
 			HOBO_CI_GITHUB_APP_ID: "1",
-			HOBO_CI_CONFIG_JSON: "{}",
+			HOBO_CI_CONFIG_JSON: JSON.stringify({
+				accounts: [
+					{
+						id: "local-dev",
+						maxRuntimeMinutes: 30,
+						startupMinutes: 5,
+						offers: [
+							{
+								id: "box",
+								provider: "github",
+								providerAccountId: "test-worker",
+								runsOn: "ubuntu-24.04",
+								priceMicrosPerMinute: 10000,
+								concurrency: 1,
+								observedAt: "2000-01-01T00:00:00Z",
+								validUntil: "2000-01-02T00:00:00Z",
+								sourceUrl: "https://example.invalid/usage",
+								backend: "gh-actions",
+							},
+						],
+					},
+				],
+			}),
 			HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID: "test-worker",
 			HOBO_CI_WORKER_DB: join(root, "ci.sqlite"),
 			HOBO_CI_WORKER_WORK_ROOT: join(root, "work"),

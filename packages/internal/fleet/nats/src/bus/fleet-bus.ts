@@ -1,4 +1,5 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	AUDIT_CHECKPOINT_CONTEXT,
 	type AuditEntry,
@@ -419,12 +420,15 @@ function auditLog(wire: BusWire, role: AuditRole): AuditLog {
 				const entry = attempt(() => fromBinary(AuditEntrySchema, message.data));
 				if (
 					entry &&
-					entry.sequence >= fromSequence &&
-					entry.sequence <= toSequence
+					compareSequences(sequence(entry.sequence), sequence(fromSequence)) >=
+						0 &&
+					compareSequences(sequence(entry.sequence), sequence(toSequence)) <= 0
 				)
 					out.push(entry);
 			}
-			return out.sort((a, b) => a.sequence - b.sequence);
+			return out.sort((a, b) =>
+				compareSequences(sequence(a.sequence), sequence(b.sequence)),
+			);
 		},
 		onWitnessed: (handler) =>
 			witnessed(AUDIT_CHECKPOINT_CONTEXT, AUDIT_SUBJECTS.checkpoint, handler),

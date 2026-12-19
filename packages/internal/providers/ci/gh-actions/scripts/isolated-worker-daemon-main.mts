@@ -512,7 +512,9 @@ try {
 	mkdirSync(dirname(plan.store.path), { recursive: true, mode: 0o700 });
 	const sqlite = new SqliteCiStore(
 		plan.store.path,
-		budgetAdapter ? { sharedBudget: budgetAdapter.hooks } : {},
+		budgetAdapter
+			? { providers: githubCiProviders, sharedBudget: budgetAdapter.hooks }
+			: { providers: githubCiProviders },
 	);
 	store = sqlite;
 	closeStore = async () => sqlite.close();

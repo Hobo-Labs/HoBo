@@ -324,6 +324,19 @@ kubectl rollout status deployment/hobo-ci
 kubectl get pods -l app=hobo-ci
 ```
 
+The container requests 384Mi and is limited to 1Gi. Measured on Linux x64 with Node 24, a
+loopback fixture App, a box configuration of one account and one connection,
+and no jobs: `hobo ci serve` from the staged `hobo-ci-serve` bundle held
+238.5 MiB at P50 and 259.1 MiB at P95 (5 runs of 60 s, 1,200 samples), and
+`hobo ci serve --with-worker` from a checkout, relay and isolated worker
+together, held 547.2 MiB at P50 and 548.9 MiB at P95, with short-lived child
+processes reaching 767.6 MiB. 1Gi leaves 87% over that P95 and 33% over the
+largest sample. The manifest runs `hobo ci serve` without `--with-worker`, whose
+P95 was 259.1 MiB from the bundle and 325.4 MiB from a checkout, so the 384Mi
+request is 18% over the larger. Those runs had no Docker daemon, so the worker's Docker calls
+were answered by a stand-in and no job ran; jobs add the supervisor's
+per-container state, while each container's own memory is outside the pod.
+
 The Service is `ClusterIP` on port 8787. Configure your cluster's existing TLS
 Ingress or Gateway to route the public origin to that Service, using its managed
 certificate. There is no NodePort or plaintext public LoadBalancer in this
@@ -337,7 +350,11 @@ registry access and storage lifecycle remain operator-managed infrastructure.
 Start the box worker with `hobo ci serve --with-worker` from a checkout that
 tracks HoBo's default branch; it runs `scripts/isolated-worker-daemon.mts` and
 hands it the App key over `HOBO_CI_WORKER_SECRETS_FD`. The daemon started on its
-own refuses to start and names `hobo ci serve --with-worker`. The daemon reads that checkout's head on startup and every
+own refuses to start and names `hobo ci serve --with-worker`. Before it starts,
+the daemon builds `@hobo/ci-gh-actions` with turbo (skip this with
+`HOBO_CI_WORKER_BUILD=0`), passing `HOBO_TURBO_CONCURRENCY` as a single
+`--concurrency=<value>` argument (default `100%`), so a value starting with `-`
+is never read as another turbo flag. The daemon reads that checkout's head on startup and every
 `HOBO_CI_DEPS_POLL_MS` (default `300000`), recomputing the deps key only when the
 head changes. The checkout defaults to the repository containing the daemon script,
 independent of the service manager's working directory; set `HOBO_CI_DEPS_ROOT` to
