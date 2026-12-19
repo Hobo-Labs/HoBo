@@ -165,3 +165,10 @@ The projection folds events in-process; there is no hosted publisher or
 subscriber management here (HOBO-497 exclusions still hold). AvailabilityView
 (ADR-0078) stays internal-only and is intentionally **not** rendered on any
 public page.
+
+## Testing
+
+`pnpm --filter @hobo/observability-status-page test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

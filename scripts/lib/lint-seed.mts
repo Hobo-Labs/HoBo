@@ -28,6 +28,7 @@ function fetchSeed(root: string, remote: string): boolean {
 			"--quiet",
 			"--no-tags",
 			"--no-write-fetch-head",
+			"--end-of-options",
 			remote,
 			`+${LINT_SEED_REF}:${LINT_SEED_REF}`,
 		],

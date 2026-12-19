@@ -197,6 +197,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
   group waited 2–863 seconds, and this forecast missed by a median of 126
   seconds. If the planner cannot read its wait, it keeps the split.
+  Both reads use the step's per-job `GITHUB_TOKEN` and nothing else.
   A pull-request planner first counts queued and running merge-group runs
   (`actions/runs?event=merge_group`). While any exist, or the count cannot be
   read, it runs the plan itself and leaves `validate-parts` empty, so a pull
@@ -313,7 +314,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   another provider. Its self-hosted sparse checkout lists every module the
   prewarm entry loads at runtime, including the kernel CUE validators behind
   the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
-  imports the entry from only those paths. An unmounted worker copies complete packages up to 1 MiB
+  imports the entry from only those paths.
+  Every job that checks out a sparse file list or cone is held to the files its
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  invoked script's relative imports (dynamic ones too, type-only ones not), the
+  files it reads beside itself and, for an entry script, the files it reads from
+  the working directory, and fails when the checkout leaves one out.
+  `scripts/test/sparse-checkout-closure.test.ts` runs it over every workflow and
+  over a negative-control fixture. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
@@ -723,7 +731,9 @@ A single main advance confined to an existing AWS, Cloudflare or GitOps
 provider README or Vitest config can preserve the affected-check result for
 the same file types in a different provider. Both diffs must be regular
 file modifications. In a temporary Git index, undoing the advance must
-reconstruct the exact tested tree. The receipt must match the original
+reconstruct the exact tested tree. Its Git commands set
+`GIT_NO_LAZY_FETCH=1` instead of passing `--no-lazy-fetch`, so a Git older
+than 2.44, which rejects the option, still runs them. The receipt must match the original
 base, tested commit, runtime and policy. The queue still validates the
 plugin and reruns every planned workspace and integration lane.
 Content-only edits to the provider setup and cache actions or the provider

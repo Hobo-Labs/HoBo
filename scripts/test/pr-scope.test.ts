@@ -444,7 +444,45 @@ describe("lint:pr-scope", () => {
 		git("add", ".");
 		assert.match(
 			checkPrScope(true, "main", cwd) ?? "",
-			/changes span 3 workspace packages/u,
+			/changes span 2 workspace packages/u,
+		);
+	});
+
+	it("checks the conflicts of a base merge one package at a time", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		write(files[0] ?? "", "bottom");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(files[1] ?? "", "upper");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		for (const file of files) write(file, "layer and trunk");
+		write(`${first}/src/caller.ts`, "follows the merged contract");
+		git("add", ".");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "merge main");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "--detach", "main");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "layer");
+		git("reset", "-q", "--hard", "HEAD~1");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		for (const file of files) write(file, "layer and trunk");
+		write("apps/cli/src/file.ts", "slipped in");
+		write("apps/site/src/file.ts", "slipped in");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
 		);
 	});
 
