@@ -47,10 +47,10 @@ it("reads Actions minutes through every declared GitHub billing interaction", as
 				unmatched.push(url.pathname);
 				return Response.json({ message: "unmatched" }, { status: 500 });
 			}
-			const query: Record<string, string[]> = {};
+			const query = new Map<string, string[]>();
 			for (const [name, value] of url.searchParams)
-				query[name] = [...(query[name] ?? []), value];
-			expect(query).toEqual(entry.request.query ?? {});
+				query.set(name, [...(query.get(name) ?? []), value]);
+			expect(Object.fromEntries(query)).toEqual(entry.request.query ?? {});
 			const headers = new Headers(init?.headers);
 			for (const [name, value] of Object.entries(entry.request.headers))
 				expect(headers.get(name)).toBe(value);
