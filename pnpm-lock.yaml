@@ -6779,6 +6779,9 @@ importers:
       '@hobo/iac-alchemy-rivet':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy-rivet
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
