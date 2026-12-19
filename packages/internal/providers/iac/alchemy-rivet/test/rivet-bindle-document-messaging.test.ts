@@ -382,7 +382,11 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					actorId: `${actorName}-id`,
 					actorKey: ["tenant-a"],
 					semanticDigest: storage.semanticDigest,
-					fetch: async () => new Response(null, { status: 503 }),
+					fetch: async () => {
+						throw new Error(
+							"a rejected composition must not dispatch storage requests",
+						);
+					},
 					verifyTransport: () => true,
 				},
 				maxInFlight: 2,
@@ -439,7 +443,11 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					actorId: `${actorName}-id`,
 					actorKey: ["tenant-a"],
 					semanticDigest: storage.semanticDigest,
-					fetch: async () => new Response(null, { status: 503 }),
+					fetch: async () => {
+						throw new Error(
+							"a rejected composition must not dispatch storage requests",
+						);
+					},
 					verifyTransport: () => true,
 				},
 				maxInFlight: 2,
