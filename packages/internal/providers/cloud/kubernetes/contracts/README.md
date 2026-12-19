@@ -54,9 +54,9 @@ reference for `v1`, `apps/v1` and `batch/v1` objects and `Status` failures,
 with manifests the apiserver would accept (a Job with a pod template, a CronJob
 with a schedule, a PersistentVolumeClaim with an access mode and a storage
 request). The Secret interactions carry synthetic fixture material, base64 of
-the UTF-8 bytes, so a latin1 encoding fails the body match. The immutable-spec
-and refusal cases still run against the in-test collection fake, which no pact
-records yet.
+the UTF-8 bytes, so a latin1 encoding fails the body match. The refusal, credential and
+transport-guard cases still use an in-test fake: they assert what the resolver
+refuses before or instead of an apiserver answer, which a pact does not record.
 
 | Interaction | What it pins |
 |---|---|
@@ -71,6 +71,7 @@ records yet.
 | merge-patch a rotated Secret's data | `PATCH` with `application/merge-patch+json` carrying the whole `data` map, so a dropped key is removed |
 | read a Secret whose type is not the one requested | The resolver reports the immutable `type` as drift and sends nothing |
 | delete the Secret, and delete one that is already gone | A 200 `Status` of `Success`, and a 404 that is success for a delete |
+| read a Job created from an earlier pod template, and a PersistentVolumeClaim bound at a smaller size | A spec fixed at creation that differs from the request is reported as drift and adopted; nothing is patched |
 | read, then create, a Service, a Job, a CronJob and a PersistentVolumeClaim | Each kind goes to its own API root (`/api/v1` or `/apis/batch/v1`), and a Service publishes its in-cluster DNS name |
 
 ## `provider-kubernetes-arc-runner-sets.pact.json`

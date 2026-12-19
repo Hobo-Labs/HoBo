@@ -812,6 +812,93 @@
 					"code": 404
 				}
 			}
+		},
+		{
+			"description": "read a Job created from an earlier pod template",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/jobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000008",
+						"resourceVersion": "3900",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:0.9.0"
+									}
+								]
+							}
+						},
+						"backoffLimit": 6,
+						"completions": 1,
+						"parallelism": 1
+					},
+					"status": {
+						"succeeded": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "read a PersistentVolumeClaim bound at a smaller size",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000009",
+						"resourceVersion": "3910",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						},
+						"volumeMode": "Filesystem"
+					},
+					"status": {
+						"phase": "Bound"
+					}
+				}
+			}
 		}
 	],
 	"metadata": {

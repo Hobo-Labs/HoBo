@@ -827,31 +827,50 @@ describe("immutable specs are reported, never converged", () => {
 	 * destroys data and for a Job discards a completed run.
 	 */
 	it.each([
-		[KUBERNETES_JOB_PRODUCT_ID, "service", JOBS],
-		[KUBERNETES_PVC_PRODUCT_ID, "bucket", PVCS],
+		[
+			KUBERNETES_JOB_PRODUCT_ID,
+			"service",
+			`${JOBS}/api`,
+			"read a Job created from an earlier pod template",
+			{ template: POD_TEMPLATE },
+		],
+		[
+			KUBERNETES_PVC_PRODUCT_ID,
+			"bucket",
+			`${PVCS}/api`,
+			"read a PersistentVolumeClaim bound at a smaller size",
+			{
+				accessModes: ["ReadWriteOnce"],
+				resources: { requests: { storage: "5Gi" } },
+			},
+		],
 	] as const)(
 		"reports drift on %s rather than patching it",
-		async (productId, slot, path) => {
-			const fake = fakeTransport(
-				collection(path, {
-					metadata: { name: "api", namespace: "shop" },
-					spec: { parallelism: 1 },
-				}),
-			);
+		async (productId, slot, item, live, spec) => {
+			const world = pactBackedTransport(resolverPact, {
+				lifecycle: {
+					initial: "drifted",
+					created: "drifted",
+					creates: [],
+					answers: { drifted: { [`GET ${item}`]: live } },
+					transitions: {},
+				},
+			});
 			const outcome = checked(
 				await resolverFor(productId).reconcile(
 					request({
 						slot,
 						productId,
 						logicalId: "api",
-						desired: { namespace: "shop", spec: { parallelism: 4 } },
+						desired: { namespace: "shop", spec },
 					}),
-					fake.transport,
+					world.transport,
 				),
 			);
 			expect(outcome.action).toBe("adopt");
-			expect(fake.countOf("PATCH")).toBe(0);
+			expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
 			expect(outcome.diagnostics.join(" ")).toContain("fixed at creation");
+			expectContract(world);
 		},
 	);
 });
