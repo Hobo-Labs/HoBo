@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadBindleDefinition } from "@hobo/commands";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { repoPath } from "@hobo/repo-root";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
@@ -17,7 +17,7 @@ import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 
 it("applies and destroys the embedded Yard's broker-approved local service", async () => {
 	const projectDir = await temporaryHelloBindle(
-		fileURLToPath(new URL("../../../examples/hello-bindle", import.meta.url)),
+		repoPath(import.meta.url, "examples/hello-bindle"),
 	);
 	const hoboHome = await mkdtemp(join(tmpdir(), "hobo-native-yard-"));
 	try {

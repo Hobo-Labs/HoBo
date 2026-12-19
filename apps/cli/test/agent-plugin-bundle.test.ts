@@ -3,17 +3,15 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { BitwardenClient as ShimmedBitwardenClient } from "../../agent-plugin/src/bitwarden-sdk-napi.mts";
 
-const repoRoot = fileURLToPath(
-	new URL("../../../packages/..", import.meta.url),
-);
-const bundle = path.join(repoRoot, "apps/agent-plugin/bin/hobo-mcp.mjs");
+const repository = repoRoot(import.meta.url);
+const bundle = path.join(repository, "apps/agent-plugin/bin/hobo-mcp.mjs");
 
 const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
@@ -52,7 +50,7 @@ function ensureBundle(): void {
 	}
 	const prepared =
 		Boolean(process.env.TURBO_HASH) &&
-		existsSync(path.join(repoRoot, "apps/cli/dist/bin/hobo-mcp.js"));
+		existsSync(path.join(repository, "apps/cli/dist/bin/hobo-mcp.js"));
 	const build = spawnSync(
 		prepared ? process.execPath : "pnpm",
 		prepared
@@ -63,7 +61,7 @@ function ensureBundle(): void {
 				]
 			: ["run", "agent-plugin:build"],
 		{
-			cwd: repoRoot,
+			cwd: repository,
 			encoding: "utf8",
 			env: buildEnv,
 			timeout: 300_000,
@@ -145,7 +143,7 @@ describe("agent plugin bundle", { timeout: 300_000 }, () => {
 					method: "tools/call",
 					params: {
 						name: "can-deploy",
-						arguments: { cwd: path.join(repoRoot, "apps", "relay") },
+						arguments: { cwd: path.join(repository, "apps", "relay") },
 					},
 				})}\n`,
 			);

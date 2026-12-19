@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
@@ -25,11 +26,9 @@ import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
-const bindles = fileURLToPath(
-	new URL(
-		"../../../packages/internal/core/bindles/dist/index.js",
-		import.meta.url,
-	),
+const bindles = repoPath(
+	import.meta.url,
+	"packages/internal/core/bindles/dist/index.js",
 );
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);

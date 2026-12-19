@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { defineCiPolicy } from "@hobo/ci-core";
 import { repoPath } from "@hobo/repo-root";
+import type { PactLifecycle } from "@hobo/testing-core";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
 	applyCiEnvironmentPolicy,
 	CiRelayUnresolved,
@@ -14,6 +16,11 @@ import {
 	selectCiEnvironment,
 } from "../src/project-config.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
 
 const policy = JSON.parse(
 	readFileSync(
@@ -60,6 +67,57 @@ const targets = [
 		accountId: "integration",
 	},
 ];
+
+const RELAY = loadPackagePact("control-plane-boundary.pact.json");
+const RELAY_TENANT_TOKEN = z
+	.object({
+		metadata: z.object({
+			consumerFixtures: z.object({ tokens: z.object({ tenant: z.string() }) }),
+		}),
+	})
+	.parse(
+		JSON.parse(
+			readFileSync(
+				new URL(
+					"../contracts/control-plane-boundary.pact.json",
+					import.meta.url,
+				),
+				"utf8",
+			),
+		),
+	).metadata.consumerFixtures.tokens.tenant;
+const RELAY_POLICY_REVISIONS: PactLifecycle = {
+	initial: "revision 1",
+	created: "revision 2",
+	creates: [],
+	identity: "client-supplied",
+	answers: {
+		"revision 1": {
+			"GET /ci/accounts/self/policy": "read only authenticated tenant policy",
+		},
+	},
+	transitions: { "PUT /ci/accounts/self/policy": "revision 2" },
+};
+const worlds = pactWorlds();
+const POLICY_PROVIDERS = z.array(
+	z.object({ id: z.string(), connectionRef: z.string() }).loose(),
+);
+function relayTenantInput() {
+	const source = input();
+	const tenant = profile("https://ci.example.test/", "tenant", 1_000_100);
+	tenant.policy.providers = POLICY_PROVIDERS.parse(tenant.policy.providers).map(
+		(provider) => ({ ...provider, connectionRef: "tenant" }),
+	);
+	return {
+		...source,
+		environments: { ...source.environments, integration: tenant },
+	};
+}
+const relayTargets = targets.map((target) =>
+	target.environment === "integration"
+		? { ...target, accountId: "tenant" }
+		: target,
+);
 
 describe("repository CI environment configuration", () => {
 	it("takes HoBo's CI relay for an environment that names no relayOrigin, and keeps one that does", () => {
@@ -338,7 +396,7 @@ describe("repository CI environment configuration", () => {
 	});
 
 	it("does not use declarative GitHub ingress as a credential destination or policy input", async () => {
-		const source = input();
+		const source = relayTenantInput();
 		const base = defineCiProjectConfig(source);
 		const declared = defineCiProjectConfig({
 			...source,
@@ -353,19 +411,24 @@ describe("repository CI environment configuration", () => {
 		expect(await ciEnvironmentPolicySha256(declared, "integration")).toBe(
 			await ciEnvironmentPolicySha256(base, "integration"),
 		);
+		const world = worlds.open(RELAY, RELAY_POLICY_REVISIONS);
 		const requests: string[] = [];
 		const client = createConfiguredCiRelayClient(declared, "integration", {
-			trustedTargets: targets,
-			accountToken: () => "TEST_ONLY",
-			fetch: async (url) => {
+			trustedTargets: relayTargets,
+			accountToken: () => RELAY_TENANT_TOKEN,
+			fetch: (url, init) => {
 				requests.push(String(url));
-				return Response.json({ revision: 1, account: { id: "integration" } });
+				return world.fetchImpl(url, init);
 			},
 		});
 		await client.getPolicy();
 		expect(requests).toEqual([
 			"https://ci.example.test/ci/accounts/self/policy",
 		]);
+		expect(world.calls.map(requestLine)).toEqual([
+			"GET /ci/accounts/self/policy",
+		]);
+		worlds.assertHonoured();
 	});
 
 	it("accepts the relayJobs and checks blocks relay mode reads (ADR-0183), strictly", () => {
@@ -464,14 +527,15 @@ describe("repository CI environment configuration", () => {
 	});
 
 	it("applies only the selected endpoint's policy with its observed revision", async () => {
-		const config = defineCiProjectConfig(input());
+		const config = defineCiProjectConfig(relayTenantInput());
+		const world = worlds.open(RELAY, RELAY_POLICY_REVISIONS);
 		const requests: Array<{
 			url: string;
 			method: string;
 			revision: string | null;
 			body: string;
 		}> = [];
-		const credentials = vi.fn(() => "test-account-token");
+		const credentials = vi.fn(() => RELAY_TENANT_TOKEN);
 		const send: typeof fetch = async (url, init) => {
 			const request = new Request(url, init);
 			requests.push({
@@ -480,13 +544,10 @@ describe("repository CI environment configuration", () => {
 				revision: request.headers.get("if-match"),
 				body: await request.text(),
 			});
-			return Response.json({
-				revision: request.method === "GET" ? 7 : 8,
-				account: { id: "integration" },
-			});
+			return world.fetchImpl(url, init);
 		};
 		const result = await applyCiEnvironmentPolicy(config, "integration", {
-			trustedTargets: targets,
+			trustedTargets: relayTargets,
 			accountToken: credentials,
 			fetch: send,
 			expectedPolicySha256: await ciEnvironmentPolicySha256(
@@ -494,7 +555,8 @@ describe("repository CI environment configuration", () => {
 				"integration",
 			),
 		});
-		expect(result.revision).toBe(8);
+		expect(result.revision).toBe(2);
+		expect(world.state()).toBe("revision 2");
 		expect(
 			requests.map(({ url, method, revision }) => ({ url, method, revision })),
 		).toEqual([
@@ -506,18 +568,19 @@ describe("repository CI environment configuration", () => {
 			{
 				url: "https://ci.example.test/ci/accounts/self/policy",
 				method: "PUT",
-				revision: '"7"',
+				revision: '"1"',
 			},
 		]);
 		expect(JSON.parse(requests[1]?.body ?? "")).toMatchObject({
-			accountId: "integration",
-			budget: { limitMicros: 9000 },
+			accountId: "tenant",
+			budget: { limitMicros: 1_000_100 },
 		});
 		expect(credentials).toHaveBeenCalledWith({
 			environment: "integration",
 			origin: "https://ci.example.test",
-			accountId: "integration",
+			accountId: "tenant",
 		});
+		worlds.assertHonoured();
 	});
 
 	it("refuses to write if the scoped relay account differs", async () => {
