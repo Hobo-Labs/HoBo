@@ -528,12 +528,17 @@ Pulumi adapter or live Pulumi setting takes precedence.
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
-then authenticates placement through a real `private_key_jwt` token exchange.
-Human login, agent-principal claim, and infrastructure claim remain independent.
-Infrastructure claim gates further agent management on the required key rotation;
-revocation refuses further token exchange and placement. Credentials stay in
-owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
-self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+then authenticates placement by exchanging its identity assertion through the
+authorization server's jwt-bearer grant. `identity agent claim <resource> <ref> <email>`
+starts the spec's claim ceremony and prints the claim URL and user code;
+`poll` redeems the claim token at the token endpoint. Human login,
+agent-principal claim, and infrastructure claim remain independent.
+Infrastructure claim gates further agent management on a fresh access token;
+revocation revokes the current access token and refuses further token exchange
+and placement. Credentials stay in owner-only local files.
+`test/auth-md-https.test.ts` drives the complete flow over HTTPS against a server
+that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
+rotation and revocation.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable

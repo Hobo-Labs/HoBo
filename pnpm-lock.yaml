@@ -786,6 +786,9 @@ importers:
       pg:
         specifier: 8.22.0
         version: 8.22.0
+      selfsigned:
+        specifier: ^5.5.0
+        version: 5.5.0
       undici:
         specifier: 7.29.0
         version: 7.29.0
