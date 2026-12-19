@@ -1,6 +1,6 @@
 import type { JsonObject } from "@hobo/core/json";
 import { pactBackedTransport } from "@hobo/testing-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDepotCatalogEntry } from "../src/catalog-entry.js";
 import {
 	createDepotClient,
@@ -61,15 +61,13 @@ describe("ownerDepotTokenProvider", () => {
 	});
 
 	it("never reads the token from the process environment", async () => {
-		const saved = process.env.DEPOT_PROJECT_TOKEN;
-		process.env.DEPOT_PROJECT_TOKEN = "ambient";
+		vi.stubEnv("DEPOT_PROJECT_TOKEN", "ambient");
 		try {
 			await expect(
 				ownerDepotTokenProvider(owner(() => undefined))(),
 			).rejects.toBeInstanceOf(DepotCredentialsMissingError);
 		} finally {
-			if (saved === undefined) delete process.env.DEPOT_PROJECT_TOKEN;
-			else process.env.DEPOT_PROJECT_TOKEN = saved;
+			vi.unstubAllEnvs();
 		}
 	});
 

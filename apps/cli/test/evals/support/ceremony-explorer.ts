@@ -12,8 +12,6 @@ import {
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { fileURLToPath } from "node:url";
-
 import {
 	applyEgressToProcess,
 	ceremonyProperties,
@@ -23,6 +21,7 @@ import {
 	secretStoreLocatorPath,
 	type WireMessage,
 } from "@hobo/ci";
+import { repoRoot } from "@hobo/repo-root";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { z } from "zod";
 
@@ -113,7 +112,7 @@ function scratchRootForTheExplorer(): string {
 }
 
 const SCRATCH = scratchRootForTheExplorer();
-const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 const LIVE_HOST = {
 	roots: { listChanged: true },
 	elicitation: { form: {}, url: {} },
