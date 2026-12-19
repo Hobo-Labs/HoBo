@@ -284,7 +284,7 @@ svc.start({
 
 ## Connection revocation
 
-Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection.
+Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection. Replay never moves a connection back: it ignores a line whose `seq` is not newer than the connection's, so a redelivered or stale line cannot restore an older credential reference, and a health report can only mark a connection `needs-reauth` or `expired`. Authorization or rotation makes it active again.
 
 Connection IDs and aliases share the lookup namespace. Creation and replay
 reject a new connection when its alias conflicts with an existing ID or alias,
