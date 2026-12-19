@@ -1,142 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { fromJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { GithubReleasePinSchema } from "../src/_generated/provider_github_pb.js";
 import {
-	createGithubReleaseSource,
-	type GithubReleaseSourceOptions,
-} from "../src/release-assets.js";
+	RELEASE_CDN as cdn,
+	releaseWorld as fixture,
+	releaseInteraction,
+} from "./support/release-world.js";
 
 const bytes = Uint8Array.of(0, 255, 1, 2, 3);
 const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const otherDigest = `sha256:${"a".repeat(64)}`;
-const api = "https://api.github.com/repos/north/shop";
-const cdn =
-	"https://release-assets.githubusercontent.com/github-production-release-asset/42/item";
-const release = {
-	id: 10,
-	tag_name: "v2",
-	draft: false,
-	prerelease: false,
-	immutable: true,
-	zipball_url: "unused",
-	tarball_url: "unused",
-};
-const asset = {
-	id: 72,
-	name: "site.zip",
-	state: "uploaded",
-	size: bytes.length,
-	digest,
-};
-const ref = "github-app://north/shop";
-
-function fixture(overrides: Partial<GithubReleaseSourceOptions> = {}) {
-	const token = randomUUID();
-	const signature = randomUUID();
-	const headers: string[] = [];
-	const paths: string[] = [];
-	const metadata = new Map<string, () => Response>([
-		["", () => Response.json({ id: 42, full_name: "north/shop" })],
-		[
-			"/releases?per_page=100&page=1",
-			() =>
-				Response.json([
-					release,
-					{ ...release, id: 11, draft: true },
-					{ ...release, id: 12, prerelease: true },
-				]),
-		],
-		["/releases/10", () => Response.json(release)],
-		[
-			"/releases/10/assets?per_page=100&page=1",
-			() =>
-				Response.json(
-					[
-						{ ...asset, id: 71 },
-						{ ...asset, id: 70, state: "starter" },
-					],
-					{
-						headers: {
-							Link:
-								"<" +
-								api +
-								'/releases/10/assets?per_page=100&page=2>; rel="next"',
-						},
-					},
-				),
-		],
-		["/releases/10/assets?per_page=100&page=2", () => Response.json([asset])],
-		[
-			"/releases/assets/72",
-			() => Response.redirect(`${cdn}?sig=${signature}`, 302),
-		],
-		[cdn, () => new Response(bytes)],
-	]);
-	const source = createGithubReleaseSource({
-		credentialRef: ref,
-		repositoryId: "42",
-		installationId: 90,
-		resolveInstallation: async (credentialRef) => ({
-			credentialRef,
-			installationId: 90,
-			contents: "read",
-			token,
-		}),
-		fetchImpl: async (input, init) => {
-			const url = String(input);
-			const h = new Headers(init?.headers);
-			headers.push(
-				[
-					init?.method,
-					init?.redirect,
-					h.get("accept"),
-					h.get("authorization") === null
-						? "anonymous"
-						: h.get("authorization") === `Bearer ${token}`
-							? "installation"
-							: "other",
-				].join(" "),
-			);
-			const path =
-				url === `${cdn}?sig=${signature}`
-					? cdn
-					: url.startsWith(api)
-						? url.slice(api.length)
-						: "unexpected";
-			paths.push(path);
-			return metadata.get(path)?.() ?? new Response(null, { status: 404 });
-		},
-		...overrides,
-	});
-	const written: number[] = [];
-	const outcomes: string[] = [];
-	function sink() {
-		return new WritableStream<Uint8Array>({
-			write(chunk) {
-				written.push(...chunk);
-			},
-			abort() {
-				outcomes.push("aborted");
-			},
-			close() {
-				outcomes.push("committed");
-			},
-		});
-	}
-	return {
-		source,
-		paths,
-		headers,
-		metadata,
-		signature,
-		token,
-		written,
-		outcomes,
-		sink,
-	};
-}
+const assetsPage1 = "/releases/10/assets?per_page=100&page=1";
+const assetsPage2 = "/releases/10/assets?per_page=100&page=2";
+const binary = "/releases/assets/72";
 
 describe("GitHub Release asset reader", () => {
 	it("resolves a unique uploaded ID across pages and reads it with a credential-free second hop", async () => {
@@ -161,8 +38,9 @@ describe("GitHub Release asset reader", () => {
 			},
 			digest,
 		});
-		f.metadata.set("/releases?per_page=100&page=1", () =>
-			Response.json([{ ...release, id: 99 }]),
+		f.answer(
+			"/releases?per_page=100&page=1",
+			"List releases after release 10 left the first page",
 		);
 		await expect(f.source.stream(pin, f.sink())).resolves.toEqual(pin);
 		expect(f.written).toEqual([...bytes]);
@@ -176,13 +54,10 @@ describe("GitHub Release asset reader", () => {
 		]);
 		expect(JSON.stringify(pin)).not.toContain(f.signature);
 		expect(JSON.stringify(pin)).not.toContain(f.token);
+		f.assertPactHonoured();
 	});
 	it("excludes generated archives and opts in to draft and prerelease records independently", async () => {
 		const f = fixture({ includePrereleases: true, includeDrafts: true });
-		for (const id of [11, 12])
-			f.metadata.set(`/releases/${id}/assets?per_page=100&page=1`, () =>
-				Response.json([{ ...asset, id }]),
-			);
 		expect((await f.source.list()).map((a) => a.assetId)).toEqual([
 			"71",
 			"72",
@@ -192,6 +67,7 @@ describe("GitHub Release asset reader", () => {
 		await expect(
 			f.source.select({ name: "Source code (zip)" }),
 		).rejects.toMatchObject({ code: "SOURCE_PENDING" });
+		f.assertPactHonoured();
 	});
 	it("requires the configured authorized installation and the repository's immutable identity", async () => {
 		for (const wrong of [
@@ -212,12 +88,14 @@ describe("GitHub Release asset reader", () => {
 				code: "WRONG_TARGET",
 			});
 			expect(f.paths).toEqual([]);
+			f.assertPactHonoured();
 		}
 		const f = fixture({ repositoryId: "777" });
 		await expect(f.source.list()).rejects.toMatchObject({
 			code: "WRONG_TARGET",
 		});
 		expect(f.paths).toEqual([""]);
+		f.assertPactHonoured();
 	});
 	it("requires current independent evidence for mutable or digestless assets", async () => {
 		let trusted = false;
@@ -225,9 +103,7 @@ describe("GitHub Release asset reader", () => {
 			trustedEvidence: async () =>
 				trusted ? { digest, evidenceRef: otherDigest } : undefined,
 		});
-		f.metadata.set("/releases/10", () =>
-			Response.json({ ...release, immutable: false }),
-		);
+		f.answer("/releases/10", "Read a mutable release by numeric ID");
 		const selector = { releaseId: "10", assetId: "72" };
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "UNTRUSTED_PUBLISHER",
@@ -240,83 +116,83 @@ describe("GitHub Release asset reader", () => {
 			code: "UNTRUSTED_PUBLISHER",
 		});
 		expect(f.written).toEqual([]);
-		f.metadata.set("/releases/10", () => Response.json(release));
-		f.metadata.set("/releases/10/assets?per_page=100&page=1", () =>
-			Response.json([{ ...asset, digest: null }]),
-		);
+		f.answer("/releases/10", "Read the release by numeric ID");
+		f.answer(assetsPage1, "Read an uploaded asset without a digest");
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "UNTRUSTED_PUBLISHER",
 		});
 		trusted = true;
 		expect((await f.source.select(selector)).digest).toBe(digest);
+		f.assertPactHonoured();
 	});
 	it("never substitutes a new upload with the same name", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		f.metadata.set("/releases/10/assets?per_page=100&page=2", () =>
-			Response.json([{ ...asset, id: 73 }]),
+		f.answer(
+			assetsPage2,
+			"Read the second page after a same-name upload replaced asset 72",
 		);
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 		});
 		expect(f.paths.some((p) => p.startsWith("/releases/assets/"))).toBe(false);
+		f.assertPactHonoured();
 	});
 	it("reacquires an expired redirect only once from the exact ID and reports bounded retry hints", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		let count = 0;
-		f.metadata.set(cdn, () =>
-			++count === 1 ? new Response(null, { status: 403 }) : new Response(bytes),
+		f.answer(
+			cdn,
+			"Download the binary from an expired signed URL",
+			"Download the binary from the signed URL",
 		);
 		await f.source.stream(pin, f.sink());
 		expect(f.paths.filter((p) => p === "/releases/assets/72")).toHaveLength(2);
-		for (const status of [404, 429]) {
-			f.metadata.set(
-				"/releases/assets/72",
-				() => new Response(null, { status, headers: { "retry-after": "30" } }),
-			);
+		for (const description of [
+			"Request a binary that is not visible yet",
+			"Request a binary while rate limited for thirty seconds",
+		]) {
+			f.answer(binary, description);
 			await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 				code: "SOURCE_PENDING",
 				retryAfterMs: 30000,
 			});
 		}
 		expect(f.outcomes).toEqual(["committed", "aborted", "aborted"]);
+		f.assertPactHonoured();
 	});
 	it("does not commit truncated, oversized, altered or misdeclared binary content", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		for (const response of [
-			new Response(bytes.slice(1)),
-			new Response(new Uint8Array(6)),
-			new Response(new Uint8Array(5)),
-			new Response(bytes, { headers: { "content-length": "4" } }),
+		for (const description of [
+			"Stream a truncated binary directly",
+			"Stream an oversized binary directly",
+			"Stream an altered binary directly",
+			"Stream a binary that declares a shorter length",
 		]) {
-			f.metadata.set("/releases/assets/72", () => response);
+			f.answer(binary, description);
 			await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 				code: "INTEGRITY_MISMATCH",
 			});
 		}
 		expect(f.outcomes).toEqual(Array(4).fill("aborted"));
+		f.assertPactHonoured();
 	});
 	it("refuses unapproved redirects, suppresses remote errors and obeys cancellation", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		for (const location of [
-			"https://example.org/file",
-			"https://objects.githubusercontent.com/foreign",
-			"http://release-assets.githubusercontent.com/github-production-release-asset/42/a",
+		for (const description of [
+			"Request a binary redirected to an unrelated host",
+			"Request a binary redirected to a foreign object store path",
+			"Request a binary redirected over plain http",
 		]) {
-			f.metadata.set("/releases/assets/72", () =>
-				Response.redirect(`${location}?sig=${f.signature}`),
-			);
+			f.answer(binary, description);
 			await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 				code: "WRONG_TARGET",
 			});
 			expect(f.paths.at(-1)).toBe("/releases/assets/72");
 		}
-		f.metadata.set("/releases/assets/72", () => {
-			throw new Error(f.signature + f.token);
-		});
+		f.failNext(binary, new Error(f.signature + f.token));
 		await expect(f.source.stream(pin, f.sink())).rejects.toThrow(
 			/^SOURCE_PENDING$/u,
 		);
@@ -325,6 +201,7 @@ describe("GitHub Release asset reader", () => {
 			f.source.stream(pin, f.sink(), AbortSignal.abort()),
 		).rejects.toMatchObject({ code: "CANCELLED" });
 		expect(f.paths).toHaveLength(before);
+		f.assertPactHonoured();
 	});
 
 	it("refuses an over-limit download, inconsistent independent evidence and a changed pin before sending bytes", async () => {
@@ -340,9 +217,7 @@ describe("GitHub Release asset reader", () => {
 		await expect(
 			f.source.stream({ ...pin, digest: otherDigest }, f.sink()),
 		).rejects.toMatchObject({ code: "INTEGRITY_MISMATCH" });
-		f.metadata.set("/releases/10/assets?per_page=100&page=1", () =>
-			Response.json([{ ...asset, size: 512 * 1024 * 1024 + 1 }]),
-		);
+		f.answer(assetsPage1, "Read an uploaded asset over the download limit");
 		await expect(f.source.select(selector)).rejects.toMatchObject({
 			code: "LIMIT_EXCEEDED",
 		});
@@ -356,31 +231,20 @@ describe("GitHub Release asset reader", () => {
 		await expect(other.source.select(selector)).rejects.toMatchObject({
 			code: "INTEGRITY_MISMATCH",
 		});
+		f.assertPactHonoured();
+		other.assertPactHonoured();
 	});
 	it("limits signed URL refreshes and aborts staging on cancellation during a body read", async () => {
 		const f = fixture();
 		const pin = await f.source.select({ assetId: "72" });
-		f.metadata.set(cdn, () => new Response(null, { status: 403 }));
+		f.answer(cdn, "Download the binary from an expired signed URL");
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 		});
 		expect(f.paths.filter((path) => path === cdn)).toHaveLength(2);
 		const controller = new AbortController();
-		let cancelled = false;
-		f.metadata.set(
-			cdn,
-			() =>
-				new Response(
-					new ReadableStream<Uint8Array>({
-						start(control) {
-							control.enqueue(bytes.slice(0, 2));
-						},
-						cancel() {
-							cancelled = true;
-						},
-					}),
-				),
-		);
+		f.answer(cdn, "Download the binary from the signed URL");
+		f.stallAfter(cdn, 2);
 		const sink = new WritableStream<Uint8Array>({
 			write() {
 				controller.abort();
@@ -392,59 +256,31 @@ describe("GitHub Release asset reader", () => {
 		await expect(
 			f.source.stream(pin, sink, controller.signal),
 		).rejects.toMatchObject({ code: "CANCELLED" });
-		expect(cancelled).toBe(true);
+		expect(f.cancelled()).toBe(true);
 		expect(f.outcomes).toEqual(["aborted", "aborted"]);
+		f.assertPactHonoured();
 	});
 	it("replays the GitHub release pact and returns only the retry decision", async () => {
-		const pact: {
-			interactions: {
-				request: {
-					method: string;
-					path: string;
-					query?: string;
-					headers: Record<string, string>;
-				};
-				response: {
-					status: number;
-					headers: Record<string, string>;
-					body: object;
-				};
-			}[];
-		} = JSON.parse(
-			readFileSync(
-				new URL(
-					"../contracts/provider-github-releases.pact.json",
-					import.meta.url,
-				),
-				"utf8",
-			),
-		);
-		const requests: (typeof pact.interactions)[number]["request"][] = [];
-		const f = fixture({
-			fetchImpl: async (input, init) => {
-				const url = new URL(String(input));
-				const headers = new Headers(init?.headers);
-				const interaction = pact.interactions[requests.length];
-				requests.push({
-					method: init?.method ?? "GET",
-					path: url.pathname,
-					...(url.search ? { query: url.search.slice(1) } : undefined),
-					headers: {
-						accept: headers.get("accept") ?? "",
-						"x-github-api-version": headers.get("x-github-api-version") ?? "",
-					},
-				});
-				if (!interaction) return new Response(null, { status: 500 });
-				const { status, headers: responseHeaders, body } = interaction.response;
-				return Response.json(body, { status, headers: responseHeaders });
-			},
-		});
-		const pin = await fixture().source.select({ assetId: "72" });
+		const rateLimited = [
+			"Read the repository identity",
+			"Read the release by numeric ID",
+			"Read uploaded assets",
+			"Request the selected binary",
+		];
+		const f = fixture();
+		f.answer(assetsPage1, "Read uploaded assets");
+		f.answer(binary, "Request the selected binary");
+		const selecting = fixture();
+		const pin = await selecting.source.select({ assetId: "72" });
 		await expect(f.source.stream(pin, f.sink())).rejects.toMatchObject({
 			code: "SOURCE_PENDING",
 			retryAfterMs: 45000,
 		});
-		expect(requests).toEqual(pact.interactions.map((i) => i.request));
+		expect(f.calls()).toEqual(
+			rateLimited.map((description) => releaseInteraction(description).request),
+		);
 		expect(f.outcomes).toEqual(["aborted"]);
+		f.assertPactHonoured();
+		selecting.assertPactHonoured();
 	});
 });
