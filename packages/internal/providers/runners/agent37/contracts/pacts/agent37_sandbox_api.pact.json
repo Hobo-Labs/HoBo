@@ -1,0 +1,195 @@
+{
+	"consumer": { "name": "ProviderAgent37Client" },
+	"provider": { "name": "Agent37SandboxApi" },
+	"interactions": [
+		{
+			"description": "client lists the workspace's instances",
+			"request": {
+				"method": "GET",
+				"path": "/v1/instances",
+				"headers": { "Authorization": "Bearer <runtime-api-key>" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"data": [
+						{
+							"id": "pa37fixt01",
+							"status": "running",
+							"status_reason": null,
+							"template": "agent37-ubuntu",
+							"template_revision": null,
+							"image_ref": "ghcr.io/agent37-platform/ubuntu:2026.10.05a",
+							"image_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+							"type": "vm",
+							"region": "us",
+							"mount_path": "/root",
+							"resources": { "cpu": 2, "memory": 4, "disk": 20 },
+							"url": "https://pa37fixt01.agent37.app",
+							"domain_urls": [],
+							"public_ports": [],
+							"name": "hobo-a37-fixture",
+							"metadata": { "hobo": "ci" },
+							"auto_sleep": false,
+							"idle_timeout_seconds": 900,
+							"network": "allow-all",
+							"past_due": false,
+							"created": 1781222400
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "a revoked bearer key is refused",
+			"request": {
+				"method": "GET",
+				"path": "/v1/instances",
+				"headers": { "Authorization": "Bearer <revoked-runtime-api-key>" }
+			},
+			"response": {
+				"status": 401,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"error": {
+						"code": "invalid_api_key",
+						"message": "The sk_live_ Bearer key is missing, malformed, or revoked."
+					}
+				}
+			}
+		},
+		{
+			"description": "client deletes an instance",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/instances/pa37fixt01",
+				"headers": { "Authorization": "Bearer <runtime-api-key>" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": { "id": "pa37fixt01", "deleted": true }
+			}
+		},
+		{
+			"description": "client deletes a webhook",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/webhooks/k3fixt0001",
+				"headers": { "Authorization": "Bearer <runtime-api-key>" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": { "id": "k3fixt0001", "deleted": true }
+			}
+		},
+		{
+			"description": "a create no host can fit is refused with no_capacity",
+			"request": {
+				"method": "POST",
+				"path": "/v1/instances",
+				"headers": {
+					"Authorization": "Bearer <runtime-api-key>",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"template": "agent37-ubuntu",
+					"type": "performance",
+					"region": "ap-south",
+					"resources": { "cpu": 64, "memory": 512, "disk": 1000 }
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"error": {
+						"code": "no_capacity",
+						"message": "No host can fit the requested shape right now. Retry with backoff or pick a smaller shape."
+					}
+				}
+			}
+		},
+		{
+			"description": "a named exec past the concurrent command limit answers try_again",
+			"request": {
+				"method": "POST",
+				"path": "/v1/instances/pa37fixt01/exec",
+				"headers": {
+					"X-Agent37-Key": "<runtime-api-key>",
+					"Content-Type": "application/json"
+				},
+				"body": { "command": "printf busy", "name": "prepare-lease" }
+			},
+			"response": {
+				"status": 503,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"error": {
+						"code": "try_again",
+						"message": "This instance is already running 48 commands. Retry with backoff."
+					}
+				}
+			}
+		},
+		{
+			"description": "an unnamed exec past the concurrent command limit answers try_again",
+			"request": {
+				"method": "POST",
+				"path": "/v1/instances/pa37fixt01/exec",
+				"headers": {
+					"X-Agent37-Key": "<runtime-api-key>",
+					"Content-Type": "application/json"
+				},
+				"body": { "command": "printf busy" }
+			},
+			"response": {
+				"status": 503,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"error": {
+						"code": "try_again",
+						"message": "This instance is already running 48 commands. Retry with backoff."
+					}
+				}
+			}
+		},
+		{
+			"description": "client runs a synchronous exec on the sandbox plane",
+			"request": {
+				"method": "POST",
+				"path": "/v1/instances/pa37fixt01/exec",
+				"headers": {
+					"X-Agent37-Key": "<runtime-api-key>",
+					"Content-Type": "application/json"
+				},
+				"body": { "command": "node --version" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "Content-Type": "application/json" },
+				"body": {
+					"exit_code": 0,
+					"stdout": "v24.2.0\n",
+					"stderr": "",
+					"truncated": false
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": { "version": "3.0.0" },
+		"sources": [
+			"https://www.agent37.com/docs/agents-api/instances/list.md",
+			"https://www.agent37.com/docs/agents-api/instances/object.md",
+			"https://www.agent37.com/docs/agents-api/instances/delete.md",
+			"https://www.agent37.com/docs/agents-api/instances/create.md",
+			"https://www.agent37.com/docs/agents-api/exec.md",
+			"https://www.agent37.com/docs/agents-api/webhooks.md",
+			"https://www.agent37.com/docs/agents-api/errors.md"
+		],
+		"checked": "2026-12-19"
+	}
+}

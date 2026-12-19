@@ -69,9 +69,11 @@ function command(
 			"local CI requires a POSIX host for process-group cancellation",
 		);
 	const cwd = resolve(options.cwd);
-	const turboPath =
+	const turboPath = resolve(
+		cwd,
 		options.turboPath ??
-		createRequire(resolve(cwd, "package.json")).resolve("turbo/bin/turbo");
+			createRequire(resolve(cwd, "package.json")).resolve("turbo/bin/turbo"),
+	);
 	return new Promise((resolveResult, reject) => {
 		const child = spawn(process.execPath, [turboPath, ...args], {
 			cwd,

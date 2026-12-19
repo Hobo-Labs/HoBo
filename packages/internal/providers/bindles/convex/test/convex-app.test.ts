@@ -1,7 +1,6 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { bindle } from "@hobo/bindles";
 import { must } from "@hobo/core/total-access";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	convexApp,
@@ -10,10 +9,7 @@ import {
 	isConvexWebAppAnnotation,
 } from "../src/index.js";
 
-const REPO_ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../../../../..",
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 
 describe("@hobo/bindles-convex", () => {
 	it("convexApp(root) is a thin marker; bindle attaches webapp annotation", () => {
