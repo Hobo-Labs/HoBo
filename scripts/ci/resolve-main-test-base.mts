@@ -4,16 +4,23 @@ import { asObject, asText, parseJson } from "./runner-routing.mts";
 
 export function commitExists(rev: string): boolean {
 	return (
-		spawnSync("git", ["cat-file", "-e", `${rev}^{commit}`], { stdio: "ignore" })
-			.status === 0
+		spawnSync(
+			"git",
+			["cat-file", "-e", "--end-of-options", `${rev}^{commit}`],
+			{ stdio: "ignore" },
+		).status === 0
 	);
 }
 
 export function isAncestor(ancestor: string, commit: string): boolean {
 	return (
-		spawnSync("git", ["merge-base", "--is-ancestor", ancestor, commit], {
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["merge-base", "--is-ancestor", "--end-of-options", ancestor, commit],
+			{
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 
@@ -101,10 +108,14 @@ export function resolveMainTestBase(input: {
 	if (before && before !== "0".repeat(40) && commitExists(before)) {
 		return { base: before, source: "push-before" };
 	}
-	const parent = spawnSync("git", ["rev-parse", `${head}^`], {
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "ignore"],
-	}).stdout.trim();
+	const parent = spawnSync(
+		"git",
+		["rev-parse", "--verify", "--end-of-options", `${head}^`],
+		{
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		},
+	).stdout.trim();
 	if (parent && commitExists(parent)) {
 		return { base: parent, source: "head-parent" };
 	}

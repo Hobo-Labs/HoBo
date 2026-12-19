@@ -1,4 +1,4 @@
-import { verifyVercelOidcToken } from "@vercel/oidc";
+import { type JsonWebKeySet, verifyJwt } from "@hobo/fleet-core/keys";
 import { z } from "zod";
 import {
 	type BitwardenBinding,
@@ -11,11 +11,45 @@ import { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
 const headers = { "Cache-Control": "private, no-store", Vary: "Authorization" };
 const refuse = (status: number) => new Response(null, { status, headers });
 const lifetimeSeconds = 7200;
+const VERCEL_JWKS = "https://oidc.vercel.com/.well-known/jwks";
+const JWKS_TTL_MS = 600_000;
+const JWKS_REFRESH_MS = 60_000;
+const KeySet = z.object({
+	keys: z.array(z.record(z.string(), z.json())).min(1).max(32),
+});
 
-function singleUse() {
+async function fetchVercelJwks(): Promise<JsonWebKeySet> {
+	const response = await fetch(VERCEL_JWKS, {
+		headers: { accept: "application/json" },
+		redirect: "error",
+		signal: AbortSignal.timeout(5000),
+	});
+	if (!response.ok) throw new Error("Vercel JWKS unavailable");
+	return KeySet.parse(await response.json());
+}
+
+function cachedJwks(
+	load: () => Promise<JsonWebKeySet>,
+	now: () => number,
+): (refresh: boolean) => Promise<JsonWebKeySet> {
+	let cached: Readonly<{ keys: JsonWebKeySet; at: number }> | undefined;
+	return async (refresh) => {
+		const at = now();
+		if (
+			cached &&
+			at - cached.at < JWKS_TTL_MS &&
+			(!refresh || at - cached.at < JWKS_REFRESH_MS)
+		)
+			return cached.keys;
+		cached = { keys: await load(), at };
+		return cached.keys;
+	};
+}
+
+function singleUse(clock: () => number) {
 	const used = new Map<string, number>();
 	return (id: string, expires: number) => {
-		const now = Date.now() / 1000;
+		const now = clock() / 1000;
 		if (expires <= now || used.has(id)) return false;
 		if (used.size >= 16384) {
 			for (const [key, until] of used) if (until <= now) used.delete(key);
@@ -31,15 +65,8 @@ export function createBitwardenProjection(
 		binding: BitwardenBinding;
 		deploymentId: string;
 		read: () => Promise<Readonly<Record<string, string>>>;
-		verify?: (
-			token: string,
-			options: NonNullable<Parameters<typeof verifyVercelOidcToken>[1]>,
-		) => Promise<
-			Pick<
-				Awaited<ReturnType<typeof verifyVercelOidcToken>>,
-				"payload" | "protectedHeader"
-			>
-		>;
+		jwks?: () => Promise<JsonWebKeySet>;
+		now?: () => number;
 		signal?: AbortSignal;
 	}>,
 ) {
@@ -57,23 +84,27 @@ export function createBitwardenProjection(
 		"environment",
 		binding.environment,
 	].join(":");
-	const verify = options.verify ?? verifyVercelOidcToken;
-	const consume = singleUse();
+	const now = options.now ?? Date.now;
+	const keySet = cachedJwks(options.jwks ?? fetchVercelJwks, now);
+	const consume = singleUse(now);
 	let inFlight = 0;
 	const authorize = async (token: string) => {
-		const { payload: p, protectedHeader } = await verify(token, {
-			projectId: binding.vercelProjectId,
-			ownerId: binding.vercelTeamId,
-			environment: binding.environment,
+		const policy = {
 			algorithms: ["RS256"],
 			issuer,
 			audience,
-			subject,
-			requiredClaims: ["iat", "exp", "nbf", "jti"],
-			maxTokenAge: lifetimeSeconds,
-		});
+			now,
+			requireNotBefore: true,
+		} as const;
+		let verified = verifyJwt(token, await keySet(false), policy);
+		if (!verified.ok && verified.error.detail?.reason === "kid")
+			verified = verifyJwt(token, await keySet(true), policy);
+		if (!verified.ok) return;
+		const p = verified.value.payload;
+		const issuedAt = p.iat;
 		if (
-			!protectedHeader.kid ||
+			verified.value.kid === undefined ||
+			p.sub !== subject ||
 			p.aud !== audience ||
 			p.owner_id !== binding.vercelTeamId ||
 			p.project_id !== binding.vercelProjectId ||
@@ -81,17 +112,15 @@ export function createBitwardenProjection(
 			p.deployment_id !== deploymentId ||
 			p.owner !== binding.vercelTeamSlug ||
 			p.project !== binding.vercelProjectName ||
-			p.exp === undefined ||
-			p.iat === undefined ||
-			p.exp - p.iat > lifetimeSeconds ||
-			p.jti === undefined ||
-			!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(
-				p.jti,
-			) ||
-			!consume(p.jti, p.exp)
+			!Number.isInteger(issuedAt) ||
+			verified.value.expiresAtSeconds - Number(issuedAt) > lifetimeSeconds ||
+			Number(issuedAt) > now() / 1000 ||
+			now() / 1000 - Number(issuedAt) > lifetimeSeconds ||
+			!z.uuidv4().safeParse(p.jti).success ||
+			!consume(String(p.jti), verified.value.expiresAtSeconds)
 		)
 			return;
-		return p.exp;
+		return verified.value.expiresAtSeconds;
 	};
 	return async (request: Request): Promise<Response> => {
 		if (
@@ -111,11 +140,7 @@ export function createBitwardenProjection(
 			if (!expires) return refuse(403);
 			if (signal?.aborted || request.signal.aborted) return refuse(503);
 			const source = await read();
-			if (
-				signal?.aborted ||
-				request.signal.aborted ||
-				Date.now() >= expires * 1000
-			)
+			if (signal?.aborted || request.signal.aborted || now() >= expires * 1000)
 				return refuse(503);
 			const entries: Record<string, string> = {};
 			for (const key of RELAY_RUNTIME_CONFIG_KEYS) {
