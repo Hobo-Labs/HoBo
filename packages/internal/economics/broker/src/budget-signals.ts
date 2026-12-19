@@ -78,7 +78,7 @@ export interface BudgetSignalFold {
 	signals: BudgetSignal[];
 }
 
-function sameIdentity(
+export function sameIdentity(
 	value: JsonValue | undefined,
 	identity: BudgetScopeIdentity,
 ): boolean {

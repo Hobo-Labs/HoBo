@@ -99,6 +99,11 @@ export interface WorkflowRun {
 	readonly htmlUrl: string;
 }
 
+export interface DispatchedWorkflowRun {
+	readonly id: number;
+	readonly htmlUrl: string;
+}
+
 export interface GithubActionsClientOptions {
 	// The repository the workflows live in.
 	readonly owner: string;
@@ -114,6 +119,9 @@ export interface GithubActionsClientOptions {
 export interface GithubActionsClient {
 	// Fire a workflow_dispatch (204 on success).
 	dispatchWorkflow(input: WorkflowDispatchInput): Promise<void>;
+	dispatchWorkflowRun(
+		input: WorkflowDispatchInput,
+	): Promise<DispatchedWorkflowRun>;
 	// The newest workflow_dispatch run of a workflow (undefined when none yet).
 	findDispatchedRun(workflow: string): Promise<WorkflowRun | undefined>;
 	// A single run by id — polled until `status === "completed"`.
@@ -163,7 +171,8 @@ export function createGithubActionsClient(
 ): GithubActionsClient {
 	const transport = options.fetch ?? globalFetch;
 	const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
-	const repoBase = `${baseUrl}/repos/${options.owner}/${options.repo}`;
+	const owner = encodeURIComponent(options.owner);
+	const repoBase = `${baseUrl}/repos/${owner}/${encodeURIComponent(options.repo)}`;
 
 	async function headers(): Promise<Record<string, string>> {
 		const token = await options.token();
@@ -223,6 +232,30 @@ export function createGithubActionsClient(
 			);
 		},
 
+		async dispatchWorkflowRun(input) {
+			const url = `${repoBase}/actions/workflows/${encodeURIComponent(input.workflow)}/dispatches`;
+			const response = await request(
+				"POST",
+				url,
+				JSON.stringify({
+					ref: input.ref,
+					inputs: input.inputs ?? {},
+					return_run_details: true,
+				}),
+			);
+			const details = response.status === 200 ? await response.json() : null;
+			if (!isJsonObject(details) || !isJsonNumber(details.workflow_run_id)) {
+				throw new GithubApiError(
+					`runner-github: POST ${url} answered ${response.status} without a workflow_run_id, so the dispatched run cannot be identified`,
+					response.status,
+				);
+			}
+			return {
+				id: details.workflow_run_id,
+				htmlUrl: isJsonString(details.html_url) ? details.html_url : "",
+			};
+		},
+
 		async findDispatchedRun(workflow) {
 			const response = await request(
 				"GET",
@@ -248,7 +281,7 @@ export function createGithubActionsClient(
 		async latestContainerDigest(packageName) {
 			const response = await request(
 				"GET",
-				`${baseUrl}/orgs/${options.owner}/packages/container/${encodeURIComponent(packageName)}/versions?per_page=1`,
+				`${baseUrl}/orgs/${owner}/packages/container/${encodeURIComponent(packageName)}/versions?per_page=1`,
 			);
 			const versions = await response.json();
 			const first = isJsonArray(versions) ? versions[0] : undefined;

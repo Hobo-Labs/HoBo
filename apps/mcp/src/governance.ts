@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { checkObservationPage } from "./_generated/cue/mcp_observations/parse.js";
 import type {
-	Observation,
+	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
 import type { AuthContext } from "./auth.js";
 import type { HoboMcpServer } from "./server.js";
 
-function finding(source: ObservationSource, row: Observation, now: number) {
+function finding(source: ObservationSource, row: ObservationRow, now: number) {
 	if (row.observedAtMs > now) return;
 	if (
 		source === "governance-approvals" &&

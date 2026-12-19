@@ -12,7 +12,7 @@ import {
 } from "@hobo/core";
 import { parseJsonObject, parseJsonValue } from "@hobo/core/json";
 import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { tryParseSecretRef } from "@hobo/secrets-locators";
 import type { VercelResolverOptions } from "./resolvers.js";
 
 // public-contract: versioned attach-only Vercel Sandbox host product identifier.
@@ -213,11 +213,8 @@ export async function preflightVercelSandboxHost(
 	const expected = scope(input);
 	if (options.teamId !== expected.teamId)
 		return refuse("Sandbox host differs from the verified Vercel team");
-	try {
-		parseSecretRef(input.credentialRef);
-	} catch {
+	if (tryParseSecretRef(input.credentialRef) === undefined)
 		return refuse("Sandbox provider credential must be a custody locator");
-	}
 	let token: string;
 	try {
 		token = await options.resolveCredential(input.credentialRef);

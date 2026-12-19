@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { defaultShards, type LintEngine } from "./lint-cache.mts";
@@ -37,8 +38,15 @@ function findingsByFile(pattern: RegExp, root?: string) {
 	};
 }
 
+export function oxlintCommand(root: string): readonly string[] {
+	const entry = path.join(root, "node_modules", "oxlint", "bin", "oxlint");
+	return existsSync(entry)
+		? [process.execPath, entry]
+		: [path.join(root, "node_modules", ".bin", "oxlint")];
+}
+
 export function slopEngine(
-	oxlint: string,
+	oxlint: readonly string[],
 	files: readonly string[],
 ): LintEngine {
 	return {
@@ -54,7 +62,7 @@ export function slopEngine(
 		crossFile: false,
 		shards: defaultShards(),
 		command: (files) => [
-			oxlint,
+			...oxlint,
 			"--format=unix",
 			"--threads=1",
 			"--deny-warnings",
@@ -67,11 +75,37 @@ export function slopEngine(
 	};
 }
 
+export function biomeBinary(
+	root: string,
+	platform: string = process.platform,
+	arch: string = process.arch,
+): string {
+	const launcher = path.join(root, "node_modules", ".bin", "biome");
+	const override = process.env.BIOME_BINARY;
+	if (override !== undefined && override !== "") return override;
+	const manifest = path.join(
+		root,
+		"node_modules",
+		"@biomejs",
+		"biome",
+		"package.json",
+	);
+	if (!existsSync(manifest)) return launcher;
+	const resolve = createRequire(realpathSync(manifest)).resolve;
+	const executable = platform === "win32" ? "biome.exe" : "biome";
+	for (const variant of [`${platform}-${arch}`, `${platform}-${arch}-musl`]) {
+		try {
+			return resolve(`@biomejs/cli-${variant}/${executable}`);
+		} catch {}
+	}
+	return launcher;
+}
+
 export function biomeEngine(
 	root: string,
 	files: readonly string[],
 ): LintEngine {
-	const biome = path.join(root, "node_modules", ".bin", "biome");
+	const biome = biomeBinary(root);
 	const configs = files.filter((file) => BIOME_CONFIG.test(file));
 	const projectScoped = configs.some((config) => {
 		const absolute = path.join(root, config);
@@ -113,7 +147,7 @@ export const ENGINES = new Map([
 	[
 		"slop",
 		(root: string, files: readonly string[]) =>
-			slopEngine(path.join(root, "node_modules", ".bin", "oxlint"), files),
+			slopEngine(oxlintCommand(root), files),
 	],
 	["biome", biomeEngine],
 ]);

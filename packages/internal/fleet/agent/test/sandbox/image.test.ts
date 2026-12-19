@@ -6,14 +6,20 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PathEscapeError } from "@hobo/core/contained-path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+	applyWhiteouts,
 	createRegistryImageStore,
+	type LayerMember,
 	parseImageReference,
+	parseLayerListing,
+	prepareLayer,
 } from "../../src/sandbox/image.js";
 
 const root = mkdtempSync(join(tmpdir(), "hobo-l38-image-"));
@@ -274,5 +280,225 @@ describe("createRegistryImageStore", () => {
 		await expect(
 			store.rootfs("registry.example/library/tool:1.0"),
 		).rejects.toThrow(/linux\/riscv64/u);
+	});
+});
+
+describe("prepareLayer", () => {
+	const members = (...names: string[]): LayerMember[] =>
+		names.map((name) => ({ name, hardlinkTarget: undefined }));
+
+	function rootfsBesideVictim(name: string) {
+		const base = join(root, `prepare-${name}`);
+		const unpacked = join(base, "work", "rootfs");
+		const victim = join(base, "victim");
+		mkdirSync(join(unpacked, "usr", "lib"), { recursive: true });
+		mkdirSync(victim, { recursive: true });
+		writeFileSync(join(victim, "keep"), "host");
+		writeFileSync(join(unpacked, "usr", "lib", "old"), "old");
+		return { unpacked, victim };
+	}
+
+	it("clears an opaque directory inside the rootfs, also through an in-rootfs symlink", () => {
+		const { unpacked } = rootfsBesideVictim("inside");
+		symlinkSync("usr/lib", join(unpacked, "lib"));
+		prepareLayer(unpacked, members("./", "./lib/", "./lib/.wh..wh..opq"));
+		expect(existsSync(join(unpacked, "usr", "lib", "old"))).toBe(false);
+		expect(existsSync(join(unpacked, "usr", "lib"))).toBe(true);
+	});
+
+	it.each([
+		["a/../../../victim/.wh..wh..opq"],
+		["../victim/keep"],
+		["/etc/passwd"],
+	])("refuses the member %s before touching the host", (member) => {
+		const { unpacked, victim } = rootfsBesideVictim(
+			`dotdot-${createHash("sha256").update(member).digest("hex").slice(0, 8)}`,
+		);
+		expect(() => prepareLayer(unpacked, members(member))).toThrow(
+			PathEscapeError,
+		);
+		expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
+	});
+
+	it.each([["x/.wh..wh..opq"], ["x/planted"]])(
+		"refuses %s under an earlier layer's symlink out of the rootfs",
+		(member) => {
+			const { unpacked, victim } = rootfsBesideVictim(
+				`symlink-${member.length}`,
+			);
+			symlinkSync(victim, join(unpacked, "x"));
+			expect(() => prepareLayer(unpacked, members(member))).toThrow(
+				expect.objectContaining({ reason: "symlink-escape" }),
+			);
+			expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
+		},
+	);
+	it("refuses a hardlink whose target passes through an earlier layer's symlink out of the rootfs", () => {
+		const { unpacked, victim } = rootfsBesideVictim("hardlink");
+		symlinkSync(victim, join(unpacked, "x"));
+		expect(() =>
+			prepareLayer(unpacked, [{ name: "shadow", hardlinkTarget: "x/keep" }]),
+		).toThrow(expect.objectContaining({ reason: "symlink-escape" }));
+	});
+
+	it("reads hardlink targets and symlink names from a GNU tar listing", () => {
+		expect(
+			parseLayerListing(
+				[
+					"drwxr-xr-x root/root         0 2026-01-01 00:00 ./etc/",
+					"lrwxrwxrwx root/root         0 2026-01-01 00:00 ./etc/localtime -> /usr/share/zoneinfo/UTC",
+					"hrw-r--r-- root/root         0 2026-01-01 00:00 ./my file link to ./etc/passwd",
+					"",
+				].join("\n"),
+			),
+		).toEqual([
+			{ name: "./etc/", hardlinkTarget: undefined },
+			{ name: "./etc/localtime", hardlinkTarget: undefined },
+			{ name: "./my file", hardlinkTarget: "./etc/passwd" },
+		]);
+	});
+});
+
+describe("applyWhiteouts", () => {
+	it.each([[".wh."], [".wh.."], [".wh..."]])(
+		"refuses the whiteout %s instead of deleting outside its directory",
+		(whiteout) => {
+			const base = join(root, `whiteout-${whiteout.length}`);
+			const dir = join(base, "rootfs", "sub");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(base, "rootfs", "keep"), "keep");
+			writeFileSync(join(dir, whiteout), "");
+			expect(() => applyWhiteouts(dir)).toThrow(PathEscapeError);
+			expect(readFileSync(join(base, "rootfs", "keep"), "utf8")).toBe("keep");
+		},
+	);
+});
+
+describe("registry layers stay inside the image root", () => {
+	function serve(layers: readonly Uint8Array[]): typeof fetch {
+		const manifest = new TextEncoder().encode(
+			JSON.stringify({
+				mediaType: "application/vnd.oci.image.manifest.v1+json",
+				layers: layers.map((bytes) => ({ digest: digest(bytes) })),
+			}),
+		);
+		const blobs = new Map<string, Uint8Array>([
+			["/v2/library/evil/manifests/1.0", manifest],
+			...layers.map(
+				(bytes) => [`/v2/library/evil/blobs/${digest(bytes)}`, bytes] as const,
+			),
+		]);
+		return async (input: string | URL | Request) => {
+			const body = blobs.get(new URL(String(input)).pathname);
+			return body === undefined
+				? new Response("", { status: 404 })
+				: new Response(Buffer.from(body));
+		};
+	}
+
+	function victim(name: string): string {
+		const dir = join(root, `victim-${name}`);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "precious"), "keep me");
+		return dir;
+	}
+
+	it("does not clear a host directory named by a parent-relative opaque entry", async () => {
+		const target = victim("dotdot");
+		const src = join(root, "evil-dotdot");
+		mkdirSync(join(src, "x"), { recursive: true });
+		writeFileSync(join(src, "x", ".wh..wh..opq"), "");
+		const archive = join(root, "evil-dotdot.tar");
+		const cache = join(root, "cache-evil-dotdot");
+		const work = join(cache, "rootfs", "a", "b");
+		const up = work.split("/").filter(Boolean).length - 1;
+		const outside = `${"../".repeat(up + 4)}${target.slice(1)}`;
+		execFileSync("tar", [
+			"-cf",
+			archive,
+			"-P",
+			"-C",
+			src,
+			`--transform=s,^x/,${outside}/,`,
+			"x/.wh..wh..opq",
+		]);
+		const store = createRegistryImageStore({
+			cacheDir: cache,
+			fetch: serve([new Uint8Array(readFileSync(archive))]),
+			architecture: "amd64",
+			extract: async () => {},
+		});
+		await store.rootfs("registry.example/library/evil:1.0").catch(() => {});
+		expect(readFileSync(join(target, "precious"), "utf8")).toBe("keep me");
+	});
+
+	it("does not follow a symlink from an earlier layer when clearing an opaque directory", async () => {
+		const target = victim("link");
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "evil-link-top");
+		mkdirSync(join(top, "link"), { recursive: true });
+		writeFileSync(join(top, "link", ".wh..wh..opq"), "");
+		const topArchive = join(root, "evil-link-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "link/.wh..wh..opq"]);
+		let layers = 0;
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-evil-link"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (_archive, dir) => {
+				layers += 1;
+				if (layers === 1) symlinkSync(target, join(dir, "link"));
+			},
+		});
+		await store.rootfs("registry.example/library/evil:1.0").catch(() => {});
+		expect(readFileSync(join(target, "precious"), "utf8")).toBe("keep me");
+	});
+
+	it("refuses a layer that writes through a link an earlier layer pointed out of the image", async () => {
+		const target = victim("write");
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "evil-write-top");
+		mkdirSync(join(top, "link"), { recursive: true });
+		writeFileSync(join(top, "link", "planted"), "owned");
+		const topArchive = join(root, "evil-write-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "link/planted"]);
+		const extracted: string[] = [];
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-evil-write"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				extracted.push(archive);
+				if (extracted.length === 1) symlinkSync(target, join(dir, "link"));
+			},
+		});
+		await expect(
+			store.rootfs("registry.example/library/evil:1.0"),
+		).rejects.toBeInstanceOf(PathEscapeError);
+		expect(extracted).toHaveLength(1);
+	});
+
+	it("still extracts through a link that stays inside the image", async () => {
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "inner-link-top");
+		mkdirSync(join(top, "lib"), { recursive: true });
+		writeFileSync(join(top, "lib", "tool"), "ok");
+		const topArchive = join(root, "inner-link-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "lib/tool"]);
+		let layers = 0;
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-inner-link"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				layers += 1;
+				if (layers === 1) {
+					mkdirSync(join(dir, "usr", "lib"), { recursive: true });
+					symlinkSync("usr/lib", join(dir, "lib"));
+				} else execFileSync("tar", ["-xf", archive, "-C", dir]);
+			},
+		});
+		const rootfs = await store.rootfs("registry.example/library/evil:1.0");
+		expect(readFileSync(join(rootfs, "usr", "lib", "tool"), "utf8")).toBe("ok");
 	});
 });
