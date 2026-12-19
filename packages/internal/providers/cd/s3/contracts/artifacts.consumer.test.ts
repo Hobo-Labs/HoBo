@@ -18,6 +18,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { createS3Backend } from "../src/backend.js";
 import { createS3SourceReader } from "../src/source.js";
+import { signedByStoreSuite } from "../test/store-pact.js";
 import s3PactJson from "./artifacts.pact.json" with { type: "json" };
 
 const pact = parsePactDocument(s3PactJson, "contracts/artifacts.pact.json");
@@ -245,12 +246,17 @@ function recorded(description: string) {
 }
 
 describe("artifact store and release source → S3-compatible object store (artifacts.pact.json)", () => {
-	it("drives every recorded interaction", () => {
+	it("drives every interaction the store suite does not", () => {
 		expect(
 			[
 				...new Set(SCENARIOS.flatMap((scenario) => scenario.interactions)),
 			].sort(),
-		).toEqual(pact.interactions.map((item) => item.description).sort());
+		).toEqual(
+			pact.interactions
+				.filter((item) => !signedByStoreSuite(item))
+				.map((item) => item.description)
+				.sort(),
+		);
 	});
 
 	for (const scenario of SCENARIOS) {
