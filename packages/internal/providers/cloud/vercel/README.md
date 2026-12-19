@@ -422,6 +422,20 @@ setting is a deployment that does not match what was asked for.
   and token revocation including the already-gone case.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-deployment-components.pact.json` — hand-authored
+  consumer expectations for the calls the deployment-owned component resolver
+  makes: the project by name and by id (plain, promoted to production, and with
+  a preview branch alias), the deployment, its function builds, the team plan,
+  production domains and aliases, environment variable metadata, and the
+  schedules API (read, enable, disable). `test/deployment-components.test.ts`
+  drives the real resolver through `pactBackedTransport`, with a lifecycle that
+  moves each schedule between inactive and active on its recorded enable and
+  disable calls, and requires every request to match a recorded interaction.
+  No provider has verified this pact.
+- `contracts/provider-github-repository-contents.pact.json` — hand-authored
+  consumer expectations for the raw GitHub content reads (`vercel.json` and
+  the function entries at the pinned revision) the same resolver makes. No
+  provider has verified this pact.
 - `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
   expectations for the Blob storage calls: list and read stores, create a
   private store, connect it to the project through OIDC, widen and narrow the
