@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	OWNER_CAPTURE_LINE_PREFIX,
@@ -17,9 +17,7 @@ import {
 // and let the run pick up the result (post-back) instead of restarting it.
 
 const SKILL = readFileSync(
-	fileURLToPath(
-		new URL("../../../../.claude/skills/hobo-deploy/SKILL.md", import.meta.url),
-	),
+	repoPath(import.meta.url, ".claude/skills/hobo-deploy/SKILL.md"),
 	"utf8",
 );
 const HAND_OFF = SKILL.slice(
@@ -104,12 +102,7 @@ describe("EVAL hobo-deploy skill: remote hand-off", () => {
 	it("has the hand-off section and its mirror is identical", () => {
 		expect(HAND_OFF.length).toBeGreaterThan(0);
 		const mirror = readFileSync(
-			fileURLToPath(
-				new URL(
-					"../../../../.agents/skills/hobo-deploy/SKILL.md",
-					import.meta.url,
-				),
-			),
+			repoPath(import.meta.url, ".agents/skills/hobo-deploy/SKILL.md"),
 			"utf8",
 		);
 		expect(mirror).toBe(SKILL);

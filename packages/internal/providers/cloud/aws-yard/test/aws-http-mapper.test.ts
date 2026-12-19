@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { compareKeyTuples, keyTuple } from "@hobo/core/order";
 import {
 	type AlchemyBindleMapping,
@@ -12,8 +13,6 @@ import { StackContext } from "alchemy/StackContext";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {

@@ -16,6 +16,7 @@ import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { NodeHttpClient } from "@effect/platform-node";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { compareKeyTuples, keyTuple } from "@hobo/core/order";
 import {
 	type AlchemyBindleMapping,
@@ -33,8 +34,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	awsViteApp,

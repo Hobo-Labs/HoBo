@@ -3,10 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
-const cue = process.env.HOBO_CUE_BIN || "cue";
+const cue = cueBinary();
 const schema = join(packageRoot, "data-models/hosting_credential_scope.cue");
 const fixture = readFileSync(
 	join(packageRoot, "contracts/hosting-credentials/valid.json"),
