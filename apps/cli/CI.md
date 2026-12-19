@@ -918,7 +918,7 @@ form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`, and sent with the form token the capture result gives
 the view in `_meta`). A writer session revoke that Infisical does not
 confirm fails `end_secret_capture`, the next writer authorization, or a write
-after the session lapses with the revoke's code, instead of being dropped. `HOBO_SECRET_STORE_PROJECT` names the relay project
+after the session lapses with the revoke's code. The session is kept until Infisical confirms the revoke, so each of those calls retries it. `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).
