@@ -179,6 +179,44 @@
 			}
 		},
 		{
+			"description": "bucket thing already belongs to this account",
+			"request": {
+				"method": "PUT",
+				"path": "/thing",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>BucketAlreadyOwnedByYou</Code><Message>Your previous request to create the named bucket succeeded and you already own it.</Message><BucketName>thing</BucketName></Error>"
+			}
+		},
+		{
+			"description": "creating bucket thing conflicts with an operation in progress",
+			"request": {
+				"method": "PUT",
+				"path": "/thing",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>OperationAborted</Code><Message>A conflicting conditional operation is currently in progress against this resource. Try again.</Message><BucketName>thing</BucketName></Error>"
+			}
+		},
+		{
 			"description": "the key may not create bucket thing",
 			"request": {
 				"method": "PUT",
@@ -275,6 +313,6 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"evidence": "Hand-authored consumer expectations from Hetzner Object Storage's S3-compatible API (https://docs.hetzner.com/storage/object-storage/supported-actions/) and the S3 reference it follows: HeadBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html), CreateBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html), DeleteBucket and its BucketNotEmpty error (https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteBucket.html, https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html), signed with Signature Version 4 (https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html). The bucket and access key are synthetic. No provider has verified this pact; it is not captured traffic."
+		"evidence": "Hand-authored consumer expectations from Hetzner Object Storage's S3-compatible API (https://docs.hetzner.com/storage/object-storage/supported-actions/) and the S3 reference it follows: HeadBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html), CreateBucket and its BucketAlreadyExists and BucketAlreadyOwnedByYou errors (https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html), the OperationAborted conflict (https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html), DeleteBucket and its BucketNotEmpty error (https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteBucket.html, https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html), signed with Signature Version 4 (https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html). The bucket and access key are synthetic. No provider has verified this pact; it is not captured traffic."
 	}
 }
