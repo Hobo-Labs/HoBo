@@ -254,6 +254,21 @@ headers or bodies, and two negative controls show that a wrong token and an
 unrecorded create body are reported. One inline double remains: a resource
 read answered with an HTML gateway page, which ARM does not document.
 
+`resolvers-edges.test.ts` replays the same pact. It adds Azure Cache for
+Redis states for a running cache, a forbidden read, a create still
+provisioning, a `202` with no operation header, an `Azure-AsyncOperation`
+that succeeds, fails or stays `InProgress`, a `Location` that answers `202`
+before the resource, an accepted delete and a forbidden delete. It also adds
+Container Apps states for edge creates, drifted image, cpu, memory and
+replica counts, a moved managed environment, a served ingress and an app
+still provisioning. The metadata cites the documentation. Some edge tests
+rewrite one part of a recorded answer to model what ARM does not document:
+an empty, HTML or non-object body, an unwrapped error object, a
+`provisioningState` in another casing or a terminal `Canceled`,
+`Cancelled` or `Failed` with an error on the resource, an operation document
+with no `status`, an operation header in upper case or pointing off ARM, and
+a `404` answer to a delete. The request is still checked against the pact.
+
 ### Budgeted Container Apps execution
 
 Budgeted execution supplies `ownershipRef` and `artifactDigest`, both complete sha256
