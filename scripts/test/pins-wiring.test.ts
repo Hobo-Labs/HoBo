@@ -98,19 +98,16 @@ describe("pins wiring", () => {
 		);
 	});
 
-	it("every repository program the lane bucket ran is still run on the pull request path", () => {
-		const legacy = jobText(read(".github/workflows/lane-bucket.yml"), "lane");
-		const programs = [
-			...legacy.matchAll(
-				/^ {8}run: .*?(scripts\/[\w./-]+\.m?ts)(?: ((?:--)?[a-z][\w-]*))?/gmu,
-			),
-		].flatMap(([, script, mode]) => (script ? [{ script, mode }] : []));
-		assert.ok(
-			programs.some(
-				({ script }) => script === "scripts/dev/bootstrap-siblings.mts",
-			),
-			"the legacy bucket ran the pins status check",
-		);
+	it("every repository program the retired lane bucket ran is still run on the pull request path", () => {
+		const programs: readonly { script: string; mode?: string }[] = [
+			{ script: "scripts/dev/bootstrap-siblings.mts", mode: "--status" },
+			{ script: "scripts/ci/deps-layer.mts", mode: "link" },
+			{ script: "scripts/ci/deps-layer.mts", mode: "check" },
+			{ script: "scripts/dev/ensure-ts-autocode-links.mts" },
+			{ script: "scripts/ci/pnpm-install.mts", mode: "--frozen-lockfile" },
+			{ script: "scripts/ci/ci-lanes.mts", mode: "run" },
+			{ script: "scripts/ci/turbo-cache-prune.mts" },
+		];
 		const path = pullRequestPath();
 		const dropped = programs
 			.filter(
