@@ -1,0 +1,30 @@
+{
+	"name": "@hobo/model-check",
+	"version": "0.0.1",
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"description": "Runs TLA+ models with every pinned model checker and compares their verdicts, for the model checks that packages keep beside their specifications.",
+	"files": [
+		"LICENSE",
+		"src",
+		"data-models"
+	],
+	"exports": {
+		".": "./src/model-check.mts"
+	},
+	"scripts": {
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"tla": "0.0.12",
+		"tla-next": "0.5.0"
+	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@types/node": "^22.15.29",
+		"vitest": "^5.1.2"
+	}
+}

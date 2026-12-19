@@ -1,0 +1,15 @@
+{
+	"consumer": { "name": "RepositoryTestSuite" },
+	"provider": { "name": "ModelCheckPackage" },
+	"interactions": [
+		{
+			"description": "the model checker runner is an in-process library with no service boundary",
+			"request": { "method": "GET", "path": "/model-check/boundary" },
+			"response": {
+				"status": 200,
+				"body": { "ownsServiceBoundary": false }
+			}
+		}
+	],
+	"metadata": { "pactSpecification": { "version": "3.0.0" } }
+}
