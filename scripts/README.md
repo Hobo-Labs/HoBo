@@ -24,6 +24,9 @@ or `constructor` stays data. Records built from iterated entries go through
 The provider-region test fixture reads the catalog sources directly so tests
 using it do not require a separately built cloud catalog package.
 
+Scripts order versions, timestamps and composite keys with the comparators in
+`packages/internal/core/kernel/src/order.ts`, imported from source.
+
 Run a script through its `package.json` entry where one exists (`pnpm run <name>`,
 or `node --experimental-strip-types scripts/dev/run-script.mts <name>` without pnpm).
 
