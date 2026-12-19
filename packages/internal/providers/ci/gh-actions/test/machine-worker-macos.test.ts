@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +29,11 @@ import {
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
 } from "./support/machine-connect-simulator.js";
+import {
+	recordedArchive,
+	runnerReleaseWorld,
+	sha256Hex,
+} from "./support/runner-release-pact.js";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const AVAILABLE = { available: true } as const;
@@ -198,10 +202,21 @@ describe("Apple's container tool", () => {
 
 describe("a macOS machine", () => {
 	const directories: string[] = [];
+	const worlds: ReturnType<typeof runnerReleaseWorld>[] = [];
 	afterEach(async () => {
 		for (const directory of directories.splice(0))
 			await rm(directory, { recursive: true, force: true });
+		for (const world of worlds.splice(0)) {
+			expect(world.countUnmatched()).toBe(0);
+			expect(world.fidelityViolations()).toEqual([]);
+		}
 	});
+
+	function releaseWorld() {
+		const world = runnerReleaseWorld();
+		worlds.push(world);
+		return world;
+	}
 
 	function machine(
 		options: Readonly<{
@@ -262,11 +277,9 @@ describe("a macOS machine", () => {
 		const setup = machine({ os: "macos", arch: "arm64", isolation: "host" });
 		const cacheDir = await mkdtemp(join(tmpdir(), "hobo-macos-"));
 		directories.push(cacheDir);
-		const archive = new TextEncoder().encode("macos runner archive");
-		const download = {
-			url: "https://example.test/actions-runner-osx-arm64.tar.gz",
-			sha256: createHash("sha256").update(archive).digest("hex"),
-		};
+		const { url } = macosRunnerDownloadFor("arm64");
+		const download = { url, sha256: sha256Hex(recordedArchive(url)) };
+		const release = releaseWorld();
 		const fetched: string[] = [];
 		const host = fakeHostProcess(setup.program);
 		const env = {
@@ -278,9 +291,9 @@ describe("a macOS machine", () => {
 		const worker = setup.worker(
 			hostExecutor({
 				program: pinnedMacosRunnerProgram({
-					fetch: async (url) => {
-						fetched.push(String(url));
-						return new Response(archive);
+					fetch: (input, init) => {
+						fetched.push(String(input));
+						return release.fetchImpl(input, init);
 					},
 					cacheDir,
 					arch: "arm64",
@@ -331,14 +344,15 @@ describe("a macOS machine", () => {
 		const cacheDir = await mkdtemp(join(tmpdir(), "hobo-macos-"));
 		directories.push(cacheDir);
 		const host = fakeHostProcess(async () => 0);
+		const release = releaseWorld();
 		const program = pinnedMacosRunnerProgram({
-			fetch: async () => new Response("tampered"),
+			fetch: release.fetchImpl,
 			cacheDir,
 			arch: "x64",
 			process: host.process,
 			env: {},
 			download: {
-				url: "https://example.test/x.tar.gz",
+				url: macosRunnerDownloadFor("x64").url,
 				sha256: "0".repeat(64),
 			},
 		});
@@ -348,25 +362,46 @@ describe("a macOS machine", () => {
 		expect(host.calls).toEqual([]);
 	});
 
+	it("reports a download of an archive the release does not publish", async () => {
+		const cacheDir = await mkdtemp(join(tmpdir(), "hobo-macos-"));
+		directories.push(cacheDir);
+		const release = runnerReleaseWorld();
+		const program = pinnedMacosRunnerProgram({
+			fetch: release.fetchImpl,
+			cacheDir,
+			arch: "arm64",
+			process: fakeHostProcess(async () => 0).process,
+			env: {},
+			download: {
+				url: "https://github.com/actions/runner/releases/download/v0.0.0/actions-runner-osx-arm64-0.0.0.tar.gz",
+				sha256: "0".repeat(64),
+			},
+		});
+		await expect(program.prepare(new AbortController().signal)).rejects.toThrow(
+			/HTTP 404/u,
+		);
+		expect(release.countUnmatched()).toBe(1);
+		expect(release.fidelityViolations()).toMatchObject([
+			{
+				kind: "unmatched-path",
+				path: "/actions/runner/releases/download/v0.0.0/actions-runner-osx-arm64-0.0.0.tar.gz",
+			},
+		]);
+	});
+
 	it("fetches a cached archive again when it no longer matches", async () => {
 		const cacheDir = await mkdtemp(join(tmpdir(), "hobo-macos-"));
 		directories.push(cacheDir);
-		const good = new TextEncoder().encode("good");
-		const download = {
-			url: "https://example.test/x.tar.gz",
-			sha256: createHash("sha256").update(good).digest("hex"),
-		};
+		const { url } = macosRunnerDownloadFor("x64");
+		const download = { url, sha256: sha256Hex(recordedArchive(url)) };
 		await writeFile(
 			join(cacheDir, `actions-runner-osx-x64-${RUNNER_VERSION}.tar.gz`),
 			"stale",
 		);
-		let fetches = 0;
+		const release = releaseWorld();
 		const host = fakeHostProcess(async () => 0);
 		const program = pinnedMacosRunnerProgram({
-			fetch: async () => {
-				fetches += 1;
-				return new Response(good);
-			},
+			fetch: release.fetchImpl,
 			cacheDir,
 			arch: "x64",
 			process: host.process,
@@ -377,7 +412,7 @@ describe("a macOS machine", () => {
 		await program.discard(first);
 		const second = await program.prepare(new AbortController().signal);
 		await program.discard(second);
-		expect(fetches).toBe(1);
+		expect(release.calls).toHaveLength(1);
 	});
 
 	it("with --vm runs each job in its own Linux VM and removes it after", async () => {

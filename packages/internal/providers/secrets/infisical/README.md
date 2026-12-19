@@ -44,7 +44,9 @@ take it explicitly.
   that index can produce.
 - **Sessions**: `signIn()` logs in now and says when the token expires;
   `revoke()` ends a token the client obtained by logging in (never one its
-  owner supplied); `forBinding(binding)` binds the same sign-in to another
+  owner supplied) and forgets it only after Infisical's documented 200, so a
+  failed revoke throws, keeps the token and sends the request again on the
+  next call; `forBinding(binding)` binds the same sign-in to another
   project or folder on the same origin. The `hobo-mcp` secret capture uses all
   three for its one-use writer session: a Universal Auth client secret with
   `numUsesLimit: 1` spent by one login, writes to the relay's folder and the

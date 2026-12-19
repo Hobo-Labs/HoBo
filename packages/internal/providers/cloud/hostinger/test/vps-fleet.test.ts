@@ -13,13 +13,24 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	guardedHostingerFleetTransport,
 	HostingerFleetError,
 	hostingerVpsFleet,
 	parseHostingerVmPowerAction,
 } from "../src/index.js";
+import {
+	finishedHostingerApiWorlds,
+	hostingerApiWorld,
+} from "./support/pact-hostinger-api.js";
+
+afterEach(() => {
+	for (const finished of finishedHostingerApiWorlds()) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
 
 const TOKEN = "fakehostingerfleettoken0123456789abcdef";
 
@@ -41,7 +52,7 @@ type Call = Readonly<{
 
 interface FakeHostinger {
 	readonly transport: HttpTransport;
-	readonly calls: Call[];
+	readonly calls: readonly Call[];
 }
 
 function reply(status: number, payload: JsonValue): TransportResponse {
@@ -52,51 +63,31 @@ function reply(status: number, payload: JsonValue): TransportResponse {
 	};
 }
 
-const MACHINES: JsonValue = [
-	{
-		id: 1201,
-		hostname: "hobo-arc-1.example.test",
-		state: "stopped",
-		plan: "KVM 2",
-		actions_lock: "unlocked",
-		ipv4: [{ id: 1, address: "203.0.113.20" }],
-		subscription_id: "sub-not-printed",
-	},
-	{
-		id: 1202,
-		hostname: "hobo-arc-2.example.test",
-		state: "running",
-		plan: "KVM 4",
-		actions_lock: "locked",
-	},
-];
+function recorded(request: TransportRequest): Call {
+	return {
+		method: request.method,
+		path: new URL(request.url).pathname,
+		authorization: request.headers.authorization,
+	};
+}
 
-function fake(
-	handler: (request: TransportRequest) => TransportResponse = (request) => {
-		const path = new URL(request.url).pathname;
-		if (request.method === "GET" && path === "/api/vps/v1/virtual-machines")
-			return reply(200, MACHINES);
-		const power =
-			/^\/api\/vps\/v1\/virtual-machines\/(\d+)\/(restart|start)$/u.exec(path);
-		if (request.method === "POST" && power !== null)
-			return reply(200, {
-				id: 9001,
-				name: power[2] ?? "",
-				state: "sent",
-			});
-		return reply(500, { message: "unexpected" });
-	},
-): FakeHostinger {
+function fake(): FakeHostinger {
+	const api = hostingerApiWorld(["fleet"]);
+	return {
+		transport: api.transport,
+		get calls() {
+			return api.requests.map(recorded);
+		},
+	};
+}
+
+function refusing(response: TransportResponse): FakeHostinger {
 	const calls: Call[] = [];
 	return {
 		calls,
 		transport: async (request) => {
-			calls.push({
-				method: request.method,
-				path: new URL(request.url).pathname,
-				authorization: request.headers.authorization,
-			});
-			return handler(request);
+			calls.push(recorded(request));
+			return response;
 		},
 	};
 }
@@ -156,7 +147,7 @@ describe("hostinger VPS fleet", () => {
 		});
 		const started = await fleet.power("1201", "start");
 		const restarted = await fleet.power("hobo-arc-1.example.test", "restart");
-		expect(started.actionId).toBe("9001");
+		expect(started.actionId).toBe("8123712");
 		expect(started.actionState).toBe("sent");
 		expect(restarted.machine.id).toBe("1201");
 		expect(
@@ -216,7 +207,7 @@ describe("hostinger VPS fleet", () => {
 	});
 
 	it("keeps the token out of provider errors", async () => {
-		const wire = fake(() =>
+		const wire = refusing(
 			reply(401, { message: `token ${TOKEN} is not valid for this account` }),
 		);
 		const fleet = hostingerVpsFleet({
