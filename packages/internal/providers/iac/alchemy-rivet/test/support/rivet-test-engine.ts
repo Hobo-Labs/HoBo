@@ -7,7 +7,6 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
-import { waitForHttpReady } from "../wait-for-http-ready.mjs";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -214,6 +213,24 @@ async function stopFixtureProcess(
 }
 const PORT_COLLISION = /AddrInUse|Address in use/;
 const ENGINE_LAUNCH_ATTEMPTS = 5;
+const ENGINE_READY_TIMEOUT_MS = 30_000;
+
+async function engineAnswers(endpoint: string, child: ChildProcess) {
+	const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		if (child.exitCode !== null || child.signalCode !== null) return false;
+		try {
+			const response = await fetch(endpoint, {
+				signal: AbortSignal.timeout(500),
+			});
+			await response.arrayBuffer();
+			return child.exitCode === null && child.signalCode === null;
+		} catch {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+	}
+	return false;
+}
 
 async function launchFixtureEngine(
 	token: string,
@@ -311,12 +328,11 @@ export async function startFixtureEngine(
 			httpPorts,
 			launch === 1 ? base : `${base}-relaunch-${launch}`,
 		);
-		try {
-			await waitForHttpReady(engine.endpoint, engine.child);
-			if (!PORT_COLLISION.test(engine.log)) return engine;
-		} catch (error) {
-			if (!PORT_COLLISION.test(engine.log) || launch >= ENGINE_LAUNCH_ATTEMPTS)
-				throw error;
+		const answered = await engineAnswers(engine.endpoint, engine.child);
+		if (!PORT_COLLISION.test(engine.log)) {
+			if (answered) return engine;
+			await engine.stop();
+			throw new Error(`Rivet engine did not become ready:\n${engine.log}`);
 		}
 		await engine.stop();
 		if (launch >= ENGINE_LAUNCH_ATTEMPTS)
