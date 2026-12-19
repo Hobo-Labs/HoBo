@@ -26,6 +26,7 @@ import {
 	verificationContext,
 } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
+import { DuplicateKeyConflict } from "../lib/input-schemas.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -530,6 +531,7 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	for (const file of [
 		"test/mcp-cold-start.test.ts",
 		"test/evals/owner-ceremony-smoke.eval.test.ts",
+		"test/evals/agent-sdk-elicitation.eval.test.ts",
 	]) {
 		plan.subsets.set(cli, [file]);
 		assert.ok(needsWorkspaceLockfile(plan));
@@ -619,6 +621,21 @@ test("scopes the pr-affected install to ci-dagger, affected packages and their c
 			{},
 		),
 		undefined,
+	);
+});
+
+test("refuses an affected install when two workspaces claim one name", () => {
+	const [first, second] = readWorkspace(process.cwd());
+	assert.ok(first && second);
+	assert.throws(
+		() =>
+			affectedInstallSeeds(
+				{ mode: "skip", reason: "docs" },
+				[first, { ...second, name: first.name }],
+				() => ({}),
+				{},
+			),
+		DuplicateKeyConflict,
 	);
 });
 

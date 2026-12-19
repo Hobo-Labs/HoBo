@@ -105,8 +105,20 @@ export function affectedInstallSeeds(
 	scriptsFor: (dir: string) => Record<string, string> = packageScripts,
 ): string[] | undefined {
 	if (lanes.mode === "all") return undefined;
-	const byDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
-	const byName = new Map(workspaces.map((pkg) => [pkg.name, pkg]));
+	const byDir = new Map(
+		[
+			...uniqueEntries(
+				workspaces,
+				(workspace) => workspace.dir,
+				(first, second) => first.name === second.name,
+			),
+		].map(([dir, { name }]) => [dir, name]),
+	);
+	const byName = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const roots = ["@hobo/ci-dagger"];
 	if (lanes.mode === "filtered")
 		for (const filter of lanes.filters) {

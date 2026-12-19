@@ -461,6 +461,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   sources, so changing them regenerates it with no generator change to stage, which the guard used to
   refuse. It now runs `generate-proxy-bundle.mts --check` for that file and allows the commit only when
   the bundle on disk is exactly what the generator emits.
+- **Regenerated example parsers pass the generated-file guard.** The guard lets schema-tools output
+  staged alone through when `schema-tools --check` reports CLEAN, but its path rule left out
+  `examples/`, which schema-tools also discovers. A regenerated example `src/_generated` tree was
+  refused even though it matched its sources. The rule now covers every schema-tools discovery root.
 - **Image builds read the checkout's pins.** `build.sh` runs inside a job container that carries the
   tool pins of whichever commit last built `hobo-ci-worker:local`. After a pull request pinned `syft`
   and rebuilt the shared image, `mise install --locked` failed on every branch without that pin
