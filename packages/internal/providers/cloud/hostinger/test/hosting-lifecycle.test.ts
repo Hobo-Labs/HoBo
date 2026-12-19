@@ -4,25 +4,36 @@ import {
 	type TransportResponse,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createHostingerProvider,
 	HOSTINGER_VPS_PRODUCT_ID,
 	hostingerResolvers,
 } from "../src/index.js";
+import {
+	finishedHostingerApiWorlds,
+	hostingerApiWorld,
+} from "./support/pact-hostinger-api.js";
+
+afterEach(() => {
+	for (const finished of finishedHostingerApiWorlds()) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
 
 const resolver = hostingerResolvers({
-	resolveCredential: async () => "fixture-access",
+	resolveCredential: async () => "fakehostingeraccounttoken0123456789abcd",
 }).find((item) => item.productId === HOSTINGER_VPS_PRODUCT_ID);
 if (!resolver) throw new Error("VPS resolver missing");
 const request = parseResolveRequest({
 	ref: {
 		slot: "service",
 		productId: HOSTINGER_VPS_PRODUCT_ID,
-		logicalId: "api",
-		physicalId: "17",
+		logicalId: "api-1",
+		physicalId: "12345",
 	},
-	desired: { name: "api" },
+	desired: { name: "api-1" },
 	credentialRef: "owner://HOSTINGER_API_TOKEN",
 });
 const json = (status: number, value: JsonValue): TransportResponse => ({
@@ -38,7 +49,7 @@ describe("purchased hosting identity and readiness", () => {
 			ref: {
 				slot: "service",
 				productId: HOSTINGER_VPS_PRODUCT_ID,
-				logicalId: "api",
+				logicalId: "api-1",
 			},
 		});
 		const transport: HttpTransport = async () =>
@@ -53,16 +64,14 @@ describe("purchased hosting identity and readiness", () => {
 		);
 	});
 	it("does not turn an unsupported billing cancellation into retirement", async () => {
-		const calls: string[] = [];
-		const transport: HttpTransport = async (call) => {
-			calls.push(call.method);
-			return json(200, { id: 17, hostname: "api", state: "running" });
-		};
-		await expect(resolver.delete(request, transport)).rejects.toThrow(
+		const api = hostingerApiWorld(["vps api-1 running"]);
+		await expect(resolver.delete(request, api.transport)).rejects.toThrow(
 			/billing|paid plan/i,
 		);
-		expect((await resolver.read?.(request, transport))?.physicalId).toBe("17");
-		expect(calls.every((method) => method === "GET")).toBe(true);
+		expect((await resolver.read?.(request, api.transport))?.physicalId).toBe(
+			"12345",
+		);
+		expect(api.requests.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("does not certify an included database as an independently free hosting plan", () => {
 		const provider = createHostingerProvider();
@@ -75,22 +84,19 @@ describe("purchased hosting identity and readiness", () => {
 		);
 	});
 	it("reads a renamed purchased VPS by its physical identity", async () => {
-		const calls: string[] = [];
-		const transport: HttpTransport = async (call) => {
-			const path = new URL(call.url).pathname;
-			calls.push(path);
-			if (path.endsWith("/17"))
-				return json(200, { id: 17, hostname: "renamed", state: "running" });
-			return json(200, [{ id: 18, hostname: "api", state: "running" }]);
-		};
-		expect((await resolver.read?.(request, transport))?.physicalId).toBe("17");
-		expect(calls).toEqual(["/api/vps/v1/virtual-machines/17"]);
+		const api = hostingerApiWorld(["vps api-1 renamed"]);
+		expect((await resolver.read?.(request, api.transport))?.physicalId).toBe(
+			"12345",
+		);
+		expect(api.requests.map((call) => new URL(call.url).pathname)).toEqual([
+			"/api/vps/v1/virtual-machines/12345",
+		]);
 	});
 	it("does not adopt a replacement name after a pinned VPS disappears", async () => {
 		const transport: HttpTransport = async (call) =>
-			new URL(call.url).pathname.endsWith("/17")
+			new URL(call.url).pathname.endsWith("/12345")
 				? json(404, {})
-				: json(200, [{ id: 18, hostname: "api", state: "running" }]);
+				: json(200, [{ id: 18, hostname: "api-1", state: "running" }]);
 		expect(await resolver.read?.(request, transport)).toBeUndefined();
 		await expect(resolver.reconcile(request, transport)).rejects.toThrow(
 			/physical|pinned/i,
@@ -100,24 +106,42 @@ describe("purchased hosting identity and readiness", () => {
 		const transport: HttpTransport = async () =>
 			json(200, {
 				id: 18,
-				hostname: "api",
+				hostname: "api-1",
 				state: "running",
-				data: [{ id: 18, hostname: "api", state: "running" }],
+				data: [{ id: 18, hostname: "api-1", state: "running" }],
 			});
 		await expect(resolver.read?.(request, transport)).rejects.toThrow(
 			/identity|physical/i,
 		);
 	});
-	it.each(["installing", "running", "unknown"])(
+	it.each([
+		["creating", "vps api-1 creating"],
+		["running", "vps api-1 running"],
+		["stopped", "vps api-1 stopped"],
+	])(
 		"requires positive running state before confirmation: %s",
-		async (state) => {
-			const transport: HttpTransport = async (call) =>
-				new URL(call.url).pathname.endsWith("/17")
-					? json(200, { id: 17, hostname: "api", state })
-					: json(200, [{ id: 17, hostname: "api", state }]);
-			const result = await resolver.read?.(request, transport);
+		async (state, providerState) => {
+			const api = hostingerApiWorld([providerState]);
+			const result = await resolver.read?.(request, api.transport);
 			expect(result?.outputs.ready).toBe(state === "running");
 			expect(result?.outputs.operationConfirmed).toBe(state === "running");
 		},
 	);
+	it("does not confirm a state Hostinger does not document", async () => {
+		const transport: HttpTransport = async () =>
+			json(200, { id: 12345, hostname: "api-1", state: "unknown" });
+		const result = await resolver.read?.(request, transport);
+		expect(result?.outputs.ready).toBe(false);
+		expect(result?.outputs.operationConfirmed).toBe(false);
+	});
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const api = hostingerApiWorld(["vps api-1 running"]);
+		const stranger = hostingerResolvers({
+			resolveCredential: async () => "unrecordedhostingertoken0123456789abcdef",
+		}).find((item) => item.productId === HOSTINGER_VPS_PRODUCT_ID);
+		await stranger?.read?.(request, api.transport);
+		expect(finishedHostingerApiWorlds()[0]?.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "header-mismatch", method: "GET" }),
+		]);
+	});
 });

@@ -7,6 +7,7 @@ import {
 	RELAY_SETUP_STATUS_TOOL,
 	RelaySetupWriteError,
 } from "@hobo/ci-gh-actions";
+import { repoPath } from "@hobo/repo-root";
 import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
@@ -30,9 +31,9 @@ import {
 const INFISICAL_PACT = parsePactDocument(
 	JSON.parse(
 		readFileSync(
-			new URL(
-				"../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
 			),
 			"utf8",
 		),

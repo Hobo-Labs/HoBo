@@ -178,3 +178,9 @@ mapped service binding and grant, reading an emulated R2 bucket through the real
 proxy. It pins the simulator to Alchemy's Node compatibility defaults. The test
 uses simulated Alchemy providers and does not establish production Cloudflare
 behavior.
+
+The client tests in `test/cloudflare-r2-client.test.ts` and
+`test/cloudflare-r2-prototypes.test.ts` send the client's requests to the real
+`cloudflareR2Proxy` handler over an in-memory bucket binding. Two prototype
+tests keep an inline service answer, because the proxy cannot produce it: a read
+receipt for another key, and a thenable that is not a `Response`.
