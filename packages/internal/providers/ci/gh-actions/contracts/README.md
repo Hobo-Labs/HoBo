@@ -60,8 +60,8 @@ outside this contract.
 The hand-authored GitHub REST pacts `github-billing-usage.pact.json`,
 `relay-checks.pact.json`, `app-registration-boundary.pact.json`,
 `github-user-admin.pact.json`, `github-app-verification.pact.json`,
-`github-oauth-session.pact.json` and `github-app-webhook-deliveries.pact.json`
-are replayed through `pactBackedTransport` by the tests the
+`github-oauth-session.pact.json`, `github-relay-owner-sign-in.pact.json` and
+`github-app-webhook-deliveries.pact.json` are replayed through `pactBackedTransport` by the tests the
 [inventory](pact-inventory.md#github-rest-pacts-replayed-through-pactbackedtransport)
 names. No provider has verified these pacts.
 
