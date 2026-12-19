@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -51,9 +52,7 @@ afterEach(() => {
 
 describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 	it("serves MCP through the registered launcher from a nested directory", async () => {
-		const root = fileURLToPath(
-			new URL("../../../packages/..", import.meta.url),
-		);
+		const root = repoRoot(import.meta.url);
 		const config = z
 			.object({
 				mcpServers: z.object({

@@ -28,7 +28,9 @@ The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
 environment to have the launcher take provider credentials from OpenSesame
-(`OPENSESAME_CREDENTIALS` in `src/handshake.ts` is that value).
+(`HOBO_MCP_HANDSHAKE` and `OPENSESAME_CREDENTIALS` in `src/handshake.ts` are
+the name and the value; import them from `@hobo/mcp/handshake` instead of
+spelling either one).
 
 ## Inspect a failed deployment and request review
 
@@ -293,6 +295,16 @@ used zero network requests and zero model tokens. Measure transport and
 collector charges separately at onboarding. For rollback, revoke the grant,
 remove these projections and retain deterministic HoBo CD checks and alerts.
 
+## Source checkout start
+
+Started from a source checkout, the server installs the locked dependencies
+when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
+`@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
+store recorded in `node_modules/.modules.yaml` through `npm_config_store_dir`.
+A host environment that names another store, or none, would otherwise make
+pnpm ask to purge `node_modules`, and with no terminal to answer that prompt
+the install fails with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
@@ -333,7 +345,11 @@ ends the writer session. Each ticket delivers at most one value: submissions
 that race are refused while one is in flight. Stored, authorized, closed and
 expired are final; a capture ended, replaced or expired while its value is
 being delivered stays ended, and the submission is refused with
-`SECRET_CAPTURE_CLOSED` even when the store already took the value. Ticket state and key cleanup, writer-session teardown and
+`SECRET_CAPTURE_CLOSED` even when the store already took the value. A writer
+session authorized after its capture ended is ended at once; when the store
+does not confirm that, the submission is refused with
+`SECRET_STORE_WRITER_NOT_ENDED` and a `secret.CaptureRefused` event, and
+`end_secret_capture` tries again. Ticket state and key cleanup, writer-session teardown and
 page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.
