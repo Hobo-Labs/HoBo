@@ -29,6 +29,7 @@ export {
 	type BrokeredTokenProvider,
 	createGithubActionsClient,
 	type DispatchedWorkflowRun,
+	dispatchedRunImageTag,
 	GITHUB_API_ERROR,
 	GITHUB_API_VERSION,
 	GITHUB_CREDENTIALS_MISSING,
@@ -40,6 +41,7 @@ export {
 	type GithubFetch,
 	type GithubFetchResponse,
 	githubAppTokenProvider,
+	parseWorkflowDispatchResponse,
 	type WorkflowDispatchInput,
 	type WorkflowRun,
 } from "./github-actions-client.js";
@@ -72,7 +74,6 @@ export {
 	RUNNER_REF_DEFAULT,
 	RUNNER_WORKFLOW_DEFAULT,
 	type RunTrackingOptions,
-	trackDispatchedRun,
 	trackWorkflowRun,
 } from "./runner-provider.js";
 export {

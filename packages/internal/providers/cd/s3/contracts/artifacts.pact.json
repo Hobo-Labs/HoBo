@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"evidence": "Hand-authored HTTP contract for the s3-compatible artifact store backend (path-style, SigV4, conditional create, base64 object bodies over the text HttpTransport, ListObjectsV2, multipart). Request headers are the exact SigV4 values the backend signs at the fixed test clock; verified by contracts/artifacts.consumer.test.ts against the real backend and source reader through pactBackedTransport. Interactions signed with the session token are the shared cd-core store suite and the backend fault cases, replayed by test/store.test.ts."
+		"evidence": "Hand-authored HTTP contract for the s3-compatible artifact store backend (path-style, SigV4, conditional create, base64 object bodies over the text HttpTransport, ListObjectsV2, multipart). Request headers are the exact SigV4 values the backend signs at the fixed test clock; verified by contracts/artifacts.consumer.test.ts against the real backend and source reader through pactBackedTransport. Interactions signed with the session token are the shared cd-core store suite, the backend fault cases and the release source reader's pinned, refused, deleted, redirected and unversioned reads, replayed by test/store.test.ts. Response bodies follow the documented GetObject, ListObjectsV2 and error responses: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html, https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html, https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html."
 	},
 	"interactions": [
 		{
@@ -1310,6 +1310,175 @@
 					"content-type": "application/xml"
 				},
 				"body": "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>blobs/sha256/8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f</Key></Contents></ListBucketResult>"
+			}
+		},
+		{
+			"description": "read the pinned release binary version",
+			"providerStates": [
+				{
+					"name": "the release binary has a newer current version"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "old+/=",
+					"content-type": "application/octet-stream",
+					"etag": "\"3858f62230ac3c915f300c664312c11f-2\""
+				},
+				"body": "checkout app v1"
+			}
+		},
+		{
+			"description": "refuse the pinned release binary version without s3:GetObjectVersion",
+			"providerStates": [
+				{
+					"name": "the source grant lacks s3:GetObjectVersion"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied</Message><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "report the pinned release binary version as deleted",
+			"providerStates": [
+				{
+					"name": "the pinned version was permanently deleted"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchVersion</Code><Message>The specified version does not exist.</Message><Key>checkout/app.bin</Key><VersionId>old+/=</VersionId><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "redirect the pinned release binary version to another endpoint",
+			"providerStates": [
+				{
+					"name": "the bucket must be addressed through another endpoint"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 301,
+				"headers": {
+					"content-type": "application/xml",
+					"x-amz-bucket-region": "eu-west-1"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>PermanentRedirect</Code><Message>The bucket you are attempting to access must be addressed using the specified endpoint. Please send all future requests to this endpoint.</Message><Endpoint>publisher-outputs.s3.eu-west-1.amazonaws.com</Endpoint><Bucket>publisher-outputs</Bucket><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "read the unversioned release index",
+			"providerStates": [
+				{
+					"name": "the release index is stored without versioning"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/index.json",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=ecf0f59c60888ed6166c04c9c75ea36c39fcdf5880a763393153a57268f147b4",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "null",
+					"content-type": "application/json",
+					"etag": "\"0cc175b9c0f1b6a831c399e269772661\""
+				},
+				"body": "{\"version\":\"2.4.1\"}"
+			}
+		},
+		{
+			"description": "read the rebuilt unversioned release index",
+			"providerStates": [
+				{
+					"name": "the release index was rebuilt after it was signed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/rebuilt.json",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=059148b72929bd34d4a889185a3c5008fdb0512eab944f691deedafa4052a0d3",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "null",
+					"content-type": "application/json",
+					"etag": "\"92eb5ffee6ae2fec3ad71c777531578f\""
+				},
+				"body": "{\"version\":\"2.4.2\"}"
 			}
 		}
 	]

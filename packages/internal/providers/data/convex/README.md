@@ -239,6 +239,9 @@ API, so a transition that expects an approved artifact fails closed rather than
 trusting a deployment that merely exists. Its outputs are constrained by
 `#ConvexCloudDeploymentOutputs` (`data-models/cloud_deployment.cue`). The PACT
 is `contracts/provider-convex-management.pact.json`; the fixtures replay it.
+The resolver tests vet its outputs and the coverage document with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then
+the `.tools` cache, then `PATH`) and fail when it is missing.
 
 Live lane (read-only; skipped with a visible reason unless all are set):
 `CONVEX_LIVE_TEAM_TOKEN`, `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,

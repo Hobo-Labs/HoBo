@@ -11,12 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
-const repository = fileURLToPath(
-	new URL("../../../../../../", import.meta.url),
-);
+const repository = repoRoot(import.meta.url);
 function sharedPackages(root: string): string[] {
 	const packages = join(root, "packages", "internal");
 	const nested = readdirSync(join(packages, "core"), { withFileTypes: true })

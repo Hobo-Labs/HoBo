@@ -21,7 +21,8 @@ runs it in the `runtime` suite of `.github/workflows/pricing-ci.yml`, and
 - `test/rivet-composed-live.test.ts`: a matrix of `web` and `ui` applications
   with queue, topic, key-value, data and bucket bindings switched on and off.
 - `test/rivet-composed-storage-component.test.ts`: builds a WebAssembly
-  component against the WIT packages in `packages/internal/runtime/wit/` with
+  component against the WIT packages in `packages/internal/runtime/wit/`, found
+  with `repoPath` from `@hobo/repo-root`, with
   `componentize-qjs` and `@bytecodealliance/jco-transpile`, then runs it
   through Rivet actors.
 - `test/fixtures/`: entry files the tests bundle.
