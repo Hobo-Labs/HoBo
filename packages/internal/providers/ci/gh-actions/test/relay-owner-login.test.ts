@@ -6,8 +6,11 @@ import {
 	RELAY_OWNER_CREDENTIALS_PATH,
 	RELAY_OWNER_DEVICE_PATH,
 	RELAY_OWNER_SESSION_SECONDS,
+	RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
 	RELAY_OWNER_TOKEN_PATH,
 	type RelayOwnerAccount,
+	RelayOwnerSignOutError,
+	type RelayOwnerSignOutRefusal,
 } from "../src/index.js";
 
 const ORIGIN = "https://relay.example";
@@ -19,6 +22,11 @@ const account: RelayOwnerAccount = {
 	accountId: "hobo-labs",
 	installationIds: [10],
 	scopes: ["policy:read", "repositories:write"],
+	sessionsIssuedBeforeMs: 0,
+};
+const WRITER = {
+	writer_client_id: "00000000-0000-0000-0000-000000000000",
+	writer_client_secret: "synthetic-writer-secret-0000",
 };
 
 type Owner = "user" | "org-admin" | "org-member" | "stranger";
@@ -29,9 +37,12 @@ function stand(
 		answers?: readonly Readonly<Record<string, string | number>>[];
 		deviceFlow?: boolean;
 		account?: RelayOwnerAccount | undefined;
+		store?: RelayOwnerSignOutRefusal;
 	} = {},
 ) {
 	let now = 1_800_000_000_000;
+	let configured = "account" in options ? options.account : account;
+	const revoked = new Set<string>();
 	let owner = options.owner;
 	let installationOwnerId = 42;
 	const answers = [
@@ -105,7 +116,29 @@ function stand(
 		},
 		installationToken: async (id) =>
 			id === 10 ? INSTALLATION_TOKEN : Promise.reject(new Error("no")),
-		account: async () => ("account" in options ? options.account : account),
+		account: async () => configured,
+		families: {
+			spend: async () => "first",
+			revoke: async (family) => {
+				revoked.add(family);
+			},
+			revoked: async (family) => revoked.has(family),
+		},
+		signOutEverywhere: async (signedOut, writer) => {
+			if (options.store !== undefined)
+				throw new RelayOwnerSignOutError(options.store);
+			if (
+				writer.clientId !== WRITER.writer_client_id ||
+				writer.clientSecret !== WRITER.writer_client_secret
+			)
+				throw new RelayOwnerSignOutError("writer_refused");
+			const sessionsIssuedBeforeMs = Math.max(
+				signedOut.sessionsIssuedBeforeMs,
+				now + 1,
+			);
+			configured = { ...signedOut, sessionsIssuedBeforeMs };
+			return sessionsIssuedBeforeMs;
+		},
 		fetch,
 		now: () => now,
 	});
@@ -137,6 +170,7 @@ function stand(
 		calls,
 		bodies,
 		post,
+		revoke: (family: string) => revoked.add(family),
 		advance: (ms: number) => {
 			now += ms;
 		},
@@ -380,6 +414,96 @@ describe("credentials for a signed-in session", () => {
 					)
 				).json,
 			).toEqual({ error: "not_resolvable" });
+	});
+
+	it("signs every earlier session and credential out everywhere, and a new sign-in works", async () => {
+		const relay = stand({ answers: [confirmed[1], confirmed[1]] });
+		const bearer = `Bearer ${Session.parse((await signIn(relay)).token.json).session_token}`;
+		const credential = Credential.parse(
+			(
+				await relay.post(
+					RELAY_OWNER_CREDENTIALS_PATH,
+					{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "s" },
+					bearer,
+				)
+			).json,
+		);
+		relay.advance(1000);
+		const signedOut = await relay.post(
+			RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+			WRITER,
+			bearer,
+		);
+		expect(signedOut).toMatchObject({
+			status: 200,
+			json: { sessions_issued_before_ms: 1_800_000_001_001 },
+		});
+		expect(
+			await relay.login.authenticate(`Bearer ${credential.token}`),
+		).toBeUndefined();
+		expect(
+			(
+				await relay.post(
+					RELAY_OWNER_CREDENTIALS_PATH,
+					{ ref: "github-app://Org/Repo", scope: "s" },
+					bearer,
+				)
+			).json,
+		).toEqual({ error: "session_required" });
+		relay.advance(1000);
+		const again = await signIn(relay);
+		expect(again.token.status).toBe(200);
+	});
+
+	it("refuses a sign-out without a session, with a bad body, a refused writer or no store", async () => {
+		const { relay, bearer } = await session();
+		expect(
+			await relay.post(RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH, WRITER),
+		).toMatchObject({
+			status: 401,
+			json: { error: "session_required" },
+		});
+		expect(
+			await relay.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				{ writer_client_id: WRITER.writer_client_id },
+				bearer,
+			),
+		).toMatchObject({ status: 400, json: { error: "invalid_request" } });
+		expect(
+			await relay.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				{ ...WRITER, writer_client_secret: "synthetic-wrong-secret-0000" },
+				bearer,
+			),
+		).toMatchObject({ status: 403, json: { error: "writer_refused" } });
+		const down = stand({
+			answers: confirmed.slice(1),
+			store: "store_unavailable",
+		});
+		const downSession = Session.parse((await signIn(down)).token.json);
+		expect(
+			await down.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				WRITER,
+				`Bearer ${downSession.session_token}`,
+			),
+		).toMatchObject({ status: 502, json: { error: "store_unavailable" } });
+	});
+
+	it("refuses an account credential whose sign-in family was revoked", async () => {
+		const { relay } = await session();
+		const grant = {
+			accountId: account.accountId,
+			signedInAt: 1_800_000_000_000,
+		};
+		const plain = relay.login.accountCredential(grant, 900);
+		const family = "AAAAAAAAAAAAAAAAAAAAAA";
+		const scoped = relay.login.accountCredential({ ...grant, family }, 900);
+		expect(await relay.login.authenticate(`Bearer ${scoped}`)).toEqual(account);
+		relay.revoke(family);
+		expect(await relay.login.authenticate(`Bearer ${scoped}`)).toBeUndefined();
+		expect(await relay.login.authenticate(`Bearer ${plain}`)).toEqual(account);
 	});
 
 	it("rechecks that the session's owner still administers the installation", async () => {

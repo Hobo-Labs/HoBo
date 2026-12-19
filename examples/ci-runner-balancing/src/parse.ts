@@ -100,11 +100,11 @@ export interface FixtureDocument {
 
 function parseFixtureCurrent(value: JsonValue) {
 	if (!isJsonObject(value)) return {};
-	const current: Record<string, string> = {};
-	for (const [name, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) current[name] = entry;
-	}
-	return current;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([name, entry]) =>
+			isJsonString(entry) ? [[name, entry] as const] : [],
+		),
+	);
 }
 
 function parseFixtureFailures(value: JsonValue): FixtureFailure[] {
