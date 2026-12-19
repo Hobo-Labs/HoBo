@@ -878,6 +878,11 @@ import this adapter.
 Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
 
 `AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+`SessionRevocationPolicy` ends a revoked session at the issuer through
+`BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it
+(`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
+refusal or `{ revoked: false }` fails the run, which retries with exponential
+backoff from one second and then falls to the platform's redelivery.
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
