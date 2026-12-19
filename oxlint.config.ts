@@ -50,6 +50,7 @@ export default defineConfig({
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
+		"anti-slop/no-untrusted-record-member-access": "error",
 		"anti-slop/no-variable-time-secret-comparison": "error",
 		"anti-slop/no-widen-then-assert": "error",
 		"no-restricted-imports": [
@@ -78,6 +79,32 @@ export default defineConfig({
 			],
 			rules: {
 				"no-restricted-imports": "off",
+			},
+		},
+		{
+			files: ["packages/**", "apps/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-loopback-guard": "error",
+			},
+		},
+		{
+			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/contracts/**",
+				"**/e2e/**",
+				"**/model/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+			],
+			rules: {
+				"anti-slop-hobo/require-loopback-guard": "off",
 			},
 		},
 		{
@@ -135,6 +162,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-fail-open-decision": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},

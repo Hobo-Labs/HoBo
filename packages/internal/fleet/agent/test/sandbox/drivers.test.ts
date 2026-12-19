@@ -1,5 +1,13 @@
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { type AddressInfo, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +22,7 @@ import {
 	createFakeSandboxDriver,
 	runSandboxConformance,
 } from "@hobo/fleet-core/testing";
+import fc from "fast-check";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { selectSandboxDrivers } from "../../src/sandbox/index.js";
 import {
@@ -589,6 +598,54 @@ describe("S3 microVM drivers", () => {
 			).rejects.toThrow();
 		},
 	);
+
+	it("looks the runtime binary up on PATH by its exact name, hyphens included", async () => {
+		const name = fc
+			.oneof(
+				fc.string({ minLength: 1 }),
+				fc.string().map((value) => `-${value}`),
+				fc.string().map((value) => `--${value}`),
+			)
+			.filter(
+				(value) =>
+					!/[/\0]/u.test(value) &&
+					value !== "." &&
+					value !== ".." &&
+					value !== "sh" &&
+					Buffer.byteLength(value) < 200,
+			);
+		const saved = process.env.PATH;
+		try {
+			await fc.assert(
+				fc.asyncProperty(name, fc.boolean(), async (binary, installed) => {
+					const bin = mkdtempSync(join(tmpdir(), "hobo-microvm-path-"));
+					try {
+						symlinkSync("/bin/sh", join(bin, "sh"));
+						if (installed) {
+							writeFileSync(join(bin, binary), "#!/bin/sh\n");
+							chmodSync(join(bin, binary), 0o755);
+						}
+						process.env.PATH = bin;
+						const answer = await createMicroVmSandboxDriver(
+							{ binary, assumption: "A11" },
+							() => undefined,
+						).available();
+						const message = answer.ok ? "" : answer.error.message;
+						if (installed || binary.startsWith("-"))
+							expect(message.startsWith(`${binary} is present`)).toBe(
+								installed,
+							);
+					} finally {
+						process.env.PATH = saved;
+						rmSync(bin, { recursive: true, force: true });
+					}
+				}),
+				{ numRuns: 60 },
+			);
+		} finally {
+			process.env.PATH = saved;
+		}
+	});
 });
 
 describe("selectSandboxDrivers", () => {

@@ -392,6 +392,21 @@ describe("Commands", () => {
 		});
 	});
 
+	it("brings a picked command into view, but not the first one shown", () => {
+		const scroll = vi.fn();
+		const original = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = scroll;
+		try {
+			const { caller } = recordingCaller(async () => undefined);
+			render(<Commands caller={caller} verbs={VERBS} />);
+			expect(scroll).not.toHaveBeenCalled();
+			fireEvent.click(screen.getByRole("button", { name: /^drift / }));
+			expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+		} finally {
+			Element.prototype.scrollIntoView = original;
+		}
+	});
+
 	it("asks before a verb that removes resources", async () => {
 		const { caller, calls } = recordingCaller(async () => undefined);
 		render(<Commands caller={caller} verbs={VERBS} />);
