@@ -539,3 +539,7 @@ amount and currency; a repeat that differs refuses the sync with
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
+
+## Ordering
+
+Commitment buckets compare action times as instants, and target names sort by UTF-16 code units from `@hobo/core/order`.
