@@ -17,6 +17,8 @@ const ABSOLUTE_PATH_CALLEES = new Set(["fileURLToPath", "homedir", "mkdtempSync"
 const PATH_JOINERS = new Set(["join", "resolve"]);
 const ABSOLUTE_MEMBERS = new Set(["execPath", "dirname", "filename"]);
 const ABSOLUTE_GLOBALS = new Set(["__dirname", "__filename"]);
+const ARGV_OPERAND_CONSTRUCTOR = "argvOperand";
+const ARGV_OPERAND_MODULE = /(?:^|\/)argv-operand(?:\.m?[jt]s)?$/u;
 
 type Element = ESTree.Node | null;
 
@@ -71,6 +73,16 @@ function isChildProcessCallee(sourceCode: SourceCode, callee: ESTree.Node): bool
   if (init?.type !== "CallExpression" || calleeName(init.callee) !== "promisify") return false;
   const target = init.arguments[0];
   return target !== undefined && target.type !== "SpreadElement" && CHILD_PROCESS_CALLEES.has(calleeName(target) ?? "");
+}
+
+function isArgvOperandCall(sourceCode: SourceCode, expression: ESTree.Node): boolean {
+  if (expression.type !== "CallExpression" || expression.callee.type !== "Identifier") return false;
+  if (expression.callee.name !== ARGV_OPERAND_CONSTRUCTOR) return false;
+  const variable = resolveVariable(sourceCode, expression.callee);
+  const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
+  if (definition?.type !== "ImportBinding") return false;
+  const declaration = definition.parent;
+  return declaration?.type === "ImportDeclaration" && ARGV_OPERAND_MODULE.test(String(declaration.source.value));
 }
 
 function isAbsolutePath(sourceCode: SourceCode, node: ESTree.Node, seen: Set<ESTree.Node>): boolean {
@@ -151,6 +163,7 @@ function staticPrefix(sourceCode: SourceCode, node: ESTree.Node, seen: Set<ESTre
     return consequent;
   }
   if (isAbsolutePath(sourceCode, expression, new Set())) return "/";
+  if (isArgvOperandCall(sourceCode, expression)) return ARGV_OPERAND_CONSTRUCTOR;
   const init = constInit(sourceCode, expression);
   return init === null ? null : staticPrefix(sourceCode, init, seen);
 }
@@ -203,7 +216,7 @@ export const noArgvOptionInjectionRule = defineRule({
       valueAfterShortFlag:
         "This value from data follows `{{flag}}` as a separate argument, so a value starting with `-` is read as another flag. Bind it as `{{flag}}<value>` (or the long option with `=`), or, if `{{flag}}` takes no value, put the operand after a `\"--\"` argument.",
       unguardedOperand:
-        "This operand comes from data, so a value starting with `-` is read as a flag. Put it after a `\"--\"` (or `\"--end-of-options\"`) argument, or give it a fixed prefix such as an absolute path.",
+        "This operand comes from data, so a value starting with `-` is read as a flag. Put it after a `\"--\"` (or `\"--end-of-options\"`) argument, give it a fixed prefix such as an absolute path, or, when the child's parser has no `--` or `=` form, build it with `argvOperand` from `argv-operand`.",
     },
   },
   createOnce(context) {

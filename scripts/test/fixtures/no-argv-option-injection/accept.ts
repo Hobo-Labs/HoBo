@@ -2,17 +2,41 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { argvOperand } from "../../../lib/argv-operand.mts";
+
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODE = "fast";
 
-export function merge(path: string, branch: string, directory: string, run: typeof spawn): void {
+export function merge(
+	path: string,
+	branch: string,
+	directory: string,
+	run: typeof spawn,
+): void {
 	spawn("mergiraf", ["merge", `--path-name=${path}`, "--mode", MODE]);
 	spawnSync("git", ["rev-parse", "--end-of-options", branch]);
 	execFileSync("git", ["log", "--format=%H", "--", path]);
-	execFile("tar", ["-x", `--file=${join(ROOT, "a.tar")}`, "-C", resolve(directory)], () => undefined);
-	spawn(process.execPath, [join(import.meta.dirname, "child.ts"), `refs/heads/${branch}`, 3]);
+	execFile(
+		"tar",
+		["-x", `--file=${join(ROOT, "a.tar")}`, "-C", resolve(directory)],
+		() => undefined,
+	);
+	spawn(process.execPath, [
+		join(import.meta.dirname, "child.ts"),
+		`refs/heads/${branch}`,
+		3,
+	]);
 	spawnSync("git", ["show", `HEAD:${path}`]);
-	spawnSync("git", ["diff", ...(branch === "" ? [] : ["--end-of-options", branch])]);
+	spawnSync("git", [
+		"diff",
+		...(branch === "" ? [] : ["--end-of-options", branch]),
+	]);
 	run("unrelated", [branch]);
 	spawn(branch, ["--version"]);
+}
+
+export function signoff(sha: string): void {
+	const head = argvOperand(sha);
+	spawnSync("gh", ["signoff", "create", "--commit", head, "ci"]);
+	spawnSync("gh", ["signoff", "create", "--commit", argvOperand(sha)]);
 }

@@ -45,18 +45,19 @@ function findings(fixture: string): readonly string[] {
 describe("anti-slop/no-argv-option-injection", () => {
 	it("reports data-derived child-process arguments that an option parser can read as flags", () => {
 		assert.deepEqual(findings("reject.ts"), [
-			"8:45 --path-name",
-			"9:33 operand",
-			"10:29 -C",
-			"11:32 -f",
-			"12:23 operand",
-			"14:22 operand",
-			"15:67 --stat",
-			"16:31 -f",
+			"13:45 --path-name",
+			"14:33 operand",
+			"15:29 -C",
+			"16:32 -f",
+			"17:23 operand",
+			"19:22 operand",
+			"22:42 --stat",
+			"24:31 -f",
+			"32:48 --commit",
 		]);
 	});
 
-	it("accepts bound option values, operands after an end-of-options marker and values with a fixed prefix", () => {
+	it("accepts bound option values, operands after an end-of-options marker, values with a fixed prefix and argvOperand values", () => {
 		assert.deepEqual(findings("accept.ts"), []);
 	});
 });

@@ -4,7 +4,12 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export async function merge(path: string, branch: string, directory: string, count: number): Promise<void> {
+export async function merge(
+	path: string,
+	branch: string,
+	directory: string,
+	count: number,
+): Promise<void> {
 	spawn("mergiraf", ["merge", "--path-name", path]);
 	spawnSync("git", ["rev-parse", branch]);
 	execFileSync("git", ["-C", directory, "status"]);
@@ -12,6 +17,17 @@ export async function merge(path: string, branch: string, directory: string, cou
 	const args = ["log", `${branch}^{commit}`];
 	spawnSync("git", args);
 	spawnSync("sleep", [String(count)]);
-	spawnSync("git", ["diff", ...(directory === "" ? [] : ["--stat", directory])]);
+	spawnSync("git", [
+		"diff",
+		...(directory === "" ? [] : ["--stat", directory]),
+	]);
 	spawn("docker", ["rm", "-f", branch, "--", path]);
+}
+
+function argvOperand(value: string): string {
+	return value;
+}
+
+export function signoff(head: string): void {
+	spawn("gh", ["signoff", "create", "--commit", argvOperand(head)]);
 }
