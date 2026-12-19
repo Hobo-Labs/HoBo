@@ -151,6 +151,18 @@ describe("git workspace (real git)", () => {
 		).toEqual({ "keep.txt": "unsupported", "logo.bin": "unsupported" });
 	});
 
+	it("reads only text files, as the conflict trial does", async () => {
+		const head = repos.commit("main", {
+			"nul.txt": "valid utf-8\0with a NUL\n",
+			"latin1.txt": new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x0a]),
+		});
+		const workspace = await fetched({});
+		expect(await workspace.read(head, "a.txt")).toBe(BASE);
+		expect(await workspace.read(head, "nul.txt")).toBeUndefined();
+		expect(await workspace.read(head, "latin1.txt")).toBeUndefined();
+		expect(await workspace.read(head, "missing.txt")).toBeUndefined();
+	});
+
 	it("writes a merge commit that differs from git's own merge only at resolved paths", async () => {
 		const ours = repos.commit("ours", {
 			"a.txt": BASE.replace("two", "TWO ours"),
