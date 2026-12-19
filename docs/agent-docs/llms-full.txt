@@ -66,7 +66,7 @@ Product: hobo
 - Capability: { port: hobo:mcp, resource: tool:identity, verb: call }
 
 ### trails
-- Role: migration
+- Role: read-only
 - Summary: Observe Trails status/plan/inspect (continuous migration; identity hands-off)
 - CLI: `hobo trails`
 - MCP tool: `trails`

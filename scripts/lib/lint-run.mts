@@ -42,13 +42,15 @@ function changedFiles(staged: boolean, base: string): ChangedFiles {
 	];
 	const mergeBase = staged
 		? undefined
-		: spawnSync("git", ["merge-base", base, "HEAD"], {
+		: spawnSync("git", ["merge-base", "--end-of-options", base, "HEAD"], {
 				cwd: root,
 				encoding: "utf8",
 			}).stdout.trim() || base;
 	const result = spawnSync(
 		"git",
-		staged ? [...diff, "--cached"] : [...diff, mergeBase ?? base, "HEAD"],
+		staged
+			? [...diff, "--cached"]
+			: [...diff, "--end-of-options", mergeBase ?? base, "HEAD"],
 		{ cwd: root, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
 	);
 	if (result.error || result.status !== 0) {

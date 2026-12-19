@@ -1,0 +1,230 @@
+{
+	"consumer": {
+		"name": "HoboRivetAsyncQueueClient"
+	},
+	"provider": {
+		"name": "HoboRivetQueueActor"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"documentation": "Hand-authored from the route handlers of createRivetQueueActor in src/rivet-queue-runtime.ts for a queue actor named jobs whose clock reads 1000. RivetKit delivers each request to the actor's raw HTTP onRequest handler (https://www.rivet.dev/docs/actors/request-handler). Message and lease ids are synthetic. contracts/provider/rivet-queue-actor.provider.test.ts replays it against the in-repo actor; no deployed provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "enqueue key with a changed body after key was enqueued",
+			"request": {
+				"method": "POST",
+				"path": "/enqueue",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"idempotencyKey": "key",
+					"body": 2
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "idempotency-conflict"
+				}
+			}
+		},
+		{
+			"description": "enqueue a new message under key",
+			"request": {
+				"method": "POST",
+				"path": "/enqueue",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"idempotencyKey": "key"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"idempotencyKey": "key",
+					"deduped": false
+				}
+			}
+		},
+		{
+			"description": "enqueue the same message under key again",
+			"request": {
+				"method": "POST",
+				"path": "/enqueue",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"idempotencyKey": "key"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"idempotencyKey": "key",
+					"deduped": true
+				}
+			}
+		},
+		{
+			"description": "dequeue the message enqueued under key",
+			"request": {
+				"method": "POST",
+				"path": "/dequeue",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"maxMessages": 1,
+					"visibilityTimeoutMs": 100
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messages": [
+						{
+							"messageId": "00000000-0000-4000-8000-000000000002",
+							"queueName": "jobs",
+							"idempotencyKey": "key",
+							"body": 1,
+							"leaseId": "00000000-0000-4000-8000-000000000002:1:00000000-0000-4000-8000-000000000002",
+							"leaseExpiresAt": "1970-01-01T00:00:01.100Z",
+							"deliveryAttempt": 1
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "complete the leased message with a foreign lease",
+			"request": {
+				"method": "POST",
+				"path": "/complete",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"leaseId": "wrong"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "lease-lost"
+				}
+			}
+		},
+		{
+			"description": "complete the leased message",
+			"request": {
+				"method": "POST",
+				"path": "/complete",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"leaseId": "00000000-0000-4000-8000-000000000002:1:00000000-0000-4000-8000-000000000002"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"deduped": false
+				}
+			}
+		},
+		{
+			"description": "release the leased message",
+			"request": {
+				"method": "POST",
+				"path": "/release",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"leaseId": "00000000-0000-4000-8000-000000000002:1:00000000-0000-4000-8000-000000000002"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002"
+				}
+			}
+		},
+		{
+			"description": "extend the lease of the leased message",
+			"request": {
+				"method": "POST",
+				"path": "/extend",
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageId": "00000000-0000-4000-8000-000000000002",
+					"leaseId": "00000000-0000-4000-8000-000000000002:1:00000000-0000-4000-8000-000000000002",
+					"visibilityTimeoutMs": 200
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": {
+						"messageId": "00000000-0000-4000-8000-000000000002",
+						"queueName": "jobs",
+						"idempotencyKey": "key",
+						"body": 1,
+						"leaseId": "00000000-0000-4000-8000-000000000002:1:00000000-0000-4000-8000-000000000002",
+						"leaseExpiresAt": "1970-01-01T00:00:01.200Z",
+						"deliveryAttempt": 1
+					}
+				}
+			}
+		}
+	]
+}

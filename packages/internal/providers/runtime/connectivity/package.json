@@ -33,6 +33,7 @@
 		"@hobo/testing-core": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
+		"fast-check": "^4.3.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
