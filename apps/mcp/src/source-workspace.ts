@@ -14,6 +14,7 @@ export const SOURCE_WORKSPACE_INSTALL_ARGS = Object.freeze([
 	"install",
 	"--frozen-lockfile",
 	"--prefer-offline",
+	"--config.confirmModulesPurge=false",
 ]);
 
 export const SOURCE_WORKSPACE_BUILD_ARGS = Object.freeze([

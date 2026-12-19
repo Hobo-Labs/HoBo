@@ -26,7 +26,12 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
-after the handshake. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
+after the handshake. Started from a source checkout, it first runs the
+locked install when `node_modules/.pnpm/lock.yaml` differs from
+`pnpm-lock.yaml`. A host starts it without a TTY, so the install passes
+`--config.confirmModulesPurge=false`; otherwise pnpm refuses to replace
+`node_modules` installed from another store
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`). Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
 environment to have the launcher take provider credentials from OpenSesame
 (`OPENSESAME_CREDENTIALS` in `src/handshake.ts` is that value).
 
