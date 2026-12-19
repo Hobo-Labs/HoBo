@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 
 import type { PatternManifest } from "./_generated/patterns_pb.js";
 import { isJsonString } from "./json.js";
@@ -20,11 +21,20 @@ export function encodeOntologyVector(
 	vocabulary: HoboVocabulary,
 ): EncodedVector {
 	const values = new Float32Array(vocabulary.features.length);
-	const index = new Map(vocabulary.features.map((id, i) => [id, i]));
+	const slots = collectUnique(
+		vocabulary.features.map((id, at) => ({ id, at })),
+		(slot) => slot.id,
+		() => false,
+	);
+	if (slots.kind === "conflict")
+		throw new Error(
+			`vocabulary ${vocabulary.encoderId} lists the feature ${slots.error.key} twice`,
+		);
+	const index = slots.entries;
 	for (const feature of features) {
 		const id = isJsonString(feature) ? feature : feature.id;
 		const weight = isJsonString(feature) ? 1 : feature.weight;
-		const at = index.get(id);
+		const at = index.get(id)?.at;
 		if (at === undefined) continue;
 		if (!Number.isFinite(weight) || weight < 0) {
 			throw new Error(`invalid feature weight for ${id}`);

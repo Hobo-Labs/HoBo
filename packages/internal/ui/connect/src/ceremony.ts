@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
 
 import type { ConnectFlow, FlowTransition } from "./server.js";
@@ -136,7 +137,16 @@ export interface ConfigureOptions {
 export async function configureThen(
 	options: ConfigureOptions,
 ): Promise<ConnectFlow> {
-	const bySetting = new Map(options.settings.map((s) => [s.field.name, s]));
+	const collected = collectUnique(
+		options.settings,
+		(setting) => setting.field.name,
+		(first, second) => first === second,
+	);
+	if (collected.kind === "conflict")
+		throw new Error(
+			`Two different settings share the field name ${collected.error.key}.`,
+		);
+	const bySetting = collected.entries;
 	const fields = [...options.missing];
 	const includeErrorFields = (errors: Readonly<Record<string, string>>) => {
 		const names = new Set(fields.map((field) => field.name));

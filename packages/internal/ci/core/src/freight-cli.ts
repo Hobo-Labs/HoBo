@@ -37,6 +37,14 @@ function parseCliArgs(args: readonly string[]) {
 	});
 }
 
+const LINE_BREAK = /[\r\n]/u;
+
+function quoteGithubOutput(name: string, value: string): string {
+	if (LINE_BREAK.test(value))
+		throw new RangeError(`the ${name} output cannot hold a line break`);
+	return `${name}=${value}\n`;
+}
+
 export async function runCiFreightCli(
 	args: readonly string[],
 	io: CiFreightCliIo = {},
@@ -67,6 +75,12 @@ export async function runCiFreightCli(
 		.map(([name]) => name);
 	if (missing.length > 0) {
 		write(`missing --${missing.join(", --")}\n${USAGE}\n`);
+		return 2;
+	}
+	if (LINE_BREAK.test(given.out)) {
+		write(
+			"--out cannot hold a line break; it is written to the CI output file\n",
+		);
 		return 2;
 	}
 	const build: CiBuild = {
@@ -124,7 +138,8 @@ export async function runCiFreightCli(
 	if (io.outputFile)
 		appendFileSync(
 			io.outputFile,
-			`ci-result=${resultPath}\nfreight-bindles=${JSON.stringify(bindles)}\n`,
+			quoteGithubOutput("ci-result", resultPath) +
+				quoteGithubOutput("freight-bindles", JSON.stringify(bindles)),
 		);
 	return 0;
 }

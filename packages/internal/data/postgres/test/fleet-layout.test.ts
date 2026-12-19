@@ -35,4 +35,18 @@ describe("insertionOrder", () => {
 			]).map((table) => table.name),
 		).toEqual(["b", "a"]);
 	});
+
+	it("refuses a catalog that lists one table twice instead of dropping a copy", () => {
+		expect(() =>
+			insertionOrder([
+				{ name: "events", references: [] },
+				{ name: "events", references: ["streams"] },
+			]),
+		).toThrow(
+			expect.objectContaining({
+				code: "FLEET_RECORD_INVALID",
+				detail: { table: "events" },
+			}),
+		);
+	});
 });

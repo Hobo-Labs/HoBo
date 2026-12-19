@@ -19,6 +19,8 @@ The frozen entry points of [the ports](../ports.ts) live in `index.ts`. The othe
 | `createMemoryKeyStore` | ES256 identity, Ed25519 `SIGN` and X25519 `SEAL` keys, held in a closure. The state is copied on write and read |
 | `createMemoryCredentialIssuer` | ES256 JWTs through the same JOSE code. Member tokens carry `aud`, and `verify` checks it. Person tokens carry no `aud` because only the issuing authority accepts them. Both are bound by `cnf.jkt` |
 
+The token verifier refuses an asymmetric JWK that holds its own private member (`d`, `p`, `q`, `dp`, `dq`, `qi` or `oth`); inherited members are not read.
+
 ## Ported code
 
 `jose.ts`, `dpop.ts`, `dpop-verifier.ts` and `replay.ts` were ported from the delivery stack's `packages/internal/cd/core/src/agent/`, not rewritten. They were changed in three ways:

@@ -98,6 +98,7 @@ describe("the stateless relay's owner sign-in", () => {
 					installationIds: [10],
 					tokenSha256: "a".repeat(64),
 					scopes: ["policy:read"],
+					sessionsIssuedBeforeMs: 3,
 				},
 				{
 					accountId: "hobo-labs",
@@ -117,6 +118,7 @@ describe("the stateless relay's owner sign-in", () => {
 			accountId: "hobo-labs",
 			installationIds: [10, 12],
 			scopes: ["policy:read", "repositories:write"],
+			sessionsIssuedBeforeMs: 3,
 		});
 		expect(relayOwnerAccount(tokens, "nobody")).toBeUndefined();
 	});

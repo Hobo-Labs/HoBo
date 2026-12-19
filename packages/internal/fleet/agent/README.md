@@ -194,3 +194,5 @@ Measure actual provider and platform durations separately before sizing.
 Alarm on oldest eligible ticket age, saturation, missing heartbeats, disk,
 inodes and unreported usage. Pause batch inference first, preserve deterministic
 checks and alerts, and add capacity only after checking provider quota.
+
+The egress proxy forwards header maps and the state decoder builds `lastSequence` with `Object.fromEntries`, so keys such as `__proto__` stay data.

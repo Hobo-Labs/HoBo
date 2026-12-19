@@ -192,3 +192,5 @@ fetch transport.
 | Outputs `lifecycleStatus: pending`, `probeStatus: 0` or non-2xx | The station exists but does not answer. | Check the station process; verification fails closed at its deadline. |
 | `RESOLVER_PROVIDER_REJECTED` "serves another artifact" | A new version was aimed at a running station. | Deliver it to a new station id and shift traffic in-process. |
 | `RESOLVER_PROVIDER_REJECTED` "release is not confirmed" | The host still reports the station running after release. | Stop it on the host, then reconcile the retirement again. |
+
+`parseWebernetesBindings` builds the binding record from entries, so a binding named `__proto__` stays data.
