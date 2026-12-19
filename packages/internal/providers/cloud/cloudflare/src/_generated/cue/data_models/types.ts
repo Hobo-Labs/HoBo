@@ -3,6 +3,7 @@
 export type D1JournalName = string
 export type D1JournalDigest = string
 export type DnsId = string
+export type UnitFraction = number
 export type WorkerVersionId = string
 export type WorkerVersionDigest = string
 export type WorkerVersionOperation = string
@@ -22,6 +23,7 @@ DnsInventoryPage?: DnsInventoryPage
 DnsZone?: DnsZone
 DnsZoneLookup?: DnsZoneLookup
 DnsMutationAck?: DnsMutationAck
+UnitFraction?: UnitFraction
 EquivalenceMapping?: EquivalenceMapping
 CapabilityManifestIndex?: CapabilityManifestIndex
 HelloBindleResource?: HelloBindleResource

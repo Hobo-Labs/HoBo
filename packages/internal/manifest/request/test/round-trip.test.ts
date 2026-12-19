@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -24,7 +25,6 @@ import {
 import {
 	BASE_CANDIDATE,
 	loadSelectionCaseCandidates,
-	REPO_ROOT,
 	readRepoFile,
 } from "./fixtures.js";
 
@@ -41,14 +41,9 @@ const CASES = loadSelectionCaseCandidates();
 
 /** Real multi-element binding-profile sets, read out of the recipe goldens. */
 function goldenBindingProfileSets(): readonly (readonly string[])[] {
-	const goldenDir = join(
-		REPO_ROOT,
-		"packages",
-		"internal",
-		"manifest",
-		"recipes",
-		"test",
-		"golden",
+	const goldenDir = repoPath(
+		import.meta.url,
+		"packages/internal/manifest/recipes/test/golden",
 	);
 	const sets: (readonly string[])[] = [];
 	for (const file of readdirSync(goldenDir).sort()) {

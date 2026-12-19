@@ -7,3 +7,10 @@ The exported `webhookReceivers` handle GitHub, GitLab, Bitbucket, Gitea, Forgejo
 Use `healthSourceIds` with the verification query's `sourceRef` to select Prometheus, Datadog, New Relic, or CloudWatch. Older numbered source fields continue to select the same adapters. The CLI installs the shipped adapters for both CD and CI relay.
 
 CloudWatch metric dimensions are read from entries, so a dimension named `__proto__` is sent like any other.
+
+## Testing
+
+`pnpm --filter @hobo/cd-source-adapters test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

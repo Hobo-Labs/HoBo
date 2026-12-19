@@ -41,6 +41,266 @@
 					"result": { "allow": false, "reasons": ["cross-tenant"] }
 				}
 			}
+		},
+		{
+			"description": "query a rule that evaluates to true",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/allow",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": true
+				}
+			}
+		},
+		{
+			"description": "query a rule that evaluates to false",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/locked",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": false
+				}
+			}
+		},
+		{
+			"description": "query a decision document that allows",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/decision",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": {
+						"allow": true,
+						"reasons": [
+							"same-tenant"
+						],
+						"obligations": [
+							"log"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "query a decision document that refuses",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/refusal",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": {
+						"allow": false,
+						"reasons": [
+							"cross-tenant"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "query a decision document without allow",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/partial",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": {
+						"reasons": [
+							"x"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "query a decision document whose allow is a string",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/stringly",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": {
+						"allow": "true"
+					}
+				}
+			}
+		},
+		{
+			"description": "query an undefined document",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/missing",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "query a rule that evaluates to null",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/nothing",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "query a rule that evaluates to a string",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/word",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": "yes"
+				}
+			}
+		},
+		{
+			"description": "query a rule that evaluates to a number",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/count",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"result": 42
+				}
+			}
+		},
+		{
+			"description": "query a rule whose evaluation fails",
+			"request": {
+				"method": "POST",
+				"path": "/v1/data/hobo/authz/broken",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"input": {}
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"code": "internal_error",
+					"message": "1 error occurred: policy.rego:7: eval_conflict_error: complete rules must not produce multiple outputs"
+				}
+			}
 		}
 	],
 	"metadata": {

@@ -21,8 +21,9 @@
 		"@hobo/data-eventstore-sqlite": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {

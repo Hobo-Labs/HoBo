@@ -10,6 +10,7 @@ import {
 	stateHashOf,
 	UnpricedItemSchema,
 } from "@hobo/economics-pricing";
+import { repoPath } from "@hobo/repo-root";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -137,9 +138,9 @@ describe("authorizeBillingSpend", () => {
 	it("rejects a genuine partial showback quote", () => {
 		const corpus = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../pricing/corpus/golden-replay-baseline.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/economics/pricing/corpus/golden-replay-baseline.json",
 				),
 				"utf8",
 			),
@@ -161,9 +162,9 @@ describe("authorizeBillingSpend", () => {
 	it("accepts an eligible current quote from the pricing engine", () => {
 		const corpus = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../pricing/corpus/golden-replay-baseline.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/economics/pricing/corpus/golden-replay-baseline.json",
 				),
 				"utf8",
 			),
