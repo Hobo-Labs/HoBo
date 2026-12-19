@@ -1,5 +1,6 @@
 import { unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { PrincipalKind, PrincipalRef } from "@hobo-labs/core";
 import {
 	isJsonBoolean,
@@ -102,7 +103,8 @@ export function clearLoginProfile(hoboHome: string, projectDir: string) {
 	const copy = readSessionDocument(project);
 	if (
 		copy &&
-		copy.token === session.token &&
+		isJsonString(copy.token) &&
+		constantTimeEqual(copy.token, session.token) &&
 		copy.tenant === session.tenant &&
 		isJsonObject(copy.principal) &&
 		copy.principal.id === session.principal.id &&
@@ -324,7 +326,7 @@ function requireProfileString(
 	key: string,
 	pattern?: RegExp,
 ): string {
-	const value = obj[key];
+	const value = Object.hasOwn(obj, key) ? obj[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new TypeError(`hobo profile.alchemyAuth.${key} required`);
 	}
