@@ -26,9 +26,6 @@
  * **An unknown outcome is refused, never assumed.** A body this code cannot
  * parse leaves the effect of the call unknown, and both ways of guessing are
  * worse than a typed refusal.
- *
- * Everything runs through an injected fake transport and an injected clock. No
- * network, no credential, no AWS account.
  */
 
 import type {
@@ -36,10 +33,9 @@ import type {
 	HttpTransport,
 	ResolveRequest,
 	ResourceResolver,
-	TransportResponse,
 } from "@hobo/core";
 import { parseResolveRequest, ResolverError } from "@hobo/core";
-import type { JsonObject, JsonValue } from "@hobo/core/json";
+import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import {
 	AWS_DYNAMODB_PRODUCT_ID,
@@ -49,6 +45,7 @@ import {
 	awsResolverRegistry,
 	redactAwsText,
 } from "../src/index.js";
+import { trackS3DynamoDbWorlds } from "./support/pact-s3-dynamodb.js";
 
 const CREDENTIAL_REF = "secret://camp/aws-deploy";
 const NOW_MS = Date.parse("2026-08-19T12:00:00.000Z");
@@ -100,30 +97,15 @@ function request(input: {
 	});
 }
 
-function always(response: TransportResponse): HttpTransport {
-	return async () => response;
+const replay = trackS3DynamoDbWorlds();
+
+function pact(): HttpTransport {
+	return replay().transport;
 }
 
-function sequence(...responses: readonly TransportResponse[]): HttpTransport {
-	let index = 0;
-	return async () => {
-		const next = responses[Math.min(index, responses.length - 1)];
-		index += 1;
-		if (next === undefined) throw new Error("the fake ran out of responses");
-		return next;
-	};
-}
-
-function json(status: number, payload: JsonValue): TransportResponse {
-	return {
-		status,
-		headers: { "content-type": "application/x-amz-json-1.0" },
-		body: JSON.stringify(payload),
-	};
-}
-
-function raw(status: number, body: string): TransportResponse {
-	return { status, headers: {}, body };
+function answeredWith(body: string): HttpTransport {
+	const world = replay();
+	return async (sent) => ({ ...(await world.transport(sent)), body });
 }
 
 async function codeOf<T>(run: () => Promise<T>): Promise<string> {
@@ -157,14 +139,24 @@ function readS3(
 }
 
 /** A DynamoDB read — the shortest path to the JSON side of the wrapper. */
-function readDynamo(
-	transport: HttpTransport,
-	overrides: Partial<AwsResolverOptions> = {},
+function readDynamo(table: string, transport: HttpTransport = pact()) {
+	return resolverFor(AWS_DYNAMODB_PRODUCT_ID).read(
+		request({ productId: AWS_DYNAMODB_PRODUCT_ID, logicalId: table }),
+		transport,
+	);
+}
+
+function readBucket(
+	bucket: string,
 	input: Partial<Parameters<typeof request>[0]> = {},
 ) {
-	return resolverFor(AWS_DYNAMODB_PRODUCT_ID, overrides).read(
-		request({ productId: AWS_DYNAMODB_PRODUCT_ID, ...input }),
-		transport,
+	return readS3(pact(), {}, { logicalId: bucket, ...input });
+}
+
+function reconcileBucket(bucket: string, desired: JsonObject = {}) {
+	return resolverFor(AWS_S3_PRODUCT_ID).reconcile(
+		request({ productId: AWS_S3_PRODUCT_ID, logicalId: bucket, desired }),
+		pact(),
 	);
 }
 
@@ -242,9 +234,7 @@ describe("redaction", () => {
 describe("the credential boundary", () => {
 	it("refuses an empty credentialRef", async () => {
 		expect(
-			await codeOf(() =>
-				readS3(always(raw(404, "")), {}, { credentialRef: "   " }),
-			),
+			await codeOf(() => readS3(pact(), {}, { credentialRef: "   " })),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
 	});
 
@@ -255,7 +245,7 @@ describe("the credential boundary", () => {
 		expect(
 			await codeOf(() =>
 				readS3(
-					always(raw(404, "")),
+					pact(),
 					{},
 					{
 						credentialRef: "AKIAEXAMPLEEXAMPLEEX",
@@ -267,16 +257,14 @@ describe("the credential boundary", () => {
 
 	it("refuses a ref that is not a locator", async () => {
 		expect(
-			await codeOf(() =>
-				readS3(always(raw(404, "")), {}, { credentialRef: "aws-deploy" }),
-			),
+			await codeOf(() => readS3(pact(), {}, { credentialRef: "aws-deploy" })),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
 	});
 
 	it("refuses when the host's resolver throws", async () => {
 		expect(
 			await codeOf(() =>
-				readS3(always(raw(404, "")), {
+				readS3(pact(), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -288,7 +276,7 @@ describe("the credential boundary", () => {
 	it("quotes the host's reason so the operator can fix it", async () => {
 		expect(
 			await messageOf(() =>
-				readS3(always(raw(404, "")), {
+				readS3(pact(), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -300,7 +288,7 @@ describe("the credential boundary", () => {
 	it("survives a host that throws a non-Error", async () => {
 		expect(
 			await codeOf(() =>
-				readS3(always(raw(404, "")), {
+				readS3(pact(), {
 					resolveCredential: async () => {
 						throw "sealed";
 					},
@@ -322,7 +310,7 @@ describe("the credential boundary", () => {
 		// nobody registered.
 		expect(
 			await codeOf(() =>
-				readS3(always(raw(404, "")), {
+				readS3(pact(), {
 					resolveCredential: async () => {
 						// SAFETY: Deliberately violate the typed credential boundary to verify runtime refusal of each malformed host response.
 						return material as never;
@@ -391,7 +379,7 @@ describe("routing", () => {
 			await codeOf(() =>
 				resolverFor(AWS_S3_PRODUCT_ID).read(
 					request({ productId: AWS_SQS_PRODUCT_ID }),
-					always(raw(404, "")),
+					pact(),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -402,7 +390,7 @@ describe("routing", () => {
 			await messageOf(() =>
 				resolverFor(AWS_S3_PRODUCT_ID).read(
 					request({ productId: AWS_SQS_PRODUCT_ID }),
-					always(raw(404, "")),
+					pact(),
 				),
 			),
 		).toContain("route the request through the registry");
@@ -418,21 +406,21 @@ describe("the bounded XML reader", () => {
 	// the scanner in production.
 
 	function s3Refusal(body: string): Promise<string> {
-		return messageOf(() => readS3(always(raw(403, body))));
+		return messageOf(() =>
+			readS3(answeredWith(body), {}, { logicalId: "foreign-bucket" }),
+		);
 	}
 
 	it("reads the error code out of a normal body", async () => {
-		expect(
-			await s3Refusal("<Error><Code>AccessDenied</Code></Error>"),
-		).toContain("AccessDenied");
+		expect(await messageOf(() => readBucket("foreign-bucket"))).toContain(
+			"(AccessDenied)",
+		);
 	});
 
 	it("reads the message out of a normal body", async () => {
-		expect(
-			await s3Refusal(
-				"<Error><Code>AccessDenied</Code><Message>not your bucket</Message></Error>",
-			),
-		).toContain("not your bucket");
+		expect(await messageOf(() => readBucket("foreign-bucket"))).toContain(
+			"Access Denied",
+		);
 	});
 
 	it("does not mistake CodeSigningConfig for Code", async () => {
@@ -523,26 +511,21 @@ describe("the JSON body reader", () => {
 		// last segment identifies the error; the prefix changes between services
 		// and API versions, so keying on the whole string would break on an
 		// upgrade that changed nothing that matters.
-		expect(
-			await messageOf(() =>
-				readDynamo(
-					always(
-						json(400, {
-							__type: "com.amazonaws.dynamodb.v20120810#ValidationException",
-							message: "bad key schema",
-						}),
-					),
-				),
-			),
-		).toContain("(ValidationException)");
+		expect(await messageOf(() => readDynamo("invalid-table"))).toContain(
+			"(ValidationException)",
+		);
 	});
 
 	it("strips a trailing colon qualifier from the type", async () => {
 		expect(
 			await messageOf(() =>
 				readDynamo(
-					always(
-						json(400, { __type: "ValidationException:extra", message: "x" }),
+					"invalid-table",
+					answeredWith(
+						JSON.stringify({
+							__type: "ValidationException:extra",
+							message: "x",
+						}),
 					),
 				),
 			),
@@ -554,27 +537,35 @@ describe("the JSON body reader", () => {
 		expect(
 			await messageOf(() =>
 				readDynamo(
-					always(
-						json(400, { code: "ThrottlingException", message: "slow down" }),
+					"throttled-table",
+					answeredWith(
+						JSON.stringify({
+							code: "ThrottlingException",
+							message: "slow down",
+						}),
 					),
 				),
 			),
 		).toContain("(ThrottlingException)");
 	});
 
+	it("names a documented throttle", async () => {
+		expect(await messageOf(() => readDynamo("throttled-table"))).toContain(
+			"(ThrottlingException)",
+		);
+	});
+
 	it("reads a capitalised Message as well as a lower-case one", async () => {
-		expect(
-			await messageOf(() =>
-				readDynamo(always(json(400, { Message: "capitalised detail" }))),
-			),
-		).toContain("capitalised detail");
+		expect(await messageOf(() => readDynamo("denied-table"))).toContain(
+			"is not authorized to perform: dynamodb:DescribeTable",
+		);
 	});
 
 	it("falls back to the raw body when there is no message", async () => {
 		// Discarding it would leave the operator with only a status code.
 		expect(
 			await messageOf(() =>
-				readDynamo(always(raw(400, "something went wrong"))),
+				readDynamo("invalid-table", answeredWith("something went wrong")),
 			),
 		).toContain("something went wrong");
 	});
@@ -583,7 +574,7 @@ describe("the JSON body reader", () => {
 		// An empty `()` in a message reads as a bug in the message rather than a
 		// fact about the provider.
 		expect(
-			await messageOf(() => readDynamo(always(raw(500, "boom")))),
+			await messageOf(() => readDynamo("failing-table", answeredWith("boom"))),
 		).not.toContain("()");
 	});
 
@@ -591,26 +582,30 @@ describe("the JSON body reader", () => {
 		// The effect of the call is unknown, and both ways of guessing are worse
 		// than a refusal.
 		expect(
-			await codeOf(() => readDynamo(always(raw(200, "<html>not json")))),
+			await codeOf(() =>
+				readDynamo("present-table", answeredWith("<html>not json")),
+			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
 
 	it("refuses a success body that is JSON but not an object", async () => {
-		expect(await codeOf(() => readDynamo(always(raw(200, "[1,2,3]"))))).toBe(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-		);
+		expect(
+			await codeOf(() => readDynamo("present-table", answeredWith("[1,2,3]"))),
+		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
 
 	it("says to retry, and what a repeat would mean", async () => {
 		expect(
-			await messageOf(() => readDynamo(always(raw(200, "<html>not json")))),
+			await messageOf(() =>
+				readDynamo("present-table", answeredWith("<html>not json")),
+			),
 		).toContain("the API contract has changed");
 	});
 
 	it("carries the typed code for a provider refusal", async () => {
 		// The lane branches on the code; a stringly-typed failure would collapse
 		// "provider said no" into "something went wrong".
-		expect(await codeOf(() => readDynamo(always(raw(500, "boom"))))).toBe(
+		expect(await codeOf(() => readDynamo("failing-table"))).toBe(
 			"RESOLVER_PROVIDER_REJECTED",
 		);
 	});
@@ -626,22 +621,20 @@ describe("S3 bucket naming", () => {
 	])("refuses a name with %s", async (_label, name) => {
 		// S3 would refuse these too, but with a message about the request rather
 		// than about the name. Refusing here is where the message can say why.
-		expect(
-			await codeOf(() => readS3(always(raw(404, "")), {}, { logicalId: name })),
-		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(await codeOf(() => readS3(pact(), {}, { logicalId: name }))).toBe(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+		);
 	});
 
 	it("quotes the grammar it applied", async () => {
 		const message = await messageOf(() =>
-			readS3(always(raw(404, "")), {}, { logicalId: "MyBucket" }),
+			readS3(pact(), {}, { logicalId: "MyBucket" }),
 		);
 		expect(message).toContain("DNS-safe grammar");
 	});
 
 	it("accepts a dotted name, which S3 allows", async () => {
-		expect(
-			await readS3(always(raw(404, "")), {}, { logicalId: "my.bucket.name" }),
-		).toBeUndefined();
+		expect(await readBucket("my.bucket.name")).toBeUndefined();
 	});
 
 	it("prefers desired.name over the logical id", async () => {
@@ -650,7 +643,7 @@ describe("S3 bucket naming", () => {
 		expect(
 			await codeOf(() =>
 				readS3(
-					always(raw(404, "")),
+					pact(),
 					{},
 					{
 						logicalId: "fine-bucket",
@@ -663,55 +656,31 @@ describe("S3 bucket naming", () => {
 });
 
 describe("S3 reads", () => {
-	const location = raw(
-		200,
-		"<LocationConstraint>eu-west-1</LocationConstraint>",
-	);
-
 	it("reports a missing bucket as absent", async () => {
-		expect(await readS3(always(raw(404, "")))).toBeUndefined();
+		expect(await readBucket("absent-bucket")).toBeUndefined();
 	});
 
 	it("reads an empty LocationConstraint as us-east-1", async () => {
 		// S3 has always reported us-east-1 that way, and a caller comparing
 		// regions needs the real name rather than an empty string.
-		const outcome = await readS3(
-			sequence(
-				raw(200, "<LocationConstraint></LocationConstraint>"),
-				raw(200, "<VersioningConfiguration/>"),
-				raw(404, ""),
-			),
-		);
+		const outcome = await readBucket("plain-bucket");
 		expect(outcome?.outputs.region).toBe("us-east-1");
 	});
 
 	it("publishes the reported region when there is one", async () => {
-		const outcome = await readS3(
-			sequence(location, raw(200, "<VersioningConfiguration/>"), raw(404, "")),
-		);
+		const outcome = await readBucket("eu-bucket");
 		expect(outcome?.outputs.region).toBe("eu-west-1");
 	});
 
 	it("omits versioning when the bucket has never had it configured", async () => {
 		// An absent status and a status of "Suspended" are different facts, and a
 		// caller that saw `versioning: undefined` could not tell them apart.
-		const outcome = await readS3(
-			sequence(location, raw(200, "<VersioningConfiguration/>"), raw(404, "")),
-		);
+		const outcome = await readBucket("eu-bucket");
 		expect(outcome?.outputs).not.toHaveProperty("versioning");
 	});
 
 	it("publishes versioning when it is configured", async () => {
-		const outcome = await readS3(
-			sequence(
-				location,
-				raw(
-					200,
-					"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>",
-				),
-				raw(404, ""),
-			),
-		);
+		const outcome = await readBucket("versioned-bucket");
 		expect(outcome?.outputs.versioning).toBe("Enabled");
 	});
 
@@ -719,86 +688,45 @@ describe("S3 reads", () => {
 		// 404 NoSuchPublicAccessBlockConfiguration is the documented "not
 		// configured" answer, not a failure — but "not configured" means the
 		// bucket is *not* blocked, which is the answer an operator needs.
-		const outcome = await readS3(
-			sequence(location, raw(200, "<VersioningConfiguration/>"), raw(404, "")),
-		);
+		const outcome = await readBucket("eu-bucket");
 		expect(outcome?.outputs.publicAccessBlocked).toBe(false);
 	});
 
 	it("reports the block when it is configured", async () => {
-		const outcome = await readS3(
-			sequence(
-				location,
-				raw(200, "<VersioningConfiguration/>"),
-				raw(
-					200,
-					"<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls></PublicAccessBlockConfiguration>",
-				),
-			),
-		);
+		const outcome = await readBucket("blocked-bucket");
 		expect(outcome?.outputs.publicAccessBlocked).toBe(true);
 	});
 
 	it("reports not-blocked when the configuration says false", async () => {
-		const outcome = await readS3(
-			sequence(
-				location,
-				raw(200, "<VersioningConfiguration/>"),
-				raw(
-					200,
-					"<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls></PublicAccessBlockConfiguration>",
-				),
-			),
-		);
+		const outcome = await readBucket("open-bucket");
 		expect(outcome?.outputs.publicAccessBlocked).toBe(false);
 	});
 
 	it("refuses when the location probe fails for a reason other than absence", async () => {
 		// 403 is "this bucket exists and is not yours", which is emphatically not
 		// the same as "create one".
-		expect(await codeOf(() => readS3(always(raw(403, ""))))).toBe(
+		expect(await codeOf(() => readBucket("foreign-bucket"))).toBe(
 			"RESOLVER_PROVIDER_REJECTED",
 		);
 	});
 });
 
 describe("S3 reconcile", () => {
-	const absent = raw(404, "");
-	const created = raw(200, "");
-	const noVersioning = raw(200, "<VersioningConfiguration/>");
-
 	it("creates a bucket that is not there", async () => {
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({ productId: AWS_S3_PRODUCT_ID }),
-			sequence(absent, created),
-		);
+		const outcome = await reconcileBucket("absent-bucket");
 		expect(outcome.action).toBe("create");
 	});
 
 	it("reports a freshly created bucket as unblocked and unversioned", async () => {
 		// The create call configures neither, so claiming otherwise would tell an
 		// operator their new bucket is protected when it is not.
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({ productId: AWS_S3_PRODUCT_ID }),
-			sequence(absent, created),
-		);
+		const outcome = await reconcileBucket("absent-bucket");
 		expect(outcome.outputs.publicAccessBlocked).toBe(false);
 		expect(outcome.outputs).not.toHaveProperty("versioning");
 	});
 
 	it("enables versioning when asked and the bucket has none", async () => {
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { versioning: true },
-			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				noVersioning,
-				absent,
-				raw(200, ""),
-			),
-		);
+		const outcome = await reconcileBucket("plain-bucket", { versioning: true });
 		expect(outcome.action).toBe("update");
 		expect(outcome.outputs.versioning).toBe("Enabled");
 	});
@@ -806,53 +734,36 @@ describe("S3 reconcile", () => {
 	it("leaves versioning alone when it already matches", async () => {
 		// A PUT that changes nothing still shows up in CloudTrail as a mutation
 		// and still costs a request.
+		const world = replay();
 		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
 			request({
 				productId: AWS_S3_PRODUCT_ID,
+				logicalId: "versioned-bucket",
 				desired: { versioning: true },
 			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				raw(
-					200,
-					"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>",
-				),
-				absent,
-			),
+			world.transport,
 		);
 		expect(outcome.action).toBe("adopt");
+		expect(world.calls.map((call) => call.method)).toEqual([
+			"GET",
+			"GET",
+			"GET",
+		]);
 	});
 
 	it("suspends versioning when asked to turn it off", async () => {
 		// An unconfigured bucket reads as Suspended, so asking for `false` on one
 		// that has never had versioning must not send a redundant PUT.
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { versioning: false },
-			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				noVersioning,
-				absent,
-			),
-		);
+		const outcome = await reconcileBucket("plain-bucket", {
+			versioning: false,
+		});
 		expect(outcome.action).toBe("adopt");
 	});
 
 	it("blocks public access when asked and the bucket is open", async () => {
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { publicAccessBlocked: true },
-			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				noVersioning,
-				absent,
-				raw(200, ""),
-			),
-		);
+		const outcome = await reconcileBucket("plain-bucket", {
+			publicAccessBlocked: true,
+		});
 		expect(outcome.action).toBe("update");
 		expect(outcome.outputs.publicAccessBlocked).toBe(true);
 	});
@@ -861,83 +772,49 @@ describe("S3 reconcile", () => {
 		// Turning a block *off* is a one-way door into exposure. The resolver
 		// only ever tightens this setting; loosening it is a deliberate act
 		// somebody performs knowingly, not a side effect of a manifest edit.
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { publicAccessBlocked: false },
-			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				noVersioning,
-				raw(
-					200,
-					"<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls></PublicAccessBlockConfiguration>",
-				),
-			),
-		);
+		const outcome = await reconcileBucket("blocked-bucket", {
+			publicAccessBlocked: false,
+		});
 		expect(outcome.action).toBe("adopt");
 		expect(outcome.outputs.publicAccessBlocked).toBe(true);
 	});
 
 	it("counts both changes as one update on an existing bucket", async () => {
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { versioning: true, publicAccessBlocked: true },
-			}),
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				noVersioning,
-				absent,
-				raw(200, ""),
-			),
-		);
+		const outcome = await reconcileBucket("plain-bucket", {
+			versioning: true,
+			publicAccessBlocked: true,
+		});
 		expect(outcome.action).toBe("update");
 	});
 
 	it("stays a create when the settings are applied to a new bucket", async () => {
 		// The bucket did not exist a moment ago; reporting `update` would tell an
 		// operator's audit trail that something was already there.
-		const outcome = await resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-			request({
-				productId: AWS_S3_PRODUCT_ID,
-				desired: { versioning: true, publicAccessBlocked: true },
-			}),
-			sequence(absent, created, raw(200, "")),
-		);
+		const outcome = await reconcileBucket("absent-bucket", {
+			versioning: true,
+			publicAccessBlocked: true,
+		});
 		expect(outcome.action).toBe("create");
 	});
 
 	it("refuses when the create is rejected", async () => {
-		expect(
-			await codeOf(() =>
-				resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-					request({ productId: AWS_S3_PRODUCT_ID }),
-					sequence(
-						absent,
-						raw(409, "<Error><Code>BucketAlreadyExists</Code></Error>"),
-					),
-				),
-			),
-		).toBe("RESOLVER_PROVIDER_REJECTED");
+		expect(await codeOf(() => reconcileBucket("taken-bucket"))).toBe(
+			"RESOLVER_PROVIDER_REJECTED",
+		);
+	});
+
+	it("names the documented BucketAlreadyExists code", async () => {
+		expect(await messageOf(() => reconcileBucket("taken-bucket"))).toContain(
+			"(BucketAlreadyExists)",
+		);
 	});
 });
 
 describe("DynamoDB desired shapes", () => {
-	function reconcileDynamo(desired: JsonObject, transport?: HttpTransport) {
+	function reconcileDynamo(desired: JsonObject) {
 		return resolverFor(AWS_DYNAMODB_PRODUCT_ID).reconcile(
 			request({ productId: AWS_DYNAMODB_PRODUCT_ID, desired }),
-			transport ??
-				sequence(
-					json(400, { __type: "ResourceNotFoundException" }),
-					json(200, {
-						TableDescription: {
-							TableName: "thing",
-							TableArn: "arn:aws:dynamodb:us-east-1:1:table/thing",
-							TableStatus: "ACTIVE",
-						},
-					}),
-				),
+			pact(),
 		);
 	}
 
@@ -1027,26 +904,14 @@ describe("adopt versus noop", () => {
 	it("adopts a bucket the request did not know about", async () => {
 		// Adopting something unmanaged is a fact an operator should see in the
 		// audit record, not something folded into "nothing happened".
-		const outcome = await readS3(
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				raw(200, "<VersioningConfiguration/>"),
-				raw(404, ""),
-			),
-		);
+		const outcome = await readBucket("plain-bucket");
 		expect(outcome?.action).toBe("adopt");
 	});
 
 	it("reports noop when the caller already named the physical id", async () => {
-		const outcome = await readS3(
-			sequence(
-				raw(200, "<LocationConstraint>us-east-1</LocationConstraint>"),
-				raw(200, "<VersioningConfiguration/>"),
-				raw(404, ""),
-			),
-			{},
-			{ physicalId: "thing" },
-		);
+		const outcome = await readBucket("plain-bucket", {
+			physicalId: "plain-bucket",
+		});
 		expect(outcome?.action).toBe("noop");
 	});
 });

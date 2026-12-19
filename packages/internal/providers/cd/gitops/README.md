@@ -109,6 +109,11 @@ with Node loading the installed Alchemy modules directly.
   publisher, such as a human merging or closing the PR or Argo CD reporting
   `Degraded`, enters a new phase with a fresh pact world. After each test,
   every world must report no unmatched calls and no fidelity violations.
+  Each recorded `POST /api/v1/applications/{name}/sync` answers with the
+  `v1alpha1Application` that Argo CD's `ApplicationService_Sync` returns:
+  the application's metadata, the requested sync operation and its
+  status before the sync. `triggerArgoSync` reads only the HTTP status;
+  convergence comes from the next observation.
 - Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
   `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
   observation on each host, and Argo CD label-selector observation with sync,
