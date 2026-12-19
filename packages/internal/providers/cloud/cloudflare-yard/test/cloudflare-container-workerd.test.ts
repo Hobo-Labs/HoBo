@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { bindle } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -7,7 +8,6 @@ import {
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { cloudflareContainerMapper } from "../src/cloudflare-container-mapper.js";
 import { createWorkerd } from "./workerd.js";
 

@@ -89,7 +89,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   the `reported` output. `required-checks` then skips
   (`needs.validate.outputs.reported != 'true'`), so a passing focused run
   needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. Both jobs share the `&report-gate` script. Only `validate`
+  job still runs. It also skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`). Both jobs share the `&report-gate` script. Only `validate`
   has `checks: write`; the other validation jobs use `&validation-permissions`.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
