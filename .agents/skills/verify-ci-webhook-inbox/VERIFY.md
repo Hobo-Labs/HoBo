@@ -23,7 +23,7 @@ description: Verify that the CI webhook inbox processes each GitHub delivery id 
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-webhook-inbox
 ```
 
-The runner checks `models/WebhookInbox.tla` with tla-next through `scripts/lib/model-check.mts` (`-workers 1`, no JVM) and runs `tests/model-mutations.mts`. The store tests are package tests that workspace-tests runs; `tests/real-code.mts` runs them only against a mutant named by `WEBHOOK_INBOX_VERIFY_PACKAGE_ROOT`. Use `/statechart` with `models/view.mts` to draw the chart.
+The runner checks `models/WebhookInbox.tla` with tla-next through `@hobo/model-check` (`-workers 1`, no JVM) and runs `tests/model-mutations.mts`. The store tests are package tests that workspace-tests runs; `tests/real-code.mts` runs them only against a mutant named by `WEBHOOK_INBOX_VERIFY_PACKAGE_ROOT`. Use `/statechart` with `models/view.mts` to draw the chart.
 
 ## Scope and evidence
 
