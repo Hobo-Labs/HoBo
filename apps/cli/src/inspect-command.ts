@@ -66,6 +66,23 @@ export function createInspectCommand(
 					deploymentId,
 				);
 				if (!graphRow) {
+					const { readLocalDeployment } = await import("./local-deployment.js");
+					const local = await readLocalDeployment(projectDir);
+					if (local)
+						return {
+							ok: true,
+							status: "local",
+							code: "HOBO_OK",
+							message: `hobo inspect graph: ${local.bindleName} runs locally at ${local.primaryUrl}; the topology graph is recorded for Yard deployments.`,
+							data: {
+								command: "inspect",
+								mode: "graph",
+								deploymentId,
+								found: false,
+								local: true,
+								primaryUrl: local.primaryUrl,
+							},
+						};
 					return {
 						ok: true,
 						status: "no_history",

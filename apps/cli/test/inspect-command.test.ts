@@ -202,6 +202,29 @@ describe("createInspectCommand", () => {
 		});
 	});
 
+	it("says a running local deployment has no recorded topology graph", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd);
+			const graph = envelope(
+				(
+					await createComposedHoboCli().run(["inspect", "graph", "--json"], {
+						cwd,
+					})
+				).stdout,
+			);
+			expect(graph).toMatchObject({
+				ok: true,
+				status: "local",
+				data: {
+					mode: "graph",
+					found: false,
+					local: true,
+					primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+				},
+			});
+		});
+	});
+
 	it("reports unavailable when no runtime is wired", async () => {
 		const result = await createInspectCommand().run({
 			// SAFETY: assertion required at this I/O or test boundary.
