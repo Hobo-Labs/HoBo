@@ -6,8 +6,9 @@ import {
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
+	type TransportRequest,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createNpmResolvers,
 	NPM_DEFAULT_DEPRECATION_MESSAGE,
@@ -20,22 +21,26 @@ import {
 import {
 	type DesiredOverrides,
 	digestOf,
+	EXPIRED_ID_TOKEN,
 	ID_TOKEN,
 	memoryStore,
 	NAME,
+	NPM_INTERACTIONS,
 	options,
 	PUBLISH_TOKEN,
-	publishedPackument,
+	recordedResponse,
 	registryWorld,
 	request,
 	TAMPERED,
 	TARBALL,
-	TARBALL_124,
 	TOKEN,
 	UNSCOPED_NAME,
 	UNSCOPED_TARBALL,
-	unpublishedPackument,
+	VERDACCIO_BASE,
+	verifyRegistryWorldsHonouredPact,
 } from "./support/world.js";
+
+afterEach(verifyRegistryWorldsHonouredPact);
 
 function resolverFor(
 	store = memoryStore(TARBALL),
@@ -50,6 +55,15 @@ function resolverFor(
 
 function parsed(outcome: ResolveOutcome | undefined) {
 	return parseResolveOutcome(JSON.parse(JSON.stringify(outcome)));
+}
+
+function deprecationSent(requests: readonly TransportRequest[]): string[] {
+	return requests
+		.filter((entry) => entry.method === "PUT")
+		.map((entry) => {
+			const doc = JSON.parse(entry.body ?? "{}");
+			return doc.versions?.["1.2.3"]?.deprecated;
+		});
 }
 
 function conflictReason(error: ResolverError): string | undefined {
@@ -129,9 +143,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("is idempotent by digest: a converged version is noop (pinned) or adopt (unpinned) and mutates nothing", async () => {
-		const world = registryWorld({
-			packument: publishedPackument(TARBALL, { candidate: "1.2.3" }),
-		});
+		const world = registryWorld("published");
 		const resolver = resolverFor();
 		const adopted = parsed(
 			await resolver.reconcile(request(), world.transport),
@@ -146,12 +158,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("moves only the dist-tag when the version exists with matching integrity (the promotion lever)", async () => {
-		const world = registryWorld({
-			packument: publishedPackument(TARBALL, {
-				candidate: "1.2.3",
-				stable: "1.2.2",
-			}),
-		});
+		const world = registryWorld("stableBehind");
 		const outcome = parsed(
 			await resolverFor().reconcile(
 				request({ distTag: "stable" }, `${NAME}@1.2.3`),
@@ -168,45 +175,30 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("never re-points a dist-tag desired state does not declare", async () => {
-		const seeded = {
-			latest: "1.2.4",
-			beta: "1.2.4",
-			candidate: "1.2.4",
-			stable: "1.2.4",
-		};
-		const doc = publishedPackument(TARBALL_124, seeded, "1.2.4");
-		const world = registryWorld({ packument: doc });
+		const world = registryWorld("only124");
 		const resolver = resolverFor();
-		const others = (tag: string) =>
-			Object.fromEntries(
-				Object.entries(world.packument()?.["dist-tags"] ?? {}).filter(
-					([name]) => name !== tag,
-				),
-			);
-		const beforePublish = JSON.stringify(others("candidate"));
 		const created = await resolver.reconcile(request(), world.transport);
 		expect(created.action).toBe("create");
+		expect(created.outputs.distTagVersion).toBe("1.2.3");
 		const publish = JSON.parse(
 			world.requests.find((entry) => entry.method === "PUT")?.body ?? "{}",
 		);
 		expect(publish["dist-tags"]).toEqual({ candidate: "1.2.3" });
 		expect(Object.keys(publish.versions["1.2.3"])).not.toContain("dist-tags");
-		expect(JSON.stringify(others("candidate"))).toBe(beforePublish);
-		expect(world.packument()?.["dist-tags"]?.candidate).toBe("1.2.3");
+		expect(world.state()).toBe("beside-124");
 
-		const beforePromote = JSON.stringify(others("stable"));
 		const promoted = await resolver.reconcile(
 			request({ distTag: "stable" }, `${NAME}@1.2.3`),
 			world.transport,
 		);
 		expect(promoted.action).toBe("update");
-		expect(JSON.stringify(others("stable"))).toBe(beforePromote);
-		expect(world.packument()?.["dist-tags"]).toEqual({
-			latest: "1.2.4",
-			beta: "1.2.4",
-			candidate: "1.2.3",
-			stable: "1.2.3",
-		});
+		expect(promoted.outputs.distTagVersion).toBe("1.2.3");
+		expect(world.state()).toBe("beside-124-promoted");
+		const writes = world.requests.filter((entry) => entry.method === "PUT");
+		expect(writes.map((entry) => new URL(entry.url).pathname)).toEqual([
+			`/${NAME}`,
+			`/-/package/${NAME}/dist-tags/stable`,
+		]);
 		const tagMoves = world.requests.filter((entry) =>
 			new URL(entry.url).pathname.includes("/dist-tags/"),
 		);
@@ -216,9 +208,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses a version that exists with different bytes as a typed conflict and never overwrites", async () => {
-		const world = registryWorld({
-			packument: publishedPackument(TAMPERED, { latest: "1.2.3" }),
-		});
+		const world = registryWorld("tampered");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -229,9 +219,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses mismatching integrity when the registry records no shasum", async () => {
-		const doc = publishedPackument(TAMPERED, { latest: "1.2.3" });
-		delete doc.versions["1.2.3"].dist.shasum;
-		const world = registryWorld({ packument: doc });
+		const world = registryWorld("tamperedNoShasum");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -239,9 +227,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses to judge a version whose integrity names no strong hash", async () => {
-		const doc = publishedPackument(TARBALL, { latest: "1.2.3" });
-		doc.versions["1.2.3"].dist.integrity = "sha1-abc";
-		const world = registryWorld({ packument: doc });
+		const world = registryWorld("weakIntegrity");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -250,9 +236,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses a mismatching shasum even when the integrity matches", async () => {
-		const doc = publishedPackument(TARBALL, { candidate: "1.2.3" });
-		doc.versions["1.2.3"].dist.shasum = "0".repeat(40);
-		const world = registryWorld({ packument: doc });
+		const world = registryWorld("shasumMismatch");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -260,9 +244,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses a version that was published then unpublished (npm never reuses it)", async () => {
-		const doc = publishedPackument(TARBALL_124, { latest: "1.2.4" }, "1.2.4");
-		doc.time["1.2.3"] = "2026-01-01T00:00:00.000Z";
-		const world = registryWorld({ packument: doc });
+		const world = registryWorld("previouslyUnpublished");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -271,9 +253,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("refuses a version of a package unpublished in its entirety (time.unpublished.versions) without publishing", async () => {
-		const world = registryWorld({
-			packument: unpublishedPackument(["1.2.2", "1.2.3"]),
-		});
+		const world = registryWorld("whollyUnpublished");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -286,13 +266,13 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("publishes a new version over a wholly unpublished package that does not list it", async () => {
-		const world = registryWorld({ packument: unpublishedPackument(["1.2.2"]) });
+		const world = registryWorld("unpublishedOther");
 		const outcome = await resolverFor().reconcile(request(), world.transport);
 		expect(outcome.action).toBe("create");
 	});
 
 	it("confirms a publish with an uncached ?write=true read, so a CDN-cached 404 does not refuse it", async () => {
-		const world = registryWorld({ cdn: true });
+		const world = registryWorld("freshBehindCdn");
 		const outcome = parsed(
 			await resolverFor().reconcile(request(), world.transport),
 		);
@@ -314,10 +294,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("confirms a dist-tag move with an uncached read when the CDN still serves the old tag", async () => {
-		const world = registryWorld({
-			cdn: true,
-			packument: publishedPackument(TARBALL, { candidate: "1.2.3" }),
-		});
+		const world = registryWorld("published");
 		const resolver = resolverFor();
 		await resolver.read?.(request({ distTag: "stable" }), world.transport);
 		const outcome = parsed(
@@ -328,20 +305,28 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("resolves a 403 'cannot publish over' after a stale read by observation: our bytes converge, other bytes conflict", async () => {
-		const ours = registryWorld({ cdn: true });
-		await resolverFor().read?.(request(), ours.transport);
-		ours.setPackument(publishedPackument(TARBALL, { candidate: "1.2.3" }));
+		const ours = registryWorld("publishedBehindCdn");
+		expect(
+			await resolverFor().read?.(request(), ours.transport),
+		).toBeUndefined();
 		const converged = parsed(
 			await resolverFor().reconcile(request(), ours.transport),
 		);
 		expect(converged.outputs.ready).toBe(true);
-		expect(ours.packument()?.versions?.["1.2.3"]?.dist.integrity).toBe(
-			converged.outputs.integrity,
+		expect(converged.outputs.integrity).toBe(
+			`sha512-${createHash("sha512").update(TARBALL).digest("base64")}`,
 		);
+		expect(ours.requests.map((entry) => entry.method)).toEqual([
+			"GET",
+			"GET",
+			"PUT",
+			"GET",
+		]);
 
-		const theirs = registryWorld({ cdn: true });
-		await resolverFor().read?.(request(), theirs.transport);
-		theirs.setPackument(publishedPackument(TAMPERED, { latest: "1.2.3" }));
+		const theirs = registryWorld("tamperedBehindCdn");
+		expect(
+			await resolverFor().read?.(request(), theirs.transport),
+		).toBeUndefined();
 		const error = await refusal(
 			resolverFor().reconcile(request(), theirs.transport),
 		);
@@ -349,8 +334,9 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("resolves a lost publish reply by observation: the publish landed, so it is create", async () => {
-		const world = registryWorld();
-		world.faults.dropReplyOnce = true;
+		const world = registryWorld("fresh", {
+			afterServe: { 1: { kind: "lost" } },
+		});
 		const outcome = parsed(
 			await resolverFor().reconcile(request(), world.transport),
 		);
@@ -359,8 +345,9 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("never reports convergence for a publish it cannot observe, and the next pass converges", async () => {
-		const world = registryWorld();
-		world.faults.lostBeforeOnce = true;
+		const world = registryWorld("fresh", {
+			faults: [{ at: 1, fault: "network-error" }],
+		});
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -374,8 +361,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("does not trust a 200 publish the registry does not show (I5)", async () => {
-		const world = registryWorld();
-		world.faults.invisiblePublishOnce = true;
+		const world = registryWorld("invisiblePublish");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -384,8 +370,14 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("treats a 403 publish whose version is observed with our bytes as converged (a racing earlier attempt)", async () => {
-		const world = registryWorld();
-		world.faults.appliedStatusOnce = 403;
+		const world = registryWorld("fresh", {
+			afterServe: {
+				1: {
+					kind: "replaced",
+					response: recordedResponse(NPM_INTERACTIONS.publishedOver),
+				},
+			},
+		});
 		const outcome = parsed(
 			await resolverFor().reconcile(request(), world.transport),
 		);
@@ -394,8 +386,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("maps a 401 Basic, Bearer challenge on publish to a credential refusal", async () => {
-		const world = registryWorld();
-		world.faults.statusOnce = 401;
+		const world = registryWorld("revoked");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -405,8 +396,7 @@ describe("npm realizer: converge", () => {
 	});
 
 	it("maps a 401 www-authenticate: OTP challenge to a distinct 2FA refusal naming automation tokens and trusted publishing", async () => {
-		const world = registryWorld();
-		world.faults.otpOnce = true;
+		const world = registryWorld("otp");
 		const error = await refusal(
 			resolverFor().reconcile(request(), world.transport),
 		);
@@ -418,29 +408,34 @@ describe("npm realizer: converge", () => {
 		expect(error.message).toContain("OIDC trusted publishing");
 		expect(error.message).not.toContain("re-issue the registry credential");
 		expect(error.message).not.toContain(TOKEN);
-		expect(world.packument()).toBeUndefined();
+		expect(world.state()).toBe("absent");
 	});
 
 	it("maps a 401 whose body asks for a one-time password but sends no challenge to the 2FA refusal", async () => {
-		const otp = registryWorld();
-		const transport: typeof otp.transport = async (entry) =>
-			entry.method === "PUT"
-				? {
+		const otp = registryWorld("revoked", {
+			afterServe: {
+				1: {
+					kind: "replaced",
+					response: {
 						status: 401,
 						headers: { "content-type": "application/json" },
 						body: JSON.stringify({
 							error: "You must provide a one-time pass. Upgrade your client.",
 						}),
-					}
-				: otp.transport(entry);
-		const error = await refusal(resolverFor().reconcile(request(), transport));
+					},
+				},
+			},
+		});
+		const error = await refusal(
+			resolverFor().reconcile(request(), otp.transport),
+		);
 		expect(error).toBeInstanceOf(NpmOtpRequiredError);
 	});
 
 	it("attaches the Freight's Sigstore provenance bundle and observes the registry's attestation", async () => {
 		const sha512Hex = createHash("sha512").update(TARBALL).digest("hex");
 		const bundle = sigstoreBundle(sha512Hex);
-		const world = registryWorld();
+		const world = registryWorld("provenance");
 		const outcome = parsed(
 			await resolverFor(memoryStore(TARBALL, bundle)).reconcile(
 				request({ provenanceDigest: digestOf(bundle) }),
@@ -486,11 +481,7 @@ describe("npm realizer: OIDC trusted publishing", () => {
 		});
 
 	it("exchanges the CI ID token through the transport and publishes with the short-lived token", async () => {
-		const world = registryWorld({
-			bearer: PUBLISH_TOKEN,
-			idToken: ID_TOKEN,
-			name: UNSCOPED_NAME,
-		});
+		const world = registryWorld("oidcUnscoped");
 		const outcome = await oidc().reconcile(unscoped(), world.transport);
 		expect(outcome.action).toBe("create");
 		expect(world.requests[0]?.method).toBe("POST");
@@ -503,19 +494,15 @@ describe("npm realizer: OIDC trusted publishing", () => {
 	});
 
 	it("refuses an exchange the registry denies without echoing the ID token", async () => {
-		const world = registryWorld({
-			bearer: PUBLISH_TOKEN,
-			idToken: "other",
-			name: UNSCOPED_NAME,
-		});
+		const world = registryWorld("oidcDenied");
 		const error = await refusal(oidc().reconcile(unscoped(), world.transport));
 		expect(error.message).toContain("trusted publisher");
 		expect(error.message).not.toContain(ID_TOKEN);
 	});
 
 	it("fails closed when the registry rejects an expired OIDC identity", async () => {
-		const expired = "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln";
-		const world = registryWorld({ bearer: PUBLISH_TOKEN, idToken: ID_TOKEN });
+		const expired = EXPIRED_ID_TOKEN;
+		const world = registryWorld("oidcExpired");
 		const error = await refusal(
 			resolverFor(memoryStore(TARBALL), {
 				auth: "oidc-trusted-publishing",
@@ -529,7 +516,7 @@ describe("npm realizer: OIDC trusted publishing", () => {
 	});
 
 	it("exchanges the ID token for a scoped package using the encoded name", async () => {
-		const world = registryWorld({ bearer: PUBLISH_TOKEN, idToken: ID_TOKEN });
+		const world = registryWorld("oidcScoped");
 		const result = await resolverFor(memoryStore(TARBALL), {
 			auth: "oidc-trusted-publishing",
 			resolveCredential: async () => ID_TOKEN,
@@ -557,9 +544,7 @@ describe("npm realizer: observe", () => {
 		expect(
 			await resolver.read?.(request(), registryWorld().transport),
 		).toBeUndefined();
-		const world = registryWorld({
-			packument: publishedPackument(TARBALL, { latest: "1.2.3" }),
-		});
+		const world = registryWorld("latestOnly");
 		const observed = parsed(await resolver.read?.(request(), world.transport));
 		expect(observed.outputs).toMatchObject({
 			ready: false,
@@ -570,10 +555,7 @@ describe("npm realizer: observe", () => {
 	});
 
 	it("anonymous auth observes a public package without resolving or sending any credential", async () => {
-		const world = registryWorld({
-			publicReads: true,
-			packument: publishedPackument(TARBALL, { candidate: "1.2.3" }),
-		});
+		const world = registryWorld("anonymous");
 		const resolver = resolverFor(memoryStore(TARBALL), {
 			auth: "anonymous",
 			resolveCredential: async () => {
@@ -591,7 +573,7 @@ describe("npm realizer: observe", () => {
 	});
 
 	it("anonymous auth refuses to publish or deprecate before any request", async () => {
-		const world = registryWorld({ publicReads: true });
+		const world = registryWorld("anonymous");
 		const resolver = resolverFor(memoryStore(TARBALL), { auth: "anonymous" });
 		for (const write of [
 			resolver.reconcile(request(), world.transport),
@@ -607,14 +589,13 @@ describe("npm realizer: observe", () => {
 
 describe("npm realizer: delete deprecates, never unpublishes", () => {
 	it("deprecates the version, observes it, and is idempotent", async () => {
-		const world = registryWorld({
-			packument: publishedPackument(TARBALL, { latest: "1.2.3" }),
-		});
+		const world = registryWorld("latestOnly");
 		const resolver = resolverFor();
 		await resolver.delete(request(), world.transport);
-		expect(world.packument()?.versions?.["1.2.3"]?.deprecated).toBe(
+		expect(deprecationSent(world.requests)).toEqual([
 			NPM_DEFAULT_DEPRECATION_MESSAGE,
-		);
+		]);
+		expect(world.state()).toBe("deprecated");
 		expect(world.requests.some((entry) => entry.method === "DELETE")).toBe(
 			false,
 		);
@@ -627,23 +608,20 @@ describe("npm realizer: delete deprecates, never unpublishes", () => {
 	});
 
 	it("uses the desired deprecation message", async () => {
-		const world = registryWorld({
-			packument: publishedPackument(TARBALL, { latest: "1.2.3" }),
-		});
+		const world = registryWorld("latestOnlyCustomMessage");
 		await resolverFor().delete(
 			request({ deprecationMessage: "use 2.x" }),
 			world.transport,
 		);
-		expect(world.packument()?.versions?.["1.2.3"]?.deprecated).toBe("use 2.x");
+		expect(deprecationSent(world.requests)).toEqual(["use 2.x"]);
+		expect(world.state()).toBe("deprecated");
 	});
 
 	it("treats an absent version as already retired and never deprecates other bytes", async () => {
 		const empty = registryWorld();
 		await resolverFor().delete(request(), empty.transport);
 		expect(empty.mutations()).toBe(0);
-		const foreign = registryWorld({
-			packument: publishedPackument(TAMPERED, { latest: "1.2.3" }),
-		});
+		const foreign = registryWorld("tampered");
 		await expect(
 			resolverFor().delete(request(), foreign.transport),
 		).rejects.toBeInstanceOf(NpmVersionConflictError);
@@ -747,7 +725,7 @@ describe("npm realizer: parse boundary", () => {
 					registry: "https://npm.pkg.github.com",
 					packageName: "widget",
 				}),
-				registryWorld({ base: "https://npm.pkg.github.com" }).transport,
+				registryWorld().transport,
 			) ?? Promise.resolve(),
 		);
 		expect(unscoped.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -757,15 +735,15 @@ describe("npm realizer: parse boundary", () => {
 					registry: "https://npm.pkg.github.com",
 					provenanceDigest: digestOf(TARBALL),
 				}),
-				registryWorld({ base: "https://npm.pkg.github.com" }).transport,
+				registryWorld().transport,
 			) ?? Promise.resolve(),
 		);
 		expect(provenance.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 	});
 
 	it("publishes to a Verdaccio origin with a port and base path, and nowhere else", async () => {
-		const base = "https://npm.internal.example:4873/registry";
-		const world = registryWorld({ base });
+		const base = VERDACCIO_BASE;
+		const world = registryWorld("verdaccio");
 		const resolver = npmResolverRegistry(
 			options(memoryStore(TARBALL), {
 				registry: { kind: "verdaccio", origin: `${base}/` },
@@ -799,14 +777,10 @@ describe("npm realizer: credentials never leak (I9)", () => {
 		const outcome = await resolverFor().reconcile(request(), world.transport);
 		expect(JSON.stringify(outcome)).not.toContain(TOKEN);
 		const conflict = await refusal(
-			resolverFor().reconcile(
-				request(),
-				registryWorld({ packument: publishedPackument(TAMPERED, {}) })
-					.transport,
-			),
+			resolverFor().reconcile(request(), registryWorld("tampered").transport),
 		);
 		expect(conflict.message).not.toContain(TOKEN);
-		const denied = registryWorld({ bearer: "someone-else" });
+		const denied = registryWorld("readRefused");
 		const unauthorized = await refusal(
 			resolverFor().reconcile(request(), denied.transport),
 		);
