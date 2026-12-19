@@ -1280,6 +1280,11 @@ describe("PR batch routing", () => {
 			?.split("\n\n")[0]
 			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
+		assert.equal(
+			spawnSync("sjq", ["--version"]).error,
+			undefined,
+			"sjq is required on PATH: run bash scripts/dev/bootstrap.sh",
+		);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-report-required-checks-"),
 		);
@@ -1374,7 +1379,7 @@ describe("PR batch routing", () => {
 			writeFileSync(
 				join(directory, "timeout"),
 				`#!/usr/bin/env bash
-[[ "$1" == 10s && "$5" == verify ]] || exit 2
+[[ "$1" == 10s && "$4" == -- && "$6" == verify ]] || exit 2
 printf '%s\\n' pr-gate-validation
 exit "$VERIFY_STATUS"
 `,

@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	instantiateSchedulerAsync,
@@ -21,8 +22,6 @@ import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";

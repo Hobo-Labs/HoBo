@@ -94,6 +94,17 @@ jobs:
           const { prefetchRangeBlobs } = await import(process.argv[2] + "/scripts/ci/betterleaks-main-scan.mts");
           console.log("Verification blobs", prefetchRangeBlobs(process.argv[3], 90000));
           JS
+      - name: Check the merge group against its pull request's current head
+        id: group-head
+        if: github.event_name == 'merge_group' && github.job != 'validate-parts'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: "!gh auth git-credential"
+        run: timeout 90s node --no-warnings scripts/ci/merge-group-head.mts
       - name: Compare merge-group tree to its base
         id: group-tree
         if: github.event_name == 'merge_group'

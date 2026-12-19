@@ -1859,7 +1859,7 @@ function authoredAction(action: JsonObject): JsonObject {
 		exec: {
 			kind: exec.kind ?? null,
 			code: exec.code ?? null,
-			binary: exec.binary ?? null,
+			binary: exec.binary ?? false,
 			main: exec.main ?? null,
 			image: exec.image ?? null,
 		},
