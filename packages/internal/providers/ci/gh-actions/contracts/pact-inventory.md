@@ -27,6 +27,13 @@ fixture installation token. Both credentialed requests assert the pinned
 `2026-03-10` API version, headers, paths, methods, exact body bytes, redirect
 policy, and timeout signal. Every interaction must execute.
 
+`../test/routing-slip-issuer.test.ts` holds the recorded installation-token
+exchange pending through `pactBackedTransport` to check that cancelling a ref
+update leaves the shared token intact, and
+`../test/project-config.test.ts` reads and writes the account policy by
+replaying `control-plane-boundary.pact.json` (revision 1, then 2); both require
+no unmatched call and no fidelity violation.
+
 | Boundary | Expectations exercised | Evidence |
 | --- | --- | --- |
 | App authentication | Signed JWT exchange, installation token, 401, empty-token refusal | Mocked consumer test |

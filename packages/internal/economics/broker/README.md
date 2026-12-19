@@ -31,6 +31,8 @@ The runner also removes representative guards in temporary model copies and
 requires the checker to find counterexamples. The pricing CI workflow runs the
 same checks when either model or its runner changes.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting budget admission
 
 `admitIacTarget` applies the same durable authority to a provider-neutral IaC

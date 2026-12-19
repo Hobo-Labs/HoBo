@@ -20,6 +20,7 @@ import {
 	IAC_PROGRAM_KIND,
 	type IacProgramDocument,
 } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { SURROGATE_PATTERN } from "@hobo/secrets-opensesame";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -51,11 +52,9 @@ import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 // binary (scenario per FAKE_OPENSESAME_SCENARIO); the command it runs is
 // fixtures/opensesame-child.mts, which records the environment it was given.
 
-const FAKE_OPENSESAME = fileURLToPath(
-	new URL(
-		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
-		import.meta.url,
-	),
+const FAKE_OPENSESAME = repoPath(
+	import.meta.url,
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 );
 const CHILD = fileURLToPath(
 	new URL("./fixtures/opensesame-child.mts", import.meta.url),

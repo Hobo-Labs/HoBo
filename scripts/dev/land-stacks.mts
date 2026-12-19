@@ -25,6 +25,7 @@ export type Gh = Readonly<{
 	mergeMethod(): MergeMethod;
 	allowsMergeCommits?(): boolean;
 	mergeLayer?(layer: Pull): LandResult;
+	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
 }>;
@@ -56,6 +57,39 @@ export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
 			}
 			return { bottom, layers };
 		});
+}
+
+export type Unplanned = Readonly<{ pull: Pull; reason: string }>;
+
+export function unplanned(pulls: readonly Pull[], trunk = "main"): Unplanned[] {
+	const planned = new Set(
+		stacks(pulls, trunk).flatMap((stack) =>
+			[stack.bottom, ...stack.layers].map((pull) => pull.number),
+		),
+	);
+	const byBranch = new Map(pulls.map((pull) => [pull.branch, pull]));
+	const sharing = (base: string) =>
+		pulls.filter((pull) => pull.base === base).length;
+	const why = (pull: Pull): string => {
+		const seen = new Set<string>();
+		for (let at = pull; ; ) {
+			const below = at === pull ? "its" : `#${at.number}'s`;
+			if (at.base === trunk) return `not planned under ${trunk}`;
+			const parent = byBranch.get(at.base);
+			if (!parent)
+				return `orphaned: ${below} base ${at.base} is neither ${trunk} nor an open pull request's branch; if that branch's pull request merged, delete the branch so GitHub retargets the layer above it`;
+			if (sharing(at.base) > 1)
+				return `held: ${sharing(at.base)} open pull requests share base ${at.base}, so the stack forks there`;
+			if (seen.has(at.branch))
+				return `held: the bases above #${at.number} form a cycle`;
+			seen.add(at.branch);
+			at = parent;
+		}
+	};
+	return pulls
+		.filter((pull) => !planned.has(pull.number))
+		.sort((a, b) => a.number - b.number)
+		.map((pull) => ({ pull, reason: why(pull) }));
 }
 
 export function plan(stack: Stack, maxLayers = Number.POSITIVE_INFINITY): Plan {
@@ -90,6 +124,17 @@ export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
 }
 
+export function staleLayers(gh: Gh, planned: Plan): string[] {
+	return [planned.bottom, ...planned.ready].flatMap((layer) => {
+		const tip = gh.branchTip(layer.branch);
+		return tip === layer.head
+			? []
+			: [
+					`#${layer.number} is at ${tip.slice(0, 10)} on ${layer.branch}, but GitHub reports ${layer.head.slice(0, 10)}`,
+				];
+	});
+}
+
 export function describe(plans: readonly Plan[]): string {
 	return plans
 		.map((planned) =>
@@ -107,15 +152,25 @@ export function describe(plans: readonly Plan[]): string {
 		.join("\n");
 }
 
-export function land(
-	gh: Gh,
-	options: Readonly<{
-		apply: boolean;
-		only?: number | undefined;
-		maxLayers?: number | undefined;
-	}>,
-): string[] {
-	const plans = stacks(gh.pulls())
+export type Landing = Readonly<{ report: string[]; refused: boolean }>;
+
+type LandOptions = Readonly<{
+	apply: boolean;
+	only?: number | undefined;
+	maxLayers?: number | undefined;
+}>;
+
+export function land(gh: Gh, options: LandOptions): string[] {
+	return landStacks(gh, options).report;
+}
+
+export function landStacks(gh: Gh, options: LandOptions): Landing {
+	const open = gh.pulls();
+	const stranded = unplanned(open).filter(
+		(entry) => options.only === undefined || entry.pull.number === options.only,
+	);
+	const refused = options.only !== undefined && stranded.length > 0;
+	const plans = stacks(open)
 		.filter(
 			(stack) =>
 				options.only === undefined ||
@@ -124,8 +179,11 @@ export function land(
 				),
 		)
 		.map((stack) => plan(stack, options.maxLayers));
-	const report = [describe(plans)];
-	if (!options.apply) return report;
+	const report = [
+		describe(plans),
+		...stranded.map((entry) => `#${entry.pull.number} ${entry.reason}`),
+	].filter(Boolean);
+	if (!options.apply || refused) return { report, refused };
 	const method = gh.mergeMethod();
 	const layerMerges =
 		method === "squash" &&
@@ -139,7 +197,7 @@ export function land(
 				: landOne(gh, planned, method, options.maxLayers)),
 		);
 	}
-	return report;
+	return { report, refused };
 }
 
 function currentStack(gh: Gh, bottom: number): Stack | undefined {
@@ -190,6 +248,14 @@ function landOne(
 		const last = top(planned);
 		let result: LandResult;
 		try {
+			const stale = staleLayers(gh, planned);
+			if (stale.length > 0) {
+				report.push(
+					`#${last.number}: refused: GitHub has not caught up with the branch; run again once it shows the push`,
+					...stale.map((line) => `  ${line}`),
+				);
+				return report;
+			}
 			const attempt = (chosen?: MergeMethod) => {
 				const answer = gh.landStack(last, chosen);
 				return answer.status === "pending" && answer.request
@@ -291,6 +357,11 @@ export const runCommand: Run = (command, ...args) => {
 
 export function github(run: Run, repo: string): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
+	const remote = `https://github.com/${repo}`;
+	const tip = (branch: string) => {
+		run("git", "fetch", "--quiet", "--no-tags", remote, `refs/heads/${branch}`);
+		return run("git", "rev-parse", "FETCH_HEAD").trim();
+	};
 	return {
 		pulls() {
 			const all: Pull[] = [];
@@ -307,20 +378,9 @@ export function github(run: Run, repo: string): Gh {
 				api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true"
 			);
 		},
+		branchTip: tip,
 		mergeLayer(layer) {
 			try {
-				const remote = `https://github.com/${repo}`;
-				const tip = (branch: string) => {
-					run(
-						"git",
-						"fetch",
-						"--quiet",
-						"--no-tags",
-						remote,
-						`refs/heads/${branch}`,
-					);
-					return run("git", "rev-parse", "FETCH_HEAD").trim();
-				};
 				if (tip(layer.branch) !== layer.head)
 					return { status: "failed", message: "Head branch was modified" };
 				const base = tip(layer.base);
@@ -435,5 +495,7 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const { repo, ...options } = parseArgs(process.argv.slice(2));
-	for (const line of land(github(runCommand, repo), options)) console.log(line);
+	const { report, refused } = landStacks(github(runCommand, repo), options);
+	for (const line of report) console.log(line);
+	if (refused) process.exitCode = 1;
 }
