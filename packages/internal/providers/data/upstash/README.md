@@ -489,7 +489,7 @@ compileUpstashTemporaryRedis(spec): UpstashCompiledPlan
 
 // Control plane
 createUpstashClient(options): UpstashClient        // createDatabase · adoptDatabase · getMetrics
-createInMemoryIdempotencyStore(seed?)
+createInMemoryIdempotencyStore(seed?)          // a seed with two records for one key throws DuplicateKeyConflict
 
 // Driver
 createUpstashTemporaryRedisDriver(options): UpstashTemporaryRedisDriver

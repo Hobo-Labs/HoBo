@@ -347,12 +347,12 @@ export function mergePermissions(
 ): Privilege | undefined {
 	if (privileges.length === 0) return undefined;
 	const rank = (v: string) => (v === "write" ? 2 : v === "read" ? 1 : 0);
-	const permissions: Record<string, string> = {};
+	const permissions = new Map<string, string>();
 	for (const privilege of privileges)
 		for (const [scope, level] of Object.entries(privilege.permissions))
-			if (rank(level) > rank(permissions[scope] ?? "none"))
-				permissions[scope] = level;
-	return { permissions };
+			if (rank(level) > rank(permissions.get(scope) ?? "none"))
+				permissions.set(scope, level);
+	return { permissions: Object.fromEntries(permissions) };
 }
 
 function jobTools(runs: readonly LaneRun[]): string {

@@ -41,6 +41,17 @@ Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
+A secret never goes on a command line, where process listings show it.
+`pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
+script that expands a token, secret, password, API key or credential variable
+as an external command's argument, or interpolates `${{ secrets.* }}` or
+`${{ github.token }}` into a script instead of mapping it to a step `env`
+variable (`scripts/checks/secret-arguments.mts`). Pass the value on standard
+input (`printf '%s' "$TOKEN" | docker login --password-stdin`), as a header
+file (`curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN")`) or in the
+command's environment. `node --test scripts/test/secret-arguments.test.ts` covers
+the check offline.
+
 The GitHub Actions provider shares the file partitioner used by the CLI.
 Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
 when its slow files change. The full suite weight comes from job 151403363836.
@@ -254,7 +265,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   dependencies: 47 of 226 projects on 2026-12-17. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
-  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs;
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  It adds `@hobo/schema-tools` when an affected package’s build, check or test
+  script runs it, as a `test:schema` script does;
   a whole-workspace affected plan keeps the full install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
@@ -673,8 +686,11 @@ gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
 (the tested merge revision outside a stack). The
-gate reports the required check names on the top layer's head. Lower layers are
-validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+gate reports the required check names on the top layer's head and on the head of
+every layer below it that the top layer's head contains, found by following each
+layer's base branch down to `main`. GitHub's stacked merge refuses a stack while
+any layer lacks the required checks, so without them on the lower layers a stack
+could land only one layer at a time. Lower layers are validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
 against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
 workspace package and the stack as a whole spans several. Deletions count the
 same way as edits at each layer: a stack whose layers each delete files in a
