@@ -198,11 +198,11 @@ export function pbJson(value: PbJsonValue): JsonValue {
 }
 
 export function textOf(data: JsonObject, field: string): string {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonString(value) ? value : "";
 }
 
 export function countOf(data: JsonObject, field: string): number {
-	const value = data[field];
+	const value = Object.hasOwn(data, field) ? data[field] : undefined;
 	return isJsonNumber(value) ? value : 0;
 }

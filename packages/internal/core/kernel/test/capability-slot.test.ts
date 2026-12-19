@@ -74,6 +74,21 @@ describe("valid bindings round-trip", () => {
 		expect(binding.contract).toBe("hobo.slot-binding/v1");
 	});
 
+	it("keeps property keys named like Object.prototype members as data", () => {
+		const binding = slotBinding(
+			input({
+				properties: JSON.parse(
+					'{"__proto__":{"tier":"gold"},"constructor":"pg"}',
+				),
+			}),
+		);
+		expect(Object.getPrototypeOf(binding.properties)).toBe(Object.prototype);
+		expect(Object.entries(binding.properties)).toEqual([
+			["__proto__", { tier: "gold" }],
+			["constructor", "pg"],
+		]);
+	});
+
 	it("omits absent constraints rather than carrying undefined", () => {
 		const binding = slotBinding(
 			input({ productId: undefined, connectivityId: "vpc.private/v1" }),

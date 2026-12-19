@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { startRelayWithAgentFromEnvironment } from "../src/relay-main.js";
+import {
+	runsAsEntry,
+	startRelayWithAgentFromEnvironment,
+} from "../src/relay-main.js";
 
 async function freePort(): Promise<number> {
 	const server = createServer();
@@ -225,5 +228,18 @@ describe("relay entry with the agent", () => {
 		);
 		expect(failure).toMatch(/^invalid CI agent block/);
 		expect(failure).not.toContain(secret);
+	});
+});
+
+describe("runsAsEntry", () => {
+	const entry = "/opt/hobo/relay-main.js";
+	const url = "file:///opt/hobo/relay-main.js";
+	it("starts the relay only as the process's own entry", () => {
+		expect(runsAsEntry({}, entry, url)).toBe(true);
+		expect(runsAsEntry({}, entry, "file:///opt/hobo/other.js")).toBe(false);
+		expect(runsAsEntry({}, undefined, url)).toBe(false);
+	});
+	it("never starts inside a bundle built with HOBO_CI_RELEASE_BUILD", () => {
+		expect(runsAsEntry({ HOBO_CI_RELEASE_BUILD: "1" }, entry, url)).toBe(false);
 	});
 });

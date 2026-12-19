@@ -304,6 +304,59 @@ describe("OIDC login and reads", () => {
 		});
 	});
 
+	it("finds the identity's membership past the first page of project identities", async () => {
+		const others = Array.from({ length: 100 }, (_, index) => ({
+			identityId: `other-${index}`,
+			roles: [{ role: "viewer" }],
+			identity: { id: `other-${index}`, projectId: "proj-1" },
+		}));
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities") &&
+				!request.path.includes("offset=100"),
+			{ status: 200, body: { identityMemberships: others } },
+		);
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities") &&
+				request.path.includes("offset=100"),
+			{
+				status: 200,
+				body: {
+					identityMemberships: [
+						{
+							identityId: IDENTITY,
+							roles: [{ role: "viewer" }],
+							identity: { id: IDENTITY, projectId: "proj-1" },
+						},
+					],
+				},
+			},
+		);
+		expect(await client().readProjectIdentity(IDENTITY)).toEqual({
+			identityId: IDENTITY,
+			projectId: "proj-1",
+			roles: ["viewer"],
+		});
+	});
+
+	it("refuses to answer when the project identity list never ends", async () => {
+		const full = Array.from({ length: 100 }, (_, index) => ({
+			identityId: `other-${index}`,
+			roles: [{ role: "viewer" }],
+			identity: { id: `other-${index}`, projectId: "proj-1" },
+		}));
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities"),
+			{ status: 200, body: { identityMemberships: full } },
+			1000,
+		);
+		expect((await caught(client().readProjectIdentity(IDENTITY))).code).toBe(
+			"invalid-response",
+		);
+	});
+
 	it("refuses to expose another identity's membership to a valid caller", async () => {
 		fake.identities.push({
 			kind: "oidc",
@@ -318,7 +371,8 @@ describe("OIDC login and reads", () => {
 	});
 
 	it("rejects mismatched, duplicate, missing, and empty membership records", async () => {
-		const membershipPath = "/api/v1/projects/proj-1/identities";
+		const membershipPath =
+			"/api/v1/projects/proj-1/identities?limit=100&offset=0";
 		for (const [body, code] of [
 			[{}, "invalid-response"],
 			[
