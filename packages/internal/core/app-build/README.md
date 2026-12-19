@@ -22,3 +22,6 @@ A build first recovers pending writes. A missing required TypeScript imprint
 manifest is sufficient evidence of drift. When the manifest exists the engine
 regenerates and compares the outputs. Custom engines always use the full
 comparison. The CLI's `codegen --check` retains the complete drift report.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
