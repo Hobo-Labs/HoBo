@@ -53,7 +53,7 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 	},
 	{
 		name: "trails",
-		role: "migration",
+		role: "read-only",
 		summary:
 			"Observe Trails status/plan/inspect (continuous migration; identity hands-off)",
 		usage: [

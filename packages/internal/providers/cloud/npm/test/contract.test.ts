@@ -22,7 +22,6 @@ import {
 	memoryStore,
 	NPM_SCENARIOS,
 	options,
-	type RegistryWorld,
 	registryWorld,
 	request,
 	TARBALL,
@@ -136,14 +135,6 @@ describe("npm registry consumer pact", () => {
 	});
 
 	it("declares every request of the full lifecycle", async () => {
-		const seen: TransportRequest[] = [];
-		const record = (world: RegistryWorld) => {
-			const transport: HttpTransport = async (entry) => {
-				seen.push(entry);
-				return world.transport(entry);
-			};
-			return transport;
-		};
 		const token = npmResolverRegistry(options(memoryStore(TARBALL))).get(
 			NPM_PACKAGE_VERSION_PRODUCT_ID,
 		);
@@ -154,15 +145,20 @@ describe("npm registry consumer pact", () => {
 			}),
 		).get(NPM_PACKAGE_VERSION_PRODUCT_ID);
 		const fresh = registryWorld("fresh");
-		await token?.reconcile(request(), record(fresh));
-		await token?.reconcile(request({ distTag: "stable" }), record(fresh));
-		await token?.delete(request(), record(registryWorld("latestOnly")));
+		const latestOnly = registryWorld("latestOnly");
+		const oidcPublished = registryWorld("oidcUnscopedPublished");
+		await token?.reconcile(request(), fresh.transport);
+		await token?.reconcile(request({ distTag: "stable" }), fresh.transport);
+		await token?.delete(request(), latestOnly.transport);
 		await oidc?.read?.(
 			request({
 				packageName: UNSCOPED_NAME,
 				artifactDigest: digestOf(UNSCOPED_TARBALL),
 			}),
-			record(registryWorld("oidcUnscopedPublished")),
+			oidcPublished.transport,
+		);
+		const seen = [fresh, latestOnly, oidcPublished].flatMap(
+			(world) => world.requests,
 		);
 		expect(seen.map((entry) => entry.method)).toEqual([
 			"GET",

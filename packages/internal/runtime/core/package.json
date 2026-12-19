@@ -167,6 +167,7 @@
 		"@hobo/runtime-wit": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3",
 		"fast-check": "^4.3.0"

@@ -1,6 +1,6 @@
 # Contracts
 
-Two boundaries cross out of this package, and they are very different animals.
+Three boundaries cross out of this package, and they are very different animals.
 
 ## 1. `start-redis` — the control plane
 
@@ -67,3 +67,28 @@ clock, and offering one would let the suite "prove" TTL behaviour it never
 observed. The offline harness borrows the *reference server's* clock instead,
 and a test pins the degradation — without a clock the run reports `incomplete`,
 which becomes `unknown` conformance, which selection rejects.
+
+## 3. Blob credential service
+
+`provider-upstash-blob-credentials.pact.json` is a hand-authored pact for
+`POST https://blob.upstash.io/v1/credentials`, the exchange of a bucket token
+for a short-lived S3 session. No provider has verified this pact. It is written
+from [Minting temporary credentials](https://upstash.com/docs/blob/reference/signing#minting-temporary-credentials),
+[Credential errors](https://upstash.com/docs/blob/reference/errors#credential-errors)
+and the `TempCredentials` response of the published
+[`@upstash/blob` 0.0.13 SDK](https://www.npmjs.com/package/@upstash/blob/v/0.0.13).
+Tokens, account ids and session values are synthetic.
+
+`test/blob-credentials.test.ts` and `test/blob-immutable-journal.test.ts`
+replay it through `pactBackedTransport` and require every world to end with no
+unmatched call and no fidelity violation. A refresh before expiry is sequenced
+by a `PactLifecycle` over the two recorded sessions. Inline doubles remain only
+for answers the documented service does not give: a redirect, a transport
+failure, an endpoint outside `*.r2.cloudflarestorage.com` or with a path, and a
+region other than `auto`. The journal test keeps an in-memory R2 bucket for its
+conditional writes, because the stored bytes and ETags depend on what the
+journal writes.
+
+`test/transport-guard-policies.test.ts` replays the start-redis pact through
+`createFetchTransport` for the fetch adapter's redirect, header, body and size
+handling.
