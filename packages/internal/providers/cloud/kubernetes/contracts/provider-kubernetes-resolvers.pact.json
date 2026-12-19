@@ -207,6 +207,378 @@
 					"code": 404
 				}
 			}
+		},
+		{
+			"description": "read a Service that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/services/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "services \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"kind": "services"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Service the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/services",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"ports": [
+							{
+								"port": 80
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000003",
+						"resourceVersion": "4230",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"ports": [
+							{
+								"port": 80,
+								"protocol": "TCP",
+								"targetPort": 80
+							}
+						],
+						"type": "ClusterIP",
+						"clusterIP": "10.96.12.34"
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a Job that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/jobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "jobs.batch \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "batch",
+						"kind": "jobs"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Job the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/batch/v1/namespaces/shop/jobs",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:1.0.0"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000004",
+						"resourceVersion": "4240",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:1.0.0"
+									}
+								]
+							}
+						},
+						"backoffLimit": 6,
+						"completions": 1,
+						"parallelism": 1
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a CronJob that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/cronjobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "cronjobs.batch \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "batch",
+						"kind": "cronjobs"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the CronJob the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/batch/v1/namespaces/shop/cronjobs",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "CronJob",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"schedule": "*/5 * * * *",
+						"jobTemplate": {
+							"spec": {
+								"template": {
+									"spec": {
+										"restartPolicy": "Never",
+										"containers": [
+											{
+												"name": "api",
+												"image": "registry.example/shop/api:1.0.0"
+											}
+										]
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "CronJob",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000005",
+						"resourceVersion": "4250",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"schedule": "*/5 * * * *",
+						"jobTemplate": {
+							"spec": {
+								"template": {
+									"spec": {
+										"restartPolicy": "Never",
+										"containers": [
+											{
+												"name": "api",
+												"image": "registry.example/shop/api:1.0.0"
+											}
+										]
+									}
+								}
+							}
+						},
+						"concurrencyPolicy": "Allow",
+						"suspend": false
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a PersistentVolumeClaim that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "persistentvolumeclaims \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"kind": "persistentvolumeclaims"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the PersistentVolumeClaim the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000006",
+						"resourceVersion": "4260",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						},
+						"volumeMode": "Filesystem"
+					},
+					"status": {}
+				}
+			}
 		}
 	],
 	"metadata": {
@@ -214,9 +586,11 @@
 			"version": "3.0.0"
 		},
 		"source": {
-			"url": "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/",
+			"url": "https://kubernetes.io/docs/reference/kubernetes-api/",
 			"apiVersions": [
-				"apps/v1"
+				"v1",
+				"apps/v1",
+				"batch/v1"
 			],
 			"checkedAt": "2026-12-19"
 		}

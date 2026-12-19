@@ -172,9 +172,11 @@ bottom of the remaining stack. Any other refusal stops before queueing and
 names the layer to fix. It merges with merge commits only once both the repository settings and
 the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
 requires squashing, it merges each layer into the one below with a merge commit
-itself, top down, and then queues the `main`-based PR alone. When GitHub refuses to
-merge a single layer of a stack, it lands the remaining stack as one unit instead; it reads
-that refusal from the error text `gh api` prints. The folded layers stay
+itself, top down, and then queues the `main`-based PR alone. GitHub refuses its
+merge endpoint for stacked PRs, so `stack:land` builds that merge commit with git,
+signs it off with your git identity, pushes it to the layer below and waits for
+GitHub to mark the layer merged; a layer whose branch moved past its reviewed head
+is refused. The folded layers stay
 merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
 fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
 failures on the same branch.
