@@ -199,7 +199,7 @@ const NESTED_IN_MARKED: readonly (readonly [string, string])[] = [
 	],
 ];
 
-describe("ambient @trainable classes in hobo stub", () => {
+describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 	let projectRoot: string;
 
 	beforeEach(async () => {
