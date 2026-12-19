@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/cloud-oci-registry"
+		"name": "HoboCloudOciRegistry"
 	},
 	"provider": {
 		"name": "OciDistributionRegistry"
@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"notes": "Consumer-driven contract for the OCI distribution-spec v1.1 surface the oci-registry.image/v1 realizer uses. Every request the realizer emits must match one interaction by method and path regex; the recorded responses are what test/support/fake-registry.ts replays. Hosts are fixture hosts; the token value is a fixture, never material."
+		"notes": "Consumer-driven contract for the OCI distribution-spec v1.1 surface the oci-registry.image/v1 realizer uses. Every request the realizer emits must match one interaction by method and path regex, and test/byte-transport.test.ts replays the interactions through pactBackedTransport; the recorded responses are what test/support/fake-registry.ts replays. Hosts are fixture hosts; the token value is a fixture, never material."
 	},
 	"interactions": [
 		{
@@ -25,14 +25,14 @@
 		{
 			"description": "the token realm exchanges a basic credential for a scoped token",
 			"providerState": "the credential may pull and push the repository",
-			"request": { "method": "GET", "path": "/token", "query": "service=registry.target.test&scope=repository:team/app:pull,push" },
+			"request": { "method": "GET", "path": "/token?service=registry.target.test&scope=repository:team/app:pull,push" },
 			"response": { "status": 200, "body": { "token": "fixture-registry-token-0", "expires_in": 300 } },
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/token$" }] } } }
 		},
 		{
 			"description": "a token realm that answers with access_token (OAuth2 shape)",
 			"providerState": "the realm follows the OAuth2 response shape",
-			"request": { "method": "GET", "path": "/token", "query": "service=registry.target.test&scope=repository:team/app:pull" },
+			"request": { "method": "GET", "path": "/token?service=registry.target.test&scope=repository:team/app:pull" },
 			"response": { "status": 200, "body": { "access_token": "fixture-registry-token-1", "expires_in": 300 } },
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/token$" }] } } }
 		},
@@ -54,7 +54,7 @@
 			"description": "GET a manifest by digest returns its exact bytes",
 			"providerState": "the manifest exists",
 			"request": { "method": "GET", "path": "/v2/team/app/manifests/sha256:0000000000000000000000000000000000000000000000000000000000000000", "headers": { "accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json" } },
-			"response": { "status": 200, "headers": { "content-type": "application/vnd.oci.image.manifest.v1+json" } },
+			"response": { "status": 200, "headers": { "content-type": "application/vnd.oci.image.manifest.v1+json" }, "body": {"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":512},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:2222222222222222222222222222222222222222222222222222222222222222","size":4096}],"annotations":{"org.opencontainers.image.description":"HoBo CLI — release image"}} },
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/v2/.+/manifests/[A-Za-z0-9_:.-]+$" }] } } }
 		},
 		{
@@ -81,7 +81,7 @@
 		{
 			"description": "cross-repository blob mount succeeds",
 			"providerState": "the blob exists in the source repository on the same registry",
-			"request": { "method": "POST", "path": "/v2/team/app/blobs/uploads/", "query": "mount=sha256:0000000000000000000000000000000000000000000000000000000000000000&from=team/build" },
+			"request": { "method": "POST", "path": "/v2/team/app/blobs/uploads/?mount=sha256:0000000000000000000000000000000000000000000000000000000000000000&from=team/build" },
 			"response": { "status": 201, "headers": { "location": "/v2/team/app/blobs/sha256:0000000000000000000000000000000000000000000000000000000000000000", "docker-content-digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000" } },
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/v2/.+/blobs/uploads/$" }] } } }
 		},
@@ -102,7 +102,7 @@
 		{
 			"description": "close an upload by digest (monolithic body or empty after chunks)",
 			"providerState": "an upload session is open",
-			"request": { "method": "PUT", "path": "/v2/team/app/blobs/uploads/upload-0", "query": "_state=s0&digest=sha256:0000000000000000000000000000000000000000000000000000000000000000" },
+			"request": { "method": "PUT", "path": "/v2/team/app/blobs/uploads/upload-0?_state=s0&digest=sha256:0000000000000000000000000000000000000000000000000000000000000000" },
 			"response": { "status": 201, "headers": { "docker-content-digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000" } },
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/v2/.+/blobs/uploads/[A-Za-z0-9_.-]+$" }] } } }
 		},

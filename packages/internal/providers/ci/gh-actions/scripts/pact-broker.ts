@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import type { VerifierOptions } from "@pact-foundation/pact";
 import { z } from "zod";
 import {
@@ -15,12 +16,13 @@ import {
 	verifyLocalRunnerPact,
 } from "../contracts/local-runner-pact.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const execute = promisify(execFile);
-const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
+const root = repoRoot(import.meta.url);
 const versionName = z
 	.string()
 	.regex(/^[A-Za-z0-9._-]{1,160}$/)
@@ -363,14 +365,10 @@ async function main() {
 			fileURLToPath(import.meta.url),
 			"--worker",
 			"verify",
-			"--pact",
-			pactUrl,
-			"--broker-url",
-			broker.origin,
-			"--version",
-			version,
-			"--branch",
-			values.branch,
+			`--pact=${pactUrl}`,
+			`--broker-url=${broker.origin}`,
+			`--version=${version}`,
+			`--branch=${values.branch}`,
 		],
 		{ cwd: root, env, timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
 	);
@@ -397,14 +395,10 @@ async function main() {
 				fileURLToPath(import.meta.url),
 				"--worker",
 				"verify",
-				"--pact",
-				pactUrl,
-				"--broker-url",
-				broker.origin,
-				"--version",
-				brokenVersion,
-				"--branch",
-				`${values.branch}-negative-control`,
+				`--pact=${pactUrl}`,
+				`--broker-url=${broker.origin}`,
+				`--version=${brokenVersion}`,
+				`--branch=${values.branch}-negative-control`,
 				"--fault",
 			],
 			{ cwd: root, env, timeout: 120000, maxBuffer: 4 * 1024 * 1024 },

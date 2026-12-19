@@ -9,6 +9,11 @@ export {
 } from "./concern.js";
 export { checkPactInventory } from "./inventory.js";
 export { createMockProviderFromPact } from "./mock.js";
+export {
+	type OpenApiPin,
+	openApiPactFailures,
+	pinOpenApiOperations,
+} from "./openapi.js";
 export type {
 	PactDocument,
 	PactInteraction,

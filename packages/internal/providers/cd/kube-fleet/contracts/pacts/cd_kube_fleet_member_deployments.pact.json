@@ -1,0 +1,940 @@
+{
+	"consumer": {
+		"name": "HoboKubeImageRealizer"
+	},
+	"provider": {
+		"name": "KubernetesMemberClusterApi"
+	},
+	"interactions": [
+		{
+			"description": "read the member cluster's kube-system namespace",
+			"providerStates": [
+				{
+					"name": "member cluster cluster-a"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/kube-system",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Namespace",
+					"metadata": {
+						"name": "kube-system",
+						"uid": "cluster-a",
+						"resourceVersion": "4",
+						"creationTimestamp": "2026-10-01T00:00:00Z"
+					},
+					"spec": {
+						"finalizers": [
+							"kubernetes"
+						]
+					},
+					"status": {
+						"phase": "Active"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Deployment before the rollout",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the previous image"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"uid": "deployment-a",
+						"resourceVersion": "10",
+						"generation": 3,
+						"creationTimestamp": "2026-11-01T09:00:00Z",
+						"labels": {
+							"app": "web"
+						},
+						"managedFields": [
+							{
+								"manager": "kubectl-create",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:00Z",
+								"fieldsType": "FieldsV1",
+								"fieldsV1": {
+									"f:spec": {
+										"f:template": {
+											"f:spec": {
+												"f:containers": {
+													"k:{\"name\":\"app\"}": {
+														".": {},
+														"f:image": {},
+														"f:name": {}
+													}
+												}
+											}
+										}
+									}
+								}
+							},
+							{
+								"manager": "kube-controller-manager",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:05Z",
+								"fieldsType": "FieldsV1",
+								"subresource": "status",
+								"fieldsV1": {
+									"f:status": {
+										"f:readyReplicas": {}
+									}
+								}
+							}
+						]
+					},
+					"spec": {
+						"replicas": 1,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxUnavailable": "25%",
+								"maxSurge": "25%"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "sidecar",
+										"image": "helper",
+										"imagePullPolicy": "Always"
+									},
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"imagePullPolicy": "IfNotPresent"
+									}
+								],
+								"nodeSelector": {
+									"kubernetes.io/os": "linux",
+									"kubernetes.io/arch": "amd64"
+								},
+								"restartPolicy": "Always"
+							}
+						}
+					},
+					"status": {
+						"observedGeneration": 3,
+						"replicas": 1,
+						"updatedReplicas": 1,
+						"readyReplicas": 1,
+						"availableReplicas": 1,
+						"conditions": [
+							{
+								"type": "Available",
+								"status": "True",
+								"reason": "MinimumReplicasAvailable"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Deployment after the rollout",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the approved image"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"uid": "deployment-a",
+						"resourceVersion": "11",
+						"generation": 3,
+						"creationTimestamp": "2026-11-01T09:00:00Z",
+						"labels": {
+							"app": "web"
+						},
+						"managedFields": [
+							{
+								"manager": "kubectl-create",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:00Z",
+								"fieldsType": "FieldsV1",
+								"fieldsV1": {
+									"f:spec": {
+										"f:template": {
+											"f:spec": {
+												"f:containers": {
+													"k:{\"name\":\"app\"}": {
+														".": {},
+														"f:image": {},
+														"f:name": {}
+													}
+												}
+											}
+										}
+									}
+								}
+							},
+							{
+								"manager": "kube-controller-manager",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:05Z",
+								"fieldsType": "FieldsV1",
+								"subresource": "status",
+								"fieldsV1": {
+									"f:status": {
+										"f:readyReplicas": {}
+									}
+								}
+							}
+						]
+					},
+					"spec": {
+						"replicas": 1,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxUnavailable": "25%",
+								"maxSurge": "25%"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "sidecar",
+										"image": "helper",
+										"imagePullPolicy": "Always"
+									},
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"imagePullPolicy": "IfNotPresent"
+									}
+								],
+								"nodeSelector": {
+									"kubernetes.io/os": "linux",
+									"kubernetes.io/arch": "amd64"
+								},
+								"restartPolicy": "Always"
+							}
+						}
+					},
+					"status": {
+						"observedGeneration": 3,
+						"replicas": 1,
+						"updatedReplicas": 1,
+						"readyReplicas": 1,
+						"availableReplicas": 1,
+						"conditions": [
+							{
+								"type": "Available",
+								"status": "True",
+								"reason": "MinimumReplicasAvailable"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Deployment after the restore",
+			"providerStates": [
+				{
+					"name": "Deployment web was restored"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"uid": "deployment-a",
+						"resourceVersion": "12",
+						"generation": 3,
+						"creationTimestamp": "2026-11-01T09:00:00Z",
+						"labels": {
+							"app": "web"
+						},
+						"managedFields": [
+							{
+								"manager": "kubectl-create",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:00Z",
+								"fieldsType": "FieldsV1",
+								"fieldsV1": {
+									"f:spec": {
+										"f:template": {
+											"f:spec": {
+												"f:containers": {
+													"k:{\"name\":\"app\"}": {
+														".": {},
+														"f:image": {},
+														"f:name": {}
+													}
+												}
+											}
+										}
+									}
+								}
+							},
+							{
+								"manager": "kube-controller-manager",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:05Z",
+								"fieldsType": "FieldsV1",
+								"subresource": "status",
+								"fieldsV1": {
+									"f:status": {
+										"f:readyReplicas": {}
+									}
+								}
+							}
+						]
+					},
+					"spec": {
+						"replicas": 1,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxUnavailable": "25%",
+								"maxSurge": "25%"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "sidecar",
+										"image": "helper",
+										"imagePullPolicy": "Always"
+									},
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"imagePullPolicy": "IfNotPresent"
+									}
+								],
+								"nodeSelector": {
+									"kubernetes.io/os": "linux",
+									"kubernetes.io/arch": "amd64"
+								},
+								"restartPolicy": "Always"
+							}
+						}
+					},
+					"status": {
+						"observedGeneration": 3,
+						"replicas": 1,
+						"updatedReplicas": 1,
+						"readyReplicas": 1,
+						"availableReplicas": 1,
+						"conditions": [
+							{
+								"type": "Available",
+								"status": "True",
+								"reason": "MinimumReplicasAvailable"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "pin the approved image in the reviewed container slot",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the previous image"
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json",
+					"content-type": "application/json-patch+json"
+				},
+				"body": [
+					{
+						"op": "test",
+						"path": "/metadata/uid",
+						"value": "deployment-a"
+					},
+					{
+						"op": "test",
+						"path": "/metadata/resourceVersion",
+						"value": "10"
+					},
+					{
+						"op": "test",
+						"path": "/spec/template/spec/containers/1/name",
+						"value": "app"
+					},
+					{
+						"op": "test",
+						"path": "/spec/template/spec/containers/1/image",
+						"value": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					{
+						"op": "replace",
+						"path": "/spec/template/spec/containers/1/image",
+						"value": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"uid": "deployment-a",
+						"resourceVersion": "11",
+						"generation": 3,
+						"creationTimestamp": "2026-11-01T09:00:00Z",
+						"labels": {
+							"app": "web"
+						},
+						"managedFields": [
+							{
+								"manager": "kubectl-create",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:00Z",
+								"fieldsType": "FieldsV1",
+								"fieldsV1": {
+									"f:spec": {
+										"f:template": {
+											"f:spec": {
+												"f:containers": {
+													"k:{\"name\":\"app\"}": {
+														".": {},
+														"f:image": {},
+														"f:name": {}
+													}
+												}
+											}
+										}
+									}
+								}
+							},
+							{
+								"manager": "kube-controller-manager",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:05Z",
+								"fieldsType": "FieldsV1",
+								"subresource": "status",
+								"fieldsV1": {
+									"f:status": {
+										"f:readyReplicas": {}
+									}
+								}
+							}
+						]
+					},
+					"spec": {
+						"replicas": 1,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxUnavailable": "25%",
+								"maxSurge": "25%"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "sidecar",
+										"image": "helper",
+										"imagePullPolicy": "Always"
+									},
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"imagePullPolicy": "IfNotPresent"
+									}
+								],
+								"nodeSelector": {
+									"kubernetes.io/os": "linux",
+									"kubernetes.io/arch": "amd64"
+								},
+								"restartPolicy": "Always"
+							}
+						}
+					},
+					"status": {
+						"observedGeneration": 3,
+						"replicas": 1,
+						"updatedReplicas": 1,
+						"readyReplicas": 1,
+						"availableReplicas": 1,
+						"conditions": [
+							{
+								"type": "Available",
+								"status": "True",
+								"reason": "MinimumReplicasAvailable"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "restore the previous image under the fresh version",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the approved image"
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/web",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json",
+					"content-type": "application/json-patch+json"
+				},
+				"body": [
+					{
+						"op": "test",
+						"path": "/metadata/uid",
+						"value": "deployment-a"
+					},
+					{
+						"op": "test",
+						"path": "/metadata/resourceVersion",
+						"value": "11"
+					},
+					{
+						"op": "test",
+						"path": "/spec/template/spec/containers/1/name",
+						"value": "app"
+					},
+					{
+						"op": "test",
+						"path": "/spec/template/spec/containers/1/image",
+						"value": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					},
+					{
+						"op": "replace",
+						"path": "/spec/template/spec/containers/1/image",
+						"value": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					}
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "web",
+						"namespace": "shop",
+						"uid": "deployment-a",
+						"resourceVersion": "12",
+						"generation": 3,
+						"creationTimestamp": "2026-11-01T09:00:00Z",
+						"labels": {
+							"app": "web"
+						},
+						"managedFields": [
+							{
+								"manager": "kubectl-create",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:00Z",
+								"fieldsType": "FieldsV1",
+								"fieldsV1": {
+									"f:spec": {
+										"f:template": {
+											"f:spec": {
+												"f:containers": {
+													"k:{\"name\":\"app\"}": {
+														".": {},
+														"f:image": {},
+														"f:name": {}
+													}
+												}
+											}
+										}
+									}
+								}
+							},
+							{
+								"manager": "kube-controller-manager",
+								"operation": "Update",
+								"apiVersion": "apps/v1",
+								"time": "2026-11-01T09:00:05Z",
+								"fieldsType": "FieldsV1",
+								"subresource": "status",
+								"fieldsV1": {
+									"f:status": {
+										"f:readyReplicas": {}
+									}
+								}
+							}
+						]
+					},
+					"spec": {
+						"replicas": 1,
+						"selector": {
+							"matchLabels": {
+								"app": "web"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxUnavailable": "25%",
+								"maxSurge": "25%"
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app": "web"
+								}
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "sidecar",
+										"image": "helper",
+										"imagePullPolicy": "Always"
+									},
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"imagePullPolicy": "IfNotPresent"
+									}
+								],
+								"nodeSelector": {
+									"kubernetes.io/os": "linux",
+									"kubernetes.io/arch": "amd64"
+								},
+								"restartPolicy": "Always"
+							}
+						}
+					},
+					"status": {
+						"observedGeneration": 3,
+						"replicas": 1,
+						"updatedReplicas": 1,
+						"readyReplicas": 1,
+						"availableReplicas": 1,
+						"conditions": [
+							{
+								"type": "Available",
+								"status": "True",
+								"reason": "MinimumReplicasAvailable"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "list the Deployment's ReplicaSets",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the approved image"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/replicasets?limit=500",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "ReplicaSetList",
+					"metadata": {
+						"resourceVersion": "11"
+					},
+					"items": [
+						{
+							"metadata": {
+								"namespace": "shop",
+								"name": "web-old",
+								"uid": "old",
+								"ownerReferences": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"name": "web",
+										"uid": "deployment-a",
+										"controller": true,
+										"blockOwnerDeletion": true
+									}
+								]
+							},
+							"spec": {
+								"replicas": 0
+							}
+						},
+						{
+							"metadata": {
+								"namespace": "shop",
+								"name": "web-current",
+								"uid": "current",
+								"ownerReferences": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "Deployment",
+										"name": "web",
+										"uid": "deployment-a",
+										"controller": true,
+										"blockOwnerDeletion": true
+									}
+								]
+							},
+							"spec": {
+								"replicas": 1
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list the namespace's Pods",
+			"providerStates": [
+				{
+					"name": "Deployment web runs the approved image"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/pods?limit=500",
+				"headers": {
+					"authorization": "fixture-session",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PodList",
+					"metadata": {
+						"resourceVersion": "11"
+					},
+					"items": [
+						{
+							"metadata": {
+								"name": "web-current-1",
+								"namespace": "shop",
+								"uid": "pod-current",
+								"ownerReferences": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "ReplicaSet",
+										"name": "web-current",
+										"uid": "current",
+										"controller": true
+									}
+								]
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+									}
+								]
+							},
+							"status": {
+								"phase": "Running",
+								"conditions": [
+									{
+										"type": "Ready",
+										"status": "True"
+									}
+								],
+								"containerStatuses": [
+									{
+										"name": "app",
+										"ready": true,
+										"image": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"imageID": "registry.example/shop/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+									}
+								]
+							}
+						},
+						{
+							"metadata": {
+								"name": "unrelated-1",
+								"namespace": "shop",
+								"uid": "pod-unrelated",
+								"ownerReferences": [
+									{
+										"apiVersion": "apps/v1",
+										"kind": "ReplicaSet",
+										"name": "unrelated",
+										"uid": "other",
+										"controller": true
+									}
+								]
+							},
+							"spec": {
+								"containers": [
+									{
+										"name": "app",
+										"image": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+									}
+								]
+							},
+							"status": {
+								"phase": "Running",
+								"conditions": [
+									{
+										"type": "Ready",
+										"status": "True"
+									}
+								],
+								"containerStatuses": [
+									{
+										"name": "app",
+										"ready": true,
+										"image": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"imageID": "registry.example/shop/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}
