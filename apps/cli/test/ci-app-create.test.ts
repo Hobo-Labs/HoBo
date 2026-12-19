@@ -105,7 +105,10 @@ function browser(options: { state?: string; code?: string } = {}) {
 	return { open, pages, done };
 }
 
-function store(failures: { count: number } = { count: 0 }) {
+function store(
+	failures: { count: number } = { count: 0 },
+	signOutFails = false,
+) {
 	const memory = createMemorySecretsPort();
 	const port: SecretsPort = {
 		...memory,
@@ -131,8 +134,16 @@ function store(failures: { count: number } = { count: 0 }) {
 		listSecrets: () => Promise.reject(new Error("unused")),
 		getSecret: () => Promise.reject(new Error("unused")),
 		putSecret: () => Promise.reject(new Error("unused")),
-		signOut() {
+		async signOut() {
 			signOuts++;
+			return signOutFails
+				? {
+						signedOut: false,
+						error: new InfisicalError("revoke token", "unavailable", {
+							status: 503,
+						}),
+					}
+				: { signedOut: true };
 		},
 		signIn: () => Promise.reject(new Error("unused")),
 		revoke: () => Promise.reject(new Error("unused")),
@@ -231,8 +242,20 @@ describe("hobo ci app create", () => {
 		expect(progress.filter((line) => line.includes("Retrying"))).toHaveLength(
 			2,
 		);
-		expect(service.signOuts()).toBe(2);
+		expect(service.signOuts()).toBe(3);
 		expect(service.memory.names().length).toBe(APP_CREDENTIAL_KEYS.length);
+	});
+
+	it("reports an Infisical access token whose revoke was not confirmed", async () => {
+		const service = store({ count: 0 }, true);
+		const { result } = await run({ configService: service });
+		expect(result.ok).not.toBe(false);
+		expect(service.memory.names().length).toBe(APP_CREDENTIAL_KEYS.length);
+		expect(service.signOuts()).toBe(1);
+		expect(result.message).toContain(
+			"The Infisical access token this run signed in with was not revoked (unavailable)",
+		);
+		expect(result.remediation).toHaveLength(1);
 	});
 
 	it("explains a deposit that cannot succeed, naming what was stored", async () => {
@@ -444,6 +467,14 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 						tokenType: "Bearer",
 					});
 				}
+				if (url.endsWith("/api/v1/auth/token/revoke")) {
+					expect(JSON.parse(String(init?.body))).toEqual({
+						accessToken: "synthetic-writer-access",
+					});
+					return Response.json({
+						message: "Successfully revoked access token",
+					});
+				}
 				const name = decodeURIComponent(
 					new URL(url).pathname.replace("/api/v4/secrets/", ""),
 				);
@@ -485,6 +516,7 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 			expect(requests.some((line) => line.startsWith("GET /api/v4/"))).toBe(
 				false,
 			);
+			expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
 			for (const line of [...progress, JSON.stringify(result)])
 				expectNoSecret(line);
 		} finally {

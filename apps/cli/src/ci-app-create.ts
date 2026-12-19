@@ -46,6 +46,7 @@ import {
 	githubActionsJwtSource,
 	type InfisicalClient,
 	InfisicalError,
+	type InfisicalSignOut,
 	infisicalBindingFromEnv,
 	infisicalSecretRef,
 	oidcAuth,
@@ -596,7 +597,43 @@ export async function runCiAppCreate(
 	if (resolution !== undefined && !resolution.ok)
 		return failed("HOBO_CI_CONFIG_SERVICE_UNCONFIGURED", resolution.message);
 	const service = resolution?.ok === true ? resolution.service : undefined;
+	const run = () => createApp(options, relay, ownerId, name, service);
+	return service === undefined ? run() : signOutAfter(service.client, run);
+}
 
+async function signOutAfter(
+	client: InfisicalClient,
+	run: () => Promise<CommandResult>,
+): Promise<CommandResult> {
+	let ended: InfisicalSignOut;
+	let result: CommandResult;
+	try {
+		result = await run();
+	} finally {
+		ended = await client.signOut();
+	}
+	if (ended.signedOut) return result;
+	const unrevoked = `The Infisical access token this run signed in with was not revoked (${ended.error.code}); it stays valid until it expires.`;
+	return {
+		...result,
+		message:
+			result.message === undefined
+				? unrevoked
+				: `${result.message} ${unrevoked}`,
+		remediation: [
+			...(result.remediation ?? []),
+			"Revoke the token in Infisical (Access Control, the identity's tokens) or wait for it to expire.",
+		],
+	};
+}
+
+async function createApp(
+	options: AppCreateOptions,
+	relay: string,
+	ownerId: number,
+	name: string,
+	service: ConfigServiceHandle | undefined,
+): Promise<CommandResult> {
 	// Before GitHub: the owner can write, and no App is being replaced by
 	// accident. (Through the workflow, the writer cannot read the folder;
 	// the deposit there replaces what is present.)
@@ -865,12 +902,12 @@ async function convertAndDeposit(options: {
 				.trim()
 				.toLowerCase();
 			if (answer === "discard") break;
-			client.signOut();
+			await client.signOut();
 			continue;
 		}
 		if (attempt >= attempts) break;
 		options.emitProgress(`${why} Retrying (${attempt}/${attempts - 1}).`);
-		client.signOut();
+		await client.signOut();
 		await sleep(Math.min(30_000, 2000 * 2 ** (attempt - 1)));
 	}
 	// Drop the only references to the credentials.
@@ -960,16 +997,18 @@ export async function runCiAppDeposit(options: {
 				: "The owner store's binding does not name a store this job can sign in to.",
 		);
 	}
-	return convertAndDeposit({
-		code,
-		relay,
-		ownerId: Number(options.ownerId),
-		service,
-		replace: true,
-		interactive: false,
-		emitProgress: options.emitProgress,
-		fetch: options.fetch,
-		sleep: options.sleep,
-		depositAttempts: 3,
-	});
+	return signOutAfter(service.client, () =>
+		convertAndDeposit({
+			code,
+			relay,
+			ownerId: Number(options.ownerId),
+			service,
+			replace: true,
+			interactive: false,
+			emitProgress: options.emitProgress,
+			fetch: options.fetch,
+			sleep: options.sleep,
+			depositAttempts: 3,
+		}),
+	);
 }

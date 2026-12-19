@@ -951,6 +951,13 @@ succeed, the command says which entries were stored, discards the rest, and
 tells you to delete the App (`https://github.com/settings/apps/<slug>/advanced`)
 and run it again. The same applies when the converted App fails verification.
 
+Each retry, and the end of the command whatever its outcome, revokes the
+Infisical access token the command logged in for (`hobo ci app deposit` does
+the same at its end). A revoke Infisical does not confirm keeps the token for
+the next attempt; when the last one is not confirmed, the result says so and
+names the error, and the token stays valid until it expires. A token given in
+`INFISICAL_TOKEN` is the owner's and is never revoked.
+
 Owner setup (projects, identities, roles) is in
 [the relay's config service](../../apps/relay/CONFIG-SERVICE.md). Tested with
 local fakes of GitHub and Infisical only (`test/ci-app-create.test.ts`).
