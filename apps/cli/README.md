@@ -1247,8 +1247,11 @@ hobo up
 
 Remote brokers are discovered first through `.well-known/hobo-broker`. Anonymous
 and `--temporary` deploys require `supportsAnonymous`. A claim rebinds ownership
-locally (event store) or remotely (`--broker` + `--token`) without
-re-provisioning. Human and agent principals stay distinct: the credential
+locally (event store) or remotely (`--broker` + `--token-file <path|->`) without
+re-provisioning. The claim token is read from a file or standard input, never
+from the command line, so it stays out of shell history and process listings.
+`hobo up --anonymous` prints the token once on its own line and a claim command
+that reads it from standard input. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
