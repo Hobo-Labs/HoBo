@@ -1304,6 +1304,10 @@ the Agent37 guest driver instead of Vercel Sandbox (the default). Agent37
 receives an injected client and fails closed when driver options are absent.
 Discovery adopts only a running instance whose lease identity, pinned template,
 type, region, resources, and network still match the requested pool.
+Pool CPU, memory, disk and idle timeout are `PositiveQuantity` values and the
+driver clock returns `EpochMs` (`@hobo/core/measure`), so a raw, fractional or
+non-finite size or time does not compile; an unreadable instance start time
+bills no duration.
 The driver copies the domains into `network.allow` only after validating 1–100
 unique lowercase DNS hostnames or leading-label wildcards; URLs, addresses,
 empty lists, `allow-all`, and `deny-all` are refused. Wildcard bases require at

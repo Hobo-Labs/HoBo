@@ -23,7 +23,14 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
+let stagedCommitSha: string | undefined;
+
 function stagedCommit(): string {
+	stagedCommitSha ??= writeStagedCommit();
+	return stagedCommitSha;
+}
+
+function writeStagedCommit(): string {
 	const git = (args: readonly string[]) =>
 		execFileSync("git", args, {
 			cwd: root,
