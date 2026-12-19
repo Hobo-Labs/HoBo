@@ -46,6 +46,10 @@ recipe. Historical recipe terms remain available for inspecting prior offers.
   give up, and how a downgrade is detected.
 - `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
+`pnpm test` uses `vitest.config.ts`, which extends the root config, installs the
+SQLite provider from `test/setup` through `repoPath` from `@hobo/repo-root`, and
+leaves `*.deep.test.ts` to `pnpm test:deep`.
+
 ## The compiler is pure
 
 `compileRecipe` reads no clock, network, environment, or filesystem. `nowMs`,

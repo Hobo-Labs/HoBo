@@ -1,10 +1,6 @@
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 
-const REPO_ROOT = join(
-	fileURLToPath(new URL(".", import.meta.url)),
-	"../../..",
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 
 export function resolveSourceDateEpoch(): string {
 	const raw = process.env.SOURCE_DATE_EPOCH?.trim();
@@ -18,8 +14,8 @@ export function resolveSourceDateEpoch(): string {
 }
 
 export function resolveHelloBindleRoot(): string {
-	return join(
-		REPO_ROOT,
+	return repoPath(
+		import.meta.url,
 		"packages/internal/runtime/componentize/test/fixtures/hello-bindle",
 	);
 }

@@ -20,14 +20,14 @@
           "content-type": "application/json"
         },
         "body": {
-          "project_id": "hobo-builds"
+          "projectId": "hobo-builds"
         }
       },
       "response": {
         "status": 200,
         "body": {
-          "build_id": "bld_01",
-          "build_token": "expiring-per-build-token"
+          "buildId": "bld_01",
+          "buildToken": "expiring-per-build-token"
         }
       }
     },

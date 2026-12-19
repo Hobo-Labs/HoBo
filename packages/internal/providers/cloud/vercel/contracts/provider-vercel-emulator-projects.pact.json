@@ -1,0 +1,465 @@
+{
+	"consumer": {
+		"name": "HoboCloudVercel"
+	},
+	"provider": {
+		"name": "VercelProjectsAndFilesApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": {
+			"description": "Hand-authored from Vercel's documented REST API: Find a project by id or name (GET /v9/projects/{idOrName}), Update an existing project (PATCH /v9/projects/{idOrName}), Delete a Project (DELETE /v9/projects/{idOrName}), Create a new project (POST /v11/projects) and Upload Deployment Files (POST /v2/files). Project bodies carry every field the documented 200 schema requires; a GitHub link carries every field its documented variant requires. Not-found answers use the documented VercelNotFoundError shape. No provider has verified this pact.",
+			"sources": [
+				"https://vercel.com/docs/rest-api/projects/find-a-project-by-id-or-name",
+				"https://vercel.com/docs/rest-api/projects/update-an-existing-project",
+				"https://vercel.com/docs/rest-api/projects/delete-a-project",
+				"https://vercel.com/docs/rest-api/projects/create-a-new-project",
+				"https://vercel.com/docs/rest-api/deployments/upload-deployment-files",
+				"https://vercel.com/openapi.json"
+			],
+			"checkedAt": "2026-12-19",
+			"allowedHosts": [
+				"api.vercel.com"
+			],
+			"secretHandling": "Tokens and team, project and credential ids are synthetic fixtures."
+		}
+	},
+	"interactions": [
+		{
+			"description": "find the storefront project by name in the hobo team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_storefront",
+					"name": "storefront"
+				}
+			}
+		},
+		{
+			"description": "find the storefront project by id in the hobo team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_storefront",
+					"name": "storefront"
+				}
+			}
+		},
+		{
+			"description": "find the storefront project by id after its build command was updated",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": "pnpm build",
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_storefront",
+					"name": "storefront"
+				}
+			}
+		},
+		{
+			"description": "find the storefront project by id after it was deleted",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "update the storefront build command",
+			"request": {
+				"method": "PATCH",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"buildCommand": "pnpm build"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": "pnpm build",
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_storefront",
+					"name": "storefront"
+				}
+			}
+		},
+		{
+			"description": "delete the storefront project",
+			"request": {
+				"method": "DELETE",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "find the storefront project by id from another team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture_storefront?teamId=team_fixture_other",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "find new-project by name before it exists",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/new-project?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "find new-project by name after creation, linked to a different repository",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/new-project?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_new",
+					"name": "new-project",
+					"link": {
+						"type": "github",
+						"org": "hobo-fork",
+						"repo": "example",
+						"repoId": 1,
+						"gitCredentialId": "cred_fixture",
+						"productionBranch": "main",
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "create new-project for hobo/example and receive a link to a different repository",
+			"request": {
+				"method": "POST",
+				"path": "/v11/projects?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "new-project",
+					"framework": "nextjs",
+					"gitRepository": {
+						"type": "github",
+						"repo": "hobo/example"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_new",
+					"name": "new-project",
+					"link": {
+						"type": "github",
+						"org": "hobo-fork",
+						"repo": "example",
+						"repoId": 1,
+						"gitCredentialId": "cred_fixture",
+						"productionBranch": "main",
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "find new-project by id after creation",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture_new?teamId=team_fixture_hobo",
+				"headers": {
+					"authorization": "Bearer local-emulator-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture_hobo",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": "nextjs",
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture_new",
+					"name": "new-project",
+					"link": {
+						"type": "github",
+						"org": "hobo-fork",
+						"repo": "example",
+						"repoId": 1,
+						"gitCredentialId": "cred_fixture",
+						"productionBranch": "main",
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "find the sample project by id in the fixture team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_fixture?teamId=team_fixture",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"accountId": "team_fixture",
+					"alias": [],
+					"buildCommand": null,
+					"defaultResourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"deploymentExpiration": {},
+					"directoryListing": false,
+					"framework": null,
+					"nodeVersion": "20.x",
+					"resourceConfig": {
+						"functionDefaultRegions": [
+							"iad1"
+						]
+					},
+					"id": "prj_fixture",
+					"name": "sample"
+				}
+			}
+		},
+		{
+			"description": "upload a deployment file for the fixture team",
+			"request": {
+				"method": "POST",
+				"path": "/v2/files?teamId=team_fixture",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"urls": []
+				}
+			}
+		}
+	]
+}
