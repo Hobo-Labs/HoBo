@@ -9,7 +9,7 @@ import {
 const { schema: AgentConfigDocumentSchema, parse: parseAgentConfig } =
 	agentConfigBoundary({
 		engineKinds: ["test"],
-		credentialRef: /^env:[A-Z][A-Z0-9_]*$/,
+		credentialRef: /^owner:\/\/[A-Z][A-Z0-9_]*$/,
 		protectedPaths: [".github/**"],
 		identity: DEFAULT_COMMIT_IDENTITY,
 		checkEngine() {},
