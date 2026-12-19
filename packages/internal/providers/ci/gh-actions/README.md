@@ -27,6 +27,8 @@ claims a single-use JIT configuration with GitHub OIDC and starts the official
 Actions runner. GitHub assigns an original queued job to that runner. The
 original workflow, checkout, job token, logs and artifacts stay in GitHub Actions.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects
@@ -202,6 +204,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -257,7 +265,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -483,6 +491,10 @@ transaction that makes it (`ci.JobQueued`, `ci.LeaseReserved`,
 store, read with the store's cursor (`eventsSince`, see
 [`@hobo/ci-core`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
 replays from any cursor because the journal is the source.
+
+Events from several accounts are merged by the instant they happened, then by
+journal sequence, and leases are listed newest first by creation instant, not
+by the text of their timestamps.
 
 **`wait_for_events` on every host.** Call it with the `cursor` of your last
 result. The relay polls its own journal once a second inside the call and

@@ -667,17 +667,15 @@ export async function componentizePrivateGuest(options: {
 		`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 	);
 	const args = [
+		"--",
 		jco,
 		"componentize",
+		`--wit=${witDir}`,
+		"--world-name=proxy",
+		`--out=${wasmPath}`,
+		"--disable=stdio",
+		"--",
 		guestSourcePath,
-		"-w",
-		witDir,
-		"-n",
-		"proxy",
-		"-o",
-		wasmPath,
-		"--disable",
-		"stdio",
 	];
 	const result = spawnSync(process.execPath, args, {
 		encoding: "utf8",
@@ -840,6 +838,7 @@ export async function bootWasmtimeSandbox(options: {
 		"-Sallow-ip-name-lookup=n",
 		"-Stcp=n",
 		"-Sudp=n",
+		"--",
 		options.wasmPath,
 	];
 

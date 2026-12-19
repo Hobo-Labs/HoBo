@@ -1,14 +1,6 @@
 import { join } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
-
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
-
-import * as Alchemist from "alchemy/Alchemist";
-
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -17,10 +9,17 @@ import {
 	HostingPolicyProofSchema,
 	hostingQuoteDigest,
 	IacTargetLiabilityEvidenceSchema,
-} from "../../../../../economics/broker/src/index.js";
-import { createDirectRoutePort } from "../../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../../economics/dispatcher/src/iac-target-routing.js";
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
+import * as Alchemist from "alchemy/Alchemist";
 import {
 	makeScenario,
 	perUnitCharge,

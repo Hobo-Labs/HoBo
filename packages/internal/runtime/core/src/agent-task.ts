@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	AgentDefinitionSchema,
 	AgentProposalSchema,
@@ -69,7 +70,7 @@ function boundProposal(
 		proposal.revision !== task.revision ||
 		proposal.policy !== task.policy ||
 		proposal.evidenceDigest !== evidence.digest ||
-		proposal.expiresAt > task.deadline ||
+		compareInstants(instant(proposal.expiresAt), instant(task.deadline)) > 0 ||
 		proposal.expiresAt <= now ||
 		role.role !== task.role ||
 		role.version !== task.version ||
@@ -245,7 +246,8 @@ export function checkAgentApproval(input: AgentApproval, now: number) {
 		decision.proposalDigest !== key ||
 		decision.policy !== task.policy ||
 		decision.expiresAt <= now ||
-		decision.expiresAt > proposal.expiresAt
+		compareInstants(instant(decision.expiresAt), instant(proposal.expiresAt)) >
+			0
 	)
 		throw new FatalError("agent approval denied");
 	return key;

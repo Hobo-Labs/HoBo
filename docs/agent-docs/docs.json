@@ -89,7 +89,7 @@
     },
     {
       "name": "trails",
-      "role": "migration",
+      "role": "read-only",
       "summary": "Observe Trails status/plan/inspect (continuous migration; identity hands-off)",
       "cli": "hobo trails",
       "mcpTool": "trails",
