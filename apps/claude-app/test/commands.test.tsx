@@ -197,6 +197,28 @@ describe("owner hand-offs", () => {
 		expect(long).toEqual([`sha256:${"ab".repeat(32)}`]);
 	});
 
+	it("folds a long text value behind a one-line preview", () => {
+		const body = `<!doctype html>${"<p>howdy</p>".repeat(60)}`;
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: "served",
+					data: { served: { status: 200, body } },
+				})}
+			/>,
+		);
+		const folded = document.querySelector('[data-slot="data-long"]');
+		expect(folded?.tagName).toBe("DETAILS");
+		expect(folded?.hasAttribute("open")).toBe(false);
+		expect(folded?.querySelector("summary")?.textContent?.length).toBeLessThan(
+			100,
+		);
+		expect(folded?.querySelector("pre")?.textContent).toBe(body);
+	});
+
 	it("sends a relay sign-in to a Claude chat", () => {
 		render(
 			<ReplyView

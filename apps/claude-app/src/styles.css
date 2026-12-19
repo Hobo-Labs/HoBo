@@ -699,13 +699,15 @@ label {
 [data-slot="usage"] summary,
 [data-slot="reply-json"] summary,
 [data-slot="data-table"] summary,
-[data-slot="data-nested"] summary {
+[data-slot="data-nested"] summary,
+[data-slot="data-long"] summary {
 	cursor: pointer;
 	color: var(--ui-muted-foreground);
 }
 
 [data-slot="usage"] pre,
 [data-slot="reply-json"] pre,
+[data-slot="data-long"] pre,
 [data-slot="reply-text"],
 [data-slot="run-text"] {
 	margin: 0.5rem 0 0;
@@ -932,4 +934,8 @@ label {
 		position: static;
 		max-height: 18rem;
 	}
+}
+
+[data-slot="data-long"] summary {
+	overflow-wrap: anywhere;
 }

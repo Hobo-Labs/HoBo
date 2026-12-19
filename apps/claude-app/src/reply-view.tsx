@@ -6,6 +6,8 @@ type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
 
 const OPEN_DEPTH = 2;
 const LONG_TOKEN = /^\S{24,}$/u;
+const LONG_TEXT = 280;
+const PREVIEW = 72;
 
 function countLabel(count: number, noun: string): string {
 	return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
@@ -28,6 +30,13 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 	}
 	switch (node.kind) {
 		case "text":
+			if (node.text.length > LONG_TEXT)
+				return (
+					<details data-slot="data-long">
+						<summary>{`${node.text.slice(0, PREVIEW).trimEnd()}…`}</summary>
+						<pre>{node.text}</pre>
+					</details>
+				);
 			return (
 				<span
 					data-slot="value"

@@ -110,7 +110,8 @@ is private to the viewer. HoBo's reply envelope is parsed as a `CommandReply`
 and shown as its state, code, message, steps and details; arrays of records
 become tables and nested records fold away. Labels spell acronyms the usual way
 (`primaryUrl` reads "Primary URL"), a nested value that repeats a top-level one
-is shown once, and only long unbroken values such as hashes wrap mid-token. A `tool_error` rejection carries
+is shown once, only long unbroken values such as hashes wrap mid-token, and a text value over
+280 characters (a served page body, say) opens folded behind a one-line preview. A `tool_error` rejection carries
 the same envelope in its `result`, and a result marked `isError` counts as a
 failure. Help comes back as `{"raw": …}` and shows as plain text; a refusal
 with only `code` and `message` shows as a failed reply. Stop aborts the call. A declined call, a
