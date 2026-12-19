@@ -80,6 +80,14 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 
 Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
 
+### Repository files and cue in tests
+
+Tests reach files outside the package, such as the shared SQLite provider
+setup and the control API's CD pact, through `repoPath` from
+`@hobo/repo-root`. The `reconcile.cue` and `sets.cue` suites vet real event
+bodies with the pinned cue from `cueBinary()` and fail, rather than skip,
+when cue v0.18.0 is not available.
+
 ### Testing notification delivery
 
 Use the recording CDEvents sink with the real notification port to exercise

@@ -20,6 +20,7 @@
 		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {

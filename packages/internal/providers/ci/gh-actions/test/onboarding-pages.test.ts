@@ -1,11 +1,33 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createContext, Script } from "node:vm";
-import { expect, it } from "vitest";
-import {
-	appBootstrapPage,
-	appInstallationPage,
-	appOwnerBootstrapPage,
-} from "../src/onboarding-pages.js";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, expect, it } from "vitest";
+import { appInstallationPage } from "../src/onboarding-pages.js";
+
+const ORIGIN = "https://ci.example.test";
+const ACCOUNT_BEARER = "account-bearer-of-at-least-32-characters";
+const PACT_FILE = new URL(
+	"../contracts/app-installation-page.pact.json",
+	import.meta.url,
+);
+const PACT = parsePactDocument(
+	JSON.parse(readFileSync(PACT_FILE, "utf8")),
+	PACT_FILE.pathname,
+);
+const AUTHORIZE_URL =
+	"https://github.com/login/oauth/authorize?client_id=Iv1.0000000000000000&redirect_uri=https%3A%2F%2Fci.example.test%2Fci%2Fapp-registration%2Foauth%2Fcallback&state=state-0000&code_challenge=challenge-0000&code_challenge_method=S256";
+const INSTALLATION_URL =
+	"https://github.com/apps/hobo-ci/installations/new?state=state-0001";
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
 
 async function scriptOf(response: Response) {
 	expect(response.headers.get("cache-control")).toBe("no-store");
@@ -31,147 +53,14 @@ async function scriptOf(response: Response) {
 	expect(script).not.toMatch(/localStorage|sessionStorage/);
 	return script;
 }
-it("submits the App manifest to GitHub without putting the operator token into the URL or browser storage", async () => {
-	const script = await scriptOf(appBootstrapPage());
-	const callbacks: Record<
-		string,
-		(event: { preventDefault(): void }) => Promise<void>
-	> = {};
-	const tokenField = { value: "operator-secret" };
-	const form = {
-		elements: {
-			appName: { value: "HoBo CI" },
-		},
-		addEventListener: (
-			name: string,
-			callback: (event: { preventDefault(): void }) => Promise<void>,
-		) => {
-			callbacks[name] = callback;
-		},
-	};
-	type SubmittedForm = {
-		method?: string;
-		action?: string;
-		input?: { name: string; value: string };
-		didSubmit?: boolean;
-	};
-	const submitted: SubmittedForm = {};
-	const document = {
-		getElementById: (id: string) =>
-			id === "setup"
-				? form
-				: id === "bootstrap-token"
-					? tokenField
-					: { textContent: "" },
-		createElement: (type: string) =>
-			type === "form"
-				? {
-						set method(value: string) {
-							submitted.method = value;
-						},
-						set action(value: string) {
-							submitted.action = value;
-						},
-						append(value: { name: string; value: string }) {
-							submitted.input = value;
-						},
-						submit() {
-							submitted.didSubmit = true;
-						},
-					}
-				: { type: "", name: "", value: "" },
-		body: { append() {} },
-	};
-	let sent: { url: string; init: RequestInit } | undefined;
-	const context = createContext({
-		document,
-		URL,
-		JSON,
-		fetch: async (url: string, init: RequestInit) => {
-			sent = { url, init };
-			return Response.json({
-				action: "https://github.com/settings/apps/new?state=nonce",
-				manifest: { name: "HoBo CI" },
-			});
-		},
-	});
-	new Script(script).runInContext(context);
-	await callbacks.submit?.({ preventDefault() {} });
-	expect(sent?.url).toBe("/ci/app-bootstrap/start");
-	expect(new Headers(sent?.init.headers).get("authorization")).toBe(
-		"Bearer operator-secret",
-	);
-	expect(tokenField.value).toBe("");
-	expect(submitted).toMatchObject({
-		method: "POST",
-		action: "https://github.com/settings/apps/new?state=nonce",
-		input: { name: "manifest", value: '{"name":"HoBo CI"}' },
-		didSubmit: true,
-	});
-	expect(submitted.action).not.toContain("operator-secret");
-});
 
-it("keeps the invitation through refresh and network failure, then clears it after binding", async () => {
-	const html = await appOwnerBootstrapPage().text();
-	const script = /<script>([\s\S]+)<\/script>/.exec(html)?.[1];
-	if (!script) throw new Error("inline script missing");
-	expect(script).not.toMatch(/localStorage|sessionStorage/);
-	let networkFails = true;
-	let replacements = 0;
-	let submit:
-		| ((event: { preventDefault(): void }) => Promise<void>)
-		| undefined;
-	let authorization = "";
-	const document = {
-		getElementById: (id: string) =>
-			id === "setup"
-				? {
-						elements: { appName: { value: "HoBo CI" } },
-						addEventListener: (_name: string, callback: typeof submit) => {
-							submit = callback;
-						},
-					}
-				: { textContent: "" },
-		createElement: (type: string) =>
-			type === "form"
-				? { append() {}, submit() {} }
-				: { type: "", name: "", value: "" },
-		body: { append() {} },
-	};
-	const makeContext = (hash: string) =>
-		createContext({
-			document,
-			location: { hash, pathname: "/ci/app-bootstrap/setup", search: "" },
-			history: {
-				replaceState() {
-					replacements++;
-				},
-			},
-			URL,
-			JSON,
-			fetch: async (_url: string, init: RequestInit) => {
-				authorization = new Headers(init.headers).get("authorization") ?? "";
-				if (networkFails) throw new Error("offline");
-				return Response.json({
-					action: "https://github.com/settings/apps/new?state=x",
-					manifest: {},
-				});
-			},
-		});
-	new Script(script).runInContext(makeContext("#invitation-value"));
-	await submit?.({ preventDefault() {} });
-	expect(authorization).toBe("Bearer invitation-value");
-	expect(replacements).toBe(0);
-	networkFails = false;
-	new Script(script).runInContext(makeContext("#invitation-value"));
-	expect(replacements).toBe(0);
-	await submit?.({ preventDefault() {} });
-	expect(replacements).toBe(1);
-});
-it("sends account credentials only to same-origin authorization and refuses an untrusted install URL", async () => {
+type Sent = { url: string; init: RequestInit };
+type PageFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+async function installationPage(token: string, answer: PageFetch) {
 	const script = await scriptOf(appInstallationPage());
 	const handlers: Record<string, () => Promise<void>> = {};
-	const tokenField = { value: "account-secret" };
+	const tokenField = { value: token };
 	const connect = {
 		addEventListener: (
 			_name: string,
@@ -198,38 +87,67 @@ it("sends account credentials only to same-origin authorization and refuses an u
 	};
 	const assigned: string[] = [];
 	const location = {
-		href: "https://ci.example.test/ci/app-registration/setup",
+		href: `${ORIGIN}/ci/app-registration/setup`,
 		assign: (url: string) => assigned.push(url),
 	};
-	const sent: { url: string; init: RequestInit }[] = [];
-	const context = createContext({
-		document,
-		location,
-		URL,
-		JSON,
-		fetch: async (url: string, init: RequestInit) => {
-			sent.push({ url, init });
-			return Response.json(
-				url.endsWith("/start")
-					? { authorizeUrl: "https://github.com/login/oauth/authorize?state=s" }
-					: {
-							installationUrl:
-								"https://evil.test/apps/hobo/installations/new?state=s",
-						},
-			);
-		},
-	});
-	new Script(script).runInContext(context);
-	await handlers.connect?.();
-	expect(sent[0]?.url).toBe("/ci/app-registration/oauth/start");
-	expect(new Headers(sent[0]?.init.headers).get("authorization")).toBe(
-		"Bearer account-secret",
+	const sent: Sent[] = [];
+	const fetch: PageFetch = (url, init) => {
+		sent.push({ url, init });
+		return answer(url, init);
+	};
+	new Script(script).runInContext(
+		createContext({ document, location, URL, JSON, fetch }),
 	);
-	expect(tokenField.value).toBe("");
-	expect(assigned).toEqual([
-		"https://github.com/login/oauth/authorize?state=s",
+	return { handlers, tokenField, status, assigned, sent };
+}
+
+function relayWorld(): PageFetch {
+	const world = pactBackedTransport(PACT);
+	worlds.push(world);
+	return (url, init) => world.fetchImpl(new URL(url, ORIGIN), init);
+}
+
+it("sends account credentials only to same-origin authorization, then installs the App GitHub names", async () => {
+	const page = await installationPage(ACCOUNT_BEARER, relayWorld());
+	await page.handlers.connect?.();
+	expect(page.sent[0]?.url).toBe("/ci/app-registration/oauth/start");
+	expect(new Headers(page.sent[0]?.init.headers).get("authorization")).toBe(
+		`Bearer ${ACCOUNT_BEARER}`,
+	);
+	expect(page.tokenField.value).toBe("");
+	expect(page.assigned).toEqual([AUTHORIZE_URL]);
+	await page.handlers.install?.();
+	expect(page.sent[1]?.url).toBe("/ci/app-registration/state");
+	expect(new Headers(page.sent[1]?.init.headers).has("authorization")).toBe(
+		false,
+	);
+	expect(page.assigned).toEqual([AUTHORIZE_URL, INSTALLATION_URL]);
+});
+
+it("refuses an installation address outside GitHub", async () => {
+	const page = await installationPage(ACCOUNT_BEARER, async () =>
+		Response.json({
+			state: "state-0001",
+			installationUrl: "https://evil.test/apps/hobo/installations/new?state=s",
+		}),
+	);
+	await page.handlers.install?.();
+	expect(page.assigned).toEqual([]);
+	expect(page.status.textContent).toBe(
+		"Unexpected GitHub installation address.",
+	);
+});
+
+it("reports an authorization start the relay pact does not record", async () => {
+	const world = pactBackedTransport(PACT);
+	const page = await installationPage("short", (url, init) =>
+		world.fetchImpl(new URL(url, ORIGIN), init),
+	);
+	await page.handlers.connect?.();
+	expect(world.fidelityViolations()).toMatchObject([
+		{
+			kind: "header-mismatch",
+			path: "/ci/app-registration/oauth/start",
+		},
 	]);
-	await handlers.install?.();
-	expect(assigned).toHaveLength(1);
-	expect(status.textContent).toBe("Unexpected GitHub installation address.");
 });

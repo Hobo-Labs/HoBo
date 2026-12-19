@@ -1,3 +1,5 @@
+import { pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { verifyModules } from "../../calculator/model/modules.mts";
 import { verifyParser } from "../../calculator/model/parser.mts";
 import { verifySchemas } from "../../calculator/model/schema.mts";
@@ -23,9 +25,8 @@ export { simulate, summarize } from "./simulation.js";
 export { route } from "./solver.js";
 `,
 		{
-			"@hobo/economics-calculator": new URL(
-				"../../calculator/",
-				import.meta.url,
+			"@hobo/economics-calculator": pathToFileURL(
+				repoPath(import.meta.url, "packages/internal/economics/calculator"),
 			),
 		},
 	);

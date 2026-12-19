@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 
-const REPO_ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../..",
-);
-const HOST_ROOT = path.join(REPO_ROOT, "apps/site/.hobo-anon-hosts");
+const HOST_ROOT = repoPath(import.meta.url, "apps/site/.hobo-anon-hosts");
 export type AnonProviderId = string;
 
 export type AnonHostResult = {

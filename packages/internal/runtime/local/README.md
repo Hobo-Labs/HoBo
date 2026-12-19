@@ -118,6 +118,9 @@ released lease with `LeaseExpiredError`.
 pnpm --filter @hobo/runtime-local test
 ```
 
+`vitest.config.ts` installs the repository SQLite provider setup, found with
+`repoPath` from `@hobo/repo-root`.
+
 ## Provenance
 
 Component host landed in S1-02 (HOBO-591). wRPC link layer added in S1-03

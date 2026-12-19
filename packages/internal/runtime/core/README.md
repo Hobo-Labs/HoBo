@@ -1587,3 +1587,9 @@ reason, training metadata is sorted from its own entries and declared
 grounding inputs are collected into a null-prototype record. Grounded
 parameter descriptions are built from entries, so a parameter named
 `__proto__` keeps its description.
+
+## Test fixtures outside the package
+
+The component and packaging tests reach the WIT package, the kernel build and
+the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
+they find the same files wherever this package sits in the workspace.
