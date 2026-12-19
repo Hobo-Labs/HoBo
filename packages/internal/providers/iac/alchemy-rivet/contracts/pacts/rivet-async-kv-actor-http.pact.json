@@ -1,0 +1,344 @@
+{
+	"consumer": {
+		"name": "HoboRivetAsyncKvClient"
+	},
+	"provider": {
+		"name": "HoboRivetAsyncKvActor"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"documentation": "Hand-authored from the route handlers of createRivetAsyncKvActor in src/rivet-kv-runtime.ts. RivetKit delivers each request to the actor's raw HTTP onRequest handler (https://www.rivet.dev/docs/actors/request-handler). Request ids are pinned to one synthetic UUID so every fingerprint is fixed. contracts/provider/rivet-async-kv-actor.provider.test.ts replays it against the in-repo actor; no deployed provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "set k to one byte",
+			"request": {
+				"method": "POST",
+				"path": "/set",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:f12f23d22e8c7edbdf24177432c17c6c67da49858ae5a4c8dee7e35b92b07c92",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k",
+					"value": "AQ=="
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:f12f23d22e8c7edbdf24177432c17c6c67da49858ae5a4c8dee7e35b92b07c92",
+					"operation": "set",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				}
+			}
+		},
+		{
+			"description": "get k while it is absent",
+			"request": {
+				"method": "POST",
+				"path": "/get",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:06e600de58cb93975fc9bd7c0b0c8113b77da5007e7bf607d035a5c6fff6038a",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:06e600de58cb93975fc9bd7c0b0c8113b77da5007e7bf607d035a5c6fff6038a",
+					"operation": "get",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"value": null
+				}
+			}
+		},
+		{
+			"description": "get k after it was set",
+			"request": {
+				"method": "POST",
+				"path": "/get",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:06e600de58cb93975fc9bd7c0b0c8113b77da5007e7bf607d035a5c6fff6038a",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:06e600de58cb93975fc9bd7c0b0c8113b77da5007e7bf607d035a5c6fff6038a",
+					"operation": "get",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"value": "AQ=="
+				}
+			}
+		},
+		{
+			"description": "exists k while it is absent",
+			"request": {
+				"method": "POST",
+				"path": "/exists",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:102ab81d02599e573dcdc746f0eddeed2b0db514e8de9d1cdcfb1d773ca4812f",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:102ab81d02599e573dcdc746f0eddeed2b0db514e8de9d1cdcfb1d773ca4812f",
+					"operation": "exists",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"exists": false
+				}
+			}
+		},
+		{
+			"description": "exists k after it was set",
+			"request": {
+				"method": "POST",
+				"path": "/exists",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:102ab81d02599e573dcdc746f0eddeed2b0db514e8de9d1cdcfb1d773ca4812f",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:102ab81d02599e573dcdc746f0eddeed2b0db514e8de9d1cdcfb1d773ca4812f",
+					"operation": "exists",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"exists": true
+				}
+			}
+		},
+		{
+			"description": "delete k",
+			"request": {
+				"method": "POST",
+				"path": "/delete",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:26cc819a38389619e29a1cb41f3b6e07291e1115975fd10f8a349168f7b0cf1d",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "k"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:26cc819a38389619e29a1cb41f3b6e07291e1115975fd10f8a349168f7b0cf1d",
+					"operation": "delete",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				}
+			}
+		},
+		{
+			"description": "set private is refused by the operation policy",
+			"request": {
+				"method": "POST",
+				"path": "/set",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:26e7a382df16d9f506e8fa2a060c0bf15fd937383abbbed822e79f72b368c710",
+					"x-hobo-kv-semantic-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "private",
+					"value": "AQ=="
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:26e7a382df16d9f506e8fa2a060c0bf15fd937383abbbed822e79f72b368c710",
+					"operation": "set",
+					"semanticDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"error": "forbidden"
+				}
+			}
+		},
+		{
+			"description": "set greeting to secret",
+			"request": {
+				"method": "POST",
+				"path": "/set",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:de7f03bc269cdb201d0ab22f5895a9b2584069f9a9b70209a91e37e87ef2f198",
+					"x-hobo-kv-semantic-digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "greeting",
+					"value": "c2VjcmV0"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:de7f03bc269cdb201d0ab22f5895a9b2584069f9a9b70209a91e37e87ef2f198",
+					"operation": "set",
+					"semanticDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+				}
+			}
+		},
+		{
+			"description": "get greeting holds secret",
+			"request": {
+				"method": "POST",
+				"path": "/get",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-request-id": "00000000-0000-4000-8000-000000000001",
+					"x-hobo-kv-fingerprint": "sha256:9a4c00636493de3c854907dad409822737069ac21796d835b2e447e876a01310",
+					"x-hobo-kv-semantic-digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"key": "greeting"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"requestId": "00000000-0000-4000-8000-000000000001",
+					"fingerprint": "sha256:9a4c00636493de3c854907dad409822737069ac21796d835b2e447e876a01310",
+					"operation": "get",
+					"semanticDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+					"value": "c2VjcmV0"
+				}
+			}
+		},
+		{
+			"description": "get greeting while the actor is at capacity",
+			"request": {
+				"method": "POST",
+				"path": "/get",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-semantic-digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+				},
+				"body": {
+					"key": "greeting"
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "unavailable"
+				}
+			}
+		},
+		{
+			"description": "set key while the actor is at capacity",
+			"request": {
+				"method": "POST",
+				"path": "/set",
+				"headers": {
+					"content-type": "application/json",
+					"x-hobo-kv-semantic-digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+				},
+				"body": {
+					"key": "key",
+					"value": "AQ=="
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "unavailable"
+				}
+			}
+		}
+	]
+}
