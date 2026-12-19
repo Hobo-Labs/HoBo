@@ -5246,6 +5246,10 @@ importers:
       '@hobo/secrets-locators':
         specifier: workspace:*
         version: link:../../secrets/locators
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/runtime/celld:
     dependencies:

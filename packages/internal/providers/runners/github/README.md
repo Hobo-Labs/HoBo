@@ -38,6 +38,9 @@ registered host once exhausted.
   personal tokens; the environment is never read — with `HOBO_GITHUB_OWNER`,
   `HOBO_GITHUB_REPO` and optionally `HOBO_GITHUB_WORKFLOW`, to dispatch and
   track a real run.
+- **CUE lane:** the dispatch test vets the decision wire against
+  `data-models/runner_github.cue` with the pinned cue from `cueBinary()` in
+  `@hobo/repo-root`, which fails with the remedy when cue v0.18.0 is missing.
 
 ## Install
 

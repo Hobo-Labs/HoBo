@@ -27,5 +27,8 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/secrets-locators": "workspace:*"
 	},
-	"description": "HoBo GitHub Actions execution-host adapter: real RunnerProvider (hobo:runner) + BuildMachineProvider (hobo:build-machine) with Dispatcher cost routing over declared free-minute facts (HOBO-718, ADR-0071)."
+	"description": "HoBo GitHub Actions execution-host adapter: real RunnerProvider (hobo:runner) + BuildMachineProvider (hobo:build-machine) with Dispatcher cost routing over declared free-minute facts (HOBO-718, ADR-0071).",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*"
+	}
 }
