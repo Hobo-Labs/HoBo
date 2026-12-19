@@ -96,7 +96,7 @@ CLI output is bounded to 8 MiB per stream; truncated or interrupted captures are
 
 > **Note:** this is *tooling* config, not part of the HoBo product. It was added on request to make the agents productive in this repo.
 
-The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, gitleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
+The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, betterleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
 [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile)), plus GitHub CLI, Docker in Docker, native Actions runner dependencies and pinned act. Personal dotfiles install via [`../../scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) (see [`dev-env/mise.md`](mise.md)).
 
 The local CI runner controller and its `HOBO_CI_LOCAL_*` settings are gone. To
@@ -286,10 +286,6 @@ A **plugin** (skills library + methodology), v6.0.3, from the `obra/superpowers-
 ### mattpocock/skills — `mattpocock/skills` (MIT)
 A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They require no API keys. Keep planning and design documents in HoBo Linear or another authorized external tool. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
 
-### caveman — `JuliusBrussee/caveman` (MIT)
-A **skill + always-on rule** that compresses the agent's **output** (~65–87% fewer tokens) while preserving technical accuracy. Commands: `/caveman [lite|full|ultra|wenyan]`, `/caveman-commit`, `/caveman-review`, `/caveman-compress <file>`, `/caveman-stats`. No API keys. Installed to `.agents/skills/caveman*` (+ `cavecrew`), `.cursor/rules/caveman.mdc` (`alwaysApply: true`), a `## Caveman mode (active)` block in `AGENTS.md`, and (for Claude Code) a global `claude` plugin. Optional env `CAVEMAN_STATUSLINE_SAVINGS=0`.
-- **It is ON by default.** To disable: delete `.cursor/rules/caveman.mdc`, remove the `<!-- caveman:begin … end -->` block from `AGENTS.md`, and run `npx -y github:JuliusBrussee/caveman -- --uninstall`.
-
 ### impeccable — `pbakaus/impeccable` (Apache-2.0)
 A **design skill** for AI harnesses (npm `impeccable`, homepage
 [impeccable.style](https://impeccable.style)). The checked-in skill supports
@@ -420,7 +416,7 @@ node .claude/skills/higgsfield-auth/scripts/hf-auth.mjs login    # device flow, 
 
 ### ponytail — `DietrichGebert/ponytail` (MIT)
 A **minimalist-coding skill**: channels a senior dev who pushes the laziest solution that works — YAGNI (does this need to exist?), standard library before custom code, native platform features before dependencies, one line before fifty. Commands: `/ponytail [lite|full|ultra]`, `/ponytail-review` (review a diff for over-engineering), `/ponytail-audit` (whole-repo bloat scan), `/ponytail-debt` (harvest `ponytail:` shortcut comments into a ledger), `/ponytail-gain`, `/ponytail-help`. **No API keys; no third-party data transmission.** Installed (6 skills) to `.claude/skills/ponytail*` (Claude Code) and `.agents/skills/ponytail*` (Cursor + Codex).
-- **Invocation-based here, not always-on.** Run `/ponytail` to activate it for a session. (Upstream also supports an always-on plugin install via `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail` in Claude Code; we use the skills route to keep it opt-in and committable, and to avoid stacking a second always-on directive on top of caveman.) Optional global config: `~/.config/ponytail/config.json` or `PONYTAIL_DEFAULT_MODE`.
+- **Invocation-based here, not always-on.** Run `/ponytail` to activate it for a session. (Upstream also supports an always-on plugin install via `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail` in Claude Code; we use the skills route to keep it opt-in and committable.) Optional global config: `~/.config/ponytail/config.json` or `PONYTAIL_DEFAULT_MODE`.
 
 
 ### tgrep — `microsoft/tgrep` (MIT)
@@ -620,10 +616,10 @@ The setup command stops if it cannot enter the checkout before making changes.
 The common layer installs agent-agnostic runtimes (`tgrep`, repo-pinned `ast-grep`, `rtk`, `serena`, `headroom`, `skillopt-train`, `skillopt-sleep`, and the **`github/gh-stack`** GitHub CLI extension for stacked PRs) and leaves per-agent plugin/skill registration alone. Agent-specific layers only install shims for the selected supported client. Devcontainers run the common layer by default through [`.devcontainer/post-create.sh`](../../.devcontainer/post-create.sh), avoiding prompts, global CLI mutations, and optional gbrain setup during container creation.
 
 ## Per-agent wiring
-| | MCP servers (hobo, hobo-relay, gbrain, Higgsfield; Serena and headroom opt-in) | Skills (mattpocock, caveman, ponytail, impeccable) | Plugin / optimizer |
+| | MCP servers (hobo, hobo-relay, gbrain, Higgsfield; Serena and headroom opt-in) | Skills (mattpocock, ponytail, impeccable) | Plugin / optimizer |
 |---|---|---|---|
 | **Claude Code** | `.mcp.json` (auto-discovered) | `.claude/skills/` (incl. mattpocock) | `.claude/settings.json` for Superpowers; SkillOpt can run offline |
-| **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` (caveman) | — (no plugin support) |
+| **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` | — (no plugin support) |
 | **Codex** | trusted-project `.codex/config.toml`; copy to `~/.codex/config.toml` or use `codex mcp add …` for a global fallback | `.agents/skills/` + `AGENTS.md` | `codex plugin marketplace add/install` (per-machine); SkillOpt can run offline |
 | **GitHub Copilot CLI** | `.vscode/mcp.json` (`hobo-relay`) | — | `copilot plugin marketplace add/install` (per-machine) |
 
@@ -640,7 +636,7 @@ bash scripts/agent/setup-tools.sh --no-skillopt # skip microsoft/SkillOpt instal
 Requires: Node ≥18 (`npx`/`pnpm`) for ast-grep and skills, Python ≥3.10 (`pip`) for headroom/SkillOpt, `uv` (or Python to install `uv`) for Serena, GitHub CLI, Cargo, or curl/python/tar for tgrep, Homebrew/Cargo/curl for RTK, and Bun for gbrain. Put `$HOME/.local/bin` (RTK, headroom, Serena fallback, SkillOpt CLIs) and `$HOME/.bun/bin` (gbrain) on your `PATH`.
 
 ## Trust / provenance
-- `mattpocock/skills`, `ponytail`, `superpowers`, `Serena`, `headroom`, `RTK`, and `anti-slop` are local with no egress (superpowers has optional, disable-able telemetry). `caveman` installs via a `curl|bash` shim that forwards to `npx github:JuliusBrussee/caveman`. `gbrain` is the only always-configured MCP tool with third-party data egress + cost; SkillOpt may call whatever model/backend you configure for offline training or sleep runs; its default sleep `mock` backend is no-spend and deterministic.
+- `mattpocock/skills`, `ponytail`, `superpowers`, `Serena`, `headroom`, `RTK`, and `anti-slop` are local with no egress (superpowers has optional, disable-able telemetry). `gbrain` is the only always-configured MCP tool with third-party data egress + cost; SkillOpt may call whatever model/backend you configure for offline training or sleep runs; its default sleep `mock` backend is no-spend and deterministic.
 - `npx skills add … --copy` writes real files (not symlinks) so they're committable and reviewable. `skills-lock.json` pins versions.
 - Review skill files before trusting them — they run with full agent permissions.
 
@@ -679,6 +675,7 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | `cold` wall / CPU after Oxlint 1.79 → 1.96 | 14,004 ms / 51,456 ms | 13,064 ms / 50,914 ms |
 | Files handed to Biome / Oxlint (lint scope audit) | 12,011 / 10,062 | 7,925 / 7,913 |
 | `cold` wall / CPU after the scope audit | 13,064 ms / 50,914 ms | 11,315 ms / 43,853 ms |
+| Anti-slop engine cold on 9,194 files after Oxlint 1.96 → 1.98 (four processes, interleaved runs on one machine) | 8,805 ms | 7,775 ms |
 | One-file Biome check through the platform binary instead of the Node launcher (mean of ten runs) | 89 ms | 47 ms |
 | `lint:all`, nothing changed, after the lint scope became one compiled pattern (17,093 tracked paths: 23 ms → 2 ms) | 237–242 ms | 199–225 ms |
 | One-file Oxlint run started with the running Node binary instead of the `node_modules/.bin` shell launcher (ten runs) / `lint:all` after one edited file (interleaved, median) | 182 ms / 440 ms | 160 ms / 432 ms |
@@ -753,6 +750,17 @@ output across minor versions. For example, zod 4.6 emits the provider union unde
 A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
 entries such as `vercel>esbuild` move those pins onto a version already in the
 tree, reducing the number of native esbuild binaries in an install.
+The `miniflare>workerd`, `wrangler>workerd` and
+`@alchemy.run/cloudflare-runtime>workerd` overrides name the same workerd
+version; bump all three together, since each extra version adds a workerd
+binary of over 100 MB to every install.
+`@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
+pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
+so protoplugin does not transpile through it.
+When adding an override re-resolves unrelated peer contexts (for example,
+Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
+only the overridden edges in `pnpm-lock.yaml` and confirm with
+`pnpm install --frozen-lockfile`, so the change carries no incidental upgrades.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 

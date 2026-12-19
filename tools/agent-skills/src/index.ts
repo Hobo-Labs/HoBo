@@ -86,13 +86,6 @@ export const HOBO_OWNED_ALLOWED_FIELDS: readonly string[] = Object.freeze([
 
 const HOBO_REVIEWED_VENDORED_SKILL_NAMES: ReadonlySet<string> = new Set([
 	"ask-matt",
-	"cavecrew",
-	"caveman",
-	"caveman-commit",
-	"caveman-compress",
-	"caveman-help",
-	"caveman-review",
-	"caveman-stats",
 	"codebase-design",
 	"decision-mapping",
 	"design-an-interface",
