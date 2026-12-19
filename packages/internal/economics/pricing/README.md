@@ -97,6 +97,9 @@ them. Credit acquisition and remaining/used basis amounts have the same rule.
 Money credit balances, their basis, and acquisition amounts must use the same
 currency. Derived credits cannot carry nonzero economic basis, and credit
 consumption cannot allocate more basis than the recorded amount remaining.
+Each draw on an acquisition-basis credit is priced as the change in the
+cumulative proration of its face value, so the draws that exhaust a credit
+allocate exactly its acquisition amount.
 Unknown or inconsistent basis terms, including nonzero recorded basis on a
 zero-basis credit, are rejected even if no selected charge uses that credit.
 Spend commitment amounts and balances must all use the same currency.
