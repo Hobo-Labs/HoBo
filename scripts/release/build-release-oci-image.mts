@@ -241,7 +241,7 @@ export function buildCandidate(
 
 function dockerImageExists(ref: string): boolean {
 	return (
-		spawnSync("docker", ["image", "inspect", ref], {
+		spawnSync("docker", ["image", "inspect", "--", ref], {
 			cwd: root,
 			stdio: "ignore",
 		}).status === 0
@@ -304,12 +304,12 @@ export function cleanupReleaseOciBuild(
 	if (storeStaging) rmSync(storeStaging, { recursive: true, force: true });
 	rmSync(storeStagingRecordPath(imageId), { force: true });
 	if (!options.keepCandidate) {
-		const image = spawnSync("docker", ["image", "inspect", localTag], {
+		const image = spawnSync("docker", ["image", "inspect", "--", localTag], {
 			cwd: root,
 			stdio: "ignore",
 		});
 		if (image.status === 0) {
-			spawnSync("docker", ["rmi", "-f", localTag], {
+			spawnSync("docker", ["rmi", "--force", "--", localTag], {
 				cwd: root,
 				stdio: "inherit",
 			});
@@ -320,7 +320,7 @@ export function cleanupReleaseOciBuild(
 			process.env.HOBO_RELEASE_BUILDER_CACHE_CAP ??
 			process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ??
 			"2GB";
-		spawnSync("docker", ["builder", "prune", "-f", "--keep-storage", cap], {
+		spawnSync("docker", ["builder", "prune", "-f", `--keep-storage=${cap}`], {
 			cwd: root,
 			stdio: "inherit",
 		});
@@ -347,7 +347,7 @@ function cleanupReleaseOciBuildChain(
 			process.env.HOBO_RELEASE_BUILDER_CACHE_CAP ??
 			process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ??
 			"2GB";
-		spawnSync("docker", ["builder", "prune", "-f", "--keep-storage", cap], {
+		spawnSync("docker", ["builder", "prune", "-f", `--keep-storage=${cap}`], {
 			cwd: root,
 			stdio: "inherit",
 		});
