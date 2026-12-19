@@ -425,10 +425,19 @@ setting is a deployment that does not match what was asked for.
 - `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
   expectations for the Blob storage calls: list and read stores, create a
   private store, connect it to the project through OIDC, widen and narrow the
-  connection, disconnect, and delete the empty store. `test/blob-resolver.test.ts`
-  drives the real Blob resolver through `pactBackedTransport` across those
-  states and requires every request to match a recorded interaction. No
-  provider has verified this pact; the edge-case tests keep the local emulator.
+  connection, disconnect, and delete the empty store. It also records the
+  stores the resolver must refuse or keep: two stores with one name, an
+  integration store, a store in another region, a connection holding a
+  read-write token, a store another account owns, a store that holds objects
+  or another project's connection, and a pinned project the team no longer
+  has. It follows the Vercel REST reference for stores and projects and the
+  Vercel CLI's store listing and connection calls, cited in its metadata.
+  `test/blob-resolver.test.ts` drives the real Blob resolver through
+  `pactBackedTransport` across those states and requires every request to
+  match a recorded interaction. The only inline doubles rewrite a response the
+  pact already served, to model a lost create response and incomplete,
+  inconsistent or malformed provider answers no documented call returns. No
+  provider has verified this pact.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
