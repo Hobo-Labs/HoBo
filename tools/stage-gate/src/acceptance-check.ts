@@ -266,11 +266,11 @@ function handedOf(env: NodeJS.ProcessEnv): Map<string, CheckEvidence> {
 	if (!isJsonObject(parsed)) return handed;
 	for (const [checkId, evidence] of Object.entries(parsed)) {
 		if (!isJsonObject(evidence)) continue;
-		const strings: Record<string, string> = {};
+		const strings: [string, string][] = [];
 		for (const [key, value] of Object.entries(evidence)) {
-			if (isJsonString(value)) strings[key] = value;
+			if (isJsonString(value)) strings.push([key, value]);
 		}
-		handed.set(checkId, strings);
+		handed.set(checkId, Object.fromEntries(strings));
 	}
 	return handed;
 }

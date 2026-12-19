@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
 	canonicalJson,
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideDispatch,
 	parseCreditLedgerView,
 	stableHash,
 } from "../src/dispatcher.js";
+import { ownedLedger } from "./fixtures/reservation-principals.js";
 
 const LEDGER_DIGEST = `sha256:${"1".repeat(64)}`;
 
@@ -286,15 +286,15 @@ describe("stableHash and canonicalJson", () => {
 
 describe("createReservationLedger", () => {
 	it("rejects a malformed initial view", () => {
-		expect(() => createReservationLedger({ view: "wrong" })).toThrow(TypeError);
+		expect(() => ownedLedger({ view: "wrong" })).toThrow(TypeError);
 	});
 
 	it("accepts a well-formed one", () => {
-		expect(() => createReservationLedger(ledgerView())).not.toThrow();
+		expect(() => ownedLedger(ledgerView())).not.toThrow();
 	});
 
 	it("reports a release against an unknown reservation as not-releasable", () => {
-		const ledger = createReservationLedger(ledgerView());
+		const ledger = ownedLedger(ledgerView());
 		const result = ledger.cancelReservation?.({ reservationId: "absent" });
 		if (result) expect(result.ok).toBe(false);
 	});

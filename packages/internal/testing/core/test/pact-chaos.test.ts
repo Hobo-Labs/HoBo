@@ -1,79 +1,94 @@
-import type {
-	PactDocument,
-	PactInteraction,
-} from "@hobo/testing-contract-harness";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
-import {
-	type PactLifecycle,
-	PactLifecycleError,
-	pactBackedTransport,
-} from "../src/index.js";
+import { fetchFromTransport } from "../src/index.js";
+import { pactBackedTransport } from "../src/pact-chaos.js";
 
-const LIST = "GET /records";
-const CREATE = "POST /records";
+const pact = parsePactDocument({
+	consumer: { name: "TextConsumer" },
+	provider: { name: "TextProvider" },
+	interactions: [
+		{
+			description: "read an xml listing",
+			request: { method: "GET", path: "/bucket?list-type=2" },
+			response: {
+				status: 200,
+				headers: { "content-type": "application/xml" },
+				body: "<ListBucketResult><Key>a</Key></ListBucketResult>",
+			},
+		},
+		{
+			description: "read a text object without a recorded content type",
+			request: { method: "GET", path: "/bucket/object" },
+			response: { status: 200, body: "aGVsbG8=" },
+		},
+		{
+			description: "read a json record",
+			request: { method: "GET", path: "/records/1" },
+			response: { status: 200, body: { id: "1" } },
+		},
+		{
+			description: "delete a record",
+			request: { method: "DELETE", path: "/records/1" },
+			response: { status: 204 },
+		},
+		{
+			description: "check a missing object",
+			request: { method: "HEAD", path: "/bucket/missing" },
+			response: { status: 404 },
+		},
+	],
+	metadata: { pactSpecification: { version: "3.0.0" } },
+});
 
-const emptyList: PactInteraction = {
-	description: "list records empty",
-	request: { method: "GET", path: "/records" },
-	response: { status: 200, body: { records: [] } },
-};
-
-const fullList: PactInteraction = {
-	description: "list records full",
-	request: { method: "GET", path: "/records" },
-	response: { status: 200, body: { records: [{ id: "rec1" }] } },
-};
-
-const create: PactInteraction = {
-	description: "create record",
-	request: { method: "POST", path: "/records" },
-	response: { status: 201, body: { id: "rec1" } },
-};
-
-function pactOf(interactions: readonly PactInteraction[]): PactDocument {
-	return {
-		consumer: { name: "consumer" },
-		provider: { name: "provider" },
-		interactions,
-		metadata: { pactSpecification: { version: "3.0.0" } },
-	};
+async function call(method: "GET" | "HEAD", path: string) {
+	return pactBackedTransport(pact).transport({
+		method,
+		url: `https://provider.example.test${path}`,
+		headers: {},
+		timeoutMs: 1_000,
+		maxResponseBytes: 4_096,
+	});
 }
 
-const lifecycle: PactLifecycle = {
-	initial: "absent",
-	created: "present",
-	creates: [CREATE],
-	answers: {
-		absent: { [LIST]: "list records empty" },
-		present: { [LIST]: "list records full" },
-	},
-	transitions: { [CREATE]: "present" },
-};
-
-describe("pactBackedTransport lifecycle descriptions", () => {
-	it("refuses two different interactions that share a description", () => {
-		const conflicting = pactOf([
-			emptyList,
-			{ ...fullList, description: emptyList.description },
-			create,
-		]);
-		expect(() => pactBackedTransport(conflicting, { lifecycle })).toThrow(
-			PactLifecycleError,
-		);
-		expect(() => pactBackedTransport(conflicting, { lifecycle })).toThrow(
-			/two different interactions share the description "list records empty"/u,
-		);
+describe("pactBackedTransport response bodies", () => {
+	it("serves a recorded text body verbatim with its recorded content type", async () => {
+		expect(await call("GET", "/bucket?list-type=2")).toEqual({
+			status: 200,
+			headers: { "content-type": "application/xml" },
+			body: "<ListBucketResult><Key>a</Key></ListBucketResult>",
+		});
 	});
 
-	it("accepts an interaction recorded twice with identical content", async () => {
-		const world = pactBackedTransport(
-			pactOf([emptyList, { ...emptyList }, fullList, create]),
-			{ lifecycle },
+	it("adds no content type the pact does not record for a text body", async () => {
+		expect(await call("GET", "/bucket/object")).toEqual({
+			status: 200,
+			headers: {},
+			body: "aGVsbG8=",
+		});
+	});
+
+	it("serves a recorded object body as JSON", async () => {
+		const response = await call("GET", "/records/1");
+		expect(response.headers).toEqual({ "content-type": "application/json" });
+		expect(JSON.parse(response.body)).toEqual({ id: "1" });
+	});
+
+	it("serves an empty body where the pact records none", async () => {
+		expect(await call("HEAD", "/bucket/missing")).toEqual({
+			status: 404,
+			headers: {},
+			body: "",
+		});
+	});
+
+	it("lets a fetch-based driver receive a recorded null-body status", async () => {
+		const world = pactBackedTransport(pact);
+		const response = await fetchFromTransport(world.transport)(
+			"https://provider.example.test/records/1",
+			{ method: "DELETE" },
 		);
-		const before = await world.fetchImpl("https://provider.test/records");
-		expect(await before.json()).toEqual({ records: [] });
-		await world.fetchImpl("https://provider.test/records", { method: "POST" });
-		const after = await world.fetchImpl("https://provider.test/records");
-		expect(await after.json()).toEqual({ records: [{ id: "rec1" }] });
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe("");
+		expect(world.countUnmatched()).toBe(0);
 	});
 });

@@ -33,6 +33,7 @@ import {
 	type PactDocument,
 	type PactInteraction,
 	type PactRequest,
+	type PactResponse,
 	subsetMismatchPath,
 } from "@hobo/testing-contract-harness";
 import {
@@ -341,10 +342,30 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			maxResponseBytes: 256 * 1024,
 			...(isJsonString(requestBody) && { body: requestBody }),
 		});
-		return new Response(response.body, {
-			status: response.status,
-			headers: response.headers as HeadersInit,
-		});
+		return new Response(
+			NULL_BODY_STATUSES.has(response.status) ? null : response.body,
+			{
+				status: response.status,
+				headers: response.headers as HeadersInit,
+			},
+		);
+	};
+}
+
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
+function servedResponse(response: PactResponse): TransportResponse {
+	const headers = { ...response.headers };
+	if (response.body === undefined) {
+		return { status: response.status, headers, body: "" };
+	}
+	if (isJsonString(response.body)) {
+		return { status: response.status, headers, body: response.body };
+	}
+	return {
+		status: response.status,
+		headers: { "content-type": "application/json", ...headers },
+		body: JSON.stringify(response.body),
 	};
 }
 
@@ -464,17 +485,7 @@ export function pactBackedTransport(
 		const next = lifecycle?.transitions[selector];
 		if (next !== undefined && serving.response.status < 300) state = next;
 
-		return {
-			status: serving.response.status,
-			headers: {
-				"content-type": "application/json",
-				...serving.response.headers,
-			},
-			body:
-				serving.response.body === undefined
-					? ""
-					: JSON.stringify(serving.response.body),
-		};
+		return servedResponse(serving.response);
 	}
 
 	const transport: HttpTransport = async (request) => {
