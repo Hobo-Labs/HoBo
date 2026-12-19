@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
 import {
 	type EventInput,
@@ -16,16 +15,14 @@ import {
 	type SignedEnvelope,
 } from "../_generated/fleet_pb.js";
 import { MEMBER_RECORD_CONTEXT } from "../contexts.js";
-import type { FleetErrorCode } from "../errors.js";
-import { FLEET_LOG_EVENTS, type FleetEventType } from "../events.js";
+import type { FleetEventType } from "../events.js";
+import { logNameOf, refuse } from "../fleets/support.js";
 import { decideGoverned } from "../governed.js";
 import { type FleetId, parseFleetId, parseMemberId } from "../ids.js";
 import { signEnvelope } from "../keys/index.js";
 import type {
 	AuthorityDeps,
 	AuthorityParts,
-	FleetFailure,
-	FleetLogEvent,
 	Outcome,
 	VerifiedToken,
 } from "../ports.js";
@@ -184,26 +181,12 @@ export async function withRetry<T>(
 	return refuse("conflict", "another writer kept winning the compare-and-set");
 }
 
-export function refuse<T>(
-	code: FleetErrorCode,
-	message: string,
-	detail?: Readonly<Record<string, string>>,
-): Outcome<T> {
-	const error: FleetFailure =
-		detail === undefined ? { code, message } : { code, message, detail };
-	return { ok: false, error };
-}
-
 export function principalKey(principal: PrincipalRef): string {
 	return `${principal.kind}:${principal.id}`;
 }
 
 export function personSubject(person: Person): PolicyActor {
 	return { identity: principalKey(person.principal), tags: person.tags };
-}
-
-export function sha256Hex(bytes: Uint8Array | string): string {
-	return createHash("sha256").update(bytes).digest("hex");
 }
 
 export function actorOf(caller: VerifiedToken | undefined): PrincipalRef {
@@ -269,16 +252,5 @@ export function stateRefusal<T>(record: MemberRecord): Outcome<T> | undefined {
 	}
 }
 
-const LOG_NAMES: ReadonlySet<string> = new Set(FLEET_LOG_EVENTS);
-
-function logNameOf(type: string): FleetLogEvent | undefined {
-	const name = `hobo_fleet_${type
-		.replace(/^fleet\./u, "")
-		.replace(/([a-z0-9])([A-Z])/gu, "$1_$2")
-		.toLowerCase()}`;
-	return LOG_NAMES.has(name)
-		? FLEET_LOG_EVENTS.find((candidate) => candidate === name)
-		: undefined;
-}
-
 export type { FleetEventType };
+export { refuse };

@@ -33,6 +33,4 @@ export {
 } from "./pulumi-cli-engine.js";
 export { PULUMI_STATE_PASSPHRASE_MISSING } from "./state-passphrase.js";
 
-export const PULUMI_PROGRAM_DRIVER = "pulumi";
-
 export const HOBO_IAC_PULUMI_PACKAGE = "@hobo/iac-pulumi";

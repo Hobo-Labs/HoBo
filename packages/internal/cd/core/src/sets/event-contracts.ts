@@ -100,15 +100,15 @@ const REPEATED_MESSAGES: ReadonlySet<string> = new Set([
 export function toCorpusBody<T>(_type: string, data: T): EventBody {
 	const document = toJsonValue(data);
 	if (!isJsonObject(document)) return {};
-	const body: Record<string, EventBody[string]> = {};
+	const entries: [string, EventBody[string]][] = [];
 	for (const [key, value] of Object.entries(document)) {
 		if (REPEATED_MESSAGES.has(key) && Array.isArray(value)) {
-			body[key] = value.map((item) => canonicalJson(item));
+			entries.push([key, value.map((item) => canonicalJson(item))]);
 		} else if (isText(value) || isFlag(value) || isNumber(value)) {
-			body[key] = value;
+			entries.push([key, value]);
 		} else {
-			body[key] = canonicalJson(value);
+			entries.push([key, canonicalJson(value)]);
 		}
 	}
-	return body;
+	return Object.fromEntries(entries);
 }

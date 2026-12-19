@@ -134,7 +134,7 @@ export type PrismaClaimableDatabase = {
 	readonly claim: PrismaClaimPlan;
 	readonly adopted: boolean;
 	/** Which output contract produced this record. */
-	readonly outputMode: "json" | "human-v1" | "local-journal";
+	readonly outputMode: "json" | "local-journal";
 };
 
 export type OwnershipEvidence = {

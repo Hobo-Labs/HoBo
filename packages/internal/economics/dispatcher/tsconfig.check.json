@@ -1,5 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "target": "es2023", "noEmit": true },
-  "include": ["src", "test/**/*.oracle.test.ts", "vitest.oracle.config.ts"]
+  "include": [
+    "src",
+    "test/**/*.oracle.test.ts",
+    "test/**/*.type-tests.ts",
+    "vitest.oracle.config.ts"
+  ]
 }

@@ -8,8 +8,6 @@
  *
  * Defences, each covered by a test:
  * - bound to 127.0.0.1 only, on a port the OS picks;
- * - the `Host` header must name that exact address and port (DNS rebinding),
- *   and a POST's `Origin` must be that origin (cross-site form posts);
  * - the page's one-time token is the URL fragment, which no request carries,
  *   and is compared against a digest in constant time;
  * - `Content-Security-Policy` with a per-response nonce, `default-src 'none'`,
@@ -27,6 +25,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 
@@ -107,17 +106,11 @@ export async function startLoopbackCapturePage(
 	handlers: LoopbackCaptureHandlers,
 ): Promise<LoopbackCapturePage> {
 	let origin = "";
-	let host = "";
 
 	async function handle(
 		request: IncomingMessage,
 		response: ServerResponse,
 	): Promise<void> {
-		// DNS rebinding: a name that resolves here is still not this origin.
-		if (request.headers.host !== host) {
-			reply(response, 421, "misdirected", "text/plain; charset=utf-8");
-			return;
-		}
 		const url = new URL(request.url ?? "/", origin);
 		const match = PAGE_PATH.exec(url.pathname);
 		if (!match || url.search !== "") {
@@ -174,13 +167,15 @@ export async function startLoopbackCapturePage(
 		replyJson(response, answer.status, answer.body);
 	}
 
-	const server: Server = createServer((request, response) => {
-		handle(request, response).catch(() => {
-			if (!response.headersSent)
-				reply(response, 500, "error", "text/plain; charset=utf-8");
-			else response.end();
-		});
-	});
+	const server: Server = createServer(
+		guardLoopbackRequests((request, response) => {
+			handle(request, response).catch(() => {
+				if (!response.headersSent)
+					reply(response, 500, "error", "text/plain; charset=utf-8");
+				else response.end();
+			});
+		}),
+	);
 	// A malformed request is dropped; nothing about it is logged.
 	server.on("clientError", (_error, socket) => socket.destroy());
 	await new Promise<void>((resolve, reject) => {
@@ -194,8 +189,7 @@ export async function startLoopbackCapturePage(
 	server.unref();
 	// SAFETY: a server listening on a TCP port reports an AddressInfo.
 	const { port } = server.address() as AddressInfo;
-	host = `127.0.0.1:${port}`;
-	origin = `http://${host}`;
+	origin = `http://127.0.0.1:${port}`;
 	return {
 		origin,
 		close: () =>
