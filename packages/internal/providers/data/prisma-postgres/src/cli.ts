@@ -77,12 +77,6 @@ export type CreateDbInvocationInput = {
 	readonly ttl?: string;
 	readonly timeoutMs?: number;
 	readonly maxOutputBytes?: number;
-	/**
-	 * Ask for the machine-readable document. Default `true`; set false only for
-	 * a host pinned to a CLI build without `--json`, which then has to read the
-	 * narrow `human-v1` output.
-	 */
-	readonly json?: boolean;
 };
 
 export const DEFAULT_CLI_TIMEOUT_MS = 120_000;
@@ -135,7 +129,7 @@ export function buildCreateDbArgv(
 		...launcher,
 		PINNED_CREATE_DB_SPECIFIER,
 		"create",
-		...(input.json === false ? [] : ["--json"]),
+		"--json",
 		...(input.region !== undefined ? [`--region=${input.region}`] : []),
 		...(input.ttl !== undefined ? [`--ttl=${input.ttl}`] : []),
 		...(input.userAgent !== undefined

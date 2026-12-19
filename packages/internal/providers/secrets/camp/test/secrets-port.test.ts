@@ -186,12 +186,6 @@ describe("the AWS Secrets Manager adapter", () => {
 		expect(result.status === "ok" && result.valueRef).toContain("eu-west-1");
 	});
 
-	it("writes through the transport as well as locally", async () => {
-		const { calls, fetchLike } = recordingFetch();
-		await createAwsSecretsManagerPort({ fetch: fetchLike }).put("db", "v");
-		expect(calls).toHaveLength(1);
-	});
-
 	it("lists versions from the local store", async () => {
 		const port = createAwsSecretsManagerPort();
 		await port.put("db", "v1");

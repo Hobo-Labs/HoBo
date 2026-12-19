@@ -12,7 +12,7 @@ import {
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
 const observedSeconds = new Map([
-	["workspace-tests", 75],
+	["workspace-tests", 115],
 	["pricing-gate:0/2", 145],
 	["pricing-gate:1/2", 90],
 	["aws-emulator", 75],
@@ -25,10 +25,39 @@ const observedSeconds = new Map([
 	["release-integration:0/1", 12],
 ]);
 
+const measuredLaneSeconds = new Map([
+	["data-live", 145],
+	["pr-affected", 28],
+	["pr-gate-validation", 21],
+	["release-integration:0/1", 21],
+	["pr-offpath", 9],
+	["actions-lock", 3],
+	["secret-scan", 1],
+	["release-contract", 1],
+	["artifact-trust", 1],
+]);
+
+export function packByMeasuredTime(lanes: readonly string[]): string[][] {
+	const first = { ids: [] as string[], seconds: 0 };
+	const second = { ids: [] as string[], seconds: 0 };
+	const ordered = [...lanes].sort(
+		(a, b) =>
+			(measuredLaneSeconds.get(b) ?? 0) - (measuredLaneSeconds.get(a) ?? 0) ||
+			a.localeCompare(b),
+	);
+	for (const id of ordered) {
+		const bin = first.seconds <= second.seconds ? first : second;
+		bin.ids.push(id);
+		bin.seconds += measuredLaneSeconds.get(id) ?? 0;
+	}
+	return [first.ids, second.ids].filter((ids) => ids.length);
+}
+
 export function distributionCost(
 	planned: readonly string[],
 	groups: readonly string[][],
 	workerEvidence = false,
+	queueSeconds = 0,
 ) {
 	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
 	const execute = (list: readonly string[]) =>
@@ -36,14 +65,43 @@ export function distributionCost(
 			list,
 			lanes,
 			workers: 4,
-			workspaceWorkers: 4,
+			workspaceWorkers: 2,
 			seconds: (id) =>
 				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
 		}).seconds;
 	const local = 75 + execute(planned);
 	const distributed =
-		(workerEvidence ? 122 : 156) + Math.max(...groups.map(execute));
+		(workerEvidence ? 122 : 156) +
+		queueSeconds +
+		Math.max(...groups.map(execute));
 	return { local, distributed };
+}
+
+export function partQueueSeconds(plannerQueueSeconds: number): number {
+	return Math.min(900, 120 + 4 * Math.max(0, plannerQueueSeconds));
+}
+
+export function keepsSplit(
+	planned: readonly string[],
+	groups: readonly string[][],
+	workerEvidence: boolean,
+	plannerQueueSeconds: number | undefined,
+): boolean {
+	if (plannerQueueSeconds === undefined) return true;
+	const { local, distributed } = distributionCost(
+		planned,
+		groups,
+		workerEvidence,
+		partQueueSeconds(plannerQueueSeconds),
+	);
+	return distributed + 20 <= local;
+}
+
+export function yieldsToMergeGroups(
+	event: string,
+	activeMergeGroups: number | undefined,
+): boolean {
+	return event === "pull_request" && activeMergeGroups !== 0;
 }
 
 export function validationGroups(planned: readonly string[]): string[][] {
@@ -130,6 +188,20 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	if (focusedAws || workspace.length === 0 || workspace.length === 6) {
 		const { local, distributed } = distributionCost(planned, groups);
 		if (distributed + 20 > local) return [];
+	}
+	const [affectedGroup, residual] = groups.slice(-2);
+	if (
+		broad &&
+		!planned.some((id) => id.startsWith("pricing-gate:")) &&
+		affectedGroup?.join() === "pr-affected" &&
+		residual?.includes("data-live") &&
+		residual.every((id) => measuredLaneSeconds.has(id))
+	) {
+		const packed = packByMeasuredTime([...affectedGroup, ...residual]).sort(
+			(a, b) =>
+				Number(b.includes("pr-affected")) - Number(a.includes("pr-affected")),
+		);
+		groups.splice(-2, 2, ...packed);
 	}
 	return groups;
 }
