@@ -677,6 +677,8 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
 - The package's `pretest` builds it outside turbo (`scripts/dev/ensure-built.mts`), so a local run does
   not test a stale `dist`.
 
+No package `pretest` or `test` script runs `pnpm run build` of its own package. CI runs four workspace test commands at once, and a rebuild rewrites `dist/` while a dependent compiles against it (`TS2306 ... is not a module`). The `pretest` hook is `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts`, and `pnpm run standards:check` (`scripts/checks/technical-standards.ts`) rejects a self-building test script.
+
 Measured back to back on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS=1`) on a shared host,
 whose load rose through both runs: 896.5 s wall and 461.8 s CPU before (load 3.8 → 24.6), 460.4 s wall
 and 241.9 s CPU after (load 24.6 → 37.3). CPU is the steadier figure. The wasm files, `fileParallelism`,
@@ -907,6 +909,10 @@ without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
 builds, with a 15-minute pull budget (`HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS`) inside
 a 30-minute job; the 7-minute default timed out on fleet runners.
+The pulled layer is untrusted input: `scripts/ci/materialize-ghcr-deps-layer.mts`
+resolves every member, whiteout target and symlink or hardlink target with
+`resolveInside` from `@hobo/core/contained-path`, and refuses the layer when one
+would leave the payload or a whiteout names its own directory.
 **CI deps layer (pnpm)** builds the deps image in the runner's own Docker
 context. It runs on the fleet box, or on the runner the route picks when the
 fleet is not taking jobs; on a GitHub-hosted machine it first installs the
