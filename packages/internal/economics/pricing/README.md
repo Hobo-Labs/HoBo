@@ -291,6 +291,11 @@ stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
 claimed.
 
+Tests that read files outside this package, such as the provider pricing
+scorecard and the dispatcher and CI sandbox sources, find them through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
+
 ## Architecture boundaries
 
 Parse, don't validate starts at `parseJson` and `parseQuoteScenario`: untrusted
