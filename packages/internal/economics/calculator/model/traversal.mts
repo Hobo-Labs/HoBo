@@ -23,7 +23,7 @@ return index;
 });
 if($short)throw new Error("configuration prefix changed during replay");
 if($replace)best=candidate;
-if($done)return best?{...best,status:"optimal"}:{status:"infeasible"};
+if($done)return best?{cost:best.cost,value:best.value,status:"optimal"}:{status:"infeasible"};
 required=$length;for(const key of path.keys())if($remove)path.delete(key);
 path.set(advance,$successor);
 }

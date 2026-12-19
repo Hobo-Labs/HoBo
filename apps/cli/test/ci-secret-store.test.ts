@@ -9,10 +9,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { deploymentIdFor } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -271,11 +270,9 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 
 	it("reads the binding from the owner's store only, and fails closed without the owner's session", async () => {
 		const cwd = await tempDir("hobo-secret-store-");
-		const fixture = fileURLToPath(
-			new URL(
-				"../../../packages/internal/providers/secrets/claim-adapters/data-models/fixtures/valid/self-hosted-infisical-binding.json",
-				import.meta.url,
-			),
+		const fixture = repoPath(
+			import.meta.url,
+			"packages/internal/providers/secrets/claim-adapters/data-models/fixtures/valid/self-hosted-infisical-binding.json",
 		);
 		await mkdir(path.join(cwd, "deploy"), { recursive: true });
 		await writeFile(

@@ -453,6 +453,14 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 						"release-hobo.yml:relay-release-service-images",
 						"release-hobo.yml:relay-release-npm",
 						"release-hobo.yml:relay-release-tag",
+						"ci-deps-publish.yml:relay-publish",
+						"ci-deps-publish.yml:relay-runner-image",
+						"cloudflare-container.yml:relay-cloudflare-container",
+						"dev-env-smoke.yml:relay-docker-bootstrap",
+						"fleet-enrollment.yml:relay-strict-store",
+						"release-hobo.yml:relay-release-toolchain-image",
+						"release-hobo.yml:relay-release-oci-build-tag",
+						"release-hobo.yml:relay-release-oci-build-cli",
 					].includes(at)
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);

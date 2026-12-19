@@ -10,6 +10,10 @@ The client creates a missing HoBo home through `ensureHoboHome`
 `parseRail` and the StationService fold build records from entries, so a key
 such as `__proto__` in Rail metadata, a guardrail envelope or the rails map stays data.
 
+## Test support
+
+`@hobo/stations/testing` exports `observation(input, healthy)`, which builds a cutover health observation for a `CutoverHealthGate` call. Packages that test the traffic-routing cutover import it by package name; `test/fixtures/cutover-health.ts` re-exports it for this package's own tests.
+
 ## Install / consume
 
 Workspace package. Prefer importing from `@hobo/stations` after monorepo build:
@@ -303,3 +307,7 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   incumbents/challengers and out-of-range weights or TTLs unrepresentable at
   compile time and verified via `await Effect.runPromise(story())` plus executable
   `@alchemy.run/domain/Story` BDD scenarios.
+
+## Ordering
+
+Capability offerings sort by Yard, product, connectivity and provider as one key tuple, using UTF-16 code-unit order.

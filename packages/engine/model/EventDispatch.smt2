@@ -2,7 +2,7 @@
 (assert (= selected_cash (+ otherCharges marginal)))
 (assert (= selected_budget ceilingMicros))
 (define-fun optimalIssue () Bool
- (and winnerFeasible (= visits exact) (=> rivalFeasible cheaperOrEqual)
+ (and offer_usable offer_receipt offer_replayReceipt winnerFeasible (= visits exact) (=> rivalFeasible cheaperOrEqual)
  (= (to_real selected_eventBill) referenceBill)
  (<= referenceBill ceilingMicros)
  (= (to_real selectedCost)

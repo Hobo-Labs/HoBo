@@ -10,6 +10,7 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { OwnerSignIn } from "../../../apps/cli/dist/owner-store-session.js";
+import { guardLoopbackRequests } from "../../../packages/internal/core/kernel/src/loopback.ts";
 
 const entry = fileURLToPath(import.meta.url);
 const cli = new URL("../../../apps/cli/dist/", import.meta.url);
@@ -183,14 +184,16 @@ async function run() {
 	mkdirSync(join(home, "other"));
 	let mode: string = "";
 	let reads = 0;
-	const server = createServer((req, res) => {
-		assert.equal(req.method, "GET");
-		assert.equal(req.url, "/");
-		assert.equal(req.headers.authorization, undefined);
-		reads++;
-		if (mode !== "timeout")
-			res.writeHead(mode === "ok" ? 200 : Number(mode)).end();
-	});
+	const server = createServer(
+		guardLoopbackRequests((req, res) => {
+			assert.equal(req.method, "GET");
+			assert.equal(req.url, "/");
+			assert.equal(req.headers.authorization, undefined);
+			reads++;
+			if (mode !== "timeout")
+				res.writeHead(mode === "ok" ? 200 : Number(mode)).end();
+		}),
+	);
 	try {
 		server.listen(0, "127.0.0.1");
 		await once(server, "listening");
