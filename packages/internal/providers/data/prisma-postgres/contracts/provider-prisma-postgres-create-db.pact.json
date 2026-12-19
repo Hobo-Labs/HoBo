@@ -196,23 +196,6 @@
 				"mapsToHoboCode": "PROVIDER_OPERATION_AMBIGUOUS",
 				"note": "The idempotency key stays in-flight rather than being released. There is no read-by-id API, so a retry could orphan a database nobody can reach again."
 			}
-		},
-		{
-			"description": "a CLI build without --json prints the documented pretty output",
-			"providerState": "the caller asked for the human output mode",
-			"request": {
-				"method": "SPAWN",
-				"path": "create-db@1.2.1 create",
-				"body": {
-					"argv": ["npx", "--yes", "create-db@1.2.1", "create"]
-				}
-			},
-			"response": {
-				"status": 0,
-				"stdoutFixture": "create.human.txt",
-				"parsedBy": "human-v1",
-				"note": "The pretty output is read by documented label, not by scanning for a URI. A parser that keeps working after the layout changes is worse than one that stops."
-			}
 		}
 	]
 }

@@ -9,7 +9,7 @@ import {
 } from "@hobo/core";
 import { isJsonString, parseJsonValue } from "@hobo/core/json";
 import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { assertCredentialRef } from "./credential-ref.js";
 import {
 	type VercelBillingPlan,
 	type VercelDeploymentComponent,
@@ -244,15 +244,15 @@ export async function preflightVercelGitDeployment(
 				return fail("Vercel route does not target an approved HTTP entry");
 		}
 	}
-	try {
-		parseSecretRef(input.credentialRef);
-		if (input.gitSourceAuthRef) parseSecretRef(input.gitSourceAuthRef);
-	} catch {
-		throw new ResolverError(
-			"RESOLVER_CREDENTIAL_NOT_A_REF",
+	assertCredentialRef(
+		input.credentialRef,
+		"Preflight credentials must be custody locators",
+	);
+	if (input.gitSourceAuthRef)
+		assertCredentialRef(
+			input.gitSourceAuthRef,
 			"Preflight credentials must be custody locators",
 		);
-	}
 	let token: string;
 	try {
 		token = await options.resolveCredential(input.credentialRef);

@@ -2,6 +2,11 @@ import type { GatekeeperEffect, PolicyDecisionRequest } from "@hobo/contracts";
 
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
+import {
+	cedarEntityUid,
+	type SafeLiteral,
+	UnsafeSourceNameError,
+} from "@hobo/core/source-literals";
 
 export type {
 	JsonObject,
@@ -96,9 +101,15 @@ export interface CedarGatePlaneOptions {
 	tokenProvider?: () => Promise<string> | string;
 }
 
-function cedarEntity(kind: string, id: string): string {
-	const type = kind.length > 0 ? kind[0]?.toUpperCase() + kind.slice(1) : "Any";
-	return `${type}::"${id}"`;
+function cedarEntityType(kind: string): string {
+	const words = kind.split(/[^A-Za-z0-9]+/u).filter((word) => word.length > 0);
+	return words.length === 0
+		? "Any"
+		: words.map((word) => word[0]?.toUpperCase() + word.slice(1)).join("");
+}
+
+function cedarEntity(kind: string, id: string): SafeLiteral<"cedar"> {
+	return cedarEntityUid(cedarEntityType(kind), id);
 }
 
 function jsonObjectFromContext(
@@ -122,7 +133,7 @@ export function buildCedarRequest(input: {
 			input.request.subject.kind,
 			input.request.subject.id,
 		),
-		action: `Action::"${input.request.action}"`,
+		action: cedarEntityUid("Action", input.request.action),
 		resource: cedarEntity(
 			input.request.resource.kind,
 			input.request.resource.id,
@@ -132,6 +143,14 @@ export function buildCedarRequest(input: {
 			...jsonObjectFromContext(input.request.context),
 			costQuota: input.costQuota,
 		},
+	};
+}
+
+function refused(message: string): PolicyEngineDecision {
+	return {
+		effect: "deny",
+		reasons: [{ plane: "policy", code: "policy-request-invalid", message }],
+		events: [],
 	};
 }
 
@@ -204,6 +223,13 @@ export function createCedarGatePlane(
 			const token = options.tokenProvider
 				? await options.tokenProvider()
 				: undefined;
+			let cedarRequest: CedarAuthorizationRequest;
+			try {
+				cedarRequest = buildCedarRequest(input);
+			} catch (error) {
+				if (!(error instanceof UnsafeSourceNameError)) throw error;
+				return refused(`Cedar cannot name this request: ${error.message}`);
+			}
 			let response: PolicyEngineResponse;
 			try {
 				response = await options.fetchFn(url, {
@@ -214,7 +240,7 @@ export function createCedarGatePlane(
 							? { authorization: `Bearer ${token}` }
 							: undefined),
 					},
-					body: JSON.stringify(buildCedarRequest(input)),
+					body: JSON.stringify(cedarRequest),
 				});
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);

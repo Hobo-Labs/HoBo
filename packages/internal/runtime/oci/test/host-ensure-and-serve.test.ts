@@ -240,6 +240,60 @@ describe("servePrivate — container dependencies", () => {
 		expect(await response?.json()).toEqual({ ok: true });
 	});
 
+	it("forwards a POST body through the cluster boundary", async () => {
+		const proxied: Array<{ body?: unknown }> = [];
+		const fake = fakeK8s({
+			httpProxy: async (options: { body?: unknown }) => {
+				proxied.push(options);
+				return { status: 200, headers: {}, json: { ok: true } };
+			},
+		} as never);
+		const { result } = await serve(
+			[{ resourceName: "db", image: "postgres:16" }],
+			fake,
+		);
+		await result.handlers.get("db")?.(
+			new Request("http://component.local/orders", {
+				method: "POST",
+				body: '{"sku":"abc"}',
+			}),
+		);
+		expect(proxied[0]?.body).toBe('{"sku":"abc"}');
+	});
+
+	it("sends no body for a GET", async () => {
+		const proxied: Array<{ body?: unknown }> = [];
+		const fake = fakeK8s({
+			httpProxy: async (options: { body?: unknown }) => {
+				proxied.push(options);
+				return { status: 200, headers: {}, json: { ok: true } };
+			},
+		} as never);
+		const { result } = await serve(
+			[{ resourceName: "db", image: "postgres:16" }],
+			fake,
+		);
+		await result.handlers.get("db")?.(new Request("http://component.local/"));
+		expect(proxied[0]).not.toHaveProperty("body");
+	});
+
+	it("refuses two resources that map to one Kubernetes name and rolls back", async () => {
+		const fake = fakeK8s();
+		await expect(
+			serve(
+				[
+					{ resourceName: "api_v1", image: "a:1" },
+					{ resourceName: "api-v1", image: "b:1" },
+				],
+				fake,
+			),
+		).rejects.toThrow(
+			/'api_v1' and 'api-v1' both map to Kubernetes name 'api-v1'/,
+		);
+		expect(fake.applied).toHaveLength(1);
+		expect(fake.deleted).toEqual(["api-v1"]);
+	});
+
 	it("returns text when the proxy answered with text", async () => {
 		const fake = fakeK8s({
 			httpProxy: async () => ({ status: 201, headers: {}, text: "created" }),
@@ -424,6 +478,11 @@ describe("Kubernetes name sanitizing", () => {
 	it("truncates to the 63-character DNS label limit", async () => {
 		const name = await scheduledNameFor(`db-${"x".repeat(80)}`);
 		expect(name).toHaveLength(63);
+	});
+
+	it("does not end a truncated name with a dash", async () => {
+		const name = await scheduledNameFor(`${"a".repeat(62)}_tail`);
+		expect(name).toBe("a".repeat(62));
 	});
 
 	it("falls back to a placeholder when nothing survives", async () => {

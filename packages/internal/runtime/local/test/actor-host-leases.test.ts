@@ -178,6 +178,16 @@ describe("renew", () => {
 		port.acquire("actor:a", { holderId: "w-2" });
 		expect(() => lease.renew()).toThrow(StaleFenceError);
 	});
+
+	it("refuses to renew a released lease no one has taken over", () => {
+		const { port } = host();
+		const lease = port.acquire("actor:a", { holderId: "w" });
+		const expiresAt = lease.expiresAt;
+		lease.release();
+		expect(() => lease.renew()).toThrow(LeaseExpiredError);
+		expect(lease.expiresAt).toBe(expiresAt);
+		expect(() => port.acquire("actor:a", { holderId: "w-2" })).not.toThrow();
+	});
 });
 
 describe("release", () => {
