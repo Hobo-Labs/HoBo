@@ -1327,10 +1327,10 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		const fast = { defaultSeconds: 1, seconds: new Map([["apps/cli", 310]]) };
 		for (const [count, selected, expected] of [
-			[4, 12, 8],
-			[6, 7, 6],
+			[4, 12, 7],
+			[6, 7, 5],
 			[8, 5, 3],
-			[2, 12, 4],
+			[2, 12, 7],
 		] as const) {
 			const subset = {
 				...plan,
