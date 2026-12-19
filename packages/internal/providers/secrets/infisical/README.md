@@ -159,13 +159,15 @@ echoes a token, JWT, or value contains none of them.
   parsed derived types `ParsedInfisicalBinding`, `InfisicalSecretKey`,
   `InfisicalIdentityId` exist only after the parser).
 - **PACT**: [`contracts/`](contracts/README.md): the consumer contract drives the
-  client against the pact's mock over HTTP; the provider verification runs the
-  pact against the local Infisical stand-in the stateful client and port tests
-  use. The Agent Vault, plan-observer and write-uncertainty unit tests replay
-  the pacts in process through `pactBackedTransport` from `@hobo/testing-core`
-  (`test/support/pact-world.ts`): each test fails when a request is one no
-  interaction records (`countUnmatched`, `fidelityViolations`), and
-  `chaosTransport` injects the transport faults.
+  client against the pact's mock over HTTP. The client, SecretsPort, Agent
+  Vault and plan-observer unit tests replay the pacts in process through
+  `pactBackedTransport` from `@hobo/testing-core` (`test/support/pact-world.ts`):
+  each test fails when a request is one no interaction records
+  (`countUnmatched`, `fidelityViolations`), a state lifecycle picks which
+  recorded answer a stateful sequence gets (an expired token, a created
+  secret, a spent one-use client secret), and `chaosTransport` injects the
+  transport faults. No stand-in serves the API, and no provider verification
+  runs: the pacts are hand-authored from Infisical's reference.
 
 No test contacts Infisical. The owner's one-time setup is in
 [`apps/relay/CONFIG-SERVICE.md`](../../../../../apps/relay/CONFIG-SERVICE.md).
