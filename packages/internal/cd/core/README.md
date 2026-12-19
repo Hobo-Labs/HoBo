@@ -214,3 +214,6 @@ Approve the recovery plan separately and enable the `restore` capability for
 the target. An incident operator runs `recover`. A failed health check allows
 recovery from the affected deployment. Only a healthy deployment can be the
 destination. Keep observing the restored revision until its health gate passes.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
