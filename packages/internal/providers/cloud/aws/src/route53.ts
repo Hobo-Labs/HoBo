@@ -186,39 +186,59 @@ export function createRoute53DnsProvider(
 		zone: string,
 		zoneId: string,
 	): Promise<readonly DnsRecord[]> {
-		const url = `${endpoint}/2013-04-01/hostedzone/${zoneId}/rrset?maxitems=100`;
+		const remote: DnsRecord[] = [];
+		const seen = new Set<string>();
+		let cursor: ListCursor | undefined;
+		do {
+			const page = await listPage(zoneId, cursor);
+			if (page === undefined) {
+				const prefix = `${tenantId}::${zone}::`;
+				return [...store.entries()]
+					.filter(([k]) => k.startsWith(prefix))
+					.map(([, v]) => v);
+			}
+			remote.push(...parseListResourceRecordSets(page));
+			cursor = nextListCursor(page);
+			if (cursor !== undefined) {
+				const position = JSON.stringify(cursor);
+				if (seen.has(position)) {
+					throw new Route53UnreadableResponse(
+						`route53 list returned the page cursor ${position} twice; refusing to loop`,
+					);
+				}
+				seen.add(position);
+			}
+		} while (cursor !== undefined);
+		for (const record of remote) {
+			store.set(key(tenantId, zone, record.name, record.type), record);
+		}
+		return remote;
+	}
+
+	async function listPage(
+		zoneId: string,
+		cursor: ListCursor | undefined,
+	): Promise<string | undefined> {
+		const url = `${endpoint}/2013-04-01/hostedzone/${zoneId}/rrset?${listQuery(cursor)}`;
 		const request = await signedRequest("GET", url);
 		let res: Response;
 		try {
 			res = await fetchImpl(url, request);
 		} catch (error) {
 			if (options.offlineCache !== true) throw error;
-			const prefix = `${tenantId}::${zone}::`;
-			return [...store.entries()]
-				.filter(([k]) => k.startsWith(prefix))
-				.map(([, v]) => v);
+			return undefined;
 		}
 		if (!res.ok) {
 			const text = await res.text().catch(() => "");
 			throw new Route53HttpFailure("list", res.status, text);
 		}
 		const xml = await res.text();
-		// A truncated body is the case this guards. `res.text()` has no parse
-		// step, so a response cut off mid-stream arrives as a perfectly valid
-		// string, and the scraper below simply finds no complete
-		// `<ResourceRecordSet>` block in it — reporting an empty zone for an
-		// answer we never finished reading. Route53 closes every list response
-		// with this tag, so its absence means the body is incomplete.
 		if (!xml.includes("</ListResourceRecordSetsResponse>")) {
 			throw new Route53UnreadableResponse(
 				"route53 list returned an incomplete ListResourceRecordSetsResponse; refusing to report a truncated body as an empty zone",
 			);
 		}
-		const remote = parseListResourceRecordSets(xml);
-		for (const record of remote) {
-			store.set(key(tenantId, zone, record.name, record.type), record);
-		}
-		return remote;
+		return xml;
 	}
 
 	function zoneIdFor(zone: string): string {
@@ -317,6 +337,43 @@ function escapeXml(value: string): string {
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
+}
+
+type ListCursor = Readonly<{
+	name: string;
+	type: string;
+	identifier?: string;
+}>;
+
+function listQuery(cursor: ListCursor | undefined): string {
+	const query = new URLSearchParams({ maxitems: "100" });
+	if (cursor !== undefined) {
+		query.set("name", cursor.name);
+		query.set("type", cursor.type);
+		if (cursor.identifier !== undefined)
+			query.set("identifier", cursor.identifier);
+	}
+	return query.toString();
+}
+
+function nextListCursor(xml: string): ListCursor | undefined {
+	const truncated = textBetween(xml, "IsTruncated");
+	if (truncated !== "true") return undefined;
+	const name = textBetween(xml, "NextRecordName");
+	const type = textBetween(xml, "NextRecordType");
+	if (name === null || type === null) {
+		throw new Route53UnreadableResponse(
+			"route53 list is truncated but names no NextRecordName and NextRecordType; refusing to report a partial zone",
+		);
+	}
+	const identifier = textBetween(xml, "NextRecordIdentifier");
+	return {
+		name: unescapeXml(name),
+		type,
+		...(identifier !== null
+			? { identifier: unescapeXml(identifier) }
+			: undefined),
+	};
 }
 
 /** Minimal XML parse for ListResourceRecordSetsResponse. */

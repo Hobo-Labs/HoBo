@@ -5,6 +5,10 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
+import {
+	PathEscapeError,
+	resolveInside,
+} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -33,16 +37,33 @@ const TYPES: MimeByExt = {
 	".md": "text/markdown",
 };
 
+function distFile(dist: string, relative: string): string | undefined {
+	const inside = relative.replace(/^\/+/u, "");
+	if (inside === "") return resolve(dist);
+	try {
+		return resolveInside(dist, inside);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
+}
+
 function serve(dist: string, port: number): Promise<http.Server> {
 	const server = http.createServer(
 		guardLoopbackRequests((req, res) => {
 			const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
 			let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
 			if (path === "" || path.endsWith("/")) path += "index.html";
-			let file = join(dist, path);
-			if (!existsSync(file) && existsSync(join(dist, path, "index.html")))
-				file = join(dist, path, "index.html");
-			if (!existsSync(file)) {
+			let file = distFile(dist, path);
+			const index = distFile(dist, `${path}/index.html`);
+			if (
+				file !== undefined &&
+				!existsSync(file) &&
+				index !== undefined &&
+				existsSync(index)
+			)
+				file = index;
+			if (file === undefined || !existsSync(file)) {
 				res.writeHead(404, { "content-type": "text/html" });
 				res.end(
 					existsSync(join(dist, "404.html"))
@@ -92,7 +113,7 @@ async function verifyTrials(browser: Browser, width: number) {
 			url.origin !== origin ||
 			request.method() !== "GET" ||
 			!url.pathname.startsWith("/HoBo/") ||
-			!existsSync(join(DIST, url.pathname.slice("/HoBo/".length)))
+			!existsSync(distFile(DIST, url.pathname.slice("/HoBo/".length)) ?? "")
 		) {
 			unexpected.push(url.pathname);
 			return route.abort();
