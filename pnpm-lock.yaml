@@ -1586,6 +1586,9 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@tanstack/oracles':
         specifier: ^0.0.1
         version: 0.0.1(fast-check@4.9.0)(vitest@5.1.2)
