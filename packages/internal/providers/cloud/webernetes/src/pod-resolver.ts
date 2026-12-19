@@ -329,7 +329,8 @@ export function createWebernetesResolvers(
 				);
 				parseRecord({
 					state: "running",
-					...JSON.parse(JSON.stringify(provisioned)),
+					stationUrl: provisioned.stationUrl,
+					claimUrl: provisioned.claimUrl,
 				});
 				observed = await describe(parsed.stationId);
 				action = "create";
