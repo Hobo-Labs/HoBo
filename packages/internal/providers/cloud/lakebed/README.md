@@ -87,6 +87,12 @@ fifteen portable offerings declared absent with a reason.
 `lakebedProductRefusal(productId)` returns the typed
 `RESOLVER_PRODUCT_UNSUPPORTED`. The driver seam is pinned by
 `contracts/provider-lakebed-deploy-host.pact.json`.
+The readiness probe is pinned by
+`contracts/provider-lakebed-capsule-probe.pact.json`, a hand-authored pact of
+the `GET` the resolver sends to the capsule origin (a serving capsule answers
+200, one still starting answers 503). `test/capsule-resolver.test.ts` replays it
+through `pactBackedTransport` and requires every probe to match a recorded
+interaction. No provider has verified this pact.
 
 Metrics: with `metrics` and an injected `nowMs`, every call emits
 `hobo.cd.resolver.operations` and `hobo.cd.resolver.duration` through a

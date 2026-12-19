@@ -778,8 +778,9 @@ binding (coordinates only) to the owner's own secret store as
 `HOBO_CI_SECRET_STORE_BINDING` through the owner store session when the relay
 can read the store, never to the repository, and never shows it, attaches the claim bundle to the deployment's claim journal, and
 prints the owner's next steps; it never prints a claim link, a password or a
-token. `INFISICAL_TOKEN` (from the owner's own `infisical login`) selects the
-attach-only offer for an Infisical Cloud organization the owner already has.
+token. The attach offer for an Infisical Cloud organization the owner already
+has is planned in the dashboard: the owner creates the projects and identities
+there and `connect` records their ids. No token is read from the environment.
 `hobo claim finalize secret-store` for a self-hosted store deletes HoBo's
 bootstrap identity and passes only when Infisical refuses its token.
 Agents drive this through the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md) skill.
@@ -859,9 +860,10 @@ they fail closed with `HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED` and the
 `gh api` command to check. The binding records the writer subject
 (`deployOidcSubject`). Re-running `connect` (ids optional once the complete
 binding exists; adding the deploy project and reader to an older binding needs
-`--yes`) repairs the trust: with the owner's own `INFISICAL_TOKEN` for that run
-it replaces both identities' OIDC trust in place, reader first (no new
-identity); otherwise it prints the subjects and claims to set in the dashboard.
+`--yes`) repairs the trust: signed in to Infisical through the owner hand-off
+(HoBo MCP's `choose_secret_store`) it replaces both identities' OIDC trust in
+place, reader first (no new identity); without the hand-off it prints the
+subjects and claims to set in the dashboard.
 A binding recorded before the reader id existed remains valid without a deploy
 credential. A re-run preserves that mode and its existing claim state; supplying
 one of `--deploy-project-id` and `--deploy-credential-identity-id` requires the
@@ -929,13 +931,12 @@ and stores its credentials straight in the relay's config service, Infisical
 hobo ci app create --relay https://<relay-host> --owner-id "$(gh api user --jq .id)"
 ```
 
-1. It signs in to Infisical first. The command reads the folder's coordinates
-   (`INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`, `INFISICAL_SECRET_PATH`) and
-   a sign-in (`INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `_SECRET`, or
-   `INFISICAL_TOKEN`) from its process environment, the names the Infisical CLI
-   reads. Agents never set or store these
-   ([AGENTS.md](../../AGENTS.md#repository-rules-for-every-agent)); the owner
-   runs the command from their own Infisical session. It then lists the
+1. It signs in to Infisical first, through the owner hand-off (HoBo MCP's
+   `choose_secret_store`) only: it never reads a token from its process
+   environment, and without the hand-off it stops with
+   `HOBO_CI_CONFIG_SERVICE_UNCONFIGURED` naming it. It reads the folder's
+   coordinates (`INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`,
+   `INFISICAL_SECRET_PATH`) from the environment. It then lists the
    folder's names. If App credentials are already there it stops unless `--yes`.
 2. It serves a page on `127.0.0.1` and opens it (the URL is also printed). The
    page posts the manifest (`createGithubAppManifest`, the reviewed permissions

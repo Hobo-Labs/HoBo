@@ -1,10 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 
-const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-export const witRoot = resolve(packageRoot, "../../../runtime/wit");
+export const witRoot = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/wit",
+);
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const { componentize } = await import(
 	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
