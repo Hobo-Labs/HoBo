@@ -79,6 +79,9 @@ importers:
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:tools/model-check
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
@@ -5244,6 +5247,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../../tools/model-check
       '@hobo/packs-better-auth':
         specifier: workspace:*
         version: link:../../packs/better-auth
