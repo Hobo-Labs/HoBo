@@ -3350,6 +3350,13 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/kube-fleet:
     dependencies:
