@@ -44,6 +44,11 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
+import {
+	parseSecretSource,
+	readSecretSource,
+	UsageError,
+} from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
@@ -1276,7 +1281,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> [--jwk-file <path>]",
+				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> (refuses --jwk-file)",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
@@ -1317,17 +1322,22 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const tenant = need(text(flags, "tenant"), "--tenant", usage);
 				const fleet = need(text(flags, "fleet"), "--fleet", usage);
 				const keyDir = need(text(flags, "key-dir"), "--key-dir", usage);
-				const { mkdir, readFile, writeFile } = await import("node:fs/promises");
+				const { mkdir, writeFile } = await import("node:fs/promises");
 				const { join, resolve } = await import("node:path");
 				let token: string;
 				try {
-					token = (await readFile(resolve(host.cwd, tokenFile), "utf8")).trim();
+					token = await readSecretSource(
+						"--token-file",
+						parseSecretSource("--token-file", tokenFile),
+						{ cwd: host.cwd, stdin: process.stdin },
+					);
 				} catch (error) {
+					if (!(error instanceof UsageError)) throw error;
 					return moduleRefusal("agent enroll", format, {
 						code: "token-file-unreadable",
-						message: error instanceof Error ? error.message : String(error),
+						message: error.message,
 						remediation:
-							"Pass --token-file naming the file `agent token` wrote.",
+							"Pass --token-file naming the file `agent token` wrote, or --token-file - and paste the token on standard input.",
 					});
 				}
 				let fleetId: ReturnType<typeof parseFleetId>;

@@ -1,4 +1,5 @@
 import { fromBinary } from "@bufbuild/protobuf";
+import { boundedExpiryMs } from "@hobo/core/freshness";
 import {
 	type Clock,
 	ConnectProofSchema,
@@ -173,5 +174,11 @@ export async function checkConnect(
 	)
 		return refuse("nonce", "the ticket has already been used for a connection");
 
-	return { ok: true, memberId, template, expiresAtMs };
+	const nowMs = now();
+	return {
+		ok: true,
+		memberId,
+		template,
+		expiresAtMs: boundedExpiryMs(nowMs, expiresAtMs - nowMs, bundleUntil),
+	};
 }
