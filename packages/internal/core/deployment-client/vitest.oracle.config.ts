@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { defineConfig, mergeConfig } from "vitest/config";
-import core from "../../../../scripts/ci/vitest-core.js";
+import core from "../../../../vitest.core.config.ts";
 
 const fromContracts = createRequire(
 	new URL("../policy/package.json", import.meta.url),

@@ -36,3 +36,6 @@ The fixture session request is modelled in
 - [`@hobo/bindles`](../bindles/README.md) defines the manifest being deployed.
 - [`@hobo/cli-shell`](../cli-shell/README.md) provides `CliError`.
 - [`@hobo/commands`](../commands/README.md) calls this client.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
