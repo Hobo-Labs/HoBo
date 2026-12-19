@@ -22,7 +22,9 @@ function fixture() {
 		semanticDigest: digest,
 		fetch: async () => {
 			dispatched++;
-			return new Response(null, { status: 503 });
+			throw new Error(
+				"a refused record operation must not reach the storage actor",
+			);
 		},
 		verifyTransport: () => true,
 	};

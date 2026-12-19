@@ -6,16 +6,21 @@
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import {
 	createBoundedFetchTransport,
-	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 	ResolverError,
-	type TransportRequest,
 } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
@@ -69,11 +74,46 @@ function pactBody(description: string): JsonValue {
 	return found.response;
 }
 
+const PROBE_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-webernetes-station-probe.pact.json",
+		import.meta.url,
+	),
+);
+const PROBE_PACT = parsePactDocument(
+	JSON.parse(readFileSync(PROBE_PACT_PATH, "utf8")),
+	PROBE_PACT_PATH,
+);
+const STATION_PROBE = "GET /api/anon/host/shop/";
+
+type StationServing = "live" | "expired";
+
+function probeLifecycle(initial: StationServing): PactLifecycle {
+	return {
+		initial,
+		created: "live",
+		creates: [],
+		answers: {
+			live: {},
+			expired: { [STATION_PROBE]: "probe a station whose host has expired" },
+		},
+		transitions: {},
+	};
+}
+
+const probeWorlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of probeWorlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
 /** A local station host driven by the pact's recorded messages. */
 function pactWorld(
 	settings: {
 		initially?: "absent" | "running" | "released";
-		probeStatus?: number;
+		station?: StationServing;
 		describeAfterProvision?: JsonValue;
 		releaseLeavesRunning?: boolean;
 		hostThrows?: boolean;
@@ -81,7 +121,6 @@ function pactWorld(
 ) {
 	let state = settings.initially ?? "absent";
 	const log: string[] = [];
-	const calls: TransportRequest[] = [];
 	const host: WebernetesStationHost = {
 		async provision({ stationId }) {
 			log.push(`provision ${stationId}`);
@@ -114,15 +153,15 @@ function pactWorld(
 			if (!settings.releaseLeavesRunning) state = "released";
 		},
 	};
-	const transport: HttpTransport = async (call) => {
-		calls.push(call);
-		return { status: settings.probeStatus ?? 200, headers: {}, body: "ok" };
-	};
+	const probe = pactBackedTransport(PROBE_PACT, {
+		lifecycle: probeLifecycle(settings.station ?? "live"),
+	});
+	probeWorlds.push(probe);
 	return {
 		host,
 		log,
-		calls,
-		transport,
+		probe,
+		transport: probe.transport,
 		mutations: () =>
 			log.filter((entry) => !entry.startsWith("describe")).length,
 	};
@@ -190,12 +229,10 @@ describe("Webernetes pod resolver (local station host)", () => {
 	it("probes only the parsed local station URL with GET and no credential", async () => {
 		const world = pactWorld();
 		await resolverFor(world).reconcile(request(), world.transport);
-		expect(world.calls).toHaveLength(1);
-		expect(world.calls[0]).toMatchObject({
-			method: "GET",
-			url: "http://127.0.0.1:4321/api/anon/host/shop/",
-		});
-		expect(world.calls[0]?.headers.authorization).toBeUndefined();
+		expect(
+			world.probe.calls.map((call) => `${call.method} ${call.path}`),
+		).toEqual([STATION_PROBE]);
+		expect(world.probe.calls[0]?.headers?.authorization).toBeUndefined();
 	});
 	it("never records the claim URL (a capability) in outputs", async () => {
 		const world = pactWorld();
@@ -215,7 +252,7 @@ describe("Webernetes pod resolver (local station host)", () => {
 		expect(world.log).toEqual(["describe shop"]);
 	});
 	it("reports pending, never ready, when the probe fails (I5)", async () => {
-		const world = pactWorld({ initially: "running", probeStatus: 503 });
+		const world = pactWorld({ initially: "running", station: "expired" });
 		const outcome = await resolverFor(world).reconcile(
 			request(),
 			world.transport,
@@ -223,8 +260,21 @@ describe("Webernetes pod resolver (local station host)", () => {
 		expect(outcome.outputs).toMatchObject({
 			ready: false,
 			lifecycleStatus: "pending",
-			probeStatus: 503,
+			probeStatus: 404,
 		});
+	});
+	it("reports a probe the pact does not record as a fidelity violation", async () => {
+		const probe = pactBackedTransport(PROBE_PACT);
+		await probe.transport({
+			method: "GET",
+			url: "http://127.0.0.1:4321/api/anon/host/other/",
+			headers: { accept: "*/*" },
+			timeoutMs: 1_000,
+			maxResponseBytes: 1_024,
+		});
+		expect(
+			probe.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["unmatched-path"]);
 	});
 	it("reports pending when the probe cannot connect", async () => {
 		const world = pactWorld({ initially: "running" });
@@ -272,15 +322,15 @@ describe("Webernetes pod resolver (local station host)", () => {
 			resolverFor(world).reconcile(request(), world.transport),
 		);
 		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
-		expect(world.calls).toHaveLength(0);
+		expect(world.probe.calls).toHaveLength(0);
 	});
 	it("reports a private-network station without claiming a serving endpoint core would reject", async () => {
 		const world = pactWorld({
 			initially: "running",
 			describeAfterProvision: {
 				state: "running",
-				stationUrl: "http://192.168.1.20:4321/shop/",
-				claimUrl: "http://192.168.1.20:4321/shop/claim",
+				stationUrl: "http://192.168.1.20:4321/api/anon/host/shop/",
+				claimUrl: "http://192.168.1.20:4321/api/anon/host/shop/claim",
 			},
 		});
 		const outcome = await resolverFor(world).reconcile(

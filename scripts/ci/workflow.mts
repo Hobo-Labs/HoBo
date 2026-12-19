@@ -43,8 +43,7 @@ function dockerLogin(): void {
 		[
 			"login",
 			"ghcr.io",
-			"-u",
-			process.env.GITHUB_ACTOR ?? "",
+			`--username=${process.env.GITHUB_ACTOR ?? ""}`,
 			"--password-stdin",
 		],
 		{
@@ -86,6 +85,7 @@ export function remainingLanes(
 				"10s",
 				process.execPath,
 				"--no-warnings",
+				"--",
 				fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
 				"verify",
 				lanes,
@@ -181,6 +181,7 @@ function verifyImpact(base: string, planned: string): boolean {
 			"10s",
 			process.execPath,
 			"--no-warnings",
+			"--",
 			fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
 			"impact",
 			planned,
@@ -397,7 +398,13 @@ function verify(): void {
 					],
 					{
 						encoding: "utf8",
-						input: execFileSync("git", ["diff", "--name-only", base, "HEAD"]),
+						input: execFileSync("git", [
+							"diff",
+							"--name-only",
+							"--end-of-options",
+							base,
+							"HEAD",
+						]),
 						env: { ...process.env, GITHUB_HEAD_REF: "", GITHUB_BASE_REF: "" },
 					},
 				);
