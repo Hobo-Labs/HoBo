@@ -1,5 +1,5 @@
+import { bindle } from "@hobo/bindles";
 import { expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	createRivetBindleMessagingApplication,
 	inspectRivetBindleMessagingApplication,
