@@ -996,6 +996,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   (`sbx:proxy-meter:<leaseId>`); settlement charges the larger of it and the
   relay's own counters, and uses it alone after a cache loss, so a rebuilt
   Sandbox lease settles (its runner, GitHub's `runner_id`, is deleted first).
+  Only GitHub's documented `204` confirms that deletion and writes
+  `ci.RunnerDeleted`. Any other answer, a `404` included (GitHub also answers
+  it for a missing permission or another installation), is an unconfirmed
+  revocation (`revocation-unconfirmed`) and the lease stays `uncertain`.
   A VM that no longer answers leaves the relay's counters; with neither, the
   lease stays `uncertain` until its record lapses.
 
@@ -1175,7 +1179,11 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   secret limited to one use and a few minutes in the store and types its
   client ID and secret into the same form. The relay logs in once (no retry),
   writes each accepted entry to the folder its loader reads, and revokes the
-  token. Possession of that one-use secret is the owner's authentication: the
+  token. A revoke the store does not answer with `200` fails the write
+  (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
+  every entry was written, so no write is reported while the writer token may
+  still be live. Possession of that one-use secret is the owner's
+  authentication: the
   relay stores no credential and verifies nothing itself. Without an Infisical
   config source (the `env` source of local runs and previews), nothing is
   writable. If `writable` is false in production, verify the owner store
@@ -1312,7 +1320,11 @@ least three DNS labels, rejecting public-suffix patterns such as `*.com`,
 and its subdomains. This path has no separate
 proxy VM. The single-use GitHub JIT travels only in the named staging exec's
 HTTPS body; the background start exec contains a constant script, deletes the
-0600 staging file before runner launch, and uses a scrubbed environment. Tests
+0600 staging file before runner launch, and uses a scrubbed environment. A stop
+reports usage only after Agent37 reads the instance and confirms its deletion
+with a documented `200` or `204`; a `404` from either call (the answer a key
+of another Agent37 account would also get) is an error, and the lease is not reported stopped,
+because the instance and its runner JIT could still be live. Tests
 cover the full lifecycle through `@hobo/runners-agent37/fake`. No production
 Agent37 egress observation has been captured, so this channel is built and
 contract-tested, not production-proven.
