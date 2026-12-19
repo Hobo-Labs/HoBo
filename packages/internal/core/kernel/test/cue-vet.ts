@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { cueBinary } from "@hobo/repo-root";
 
-const cue = process.env.HOBO_CUE_BIN || "cue";
+const cue = cueBinary();
 
 export function vetRecord<T>(schema: string, definition: string, document: T) {
 	const result = spawnSync(

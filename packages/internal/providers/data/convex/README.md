@@ -252,6 +252,9 @@ scopes, and require no unmatched request and no fidelity violation; a bearer
 token the pact does not record is reported as a `header-mismatch`. The 503
 answer, a non-array listing and a deployment without `deploymentUrl` stay
 inline because the API documents none of them.
+The resolver tests vet its outputs and the coverage document with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then
+the `.tools` cache, then `PATH`) and fail when it is missing.
 
 Live lane (read-only; skipped with a visible reason unless all are set):
 `CONVEX_LIVE_TEAM_TOKEN`, `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
