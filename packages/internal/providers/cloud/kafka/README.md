@@ -71,3 +71,5 @@ Kafka's TypeScript client cannot currently satisfy that component dependency.
 
 - Kafka cluster operator / managed-service UI
 - Full schema-registry Avro/Protobuf wire protocol (integration points only)
+
+`parseKafkaClusterSpec` copies string labels from entries, so a label named `__proto__` stays data.

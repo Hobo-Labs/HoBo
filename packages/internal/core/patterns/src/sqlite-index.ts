@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	asBytes,
 	asNumber,
@@ -263,12 +264,23 @@ function populate(
 }
 
 function wrapIndex(driver: SqliteDriver): PatternIndex {
-	const meta = new Map(
+	const rows = collectUnique(
 		driver
 			.prepare("SELECT key, value FROM catalog_meta")
 			.all()
-			.map((row) => [asText(row.key, "key"), asText(row.value, "value")]),
+			.map((row) => ({
+				key: asText(row.key, "key"),
+				value: asText(row.value, "value"),
+			})),
+		(row) => row.key,
+		() => false,
 	);
+	if (rows.kind === "conflict") {
+		driver.close();
+		throw new Error(`pattern index lists catalog_meta ${rows.error.key} twice`);
+	}
+	const meta = new Map<string, string>();
+	for (const [key, row] of rows.entries) meta.set(key, row.value);
 	const catalogDigest = meta.get("catalog_digest");
 	const vocabularyDigest = meta.get("vocabulary_digest");
 	const encoderId = meta.get("encoder_id");

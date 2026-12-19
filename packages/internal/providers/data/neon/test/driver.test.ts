@@ -1,5 +1,5 @@
 import { parseJsonObject } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -10,26 +10,35 @@ import {
 	type OwnershipProbePort,
 } from "../src/driver.js";
 import type { NeonProviderError } from "../src/errors.js";
+import type { NeonTransport } from "../src/transport.js";
 import {
 	createStubCustody,
 	createStubTransport,
 	FIXTURE_DATABASE_ID,
 	FIXTURE_NOW_MS,
 	fixedClock,
-	fixture,
+	type NeonApiState,
+	neonApi,
+	recordedBody,
 	type StubCustody,
-	type StubExchange,
+	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
+afterEach(verifyNeonApisHonouredPact);
+
 function buildDriver(
-	exchanges: readonly StubExchange[],
 	options: {
+		readonly state?: NeonApiState;
+		readonly transport?: NeonTransport;
 		readonly nowMs?: number;
 		readonly probe?: OwnershipProbePort;
 	} = {},
 ) {
 	const custody = createStubCustody();
-	const transport = createStubTransport(exchanges);
+	const transport =
+		options.transport ??
+		neonApi(options.state === undefined ? {} : { state: options.state })
+			.transport;
 	const clock = fixedClock(options.nowMs ?? FIXTURE_NOW_MS);
 	const client = createNeonClient({
 		transport,
@@ -51,10 +60,7 @@ async function provisionFixture(
 		readonly probe?: OwnershipProbePort;
 	} = {},
 ): Promise<{ record: NeonClaimableDatabase; custody: StubCustody }> {
-	const { driver, custody } = buildDriver(
-		[{ status: 200, body: fixture("create-database.unclaimed.json") }],
-		options,
-	);
+	const { driver, custody } = buildDriver(options);
 	const record = await driver.provision({
 		ref: "hobo-test",
 		idempotencyKey: "hobo:resource:demo-db:0001",
@@ -121,9 +127,7 @@ describe("claim strategy", () => {
 	});
 
 	it("keeps the claim open on the rotation ceremony after the provider says CLAIMED", async () => {
-		const { driver } = buildDriver([
-			{ status: 200, body: fixture("get-database.claimed.json") },
-		]);
+		const { driver } = buildDriver({ state: "claimed" });
 		const record = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,
 			resourceRef: "hobo://yard/demo/data/main",
@@ -140,9 +144,7 @@ describe("claim strategy", () => {
 	});
 
 	it("only reports a complete claim once rotation is attested", async () => {
-		const { driver } = buildDriver([
-			{ status: 200, body: fixture("get-database.claimed.json") },
-		]);
+		const { driver } = buildDriver({ state: "claimed" });
 		const claimed = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,
 			resourceRef: "hobo://yard/demo/data/main",
@@ -158,7 +160,7 @@ describe("claim strategy", () => {
 
 	it("refuses a rotation attestation before the provider reports CLAIMED", async () => {
 		const { record } = await provisionFixture();
-		const { driver } = buildDriver([]);
+		const { driver } = buildDriver();
 		try {
 			driver.attestRotation(record, {
 				rotatedAtMs: FIXTURE_NOW_MS,
@@ -176,9 +178,7 @@ describe("claim strategy", () => {
 describe("observation and ownership", () => {
 	it("preserves the earlier binding when the claimed record drops the connection string", async () => {
 		const { record } = await provisionFixture();
-		const { driver } = buildDriver([
-			{ status: 200, body: fixture("get-database.claimed.json") },
-		]);
+		const { driver } = buildDriver({ state: "claimed" });
 		const observed = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,
 			resourceRef: record.resourceRef,
@@ -192,12 +192,14 @@ describe("observation and ownership", () => {
 		const { record } = await provisionFixture();
 		const body = Object.assign(
 			Object.create(null),
-			parseJsonObject(fixture("get-database.claiming.json")),
+			parseJsonObject(recordedBody("claiming")),
 			{ neon_project_id: "fake-project-99999999" },
 		);
-		const { driver } = buildDriver([
-			{ status: 200, body: JSON.stringify(body) },
-		]);
+		const { driver } = buildDriver({
+			transport: createStubTransport([
+				{ status: 200, body: JSON.stringify(body) },
+			]),
+		});
 		await expect(
 			driver.observe({
 				databaseId: FIXTURE_DATABASE_ID,
@@ -211,10 +213,7 @@ describe("observation and ownership", () => {
 		const custody = createStubCustody();
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
-			transport: createStubTransport([
-				{ status: 200, body: fixture("create-database.unclaimed.json") },
-				{ status: 200, body: fixture("create-database.unclaimed.json") },
-			]),
+			transport: neonApi().transport,
 			store: createInMemoryIdempotencyStore(),
 			clock,
 		});
@@ -238,10 +237,7 @@ describe("observation and ownership", () => {
 		const custody = createStubCustody();
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
-			transport: createStubTransport([
-				{ status: 200, body: fixture("create-database.unclaimed.json") },
-				{ status: 200, body: fixture("create-database.unclaimed.json") },
-			]),
+			transport: neonApi().transport,
 			store: createInMemoryIdempotencyStore(),
 			clock,
 		});
@@ -280,7 +276,7 @@ describe("lease", () => {
 	it("raises LEASE_EXPIRED once the provider expiry has passed", async () => {
 		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
 		const { record } = await provisionFixture({ nowMs });
-		const { driver } = buildDriver([], { nowMs });
+		const { driver } = buildDriver({ nowMs });
 		try {
 			driver.assertLeaseLive(record);
 			expect.unreachable("an expired lease must throw");
@@ -292,12 +288,7 @@ describe("lease", () => {
 
 	it("does not expire a claimed database", async () => {
 		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
-		const { driver } = buildDriver(
-			[{ status: 200, body: fixture("get-database.claimed.json") }],
-			{
-				nowMs,
-			},
-		);
+		const { driver } = buildDriver({ state: "claimed", nowMs });
 		const record = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,
 			resourceRef: "hobo://yard/demo/data/main",

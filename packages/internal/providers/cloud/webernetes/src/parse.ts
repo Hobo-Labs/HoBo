@@ -183,7 +183,7 @@ export function parseWebernetesResourcePlan(
 
 export function parseWebernetesBindings(value: JsonValue): WebernetesBindings {
 	const raw = record(value, "bindings");
-	const parsed: { [key: string]: string } = {};
+	const parsed: Array<[string, string]> = [];
 	for (const [key, entry] of Object.entries(raw)) {
 		if (!BINDING_KEY.test(key)) {
 			throw new WebernetesInputRejectedError(
@@ -197,9 +197,9 @@ export function parseWebernetesBindings(value: JsonValue): WebernetesBindings {
 				"expected a printable single-line string of at most 2048 characters",
 			);
 		}
-		parsed[key] = entry;
+		parsed.push([key, entry]);
 	}
-	return Object.freeze(parsed);
+	return Object.freeze(Object.fromEntries(parsed));
 }
 
 export function parseWebernetesStationId(value: JsonValue | undefined): string {

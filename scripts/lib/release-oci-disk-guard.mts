@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import { ciRunnerImageVersion } from "./ci-runner-contract.mts";
+import { uniqueEntries } from "./input-schemas.mts";
 import {
 	type DockerCommandResult,
 	jobDiskSamplePath,
@@ -115,7 +117,11 @@ function lowAfterPrune(
 	after: readonly DiskSample[],
 	need: number,
 ): DiskSample[] {
-	const prior = new Map(before.map((sample) => [sample.label, sample]));
+	const prior = uniqueEntries(
+		before,
+		(sample) => sample.label,
+		isDeepStrictEqual,
+	);
 	const low: DiskSample[] = [];
 	for (const sample of after) {
 		const previous = prior.get(sample.label);
