@@ -534,6 +534,8 @@ Infrastructure claim gates further agent management on the required key rotation
 revocation refuses further token exchange and placement. Credentials stay in
 owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
 self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+It vets the stored state record with the pinned cue from `cueBinary()` in
+`@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable
