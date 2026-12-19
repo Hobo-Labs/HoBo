@@ -1,34 +1,28 @@
-import {
-	create,
-	fromJsonString,
-	type Message,
-	toJsonString,
-} from "@bufbuild/protobuf";
-import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { create } from "@bufbuild/protobuf";
 import { type PrincipalRef, parseTenantId, type TenantId } from "@hobo/core";
+import {
+	type AuthorityRuntime,
+	createAuthorityHandler,
+	createStatusFeed,
+	type SignInPart,
+} from "@hobo/fleet-authority";
 import {
 	ApprovalMode,
 	type AuthorityBus,
 	type Clock,
 	CoordinationMode,
-	CredentialRequestSchema,
-	CredentialResponseSchema,
 	DeviceClass,
-	DiscoverySchema,
 	type EnrollmentAuthority,
-	EnrollmentRequestSchema,
-	EnrollmentResponseSchema,
-	FLEET_ERROR_HTTP_STATUS,
 	type FleetBus,
 	type FleetBusConnector,
-	FleetErrorSchema,
-	type FleetFailure,
+	type FleetEventStore,
 	FleetRecordSchema,
 	type Outcome,
 	type Role,
 	TokenCreateRequestSchema,
 	type VerifiedToken,
 } from "@hobo/fleet-core";
+import { createMemoryCredentialIssuer } from "@hobo/fleet-core/keys";
 import { createTestAuthority } from "@hobo/fleet-core/testing";
 
 export const AUTHORITY_ORIGIN = "https://authority.fleet.test";
@@ -36,104 +30,59 @@ export const TENANT: TenantId = parseTenantId("test");
 export const FLEET = "hobo";
 const ADMIN: PrincipalRef = { kind: "user", id: "admin" };
 
-type Answer = Readonly<{ status: number; body: string }>;
-
-function failure(error: FleetFailure): Answer {
+async function noSignIn<T>(): Promise<Outcome<T>> {
 	return {
-		status: FLEET_ERROR_HTTP_STATUS[error.code] ?? 400,
-		body: toJsonString(
-			FleetErrorSchema,
-			create(FleetErrorSchema, { code: error.code, message: error.message }),
-		),
+		ok: false,
+		error: {
+			code: "unavailable",
+			message: "the box world signs in through createTestAuthority",
+		},
 	};
 }
 
-function answer<T extends Message>(
-	schema: GenMessage<T>,
-	outcome: Outcome<T>,
-): Answer {
-	return outcome.ok
-		? { status: 200, body: toJsonString(schema, outcome.value) }
-		: failure(outcome.error);
-}
+const SIGN_IN_REFUSED: SignInPart = {
+	start: noSignIn,
+	device: noSignIn,
+	callback: noSignIn,
+	approval: noSignIn,
+	approve: noSignIn,
+	complete: noSignIn,
+	poll: noSignIn,
+	refresh: noSignIn,
+};
 
-function deviceRoutes(authority: EnrollmentAuthority, now: Clock) {
-	const route = async (
-		method: string,
-		url: URL,
-		headers: Headers,
-		text: string,
-	): Promise<Answer> => {
-		let caller: VerifiedToken | undefined;
-		const authorization = headers.get("authorization") ?? "";
-		const dpop = headers.get("dpop") ?? "";
-		if (authorization.length > 0 || dpop.length > 0) {
-			const verified = await authority.authenticate({
-				method,
-				url: `${url.origin}${url.pathname}`,
-				authorization,
-				dpop,
-			});
-			if (verified.ok) caller = verified.value;
-		}
-		const body = text.length === 0 ? "{}" : text;
-		const discovery = /^\/v1\/fleet\/tenants\/([^/]+)\/discovery$/u.exec(
-			url.pathname,
-		);
-		if (method === "GET" && discovery !== null)
-			return answer(
-				DiscoverySchema,
-				await authority.discovery(
-					{ tenant: parseTenantId(decodeURIComponent(discovery[1] ?? "")) },
-					caller,
-				),
-			);
-		if (method === "POST" && url.pathname === "/v1/fleet/members")
-			return answer(
-				EnrollmentResponseSchema,
-				await authority.enroll(
-					fromJsonString(EnrollmentRequestSchema, body),
-					caller,
-				),
-			);
-		const credentials = /^\/v1\/fleet\/members\/([^/]+)\/credentials$/u.exec(
-			url.pathname,
-		);
-		if (method === "POST" && credentials !== null) {
-			if (caller === undefined)
-				return failure({ code: "unauthenticated", message: "no credential" });
-			return answer(
-				CredentialResponseSchema,
-				await authority.credentials(
-					{
-						memberId: decodeURIComponent(credentials[1] ?? ""),
-						request: fromJsonString(CredentialRequestSchema, body),
-					},
-					caller,
-				),
-			);
-		}
-		return failure({ code: "invalid-request", message: "no such route" });
+function authorityFetch(
+	authority: EnrollmentAuthority,
+	bus: AuthorityBus,
+	store: FleetEventStore,
+	now: Clock,
+): typeof fetch {
+	const runtime: AuthorityRuntime = {
+		authority,
+		signIn: SIGN_IN_REFUSED,
+		status: createStatusFeed({ store, now, log: () => {} }),
+		ready: () => true,
+		start() {},
+		tickOnce: () => authority.tick(),
+		async stop() {},
 	};
-	const fetchDouble: typeof fetch = async (input, init) => {
-		const url = new URL(input instanceof Request ? input.url : String(input));
-		if (url.origin !== AUTHORITY_ORIGIN)
-			throw new TypeError(`unexpected origin ${url.origin}`);
-		const decided = await route(
-			init?.method ?? "GET",
-			url,
-			new Headers(init?.headers),
-			init?.body === undefined || init.body === null ? "" : String(init.body),
-		);
-		return new Response(decided.body, {
-			status: decided.status,
-			headers: {
-				"content-type": "application/json",
-				date: new Date(now()).toUTCString(),
-			},
-		});
+	const handle = createAuthorityHandler({
+		runtime,
+		issuer: AUTHORITY_ORIGIN,
+		sessionKey: new Uint8Array(32).fill(7),
+		credentials: createMemoryCredentialIssuer(now),
+		store,
+		registry: () => bus.registry,
+		replay: bus.replay,
+		now,
+		log: () => {},
+	});
+	return async (input, init) => {
+		const request = new Request(input, init);
+		if (new URL(request.url).origin !== AUTHORITY_ORIGIN)
+			throw new TypeError(`unexpected origin ${new URL(request.url).origin}`);
+		return handle(request);
 	};
-	return fetchDouble;
 }
 
 function memoryConnector(bus: AuthorityBus): FleetBusConnector {
@@ -207,7 +156,12 @@ export async function boxWorld(
 	};
 	return {
 		...composed,
-		fetch: deviceRoutes(composed.authority, now),
+		fetch: authorityFetch(
+			composed.authority,
+			composed.bus,
+			composed.store,
+			now,
+		),
 		connector: memoryConnector(composed.bus),
 		token,
 	};

@@ -224,7 +224,15 @@ export function checkPrScope(
 			.filter(Boolean);
 		const lower: string[] = [];
 		let folded = false;
-		for (const line of history) {
+		const holdsFold = (lines: readonly string[]) =>
+			lines.some((line) => {
+				const [, first = "", ...others] = line.split(" ");
+				return others.some(
+					(other) =>
+						!isAncestor(other, [...floor, first]) && isAncestor(first, [other]),
+				);
+			});
+		for (const [index, line] of history.entries()) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			if (lower.length && isAncestor(commit, lower)) break;
 			const [incoming] = others;
@@ -258,7 +266,8 @@ export function checkPrScope(
 				} else if (
 					!folded &&
 					floor.length > 1 &&
-					!isAncestor(other, floor.slice(0, 1))
+					!isAncestor(other, floor.slice(0, 1)) &&
+					!holdsFold(history.slice(index + 1))
 				) {
 					own.paths = new Set(namesBetween(other, tip));
 					return counted ? layers : [...layers, ...foldedLayers(other, floor)];
@@ -292,10 +301,14 @@ export function checkPrScope(
 					layers.push({ tip: incoming, from: "HEAD", paths: shared });
 				for (const path of rest) layers[0]?.paths.add(path);
 			} else for (const path of unresolved) layers[0]?.paths.add(path);
+			const changedByPr = new Set(diff.paths);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,
-					packages: packagesOf(from, [...layer.paths]),
+					packages: packagesOf(
+						from,
+						[...layer.paths].filter((path) => changedByPr.has(path)),
+					),
 				}))
 				.find((layer) => layer.packages.size > 1);
 			if (layers.length > 1 && !mixed) continue;

@@ -38,6 +38,7 @@ export default defineConfig({
 		"anti-slop/no-argv-option-injection": "error",
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
+		"anti-slop/no-direct-token-verify": "error",
 		"anti-slop/no-known-value-widening": "error",
 		"anti-slop/no-module-mocking": "error",
 		"anti-slop/no-object-parameters": "error",
@@ -69,6 +70,12 @@ export default defineConfig({
 	},
 	overrides: [
 		{
+			files: ["packages/internal/fleet/core/src/keys/token-verifier.ts"],
+			rules: {
+				"anti-slop/no-direct-token-verify": "off",
+			},
+		},
+		{
 			files: [
 				"packages/internal/providers/data/node-sqlite/src/**",
 				"**/test/**",
@@ -83,7 +90,7 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**", "apps/**"],
+			files: ["packages/**", "apps/**", "scripts/**"],
 			jsPlugins: [
 				{
 					name: "anti-slop-hobo",

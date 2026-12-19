@@ -8,6 +8,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CampManagement } from "@hobo/cd-core";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	loadTopologyFiles,
@@ -18,13 +19,19 @@ import {
 } from "../src/cd-topology.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
-const REPO = join(PACKAGE, "..", "..");
+const REPO = repoRoot(import.meta.url);
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
-const RELAY_YARD = join(REPO, "apps/relay/deploy/yard.ts");
-const RELAY_DELIVERY = join(REPO, "apps/relay/deploy/delivery.ts");
-const RELEASE_DELIVERY = join(REPO, "deploy/release/train.delivery.ts");
-const RUNNER_FLEET = join(
-	REPO,
+const RELAY_YARD = repoPath(import.meta.url, "apps/relay/deploy/yard.ts");
+const RELAY_DELIVERY = repoPath(
+	import.meta.url,
+	"apps/relay/deploy/delivery.ts",
+);
+const RELEASE_DELIVERY = repoPath(
+	import.meta.url,
+	"deploy/release/train.delivery.ts",
+);
+const RUNNER_FLEET = repoPath(
+	import.meta.url,
 	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
 );
 
