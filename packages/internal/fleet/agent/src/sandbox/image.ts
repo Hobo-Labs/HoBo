@@ -83,10 +83,12 @@ export function hostArchitecture(): string {
 }
 
 export function untar(archive: string, dir: string): Promise<void> {
+	const archivePath = resolve(archive);
+	const target = resolve(dir);
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			"tar",
-			["-x", "-f", archive, "-C", dir, "--no-same-permissions"],
+			["-x", "-f", archivePath, "-C", target, "--no-same-permissions"],
 			{
 				stdio: ["ignore", "ignore", "pipe"],
 			},
@@ -177,8 +179,9 @@ export function parseLayerListing(listing: string): readonly LayerMember[] {
 }
 
 async function layerMembers(archive: string): Promise<readonly LayerMember[]> {
+	const archivePath = resolve(archive);
 	const listing = await new Promise<string>((resolve, reject) => {
-		const child = spawn("tar", ["-t", "-v", "-f", archive], {
+		const child = spawn("tar", ["-t", "-v", "-f", archivePath], {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let out = "";

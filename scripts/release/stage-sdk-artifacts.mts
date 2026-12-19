@@ -77,6 +77,7 @@ export function verifyStagedSdkArtifacts(outDir: string): void {
 		process.execPath,
 		[
 			"--experimental-strip-types",
+			"--",
 			join(root, "scripts/release/verify-cli-sdk-artifacts.mts"),
 			outDir,
 			root,
@@ -104,7 +105,7 @@ function stageOnePackage(
 	const { workspaceName, pkgDir, staged } = pkg;
 	const pack = spawnSync(
 		"npm",
-		["pack", "--ignore-scripts", "--pack-destination", packDir, "--json"],
+		["pack", "--ignore-scripts", `--pack-destination=${packDir}`, "--json"],
 		{
 			cwd: pkgDir,
 			encoding: "utf8",
@@ -175,6 +176,7 @@ async function runPackWorkers(
 						[
 							"--experimental-strip-types",
 							"--no-warnings",
+							"--",
 							import.meta.filename,
 							"--pack-one",
 							outDir,
@@ -239,6 +241,7 @@ export function stageSdkArtifactsDir(
 		[
 			"--experimental-strip-types",
 			"--no-warnings",
+			"--",
 			import.meta.filename,
 			"--pack-all",
 			outDir,

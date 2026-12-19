@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
 	type AgentTickReport,
@@ -76,7 +76,7 @@ export function createRelayAgent(options: {
 		const identity = `${installationId}@${baseRef}`;
 		const existing = agents.get(repository);
 		if (existing?.identity === identity) return existing.agent;
-		const directory = join(
+		const directory = resolve(
 			options.stateDirectory,
 			"repositories",
 			`${repository.replace("/", "__")}.git`,
@@ -89,6 +89,7 @@ export function createRelayAgent(options: {
 			git,
 			[
 				"config",
+				"--end-of-options",
 				"remote.origin.url",
 				options.remoteUrl?.(repository) ??
 					`https://github.com/${repository}.git`,
