@@ -52,7 +52,7 @@ package data_models
 	budget?: #Amount
 }
 
-#Observation: {
+#MarketSample: {
 	name:        #Name
 	value:       #Amount
 	key?:        #Name
@@ -60,7 +60,7 @@ package data_models
 }
 #MarketFrame: {
 	at:      uint32
-	samples: [...#Observation]
+	samples: [...#MarketSample]
 	signal?: #Name
 }
 #MarketScenario: {

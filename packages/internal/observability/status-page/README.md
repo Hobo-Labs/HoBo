@@ -37,7 +37,10 @@ static site is the **read store**, rebuildable from zero. Types follow
   explicit `evaluatedAt`. Components without a signal inside the freshness
   budget render **delayed/unknown — never stale operational** (ADR-0077 §4).
   A signal dated after `evaluatedAt` is also delayed until the clock reaches it.
-  The freshness budget must be a nonnegative safe integer in milliseconds.
+  The freshness budget and the recent-incident window must be nonnegative safe
+  integers in milliseconds. Incidents and maintenances are ordered by parsed
+  instant, so timestamps with different fractional precision or UTC offsets
+  sort chronologically.
 - Maintenance updates received before their schedule are held in the projection
   until the schedule arrives. Completed and canceled are terminal states. Rebuild
   older projection snapshots from the event log to recover updates discarded by
