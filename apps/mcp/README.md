@@ -28,7 +28,9 @@ The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
 environment to have the launcher take provider credentials from OpenSesame
-(`OPENSESAME_CREDENTIALS` in `src/handshake.ts` is that value).
+(`HOBO_MCP_HANDSHAKE` and `OPENSESAME_CREDENTIALS` in `src/handshake.ts` are
+the name and the value; import them from `@hobo/mcp/handshake` instead of
+spelling either one).
 
 ## Inspect a failed deployment and request review
 
