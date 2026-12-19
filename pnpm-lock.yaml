@@ -923,6 +923,9 @@ importers:
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/provider
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/internal/providers/runners/agent37
