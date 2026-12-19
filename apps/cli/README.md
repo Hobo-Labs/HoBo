@@ -57,6 +57,8 @@ to a remote broker. Use a local component host. If hosting fails, run
 | Review files offline | `hobo inspect source --cwd ./dist --json` |
 | Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
 | Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| See the running local deployment, its URL and Camp | `hobo inspect --cwd ./dist --json` |
+| Confirm drift has nothing to compare for a local lease | `hobo drift --cwd ./dist --json` |
 | Stop the local deployment | `hobo down --cwd ./dist` |
 
 Read `data.staticSite` for the entry file, file count and total bytes.
@@ -1285,6 +1287,8 @@ const { report, yards } = registerLocalSubstrateYards({
   only host access. Discovery itself is **pure over the injected probes**: no
   `process.env`, no `execSync`, no network, no clock, no randomness. Tests
   describe a whole machine as data.
+  The parsed `env` keeps only string values and is built from entries, so
+  a variable named `__proto__` stays data.
 - `discoverLocalSubstrates(probes, { now? })` — frozen report, one finding per
   kind, sorted by kind. Two calls with the same probes are deep-equal.
 - `localSubstrateYards(report, { observations? })` / `registerLocalSubstrateYards`
@@ -1713,7 +1717,7 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
 | `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
 
 A journal that cannot be opened makes the read fail. It never answers as

@@ -214,6 +214,9 @@ rebalance **actor** collects usage and appends `meter.UsageRecorded`,
 and hard-block evidence, pinned at `seq` so decisions replay
 deterministically); and the `RebalancePlan` **snapshot** in the **read store**
 answers "what is routing where right now" without touching the write path.
+The ledger takes one usage snapshot per provider: a repeated identical
+snapshot is read once, and two different snapshots for one provider are
+refused with `DuplicateKeyConflict` instead of keeping either.
 The actor never mutates the read model directly. The billing-read and
 variable-write service boundaries are pinned by the executable PACTs in
 `contracts/pacts/`, exercised by `contracts/consumer/`.

@@ -86,6 +86,12 @@ describe("the redacting formatter", () => {
 		node.self = node;
 		expect(formatRedacted(node)).toContain("[circular]");
 	});
+
+	it("keeps a __proto__ field in the redacted output", () => {
+		expect(formatRedacted(JSON.parse('{"__proto__":{"note":"kept"}}'))).toBe(
+			'{"__proto__":{"note":"kept"}}',
+		);
+	});
 });
 
 describe("errors carry no material", () => {

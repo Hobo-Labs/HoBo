@@ -244,6 +244,10 @@ it builds the Examples catalog, keeping the loaded app modules and catalogs of a
 number of repository roots per process. Turbo builds the provider packages those modules import
 before Astro renders the pages.
 
+Each Yard has one deploy source and one module. The catalog keeps a source or module
+listed twice with the same content once, and refuses two different ones for the same
+Yard. The app directory refuses any repeated example id.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec turbo run build --filter='@hobo/site...'  # writes apps/site/dist/

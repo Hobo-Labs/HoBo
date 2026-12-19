@@ -20,6 +20,8 @@ Capability Manifest.
   `client(port, outputs)`
 - `realize(plan)` emits a Pulumi `IacProgram` (the exact shape
   `@hobo/iac-pulumi.validateIacProgram()` accepts) plus an optional `BuildSpec`
+  for each resource plan. Two plans that share a resource name are refused
+  rather than realized as two resources with one name.
 - The direct Cron Triggers resolver can observe existing schedules, but refuses
   additions and removals: Cloudflare's update replaces the Worker's whole
   schedule list, and this resolver has no verified concurrency fence or

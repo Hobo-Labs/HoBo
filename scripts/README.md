@@ -26,3 +26,14 @@ using it do not require a separately built cloud catalog package.
 
 Run a script through its `package.json` entry where one exists (`pnpm run <name>`,
 or `node --experimental-strip-types scripts/dev/run-script.mts <name>` without pnpm).
+
+Scripts read environment variables and flags through
+[`lib/input-schemas.mts`](lib/input-schemas.mts): an unset or empty variable
+takes the script's default, and a value its CUE schema refuses (blank or padded
+text, or a worker count, timeout or `SOURCE_DATE_EPOCH` that is not a whole
+number in range) stops the script with an error naming the variable instead of
+falling back to the default. Keyed collections built from input use
+`uniqueEntries` from the same module: an identical repeat is kept once, and two
+different entries with one key throw `DuplicateKeyConflict`. The module loads
+the `@hobo/core` kernel sources directly, so it runs before `pnpm install`
+([`test/input-schemas.test.ts`](test/input-schemas.test.ts)).
