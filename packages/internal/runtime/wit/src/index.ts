@@ -713,30 +713,31 @@ function normalizeContract(contract: {
 function normalizeInterfaces(
 	interfaces: Record<string, { name: string; functions: FunctionSignature[] }>,
 ) {
-	const normalized: Record<
+	const normalized: [
 		string,
-		{ name: string; functions: FunctionSignature[] }
-	> = {};
+		{ name: string; functions: FunctionSignature[] },
+	][] = [];
 	for (const [name, details] of Object.entries(interfaces)) {
-		normalized[name] = {
+		normalized.push([
 			name,
-			functions: [...details.functions]
-				.map((fn) => ({
-					name: fn.name,
-					async: fn.async,
-					params: fn.params.map((param) => ({
-						name: param.name,
-						type: normalizeType(param.type),
-					})),
-					result: normalizeType(fn.result),
-				}))
-				.sort((a, b) => a.name.localeCompare(b.name)),
-		};
+			{
+				name,
+				functions: [...details.functions]
+					.map((fn) => ({
+						name: fn.name,
+						async: fn.async,
+						params: fn.params.map((param) => ({
+							name: param.name,
+							type: normalizeType(param.type),
+						})),
+						result: normalizeType(fn.result),
+					}))
+					.sort((a, b) => a.name.localeCompare(b.name)),
+			},
+		]);
 	}
 
-	return Object.fromEntries(
-		Object.entries(normalized).sort(([a], [b]) => a.localeCompare(b)),
-	);
+	return Object.fromEntries(normalized.sort(([a], [b]) => a.localeCompare(b)));
 }
 
 function surfaceDigest(contract: ReturnType<typeof normalizeContract>) {

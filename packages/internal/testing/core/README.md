@@ -302,6 +302,12 @@ emulator only when sequences matter, and keep its scope narrower than the
 service it imitates. A green fake or local emulator is not live-provider
 verification.
 
+`pactBackedTransport` with a lifecycle names recorded interactions by
+description. A pact that records one description twice with identical content
+is accepted; two different interactions sharing a description are refused with
+`PactLifecycleError`, because a lifecycle answer would otherwise serve
+whichever was recorded last.
+
 The optional schedule driver builds on the local scheduler's `registerJob` and
 `advance` methods:
 

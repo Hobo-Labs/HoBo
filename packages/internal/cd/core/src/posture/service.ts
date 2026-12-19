@@ -27,6 +27,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { EventPosition, JsonObject, ReadAllOptions } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type PosturePack,
 	observeFields as packObserveFields,
@@ -342,17 +343,29 @@ export function createPostureService(
 				problem: `pack lookup failed: ${error instanceof Error ? error.message : String(error)}`,
 			};
 		}
-		const parsed = new Map<string, PosturePack>();
+		const loaded: { document: JsonObject; pack: PosturePack }[] = [];
 		for (const document of documents) {
 			try {
-				const pack = parsePosturePack(document);
-				parsed.set(pack.pack, pack);
+				loaded.push({ document, pack: parsePosturePack(document) });
 			} catch (error) {
 				return {
 					problem: error instanceof Error ? error.message : String(error),
 				};
 			}
 		}
+		const unique = collectUnique(
+			loaded,
+			(entry) => entry.pack.pack,
+			(first, second) =>
+				canonicalJson(first.document) === canonicalJson(second.document),
+		);
+		if (unique.kind === "conflict")
+			return {
+				problem: `pack ${unique.error.key} was returned twice with different content`,
+			};
+		const parsed = new Map(
+			[...unique.entries].map(([name, entry]) => [name, entry.pack]),
+		);
 		const missing = names.filter((name) => !parsed.has(name));
 		if (missing.length > 0)
 			return { problem: `packs not found: ${missing.join(", ")}` };

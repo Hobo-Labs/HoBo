@@ -1621,7 +1621,9 @@ values are unrepresentable past the boundary — core functions never re-check
 raw DTOs.
 Parsed connector settings, Yard label maps and normalized provider signal
 data are read by own property only, so keys such as `__proto__` or
-`constructor` stay data and never resolve to inherited members.
+`constructor` stay data and never resolve to inherited members. Parsed
+connector settings are built with `Object.fromEntries`, so a `__proto__` setting
+is kept rather than dropped.
 
 ## Policy semantics
 

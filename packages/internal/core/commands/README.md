@@ -297,9 +297,13 @@ The tests execute the product paths, not only emitted string comparisons:
   codegen, check, stub and build freshness selection.
 - `starter-end-to-end.test.ts`: all four starters through scaffold, codegen,
   build and actual handler execution in plain Node.
+- `declared-trainable-codegen.test.ts`: its ambient-class cases run the TypeScript compiler over a fixture project, about 6 s for the first case alone, so that group allows 60 s per case instead of the 10 s default, which a loaded machine exceeded.
 - `dev-verb.test.ts`: `hobo dev` boot and serve. HoBo CI's cold dev loop runs
   it offline through `pnpm --filter @hobo/commands` after building this
-  package's dependencies.
+  package's dependencies. `--port` is read with `readInput` and the CUE
+  `#PortNumber` check from `@hobo/core`: a missing port lets the dev server
+  choose, and an invalid one (`abc`, `1.5`, `65536`) is refused with
+  `HOBO_CLI_USAGE` instead of serving on the default port.
 - `apps/cli/test/starter-deployment-end-to-end.test.ts`: all four starters
   through actual product deployment, HTTP requests and teardown after source
   removal.

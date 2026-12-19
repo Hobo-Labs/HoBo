@@ -13,6 +13,8 @@ import {
 	reportRelayFailure,
 	setRelayFailureEvents,
 } from "@hobo/ci-gh-actions";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import { InfisicalError } from "@hobo/secrets-infisical";
 import {
 	type MessageMetadata,
@@ -55,15 +57,23 @@ const send: RelayQueueSend = async (topic, payload, options) => {
 // With HOBO_CI_EVENTS_URL set, each relay failure is also a CloudEvent.
 setRelayFailureEvents(
 	createCiEventEmitter({
-		source: {
-			tenant: process.env.HOBO_CI_EVENTS_TENANT || "hobo-ci",
-			// One ordered stream per function instance of a deployment.
-			streamId: `ci-relay/${process.env.VERCEL_DEPLOYMENT_ID || "local"}/${randomBytes(4).toString("hex")}`,
-			actorId: "hobo-ci-relay",
-		},
+		source: relayEventSource(process.env, randomBytes(4).toString("hex")),
 		sink: ciEventSinkFromEnv(process.env).sink,
 	}),
 );
+
+export function relayEventSource(
+	env: Readonly<Record<string, string | undefined>>,
+	instance: string,
+) {
+	const setting = (name: string, fallback: string) =>
+		inputOrDefault(name, readEnvironment(env, name, checkInputText), fallback);
+	return {
+		tenant: setting("HOBO_CI_EVENTS_TENANT", "hobo-ci"),
+		streamId: `ci-relay/${setting("VERCEL_DEPLOYMENT_ID", "local")}/${instance}`,
+		actorId: "hobo-ci-relay",
+	};
+}
 
 /** When the config service last failed a refresh; cleared by the next success. */
 let configStaleSince: number | undefined;
@@ -71,6 +81,7 @@ let loader:
 	| {
 			kind: RelayConfigSource["kind"];
 			binding: RelayConfigSource["binding"];
+			read: RelayConfigSource["read"];
 			config: RelayRuntimeConfigLoader;
 	  }
 	| undefined;
@@ -93,6 +104,7 @@ function configLoader() {
 	loader = {
 		kind: source.kind,
 		binding: source.binding,
+		read: tracked.read,
 		config: createRelayRuntimeConfigLoader({
 			source: tracked,
 			onRefreshFailed: (error) => {
@@ -181,7 +193,7 @@ let startup: ReturnType<typeof composeStatelessRelay> | undefined;
 function application() {
 	startup ??= Promise.resolve()
 		.then(async () => {
-			const { kind, config } = configLoader();
+			const { kind, binding, read, config } = configLoader();
 			const scoped =
 				kind === "bitwarden-oidc" ? await config.load() : undefined;
 			if (scoped) startup = undefined;
@@ -193,6 +205,14 @@ function application() {
 				configService: kind,
 				configStaleSince: () => configStaleSince,
 				send,
+				...(kind === "infisical" && binding !== undefined
+					? {
+							ownerSignOut: {
+								read,
+								write: createInfisicalRelaySetupWriter(binding),
+							},
+						}
+					: undefined),
 			});
 		})
 		.catch((error) => {
