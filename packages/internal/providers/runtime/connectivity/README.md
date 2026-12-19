@@ -422,7 +422,7 @@ const invoice = billing.closePeriod({
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
-| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
+| Policy | OPA HTTP → `opa eval --data=<module> --stdin-input -- <package>.allow` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
 
 ## Rego-lite decisions
 
