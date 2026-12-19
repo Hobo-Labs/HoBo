@@ -115,7 +115,11 @@ The intended relay connection reads credentials with its own workload identity
 For a remote owner hand-off, an existing 1Password service account can be
 connected through the private owner form. Its credential stays in the scoped
 owner session and is used by the in-process SDK; the remote path does not run
-the 1Password CLI with owner information in its arguments. Provisioning and
+the 1Password CLI with owner information in its arguments. When `op` is
+missing on Linux or Windows, HoBo downloads 1Password's official zip through its
+egress proxy with `fetchPinned` from `@hobo/core/fetch-pinned`, against the
+sha256 in `ONE_PASSWORD_CLI_SHA256`, and unzips it only when the digest matches;
+a platform with no pin is refused. Provisioning and
 every reuse authenticate the token and verify that its only accessible vault is
 the configured vault. HoBo also bounds reuse to 24 hours after provisioning;
 missing, expired, or later-dated reuse leases are refused before the SDK client
