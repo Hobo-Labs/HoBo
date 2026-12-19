@@ -420,7 +420,7 @@ A **minimalist-coding skill**: channels a senior dev who pushes the laziest solu
 
 
 ### tgrep — `microsoft/tgrep` (MIT)
-A **trigram-indexed grep** for fast exact/regex search in large local checkouts. It is a local binary with no keys and no data egress. Use `pnpm run search <pattern>` before tests or semantic search. The setup script installs it in the common/devcontainer layer when possible: existing `tgrep` wins; otherwise it tries a GitHub release download through `gh`, then `cargo install --git https://github.com/microsoft/tgrep.git --locked tgrep-cli`. It does not pipe an unpinned download into a shell or archive tool.
+A **trigram-indexed grep** for fast exact/regex search in large local checkouts. It is a local binary with no keys and no data egress. Use `pnpm run search <pattern>` before tests or semantic search. The setup script installs it in the common/devcontainer layer when possible: existing `tgrep` wins; otherwise it tries a GitHub release download through `gh`, then `cargo install --git https://github.com/microsoft/tgrep.git --locked tgrep-cli`. It does not pipe an unpinned download into a shell or archive tool (`scripts/checks/pinned-downloads.mts`).
 
 ### ast-grep — `ast-grep/ast-grep` (MIT)
 A **structural search and rewrite** tool for AST-shaped queries. The repo pins `@ast-grep/cli` as a dev dependency, allows its postinstall in `pnpm-workspace.yaml`, commits `tools/ast-grep/sgconfig.yml`, and exposes `pnpm run search:structure` for configured scans. Use ad hoc patterns with `pnpm exec ast-grep run -p '<pattern>' -l ts` when you do not need a committed rule. The devcontainer recommends the VS Code ast-grep extension.
@@ -718,6 +718,8 @@ Use these commands when working locally or as an agent:
 Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally need the broad package graph build/typecheck/lint/test lane; the default changed-file agent check stays on impact-scoped install, root tests, docs, standards, and architecture gates.
 
 `standards:check` accepts `--base=<ref>` and falls back to `HEAD~1` when that ref is unavailable in a sandbox checkout without remotes; normal clones should still pass `origin/main` or the PR base.
+
+`standards:check` also refuses a tracked file that downloads something with `curl`, `wget` or `fetch` and then executes, extracts or installs it without a pinned digest (`scripts/checks/pinned-downloads.mts`). TypeScript downloads through `fetchPinned(url, sha256)` from `@hobo/core/fetch-pinned`; shell scripts, Dockerfiles and workflows download to a file and check it with `sha256sum -c` against the pinned digest before using it; piping a download into a shell or archive tool is refused even then. `scripts/test/pinned-downloads.test.ts` runs the rule over the refused and accepted fixtures in `scripts/test/fixtures/pinned-downloads/` and over the tracked tree.
 
 - `node --experimental-strip-types scripts/dev/run-script.mts check:relevant:staged` (or `pnpm run check:relevant:staged`) before commit; this is the hook path and should stay fast.
 - `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`. A planned step that cannot start, such as a `pnpm exec turbo` step with turbo not installed, fails with its reason rather than a stack trace.
