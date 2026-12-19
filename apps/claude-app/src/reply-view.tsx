@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ParsedCommandReply } from "./_generated/cue/claude_app/parse.js";
 import { ownerHandoff } from "./owner-handoff.js";
 import {
@@ -158,6 +159,7 @@ export function ReplyView({
 	const steps = handoff?.steps ?? reply.remediation ?? [];
 	const options = optionsOf(reply);
 	const data = replyData(reply.data, options?.kind);
+	const optionsLabel = useId();
 	return (
 		<article data-slot="reply" data-ok={reply.ok}>
 			<header data-slot="reply-head">
@@ -204,10 +206,10 @@ export function ReplyView({
 			) : null}
 			{options ? (
 				<section data-slot="reply-subcommands">
-					<h3>
+					<h3 id={optionsLabel}>
 						{options.kind === "subcommands" ? "Subcommands" : "Available"}
 					</h3>
-					<ul>
+					<ul aria-labelledby={optionsLabel}>
 						{options.values.map((name) => (
 							<li key={name}>
 								{onUse ? (

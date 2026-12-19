@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -486,7 +487,8 @@ describe("Commands", () => {
 			"Examples:hobo connection create asana --alias work\nhobo connection list --provider asana",
 		]);
 		expect(document.querySelector('[data-slot="reply-data"]')).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "list" }));
+		const subcommands = screen.getByRole("list", { name: "Subcommands" });
+		fireEvent.click(within(subcommands).getByRole("button", { name: "list" }));
 		expect((screen.getByLabelText("Arguments") as HTMLInputElement).value).toBe(
 			"list",
 		);
