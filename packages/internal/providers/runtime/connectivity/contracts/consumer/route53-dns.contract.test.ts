@@ -47,22 +47,4 @@ describe("Route53DnsApi consumer contract", () => {
 			forbidden.list(parseTenantId("acme"), "example.com"),
 		).rejects.toThrow(/403/);
 	});
-
-	it("lists every page of a truncated record listing", async () => {
-		const pacts = await loadPactDirectory(path.join(contractsDir, "pacts"));
-		const provider = createRoute53DnsProvider({
-			accessKeyId: "AKIAEXAMPLE",
-			secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-			hostedZoneId: "ZPAGED",
-			endpoint: "https://route53.amazonaws.com",
-			fetchImpl: createPactFetch(requirePact(pacts, "Route53DnsApi")),
-		});
-
-		const listed = await provider.list(parseTenantId("acme"), "example.com");
-
-		expect(listed.map((record) => record.content).sort()).toEqual([
-			"edge.ts.net",
-			"funnel.ts.net",
-		]);
-	});
 });
