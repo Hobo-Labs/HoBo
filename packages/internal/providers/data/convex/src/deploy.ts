@@ -1,7 +1,5 @@
 import path from "node:path";
 
-import { ConvexCredentialsError } from "./management-api.js";
-
 export type ConvexSpawnResult = {
 	readonly exitCode: number;
 	readonly stdout: string;
@@ -32,6 +30,25 @@ export type DeployConvexAppResult = {
 	readonly mocked: boolean;
 	readonly mode: "cloud" | "self-hosted" | "mock";
 };
+
+export class ConvexCredentialsError extends Error {
+	constructor() {
+		super(
+			"convex deploy is credential-gated: need broker CONVEX_DEPLOY_KEY " +
+				"(Convex Cloud) or CONVEX_SELF_HOSTED_URL + CONVEX_SELF_HOSTED_ADMIN_KEY " +
+				"(self-host). Route via secretRef / Yard token broker — never Bindle config.",
+		);
+		this.name = "ConvexCredentialsError";
+	}
+}
+
+export function describeConvexTarget(env: Record<string, string | undefined>): {
+	live: boolean;
+	missing: readonly string[];
+} {
+	const missing = ["CONVEX_DEPLOY_KEY"].filter((name) => !env[name]?.trim());
+	return Object.freeze({ live: missing.length === 0, missing });
+}
 
 export class ConvexDeployError extends Error {
 	constructor(message: string) {

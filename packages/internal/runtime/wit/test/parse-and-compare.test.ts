@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
 	buildComponentManifest,
-	compareForwardReverse,
-	compareSurfaces,
 	digestSource,
 	extractComponentSurface,
 	extractWitContract,
+	forwardReverseParity,
 	interfaceRefFromPin,
 	parseInterfacePin,
 	parseToolchainLock,
+	surfaceParityReport,
 	vendorFileName,
 } from "../src/index.js";
 
@@ -497,7 +497,7 @@ describe("surface comparison", () => {
 
 	it("reports parity for a component matching its contract", () => {
 		const surface = extractComponentSurface(ARTIFACT, contract());
-		expect(compareSurfaces(surface, surface).parity).toBe("matched");
+		expect(surfaceParityReport(surface, surface).parity).toBe("matched");
 	});
 
 	it("reports drift when the component imports something the contract does not", () => {
@@ -506,7 +506,7 @@ describe("surface comparison", () => {
 			{ ...ARTIFACT, imports: [...ARTIFACT.imports, "wasi:sockets/tcp@0.2.0"] },
 			contract(),
 		);
-		const report = compareSurfaces(declared, actual);
+		const report = surfaceParityReport(declared, actual);
 		expect(report.parity).toBe("drifted");
 		expect(report.driftedImports).toContain("wasi:sockets/tcp@0.2.0");
 	});
@@ -517,7 +517,7 @@ describe("surface comparison", () => {
 			{ ...ARTIFACT, exports: [] },
 			contract(),
 		);
-		const report = compareSurfaces(declared, actual);
+		const report = surfaceParityReport(declared, actual);
 		expect(report.parity).toBe("drifted");
 		expect(report.driftedExports).toContain("hobo:sdk/greeter@0.1.0");
 	});
@@ -532,7 +532,7 @@ describe("surface comparison", () => {
 			{ ...many, imports: [...many.imports].reverse() },
 			contract(),
 		);
-		expect(compareSurfaces(forward, reverse).parity).toBe("matched");
+		expect(surfaceParityReport(forward, reverse).parity).toBe("matched");
 	});
 
 	it("falls back to a default contract when none is declared", () => {
@@ -571,15 +571,15 @@ describe("buildComponentManifest", () => {
 	});
 });
 
-describe("compareForwardReverse", () => {
+describe("forwardReverseParity", () => {
 	it("reports ok for identical declared and extracted contracts", () => {
-		const result = compareForwardReverse(contract(), contract());
+		const result = forwardReverseParity(contract(), contract());
 		expect(result.ok).toBe(true);
 		expect(result.report.parity).toBe("matched");
 	});
 
 	it("digests both sides, so a receipt can name what it compared", () => {
-		const result = compareForwardReverse(contract(), contract());
+		const result = forwardReverseParity(contract(), contract());
 		expect(result.declared.sha256).toMatch(/^[0-9a-f]{64}$/u);
 		expect(result.declared.package).toBe("hobo:sdk");
 		expect(result.extracted.sha256).toBe(result.declared.sha256);
@@ -597,7 +597,7 @@ world sdk {
   export hobo:sdk/greeter@0.1.0;
 }
 `);
-		const result = compareForwardReverse(contract(), other);
+		const result = forwardReverseParity(contract(), other);
 		expect(result.extracted.sha256).not.toBe(result.declared.sha256);
 	});
 
@@ -613,7 +613,7 @@ world sdk {
   export hobo:sdk/greeter@0.1.0;
 }
 `);
-		const result = compareForwardReverse(contract(), other);
+		const result = forwardReverseParity(contract(), other);
 		expect(result.imports.missing).toEqual([]);
 		expect(result.exports.missing).toEqual([]);
 		expect(result.declared.interfaces.greeter?.functions).not.toEqual(
@@ -628,7 +628,7 @@ world sdk {
   import wasi:io/streams@0.2.0;
 }
 `);
-		const result = compareForwardReverse(contract(), other);
+		const result = forwardReverseParity(contract(), other);
 		expect(result.ok).toBe(false);
 		expect(result.exports.missing).toContain("hobo:sdk/greeter@0.1.0");
 	});
@@ -642,7 +642,7 @@ world sdk {
   export hobo:sdk/greeter@0.1.0;
 }
 `);
-		const result = compareForwardReverse(contract(), other);
+		const result = forwardReverseParity(contract(), other);
 		expect(result.ok).toBe(false);
 		expect(result.imports.extra).toContain("wasi:sockets/tcp@0.2.0");
 	});
@@ -654,7 +654,7 @@ world sdk {
   export hobo:sdk/greeter@0.1.0;
 }
 `);
-		const result = compareForwardReverse(contract(), other);
+		const result = forwardReverseParity(contract(), other);
 		expect(result.ok).toBe(result.report.parity === "matched");
 	});
 });
