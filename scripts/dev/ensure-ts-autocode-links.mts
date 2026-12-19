@@ -41,11 +41,15 @@ async function fetchPins(): Promise<void> {
 if (process.env.HOBO_TS_AUTOCODE_LINK_REPAIR !== "1" && !(await linked())) {
 	await fetchPins();
 	if (!(await linked())) {
-		const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], {
-			cwd: root,
-			env: { ...process.env, HOBO_TS_AUTOCODE_LINK_REPAIR: "1" },
-			stdio: "inherit",
-		});
+		const install = spawnSync(
+			"pnpm",
+			["install", "--frozen-lockfile", "--config.confirmModulesPurge=false"],
+			{
+				cwd: root,
+				env: { ...process.env, HOBO_TS_AUTOCODE_LINK_REPAIR: "1" },
+				stdio: "inherit",
+			},
+		);
 		if (install.status !== 0) {
 			throw new Error(
 				"pnpm install failed after pins:fetch; cannot link ts-autocode consumers",

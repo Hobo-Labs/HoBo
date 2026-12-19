@@ -6,6 +6,10 @@ export default defineConfig({
 	categories: { correctness: "off" },
 	jsPlugins: [
 		{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+		{
+			name: "anti-slop-hobo",
+			specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+		},
 	],
 	rules: {
 		"eslint/no-constant-binary-expression": "error",
@@ -53,6 +57,7 @@ export default defineConfig({
 		"anti-slop/no-untrusted-record-member-access": "error",
 		"anti-slop/no-variable-time-secret-comparison": "error",
 		"anti-slop/no-widen-then-assert": "error",
+		"anti-slop-hobo/no-interactive-package-manager-spawn": "error",
 		"no-restricted-imports": [
 			"error",
 			{

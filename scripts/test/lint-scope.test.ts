@@ -24,6 +24,7 @@ const root = resolve(import.meta.dirname, "../..");
 const tracked = execFileSync("git", ["ls-files"], {
 	cwd: root,
 	encoding: "utf8",
+	maxBuffer: 64 * 1024 * 1024,
 })
 	.split("\n")
 	.filter((file) => file !== "");
