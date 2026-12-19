@@ -1,0 +1,65 @@
+{
+  "consumer": {
+    "name": "HoboCiAppInstallationPage"
+  },
+  "provider": {
+    "name": "HoboCiRelay"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored consumer expectations of the two relay routes the App installation page's script calls, from the relay's own handlers: POST /ci/app-registration/oauth/start in src/github-oauth-session.ts (an account bearer of 32 to 1024 characters; answers authorizeUrl with the GitHub OAuth authorize URL carrying client_id, redirect_uri, state and an S256 code challenge, plus a browser-bound cookie) and POST /ci/app-registration/state in src/app-registration-http.ts with the installationUrl that src/stateless-app-onboarding.ts builds from the App's slug. State, cookie and challenge values are synthetic. No provider has verified this pact."
+  },
+  "interactions": [
+    {
+      "description": "start GitHub authorization with an account bearer",
+      "providerState": "the account bearer holds repositories:write",
+      "request": {
+        "method": "POST",
+        "path": "/ci/app-registration/oauth/start",
+        "headers": {
+          "authorization": "Bearer account-bearer-of-at-least-32-characters"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer",
+          "x-content-type-options": "nosniff",
+          "set-cookie": "__Host-hobo_ci_oauth=browser-0000; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax"
+        },
+        "body": {
+          "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=Iv1.0000000000000000&redirect_uri=https%3A%2F%2Fci.example.test%2Fci%2Fapp-registration%2Foauth%2Fcallback&state=state-0000&code_challenge=challenge-0000&code_challenge_method=S256"
+        }
+      }
+    },
+    {
+      "description": "begin an App installation for the connected account",
+      "providerState": "the browser holds a GitHub authorization for the account and the App's slug is hobo-ci",
+      "request": {
+        "method": "POST",
+        "path": "/ci/app-registration/state",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "purpose": "install"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "state": "state-0001",
+          "installationUrl": "https://github.com/apps/hobo-ci/installations/new?state=state-0001"
+        }
+      }
+    }
+  ]
+}

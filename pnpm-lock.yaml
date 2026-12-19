@@ -2063,6 +2063,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.9.0
+        version: 4.9.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -4058,6 +4061,13 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/browser-wasm:
     dependencies:
@@ -4139,6 +4149,9 @@ importers:
       '@hobo/testing-core':
         specifier: workspace:*
         version: link:../../../testing/core
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/providers/cloud/cloudflare-yard:
     dependencies:
@@ -4339,6 +4352,13 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/github:
     dependencies:

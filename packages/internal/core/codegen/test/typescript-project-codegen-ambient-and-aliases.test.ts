@@ -2,8 +2,9 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { resetTrainables } from "@hobo/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCodegen } from "../src/run-codegen.js";
@@ -29,18 +30,16 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			await mkdir(join(root, "node_modules/@types"), { recursive: true });
 			await symlink(
-				fileURLToPath(
-					new URL("../../../../../node_modules/@types/node", import.meta.url),
-				),
+				repoPath(import.meta.url, "node_modules/@types/node"),
 				join(root, "node_modules/@types/node"),
 				"dir",
 			);
 			for (const [name, path] of [
-				["runtime-core", "../../../runtime/core"],
-				["core", "../../kernel"],
+				["runtime-core", "packages/internal/runtime/core"],
+				["core", "packages/internal/core/kernel"],
 			] as const)
 				await symlink(
-					fileURLToPath(new URL(path, import.meta.url)),
+					repoPath(import.meta.url, path),
 					join(root, `node_modules/@hobo/${name}`),
 					"dir",
 				);
