@@ -169,8 +169,10 @@ GitHub call is claimed.
 Provider usage boundaries: `depot-usage.pact.json`,
 `namespace-usage.pact.json` and `warpbuild-usage.pact.json` hold hand-authored
 consumer expectations of each vendor's documented usage API: one month's usage
-and one refused credential each. `provider-usage.consumer.test.ts` drives
-`DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` against
-a fake that answers only what the pacts declare
-(`../test/support/provider-usage-pact.ts`). No vendor verification or paid API
+and one refused credential each, and for Depot a month with no usage and an
+internal error. `provider-usage.consumer.test.ts` drives
+`DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` through
+`pactBackedTransport` (`../test/support/provider-usage-pact.ts`), requiring
+no unmatched call and no fidelity violation. No provider has verified these
+pacts. No vendor verification or paid API
 call is claimed; a failing reader falls back to the ledger.
