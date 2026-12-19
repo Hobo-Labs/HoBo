@@ -46,3 +46,13 @@ package secret_store_claim
 }
 
 #SecretStoreClaim: #SecretStoreOffer
+
+#VerificationUri: string & =~"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s#]*)?$"
+
+#UserCode: string & =~"^[A-Za-z0-9-]{4,64}$"
+
+#ClaimAction: {
+	verificationUri: #VerificationUri
+	userCode:        #UserCode
+	expiresAtMs:     int & >0 & <=9007199254740991
+}
