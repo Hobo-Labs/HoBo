@@ -716,3 +716,6 @@ record port. The verifier must establish that the port belongs to that named
 resource. Other dependency kinds may coexist; missing, duplicated or unsupported
 data edges fail before binding. The bounded `BindleDocumentGrants` model covers
 two names and both operations, assuming truthful port attestation.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
