@@ -383,3 +383,7 @@ A truncated page that names no next record, or a cursor Route53 returns twice,
 rejects with code `ROUTE53_UNREADABLE_RESPONSE`, so a partial zone is never
 reported as the whole zone. `remove` looks records up through the same listing,
 so it finds a record that Route53 lists only on a later page.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

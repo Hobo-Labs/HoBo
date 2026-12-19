@@ -29,6 +29,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,
@@ -98,7 +99,7 @@ export const AWS_RESOLVED_PRODUCT_IDS = Object.freeze(
 		AWS_SQS_FIFO_PRODUCT_ID,
 		AWS_SQS_PRODUCT_ID,
 		AWS_SSM_PARAMETER_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -153,7 +154,7 @@ export const AWS_UNRESOLVED_PRODUCT_IDS = Object.freeze(
 		"aws.elasticache-redis/v1",
 		"aws.rds-mysql/v1",
 		"aws.rds-postgres/v1",
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 // ---------------------------------------------------------------------------
@@ -312,10 +313,6 @@ async function resolveAwsCredentials(
 // ---------------------------------------------------------------------------
 // Small shared parsers
 // ---------------------------------------------------------------------------
-
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function optionalString(record: JsonObject, key: string): string | undefined {
 	const value = Object.hasOwn(record, key) ? record[key] : undefined;
@@ -3144,7 +3141,7 @@ export function awsResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }
