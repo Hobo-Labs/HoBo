@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CANONICAL_VERBS, helpText, verbHelpText } from "../src/index.js";
 
@@ -73,5 +74,25 @@ describe("public CLI verbs", () => {
 		for (const verb of ["up", "doctor"]) {
 			expect(verbHelpText(verb)).toContain("--home <path>");
 		}
+	});
+});
+
+describe("verbs subpath export", () => {
+	it("serves the verb catalog from a module with no imports, for browser consumers", async () => {
+		const manifest = JSON.parse(
+			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+		);
+		expect(manifest.exports["./verbs"]).toEqual({
+			types: "./dist/verbs.d.ts",
+			default: "./dist/verbs.js",
+		});
+		const source = readFileSync(
+			new URL("../src/verbs.ts", import.meta.url),
+			"utf8",
+		);
+		expect(source).not.toMatch(/^\s*import\s/mu);
+		const verbs = await import("@hobo/cli-shell/verbs");
+		expect(verbs.CANONICAL_VERBS).toEqual(CANONICAL_VERBS);
+		expect(verbs.verbHelpText("plan")).toContain("Usage:");
 	});
 });
