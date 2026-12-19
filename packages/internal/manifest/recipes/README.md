@@ -59,7 +59,8 @@ null-prototype records, so every key it reorders stays data.
 The evidence snapshot holds at most one record per product. The same record
 handed over twice counts once; two different records for one product raise
 `RecipeCompileError` (`INVALID_COMPILE_INPUT`), so the compiler never trusts
-whichever was listed last.
+whichever was listed last. The snapshot is collected with `collectUnique`
+from `@hobo/core/collect-unique`, so `@hobo/core` is a runtime dependency.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
