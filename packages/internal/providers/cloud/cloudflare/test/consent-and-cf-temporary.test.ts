@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	deployTemporaryWithCf,
 	parseCfTemporaryOutput,
@@ -429,14 +429,9 @@ describe("deployTemporaryWithCf", () => {
 	it("scrubs every Cloudflare credential from the child environment", async () => {
 		const dir = workspace();
 		const bin = fakeCf(dir, { stdout: OUTPUT });
-		const saved = {
-			CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
-			CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
-			CF_API_TOKEN: process.env.CF_API_TOKEN,
-		};
-		process.env.CLOUDFLARE_API_TOKEN = "leaked-token";
-		process.env.CLOUDFLARE_API_KEY = "leaked-key";
-		process.env.CF_API_TOKEN = "leaked-cf";
+		vi.stubEnv("CLOUDFLARE_API_TOKEN", "leaked-token");
+		vi.stubEnv("CLOUDFLARE_API_KEY", "leaked-key");
+		vi.stubEnv("CF_API_TOKEN", "leaked-cf");
 		try {
 			await deployTemporaryWithCf({
 				stationId: "s1",
@@ -450,10 +445,7 @@ describe("deployTemporaryWithCf", () => {
 			expect(childEnv.CLOUDFLARE_API_KEY).toBeUndefined();
 			expect(childEnv.CF_API_TOKEN).toBeUndefined();
 		} finally {
-			for (const [key, value] of Object.entries(saved)) {
-				if (value === undefined) delete process.env[key];
-				else process.env[key] = value;
-			}
+			vi.unstubAllEnvs();
 		}
 	});
 
