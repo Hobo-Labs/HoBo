@@ -237,3 +237,7 @@ Approval verification checks the actual signature payload against the generated 
 The journal proof tracks target IDs and endpoint digests together. An undo restores both from the preceding entry. The authorization check lifts the emitted revision and binds the decision digest to both the proposal and the transition. Replay uses the same signature verifier on the decoded payload. This relies on the Protobuf library preserving the checked scalar fields through binary and JSON conversion, deterministic JSON and Ed25519 verification, and SQLite returning the inserted key and bytes unchanged. The SMT proof does not verify those libraries.
 
 The compiled budget comparator orders by net cost and then by remaining credit. For the ID-sorted input, stable ties preserve ascending ID. The order proof checks transitivity and a prefix minimum against an arbitrary qualifying competitor, including a compliant incumbent. It assumes standard stable array sorting.
+
+## Ordering
+
+An approved move is confirmed only when the clock reading, compared as an instant, is not before the proposal and is before the expiry.

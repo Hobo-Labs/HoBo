@@ -434,3 +434,7 @@ SparseLookup relates the first matching choice in each appended prefix to the di
 InputWidths tracks both directions between each input instruction and its search slot. The reverse index exists only in the proof. Intervening literals and binary instructions leave prior pairs intact. Each input appends its exact width to both tapes, bounded by the binary service choice or a nonempty path array. Four witnesses and seven mutations exercise interleaving, the maximum array length and bigint addresses.
 
 StaleResources combines the emitted timestamp predicate and early return guard. Each filter step retains earlier positions, appends exactly future or expired observations and maps each retained position to its resource identifier in order. Search starts exactly when every admitted observation is fresh. Four witnesses and seven mutations include inclusive expiry, future observations, prior failures and the maximum resource count.
+
+## Ordering
+
+A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.

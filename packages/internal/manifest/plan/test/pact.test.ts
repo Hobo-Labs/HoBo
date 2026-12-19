@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -53,11 +54,9 @@ describe(`PACT ${pact.consumer.name} -> ${pact.provider.name}`, () => {
 	it("keeps the current golden-plan contract aligned with the cloud fixture", () => {
 		const currentPlan: PlanParseInput = JSON.parse(
 			readFileSync(
-				fileURLToPath(
-					new URL(
-						"../../../core/control-plane/test/fixtures/golden-plan.json",
-						import.meta.url,
-					),
+				repoPath(
+					import.meta.url,
+					"packages/internal/core/control-plane/test/fixtures/golden-plan.json",
 				),
 				"utf8",
 			),

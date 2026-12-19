@@ -38,6 +38,22 @@ are accepted from release metadata.
   digest with a 512 MiB maximum. A temporary absence raises `SOURCE_PENDING`.
   Retry the original pin and respect `retryAfterMs` when present.
 
+`test/release-assets.test.ts` drives the reader through
+`pactBackedTransport` over the hand-authored
+`contracts/provider-github-releases.pact.json` (consumer
+`HoBoCdReleaseSource`, provider `GitHubRestApi`). No provider has verified
+this pact. It is written from GitHub's REST documentation for repositories,
+releases, release assets, pagination and rate limits, and a `PactLifecycle`
+selects which recorded answer each scenario reads: a mutable release, a
+digestless or oversized asset, a replaced upload, a newer release in the
+list, or a rate-limited binary request. Every world must end with no
+unmatched call and no fidelity violation, and a request carrying a token the
+pact does not record is reported as a header mismatch. Inline doubles remain
+only for answers GitHub does not document: an expired signed-URL 403 from the
+download host, a foreign or plain-HTTP redirect, a bodiless 404 or 429 with
+`retry-after`, truncated, altered or misdeclared bytes, a transport throw and
+a body read cancelled mid-stream.
+
 ## Pages binding
 
 The host binds everything a plan must not choose:
@@ -136,8 +152,10 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   (`deployment_failed`, `_cancelled`, `_attempt_error`, `_lost`), or a
   `succeed` deployment that another deployment has since replaced as live. A
   deployment of the tree still in flight is observed, not repeated, whether or
-  not the caller kept the last outcome. A status GitHub does not show is
-  reported `null`, never assumed.
+  not the caller kept the last outcome. After a `POST`, the status read is of
+  the deployment id that `POST` returned, never of the build version, which an
+  earlier deployment of the same tree also carries. A status GitHub does not
+  show is reported `null`, never assumed.
 - **Converged only when observed (I5).** `ready` is true only when the
   published tree id equals the Freight's **and** the latest Pages build is
   `built` for that head commit (branch), or the live github-pages deployment

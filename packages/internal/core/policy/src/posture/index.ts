@@ -41,4 +41,4 @@ export {
 	REMEDIATION_MODES,
 	type RemediationMode,
 } from "./rules.js";
-export { compareSemver, parseSemver, type Semver } from "./semver.js";
+export { parseSemver, type Semver } from "./semver.js";

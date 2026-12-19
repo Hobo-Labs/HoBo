@@ -10,7 +10,7 @@ import type {
 	WireMessage,
 } from "../../src/bus/wire.js";
 
-type Stored = WireMessage & Readonly<{ expiresAt: number }>;
+type Stored = WireMessage & Readonly<{ expiresAtMs: number }>;
 
 export function matches(filter: string, subject: string): boolean {
 	const want = filter.split(".");
@@ -51,7 +51,7 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 		return created;
 	};
 	const live = (stream: string): Stored[] =>
-		messagesOf(stream).filter((message) => message.expiresAt > now());
+		messagesOf(stream).filter((message) => message.expiresAtMs > now());
 	const append = (
 		stream: string,
 		subject: string,
@@ -64,7 +64,7 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 			subject,
 			data: data.slice(),
 			sequence,
-			expiresAt: now() + ttlMs,
+			expiresAtMs: now() + ttlMs,
 		});
 		for (const listener of listeners) listener();
 		return sequence;

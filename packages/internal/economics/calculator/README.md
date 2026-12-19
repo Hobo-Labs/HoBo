@@ -1099,3 +1099,7 @@ ConfigurationWinner joins the emitted visit and replacement guards with the sign
 JournalMerge follows an arbitrary grant by stream and position, so two records with identical expiry and value still have distinct identities. A prefix induction counts strictly earlier grants on the right and earlier or tied grants on the left. The compiled merge yields the tracked grant exactly once at its own position plus that count. Four witnesses cover equal expiries, exhaustion and a rank beyond the safe integer range. Twelve solver mutations challenge the prefix split, tie handling, cursor steps and emission count.
 
 DisplayOrder composes the verified strict score comparison with the signed half-up display function used for unit and tail costs. Rounding to 18 places never reverses an ordering. Equal displays imply a gap strictly below one display unit. Even then the lower exact score wins, while equal exact scores retain the incumbent. Five witnesses and six mutations exercise both signs, zero, exact halves and replacement on equality.
+
+## Ordering
+
+Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.

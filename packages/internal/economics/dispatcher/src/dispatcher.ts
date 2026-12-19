@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type ActiveSvidRecord,
 	authorizeUse,
@@ -19,7 +20,6 @@ import {
 	subtractAvailable,
 	subtractUpper,
 } from "./money.js";
-import { compareCodeUnits } from "./order.js";
 
 export const DISPATCHER_SCHEMA_VERSION = "hobo.dispatcher/credit";
 
@@ -1868,7 +1868,7 @@ function budgetHeadroomFor(account: CreditAccount) {
 	return remainingMoney(budgetCap, spendToDate, reservedCost);
 }
 
-function compareRankedCandidates(
+export function compareRankedCandidates(
 	left,
 	right,
 	compareStrings: (left: string, right: string) => number,
@@ -1894,7 +1894,7 @@ function compareRankedCandidates(
 	return 0;
 }
 
-function compareDecisionVector(left, right) {
+export function compareDecisionVector(left, right) {
 	for (
 		let index = 0;
 		index < Math.max(left.decisionVector.length, right.decisionVector.length);
