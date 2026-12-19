@@ -7,6 +7,10 @@ typed, event-sourced port-suite harness under `packages/internal/testing/conform
 
 Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
+## Cloud provider suites
+
+`@hobo/testing-conformance/cloud` exports the shared suites that cloud provider packages run in their own tests: `testStack`, the Yard event fold, resolver, default-Yard and cloud-declaration suites. A provider imports them by package name; the files under `test/` with the same names re-export them for this package's own tests.
+
 ## Requirements Source
 
 - Golden-IR equivalence + replay (ADR-0072)
