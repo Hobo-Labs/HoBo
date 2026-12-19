@@ -241,17 +241,21 @@ describe("VercelProjectTransferApi pact (consumer contract)", () => {
 		);
 	});
 
-	it("revokes a pre-claim token, and counts an already-gone token as revoked", async () => {
+	it("revokes a pre-claim token, and leaves a token the credential cannot see unconfirmed", async () => {
 		expect(
 			await revokeSponsoringToken(transport, credential(), {
 				tokenId: "token-sponsor-deploy",
 			}),
-		).toEqual({ tokenId: "token-sponsor-deploy", alreadyGone: false });
+		).toEqual({ kind: "revoked", id: "token-sponsor-deploy" });
 
 		expect(
 			await revokeSponsoringToken(transport, credential(), {
 				tokenId: "token-already-revoked",
 			}),
-		).toEqual({ tokenId: "token-already-revoked", alreadyGone: true });
+		).toEqual({
+			kind: "unknown",
+			reason:
+				"Vercel answered 404 for token token-already-revoked; the token may belong to another credential",
+		});
 	});
 });
