@@ -1,6 +1,6 @@
+import { matchResource } from "@hobo/control-plane";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { matchResource } from "../../../core/control-plane/src/planner/matching.js";
 import { defineResource } from "../../../core/sdk/src/resource.js";
 import { createBroker } from "../src/broker.js";
 import { assessCatalogPrice } from "../src/catalog-price.js";
