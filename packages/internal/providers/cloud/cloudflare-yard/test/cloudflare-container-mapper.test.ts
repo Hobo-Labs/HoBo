@@ -1,3 +1,4 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -5,8 +6,6 @@ import {
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,

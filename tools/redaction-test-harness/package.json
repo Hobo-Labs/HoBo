@@ -22,6 +22,10 @@
 		"./redaction-differential": {
 			"types": "./dist/redaction-differential.d.ts",
 			"default": "./dist/redaction-differential.js"
+		},
+		"./describe-redaction": {
+			"types": "./dist/describe-redaction.d.ts",
+			"default": "./dist/describe-redaction.js"
 		}
 	},
 	"publishConfig": {
