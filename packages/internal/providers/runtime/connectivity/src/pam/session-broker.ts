@@ -8,15 +8,31 @@ import {
 	createHmac,
 	createPublicKey,
 	sign as cryptoSign,
-	verify as cryptoVerify,
 	generateKeyPairSync,
 	type KeyObject,
 	randomBytes,
-	timingSafeEqual,
 } from "node:crypto";
-import type { IsolationClass } from "@hobo/fleet-network";
-import { isJsonString, type JsonValue } from "@hobo/fleet-network/json";
+import {
+	type JsonWebKeySet,
+	TOKEN_REFUSAL_REASONS,
+	type TokenRefusalReason,
+	verifyJws,
+} from "@hobo/fleet-core/keys";
+import { ISOLATION_CLASSES, type IsolationClass } from "@hobo/fleet-network";
+import {
+	isJsonNumber,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/fleet-network/json";
 import type { PamKind } from "./types.js";
+
+const PAM_KINDS: readonly PamKind[] = [
+	"native",
+	"teleport",
+	"boundary",
+	"jumpserver",
+];
 
 export type SessionClaims = Readonly<{
 	sid: string;
@@ -43,11 +59,70 @@ function b64urlJson(value: JsonValue): string {
 	return b64url(JSON.stringify(value));
 }
 
-function decodeB64urlJson<T>(input: string): T {
-	const pad = input.length % 4 === 0 ? "" : "=".repeat(4 - (input.length % 4));
-	const b64 = input.replace(/-/g, "+").replace(/_/g, "/") + pad;
-	// SAFETY: assertion required at this I/O or test boundary.
-	return JSON.parse(Buffer.from(b64, "base64").toString("utf8")) as T;
+const HMAC_KID = "pam-hs256";
+const ES256_KID = "pam-es256";
+
+function sessionKeySet(keys: SessionBrokerKeys): JsonWebKeySet {
+	const hmac = {
+		kty: "oct",
+		k: b64url(keys.hmacSecret),
+		kid: HMAC_KID,
+		alg: "HS256",
+		use: "sig",
+	};
+	if (!keys.privateKey) return { keys: [hmac] };
+	const publicJwk = createPublicKey(keys.privateKey).export({ format: "jwk" });
+	return {
+		keys: [hmac, { ...publicJwk, kid: ES256_KID, alg: "ES256", use: "sig" }],
+	};
+}
+
+const REFUSAL_CODES = {
+	malformed: "malformed",
+	algorithm: "unsupported-alg",
+	kid: "bad-signature",
+	key: "bad-signature",
+	signature: "bad-signature",
+	issuer: "bad-signature",
+	audience: "bad-signature",
+	expired: "expired",
+	premature: "expired",
+} satisfies Record<TokenRefusalReason, string>;
+
+function isTokenRefusalReason(
+	value: JsonValue | undefined,
+): value is TokenRefusalReason {
+	return TOKEN_REFUSAL_REASONS.some((reason) => reason === value);
+}
+
+function parseSessionClaims(payload: JsonObject): SessionClaims | null {
+	const { sid, sub, tgt, env, kind, iat, exp, jti, station } = payload;
+	const environment = ISOLATION_CLASSES.find((cls) => cls === env);
+	const pamKind = PAM_KINDS.find((k) => k === kind);
+	if (
+		!isJsonString(sid) ||
+		!isJsonString(sub) ||
+		!isJsonString(tgt) ||
+		!isJsonString(jti) ||
+		!isJsonString(station) ||
+		!isJsonNumber(iat) ||
+		!isJsonNumber(exp) ||
+		environment === undefined ||
+		pamKind === undefined
+	) {
+		return null;
+	}
+	return Object.freeze({
+		sid,
+		sub,
+		tgt,
+		env: environment,
+		kind: pamKind,
+		iat,
+		exp,
+		jti,
+		station,
+	});
 }
 
 export type SessionBrokerKeys = Readonly<{
@@ -94,7 +169,7 @@ export function mintSessionToken(input: {
 	});
 
 	if (input.keys.privateKey) {
-		const header = { alg: "ES256", typ: "PAM+JWT" };
+		const header = { alg: "ES256", kid: ES256_KID, typ: "PAM+JWT" };
 		const signingInput = `${b64urlJson(header)}.${b64urlJson(claims)}`;
 		const sig = cryptoSign("SHA256", Buffer.from(signingInput, "utf8"), {
 			key: input.keys.privateKey,
@@ -108,7 +183,7 @@ export function mintSessionToken(input: {
 		};
 	}
 
-	const header = { alg: "HS256", typ: "PAM+JWT" };
+	const header = { alg: "HS256", kid: HMAC_KID, typ: "PAM+JWT" };
 	const signingInput = `${b64urlJson(header)}.${b64urlJson(claims)}`;
 	const sig = createHmac("sha256", input.keys.hmacSecret)
 		.update(signingInput)
@@ -130,78 +205,43 @@ export function verifySessionToken(input: {
 }):
 	| { ok: true; claims: SessionClaims }
 	| { ok: false; code: string; reason: string } {
-	try {
-		const parts = input.token.split(".");
-		if (parts.length !== 3) {
-			return {
-				ok: false,
-				code: "malformed",
-				reason: "session token malformed",
-			};
-		}
-		// SAFETY: assertion required at this I/O or test boundary.
-		const [hB64, pB64, sB64] = parts as [string, string, string];
-		const header = decodeB64urlJson<{ alg?: string }>(hB64);
-		const claims = decodeB64urlJson<SessionClaims>(pB64);
-		const now = input.now ?? Math.floor(Date.now() / 1000);
-		if (claims.exp < now) {
-			return { ok: false, code: "expired", reason: "session token expired" };
-		}
-		if (input.expectedEnv && claims.env !== input.expectedEnv) {
-			return {
-				ok: false,
-				code: "env-mismatch",
-				reason: "session env does not match gateway",
-			};
-		}
-		if (input.expectedSubject && claims.sub !== input.expectedSubject) {
-			return {
-				ok: false,
-				code: "subject-mismatch",
-				reason: "session subject mismatch",
-			};
-		}
-		const signingInput = Buffer.from(`${hB64}.${pB64}`, "utf8");
-		const signature = Buffer.from(sB64, "base64url");
-		const badSignature = {
-			ok: false,
-			code: "bad-signature",
-			reason: "session token signature invalid",
-		} as const;
-		if (signature.toString("base64url") !== sB64) return badSignature;
-		if (header.alg === "HS256") {
-			const expected = createHmac("sha256", input.keys.hmacSecret)
-				.update(signingInput)
-				.digest();
-			const matches =
-				signature.length === expected.length &&
-				timingSafeEqual(signature, expected);
-			return matches ? { ok: true, claims } : badSignature;
-		}
-		if (header.alg === "ES256" && input.keys.privateKey) {
-			const matches = cryptoVerify(
-				"SHA256",
-				signingInput,
-				{
-					key: createPublicKey(input.keys.privateKey),
-					dsaEncoding: "ieee-p1363",
-				},
-				signature,
-			);
-			return matches ? { ok: true, claims } : badSignature;
-		}
+	const verified = verifyJws(input.token, sessionKeySet(input.keys), {
+		algorithms: ["HS256", "ES256"],
+	});
+	if (!verified.ok) {
+		const reason = verified.error.detail?.reason;
+		const code = isTokenRefusalReason(reason)
+			? REFUSAL_CODES[reason]
+			: "verify-error";
 		return {
 			ok: false,
-			code: "unsupported-alg",
-			reason: `unsupported session alg ${header.alg ?? "?"}`,
-		};
-	} catch (err) {
-		return {
-			ok: false,
-			code: "verify-error",
-			reason: err instanceof Error ? err.message : String(err),
+			code,
+			reason: `session token ${verified.error.message}`,
 		};
 	}
+	const claims = parseSessionClaims(verified.value.payload);
+	if (!claims) {
+		return { ok: false, code: "malformed", reason: "session token malformed" };
+	}
+	const now = input.now ?? Math.floor(Date.now() / 1000);
+	if (claims.exp < now) {
+		return { ok: false, code: "expired", reason: "session token expired" };
+	}
+	if (input.expectedEnv && claims.env !== input.expectedEnv) {
+		return {
+			ok: false,
+			code: "env-mismatch",
+			reason: "session env does not match gateway",
+		};
+	}
+	if (input.expectedSubject && claims.sub !== input.expectedSubject) {
+		return {
+			ok: false,
+			code: "subject-mismatch",
+			reason: "session subject mismatch",
+		};
+	}
+	return { ok: true, claims };
 }
 
 /** Protocol-specific framing of the same secretless session material. */

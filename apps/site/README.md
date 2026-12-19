@@ -244,6 +244,10 @@ it builds the Examples catalog, keeping the loaded app modules and catalogs of a
 number of repository roots per process. Turbo builds the provider packages those modules import
 before Astro renders the pages.
 
+Each Yard has one deploy source and one module. The catalog keeps a source or module
+listed twice with the same content once, and refuses two different ones for the same
+Yard. The app directory refuses any repeated example id.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec turbo run build --filter='@hobo/site...'  # writes apps/site/dist/
@@ -555,6 +559,8 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
+  (request paths resolve inside `dist/` through `resolveInside` from
+  `@hobo/core/contained-path`; an escaping path is a 404)
   (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
   download, checks that no host frame remains, then retries and expects one
   live host. It rejects any broker or provider request or HTTP 404 in the
@@ -564,11 +570,14 @@ Notes:
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
   them through their built `dist/`.
-- To provision webernetes/lakebed stations for the Pool, start the optional
-  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
-  explicitly select Webernetes or Lakebed. Deployment checks the configured
-  bridge directly. If that station fails, the browser station remains usable.
+- To provision webernetes/lakebed stations for the Pool, build the site, start
+  the optional local bridge with `pnpm --filter @hobo/site run examples:bridge`,
+  then open `http://127.0.0.1:8787/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  The bridge serves the built site itself and answers only same-origin loopback
+  requests through `guardLoopbackRequests` from `@hobo/core/loopback`, so another
+  site cannot drive it. Choose a multi-host preset and explicitly select
+  Webernetes or Lakebed. Deployment checks the configured bridge directly. If
+  that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
@@ -615,3 +624,5 @@ From a build with current evidence, run `pnpm -C apps/site exec node scripts/app
 Omit an unverified journey. Remove its evidence and reopen its tracking issue immediately after a regression, charge, data exposure, unhandled negative test or incomplete teardown. A revision change requires fresh evidence for that journey. Reviews expire after 30 UTC days. Automated sessions and fixture results do not count toward the five-person minimum. Cold-start timing, monthly cost, recovery time and reliability need independent evidence before making further claims.
 
 Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible four-of-five release and `unsat` for a counterexample to the arithmetic and safety rule. The abstract model treats evidence eligibility as an input. Package tests cover actual review selection, independent failure, duplicate participants and the safety rule over bounded cohorts. The gate checks recorded outcomes. It cannot authenticate human observations.
+
+Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.

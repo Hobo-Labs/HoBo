@@ -102,7 +102,9 @@ it("lists the problems when no served tool backs a widget", () => {
 
 it("asks for the desktop app when Claude offers no connectors", () => {
 	render(<Setup reason="no-mcp" />);
-	expect(screen.getByRole("heading", { name: "Connect HoBo" })).toBeTruthy();
+	expect(
+		screen.getByRole("heading", { name: "Open HoBo in Claude Desktop" }),
+	).toBeTruthy();
 	expect(screen.queryByRole("button")).toBeNull();
 });
 

@@ -146,7 +146,10 @@ describe("hobo ci usage", () => {
 					fetch: async (input, init) => {
 						const answer = await relay(input, init);
 						if (!String(input).includes("/usage")) return answer;
-						return Response.json({ ...(await answer.json()), sinceMs: 1e16 });
+						return Response.json({
+							...Object.fromEntries(Object.entries(await answer.json())),
+							sinceMs: 1e16,
+						});
 					},
 					commands: [CI_USAGE_COMMAND],
 				}),

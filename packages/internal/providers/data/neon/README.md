@@ -180,7 +180,8 @@ the bad case:
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
-  `SecretRef` and has no way to ask for the material.
+  `SecretRef` and has no way to ask for the material. Query parameters are
+  returned through `Object.fromEntries`, so a `__proto__` parameter stays data.
 - `endpointsFor` / `toDirectHost` produce `NeonEndpoints`, whose hosts are bare
   hostnames by construction, so no later code path has to remember to strip a
   scheme or userinfo.
@@ -292,6 +293,19 @@ The serializer has no public deterministic fallback.
 Fully offline; every fixture uses obviously fake values
 (`ep-fake-000000…aws.neon.tech`, password `REDACTED`).
 
+The claimable-database tests answer every `neon.new` request from
+`contracts/provider-neon-boundary.pact.json` through `@hobo/testing-core`
+`pactBackedTransport` (`neonApi` in `test/harness.ts`). A `PactLifecycle`
+picks which recorded interaction answers a read (unclaimed, claiming,
+claimed) or a create (created, ambiguous 500). Timeouts, dropped connections,
+429s and 5xx reads come from `chaosTransport` faults over the same pact, and
+each test fails if a request matched no interaction or broke its recorded
+path, headers or body. Only hostile bodies (a foreign database id, a moved
+project, an unknown status) and transport-guard cases (redirects, oversized
+bodies) use the hand-written stub. The managed Postgres tests
+(`test/managed-postgres.test.ts`) cover the Neon management API, which this
+pact does not describe, and still use an in-test transport.
+
 ```bash
 pnpm --filter @hobo/data-neon run build
 pnpm --filter @hobo/data-neon run test
@@ -311,6 +325,8 @@ The anonymous create API provides no server-side idempotency key. A production
 `IdempotencyStore` must implement atomic `claim(record)` and persist the claim before
 network I/O. Concurrent losers observe or refuse; they do not issue a second POST.
 The included in-memory store provides local CAS for tests and single-process use.
+A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
+instead of keeping the last.
 Ambiguous creates retain their intent. Reads honor `Retry-After` using the injected
 clock, and the fetch adapter uses core's streaming byte cap and total deadline.
 
