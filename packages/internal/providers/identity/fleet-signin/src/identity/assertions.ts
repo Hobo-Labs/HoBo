@@ -203,9 +203,9 @@ export function createIdentityAssertionVerifier(
 				return refused(refusalFor(verified.error.detail?.reason));
 			if (!isText(claims.sub) || claims.sub.length === 0)
 				return refused("the assertion has no subject");
-			const strings: Record<string, string> = {};
-			for (const [name, value] of Object.entries(claims))
-				strings[name] = claimText(value);
+			const strings: Record<string, string> = Object.fromEntries(
+				Object.entries(claims).map(([name, value]) => [name, claimText(value)]),
+			);
 			return {
 				ok: true,
 				value: {
