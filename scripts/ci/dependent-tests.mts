@@ -2424,9 +2424,13 @@ export function readRepo(base?: string): Repo {
 		readBase: (path: string) => {
 			if (!base) return undefined;
 			if (baseReads.has(path)) return baseReads.get(path);
-			const result = spawnSync("git", ["show", `${base}:${path}`], {
-				encoding: "utf8",
-			});
+			const result = spawnSync(
+				"git",
+				["show", "--end-of-options", `${base}:${path}`],
+				{
+					encoding: "utf8",
+				},
+			);
 			const content = result.status === 0 ? result.stdout : undefined;
 			baseReads.set(path, content);
 			return content;

@@ -21,7 +21,8 @@ function sha256File(path: string): string {
 	return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-function downloadJar(destination: string): void {
+function downloadJar(jarPath: string): void {
+	const destination = resolve(jarPath);
 	if (existsSync(destination) && sha256File(destination) === TLA_SHA256) return;
 	const result = spawnSync(
 		"curl",
