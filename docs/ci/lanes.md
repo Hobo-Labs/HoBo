@@ -786,6 +786,8 @@ Workspace shard batches share one prerequisite build even with a single test wor
 Each remaining shard runs against those build outputs with isolated scratch space
 and with Turbo test-result replay disabled. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
+A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
+elicitation eval is fenced with the MCP cold start and the owner ceremony.
 The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
 and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
 while the other runs, and takes the next unrelated command instead. Two engines on one runner
