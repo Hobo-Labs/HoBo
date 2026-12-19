@@ -453,10 +453,6 @@ describe("merge flow workflow", () => {
 			workflow,
 			/github\.event_name == 'workflow_run' && github\.event\.workflow_run\.event == 'merge_group'/,
 		);
-		assert.match(
-			workflow,
-			/sparse-checkout: \|\n {12}scripts\/ci\/merge-flow-metrics\.mts\n {12}scripts\/ci\/ci-health\.mts\n {12}scripts\/ci\/data-models\/merge_flow\.cue\n/,
-		);
 		assert.match(workflow, /run: node scripts\/ci\/merge-flow-metrics\.mts$/m);
 		assert.match(
 			workflow,

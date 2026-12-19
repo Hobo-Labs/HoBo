@@ -34,6 +34,17 @@ function inside(workspace: string, cwd: string): string {
 	return path;
 }
 
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
+	try {
+		process.kill(-pid, signal);
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
+			throw error;
+	}
+}
+
 export function createLocalDaggerConnection(
 	directory: string,
 	onResult?: (
@@ -45,21 +56,9 @@ export function createLocalDaggerConnection(
 	const active = new Map<number, Promise<void>>();
 	let closed = false;
 	async function stop(): Promise<void> {
-		for (const pid of active.keys()) {
-			try {
-				process.kill(-pid, "SIGTERM");
-			} catch {
-				/* group already stopped */
-			}
-		}
+		for (const pid of active.keys()) signalGroup(pid, "SIGTERM");
 		const hard = setTimeout(() => {
-			for (const pid of active.keys()) {
-				try {
-					process.kill(-pid, "SIGKILL");
-				} catch {
-					/* already stopped */
-				}
-			}
+			for (const pid of active.keys()) signalGroup(pid, "SIGKILL");
 		}, 1000);
 		try {
 			await Promise.all(active.values());

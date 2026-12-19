@@ -38,6 +38,7 @@ import {
 	IssuerBootstrapFailed,
 	IssuerBootstrapFailedEvent,
 	IssuerOrigin,
+	IssuerSessionInvalid,
 	NonEmptyReason,
 	NotWorkspaceOwner,
 	OnboardingStarted,
@@ -668,6 +669,73 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 						reason: NonEmptyReason.make("owner-signed-out-on-box-b"),
 					}),
 				),
+			),
+		);
+	});
+
+	it("revokes the session at the issuer again after the issuer refuses the first revoke", async () => {
+		const workspaceId = WorkspaceAuthId.make("ws-revoke-retry-1");
+		const sessionId = AuthSessionId.make("sess-revoke-retry-1");
+		const owner = PrincipalId.make("user:owner-revoke");
+		const boxId = BoxId.make("box-revoke-1");
+		const issuerOrigin = IssuerOrigin.make("https://auth.revoke.example");
+		const fingerprint = SigningKeyFingerprint.make(
+			"sha256:44444444444444444444444444444444",
+		);
+		const handleDigest = SessionHandleDigest.make(
+			"sha256:55555555555555555555555555555555",
+		);
+		const reason = NonEmptyReason.make("owner-signed-out");
+		const startMs = Date.parse("2026-08-01T00:00:00.000Z");
+		const session = AuthSession.ref(sessionId);
+		const revoke = { workspaceId, issuerOrigin, handleDigest, reason };
+
+		await Effect.runPromise(
+			story(
+				Story.clock(startMs),
+				Story.given(
+					session,
+					new AuthSessionEstablished({
+						workspaceId,
+						principalId: owner,
+						issuerOrigin,
+						handleDigest,
+						signingKeyFingerprint: fingerprint,
+						boxId,
+						issuedAtMs: EpochMs.make(startMs),
+						expiresAtMs: EpochMs.make(startMs + 3_600_000),
+						allowCrossBoxReuse: false,
+					}),
+				),
+				Story.provide(CurrentAuthActor, ownerActor(owner)),
+				Story.when(new RevokeAuthSession({ aggregateId: session.id, reason })),
+				Story.then(
+					session,
+					new AuthSessionRevoked({
+						...revoke,
+						revokedAtMs: EpochMs.make(startMs),
+					}),
+				),
+				Story.call(BetterAuthIssuerPort.revokeSessionHandle, revoke),
+				Story.fail(
+					BetterAuthIssuerPort.revokeSessionHandle,
+					new IssuerSessionInvalid({
+						handleDigest,
+						reason: NonEmptyReason.make(
+							"Better Auth sign-out returned HTTP 503",
+						),
+					}),
+				),
+				Story.advance("1 second"),
+				Story.call(BetterAuthIssuerPort.revokeSessionHandle, revoke),
+				Story.succeed(BetterAuthIssuerPort.revokeSessionHandle, {
+					revoked: false,
+				}),
+				Story.advance("2 seconds"),
+				Story.call(BetterAuthIssuerPort.revokeSessionHandle, revoke),
+				Story.succeed(BetterAuthIssuerPort.revokeSessionHandle, {
+					revoked: true,
+				}),
 			),
 		);
 	});

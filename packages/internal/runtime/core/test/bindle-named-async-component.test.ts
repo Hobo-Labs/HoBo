@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { repoPath } from "@hobo/repo-root";
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
 import { expect, it } from "vitest";
-import { renderNamedBindleImports } from "../../wit/src/named-bindings.js";
 
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));

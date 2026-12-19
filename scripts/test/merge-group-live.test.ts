@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,7 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	type GitHubGet,
 	type GitHubResponse,
+	LIVENESS_ENDS,
+	livenessEnd,
 	livenessExitCode,
+	livenessMessage,
+	type MergeGroupLiveness,
 	member,
 	mergeGroupBase,
 	mergeGroupLiveness,
@@ -151,6 +155,49 @@ describe("merge-group liveness", () => {
 	});
 });
 
+const everyKind = {
+	"not-merge-group": { kind: "not-merge-group" },
+	live: { kind: "live", ref },
+	landed: { kind: "landed", ref, base: "main" },
+	unknown: { kind: "unknown", ref, reason: "HTTP 502" },
+	"left-queue": { kind: "left-queue", ref },
+	superseded: { kind: "superseded", ref, queueSha: sha },
+} as const satisfies Record<MergeGroupLiveness["kind"], MergeGroupLiveness>;
+
+describe("merge-group liveness decision", () => {
+	it("maps each queue state to how the job ends", () => {
+		expect(
+			Object.fromEntries(
+				Object.values(everyKind).map((liveness) => [
+					liveness.kind,
+					livenessEnd(liveness),
+				]),
+			),
+		).toEqual({
+			"not-merge-group": "continue",
+			live: "continue",
+			landed: "continue",
+			unknown: "continue",
+			"left-queue": "gates-nothing",
+			superseded: "gates-nothing",
+		});
+		expect(Object.keys(LIVENESS_ENDS).sort()).toEqual(
+			Object.keys(everyKind).sort(),
+		);
+	});
+
+	it("never reports a run that gates nothing as an error", () => {
+		for (const liveness of Object.values(everyKind)) {
+			const message = livenessMessage(liveness, sha) ?? "";
+			expect(message.startsWith("::error")).toBe(false);
+			if (livenessEnd(liveness) === "gates-nothing") {
+				expect(livenessExitCode(liveness)).toBe(STALE_EXIT_CODE);
+				expect(message).toMatch(/^::notice title=/u);
+			} else expect(livenessExitCode(liveness)).toBe(0);
+		}
+	});
+});
+
 describe("merge-group liveness step", () => {
 	let server: Server;
 	let apiUrl = "";
@@ -180,21 +227,31 @@ describe("merge-group liveness step", () => {
 		await new Promise<void>((done) => server.close(() => done()));
 	});
 
-	const step = (overrides: Record<string, string>) =>
-		run(bash, [wrapper], {
-			env: {
-				PATH: process.env.PATH,
-				...env,
-				GITHUB_API_URL: apiUrl,
-				...overrides,
-			},
-		}).then(
-			(result) => ({ code: 0, stdout: result.stdout }),
-			(error: { code: number; stdout: string }) => ({
-				code: error.code,
-				stdout: error.stdout,
-			}),
-		);
+	const step = async (overrides: Record<string, string>) => {
+		const dir = mkdtempSync(join(tmpdir(), "merge-group-live-output-"));
+		const output = join(dir, "output");
+		writeFileSync(output, "");
+		try {
+			const result = await run(bash, [wrapper], {
+				env: {
+					PATH: process.env.PATH,
+					...env,
+					GITHUB_API_URL: apiUrl,
+					GITHUB_OUTPUT: output,
+					...overrides,
+				},
+			}).then(
+				(done) => ({ code: 0, stdout: done.stdout }),
+				(error: { code: number; stdout: string }) => ({
+					code: error.code,
+					stdout: error.stdout,
+				}),
+			);
+			return { ...result, output: readFileSync(output, "utf8") };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
 	const path =
 		"/repos/Hobo-Labs/HoBo/git/ref/heads/gh-readonly-queue/main/pr-2598-3474ceb3c8de5f01e3f2462c194a6aa90d207973";
 
@@ -203,18 +260,32 @@ describe("merge-group liveness step", () => {
 		const result = await step({});
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("is still queued");
+		expect(result.output).toBe("");
 		expect(seen.at(-1)).toEqual({ url: path, authorization: "Bearer token" });
 	});
 
-	it("fails an evicted group's job", async () => {
+	it("ends an evicted or rebuilt group's step without failing and tells the job it gates nothing", async () => {
 		statuses.delete(path);
 		statuses.set(`/repos/Hobo-Labs/HoBo/compare/main...${sha}`, {
 			status: 200,
 			body: JSON.stringify({ status: "ahead" }),
 		});
-		const result = await step({});
-		expect(result.code).toBe(1);
-		expect(result.stdout).toContain("::error::Merge group");
+		const evicted = await step({});
+		expect(evicted.code).toBe(0);
+		expect(evicted.stdout).toContain(
+			"::notice title=Merge group left the queue::",
+		);
+		expect(evicted.output).toBe("gates-nothing=true\n");
+		statuses.set(path, {
+			status: 200,
+			body: refBody("69c502d97f23fa3a5d17f9230f0d56803a51c7a2"),
+		});
+		const rebuilt = await step({});
+		expect(rebuilt.code).toBe(0);
+		expect(rebuilt.stdout).toContain(
+			"::notice title=Merge group was rebuilt::",
+		);
+		expect(rebuilt.output).toBe("gates-nothing=true\n");
 	});
 
 	it("warns and continues when GitHub does not answer", async () => {

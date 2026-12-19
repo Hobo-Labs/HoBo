@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { IacProgram } from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createVercelClient,
 	createVercelDeployProvider,
@@ -260,29 +260,24 @@ describe("selectIacProvider env-gated selection (fallback intact)", () => {
 	};
 	const { fetch } = mockFetch({ id: "d", url: "d.vercel.app" });
 
-	let savedToken: string | undefined;
 	afterEach(() => {
-		if (savedToken === undefined) delete process.env.VERCEL_TOKEN;
-		else process.env.VERCEL_TOKEN = savedToken;
+		vi.unstubAllEnvs();
 	});
 
 	it("ignores a real VERCEL_TOKEN in the process environment: secrets come from the store", () => {
-		savedToken = process.env.VERCEL_TOKEN;
-		process.env.VERCEL_TOKEN = "tok_from_env";
+		vi.stubEnv("VERCEL_TOKEN", "tok_from_env");
 		const provider = selectIacProvider({ ...pulumiDeps, vercelFetch: fetch });
 		expect(provider.id).toMatch(/^pulumi-backed:/);
 	});
 
 	it("keeps an OpenSesame surrogate in the process environment: only its proxy redeems it", () => {
-		savedToken = process.env.VERCEL_TOKEN;
-		process.env.VERCEL_TOKEN = `osr_${"0".repeat(32)}`;
+		vi.stubEnv("VERCEL_TOKEN", `osr_${"0".repeat(32)}`);
 		const provider = selectIacProvider({ ...pulumiDeps, vercelFetch: fetch });
 		expect(provider.id).toMatch(/^resolver-backed:/);
 	});
 
 	it("falls back to the in-memory Pulumi-backed provider when VERCEL_TOKEN is absent", () => {
-		savedToken = process.env.VERCEL_TOKEN;
-		delete process.env.VERCEL_TOKEN;
+		vi.stubEnv("VERCEL_TOKEN", undefined);
 		const provider = selectIacProvider(pulumiDeps);
 		expect(provider.id).toMatch(/^pulumi-backed:/);
 	});

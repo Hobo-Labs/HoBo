@@ -53,18 +53,14 @@ describe("push-ci-runner-image-ghcr", () => {
 		assert.equal(tagged, "hobo-ci-worker:vdeadbeefcafe");
 	});
 
-	it("skips push cleanly without a GHCR token", () => {
+	it("skips push cleanly without the job token", () => {
 		const priorToken = process.env.GITHUB_TOKEN;
-		const priorGhcr = process.env.GHCR_TOKEN;
 		delete process.env.GITHUB_TOKEN;
-		delete process.env.GHCR_TOKEN;
 		try {
 			assert.equal(pushCiRunnerImageGhcr(), 0);
 		} finally {
 			if (priorToken === undefined) delete process.env.GITHUB_TOKEN;
 			else process.env.GITHUB_TOKEN = priorToken;
-			if (priorGhcr === undefined) delete process.env.GHCR_TOKEN;
-			else process.env.GHCR_TOKEN = priorGhcr;
 		}
 		const script = join(root, "scripts/ci/push-ci-runner-image-ghcr.mts");
 		const result = spawnSync(process.execPath, ["--no-warnings", script], {

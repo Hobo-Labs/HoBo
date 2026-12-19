@@ -6,6 +6,8 @@ Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Work
 
 [Configured Cloudflare Yard](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Alchemy Cloudflare mappings and Worker runtime
 
 This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Yards use. `@hobo/yard-cloudflare/mappers` provides `cloudflareBindleMappers`; `@hobo/yard-cloudflare/runtime`, `/kv` and `/r2` provide the Worker runtime and the opt-in storage adapters.

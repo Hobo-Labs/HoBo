@@ -302,6 +302,13 @@ const allJobs: readonly WorkflowJob[] = [
 	...workflowJobs.filter((job) => job !== laneJob),
 	...laneJobs,
 ];
+function needsDocker(job: WorkflowJob): boolean {
+	return (
+		NEEDS_DOCKER.test(expanded(job.body)) &&
+		!Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`)
+	);
+}
+
 const dockerJobs = allJobs.filter(
 	(job) =>
 		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
@@ -445,13 +452,11 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("routes Docker-dependent jobs through dashboard defaults or a GitHub-hosted relay", () => {
+	it("routes Docker-dependent jobs through a relay that asks for a GitHub-hosted image no box pool registers", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&
-				((job.mintsToken && relayOf(job) === undefined) ||
-					(NEEDS_DOCKER.test(expanded(job.body)) &&
-						!Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`))),
+				((job.mintsToken && relayOf(job) === undefined) || needsDocker(job)),
 		);
 		const minting = allJobs
 			.filter((job) => job.mintsToken)
@@ -492,11 +497,11 @@ describe("local pool and Docker-dependent jobs", () => {
 						)
 					)
 						return true;
+					const image = hostedRelayImage(request);
+					if (needsDocker(job))
+						return image === undefined || boxLabels.has(image);
 					if (!/^ {4}with:/mu.test(request.body)) return false;
 					if (/^ {6}os: linux$/mu.test(request.body)) return false;
-					const image = hostedRelayImage(request);
-					if (image === undefined && /^ {6}os: linux$/mu.test(request.body))
-						return false;
 					return image === undefined || boxLabels.has(image);
 				})
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
