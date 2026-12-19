@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { digest, relay } from "../worker.js";
-import { customEndpoint, providers } from "./catalog.js";
+import {
+	customEndpoint,
+	offerLifetime,
+	offersFresh,
+	providers,
+} from "./catalog.js";
 import {
 	loadOffers,
 	priceQuestion,
@@ -39,7 +44,7 @@ const answer = (model: string) => ({
 	usage: { prompt_tokens: 12, completion_tokens: 2 },
 });
 const message = {
-	model: "claude-haiku-4-5-20251001",
+	model: "claude-haiku-5-5",
 	content: [{ type: "text", text: "Pear" }],
 	usage: { input_tokens: 15, output_tokens: 3 },
 };
@@ -66,8 +71,8 @@ function service(...replies: Response[]) {
 describe("HoBo model and provider routing", () => {
 	it.each([
 		[0, "OpenRouter"],
-		[0.05, "OpenAI"],
-		[0.2, "Anthropic"],
+		[0.008, "OpenRouter"],
+		[0.01, "Anthropic"],
 	] as const)(
 		"estimates within %s cents without sending keys or a prompt",
 		async (cents, provider) => {
@@ -91,12 +96,12 @@ describe("HoBo model and provider routing", () => {
 			...input,
 			policy: { routes: [claude] },
 			prompt: "🍐",
-			cents: 0.09,
+			cents: 0.009,
 		};
 		const { plan, maxCents } = await priceQuestion(limited);
 		expect(plan.inputTokens).toBe(260);
-		expect(maxCents).toBeCloseTo(0.09);
-		await expect(priceQuestion({ ...limited, cents: 0.0899 })).rejects.toThrow(
+		expect(maxCents).toBeCloseTo(0.009);
+		await expect(priceQuestion({ ...limited, cents: 0.0089 })).rejects.toThrow(
 			/No model fits/,
 		);
 	});
@@ -110,20 +115,82 @@ describe("HoBo model and provider routing", () => {
 		const req = api.posts[0];
 		expect(req?.url).toBe("https://api.anthropic.com/v1/messages");
 		expect(req?.headers.get("x-api-key")).toBe(keys.anthropic);
-		expect(req?.headers.get("anthropic-version")).toBe("2023-06-01");
+		expect(req?.headers.get("anthropic-version")).toBe("2026-10-21");
 		expect(req?.headers.has("authorization")).toBe(false);
 		expect(await req?.json()).toEqual({
 			model: anthropic.initial,
-			max_tokens: 128,
 			messages: [{ role: "user", content: input.prompt }],
+			thinking: { type: "disabled" },
+			output_config: { effort: "low" },
+			max_tokens: 128,
 		});
 		expect(result).toMatchObject({
 			answer: "Pear",
 			model: anthropic.initial,
 			provider: "Anthropic",
 			estimated: true,
-			costCents: 0.003,
+			costCents: 0.0003,
 		});
+	});
+	it("keeps each current Claude model's thinking within the short answer limit", async () => {
+		for (const [id, fields] of [
+			[
+				"claude-sonnet-5-5",
+				{
+					thinking: { type: "between_tools" },
+					output_config: { effort: "low" },
+					max_tokens: 128,
+				},
+			],
+			[
+				"claude-opus-5-5",
+				{ output_config: { effort: "low" }, max_tokens: 1024 },
+			],
+		] as const) {
+			const api = service(Response.json({ ...message, model: id }));
+			await runGateway(
+				{
+					...input,
+					cents: 5,
+					keys: { anthropic: keys.anthropic },
+					policy: { routes: [{ tag: "anthropic", id }] },
+				},
+				api.fetcher,
+			);
+			expect(await api.posts[0]?.json()).toMatchObject(fields);
+		}
+	});
+	it("reserves Opus 5.5's larger output limit in its cost estimate", async () => {
+		const opus = {
+			...input,
+			policy: { routes: [{ tag: "anthropic", id: "claude-opus-5-5" }] },
+		};
+		const { maxCents } = await priceQuestion({ ...opus, cents: 2.16 });
+		expect(maxCents).toBeCloseTo(2.1556);
+		await expect(priceQuestion({ ...opus, cents: 2.15 })).rejects.toThrow(
+			/No model fits/,
+		);
+	});
+	it("reports a Claude refusal or an answer cut off by the token limit", async () => {
+		for (const [reply, error] of [
+			[{ ...message, content: [], stop_reason: "refusal" }, /declined/],
+			[
+				{
+					...message,
+					content: [{ type: "thinking", thinking: "" }],
+					stop_reason: "max_tokens",
+				},
+				/token limit/,
+			],
+		] as const) {
+			const api = service(Response.json(reply));
+			await expect(
+				runGateway(
+					{ ...input, keys: { anthropic: keys.anthropic } },
+					api.fetcher,
+				),
+			).rejects.toThrow(error);
+		}
 	});
 	it("uses a selected non-default OpenAI model with no gateway requests", async () => {
 		const api = service(Response.json(answer("gpt-4.1-nano-2025-04-14")));
@@ -186,7 +253,7 @@ describe("HoBo model and provider routing", () => {
 		},
 	);
 	it("routes by price only across selected, connected providers", async () => {
-		const api = service(Response.json(answer(openai.initial)));
+		const api = service(Response.json(message));
 		const result = await runGateway(
 			{
 				...input,
@@ -195,7 +262,7 @@ describe("HoBo model and provider routing", () => {
 			},
 			api.fetcher,
 		);
-		expect(result.provider).toBe("OpenAI");
+		expect(result.provider).toBe("Anthropic");
 		expect(api.posts).toHaveLength(1);
 		expect(api.lookups).toHaveLength(0);
 	});
@@ -295,6 +362,64 @@ describe("HoBo model and provider routing", () => {
 			["openrouter"],
 		);
 		expect(list).toEqual([]);
+	});
+	it("reuses a fetched model list for one minute, never an empty one", async () => {
+		vi.useFakeTimers();
+		try {
+			let gets = 0;
+			let up = false;
+			const fetcher = async () => {
+				gets++;
+				return up
+					? Response.json({ data: [catalog(router.initial, true)] })
+					: new Response(null, { status: 503 });
+			};
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual([]);
+			up = true;
+			const first = await loadOffers(fetcher, ["openrouter"]);
+			expect(first.map((o) => o.id)).toEqual([router.initial]);
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual(first);
+			expect(gets).toBe(2);
+			vi.advanceTimersByTime(offerLifetime);
+			await loadOffers(fetcher, ["openrouter"]);
+			expect(gets).toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("fetches a model list again once the clock moves back past its fetch", async () => {
+		vi.useFakeTimers();
+		try {
+			let gets = 0;
+			const fetcher = async () => {
+				gets++;
+				return Response.json({ data: [catalog(router.initial, true)] });
+			};
+			vi.setSystemTime(Date.UTC(2026, 0, 1, 12));
+			await loadOffers(fetcher, ["openrouter"]);
+			vi.setSystemTime(Date.UTC(2026, 0, 1, 11));
+			await loadOffers(fetcher, ["openrouter"]);
+			expect(gets).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("holds a model list fresh for less than its lifetime and never from the future", () => {
+		const now = Date.UTC(2026, 0, 1);
+		expect(offersFresh(now, now)).toBe(true);
+		expect(offersFresh(now - offerLifetime + 1, now)).toBe(true);
+		expect(offersFresh(now - offerLifetime, now)).toBe(false);
+		expect(offersFresh(now + 1, now)).toBe(false);
+		expect(offersFresh(0, now)).toBe(false);
+	});
+	it("prices a sent question from a fresh model list, not a reused one", async () => {
+		const api = service(
+			Response.json({ ...answer(vercel.initial), usage: { cost: 0 } }),
+		);
+		const only = { ...input, keys: { vercel: keys.vercel } };
+		await loadOffers(api.fetcher, ["vercel"]);
+		await runGateway(only, api.fetcher);
+		expect(api.lookups).toHaveLength(2);
 	});
 	it("restricts custom endpoints to explicit local or HTTPS browser connections", () => {
 		expect(customEndpoint("openai", "http://127.0.0.1:11434/v1")).toBe(

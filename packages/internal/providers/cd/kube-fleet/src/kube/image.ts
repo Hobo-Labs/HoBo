@@ -269,7 +269,7 @@ async function member(
 			for (const item of result.items) {
 				if (
 					!isJsonObject(item) ||
-					item.kind !== kind ||
+					(item.kind !== undefined && item.kind !== kind) ||
 					objectAt(item, "metadata").namespace !== change.namespace
 				)
 					invalid();

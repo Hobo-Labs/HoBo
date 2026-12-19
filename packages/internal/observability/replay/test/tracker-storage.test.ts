@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -153,6 +153,69 @@ describe("tracker + dual fixtures", () => {
 			expect(await fixtures.index.listChunks(tracker.sessionId)).toEqual([
 				chunk,
 			]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses filesystem blob refs that leave the blob directory", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-replay-traversal-"));
+		try {
+			const fixtures = createFilesystemDualFixtures(join(dir, "store"));
+			mkdirSync(join(dir, "outside"));
+			writeFileSync(
+				join(dir, "outside", "secret.json"),
+				JSON.stringify([{ type: 3, timestamp: 1, data: { leaked: true } }]),
+			);
+			expect(
+				await fixtures.blobs.get("fs:../../outside/secret.json"),
+			).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("erasing a filesystem session removes its chunks and unshared blobs", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-replay-erase-"));
+		try {
+			const service = createReplayService({ rootDir: dir });
+			const record = async (
+				seedEvents: { type: number; timestamp: number; data: object }[],
+			) => {
+				const tracker = service.startRecording({ seedEvents });
+				await tracker.flush();
+				await tracker.stop();
+				return tracker.sessionId;
+			};
+			const refsOf = async (sessionId: string) =>
+				(await service.store.index.listChunks(sessionId)).map(
+					(chunk) => chunk.blobRef,
+				);
+			const shared = [{ type: 2, timestamp: 1, data: { tagName: "html" } }];
+			const uniqueId = await record([
+				{ type: 3, timestamp: 2, data: { text: "erase-me" } },
+			]);
+			const sharedId = await record(shared);
+			const keptId = await record(shared);
+			const uniqueRefs = await refsOf(uniqueId);
+			expect(uniqueRefs).toHaveLength(1);
+			expect(await refsOf(sharedId)).toEqual(await refsOf(keptId));
+
+			expect((await service.erase(uniqueId))?.status).toBe("erased");
+			await service.erase(sharedId);
+			expect(await service.store.index.get(uniqueId)).toMatchObject({
+				status: "erased",
+				chunkCount: 0,
+				totalBytes: 0,
+			});
+			expect(await refsOf(uniqueId)).toEqual([]);
+			expect(await refsOf(sharedId)).toEqual([]);
+			for (const ref of uniqueRefs) {
+				expect(await service.store.blobs.get(ref)).toBeUndefined();
+			}
+			const kept = await service.open(keptId);
+			assert(kept.ok);
+			expect(kept.payload.events).toEqual(shared);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

@@ -972,6 +972,7 @@ export function createProductionHostingProviderCatalog(
 				});
 				break;
 			case "digitalocean":
+				if (entry.spacesLease) extras.push(entry.spacesLease);
 				registry = digitaloceanResolverRegistry({
 					...entry.options,
 					resolveCredential: pinnedCredential(entry.lease),
@@ -983,6 +984,7 @@ export function createProductionHostingProviderCatalog(
 			case "hetzner": {
 				const boxPasswords = new Map(entry.storageBoxPasswordLeases);
 				extras.push(...boxPasswords.values());
+				if (entry.objectStorageLease) extras.push(entry.objectStorageLease);
 				registry = hetznerResolverRegistry({
 					...entry.options,
 					resolveCredential: pinnedCredential(entry.lease),
@@ -1076,6 +1078,7 @@ export function createProductionHostingProviderCatalog(
 				break;
 			}
 			case "github": {
+				if (entry.deploymentOidcLease) extras.push(entry.deploymentOidcLease);
 				const githubOptions = {
 					...entry.options,
 					api: Object.freeze({ ...entry.options.api }),
@@ -1182,19 +1185,7 @@ export function createProductionHostingProviderCatalog(
 		);
 		// Keep the primary material snapshot captured above. Secondary credentials
 		// have independent enrollment proofs and must share the approved account.
-		const secondary = [
-			...extras,
-			...(entry.providerId === "digitalocean" && entry.spacesLease
-				? [entry.spacesLease]
-				: []),
-			...(entry.providerId === "hetzner" && entry.objectStorageLease
-				? [entry.objectStorageLease]
-				: []),
-			...(entry.providerId === "github" && entry.deploymentOidcLease
-				? [entry.deploymentOidcLease]
-				: []),
-		];
-		for (const item of secondary)
+		for (const item of extras)
 			if (
 				item.binding.tenantId !== lease.binding.tenantId ||
 				item.binding.providerId !== lease.binding.providerId ||
@@ -1261,7 +1252,7 @@ export function createProductionHostingProviderCatalog(
 					throw new Error("provider scope is not an explicit catalog alias");
 				const normalized = { ...input, providerId: nativeId };
 				await lease.verifyCredentialScope(normalized);
-				for (const item of secondary)
+				for (const item of extras)
 					await item.verifyCredentialScope({
 						...normalized,
 						credentialRef: item.credentialRef,
