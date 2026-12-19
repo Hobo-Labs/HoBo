@@ -11,6 +11,7 @@ import {
 	arithmetic,
 	invoiceBand,
 	packageInvoice,
+	recordMatches,
 	sum,
 } from "./terms.mts";
 import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
@@ -490,13 +491,15 @@ const finished = captured("finished"),
 	deleted = captured("deleted");
 ok(finished === "state === funded" || finished === "state !== funded");
 ok(deleted === "key" || deleted === "state");
+const rowLimit = workGuard("pendingLimit", "(+ work pending)");
+const rewardLimit = workGuard("rewardLimit", "(+ work pending rewards)");
 const purchase = read("Purchase.smt2").replace(
 	"; executable",
 	`
 (define-fun advanceStage () Bool (and successor (<= thresholdNext impl_history)))
 (define-fun replaceWallet () Bool (or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace))
 (define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
-(define-fun stop () Bool (or ${workGuard("pendingLimit", "(+ work pending)")} ${workGuard("rewardLimit", "(+ work pending rewards)")}))`,
+(define-fun stop () Bool (or ${rowLimit} ${rewardLimit}))`,
 );
 function literal(name: string, big: boolean) {
 	const text = captured(name);
@@ -632,6 +635,8 @@ console.log(
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
+const grantTerms = new Map(admissionTerms);
+grantTerms.set("credit", invoiceTerm("credit"));
 for (const [name, witnesses] of [
 	["ComparisonAdmission", 5],
 	["TariffAdmission", 3],
@@ -1391,4 +1396,365 @@ ok(bundles && bundlePattern);
 bind(bundlePattern, bundles, new Map());
 console.log(
 	"Progressive purchase receipts preserve discounted cash, active reward balances and reward presence",
+);
+bind(
+	parse(`let left=100000;
+const ids = new Set();
+for(const b of o.bundles ?? []){
+ guard?.("duplicate bundle",ids.has(b.id),String(ids.has(b.id)));
+ ids.add(b.id);
+ guard?.("invalid bundle schedule",b.purchased>b.limit||b.stages[0].after!==0,\`(or (> \${b.purchased} \${b.limit}) (distinct \${b.stages[0].after} 0))\`);
+ guard?.("purchase thresholds must increase", b.stages.some((stage,i)=>stage.after<=(b.stages[i-1]?.after??-1)),any(b.stages.slice(1).map((s,i)=>\`(<= \${s.after} \${b.stages[i]?.after??0})\`)));
+ if(!window(b))continue;
+ let pending=[...frontier.values()].filter(unpaid);
+ let index=0;
+ for(let prior=b.purchased;pending.length&&prior<b.limit;prior++){
+ left-=pending.length;
+ if(left<0)return "incomplete";
+ while((b.stages[index+1]?.after??Infinity)<=prior)index++;
+ const stage=b.stages[index];ok(stage);
+ left-=stage.rewards.length;
+ if(left<0)return "incomplete";
+ const credits=grants(stage.rewards);
+ pending=pending.map((row)=>{
+ const target=reduce(row,credits);
+ frontier.set(identity(target),target);
+ return target;
+ }).filter(unpaid);
+ }
+}
+return [...frontier.values()].some((row)=>!unpaid(row))?"funded":"short";`),
+	parse(
+		fragment
+			.slice(begin + 6)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const advance = purchase
+	.split("\n")
+	.find((line) => line.startsWith("(define-fun advanceStage "));
+ok(advance);
+const workReplay = read("WorkReplay.smt2")
+	.replace("@limit", invoiceTerm("limit"))
+	.replace("@history", invoiceTerm("history"))
+	.replace(
+		"@guards",
+		[
+			advance,
+			stop,
+			`(define-fun rowLimit () Bool ${rowLimit})`,
+			`(define-fun rewardLimit () Bool ${rewardLimit})`,
+		].join("\n"),
+	);
+
+strictEqual(verifyFold(workReplay), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< historyCount cap)", "(<= historyCount cap)"],
+	["(<= thresholdNext historyCount)", "(< thresholdNext historyCount)"],
+	["(- left pending)", "left"],
+	["(- afterRows rewards)", "afterRows"],
+	["(< afterRows 0)", "(<= afterRows 0)"],
+	["(< afterGrants 0)", "(<= afterGrants 0)"],
+	["(ite rowLimit 1", "(ite rowLimit 2"],
+	["(ite rewardLimit 2", "(ite rewardLimit 3"],
+	["(+ bought (- count 1))", "(+ bought count)"],
+] as const)
+	strictEqual(
+		verifyFold(workReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled funding and replay agree on the first work cutoff before stage selection or credit issuance",
+);
+bind(
+	parse(`function window(w){
+guard?.("empty pricing window",(w.starts??0)>=(w.expires??4294967296),\`(<= \${w.expires??4294967296} \${w.starts??0})\`);
+return windowAt(w,r.at);
+}
+function grants(list=[],out=new Map()){
+for(const g of list){
+guard?.("cash cannot be issued as a grant",g.asset==="cash",String(g.asset==="cash"));
+if(window(g))out.set(g.asset,add(out.get(g.asset)??zero,amount(g.amount)));
+}
+return out;
+}
+const balances=grants(o.balances);
+grants(o.reserves,needs);`),
+	parse(
+		fragment
+			.slice(0, begin)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const helpers = parse(
+	ts.transpileModule(read("terms.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+for (const [name, pattern] of [
+	[
+		"windowAt",
+		"export function windowAt(w,time){return time >= (w.starts ?? 0) && time < (w.expires ?? Infinity);}",
+	],
+	[
+		"any",
+		`export function any(conditions){return \`(or false \${conditions.join(" ")})\`;}`,
+	],
+] as const) {
+	const source = helpers.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+	);
+	ok(source);
+	bind(parse(pattern), parse(source.getText()), new Map());
+}
+const grantReplay = read("GrantReplay.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	},
+);
+strictEqual(verifyFold(grantReplay), `sat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(>= start end)", "(> start end)"],
+	["(< at end)", "(<= at end)"],
+	["(or badPrefix (and", "(or false (and"],
+	["(<= current previous)", "(< current previous)"],
+	["(ite seen 1", "(ite seen 2"],
+	["(ite cashAsset 1", "(ite cashAsset 2"],
+	["(or present (= grant 3))", "(or present (> value 0))"],
+	["(+ wallet value)", "wallet"],
+] as const)
+	strictEqual(
+		verifyFold(grantReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled wallet and replay agree on bundle errors, grant windows and zero-value presence",
+);
+const exhausted = replay.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "exhausted",
+);
+ok(exhausted);
+bind(
+	parse(`export function exhausted(r,o,usage,p){
+const needs=new Map();
+for(const item of r.usage){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+ok(rate);
+if(rate.settlement==="cash")continue;
+const q=convertUnits(item.quantity,item.unit,rate.unit);
+ok(q);
+let v=incrementalRate(rate,amount(q));
+for(const a of rate.adjustments??[]){
+if(!windowAt(a,r.at))continue;
+if(a.dimension!==undefined){
+const measured=r.usage.find((u)=>u.dimension===a.dimension);
+ok(measured&&a.threshold!==undefined);
+if(cmp(amount(measured.quantity),amount(a.threshold))<0)continue;
+}
+v=max(amount(a.minimum),sub(mul(v,amount(a.factor)),amount(a.deduction)));
+if(a.maximum!==undefined)v=min(v,amount(a.maximum));
+}
+needs.set(rate.settlement,add(needs.get(rate.settlement)??zero,v));
+}
+for(const [asset,value] of usage){
+const n=needs.get(asset);ok(n);
+p.check("funding replay demand",\`(not \${equal(value,decimal(fmt(n)))})\`,"unsat");
+}
+return replayWallet(r,o,needs)==="incomplete";
+}`),
+	parse(exhausted.getText()),
+	new Map(),
+);
+const fundingGate = parse(`
+const negative=any(Array.from(usage.values(),(x)=>\`(< \${x} 0)\`));
+if(result.status==="credit-refund-unsupported"){
+p.check("credit refund",negative,"sat");
+return p.prove();
+}
+ok(result.status==="estimated"||result.status==="insufficient-credits"||result.status==="incomplete");
+p.check("unexpected credit refund",negative,"unsat");
+strictEqual(exhausted(r,o,usage,p),result.status==="incomplete");`);
+for (const [i, stmt] of fundingGate.statements.entries()) {
+	const actual = verifier.body.statements[linePattern.statements.length + i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const invoicePlus = helpers.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "plus",
+);
+ok(invoicePlus);
+bind(
+	parse(
+		'export function plus(table,key,delta){table.set(key,sum([table.get(key)??"0.0",delta]));}',
+	),
+	parse(invoicePlus.getText()),
+	new Map(),
+);
+const refund = grantTerms.get("refund");
+ok(refund);
+const demand =
+	invoiceReplay.slice(0, invoiceReplay.indexOf("(push)")) +
+	read("DemandReplay.smt2")
+		.replace("@credit", invoiceTerm("credit"))
+		.replace("@refund", refund)
+		.replace("@invoice", sum(["oldInvoice", "replay"]));
+strictEqual(verifyFold(demand), `unsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(< measured threshold)", "(<= measured threshold)"],
+	["(smaller lowered high)", "lowered"],
+	[
+		"(larger low (- (* concrete factor) deduction))",
+		"(- (* concrete factor) deduction)",
+	],
+	["(+ oldReplay recomputed)", "recomputed"],
+	["(+ 0.0 oldInvoice replay)", "oldInvoice"],
+	["(or replayHas touched)", "replayHas"],
+	["(< afterInvoice 0)", "(<= afterInvoice 0)"],
+	["(or negative (and", "(or false (and"],
+	["(ite touched (+ oldReplay", "(ite true (+ oldReplay"],
+] as const)
+	strictEqual(verifyFold(demand.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Funding replay preserves signed settlement balances, presence and final refund decisions",
+);
+const reportVerifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyReport",
+);
+ok(reportVerifier);
+bind(
+	parse(`function verifyReport(r,report){
+deepStrictEqual(report.map((x)=>x.id).sort(),r.offers.map((x)=>x.id).sort());
+let checks=0;
+const p=problem();
+for(const [i,result] of report.entries()){
+ const o=r.offers.find((x)=>x.id===result.id);
+ ok(o);
+ checks+=verifyOffer(r,o,result);
+ const prev=report[i-1];
+ if(!prev)continue;
+ if(prev.status==="estimated"&&result.status==="estimated"){
+ p.check("offer ordering",\`(\${prev.id<result.id?"<=":"<"} \${decimal(prev.cash)} \${decimal(result.cash)})\`,"sat");
+ }else if(prev.status!=="estimated")ok(result.status!=="estimated"&&prev.id<result.id);
+}
+return checks+p.prove();
+}`),
+	parse(reportVerifier.getText()),
+	new Map(),
+);
+const orderReplay =
+	providerOrder.slice(0, providerOrder.indexOf("(check-sat)")) +
+	read("OrderReplay.smt2");
+const pairs = (input: string) => run(input).slice(expected.length);
+strictEqual(pairs(orderReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
+	["(<= x y) (< x y)", "(< x y) (< x y)"],
+	["(and (not b) (< i j))", "(not b)"],
+	["(ite (not a) (and", "(ite a (and"],
+	["(and checked adjacent)", "adjacent"],
+	["(and checked adjacent)", "checked"],
+	["(ite (= probeId rightId) 1 0)", "0"],
+	["(distinct leftId rightId thirdId)", "true"],
+] as const)
+	strictEqual(pairs(orderReplay.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Every adjacent certificate check agrees with compiled provider ordering across all report prefixes",
+);
+const bundleIndex = verifier.body.statements.indexOf(bundles);
+const setupIndex =
+	linePattern.statements.length + fundingGate.statements.length;
+bind(
+	parse(`
+if(result.status==="incomplete"){
+deepStrictEqual(result,{id:o.id,currency:o.currency,status:"incomplete",});
+return p.prove();
+}
+const required=new Map(usage),assets=new Map(),issued=new Map();
+for(const g of(o.reserves??[]).filter(active))plus(required,g.asset,decimal(g.amount));
+for(const g of(o.balances??[]).filter(active)){
+plus(assets,g.asset,decimal(g.amount));
+issued.set(g.asset,"true");
+}
+const purchases=result.status==="estimated"?result.purchases:[];
+const invoices=[];
+const seen=[];
+`),
+	parse(
+		verifier.body.statements
+			.slice(setupIndex, bundleIndex)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+bind(
+	parse(`
+deepStrictEqual(seen,purchases.map((x)=>x.id));
+for(const [asset,minimum] of required)p.requireTerm(\`(>= \${assets.get(asset)??"0"} \${minimum})\`);
+if(result.status!=="estimated"){
+p.check("fundable wallet","true","unsat");
+return p.prove();
+}
+strictEqual(result.lines.length,r.usage.length);
+strictEqual(result.fixed,o.fixed);
+const total=adjust(sum([cash,sum(invoices)]),o.adjustments);
+for(const [asset,value] of usage){
+ plus(assets,asset,\`(- \${value})\`);
+ issued.set(asset,"true");
+}
+p.check("invoice and wallet witness",all(evidence,recordMatches(usage,result.usage),recordMatches(assets,result.remaining,issued),equal(total,decimal(result.cash)),equal(String(result.withinBudget),r.budget===undefined?"true":\`(<= \${total} \${decimal(r.budget)})\`)),"sat");
+p.check("cheaper funding",\`(< \${sum(invoices)} \${sum(purchases.map((x)=>decimal(x.cash)))})\`,"unsat");
+p.check("lower final invoice",\`(< \${total} \${decimal(result.cash)})\`,"unsat");
+return p.prove();
+`),
+	parse(
+		verifier.body.statements
+			.slice(bundleIndex + 1)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const remainingField = recordMatches(
+	new Map([["asset", "remainder"]]),
+	{ asset: "17" },
+	new Map([["asset", "visible"]]),
+).replace("17.0", "reported");
+const remainingReplay = read("RemainingReplay.smt2")
+	.replace("@credit", invoiceTerm("credit"))
+	.replace("@deficit", invoiceTerm("deficit"))
+	.replace("@balance", invoiceTerm("balance"))
+	.replace("@minimum", sum(["usage", "reserve"]))
+	.replace("@subtract", sum(["booked", "(- usage)"]))
+	.replace("@match", remainingField);
+strictEqual(verifyFold(remainingReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(>= booked due)", "(> booked due)"],
+	["(+ 0.0 usage reserve)", "usage"],
+	["(+ 0.0 booked (- usage))", "booked"],
+	["(ite used true issued)", "issued"],
+	["(ite used true issued)", "(or used counted)"],
+	["(or counted used)", "counted"],
+	["(= remainder reported)", "true"],
+	["(and okPrefix enough)", "enough"],
+] as const)
+	strictEqual(
+		verifyFold(remainingReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Receipt funding, reserve retention and remaining balances agree for arbitrary settlement keys",
 );
