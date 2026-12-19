@@ -37,6 +37,7 @@ export default defineConfig({
 		"unicorn/prefer-string-starts-ends-with": "error",
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
+		"anti-slop/no-direct-token-verify": "error",
 		"anti-slop/no-known-value-widening": "error",
 		"anti-slop/no-module-mocking": "error",
 		"anti-slop/no-object-parameters": "error",
@@ -45,6 +46,7 @@ export default defineConfig({
 		"anti-slop/no-runtime-typeof": "error",
 		"anti-slop/no-secret-argv": "error",
 		"anti-slop/no-shape-in-symbol-names": "error",
+		"anti-slop/no-unchecked-archive-join": "error",
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
@@ -67,6 +69,12 @@ export default defineConfig({
 	},
 	overrides: [
 		{
+			files: ["packages/internal/fleet/core/src/keys/token-verifier.ts"],
+			rules: {
+				"anti-slop/no-direct-token-verify": "off",
+			},
+		},
+		{
 			files: [
 				"packages/internal/providers/data/node-sqlite/src/**",
 				"**/test/**",
@@ -81,7 +89,7 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**", "apps/**"],
+			files: ["packages/**", "apps/**", "scripts/**"],
 			jsPlugins: [
 				{
 					name: "anti-slop-hobo",
@@ -165,6 +173,25 @@ export default defineConfig({
 				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
+			},
+		},
+		{
+			files: ["apps/cli/src/**"],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "error",
+			},
+		},
+		{
+			files: [
+				"apps/cli/src/deployment-records-adapter.ts",
+				"apps/cli/src/local-deployment.ts",
+				"apps/cli/src/embedded-execution-yard.ts",
+				"apps/cli/src/import-command.ts",
+				"apps/cli/src/claim-command.ts",
+				"apps/cli/src/erase-command.ts",
+			],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "off",
 			},
 		},
 	],

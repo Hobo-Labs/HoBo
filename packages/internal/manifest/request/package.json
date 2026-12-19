@@ -21,6 +21,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},

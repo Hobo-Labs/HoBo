@@ -9,8 +9,8 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"provenance": "Hand-authored consumer expectations (HoBo.CD npm realizer) against the npm registry API as implemented by registry.npmjs.org, npm.pkg.github.com and Verdaccio, and as exercised by npm-registry-fetch/libnpmpublish (publish document, dist-tag add, deprecate, OIDC trusted-publishing exchange). Not provider-verified. Response headers, the 401 Basic/Bearer challenge and its \"Unauthorized\" body, the npm-notice header, the CDN cache headers on packument GETs (cf-cache-status HIT for a plain GET, DYNAMIC for ?write=true) and the scoped-name routing below were captured from registry.npmjs.org on 2026-11-12 with unauthenticated or invalid-token requests (no successful write was captured). The OTP challenge (401, www-authenticate: OTP) and its body follow npm-registry-fetch's check-response.js and npm's 2FA error text. The wholly-unpublished packument follows npmjs's time.unpublished shape. Integrity values are those of test/fixtures/*.tgz, real `npm pack` outputs. Credentials are the synthetic fixture tokens of test/support/world.ts. The etag value is a placeholder, and the release candidate's Sigstore attachment is recorded by its content type only because each signing run produces a new bundle. The scoped-name OIDC exchange success and every successful write are consumer expectations, not captures, and so is the Bearer challenge on a refused exchange.",
-		"matching": "test/support/world.ts serves this pact through pactBackedTransport from @hobo/testing-core: a request matches an interaction on method, path with its query, every recorded header value, and a recorded body that is a subset of the body sent; a PactLifecycle per scenario chooses which recorded response answers. test/contract.test.ts also replays interactions in order, matching top-level body keys.",
+		"provenance": "Hand-authored consumer expectations (HoBo.CD npm realizer) against the npm registry API as implemented by registry.npmjs.org, npm.pkg.github.com and Verdaccio, and as exercised by npm-registry-fetch/libnpmpublish (publish document, dist-tag add, deprecate, OIDC trusted-publishing exchange). Not provider-verified. Response headers, the 401 Basic/Bearer challenge and its \"Unauthorized\" body, the npm-notice header, the CDN cache headers on packument GETs (cf-cache-status HIT for a plain GET, DYNAMIC for ?write=true) and the scoped-name routing below were captured from registry.npmjs.org on 2026-11-12 with unauthenticated or invalid-token requests (no successful write was captured). The OTP challenge (401, www-authenticate: OTP) and its body follow npm-registry-fetch's check-response.js and npm's 2FA error text. The wholly-unpublished packument follows npmjs's time.unpublished shape. Integrity values are those of test/fixtures/*.tgz, real `npm pack` outputs. Credentials are the synthetic fixture tokens of test/support/world.ts. The etag value is a placeholder, and the release candidate's Sigstore attachment is recorded by its content type only because each signing run produces a new bundle. The 403 refusal of a publish tagged latest is the recorded 403 cannot-publish-over with the publish document of the npm registry API (https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md, PUT /{package}) carrying dist-tags.latest, which is how npm publish sends its default tag. The scoped-name OIDC exchange success and every successful write are consumer expectations, not captures, and so is the Bearer challenge on a refused exchange.",
+		"matching": "test/support/world.ts serves this pact through pactBackedTransport from @hobo/testing-core: a request matches an interaction on method, path with its query, every recorded header value, and a recorded body that is a subset of the body sent; a PactLifecycle per scenario chooses which recorded response answers. test/contract.test.ts serves it the same way and also asserts the order of the interactions served and that each sent body has the recorded top-level keys.",
 		"scopedNameRouting": {
 			"summary": "HoBo sends scoped names unescaped (@scope/name) because its transport guard refuses %2f; npm's own client sends @scope%2fname.",
 			"evidence": [
@@ -441,6 +441,56 @@
 					"description": "HoBo npm realizer fixture",
 					"dist-tags": {
 						"candidate": "1.2.3"
+					},
+					"versions": {
+						"1.2.3": {
+							"_id": "@hobo-fixtures/widget@1.2.3",
+							"name": "@hobo-fixtures/widget",
+							"version": "1.2.3",
+							"dist": {
+								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
+								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
+								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
+							}
+						}
+					},
+					"access": null,
+					"_attachments": {
+						"@hobo-fixtures/widget-1.2.3.tgz": {
+							"content_type": "application/octet-stream",
+							"data": "H4sIAAAAAAAC/+2VwU7EIBCGOfcpJlz2ot2BdmuiMTGe9ODNF8B2XFlbaIBqo/HdTVu8GI9uEyPfZZKfHwYO/9Cr+lntaatNQ2N+8OwIIGJVlvCTPlNIYMWuQiGqCktgKPBMIjBkKzD4oBxD/IVHIk6XjvWP0NlmaCmnsbcueLiEjchlXmwuMpb4B/Qx/7HmB2/NyvmXsvyef7Gb/Cn/x+c9A+BGdcTPgV892Qd7+qjHMDjy21fd7Cnwk8nyQs5raybXPCAWtSFfO92HuHJjry2YvgNHqtVv5CCetbhbXZPxc6e72/tF65Set379Pzz7SJMnkUgkVuATM/pJTgAMAAA=",
+							"length": 257
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "You cannot publish over the previously published versions: 1.2.3."
+				}
+			}
+		},
+		{
+			"description": "publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is published but the CDN still serves a 404",
+			"request": {
+				"method": "PUT",
+				"path": "/@hobo-fixtures/widget",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
+					"content-type": "application/json"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"name": "@hobo-fixtures/widget",
+					"description": "HoBo npm realizer fixture",
+					"dist-tags": {
+						"latest": "1.2.3"
 					},
 					"versions": {
 						"1.2.3": {

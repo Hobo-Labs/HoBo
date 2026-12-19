@@ -1582,7 +1582,7 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 	const jobs = asObject(workflow.jobs);
 	assert.deepEqual(
 		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with),
-		{ os: "linux" },
+		{ github: "ubuntu-latest" },
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(

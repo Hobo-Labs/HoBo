@@ -1,9 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { createReleaseJournal } from "@hobo/relay/ship";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import {
@@ -13,7 +14,7 @@ import {
 import { isJsonString } from "../src/json.js";
 import { syntheticRelayBinding } from "./support/owner-store-stand-in.js";
 
-const RELAY = resolve(import.meta.dirname, "../../../apps/relay");
+const RELAY = repoPath(import.meta.url, "apps/relay");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PROJECT = "prj_relayTest";
 const homes: string[] = [];
