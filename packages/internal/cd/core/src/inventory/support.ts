@@ -9,6 +9,7 @@ import {
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { isEventStoreOptimisticConflict, type PrincipalRef } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
+import { canonicalJson } from "../freight/canonical.js";
 import type {
 	Digest,
 	OtelAttributes,
@@ -16,16 +17,9 @@ import type {
 	TelemetrySink,
 } from "../ports.js";
 import { emitMetrics } from "../telemetry/advisory.js";
-import { isJsonArray, isJsonObject, jsonOf } from "./json.js";
+import { isJsonObject, jsonOf } from "./json.js";
 
-export function canonicalJson(value: JsonValue): string {
-	if (isJsonArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-	if (isJsonObject(value)) {
-		const keys = Object.keys(value).sort();
-		return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key] ?? null)}`).join(",")}}`;
-	}
-	return JSON.stringify(value);
-}
+export { canonicalJson };
 
 export function sha256Digest(value: JsonValue): Digest {
 	return `sha256:${createHash("sha256").update(canonicalJson(value)).digest("hex")}`;

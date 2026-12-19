@@ -88,7 +88,7 @@ function invalid<T>(message: string): Outcome<T> {
 	return { ok: false, error };
 }
 
-function parseBody<D extends DescMessage>(
+export function parseBody<D extends DescMessage>(
 	schema: D,
 	text: string,
 ): Outcome<RecordOf<D>> {

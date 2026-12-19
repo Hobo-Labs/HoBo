@@ -111,7 +111,7 @@ State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
 verification skills as a warm runner. An unresolved input still selects the
 full suite. The gate passes one planned skill list to every shard.
-The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/VERIFY.md)
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 
@@ -122,9 +122,11 @@ run `pnpm exec vitest run scripts/test/prewarm-runner-store.test.ts` to verify
 that the entry point still loads from that checkout.
 
 The gate uses a mounted pnpm store and a verified dependency layer on
-self-hosted runners. A hosted validation job installs from the registry. It
-avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
-restoring it and 19 seconds installing. On cold workers assigned plugin validation, the frozen install and pinned
+self-hosted runners. A hosted validation job first restores the compact store
+that main saves for the exact lockfile, about 60 MB of packages up to 1 MiB,
+and downloads the larger packages from the registry. On a miss it falls back
+to the bulk pnpm archive, which took 12 to 22 seconds to restore in each
+validation group. On cold workers assigned plugin validation, the frozen install and pinned
 .NET toolchain setup run concurrently. Both must finish successfully. The
 plugin lane still verifies the toolchain, including on mounted layers where
 the install step may be skipped. Store prewarming loads no release tools
