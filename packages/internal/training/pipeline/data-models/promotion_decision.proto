@@ -20,6 +20,7 @@ message EvalResult {
   map<string, double> scores = 2;
   uint32 sample_count = 3;
   string source = 4;
+  map<string, uint32> metric_sample_counts = 5;
 }
 
 message PromotionThresholds {

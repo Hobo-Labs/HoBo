@@ -120,7 +120,7 @@ export function createPostgresImmutableJournalReplica(
 	const sealTrigger = `${layout.controlPrefix}journal_seal_trigger`;
 	const docSealTrigger = `${layout.controlPrefix}seal_docs`;
 	const sealFunctionBody = `BEGIN PERFORM 1 FROM ${info} WHERE singleton=true FOR SHARE; IF NOT FOUND THEN RAISE EXCEPTION 'journal identity missing'; END IF; IF EXISTS (SELECT 1 FROM ${info} WHERE singleton=true AND sealed_epoch IS NOT NULL) THEN RAISE EXCEPTION 'journal generation sealed'; END IF; RETURN NEW; END`;
-	const token = options.initializationId;
+	const initializationId = options.initializationId;
 	const anchor = options.anchorDigest;
 	const limit = options.maxDocumentBytes;
 	const executor = options.backend.executor;
@@ -149,7 +149,7 @@ export function createPostgresImmutableJournalReplica(
 			row?.anchor_digest !== anchor ||
 			row.member_id !== member.id ||
 			row.incarnation !== member.incarnation ||
-			row.initialization_id !== token
+			row.initialization_id !== initializationId
 		)
 			throw new PostgresImmutableJournalError("identity-unverified");
 	}
@@ -492,7 +492,7 @@ export function createPostgresImmutableJournalReplica(
 		replica,
 		async initializeFresh(verifyFresh) {
 			try {
-				await verifyFresh(member, token);
+				await verifyFresh(member, initializationId);
 			} catch {
 				throw new PostgresImmutableJournalError("freshness-unverified");
 			}
@@ -508,7 +508,7 @@ export function createPostgresImmutableJournalReplica(
 							);
 							await session.query(
 								`INSERT INTO ${info} (anchor_digest, member_id, incarnation, initialization_id) VALUES ($1,$2,$3,$4)`,
-								[anchor, member.id, member.incarnation, token],
+								[anchor, member.id, member.incarnation, initializationId],
 							);
 							await session.query(
 								`CREATE TABLE ${docs} (digest text PRIMARY KEY, body text NOT NULL)`,

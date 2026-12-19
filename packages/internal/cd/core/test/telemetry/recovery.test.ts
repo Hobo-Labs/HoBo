@@ -214,7 +214,9 @@ it("requires fresh independent verification after a recurrence or human reopen",
 	expect((await recovery.postmortem(ctx)).recommendClosure).toBe(false);
 	await verify(22);
 	expect((await recovery.postmortem(ctx)).recommendClosure).toBe(true);
-	time.set(24 * MINUTE);
+	time.set(23 * MINUTE - 1);
+	expect((await recovery.postmortem(ctx)).fresh).toBe(true);
+	time.set(23 * MINUTE);
 	expect(await recovery.postmortem(ctx)).toMatchObject({
 		fresh: false,
 		residual: "stale-source",
@@ -261,7 +263,7 @@ it("does not infer recovery from missing intervals, baseline drift, stale inputs
 		add(19, { kind: "sample", value: 10, traffic: 0 }),
 	).rejects.toThrow("Unsupported");
 	await expect(
-		add(19, { kind: "sample", value: 10, traffic: 1 }, TENANT, 31000),
+		add(19, { kind: "sample", value: 10, traffic: 1 }, TENANT, 30000),
 	).rejects.toThrow("Stale");
 });
 it("deduplicates evidence and withholds recovery without a pre-incident baseline", async () => {

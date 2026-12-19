@@ -88,7 +88,9 @@ wrong claim URL is worse than no deployment. The claim action has no documented
 JSON field, so it is taken from the JSON when present and recovered from the
 emitted text otherwise, then validated structurally against
 `https://app.netlify.com/claim` — recorded here as **verified-by-shape rather
-than documented**.
+than documented**. Fields of the `--json` document and of a `desired` record
+are read as own properties only, so an inherited name such as `constructor`
+reads as missing.
 
 The **one-hour deadline is derived from the documented window**, and says so
 (`expirySource: "documented-window"`). The CLI reports no expiry field; labelling
