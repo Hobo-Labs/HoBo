@@ -155,6 +155,15 @@ return new Response("application unavailable", {status: 503});
 					(await stat(join(project, ".hobo/local-deployment.token"))).mode &
 						0o777,
 				).toBe(0o600);
+			if (process.platform === "linux") {
+				const workerEnvironment = await readFile(
+					`/proc/${first.data.pid}/environ`,
+					"utf8",
+				);
+				expect(privateToken.length).toBeGreaterThan(0);
+				expect(workerEnvironment).not.toContain(privateToken);
+				expect(workerEnvironment).not.toContain("HOBO_LOCAL_CONTROL_TOKEN");
+			}
 			const receipt = JSON.parse(
 				await readFile(join(project, ".hobo/local-deployment.json"), "utf8"),
 			);
