@@ -1029,6 +1029,9 @@ importers:
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
