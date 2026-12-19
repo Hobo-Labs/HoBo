@@ -137,7 +137,7 @@ export function createWorkspaceBackend(options: {
 						stdio: ["ignore", "pipe", "pipe"],
 						detached: true,
 					});
-					const leader =
+					const leader: GroupLeaderPid | undefined =
 						child.pid === undefined
 							? undefined
 							: parseGroupLeaderPid(child.pid);
