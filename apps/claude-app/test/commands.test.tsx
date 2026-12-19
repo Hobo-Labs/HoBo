@@ -355,6 +355,50 @@ describe("reply data", () => {
 });
 
 describe("Commands", () => {
+	it("offers the subcommands a usage reply names and keeps its examples together", async () => {
+		const caller: CommandCaller = {
+			callTool: async () => ({
+				content: [
+					{
+						type: "text",
+						text: JSON.stringify({
+							ok: false,
+							status: "usage",
+							code: "HOBO_CONNECTION_USAGE",
+							message: "hobo connection: unknown subcommand '(none)'",
+							remediation: [
+								"Usage: hobo connection <create|list> …",
+								"Examples:",
+								"  hobo connection create asana --alias work",
+								"  hobo connection list --provider asana",
+							],
+							data: { command: "connection", subcommands: ["create", "list"] },
+						}),
+					},
+				],
+			}),
+		};
+		const { access } = memorySettings({ project: "/srv/shop" });
+		render(<Commands caller={caller} verbs={VERBS} access={access} />);
+		fireEvent.click(screen.getByRole("button", { name: /^connection / }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Run hobo connection" }),
+		);
+		await screen.findByText("HOBO_CONNECTION_USAGE");
+		const items = [
+			...document.querySelectorAll('[data-slot="reply-steps"] li'),
+		].map((item) => item.textContent);
+		expect(items).toEqual([
+			"Usage: hobo connection <create|list> …",
+			"Examples:hobo connection create asana --alias work\nhobo connection list --provider asana",
+		]);
+		expect(document.querySelector('[data-slot="reply-data"]')).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "list" }));
+		expect((screen.getByLabelText("Arguments") as HTMLInputElement).value).toBe(
+			"list",
+		);
+	});
+
 	it("runs a verb in the saved project folder and Camp", async () => {
 		const { caller, calls } = recordingCaller(async () => undefined);
 		const { access } = memorySettings({ project: "/srv/shop", camp: "edge" });

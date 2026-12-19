@@ -27,7 +27,11 @@ export type DataTable = Readonly<{
 
 export const MAX_ROWS = 50;
 const MAX_COLUMNS = 6;
-const HIDDEN_KEYS: ReadonlySet<string> = new Set(["command", "subcommand"]);
+const HIDDEN_KEYS: ReadonlySet<string> = new Set([
+	"command",
+	"subcommand",
+	"subcommands",
+]);
 
 const WORD_SPELLINGS: ReadonlyMap<string, string> = new Map([
 	["adr", "ADR"],
@@ -203,4 +207,25 @@ export function replyData(
 			node: withoutRepeatsOf(shown, field.node),
 		})),
 	};
+}
+
+const SubcommandsSchema = z.array(z.string());
+
+export function subcommandsOf(
+	data: ParsedCommandReply["data"],
+): readonly string[] {
+	const parsed = SubcommandsSchema.safeParse(data?.["subcommands"]);
+	return parsed.success ? parsed.data : [];
+}
+
+export type Step = Readonly<{ text: string; commands: readonly string[] }>;
+
+export function stepsOf(lines: readonly string[]): readonly Step[] {
+	const steps: { text: string; commands: string[] }[] = [];
+	for (const line of lines) {
+		const last = steps.at(-1);
+		if (last && /^\s/u.test(line)) last.commands.push(line.trim());
+		else steps.push({ text: line, commands: [] });
+	}
+	return steps;
 }

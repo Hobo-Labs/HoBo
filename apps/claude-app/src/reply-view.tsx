@@ -1,6 +1,12 @@
 import type { ParsedCommandReply } from "./_generated/cue/claude_app/parse.js";
 import { ownerHandoff } from "./owner-handoff.js";
-import { type DataNode, MAX_ROWS, replyData } from "./reply-data.js";
+import {
+	type DataNode,
+	MAX_ROWS,
+	replyData,
+	stepsOf,
+	subcommandsOf,
+} from "./reply-data.js";
 
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
 
@@ -129,10 +135,17 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 	}
 }
 
-export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
+export function ReplyView({
+	reply,
+	onUse,
+}: Readonly<{
+	reply: ParsedCommandReply;
+	onUse?: (args: string) => void;
+}>) {
 	const data = replyData(reply.data);
 	const handoff = ownerHandoff(reply);
 	const steps = handoff?.steps ?? reply.remediation ?? [];
+	const subcommands = subcommandsOf(reply.data);
 	return (
 		<article data-slot="reply" data-ok={reply.ok}>
 			<header data-slot="reply-head">
@@ -158,10 +171,33 @@ export function ReplyView({ reply }: Readonly<{ reply: ParsedCommandReply }>) {
 				<section data-slot="reply-steps">
 					<h3>{reply.ok ? "Suggestions" : "How to fix it"}</h3>
 					<ol>
-						{steps.map((step) => (
-							<li key={step}>{step}</li>
+						{stepsOf(steps).map((step) => (
+							<li key={step.text}>
+								{step.text}
+								{step.commands.length > 0 ? (
+									<pre>{step.commands.join("\n")}</pre>
+								) : null}
+							</li>
 						))}
 					</ol>
+				</section>
+			) : null}
+			{subcommands.length > 0 ? (
+				<section data-slot="reply-subcommands">
+					<h3>Subcommands</h3>
+					<ul>
+						{subcommands.map((name) => (
+							<li key={name}>
+								{onUse ? (
+									<button type="button" onClick={() => onUse(name)}>
+										<code>{name}</code>
+									</button>
+								) : (
+									<code>{name}</code>
+								)}
+							</li>
+						))}
+					</ul>
 				</section>
 			) : null}
 			{data ? (
