@@ -3,7 +3,6 @@
  * API (PACT-replayed fixtures), I14 coverage and traffic profile, typed
  * refusals, wire contract and a credential-gated live lane.
  */
-import { readFileSync } from "node:fs";
 import {
 	createBoundedFetchTransport,
 	type HttpTransport,
@@ -13,10 +12,18 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
-import { type JsonValue, parseJsonObject } from "@hobo/core/json";
-import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import type { JsonValue } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
+import managementPactJson from "../contracts/provider-convex-management.pact.json" with {
+	type: "json",
+};
 import {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_HOSTING_COVERAGE,
@@ -34,78 +41,67 @@ import { cueVet } from "./support/cue-vet.js";
 const TOKEN = "convex-conformance-team-token";
 const scope = { teamId: "4242", projectId: "7777" };
 
-interface PactInteraction {
-	readonly method: string;
-	readonly path: string;
-	readonly status: number;
-	readonly body: JsonValue;
-}
-function loadPact(): readonly PactInteraction[] {
-	const pact = parseJsonObject(
-		readFileSync(
-			new URL(
-				"../contracts/provider-convex-management.pact.json",
-				import.meta.url,
-			),
-			"utf8",
-		),
-	);
-	if (!isJsonArray(pact.interactions))
-		throw new Error("Convex management pact declares no interactions");
-	return pact.interactions.map((entry) => {
-		if (
-			!isJsonObject(entry) ||
-			!isJsonObject(entry.request) ||
-			!isJsonObject(entry.response) ||
-			!isJsonString(entry.request.method) ||
-			!isJsonString(entry.request.path) ||
-			!Number.isInteger(entry.response.status) ||
-			entry.response.body === undefined
-		)
-			throw new Error("malformed Convex pact interaction");
-		return {
-			method: entry.request.method,
-			path: entry.request.path,
-			status: Number(entry.response.status),
-			body: entry.response.body,
-		};
-	});
-}
+const pact = parsePactDocument(
+	managementPactJson,
+	"contracts/provider-convex-management.pact.json",
+);
+const TOKEN_DETAILS = "GET /v1/token_details";
+type TokenScope = "bound team" | "another team" | "project token";
+const tokenScopes: PactLifecycle = {
+	initial: "bound team",
+	created: "bound team",
+	creates: [],
+	identity: "client-supplied",
+	answers: {
+		"bound team": {},
+		"another team": {
+			[TOKEN_DETAILS]: "read a team access token scoped to another team",
+		},
+		"project token": { [TOKEN_DETAILS]: "read a project access token" },
+	},
+	transitions: {},
+};
 
-/** A fixture world whose every answer is a recorded pact interaction. */
-function pactWorld(
-	overrides: {
-		tokenBody?: JsonValue;
-		deployments?: JsonValue;
-		status?: number;
-	} = {},
-) {
-	const interactions = loadPact();
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
+function pactWorld(scope: TokenScope = "bound team") {
+	const world = pactBackedTransport(pact, {
+		lifecycle: { ...tokenScopes, initial: scope },
+	});
+	worlds.push(world);
 	const calls: TransportRequest[] = [];
-	const transport: HttpTransport = async (call) => {
+	const transport: HttpTransport = (call) => {
 		calls.push(call);
-		const url = new URL(call.url);
-		const match = interactions.find(
-			(entry) => entry.method === call.method && entry.path === url.pathname,
-		);
-		if (!match)
-			throw new Error(`undeclared Convex call ${call.method} ${url.pathname}`);
-		let body = match.body;
-		if (url.pathname.endsWith("token_details") && overrides.tokenBody)
-			body = overrides.tokenBody;
-		if (url.pathname.endsWith("list_deployments") && overrides.deployments)
-			body = overrides.deployments;
-		return {
-			status: overrides.status ?? match.status,
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		};
+		return world.transport(call);
 	};
 	return {
 		calls,
 		transport,
-		mutations: () => calls.filter((call) => call.method !== "GET").length,
+		mutations: () => world.calls.filter((call) => call.method !== "GET").length,
 	};
+}
+
+const unavailable: HttpTransport = async () => ({
+	status: 503,
+	headers: { "content-type": "text/plain" },
+	body: "upstream unavailable",
+});
+function listingOf(body: JsonValue): HttpTransport {
+	const world = pactWorld();
+	return async (call) =>
+		new URL(call.url).pathname.endsWith("/list_deployments")
+			? {
+					status: 200,
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(body),
+				}
+			: world.transport(call);
 }
 
 function request(
@@ -226,21 +222,13 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 	});
 	it("refuses a token scoped to another team", async () => {
 		const error = await rejection(
-			resolver().reconcile(
-				request(),
-				pactWorld({ tokenBody: { type: "teamToken", teamId: 1, name: "x" } })
-					.transport,
-			),
+			resolver().reconcile(request(), pactWorld("another team").transport),
 		);
 		expect(error.message).toMatch(/another team/u);
 	});
 	it("refuses a project token: delivery needs team scope to list deployments", async () => {
 		const error = await rejection(
-			resolver().reconcile(
-				request(),
-				pactWorld({ tokenBody: { type: "projectToken", projectId: 7777 } })
-					.transport,
-			),
+			resolver().reconcile(request(), pactWorld("project token").transport),
 		);
 		expect(error.code).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
@@ -268,17 +256,12 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 		expect(world.calls).toHaveLength(0);
 	});
 	it("treats a non-2xx answer as a provider rejection", async () => {
-		const error = await rejection(
-			resolver().reconcile(request(), pactWorld({ status: 503 }).transport),
-		);
+		const error = await rejection(resolver().reconcile(request(), unavailable));
 		expect(error.message).toMatch(/HTTP 503/u);
 	});
 	it("treats an unparseable listing as RESOLVER_OUTPUT_UNPARSEABLE", async () => {
 		const error = await rejection(
-			resolver().reconcile(
-				request(),
-				pactWorld({ deployments: { not: "a list" } }).transport,
-			),
+			resolver().reconcile(request(), listingOf({ not: "a list" })),
 		);
 		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});

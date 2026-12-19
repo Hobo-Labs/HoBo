@@ -13,14 +13,35 @@ export const CONVEX_MANAGEMENT_API_BASE = "https://api.convex.dev/v1";
 export interface ConvexManagementClientOptions {
 	/** Broker-minted deploy key; absence gates the client closed. */
 	readonly deployKey?: string;
+	readonly projectId?: string;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
+}
+
+export type ConvexDeploymentType = "dev" | "prod" | "preview" | "custom";
+
+const DEPLOYMENT_TYPES: readonly string[] = [
+	"dev",
+	"prod",
+	"preview",
+	"custom",
+];
+
+function isDeploymentType(
+	value: JsonValue | undefined,
+): value is ConvexDeploymentType {
+	return isJsonString(value) && DEPLOYMENT_TYPES.includes(value);
 }
 
 export interface ConvexDeploymentInfo {
 	readonly name: string;
 	readonly url: string;
-	readonly state: string;
+	readonly deploymentType: ConvexDeploymentType;
+}
+
+export interface ConvexDeploymentRequest {
+	readonly type: ConvexDeploymentType;
+	readonly reference?: string;
 }
 
 export class ConvexCredentialsError extends Error {
@@ -38,7 +59,9 @@ export interface ConvexManagementClient {
 	/** True when a credential is present (presence-only; value never exposed). */
 	readonly live: boolean;
 	listDeployments(): Promise<readonly ConvexDeploymentInfo[]>;
-	createDeployment(slug: string): Promise<ConvexDeploymentInfo>;
+	createDeployment(
+		request: ConvexDeploymentRequest,
+	): Promise<ConvexDeploymentInfo>;
 }
 
 export function createConvexManagementClient(
@@ -61,7 +84,20 @@ export function createConvexManagementClient(
 			"convex management API base must be an HTTPS URL without credentials, query, or fragment",
 		);
 	}
+	const projectId = options.projectId?.trim();
+	if (projectId !== undefined && !/^[1-9][0-9]{0,18}$/u.test(projectId)) {
+		throw new Error("convex management project id must be a positive integer");
+	}
 	const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+
+	function projectPath(operation: string): string {
+		if (!projectId) {
+			throw new Error(
+				"convex management API calls are project-scoped: pass the bound projectId",
+			);
+		}
+		return `/projects/${projectId}/${operation}`;
+	}
 
 	async function request(path: string, init?: RequestInit): Promise<JsonValue> {
 		if (!deployKey) {
@@ -92,36 +128,42 @@ export function createConvexManagementClient(
 			throw new Error("convex deployment payload must be an object");
 		}
 		const name = value.name;
-		const url = value.url;
-		const state = value.state;
+		const url = value.deploymentUrl;
+		const deploymentType = value.deploymentType;
 		if (!isJsonString(name) || name.length === 0) {
 			throw new Error("convex deployment payload missing name");
 		}
 		if (!isJsonString(url) || url.length === 0) {
-			throw new Error("convex deployment payload missing url");
+			throw new Error("convex deployment payload missing deploymentUrl");
 		}
-		if (!isJsonString(state) || state.length === 0) {
-			throw new Error("convex deployment payload missing state");
+		if (!isDeploymentType(deploymentType)) {
+			throw new Error("convex deployment payload missing deploymentType");
 		}
-		return Object.freeze({ name, url, state });
+		return Object.freeze({ name, url, deploymentType });
 	}
 
 	return {
 		live: Boolean(deployKey),
 		async listDeployments() {
-			const payload = await request("/deployments");
+			const payload = await request(projectPath("list_deployments"));
 			if (!isJsonArray(payload)) {
 				throw new Error("convex deployments payload must be an array");
 			}
 			return Object.freeze(payload.map(parseDeployment));
 		},
-		async createDeployment(slug: string) {
-			if (!slug.trim()) {
-				throw new Error("deployment slug must be non-empty");
+		async createDeployment({ type, reference }: ConvexDeploymentRequest) {
+			if (!DEPLOYMENT_TYPES.includes(type)) {
+				throw new Error(
+					"convex deployment type must be dev, prod, preview or custom",
+				);
 			}
-			const payload = await request("/deployments", {
+			const trimmed = reference?.trim();
+			if (reference !== undefined && !trimmed) {
+				throw new Error("convex deployment reference must be non-empty");
+			}
+			const payload = await request(projectPath("create_deployment"), {
 				method: "POST",
-				body: JSON.stringify({ name: slug.trim() }),
+				body: JSON.stringify(trimmed ? { type, reference: trimmed } : { type }),
 			});
 			return parseDeployment(payload);
 		},

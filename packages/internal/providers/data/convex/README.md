@@ -29,7 +29,11 @@ credential-gated Management API client.
   plan-time evidence for the PortabilityReport (ADR-0024).
 - **Management API client** (`src/management-api.ts`): injected-`fetch`,
   presence-only credential gating, fails closed with remediation when no
-  broker-minted key is present.
+  broker-minted key is present. It is project-scoped: `listDeployments()`
+  reads `GET /v1/projects/{projectId}/list_deployments` and
+  `createDeployment({ type, reference })` calls
+  `POST /v1/projects/{projectId}/create_deployment`, returning each
+  deployment's `name`, `deploymentUrl` (as `url`) and `deploymentType`.
 - **Capability profile** (`src/capability-profile.ts`): `data.convex/v1` as
   frozen data — see below.
 - **Hosting forms** (`src/hosting-forms.ts`): the three distinct ways a Convex
@@ -238,7 +242,16 @@ Convex code is pushed by the CLI and cannot be observed through the Management
 API, so a transition that expects an approved artifact fails closed rather than
 trusting a deployment that merely exists. Its outputs are constrained by
 `#ConvexCloudDeploymentOutputs` (`data-models/cloud_deployment.cue`). The PACT
-is `contracts/provider-convex-management.pact.json`; the fixtures replay it.
+is `contracts/provider-convex-management.pact.json`, hand-authored from the
+[Management API docs](https://docs.convex.dev/management-api) and its
+[OpenAPI spec](https://api.convex.dev/v1/openapi.json). No provider has
+verified this pact. `test/cloud-deployment-resolver.test.ts` and
+`test/management-api.test.ts` replay it through `pactBackedTransport`, the
+resolver with a `PactLifecycle` for its team, other-team and project token
+scopes, and require no unmatched request and no fidelity violation; a bearer
+token the pact does not record is reported as a `header-mismatch`. The 503
+answer, a non-array listing and a deployment without `deploymentUrl` stay
+inline because the API documents none of them.
 
 Live lane (read-only; skipped with a visible reason unless all are set):
 `CONVEX_LIVE_TEAM_TOKEN`, `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
