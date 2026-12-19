@@ -262,6 +262,34 @@ describe("list and the offline mirror", () => {
 		expect(p.store.size).toBe(1);
 	});
 
+	it("follows NextRecordName and NextRecordType until IsTruncated is false", async () => {
+		const { world, fetchImpl } = route53Api();
+		const records = await provider(fetchImpl, {
+			hostedZoneId: "ZPAGED",
+		}).list(TENANT, ZONE);
+		expect(world.calls.map((call) => call.path)).toEqual([
+			"/2013-04-01/hostedzone/ZPAGED/rrset?maxitems=100",
+			"/2013-04-01/hostedzone/ZPAGED/rrset?maxitems=100&name=web.example.com.&type=CNAME",
+		]);
+		expect(records.map((record) => record.content).sort()).toEqual([
+			"edge.ts.net",
+			"funnel.ts.net",
+		]);
+	});
+
+	it("decodes the quoted character-strings Route53 lists for TXT record sets", async () => {
+		const { fetchImpl } = route53Api();
+		const records = await provider(fetchImpl, { hostedZoneId: "ZTXT" }).list(
+			TENANT,
+			ZONE,
+		);
+		expect(records.map(({ name, content }) => ({ name, content }))).toEqual([
+			{ name: "spf.example.com", content: "v=spf1 include:example.net ~all" },
+			{ name: "dkim.example.com", content: `${"a".repeat(255)}tail` },
+			{ name: "quoted.example.com", content: 'say "hi" \\ there' },
+		]);
+	});
+
 	it("refuses to report a truncated body as an empty zone", async () => {
 		const { fetchImpl } = route53Api([{ at: 0, fault: "truncated-body" }]);
 		await expect(provider(fetchImpl).list(TENANT, ZONE)).rejects.toThrow(

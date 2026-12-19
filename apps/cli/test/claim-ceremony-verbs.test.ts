@@ -131,12 +131,16 @@ async function ceremony(
 		const env = options.env ?? {};
 		for (const entry of items) {
 			if (entry.oneTimeActionRef === undefined) continue;
-			await createFileOneTimeActionStore({ home: cwd }).put({
+			const seeding = createFileOneTimeActionStore({ home: cwd });
+			await seeding.put({
 				id: entry.oneTimeActionRef,
 				value: "https://console.neon.tech/claim?token=redacted",
-				tenantId: env.HOBO_TENANT ?? "default",
-				projectId: env.HOBO_PROJECT ?? deploymentRef,
-				sessionId: deploymentRef,
+				owner: seeding.owner({
+					tenant: env.HOBO_TENANT ?? "default",
+					namespace: `${env.HOBO_PROJECT ?? deploymentRef}/${deploymentRef}`,
+					nowMs: 0,
+				}),
+				now: 0,
 				audience: entry.providerId,
 				expiresAt: FAR_FUTURE,
 				singleUse: true,
@@ -464,12 +468,16 @@ describe("open", () => {
 		stores.push(runtime.store as RuntimeLocalEventStore);
 		const cwd = await tempDir("hobo-claim-replay-");
 		const deploymentRef = deploymentIdFor(cwd);
-		await createFileOneTimeActionStore({ home: cwd }).put({
+		const seeding = createFileOneTimeActionStore({ home: cwd });
+		await seeding.put({
 			id: "action-db",
 			value: "https://console.neon.tech/claim?token=redacted",
-			tenantId: "default",
-			projectId: deploymentRef,
-			sessionId: deploymentRef,
+			owner: seeding.owner({
+				tenant: "default",
+				namespace: `${deploymentRef}/${deploymentRef}`,
+				nowMs: 0,
+			}),
+			now: 0,
 			audience: "neon",
 			expiresAt: FAR_FUTURE,
 			singleUse: true,
