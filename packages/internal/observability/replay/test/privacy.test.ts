@@ -69,4 +69,17 @@ describe("privacy defaults", () => {
 		expect(serialized).not.toContain("eyJhbGciOiJIUzI1NiJ9");
 		expect(serialized).toContain("••••");
 	});
+
+	it("keeps a __proto__ key as data in redacted payloads and masked events", () => {
+		const payload = '{"__proto__":{"note":"kept"}}';
+		expect(JSON.stringify(redactDebugPayload(JSON.parse(payload)))).toBe(
+			payload,
+		);
+		const event = maskRrwebEvent({
+			type: 3,
+			timestamp: 1,
+			data: JSON.parse(payload),
+		});
+		expect(JSON.stringify(event.data)).toBe(payload);
+	});
 });
