@@ -1720,14 +1720,14 @@ function defaultDocker(
 	const pullLockPath = join(tmpdir(), "hobo-ci-deps-docker-pull.lock");
 	return {
 		localImage(ref: string): boolean {
-			const result = spawnSync("docker", ["image", "inspect", ref], {
+			const result = spawnSync("docker", ["image", "inspect", "--", ref], {
 				stdio: "ignore",
 				timeout: 30_000,
 			});
 			return result.status === 0;
 		},
 		remoteManifest(ref: string): ManifestProbe {
-			const result = spawnSync("docker", ["manifest", "inspect", ref], {
+			const result = spawnSync("docker", ["manifest", "inspect", "--", ref], {
 				encoding: "utf8",
 				timeout: Math.min(60_000, remaining()),
 				maxBuffer: 4 * 1024 * 1024,
@@ -1748,7 +1748,7 @@ function defaultDocker(
 		login(actor: string, token: string): void {
 			const result = spawnSync(
 				"docker",
-				["login", "ghcr.io", "-u", actor, "--password-stdin"],
+				["login", "ghcr.io", `--username=${actor}`, "--password-stdin"],
 				{
 					input: token,
 					encoding: "utf8",
@@ -1773,13 +1773,13 @@ function defaultDocker(
 			if (!flock.error && flock.status === 0 && flock.stdout.trim()) {
 				result = spawnSync(
 					"flock",
-					["-w", String(waitSec), pullLockPath, "docker", "pull", ref],
+					[`--wait=${waitSec}`, pullLockPath, "docker", "pull", "--", ref],
 					{ stdio: "inherit", timeout: remaining() },
 				);
 			} else {
 				const release = acquireDockerPullLockSync(pullLockPath, deadline);
 				try {
-					result = spawnSync("docker", ["pull", ref], {
+					result = spawnSync("docker", ["pull", "--", ref], {
 						stdio: "inherit",
 						timeout: remaining(),
 					});
@@ -1796,11 +1796,15 @@ function defaultDocker(
 		},
 		copyPayload(ref: string, directory: string): void {
 			const name = `hobo-deps-extract-${process.pid}`;
-			const created = spawnSync("docker", ["create", "--name", name, ref], {
-				encoding: "utf8",
-				timeout: 60_000,
-				maxBuffer: 1024 * 1024,
-			});
+			const created = spawnSync(
+				"docker",
+				["create", `--name=${name}`, "--", ref],
+				{
+					encoding: "utf8",
+					timeout: 60_000,
+					maxBuffer: 1024 * 1024,
+				},
+			);
 			if (created.status !== 0) {
 				throw new Error(
 					`docker create failed: ${oneLine(created.stderr ?? "unknown")}`,
@@ -1811,7 +1815,7 @@ function defaultDocker(
 				mkdirSync(directory, { recursive: true });
 				const copied = spawnSync(
 					"docker",
-					["cp", `${name}:/opt/hobo-deps/.`, directory],
+					["cp", "--", `${name}:/opt/hobo-deps/.`, directory],
 					{ stdio: "inherit", timeout: remaining() },
 				);
 				if (copied.status !== 0) {
