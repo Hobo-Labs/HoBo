@@ -52,7 +52,7 @@ export function createKubectlCrossplaneCluster(
 	}
 
 	function run(args: readonly string[]): string {
-		const contextArgs = options.context ? ["--context", options.context] : [];
+		const contextArgs = options.context ? [`--context=${options.context}`] : [];
 		try {
 			return execFileSync(bin, [...contextArgs, ...args], {
 				env: kubectlEnv(),
@@ -68,7 +68,7 @@ export function createKubectlCrossplaneCluster(
 	}
 
 	function runWithInput(args: readonly string[], input: string): string {
-		const contextArgs = options.context ? ["--context", options.context] : [];
+		const contextArgs = options.context ? [`--context=${options.context}`] : [];
 		try {
 			return execFileSync(bin, [...contextArgs, ...args], {
 				env: kubectlEnv(),
@@ -87,7 +87,7 @@ export function createKubectlCrossplaneCluster(
 	function ensureAvailable(): void {
 		if (verified) return;
 		run(["version", "--client=true", "-o", "json"]);
-		run(["get", "namespace", namespace, "-o", "name"]);
+		run(["get", "namespace", "-o", "name", "--", namespace]);
 		verified = true;
 	}
 
@@ -199,7 +199,7 @@ export function createKubectlCrossplaneCluster(
 		applyClaim(claim: CrossplaneClaim): void {
 			ensureAvailable();
 			runWithInput(
-				["apply", "-n", namespace, "-f", "-"],
+				["apply", `--namespace=${namespace}`, "-f", "-"],
 				toClusterDocument(claim),
 			);
 		},
@@ -217,12 +217,12 @@ export function createKubectlCrossplaneCluster(
 			try {
 				const raw = run([
 					"get",
-					claimResource,
-					name,
-					"-n",
-					namespace,
+					`--namespace=${namespace}`,
 					"-o",
 					"json",
+					"--",
+					claimResource,
+					name,
 				]);
 				return parseClusterClaim(raw);
 			} catch (error) {
@@ -237,7 +237,14 @@ export function createKubectlCrossplaneCluster(
 		},
 		claimNames(): string[] {
 			ensureAvailable();
-			const raw = run(["get", claimResource, "-n", namespace, "-o", "json"]);
+			const raw = run([
+				"get",
+				`--namespace=${namespace}`,
+				"-o",
+				"json",
+				"--",
+				claimResource,
+			]);
 			const parsed = JSON.parse(raw) as {
 				items?: Array<{ metadata?: { name?: string } }>;
 			};
@@ -250,11 +257,11 @@ export function createKubectlCrossplaneCluster(
 			ensureAvailable();
 			run([
 				"delete",
+				`--namespace=${namespace}`,
+				"--ignore-not-found=true",
+				"--",
 				claimResource,
 				name,
-				"-n",
-				namespace,
-				"--ignore-not-found=true",
 			]);
 		},
 	};

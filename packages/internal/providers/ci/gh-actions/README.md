@@ -1553,7 +1553,9 @@ The supervisor (`scripts/controller-supervisor.mts`,
 child (SIGTERM, which the worker drains on, then SIGKILL a minute after the
 worker's drain deadline: `controllerStopPolicy` starts the child with
 `HOBO_CI_WORKER_STOP_MODE` drain and `HOBO_CI_WORKER_DRAIN_TIMEOUT_MS` two
-hours unless set, as `deploy/restart-worker.sh` does, so stopping the
+hours when unset or empty (any other value that is not `drain`/`handoff` or
+a whole number of milliseconds of at least 1000 is refused, never
+defaulted), as `deploy/restart-worker.sh` does, so stopping the
 supervisor on a host restart drains like a graceful restart; give its
 service a `TimeoutStopSec` above that deadline),
 hashes the staged release again and starts it as `node <release> ...args`,
@@ -1979,7 +1981,8 @@ gauntlet case M10).
 The only writes are the two labels calls. Nothing is installed on the
 machine and no registration token is asked for. The calls are pinned by
 [`contracts/github-runner-labels.pact.json`](contracts/github-runner-labels.pact.json),
-hand-authored from GitHub's REST reference and executed by its consumer test;
+hand-authored from GitHub's REST reference and executed by its consumer test
+and, over `pactBackedTransport`, by `test/runner-adoption.test.ts`;
 no provider verification or live run has been recorded, so the channel is
 built, not proven. A CLI for these operations is not yet included.
 

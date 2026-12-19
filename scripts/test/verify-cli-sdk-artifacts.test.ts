@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import fc from "fast-check";
 import { z } from "zod";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
@@ -702,7 +704,10 @@ for (const key of ["HOME", "HOBO_TEST_SENTINEL", "NPM_CONFIG_USERCONFIG", "NPM_C
   if (Object.hasOwn(process.env, key)) process.exit(31);
 }
 const args = process.argv.slice(2);
-const value = (key) => args[args.indexOf(key) + 1];
+const value = (key) => {
+  const bound = args.find((arg) => arg.startsWith(key + "="));
+  return bound === undefined ? args[args.indexOf(key) + 1] : bound.slice(key.length + 1);
+};
 const user = value("--userconfig");
 const global = value("--globalconfig");
 if (!user || !global || user === global || fs.readFileSync(user, "utf8") !== "" || fs.readFileSync(global, "utf8") !== "" || !args.includes("--offline")) process.exit(32);
@@ -727,6 +732,72 @@ process.stdout.write(JSON.stringify([{ id:"fixture@1.0.0",filename: "fixture.tgz
 			if (value === undefined) delete process.env[key];
 			else process.env[key] = value;
 		}
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("offline repack hands npm each config path as one option value", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-cli-npm-argv-"));
+	const prior = process.env.PATH;
+	try {
+		const bin = join(root, "bin");
+		const source = join(root, "source");
+		const packs = join(root, "packs");
+		await Promise.all([bin, source, packs].map((dir) => mkdir(dir)));
+		await writeFile(
+			join(source, "package.json"),
+			JSON.stringify({ name: "fixture", version: "1.0.0" }),
+		);
+		const received = join(root, "received-cache");
+		const fakeNpm = join(bin, "npm");
+		await writeFile(
+			fakeNpm,
+			`#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const { parseArgs } = require("node:util");
+const { values } = parseArgs({
+  args: process.argv.slice(2),
+  strict: true,
+  allowPositionals: true,
+  options: {
+    json: { type: "boolean" },
+    "ignore-scripts": { type: "boolean" },
+    offline: { type: "boolean" },
+    userconfig: { type: "string" },
+    globalconfig: { type: "string" },
+    cache: { type: "string" },
+    "pack-destination": { type: "string" },
+  },
+});
+fs.writeFileSync(${JSON.stringify(received)}, values.cache);
+fs.writeFileSync(path.join(values["pack-destination"], "fixture.tgz"), "archive");
+process.stdout.write(JSON.stringify([{ id: "fixture@1.0.0", filename: "fixture.tgz" }]));
+`,
+		);
+		await chmod(fakeNpm, 0o755);
+		process.env.PATH = `${bin}:${prior ?? ""}`;
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.tuple(
+						fc.constantFrom("", "-", "--"),
+						fc.string({ minLength: 1 }).filter((text) => !text.includes("\0")),
+					)
+					.map(([prefix, text]) => `${prefix}${text}`),
+				async (cache) => {
+					assert.equal(
+						(await packOfflineDependency(source, packs, cache)).toString(),
+						"archive",
+					);
+					assert.equal(readFileSync(received, "utf8"), cache);
+				},
+			),
+			{ numRuns: 25 },
+		);
+	} finally {
+		if (prior === undefined) delete process.env.PATH;
+		else process.env.PATH = prior;
 		await rm(root, { recursive: true, force: true });
 	}
 });
