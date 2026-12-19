@@ -17,6 +17,7 @@ import {
 	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	secretCaptureSpec,
 } from "@hobo/mcp";
+import { repoPath } from "@hobo/repo-root";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -42,9 +43,9 @@ import {
 const INFISICAL_PACT = parsePactDocument(
 	JSON.parse(
 		readFileSync(
-			new URL(
-				"../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
 			),
 			"utf8",
 		),

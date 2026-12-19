@@ -144,7 +144,9 @@ public URL when a reverse proxy terminates TLS (**`--trust-proxy`** honors
 owner's secret store. An optional **`HOBO_CI_INGRESS_FORWARD_SECRET_FILE`**
 names the file used to verify ingress-forwarded webhooks. **`--print-config`**
 shows the resolved plan with secrets redacted. **`--with-worker`** starts the
-isolated-container sidecar with its own lease journal (local SQLite at
+isolated-container sidecar (`scripts/isolated-worker-daemon.mts` of the
+installed `@hobo/ci-gh-actions` package, so it needs a HoBo checkout) with its
+own lease journal (local SQLite at
 `<HOBO_HOME>/ci/serve/worker.sqlite`, override `HOBO_CI_WORKER_DB`) and hands it
 the App key and webhook secret on an inherited pipe (`HOBO_CI_WORKER_SECRETS_FD`,
 written once and closed), never its environment or a file. `ci serve` reports

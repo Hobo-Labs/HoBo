@@ -1218,6 +1218,10 @@ export async function resumeHoboAlchemySession(
 	}
 }
 
+interface IssuerRevocationAnswer {
+	outcome?: RevocationOutcome;
+}
+
 export async function revokeHoboAlchemySession(
 	options: HoboAlchemyRevokeOptions,
 ): Promise<HoboAlchemyRevokeResult> {
@@ -1297,14 +1301,17 @@ export async function revokeHoboAlchemySession(
 		options.sessionCookieHeader ??
 		(await options.sessionCustody?.getSessionCookie()) ??
 		null;
-	const issuer: { outcome?: RevocationOutcome } =
-		cookieHeader === null
-			? {
-					outcome: revocationUnknown(
-						"HoBo holds no Better Auth session cookie, so no sign-out reached Better Auth",
-					),
-				}
-			: {};
+	if (cookieHeader === null)
+		return {
+			revoked: false,
+			outcome: revocationUnknown(
+				"HoBo holds no Better Auth session cookie, so no sign-out reached Better Auth",
+			),
+			sessionId,
+			workspaceId,
+			reason,
+		};
+	const issuer: IssuerRevocationAnswer = {};
 	const { vaultPort, issuerPort } = buildLiveDomainPorts({
 		signingKeyFingerprint,
 		reusableAcrossBoxes: existingProfile?.allowCrossBoxReuse ?? true,
@@ -1332,24 +1339,28 @@ export async function revokeHoboAlchemySession(
 			issuerPort,
 			middlewareLayer,
 		);
-		await Effect.runPromise(
-			Effect.gen(function* () {
-				const client = yield* AuthOnboardingApi.clientInProcess.pipe(
-					Effect.provide(authSessionClient(ownerProof)),
-				);
-				const receipt = yield* client.RevokeAuthSession({
-					aggregateId: sessionId,
-					reason,
-				});
-				yield* client.ActiveSessionView.get(sessionId, {
-					atLeast: readCheckpoint(receipt),
-				});
-				const deadline = Date.now() + 2_000;
-				while (issuer.outcome === undefined && Date.now() < deadline) {
-					yield* Effect.sleep("20 millis");
-				}
-			}).pipe(Effect.scoped, Effect.provide(world)),
-		);
+		try {
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const client = yield* AuthOnboardingApi.clientInProcess.pipe(
+						Effect.provide(authSessionClient(ownerProof)),
+					);
+					const receipt = yield* client.RevokeAuthSession({
+						aggregateId: sessionId,
+						reason,
+					});
+					yield* client.ActiveSessionView.get(sessionId, {
+						atLeast: readCheckpoint(receipt),
+					});
+					const deadline = Date.now() + 2_000;
+					while (issuer.outcome === undefined && Date.now() < deadline) {
+						yield* Effect.sleep("20 millis");
+					}
+				}).pipe(Effect.scoped, Effect.provide(world)),
+			);
+		} catch (error) {
+			if (issuer.outcome?.kind !== "unknown") throw error;
+		}
 	} finally {
 		domainDriver.close();
 	}

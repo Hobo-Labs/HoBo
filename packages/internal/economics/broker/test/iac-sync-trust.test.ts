@@ -1,11 +1,12 @@
 /* oxlint-disable unicorn/no-thenable, anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: deliberately malformed trust results and receivers exercise the boundary. */
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 it("denies rejected native Promise trust results without an unhandled rejection", () => {
@@ -30,7 +31,7 @@ process.stdout.write('handled');
 			code,
 		],
 		{
-			cwd: fileURLToPath(new URL("../../../../../", import.meta.url)),
+			cwd: repoRoot(import.meta.url),
 			timeout: 15_000,
 			encoding: "utf8",
 		},

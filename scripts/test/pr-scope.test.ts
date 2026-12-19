@@ -154,6 +154,28 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("keeps a folded layer isolated after the parent below it is squash-merged", () => {
+		const { cwd, git, write } = fixture();
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "parent");
+		git("branch", "parent");
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "layer");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		git("merge", "--squash", "parent");
+		git("commit", "-qm", "squash");
+		git("switch", "-q", "layer");
+		git("merge", "--no-commit", "main");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "update base");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
 	it("accepts a stack folded top-down when each layer changes one package", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
