@@ -201,7 +201,8 @@ export function checkPrScope(
 				const counted = isAncestor(other, [...floor, first]);
 				if (!counted && isAncestor(first, [other])) {
 					folded = true;
-					layers.push(...foldedLayers(other, [...floor, first]));
+					const below = isAncestor(first, floor) ? floor : [...floor, first];
+					layers.push(...foldedLayers(other, below));
 				} else if (
 					!folded &&
 					floor.length > 1 &&
