@@ -1107,6 +1107,10 @@ nested under another one ("HoBo MCP cannot select a nested Git checkout."), so t
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
 covers that refusal.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
