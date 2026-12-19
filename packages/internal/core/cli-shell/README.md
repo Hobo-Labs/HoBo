@@ -40,3 +40,6 @@ The command outcome is modelled in `data-models/command_outcome.proto` and
 - [`@hobo/app-scaffold`](../app-scaffold/README.md) and [`@hobo/deployment-client`](../deployment-client/README.md) use its errors.
 - [`@hobo/app-loader`](../app-loader/README.md) reports Bindle load failures with its errors.
 - [`apps/ci`](../../../../apps/ci) and [`apps/cd`](../../../../apps/cd) use its prepare-contract types.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
