@@ -9,16 +9,20 @@ export const RELEASE_PAGES_BROWSER_RUNTIME_WIT_FILE =
 	"examples/browser-runtime/wit/station.wit" as const;
 
 function gitBlobAtRef(repoRoot: string, ref: string, path: string): string {
-	return execFileSync("git", ["rev-parse", `${ref}:${path}`], {
-		cwd: repoRoot,
-		encoding: "utf8",
-	})
+	return execFileSync(
+		"git",
+		["rev-parse", "--verify", "--end-of-options", `${ref}:${path}`],
+		{
+			cwd: repoRoot,
+			encoding: "utf8",
+		},
+	)
 		.trim()
 		.toLowerCase();
 }
 
 function hashOnDisk(repoRoot: string, relativePath: string): string {
-	return execFileSync("git", ["hash-object", relativePath], {
+	return execFileSync("git", ["hash-object", "--", relativePath], {
 		cwd: repoRoot,
 		encoding: "utf8",
 	})

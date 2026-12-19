@@ -212,7 +212,7 @@ describe("draft pull request CI policy", () => {
 		const gated = draftGatedBlocks("hobo-ci.yml", text);
 		assert.ok(gated.length > 0);
 		for (const [jobId, block] of gated) {
-			assert.match(jobId, /^(?:relay-|required-checks$|stack-top$)/u);
+			assert.match(jobId, /^(?:relay-|required-checks$)/u);
 			assert.equal(
 				jobLevelIfHasRequiredDraftGate("hobo-ci.yml", jobId, block),
 				true,
@@ -324,7 +324,7 @@ describe("draft pull request CI policy", () => {
 			);
 	});
 
-	it("validates a pull request stack once, on its top layer, against main", () => {
+	it("validates and reports every ready layer of a pull request stack against main", () => {
 		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
 		assert.doesNotMatch(
 			text.split("\n  merge_group:\n")[0] ?? "",
@@ -336,26 +336,24 @@ describe("draft pull request CI policy", () => {
 					.find((line) => line.startsWith("    if: "))
 					?.slice("    if: ".length) ?? ""
 			).replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/u, "$1");
+		assert.doesNotMatch(text, /^ {2}stack-top:$/mu);
+		assert.doesNotMatch(text, /needs\.stack-top|outputs\.below/u);
 		const scenarios = [
-			["push", "", "", false, true, false],
-			["merge_group", "", "", false, true, true],
-			["pull_request", "main", "", false, true, true],
-			["pull_request", "feature/lower", "true", true, false, false],
-			["pull_request", "feature/lower", "false", true, true, true],
-			["pull_request", "feature/lower", "", true, true, true],
+			["push", "", true, false],
+			["merge_group", "", true, true],
+			["pull_request", "main", true, true],
+			["pull_request", "feature/lower", true, true],
 		] as const;
-		for (const [event, base, below, stack, validate, report] of scenarios) {
+		for (const [event, base, validate, report] of scenarios) {
 			const values = new Map<string, string | boolean>([
 				["github.event_name", event],
 				["github.event.pull_request.draft", false],
 				["github.event.pull_request.base.ref", base],
 				["github.run_attempt", "1"],
-				["needs.stack-top.result", stack ? "success" : "skipped"],
-				["needs.stack-top.outputs.below", below],
+				["needs.validate.result", "failure"],
 			]);
 			const read = (path: string) => values.get(path) ?? null;
-			const at = `${event} into ${base || "-"} with below=${below || "-"}`;
-			assert.equal(evaluateExpression(jobIf("stack-top"), read), stack, at);
+			const at = `${event} into ${base || "-"}`;
 			assert.equal(
 				evaluateExpression(jobIf("relay-validate"), read),
 				validate,
@@ -381,7 +379,7 @@ describe("draft pull request CI policy", () => {
 			assert.match(
 				jobIf(jobId),
 				/!cancelled\(\)|always\(\)|failure\(\)/u,
-				`${jobId} runs after a skipped stack-top job`,
+				`${jobId} runs after a skipped ancestor`,
 			);
 		}
 		const steps = jobBlockFromText(text, "validate").join("\n");

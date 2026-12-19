@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { RailwayDeploymentIdentitySchema } from "../src/index.js";
 
@@ -44,13 +45,7 @@ function vet(
 		),
 	);
 	execFileSync(
-		process.env.HOBO_CUE_BIN ||
-			fileURLToPath(
-				new URL(
-					`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-					import.meta.url,
-				),
-			),
+		cueBinary(),
 		[
 			"vet",
 			fileURLToPath(
