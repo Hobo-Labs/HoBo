@@ -18,9 +18,17 @@ async function tarGzDir(workDir: string): Promise<Buffer> {
 	const outFile = path.join(staging, "site.tar.gz");
 	try {
 		const code = await new Promise<number>((resolve, reject) => {
-			const child = spawn("tar", ["czf", outFile, "-C", workDir, "."], {
-				stdio: ["ignore", "ignore", "pipe"],
-			});
+			const child = spawn(
+				"tar",
+				[
+					"--create",
+					"--gzip",
+					`--file=${outFile}`,
+					`--directory=${workDir}`,
+					".",
+				],
+				{ stdio: ["ignore", "ignore", "pipe"] },
+			);
 			child.on("error", reject);
 			child.on("close", (c) => resolve(c ?? 1));
 		});
