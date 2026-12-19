@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 
 const SPEC_PATH = path.join("docs", "reference", "cli-verbs.md");
 const DEFAULT_SCAN_PATHS = [
@@ -67,10 +68,13 @@ export function lintMarkdownContent(
 ) {
 	const allowed = new Set(spec.verbs.map((verb) => verb.name));
 	const retired = new Map(
-		spec.retiredAliases.map((alias): [string, string] => [
-			alias.name,
-			alias.replacement,
-		]),
+		[
+			...uniqueEntries(
+				spec.retiredAliases,
+				(alias) => alias.name,
+				(first, second) => first.replacement === second.replacement,
+			).values(),
+		].map((alias): [string, string] => [alias.name, alias.replacement]),
 	);
 	const problems: CliDocProblem[] = [];
 

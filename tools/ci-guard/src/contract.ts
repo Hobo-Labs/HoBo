@@ -333,19 +333,13 @@ function mergeEnv(
 	base: EnvVars,
 	overrides: DeepPartial<EnvVars> | undefined,
 ): EnvVars {
-	const env: { [key: string]: string } = {};
-	for (const [key, value] of Object.entries(base)) {
-		env[key] = value;
-	}
-	if (overrides === undefined) {
-		return env;
-	}
-	for (const [key, value] of Object.entries(overrides)) {
+	const env = new Map(Object.entries(base));
+	for (const [key, value] of Object.entries(overrides ?? {})) {
 		if (value !== undefined) {
-			env[key] = value;
+			env.set(key, value);
 		}
 	}
-	return env;
+	return Object.fromEntries(env);
 }
 
 function mergeAuth(

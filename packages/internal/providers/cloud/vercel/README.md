@@ -494,6 +494,9 @@ covers up to 100 domains. Automatic domain assignment must already be off.
 The host authorizes project access through `verifyProjectControl` and resolves
 credentials from a secret locator.
 
+The client's `listProjectDeployments` builds each deployment's `meta` with
+`Object.fromEntries`, so a meta key such as `__proto__` stays data.
+
 `promote(selection, operationId)` moves a ready staged production revision.
 `restore(selection, operationId)` selects a former production ID with the
 currently serving ID as the expected previous deployment. Both require the

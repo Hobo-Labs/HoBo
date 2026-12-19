@@ -8,11 +8,14 @@
 	"interactions": [
 		{
 			"description": "lists the Camp's ManifestWorks before the first apply",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -31,7 +34,11 @@
 		},
 		{
 			"description": "creates one single-cluster ManifestWork for the Camp",
-			"providerState": "first-converge",
+			"providerStates": [
+				{
+					"name": "first-converge"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks",
@@ -176,11 +183,14 @@
 		},
 		{
 			"description": "the work agent applied the work and every resource is Available",
-			"providerState": "converged",
+			"providerStates": [
+				{
+					"name": "converged"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -383,11 +393,14 @@
 		},
 		{
 			"description": "the work agent could not apply a manifest",
-			"providerState": "blocked",
+			"providerStates": [
+				{
+					"name": "blocked"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -558,11 +571,14 @@
 		},
 		{
 			"description": "the work exists but the agent has not reported yet",
-			"providerState": "converging",
+			"providerStates": [
+				{
+					"name": "converging"
+				}
+			],
 			"request": {
 				"method": "GET",
-				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks",
-				"query": "labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
+				"path": "/apis/work.open-cluster-management.io/v1/namespaces/edge-paris-01/manifestworks?labelSelector=hobo.dev%2Fcamp%3Dstore-paris",
 				"headers": {
 					"authorization": "Bearer hub-token"
 				}
@@ -673,7 +689,7 @@
 	],
 	"metadata": {
 		"pactSpecification": {
-			"version": "2.0.0"
+			"version": "3.0.0"
 		}
 	}
 }

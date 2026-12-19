@@ -715,3 +715,62 @@ describe("schema and field builders", () => {
 		expect(stringField("id", 1, { required: false }).required).toBe(false);
 	});
 });
+
+describe("keyed contract entries", () => {
+	const upcaster = contract().upcasters[0];
+
+	it("refuses two different schemas for one version", () => {
+		const report = runCanDeployUpcasterGate(
+			contract({
+				schemas: [V1, V2, eventSchema(TYPE, 2, [stringField("ticketId", 1)])],
+			}),
+		);
+		expect(report.ok).toBe(false);
+		expect(report.errors).toEqual([`conflicting schemas for ${TYPE}@v2`]);
+	});
+
+	it("refuses two different upcasters from one version", () => {
+		if (upcaster === undefined) throw new Error("fixture has no upcaster");
+		const report = runCanDeployUpcasterGate(
+			contract({
+				upcasters: [upcaster, { ...upcaster, upcast: () => ({}) }],
+			}),
+		);
+		expect(report.ok).toBe(false);
+		expect(report.errors).toEqual([`conflicting upcasters from ${TYPE}@v1`]);
+	});
+
+	it("accepts the same schema and upcaster listed twice", () => {
+		if (upcaster === undefined) throw new Error("fixture has no upcaster");
+		const report = runCanDeployUpcasterGate(
+			contract({ schemas: [V1, V2, V2], upcasters: [upcaster, upcaster] }),
+		);
+		expect(report.errors).toEqual([]);
+	});
+
+	it("refuses a corpus that pins one key twice with different bodies", () => {
+		const baseline = createCorpusBaseline(contract().goldenCorpus);
+		const errors = errorsOf(
+			contract({
+				goldenCorpus: [
+					...contract().goldenCorpus,
+					createCorpusEntry(V1, "first", { ticketId: "T-1", summary: "edit" }),
+				],
+			}),
+			{ baselineCorpus: baseline },
+		);
+		expect(errors).toContain(
+			`golden corpus pins ${baseline.entries[0]?.key} twice with different bodies`,
+		);
+	});
+
+	it("refuses to decode with a schema that declares one tag twice", () => {
+		const schema = eventSchema(TYPE, 3, [
+			stringField("ticketId", 1),
+			stringField("title", 1),
+		]);
+		expect(() => decodeEventBody(schema, Buffer.alloc(0))).toThrow(
+			`${TYPE}@v3 declares protobuf field tag 1 twice`,
+		);
+	});
+});
