@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
-import { transformSync } from "oxc-transform";
 
 const JAVASCRIPT_EXTENSION = /\.([mc]?)js$/u;
 const TYPESCRIPT_EXTENSION = /\.[mc]?ts$/u;
@@ -40,6 +39,10 @@ type EsbuildTransform = (
 
 let lowerDecorators: EsbuildTransform | undefined;
 
+type OxcTransform = typeof import("oxc-transform").transformSync;
+
+let stripTypeScript: OxcTransform | undefined;
+
 function stripTypes(file: string, source: string, format: string): string {
 	if (DECORATOR.test(source)) {
 		lowerDecorators ??= (
@@ -54,7 +57,12 @@ function stripTypes(file: string, source: string, format: string): string {
 			supported: { decorators: false },
 		}).code;
 	}
-	const result = transformSync(file, source, {
+	stripTypeScript ??= (
+		createRequire(import.meta.url)("oxc-transform") as {
+			transformSync: OxcTransform;
+		}
+	).transformSync;
+	const result = stripTypeScript(file, source, {
 		typescript: { onlyRemoveTypeImports: true },
 	});
 	const [error] = result.errors;

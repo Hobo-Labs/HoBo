@@ -169,7 +169,10 @@ export function stableKey(labels: Readonly<Record<string, JsonValue>>): string {
 	return JSON.stringify(
 		Object.keys(labels)
 			.sort()
-			.map((key) => [key, labels[key] ?? null]),
+			.map((key) => [
+				key,
+				(Object.hasOwn(labels, key) ? labels[key] : undefined) ?? null,
+			]),
 	);
 }
 

@@ -78,7 +78,7 @@ function catalogFor(verbs: readonly CanonicalVerb[]) {
 	return new Set(deriveToolSurface(verbs).map(bindingKey));
 }
 
-const commandBindings = catalogFor(CANONICAL_VERBS);
+const commandBindings = new Set(MCP_TOOL_SURFACE.map(bindingKey));
 
 export function registeredTool(
 	tool: ToolDescriptor,
@@ -101,14 +101,26 @@ export function registeredTool(
 	}
 }
 
+const listedBySurface = new WeakMap<
+	readonly ToolDescriptor[],
+	readonly ToolDescriptor[]
+>();
+
 export function listedTools(
 	surface: readonly ToolDescriptor[],
 ): readonly ToolDescriptor[] {
-	return surface.filter(
+	const cached = listedBySurface.get(surface);
+	if (cached) return cached;
+	const nameCounts = new Map<string, number>();
+	for (const tool of surface) {
+		nameCounts.set(tool.name, (nameCounts.get(tool.name) ?? 0) + 1);
+	}
+	const listed = surface.filter(
 		(tool) =>
-			findTool(tool.name, surface) === tool &&
-			registeredTool(tool) !== undefined,
+			nameCounts.get(tool.name) === 1 && registeredTool(tool) !== undefined,
 	);
+	listedBySurface.set(surface, listed);
+	return listed;
 }
 
 export function findTool(

@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import type { PipelineArtifact } from "./_generated/ci_pb.js";
 import { createArtifact } from "./execution.js";
+import { compareText } from "./insights/order.js";
 
 export const CI_FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1" as const;
 export const IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
@@ -317,6 +318,8 @@ function check(manifest: CiFreightManifest): CiFreightReason[] {
 			out.push(invalid(`${at}.verifier`, "verifier is sigstore or hobo-jwt"));
 		checkText(`${at}.builderId`, ref.builderId, out);
 		checkText(`${at}.signerIdentity`, ref.signerIdentity, out);
+		checkText(`${at}.issuer`, ref.issuer, out);
+		checkText(`${at}.predicateType`, ref.predicateType, out);
 	});
 	for (const [key, value] of Object.entries(manifest.labels)) {
 		if (!LABEL_KEY.test(key))
@@ -327,8 +330,6 @@ function check(manifest: CiFreightManifest): CiFreightReason[] {
 	}
 	return out;
 }
-
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function artifactJson(item: CiFreightArtifact): string {
 	const fields: string[] = [];
@@ -355,7 +356,7 @@ function provenanceJson(ref: CiProvenanceRef): string {
 		fields.push(
 			field(
 				"subjectDigests",
-				list([...ref.subjectDigests].sort(byText).map(text)),
+				list([...ref.subjectDigests].sort(compareText).map(text)),
 			),
 		);
 	if (ref.verified) fields.push(field("verified", "true"));
@@ -381,16 +382,16 @@ export function writeCiFreightManifest(
 	const reasons = check(manifest);
 	if (reasons.length > 0) throw new CiFreightError(reasons);
 	const artifacts = [...manifest.artifacts].sort((a, b) =>
-		byText(a.name, b.name),
+		compareText(a.name, b.name),
 	);
 	const provenance = [...manifest.provenance].sort((a, b) =>
-		byText(
+		compareText(
 			`${a.statementDigest}|${a.builderId}|${a.verifier}`,
 			`${b.statementDigest}|${b.builderId}|${b.verifier}`,
 		),
 	);
 	const labels = Object.entries(manifest.labels).sort(([a], [b]) =>
-		byText(a, b),
+		compareText(a, b),
 	);
 	const fields: string[] = [];
 	if (artifacts.length > 0)
@@ -457,7 +458,7 @@ export function ciProvenanceStatement(
 	subjects: readonly Readonly<{ name: string; digest: string }>[],
 ): CiProvenance {
 	refuseBuild(build);
-	const sorted = [...subjects].sort((a, b) => byText(a.name, b.name));
+	const sorted = [...subjects].sort((a, b) => compareText(a.name, b.name));
 	const dependency = object([
 		field("digest", object([field("gitCommit", text(build.commit))])),
 		field("uri", text(`git+${build.repository}@${build.ref}`)),
@@ -632,7 +633,7 @@ export function ciFreightOutputs(
 			},
 		);
 	}
-	outputs.sort((a, b) => byText(a.path, b.path));
+	outputs.sort((a, b) => compareText(a.path, b.path));
 	return { outputs, manifests };
 }
 
