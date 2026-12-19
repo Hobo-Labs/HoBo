@@ -18,10 +18,8 @@ const child = spawn(
 		"127.0.0.1",
 		"--inspector-port",
 		"0",
-		"--persist-to",
-		join(directory, "state"),
-		"--config",
-		join(directory, "wrangler.jsonc"),
+		`--persist-to=${join(directory, "state")}`,
+		`--config=${join(directory, "wrangler.jsonc")}`,
 	],
 	{ cwd: directory, env: process.env, stdio: "inherit" },
 );
