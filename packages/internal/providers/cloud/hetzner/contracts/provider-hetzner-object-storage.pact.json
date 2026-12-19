@@ -1,0 +1,87 @@
+{
+	"consumer": {
+		"name": "HoboHetznerResolvers"
+	},
+	"provider": {
+		"name": "HetznerObjectStorage"
+	},
+	"interactions": [
+		{
+			"description": "bucket hobo-assets is absent",
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-assets",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {}
+			}
+		},
+		{
+			"description": "bucket hobo-assets exists",
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-assets",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-bucket-region": "fsn1"
+				}
+			}
+		},
+		{
+			"description": "create bucket hobo-assets",
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-assets",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"location": "/hobo-assets"
+				}
+			}
+		},
+		{
+			"description": "delete bucket hobo-assets while it holds objects",
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-assets",
+				"headers": {
+					"host": "fsn1.your-objectstorage.com",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>BucketNotEmpty</Code><Message>The bucket you tried to delete is not empty</Message><BucketName>hobo-assets</BucketName></Error>"
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored consumer expectations from Hetzner Object Storage's S3-compatible API (https://docs.hetzner.com/storage/object-storage/supported-actions/) and the S3 reference it follows: HeadBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html), CreateBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html), DeleteBucket and its BucketNotEmpty error (https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteBucket.html, https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html), signed with Signature Version 4 (https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html). The bucket and access key are synthetic. No provider has verified this pact; it is not captured traffic."
+	}
+}

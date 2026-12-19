@@ -13,14 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { backupDatabase, restoreDatabase } from "../src/ops.js";
 import { acquirePartitionLock } from "../src/partition-lock.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const execute = promisify(execFile);
