@@ -14,6 +14,10 @@ const relaySource =
 const relayOutput = "apps/relay/src/_generated-assets/relay-assets.ts";
 
 function runGuard(paths: readonly string[]): number | null {
+	return guardResult(paths).status;
+}
+
+function guardResult(paths: readonly string[]) {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-relay-generated-guard-"));
 	const env = { ...process.env };
 	for (const key of Object.keys(env))
@@ -32,7 +36,7 @@ function runGuard(paths: readonly string[]): number | null {
 			cwd: dir,
 			env,
 			encoding: "utf8",
-		}).status;
+		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -54,6 +58,20 @@ it("permits generated CUE parsers changed with their cue-ts generator", () => {
 	const output = "packages/a/b/src/_generated/cue/parse.ts";
 	assert.equal(runGuard(["tools/cue-ts/generate.go", output]), 0);
 	assert.notEqual(runGuard(["tools/cue-ts/README.md", output]), 0);
+});
+
+it("asks codegen to confirm a regenerated example parser before refusing it", () => {
+	for (const output of [
+		"examples/ci-runner-balancing/src/_generated/cue/data_models/parse.ts",
+		"packages/internal/core/kernel/src/_generated/cue/parse.ts",
+	]) {
+		const result = guardResult([output]);
+		assert.notEqual(result.status, 0);
+		assert.match(
+			result.stderr,
+			/Generated protobuf outputs staged without a source change, and codegen reports/,
+		);
+	}
 });
 
 it("permits a regenerated relay catalog with its offer source", () => {

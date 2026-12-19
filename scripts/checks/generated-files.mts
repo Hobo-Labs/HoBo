@@ -51,7 +51,7 @@ if (relayOfferInput && generated.every((file) => file === relayOffers))
 	process.exit(0);
 
 const protobufOutputs = generated.every((file) =>
-	/^(?:packages\/internal\/(?:providers\/)?[^/]+\/[^/]+|packages\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
+	/^(?:packages\/internal\/(?:providers\/)?[^/]+\/[^/]+|packages\/[^/]+|apps\/[^/]+|tools\/[^/]+|examples\/[^/]+)\/src\/_generated\//.test(
 		file,
 	),
 );
