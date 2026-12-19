@@ -211,10 +211,31 @@ async function stopFixtureProcess(
 		clearTimeout(timer);
 	}
 }
-export async function startFixtureEngine(
+const PORT_COLLISION = /AddrInUse|Address in use/;
+const ENGINE_LAUNCH_ATTEMPTS = 5;
+const ENGINE_READY_TIMEOUT_MS = 30_000;
+
+async function engineAnswers(endpoint: string, child: ChildProcess) {
+	const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		if (child.exitCode !== null || child.signalCode !== null) return false;
+		try {
+			const response = await fetch(endpoint, {
+				signal: AbortSignal.timeout(500),
+			});
+			await response.arrayBuffer();
+			return child.exitCode === null && child.signalCode === null;
+		} catch {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+	}
+	return false;
+}
+
+async function launchFixtureEngine(
 	token: string,
 	httpPorts: 0 | 1 | 2,
-	attempt?: number,
+	directorySuffix: string,
 ) {
 	const reservations = await Promise.allSettled(
 		Array.from({ length: 3 + httpPorts }, reserveLoopbackPort),
@@ -243,14 +264,8 @@ export async function startFixtureEngine(
 			metricsPort === undefined
 		)
 			throw new Error("Missing local Rivet engine ports");
-		const logDirectory = join(
-			process.cwd(),
-			attempt === undefined ? "log" : `engine-log-${attempt}`,
-		);
-		const objects = join(
-			process.cwd(),
-			attempt === undefined ? "objects" : `engine-objects-${attempt}`,
-		);
+		const logDirectory = join(process.cwd(), `log${directorySuffix}`);
+		const objects = join(process.cwd(), `objects${directorySuffix}`);
 		await mkdir(logDirectory);
 		await mkdir(objects);
 		const publicUrl = `http://127.0.0.1:${enginePort}`;
@@ -262,7 +277,7 @@ export async function startFixtureEngine(
 			logDirectory,
 			objects,
 		);
-		const configFile = join(process.cwd(), "engine.json");
+		const configFile = join(process.cwd(), `engine${directorySuffix}.json`);
 		await writeFile(configFile, JSON.stringify(config));
 		await releasePorts();
 		const engine = spawn(getEnginePath(), ["--config", configFile], {
@@ -298,5 +313,31 @@ export async function startFixtureEngine(
 		};
 	} finally {
 		await releasePorts();
+	}
+}
+
+export async function startFixtureEngine(
+	token: string,
+	httpPorts: 0 | 1 | 2,
+	attempt?: number,
+) {
+	const base = attempt === undefined ? "" : `-${attempt}`;
+	for (let launch = 1; ; launch++) {
+		const engine = await launchFixtureEngine(
+			token,
+			httpPorts,
+			launch === 1 ? base : `${base}-relaunch-${launch}`,
+		);
+		const answered = await engineAnswers(engine.endpoint, engine.child);
+		if (!PORT_COLLISION.test(engine.log)) {
+			if (answered) return engine;
+			await engine.stop();
+			throw new Error(`Rivet engine did not become ready:\n${engine.log}`);
+		}
+		await engine.stop();
+		if (launch >= ENGINE_LAUNCH_ATTEMPTS)
+			throw new Error(
+				`Rivet engine lost a reserved port on ${ENGINE_LAUNCH_ATTEMPTS} launches`,
+			);
 	}
 }

@@ -4,8 +4,12 @@
  * digest the registry serves is the digest the build recorded. Offline,
  * against the recorded registry world and a recording `fetch`.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createLatin1FetchTransport,
 	declareLatin1Transport,
@@ -21,6 +25,52 @@ const HOST = "ghcr.test";
 const REALM = "https://ghcr.test/token";
 const PASSWORD = "fixture-ghcr-token-do-not-leak";
 const BINARY = Uint8Array.from({ length: 256 }, (_, index) => index);
+
+const DISTRIBUTION_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-oci-registry-distribution.pact.json",
+		import.meta.url,
+	),
+);
+const DISTRIBUTION_PACT = parsePactDocument(
+	JSON.parse(readFileSync(DISTRIBUTION_PACT_PATH, "utf8")),
+	DISTRIBUTION_PACT_PATH,
+);
+const ZERO_DIGEST = `sha256:${"0".repeat(64)}`;
+const MANIFEST_ACCEPT =
+	"application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json";
+const MANIFEST_GET: TransportRequest = {
+	method: "GET",
+	url: `https://registry.target.test/v2/team/app/manifests/${ZERO_DIGEST}`,
+	headers: {},
+	timeoutMs: 1000,
+	maxResponseBytes: 64 * 1024,
+};
+const BLOB_UPLOAD_COMPLETE = `https://registry.target.test/v2/team/app/blobs/uploads/upload-0?_state=s0&digest=${ZERO_DIGEST}`;
+const RECORDED_MANIFEST = (() => {
+	const recorded = DISTRIBUTION_PACT.interactions.find(
+		(interaction) =>
+			interaction.request.method === "GET" &&
+			interaction.request.path === new URL(MANIFEST_GET.url).pathname,
+	);
+	if (!recorded?.response.body)
+		throw new Error("the distribution pact records no manifest body");
+	return recorded.response.body;
+})();
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function distributionWorld(): PactWorld {
+	const world = pactBackedTransport(DISTRIBUTION_PACT);
+	worlds.push(world);
+	return world;
+}
 
 function world(denyPull: readonly string[] = []) {
 	return new FakeRegistryWorld("latin1", [
@@ -219,45 +269,82 @@ describe("createLatin1FetchTransport", () => {
 
 describe("ociLatin1Transport", () => {
 	it("uses a host transport that is already latin1 as is", () => {
-		const host: HttpTransport = declareLatin1Transport(async () => ({
-			status: 200,
-			headers: {},
-			body: "",
-		}));
+		const host: HttpTransport = declareLatin1Transport(
+			distributionWorld().transport,
+		);
 		expect(ociLatin1Transport(host)).toBe(host);
 	});
 
 	it("sends ASCII requests through a UTF-8 host and re-expresses its response as latin1", async () => {
-		const seen: TransportRequest[] = [];
-		const host: HttpTransport = async (request) => {
-			seen.push(request);
-			return { status: 200, headers: {}, body: '{"d":"—"}' };
-		};
+		const host = distributionWorld();
 		const { sent, fetchImpl } = recordingFetch({ status: 201 });
-		const transport = ociLatin1Transport(host, { fetchImpl });
+		const transport = ociLatin1Transport(host.transport, { fetchImpl });
 		expect(isLatin1Transport(transport)).toBe(true);
-		const response = await transport({ ...GET, body: '{"a":1}' });
-		expect(seen).toHaveLength(1);
+		const response = await transport({
+			...MANIFEST_GET,
+			headers: { accept: MANIFEST_ACCEPT },
+		});
+		const put = await transport({
+			...MANIFEST_GET,
+			method: "PUT",
+			headers: { "content-type": "application/vnd.oci.image.manifest.v1+json" },
+			body: JSON.stringify({
+				schemaVersion: 2,
+				mediaType: "application/vnd.oci.image.manifest.v1+json",
+			}),
+		});
+		expect(put.status).toBe(201);
+		expect(host.calls.map((call) => call.method)).toEqual(["GET", "PUT"]);
 		expect(sent).toHaveLength(0);
 		expect(Buffer.from(response.body, "latin1").toString("utf8")).toBe(
-			'{"d":"—"}',
+			JSON.stringify(RECORDED_MANIFEST),
 		);
+		expect(
+			JSON.parse(Buffer.from(response.body, "latin1").toString("utf8")),
+		).toMatchObject({
+			annotations: {
+				"org.opencontainers.image.description": "HoBo CLI — release image",
+			},
+		});
 	});
 
 	it("sends a binary body, which a UTF-8 host would re-encode, through the byte transport", async () => {
-		const seen: TransportRequest[] = [];
-		const host: HttpTransport = async (request) => {
-			seen.push(request);
-			return { status: 500, headers: {}, body: "" };
-		};
-		const { sent, fetchImpl } = recordingFetch({ status: 201 });
-		const response = await ociLatin1Transport(host, { fetchImpl })({
-			...GET,
+		const host = distributionWorld();
+		const registry = distributionWorld();
+		const sent: Uint8Array[] = [];
+		const response = await ociLatin1Transport(host.transport, {
+			fetchImpl: async (input, init) => {
+				sent.push(
+					new Uint8Array(await new Response(init?.body ?? null).arrayBuffer()),
+				);
+				return registry.fetchImpl(input, init);
+			},
+		})({
+			...MANIFEST_GET,
 			method: "PUT",
+			url: BLOB_UPLOAD_COMPLETE,
 			body: Buffer.from(BINARY).toString("latin1"),
 		});
 		expect(response.status).toBe(201);
-		expect(seen).toHaveLength(0);
-		expect(sent[0]?.bytes).toEqual(BINARY);
+		expect(response.headers["docker-content-digest"]).toBe(ZERO_DIGEST);
+		expect(host.calls).toHaveLength(0);
+		expect(registry.calls.map((call) => `${call.method} ${call.path}`)).toEqual(
+			[
+				`PUT ${new URL(BLOB_UPLOAD_COMPLETE).pathname}${new URL(BLOB_UPLOAD_COMPLETE).search}`,
+			],
+		);
+		expect(sent).toEqual([BINARY]);
+	});
+
+	it("reports a manifest read without the recorded Accept header as a fidelity violation", async () => {
+		const world = pactBackedTransport(DISTRIBUTION_PACT);
+		await ociLatin1Transport(world.transport)({
+			...MANIFEST_GET,
+			headers: { accept: "application/json" },
+		});
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations().map((v) => v.kind)).toEqual([
+			"header-mismatch",
+		]);
 	});
 });

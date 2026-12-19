@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
@@ -13,7 +13,7 @@ describe("Azure Pipelines YAML consumer contract", () => {
 		const expected = interaction.response[0]?.contents;
 		if (!expected) throw new Error("missing Pact response");
 		const { pipeline } = await loadAdoProject(
-			resolve(import.meta.dirname, "../../../../../.."),
+			repoRoot(import.meta.url),
 			"packages/internal/providers/ci/ado/examples/ci.json",
 		);
 		const project = parseAdoProject(

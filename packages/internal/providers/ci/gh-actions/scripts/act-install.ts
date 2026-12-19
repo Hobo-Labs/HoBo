@@ -62,8 +62,16 @@ try {
 	await writeFile(archive, bytes);
 	await mkdir(destination, { recursive: true });
 	await new Promise<void>((resolvePromise, reject) =>
-		execFile("tar", ["xzf", archive, "-C", destination, "act"], (error) =>
-			error ? reject(error) : resolvePromise(),
+		execFile(
+			"tar",
+			[
+				"--extract",
+				"--gzip",
+				`--file=${archive}`,
+				`--directory=${destination}`,
+				"act",
+			],
+			(error) => (error ? reject(error) : resolvePromise()),
 		),
 	);
 	const binary = join(destination, "act");

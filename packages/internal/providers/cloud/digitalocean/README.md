@@ -105,7 +105,8 @@ can supply non-sensitive bootstrap code for a Droplet; it must not contain crede
 Published rates carry `pricingStatus: "estimate"`; a static free-tier declaration is
 not a tenant balance or a verified zero bill. Production admission uses fresh, bounded
 quotes and the shared authority. `test/hosting-lifecycle.test.ts` and the actual
-`#CostFact` CUE corpus exercise identity, asynchronous state, markers and price evidence.
+`#CostFact` CUE corpus exercise identity, asynchronous state, markers and price evidence. `test/hosting-price-schema.test.ts` vets the corpus with the pinned cue v0.18.0
+from `cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 DigitalOcean's v2 collections are keyed by a server-assigned id, not by the
 name the caller chose, so "does my resource already exist" is a *listing*
