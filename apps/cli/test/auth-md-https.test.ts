@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { createSelfHostedHttpsFixture } from "../../../packages/internal/identity/auth-md/test/https-fixture.js";
-import { cueBinary } from "../../../tools/stage-gate/test/helpers/cue-binary.js";
+import { cueBinary } from "../../../tools/repo-root/src/index.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
