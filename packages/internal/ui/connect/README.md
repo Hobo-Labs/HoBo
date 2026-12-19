@@ -2,6 +2,10 @@
 
 Lifecycle commands open a loopback page when a provider needs credentials or configuration. The installed adapter supplies its label, store options and consent text. The UI SDK renders the current step. The flow on the server decides which action can happen next.
 
+The page loads two static files, `connect.js` and `connect.css`. The server
+looks each route up in a fixed asset map, so no part of the request URL is
+joined onto the assets directory.
+
 ## The generated component
 
 A flow's step (`ConnectStep`, data) becomes a view (`stepView`, `view.ts`): only
