@@ -266,6 +266,20 @@ pnpm --filter @hobo/fleet-connectivity test
 pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
+The Tailscale minter tests (`test/minters/minters.test.ts`) and the Stripe
+provider tests (`test/pure/billing-provider.test.ts`) answer from the same
+pacts the consumer contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+`contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
+and `fetchFromTransport` from `@hobo/testing-core`. Failure paths inject
+`chaosTransport` faults over that pact world rather than scripting replies.
+After every test, no request may fall outside the pact
+(`countUnmatched() === 0`), every request must honour its recorded path,
+headers and body (`fidelityViolations()` empty) and every scheduled fault
+must have fired. The Stripe tests decode the form-encoded body into the field
+map the pact records before matching. Two replies the contracts rule out
+stay scripted: a Tailscale `200` without a key, and a Stripe error body longer
+than the provider quotes.
+
 | Scenario | Expectation |
 |----------|-------------|
 | Local without portless | Port URLs unchanged; hierarchical names still emitted; one-line portless hint |
@@ -274,6 +288,14 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
+
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
 
 ## Next-step surfaces (landed)
 
