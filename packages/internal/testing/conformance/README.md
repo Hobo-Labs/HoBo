@@ -28,7 +28,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
-  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter).
+  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
+  which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so

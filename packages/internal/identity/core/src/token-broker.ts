@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import { type TokenRefusalReason, verifyJwt } from "@hobo/fleet-core/keys";
 import {
 	authorizeUse,
 	type Capability,
@@ -14,12 +15,12 @@ import {
 	validateTokenEvent,
 } from "./events.js";
 import type { ActiveSvidRecord } from "./identity-service.js";
+import { type JsonWebKeySet, JWT_ALGORITHM, type KmsLike } from "./issuer.js";
+import { isJsonString, type JsonObject } from "./json.js";
 
 export interface SvidAuthority {
 	isCurrent(principal: ActiveSvidRecord, now: string): boolean;
 }
-
-import { isJsonString, type JsonObject } from "./json.js";
 
 export const TOKEN_BROKER_DEFAULT_TTL_SECONDS = 900;
 
@@ -147,6 +148,8 @@ export interface ProviderStsExchange {
 export function createInMemoryProviderStsExchange(options: {
 	provider: string;
 	audience: string;
+	issuer: string;
+	jwks: JsonWebKeySet;
 	ttlSeconds?: number;
 	available?: boolean;
 }): ProviderStsExchange {
@@ -164,26 +167,29 @@ export function createInMemoryProviderStsExchange(options: {
 			if (!available) {
 				return { status: "rejected", reason: "federation-unavailable" };
 			}
-			const assertion = decodeOidcAssertion(request.oidcToken);
-			if (!assertion) {
-				return { status: "rejected", reason: "malformed-oidc-assertion" };
-			}
-			// Provider trust: the STS only accepts assertions minted for its audience.
-			if (assertion.aud !== audience || request.audience !== audience) {
+			if (request.audience !== audience) {
 				return { status: "rejected", reason: "audience-not-trusted" };
 			}
-			if (assertion.sub !== request.subject) {
-				return { status: "rejected", reason: "subject-mismatch" };
-			}
-			// Reject an expired / past-TTL assertion — no token minted from stale input.
-			const assertionNowMs = Date.parse(request.now);
-			const assertionExpMs = Date.parse(assertion.exp);
-			if (
-				!Number.isFinite(assertionNowMs) ||
-				!Number.isFinite(assertionExpMs) ||
-				assertionNowMs >= assertionExpMs
-			) {
+			const nowMs = Date.parse(request.now);
+			if (!Number.isFinite(nowMs)) {
 				return { status: "rejected", reason: "oidc-assertion-expired" };
+			}
+			const verified = verifyJwt(request.oidcToken, options.jwks, {
+				algorithms: [JWT_ALGORITHM],
+				issuer: options.issuer,
+				audience,
+				now: () => nowMs,
+				requireNotBefore: true,
+			});
+			if ("error" in verified) {
+				return {
+					status: "rejected",
+					reason: STS_REFUSALS[verified.error.detail?.reason ?? "malformed"],
+				};
+			}
+			const subject = verified.value.payload.sub;
+			if (!isJsonString(subject) || subject !== request.subject) {
+				return { status: "rejected", reason: "subject-mismatch" };
 			}
 
 			const n = seq;
@@ -217,36 +223,51 @@ export function createInMemoryProviderStsExchange(options: {
 	};
 }
 
-/**
- * Mint the OIDC assertion (aud = provider) the broker federates to the STS. The
- * `tag` stands in for the Yard issuer's KMS signature (real signing is the
- * issuer's, out of scope for S3-03); no provider secret is ever involved.
- */
+const STS_REFUSALS = {
+	malformed: "malformed-oidc-assertion",
+	algorithm: "untrusted-oidc-assertion",
+	kid: "untrusted-oidc-assertion",
+	key: "untrusted-oidc-assertion",
+	signature: "untrusted-oidc-assertion",
+	issuer: "issuer-not-trusted",
+	audience: "audience-not-trusted",
+	expired: "oidc-assertion-expired",
+	premature: "oidc-assertion-premature",
+} satisfies Readonly<Record<TokenRefusalReason, string>>;
+
+export type OidcAssertionSigner = Readonly<{ kms: KmsLike; keyId: string }>;
+
 export function mintOidcFederationAssertion(input: {
 	issuer: string;
 	subject: string;
 	audience: string;
 	scope: TokenScope;
 	now: string;
+	signer: OidcAssertionSigner;
 	ttlSeconds?: number;
 }): OidcFederationAssertion {
 	const ttlSeconds = input.ttlSeconds ?? BROKER_OIDC_ASSERTION_TTL_SECONDS;
+	const issuedAtSeconds = Math.floor(Date.parse(input.now) / 1000);
 	const issuedAt = input.now;
 	const expiresAt = new Date(
 		Date.parse(input.now) + ttlSeconds * 1000,
 	).toISOString();
+	const header = { alg: JWT_ALGORITHM, kid: input.signer.keyId, typ: "JWT" };
 	const payload = {
 		iss: input.issuer,
 		sub: input.subject,
 		aud: input.audience,
 		scope: input.scope,
-		iat: issuedAt,
-		exp: expiresAt,
+		iat: issuedAtSeconds,
+		nbf: issuedAtSeconds,
+		exp: issuedAtSeconds + ttlSeconds,
 	};
-	const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
-	const tag = createHash("sha256").update(encoded).digest("base64url");
+	const signingInput = `${base64UrlJson(header)}.${base64UrlJson(payload)}`;
+	const signature = input.signer.kms
+		.sign(input.signer.keyId, signingInput)
+		.toString("base64url");
 	return {
-		token: `hobo-oidc.${encoded}.${tag}`,
+		token: `${signingInput}.${signature}`,
 		issuer: input.issuer,
 		subject: input.subject,
 		audience: input.audience,
@@ -256,39 +277,8 @@ export function mintOidcFederationAssertion(input: {
 	};
 }
 
-type DecodedOidcAssertion = {
-	iss: string;
-	sub: string;
-	aud: string;
-	exp: string;
-};
-
-function decodeOidcAssertion(token: string): DecodedOidcAssertion | undefined {
-	const parts = token.split(".");
-	if (parts.length !== 3 || parts[0] !== "hobo-oidc") return undefined;
-	try {
-		const parsed = JSON.parse(
-			Buffer.from(parts[1] ?? "", "base64url").toString("utf8"),
-		);
-		// SAFETY: OIDC assertion payload is JSON-parsed at this token boundary.
-		const payload = parsed as JsonObject;
-		if (
-			!isJsonString(payload.iss) ||
-			!isJsonString(payload.sub) ||
-			!isJsonString(payload.aud) ||
-			!isJsonString(payload.exp)
-		) {
-			return undefined;
-		}
-		return {
-			iss: payload.iss,
-			sub: payload.sub,
-			aud: payload.aud,
-			exp: payload.exp,
-		};
-	} catch {
-		return undefined;
-	}
+function base64UrlJson(value: JsonObject): string {
+	return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
 // domain-view: a minted, per-deploy, scope-bound broker token. Its generated
@@ -346,6 +336,11 @@ export type RevokeTokenResult =
 			events: readonly TokenEvent[];
 	  }>;
 
+export type TokenBrokerFederation = Readonly<{
+	sts: ProviderStsExchange;
+	signer: OidcAssertionSigner;
+}>;
+
 /**
  * Per-deploy token broker. Holds a single vaulted root credential and mints
  * short-lived, scope-bound tokens for an attested SVID. Every mint/use/revoke is
@@ -363,7 +358,7 @@ export class TokenBroker {
 	readonly audience: string;
 	readonly issuer: string;
 	readonly oidcTtlSeconds: number;
-	private readonly sts?: ProviderStsExchange;
+	private readonly federation?: TokenBrokerFederation;
 	readonly events: TokenEvent[] = [];
 	private readonly grants = new Map<string, ScopedTokenGrant>();
 	private readonly revoked = new Set<string>();
@@ -378,7 +373,7 @@ export class TokenBroker {
 		identity: SvidAuthority;
 		audience: string;
 		ttlSeconds?: number;
-		sts?: ProviderStsExchange;
+		federation?: TokenBrokerFederation;
 		issuer?: string;
 		oidcTtlSeconds?: number;
 	}) {
@@ -386,7 +381,7 @@ export class TokenBroker {
 		this.identity = options.identity;
 		this.audience = options.audience;
 		this.ttlSeconds = options.ttlSeconds ?? TOKEN_BROKER_DEFAULT_TTL_SECONDS;
-		this.sts = options.sts;
+		this.federation = options.federation;
 		this.issuer = options.issuer ?? "https://identity.yard.example";
 		this.oidcTtlSeconds =
 			options.oidcTtlSeconds ?? BROKER_OIDC_ASSERTION_TTL_SECONDS;
@@ -670,7 +665,7 @@ export class TokenBroker {
 		| Readonly<{ status: "exchanged"; credential: ExchangedProviderCredential }>
 		| Readonly<{ status: "fallback" }>
 		| Readonly<{ status: "denied"; reason: string }> {
-		if (!this.sts) {
+		if (!this.federation) {
 			return { status: "fallback" };
 		}
 		const assertion = mintOidcFederationAssertion({
@@ -679,9 +674,10 @@ export class TokenBroker {
 			audience: this.audience,
 			scope: input.scope,
 			now: input.nowIso,
+			signer: this.federation.signer,
 			ttlSeconds: this.oidcTtlSeconds,
 		});
-		const result = this.sts.exchange({
+		const result = this.federation.sts.exchange({
 			oidcToken: assertion.token,
 			audience: this.audience,
 			subject: input.svid.subject,
