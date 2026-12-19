@@ -2054,6 +2054,44 @@
 			}
 		},
 		{
+			"description": "preflight on Hobby: read the project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-hobby",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
 			"description": "preflight on Hobby: read the team",
 			"request": {
 				"method": "GET",
@@ -2086,6 +2124,44 @@
 			"request": {
 				"method": "GET",
 				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-pro",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Pro: read the project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
 				"headers": {
 					"authorization": "Bearer tok-preflight-pro",
 					"accept": "application/json"

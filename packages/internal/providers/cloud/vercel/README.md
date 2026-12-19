@@ -428,13 +428,16 @@ setting is a deployment that does not match what was asked for.
   its own synthetic bearer token, and a `PactLifecycle` sequences the project
   and deployment reads from absent to created to deleted.
   `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
-  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
-  drive the real code through `pactBackedTransport` and require every request
-  to match a recorded interaction. The Sandbox list is sent to
+  `test/deployment-preflight.test.ts`, `test/production-boundary.test.ts` and
+  `test/deployment-components.test.ts` drive the real code through
+  `pactBackedTransport` and require every request to match a recorded
+  interaction. The deployment-component tests read the project and team on the
+  Hobby and Pro scenarios; a production track, a native alias or a foreign
+  account is layered onto the recorded project only after the request matched. The Sandbox list is sent to
   `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
   `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
   API cannot produce: a lost deployment response, an incomplete deployment
-  inventory, a malformed project link, a Global Config without an owner, a
+  inventory, a malformed project link (served after the project read matched), a Global Config without an owner, a
   stalled body, and the GitHub contents reads, which are not Vercel's API. No
   provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
