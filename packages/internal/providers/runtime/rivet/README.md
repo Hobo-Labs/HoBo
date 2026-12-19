@@ -40,6 +40,8 @@ journal does not yet implement the local host's durable inbox and outbox.
 The actor rejects a clock earlier than any time it has persisted; lease expiry
 also relies on the host's clock not moving backward between observations.
 
+Its tests and live fixtures import `@hobo/runtime-core` by name, never through `../` into its files.
+
 ## Fidelity
 
 - `local-sqlite` keeps the local HoBo journal in a database opened through the
