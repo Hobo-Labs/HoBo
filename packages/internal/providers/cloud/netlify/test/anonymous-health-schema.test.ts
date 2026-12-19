@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@hobo/core/json";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { cueBinary } from "./support/cue-vet.js";
 
 const schema = fileURLToPath(
 	new URL("../data-models/anonymous_health.cue", import.meta.url),
