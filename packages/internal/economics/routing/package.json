@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
+    "@hobo/core": "workspace:*",
     "@hobo/economics-calculator": "workspace:*"
   },
   "devDependencies": {
