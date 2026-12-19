@@ -15,6 +15,8 @@ import {
 	runResolverComponentConformance,
 } from "../src/conformance/index.js";
 import { defineResolverGuest, ok, outcome } from "../src/guest/index.js";
+import type { JsonObject } from "../src/json.js";
+import { componentResolvers } from "../src/resolver.js";
 import { manifestJson } from "./fixtures.js";
 import { CREDENTIAL_REF, hosted, SECRET } from "./harness.js";
 
@@ -96,6 +98,75 @@ describe("conformance kit: reference components", () => {
 			credentialMaterial: [`Bearer ${SECRET}`],
 		});
 		expect(failedChecks(report)).toEqual([]);
+	});
+
+	it("refuses content that does not hash to its declared digest", async () => {
+		const references = [
+			{
+				reference: httpArtifactUpload([
+					{ host: "static.example.net", credential: true },
+				]),
+				productId: "http/artifact-upload",
+				mode: "conductor" as const,
+				upstream: createFakeUploadEndpoint({
+					host: "static.example.net",
+					token: SECRET,
+				}).transport,
+				desired: (content: string, digest: string) => ({
+					uploadUrl: "https://static.example.net/site/index.html",
+					artifactDigest: digest,
+					content,
+				}),
+			},
+			{
+				reference: sftpStatic(),
+				productId: "sftp/static-file",
+				mode: "agent" as const,
+				upstream: createFakeSftpBridge({
+					host: "sftp-bridge.hobo.local",
+					token: SECRET,
+				}).transport,
+				desired: (content: string, digest: string) => ({
+					remotePath: "/var/www/index.html",
+					content,
+					digest,
+				}),
+			},
+		];
+		for (const target of references) {
+			const built = buildReferenceComponent(target.reference);
+			const { component } = await hosted(
+				built.manifestJson,
+				target.reference.guest,
+				target.reference.source,
+				{ mode: target.mode },
+			);
+			const resolver = componentResolvers({ components: [component] }).find(
+				(candidate) => candidate.productId === target.productId,
+			);
+			if (!resolver) throw new Error(`no resolver for ${target.productId}`);
+			const request = (desired: JsonObject, physicalId?: string) => ({
+				ref: {
+					slot: resolver.resourceClass.slot,
+					productId: target.productId,
+					logicalId: "digest",
+					...(physicalId === undefined ? undefined : { physicalId }),
+				},
+				desired,
+				credentialRef: CREDENTIAL_REF,
+			});
+			const first = await resolver.reconcile(
+				request(target.desired("v1", sha("v1"))),
+				target.upstream,
+			);
+			await expect(
+				resolver.reconcile(
+					request(target.desired("v2", sha("v1")), first.physicalId),
+					target.upstream,
+				),
+				target.productId,
+			).rejects.toThrow(/component\.guest-rejected/u);
+		}
 	});
 
 	it("sftp-static refuses to load in conductor mode (agent-only bridge)", async () => {

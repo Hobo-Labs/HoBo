@@ -165,7 +165,7 @@ export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
 		out.progressDeadlineMs = BigInt(CD_DEFAULTS.fanoutProgressDeadlineMs);
 	if (out.maxFailures === 0 && out.maxFailuresPercent === 0)
 		out.maxFailuresPercent = CD_DEFAULTS.fanoutMaxFailuresPercent;
-	out.rollbackOnHalt = out.rollbackOnHalt || CD_DEFAULTS.fanoutRollbackOnHalt;
+	out.rollbackOnHalt ??= CD_DEFAULTS.fanoutRollbackOnHalt;
 	return out;
 }
 

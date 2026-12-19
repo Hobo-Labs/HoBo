@@ -77,7 +77,7 @@ function parseEnv(text: string | undefined) {
 
 export function ociSource(bus: FleetBus): WorkSource {
 	const pending = new Map<string, Pending>();
-	const taken = new Set<string>();
+	const taken = new Map<string, number>();
 	const subscriptions = new Map<string, Subscription>();
 
 	const live = (submission: WorkSubmission) =>
@@ -102,6 +102,9 @@ export function ociSource(bus: FleetBus): WorkSource {
 						pending.set(submission.submissionId, { submission, envelope });
 					}),
 				);
+			const nowMs = Date.now();
+			for (const [key, expiresAtMs] of taken)
+				if (!(expiresAtMs > nowMs)) taken.delete(key);
 			const works: UpstreamWork[] = [];
 			for (const [key, entry] of pending) {
 				if (!live(entry.submission)) {
@@ -132,7 +135,7 @@ export function ociSource(bus: FleetBus): WorkSource {
 					ok: false,
 					error: { code: "work-unknown", message: "the submission is gone" },
 				};
-			taken.add(offer.workKey);
+			taken.set(offer.workKey, Date.parse(entry.submission.expiresAt));
 			pending.delete(offer.workKey);
 			const { submission } = entry;
 			return {
