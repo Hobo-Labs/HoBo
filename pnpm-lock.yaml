@@ -6512,6 +6512,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       ajv:
         specifier: 8.20.0
         version: 8.20.0
