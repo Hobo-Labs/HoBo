@@ -38,7 +38,7 @@ export async function directValidationRunner(
 		| "now"
 		| "publicRepository"
 		| "observePrepaid"
-	>,
+	> & { event: string },
 ) {
 	const routing = readRunnerRouting(config);
 	if (routing?.pin !== "auto") return;
@@ -59,6 +59,10 @@ export async function directValidationRunner(
 		candidates,
 		limits: routing.queue,
 		admitOnDemand: true,
+		minHealth:
+			input.event === "merge_group"
+				? routing.mergeGroup.minPoolHealth
+				: undefined,
 		authorizePrepaid: async (label) => {
 			const candidate = candidates.find((entry) => entry.label === label);
 			if (!candidate) return false;
@@ -103,6 +107,7 @@ if (
 			now: Date.now,
 			publicRepository: env.PUBLIC_REPOSITORY !== "false",
 			observePrepaid: ledgerObserverFromEnv(env),
+			event: env.GITHUB_EVENT_NAME ?? "",
 		},
 	);
 	console.log("Validation fallback", runner ?? "ubuntu-latest");

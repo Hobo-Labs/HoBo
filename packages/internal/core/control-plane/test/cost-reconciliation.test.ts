@@ -70,6 +70,30 @@ describe("variance", () => {
 		expect(report.status).toBe("under");
 	});
 
+	it("does not net opposite out-of-tolerance variances into a reconciliation", () => {
+		const report = reconcileCost(
+			inputs({
+				estimated: [estimate("web", 10_000), estimate("db", 10_000)],
+				actual: [actual("web", 14_000), actual("db", 6_000)],
+			}),
+		);
+		expect(report.findings.map((f) => `${f.kind}:${f.resource}`)).toEqual([
+			"variance:db",
+			"variance:web",
+		]);
+		expect(report.status).toBe("mixed");
+	});
+
+	it("reports a net-positive mix of over and under lines as mixed, not over", () => {
+		const report = reconcileCost(
+			inputs({
+				estimated: [estimate("web", 10_000), estimate("db", 10_000)],
+				actual: [actual("web", 15_000), actual("db", 9_000)],
+			}),
+		);
+		expect(report.status).toBe("mixed");
+	});
+
 	it("names the resource that diverged", () => {
 		const report = reconcileCost(
 			inputs({
@@ -522,5 +546,14 @@ describe("placement period reconciliation", () => {
 			reconcileCost({ ...request, period: { ...period, statements: [] } })
 				.varianceMinorUnits,
 		).toBeNull();
+	});
+});
+
+describe("amounts that cannot be compared", () => {
+	it("does not reconcile an amount it cannot compare", () => {
+		const report = reconcileCost(
+			inputs({ actual: [actual("web", Number.NaN)] }),
+		);
+		expect(report.status).toBe("unverifiable");
 	});
 });

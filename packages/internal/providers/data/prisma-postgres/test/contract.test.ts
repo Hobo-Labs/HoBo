@@ -8,7 +8,7 @@ import {
 	createPrismaClient,
 } from "../src/client.js";
 import type { PrismaProviderError } from "../src/errors.js";
-import { parseCreateDbHumanV1, parseCreateDbJson } from "../src/output.js";
+import { parseCreateDbJson } from "../src/output.js";
 import {
 	createStubRunner,
 	FIXTURE_NOW_MS,
@@ -65,10 +65,7 @@ function stdoutFor(item: Interaction): string {
 		: (item.response.stdout ?? "");
 }
 
-async function runAgainst(
-	item: Interaction,
-	outputMode: "json" | "human-v1" = "json",
-) {
+async function runAgainst(item: Interaction) {
 	const runner = createStubRunner([
 		{ code: item.response.code, stdout: stdoutFor(item), stderr: "" },
 	]);
@@ -76,7 +73,6 @@ async function runAgainst(
 		runner,
 		store: createInMemoryIdempotencyStore(),
 		clock: fixedClock(FIXTURE_NOW_MS),
-		outputMode,
 		...(item.request.argv.includes("--region=eu-central-1")
 			? { invocation: { region: "eu-central-1" as const } }
 			: undefined),
@@ -153,7 +149,6 @@ describe("create-db process boundary contract", () => {
 			"rate limited by the create-db worker",
 			"upstream 5xx: the CLI reached the service, so a create may or may not have happened",
 			"the CLI dies without printing a document",
-			"a CLI build without --json prints the documented pretty output",
 		]);
 		const unexercised = contract.interactions
 			.map((item) => item.description)
@@ -161,28 +156,9 @@ describe("create-db process boundary contract", () => {
 		expect(unexercised).toEqual([]);
 	});
 
-	it("omits --json for the pretty-output interaction and reads it with human-v1", async () => {
-		const item = interaction(
-			"a CLI build without --json prints the documented pretty output",
-		);
-		const { runner, client } = await runAgainst(item, "human-v1");
-		const outcome = await client.create({
-			idempotencyKey: "hobo-prisma-contract-03",
-		});
-
-		expect(runner.runs[0]?.argv).toEqual(item.request.argv);
-		expect(outcome.kind === "created" && outcome.result.outputMode).toBe(
-			"human-v1",
-		);
-	});
-
 	it("parses each contracted success document the contract points at", () => {
 		expect(parseCreateDbJson(fixture("create.success.json")).projectId).toMatch(
 			/^proj_/u,
 		);
-		expect(
-			parseCreateDbHumanV1(fixture("create.human.txt"), { region: "us-east-1" })
-				.projectId,
-		).toMatch(/^proj_/u);
 	});
 });

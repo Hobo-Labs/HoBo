@@ -5,6 +5,7 @@
  * SecretRef of the entry; `material` is the value, for mediated use only.
  */
 
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import type { InfisicalClient } from "./client.js";
 import { InfisicalError } from "./errors.js";
@@ -70,8 +71,24 @@ export function createInfisicalSecretsPort(options: {
 		/** The current version only; history stays in Infisical's own versioning. */
 		async listVersions(name) {
 			const names = await client.listSecretNames();
-			const entry = names.find((secret) => secret.secretKey === name);
+			const entry = names.find((secret) =>
+				constantTimeEqual(secret.secretKey, name),
+			);
 			return Object.freeze(entry ? [String(entry.version)] : []);
+		},
+		async createOnly(name, value) {
+			const created = await client.createSecret(name, value);
+			if (created === undefined) {
+				const existing = await read(name);
+				if (existing.status === "ok") return { created: false };
+				throw new InfisicalError("create secret", "rejected");
+			}
+			const listed = (await client.listSecretNames()).filter((secret) =>
+				constantTimeEqual(secret.secretKey, name),
+			);
+			if (listed.length !== 1)
+				throw new InfisicalError("create secret", "write-uncertain");
+			return { created: true, versionId: String(created.version) };
 		},
 	};
 }

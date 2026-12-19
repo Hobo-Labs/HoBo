@@ -66,6 +66,55 @@ describe("@hobo/runtime-cloud-native", () => {
 		expect(body).toEqual({ message: "howdy, world", greetingPrefix: "howdy" });
 	});
 
+	it("restores process.env after overlapping sessions close out of order", async () => {
+		const original = process.env.HOBO_CN_OVERLAP;
+		cleanups.push(async () => {
+			if (original === undefined) delete process.env.HOBO_CN_OVERLAP;
+			else process.env.HOBO_CN_OVERLAP = original;
+		});
+		delete process.env.HOBO_CN_OVERLAP;
+		const provider = createMockCloudNativeProvider();
+		const session = (value: string) =>
+			provider.servePrivate({
+				hoboHome: tmpdir(),
+				projectDir: tmpdir(),
+				bindleEnv: { HOBO_CN_OVERLAP: value },
+				privateComponents: [],
+			});
+		const first = await session("first");
+		const second = await session("second");
+		expect(process.env.HOBO_CN_OVERLAP).toBe("second");
+		await first.close();
+		expect(process.env.HOBO_CN_OVERLAP).toBe("second");
+		await second.close();
+		expect(process.env.HOBO_CN_OVERLAP).toBeUndefined();
+	});
+
+	it("keeps the remaining session's env when the later session closes first", async () => {
+		const original = process.env.HOBO_CN_OVERLAP;
+		cleanups.push(async () => {
+			if (original === undefined) delete process.env.HOBO_CN_OVERLAP;
+			else process.env.HOBO_CN_OVERLAP = original;
+		});
+		process.env.HOBO_CN_OVERLAP = "base";
+		const provider = createMockCloudNativeProvider();
+		const session = (value: string) =>
+			provider.servePrivate({
+				hoboHome: tmpdir(),
+				projectDir: tmpdir(),
+				bindleEnv: { HOBO_CN_OVERLAP: value },
+				privateComponents: [],
+			});
+		const first = await session("first");
+		const second = await session("second");
+		await second.close();
+		expect(process.env.HOBO_CN_OVERLAP).toBe("first");
+		await second.close();
+		expect(process.env.HOBO_CN_OVERLAP).toBe("first");
+		await first.close();
+		expect(process.env.HOBO_CN_OVERLAP).toBe("base");
+	});
+
 	it("selects a registered user provider and refuses an unregistered ID", async () => {
 		const custom = { ...createMockCloudNativeProvider(), id: "workshop" };
 		const host = createCloudNativeRuntimeHost({
