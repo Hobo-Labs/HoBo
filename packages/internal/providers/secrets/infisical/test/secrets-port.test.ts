@@ -1,5 +1,6 @@
 import { parseSecretRef } from "@hobo/secrets-locators";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	createInfisicalClient,
 	createInfisicalSecretsPort,
@@ -7,53 +8,68 @@ import {
 	parseInfisicalBinding,
 } from "../src/index.js";
 import {
-	createFakeInfisical,
-	type FakeInfisical,
-	fakeJwt,
-} from "./support/fake-infisical.js";
+	loadInfisicalPact,
+	type PactReplay,
+	pactReplays,
+	stateLifecycle,
+} from "./support/pact-world.js";
 
 const scope = {
 	projectId: "proj-1",
 	environment: "prod",
-	secretPath: "/relay",
+	secretPath: "/hobo-ci-relay",
 };
-const JWT = fakeJwt("relay");
-let fake: FakeInfisical;
-let server: { url: string; close: () => Promise<void> };
+const JWT = "fixture-header.fixture-payload.fixture-signature";
+const CREATE = "POST /api/v4/secrets/HOBO_CI_WEBHOOK_SECRET";
+const NAMES =
+	"GET /api/v4/secrets?projectId=proj-1&environment=prod&secretPath=%2Fhobo-ci-relay&viewSecretValue=false&recursive=false&expandSecretReferences=false&includeImports=false";
 
-beforeEach(async () => {
-	fake = createFakeInfisical();
-	fake.identities.push(
-		{ kind: "oidc", identityId: "relay-id", jwt: JWT, access: "read" },
-		{ kind: "oidc", identityId: "deploy-id", jwt: JWT, access: "write" },
-	);
-	server = await fake.listen();
+let apiPact: PactDocument;
+const replays = pactReplays(() => apiPact);
+
+beforeAll(async () => {
+	apiPact = await loadInfisicalPact("InfisicalApi");
 });
 
-afterEach(async () => {
-	await server.close();
-});
+afterEach(() => replays.assertHonoured());
 
-function port(identityId: string) {
+function port(replay: PactReplay, identityId = "relay-identity") {
 	return createInfisicalSecretsPort({
 		client: createInfisicalClient({
-			binding: parseInfisicalBinding({ siteUrl: server.url, ...scope }),
+			binding: parseInfisicalBinding({
+				siteUrl: "https://infisical.example.test",
+				...scope,
+			}),
 			auth: oidcAuth({ identityId, jwt: async () => JWT }),
+			fetch: replay.fetch,
 			sleep: async () => {},
 		}),
 	});
 }
 
+function claimReplay() {
+	return replays.open({
+		lifecycle: stateLifecycle(
+			"absent",
+			{
+				created: {
+					[NAMES]: "list secret names once HOBO_CI_WEBHOOK_SECRET was created",
+				},
+			},
+			{ [CREATE]: "created" },
+		),
+	});
+}
+
 describe("the infisical SecretsPort", () => {
 	it("has the infisical kind and a reference-only valueRef", async () => {
-		fake.seed(scope, "HOBO_CI_WEBHOOK_SECRET", "w".repeat(40));
-		const relay = port("relay-id");
+		const relay = port(replays.open());
 		expect(relay.kind).toBe("infisical");
-		const result = await relay.access("HOBO_CI_WEBHOOK_SECRET");
+		const result = await relay.access("HOBO_CI_PUBLIC_URL");
 		expect(result).toEqual({
 			status: "ok",
-			valueRef: "infisical://proj-1/prod/relay/HOBO_CI_WEBHOOK_SECRET",
-			material: "w".repeat(40),
+			valueRef: "infisical://proj-1/prod/hobo-ci-relay/HOBO_CI_PUBLIC_URL",
+			material: "https://ci.example.com",
 			versionId: "1",
 			source: "provider-federation",
 		});
@@ -64,81 +80,92 @@ describe("the infisical SecretsPort", () => {
 	});
 
 	it("denies instead of throwing on a read failure", async () => {
-		expect(await port("relay-id").access("MISSING")).toMatchObject({
+		expect(await port(replays.open()).access("MISSING")).toMatchObject({
 			status: "denied",
 			code: "secret-not-found",
 		});
-		fake.fail(() => true, { status: 403, body: {} });
-		expect(await port("relay-id").access("X")).toMatchObject({
+		expect(
+			await port(replays.open(), "unknown-identity").access("X"),
+		).toMatchObject({
 			status: "denied",
 			code: "infisical-login-denied",
 		});
 	});
 
-	it("writes with a write identity and reads versions back", async () => {
-		const deploy = port("deploy-id");
-		expect(await deploy.put("K", "one")).toEqual({ versionId: "1" });
-		expect(await deploy.put("K", "two")).toEqual({ versionId: "2" });
-		expect(await deploy.accessVersion("K", "1")).toMatchObject({
-			material: "one",
+	it("writes a new and an existing secret and reads versions back", async () => {
+		const writer = port(replays.open());
+		expect(
+			await writer.put("HOBO_CI_WEBHOOK_SECRET", "fixture-webhook-value"),
+		).toEqual({ versionId: "1" });
+		expect(await writer.put("HOBO_CI_GITHUB_APP_ID", "123456")).toEqual({
+			versionId: "2",
+		});
+		expect(
+			await writer.accessVersion("HOBO_CI_GITHUB_APP_ID", "1"),
+		).toMatchObject({
+			material: "100000",
 			versionId: "1",
 		});
-		expect(await deploy.listVersions("K")).toEqual(["2"]);
-		expect(await deploy.accessVersion("K", "v1")).toMatchObject({
+		expect(await writer.listVersions("HOBO_CI_PUBLIC_URL")).toEqual(["1"]);
+		expect(
+			await writer.accessVersion("HOBO_CI_GITHUB_APP_ID", "v1"),
+		).toMatchObject({
 			status: "denied",
 			code: "secret-version-not-found",
 		});
 	});
 
 	it("cannot write through the relay's read-only identity", async () => {
-		await expect(port("relay-id").put("K", "v")).rejects.toMatchObject({
-			code: "forbidden",
-		});
+		await expect(
+			port(replays.open()).put("READ_ONLY_DENIED", "fixture-value"),
+		).rejects.toMatchObject({ code: "forbidden" });
 	});
 });
 
 describe("the infisical SecretsPort's create-only claim", () => {
 	it("creates a key only once: a second create-only sees the first", async () => {
-		const deploy = port("deploy-id");
-		expect(await deploy.createOnly?.("HOBO_CD_CLAIM_1", "first")).toEqual({
-			created: true,
-			versionId: "1",
-		});
-		expect(await deploy.createOnly?.("HOBO_CD_CLAIM_1", "second")).toEqual({
-			created: false,
-		});
-		expect(await deploy.access("HOBO_CD_CLAIM_1")).toMatchObject({
-			material: "first",
+		const deploy = port(claimReplay());
+		expect(
+			await deploy.createOnly?.(
+				"HOBO_CI_WEBHOOK_SECRET",
+				"fixture-webhook-value",
+			),
+		).toEqual({ created: true, versionId: "1" });
+		expect(
+			await deploy.createOnly?.(
+				"HOBO_CI_WEBHOOK_SECRET",
+				"fixture-second-value",
+			),
+		).toEqual({ created: false });
+		expect(await deploy.access("HOBO_CI_WEBHOOK_SECRET")).toMatchObject({
+			material: "fixture-webhook-value",
 		});
 	});
 
 	it("lets exactly one of two racing create-only calls win", async () => {
-		const results = await Promise.all([
-			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "one"),
-			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "two"),
-		]);
+		const replay = claimReplay();
+		const values = ["fixture-webhook-value", "fixture-second-value"] as const;
+		const results = await Promise.all(
+			values.map((value) =>
+				port(replay).createOnly?.("HOBO_CI_WEBHOOK_SECRET", value),
+			),
+		);
 		expect(results.filter((result) => result?.created)).toHaveLength(1);
-		const winner = results[0]?.created ? "one" : "two";
-		expect(await port("relay-id").access("HOBO_CD_CLAIM_1")).toMatchObject({
+		const winner = values[results.findIndex((result) => result?.created)];
+		expect(await port(replay).access("HOBO_CI_WEBHOOK_SECRET")).toMatchObject({
 			material: winner,
 		});
 	});
 
 	it("refuses a rejected create when the key does not exist", async () => {
-		fake.fail(
-			(request) =>
-				request.method === "POST" &&
-				request.path.startsWith("/api/v4/secrets/"),
-			{ status: 400, body: { message: "Invalid request body" } },
-		);
 		await expect(
-			port("deploy-id").createOnly?.("HOBO_CD_CLAIM_1", "v"),
+			port(replays.open()).createOnly?.("MISSING", "fixture-value"),
 		).rejects.toMatchObject({ code: "rejected" });
 	});
 
 	it("cannot claim through the relay's read-only identity", async () => {
 		await expect(
-			port("relay-id").createOnly?.("HOBO_CD_CLAIM_1", "v"),
+			port(replays.open()).createOnly?.("READ_ONLY_DENIED", "fixture-value"),
 		).rejects.toMatchObject({ code: "forbidden" });
 	});
 });
