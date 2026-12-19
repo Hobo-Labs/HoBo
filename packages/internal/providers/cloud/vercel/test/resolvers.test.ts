@@ -475,10 +475,11 @@ describe("vercel.project/v1 resolver", () => {
 				const body = parseJsonObject(result.body);
 				return {
 					...result,
-					body: JSON.stringify({
-						...body,
-						link: { type: "github", org: "Hobo-Labs", repo },
-					}),
+					body: JSON.stringify(
+						Object.assign(Object.create(null), body, {
+							link: { type: "github", org: "Hobo-Labs", repo },
+						}),
+					),
 				};
 			});
 			const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {

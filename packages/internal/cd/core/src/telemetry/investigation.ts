@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isFresh } from "@hobo/core/freshness";
 import type { CdContext, OtelSpan } from "../ports.js";
 import { type ReleaseMonitorOptions, releaseResource } from "./observations.js";
 import { promotionSpanId, promotionTraceId } from "./spans.js";
@@ -74,9 +75,7 @@ export function createReleaseInvestigation(
 			if (
 				!Number.isSafeInteger(now) ||
 				!Number.isSafeInteger(endMs) ||
-				endMs < 0 ||
-				now < endMs ||
-				now - endMs > 30000
+				!isFresh(endMs, now, 30000, 0)
 			)
 				return "skew";
 			if (!trace(traceId) || !span(spanId)) return "invalid";

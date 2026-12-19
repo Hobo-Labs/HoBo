@@ -2,13 +2,11 @@ import { parseJsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { parseNeonDatabaseResponse } from "../src/api.js";
 import { NeonProviderError } from "../src/errors.js";
-import { fixture } from "./harness.js";
+import { fixture, recordedBody } from "./harness.js";
 
 describe("parseNeonDatabaseResponse", () => {
 	it("parses the documented create response", () => {
-		const parsed = parseNeonDatabaseResponse(
-			fixture("create-database.unclaimed.json"),
-		);
+		const parsed = parseNeonDatabaseResponse(recordedBody("created"));
 		expect(parsed.databaseId).toBe("01999999-0000-7000-8000-000000000001");
 		expect(parsed.status).toBe("UNCLAIMED");
 		expect(parsed.neonProjectId).toBe("fake-project-00000000");
@@ -18,18 +16,14 @@ describe("parseNeonDatabaseResponse", () => {
 	});
 
 	it("takes expiry from the provider timestamp rather than a local 72h timer", () => {
-		const parsed = parseNeonDatabaseResponse(
-			fixture("create-database.unclaimed.json"),
-		);
+		const parsed = parseNeonDatabaseResponse(recordedBody("created"));
 		expect(parsed.expiresAtIso).toBe("2026-08-11T12:00:00.000Z");
 		expect(parsed.expiresAtMs).toBe(Date.parse("2026-08-11T12:00:00.000Z"));
 		expect(parsed.expiresAtMs).not.toBe(Date.now() + 72 * 60 * 60 * 1000);
 	});
 
 	it("reports a null connection string once the database is claimed", () => {
-		const parsed = parseNeonDatabaseResponse(
-			fixture("get-database.claimed.json"),
-		);
+		const parsed = parseNeonDatabaseResponse(recordedBody("claimed"));
 		expect(parsed.status).toBe("CLAIMED");
 		expect(parsed.connectionString).toBeNull();
 	});
@@ -48,7 +42,7 @@ describe("parseNeonDatabaseResponse", () => {
 
 	it("rejects the documented error envelope", () => {
 		try {
-			parseNeonDatabaseResponse(fixture("error-missing-ref.json"));
+			parseNeonDatabaseResponse(recordedBody("missingReferrer"));
 			expect.unreachable("error envelope must not parse as a database");
 		} catch (error) {
 			if (!(error instanceof NeonProviderError)) throw error;
@@ -57,10 +51,11 @@ describe("parseNeonDatabaseResponse", () => {
 	});
 
 	it("rejects a claim_url pointing somewhere other than an official host", () => {
-		const body = {
-			...parseJsonObject(fixture("create-database.unclaimed.json")),
-			claim_url: "https://neon.new.attacker.example/claim/x",
-		};
+		const body = Object.assign(
+			Object.create(null),
+			parseJsonObject(recordedBody("created")),
+			{ claim_url: "https://neon.new.attacker.example/claim/x" },
+		);
 		expect(() => parseNeonDatabaseResponse(JSON.stringify(body))).toThrowError(
 			/official Neon host/u,
 		);

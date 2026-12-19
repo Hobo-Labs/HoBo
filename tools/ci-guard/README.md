@@ -34,3 +34,5 @@ node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture
 ```
 
 Sandbox cloud remains **simulate mode** — not proof of real provider deployment.
+
+The contract and pact parse tests read fields of parsed JSON as own properties only and set fields in mutated drafts by name, so an inherited member such as `constructor` never stands in for a missing field.
