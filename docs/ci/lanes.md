@@ -268,7 +268,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
-  a whole-workspace affected plan keeps the full install. Unrecognized install
+  a whole-workspace affected plan keeps the full install. Two workspaces that
+  share a directory or a package name stop the planner with a
+  `DuplicateKeyConflict` instead of the later one replacing the earlier one.
+  Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
