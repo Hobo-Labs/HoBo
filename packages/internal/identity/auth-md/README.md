@@ -222,6 +222,10 @@ pnpm --filter @hobo/identity-auth-md run build
 pnpm --filter @hobo/identity-auth-md run test
 ```
 
+The CLI state schema contract vets its public and private fixtures with the
+pinned cue from `cueBinary()` in `@hobo/repo-root`, which fails with the
+remedy when cue v0.18.0 is missing.
+
 Transport deadlines remain active while reading the response body. The stalled-body
 regression checks cancellation after headers, alongside successful streaming reads.
 
