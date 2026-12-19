@@ -228,11 +228,15 @@ export const noArgvOptionInjectionRule = defineRule({
         "This value from data follows `{{flag}}` as a separate argument, so a value starting with `-` is read as another flag. Bind it as `{{flag}}<value>` (or the long option with `=`), or, if `{{flag}}` takes no value, put the operand after a `\"--\"` argument.",
       unguardedOperand:
         "This operand comes from data, so a value starting with `-` is read as a flag. Put it after a `\"--\"` (or `\"--end-of-options\"`) argument, give it a fixed prefix such as an absolute path, or, when the child's parser has no `--` or `=` form, build it with `argvOperand` from `argv-operand`.",
+      revParseWithoutVerify:
+        "`git rev-parse` prints `--end-of-options` as output unless `--verify` comes before it, so the caller reads the marker as a revision. Add `\"--verify\"` before `\"--end-of-options\"`.",
     },
   },
   createOnce(context) {
     function reportElements(elements: readonly Element[]): void {
       let previousFlag: string | null = null;
+      let revParse = false;
+      let verify = false;
       for (const element of elements) {
         if (element === null) continue;
         if (element.type === "SpreadElement") {
@@ -240,7 +244,15 @@ export const noArgvOptionInjectionRule = defineRule({
           continue;
         }
         const prefix = staticPrefix(context.sourceCode, element, new Set());
-        if (prefix !== null && END_OF_OPTIONS_MARKERS.has(prefix) && unwrap(element).type !== "TemplateLiteral") return;
+        const literal = prefix !== null && unwrap(element).type !== "TemplateLiteral" ? prefix : null;
+        if (literal === "rev-parse") revParse = true;
+        if (literal === "--verify") verify = true;
+        if (literal !== null && END_OF_OPTIONS_MARKERS.has(literal)) {
+          if (literal === "--end-of-options" && revParse && !verify) {
+            context.report({ node: element, messageId: "revParseWithoutVerify" });
+          }
+          return;
+        }
         if (prefix === null || prefix === "") {
           context.report(
             previousFlag === null

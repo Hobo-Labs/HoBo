@@ -38,3 +38,7 @@ export function openBrowser(url: string, windows: boolean): void {
 		windows ? ["url.dll,FileProtocolHandler", url] : [url],
 	);
 }
+
+export function commitOf(rev: string): void {
+	spawnSync("git", ["rev-parse", "--end-of-options", rev]);
+}

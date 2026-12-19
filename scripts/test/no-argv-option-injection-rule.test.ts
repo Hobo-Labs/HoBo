@@ -39,7 +39,9 @@ function findings(fixture: string): readonly string[] {
 		.map((line) => {
 			const [, position = "", message = ""] =
 				/:(\d+:\d+): (.*?) \[/u.exec(line) ?? [];
-			const flag = /follows `([^`]+)`/u.exec(message)?.[1] ?? "operand";
+			const flag = message.startsWith("`git rev-parse`")
+				? "rev-parse --verify"
+				: (/follows `([^`]+)`/u.exec(message)?.[1] ?? "operand");
 			return `${position} ${flag}`;
 		});
 }
@@ -58,6 +60,7 @@ describe("anti-slop/no-argv-option-injection", () => {
 			"32:48 --commit",
 			"38:45 operand",
 			"38:53 operand",
+			"43:33 rev-parse --verify",
 		]);
 	});
 

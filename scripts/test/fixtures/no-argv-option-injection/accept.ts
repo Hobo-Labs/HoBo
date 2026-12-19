@@ -14,7 +14,7 @@ export function merge(
 	run: typeof spawn,
 ): void {
 	spawn("mergiraf", ["merge", `--path-name=${path}`, "--mode", MODE]);
-	spawnSync("git", ["rev-parse", "--end-of-options", branch]);
+	spawnSync("git", ["rev-parse", "--verify", "--end-of-options", branch]);
 	execFileSync("git", ["log", "--format=%H", "--", path]);
 	execFile(
 		"tar",
@@ -43,4 +43,9 @@ export function signoff(sha: string): void {
 
 export function openBrowser(url: string, windows: boolean): void {
 	spawnSync("opener", windows ? ["--target", "--", url] : ["--", url]);
+}
+
+export function commitOf(rev: string): void {
+	spawnSync("git", ["rev-parse", "--verify", "--end-of-options", rev]);
+	spawnSync("git", ["diff", "--end-of-options", rev]);
 }
