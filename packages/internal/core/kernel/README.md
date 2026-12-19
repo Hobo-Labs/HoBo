@@ -559,3 +559,6 @@ receivers. Provider suites still check each product catalog and traffic profile.
 The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.
 
 `parseTopicSpec` copies string labels from entries, so a label named `__proto__` stays data.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
