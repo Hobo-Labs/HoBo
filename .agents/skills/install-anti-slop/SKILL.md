@@ -73,6 +73,7 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
      "anti-slop/no-unknown-returns": "error",
      "anti-slop/no-unknown-type-aliases": "error",
      "anti-slop/no-unsafe-dictionary-type": "error",
+     "anti-slop/no-variable-time-secret-comparison": "error",
      "anti-slop/no-widen-then-assert": "error"
    }
    ```
