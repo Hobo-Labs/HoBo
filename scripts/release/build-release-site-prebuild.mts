@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { assertReleasePagesBrowserRuntimeWit } from "../lib/release-pages-wit.mts";
+import { releaseCheckoutRef } from "../lib/release-version.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -19,7 +20,7 @@ export function releaseSitePrebuildTurboArgs(withCli = false): string[] {
 }
 
 function main(): void {
-	const checkoutRef = process.env.HOBO_RELEASE_CHECKOUT_REF?.trim() || "HEAD";
+	const checkoutRef = releaseCheckoutRef(process.env);
 	assertReleasePagesBrowserRuntimeWit(root, checkoutRef);
 	const args = releaseSitePrebuildTurboArgs(
 		process.argv.includes("--with-cli"),
