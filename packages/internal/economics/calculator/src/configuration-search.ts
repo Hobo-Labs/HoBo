@@ -15,7 +15,7 @@ export function minimize<T extends { cost: bigint; value: unknown }>(
 	limit: number,
 	evaluate: (choose: (count: number) => number) => T | undefined,
 	less: (a: T, b: T) => boolean,
-): ({ status: "optimal" } & T) | { status: "incomplete" | "infeasible" } {
+): ConfigurationSearch<T["value"]> {
 	if (!Number.isSafeInteger(limit) || limit < 1)
 		throw new RangeError("invalid configuration limit");
 	const path = new Map<bigint, number>();
@@ -37,7 +37,9 @@ export function minimize<T extends { cost: bigint; value: unknown }>(
 			throw new Error("configuration prefix changed during replay");
 		if (candidate && (!best || less(candidate, best))) best = candidate;
 		if (advance < 0n)
-			return best ? { ...best, status: "optimal" } : { status: "infeasible" };
+			return best
+				? { cost: best.cost, value: best.value, status: "optimal" }
+				: { status: "infeasible" };
 		required = advance + 1n;
 		for (const key of path.keys()) if (key >= required) path.delete(key);
 		path.set(advance, (path.get(advance) ?? 0) + 1);
