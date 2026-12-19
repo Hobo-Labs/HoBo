@@ -35,32 +35,6 @@ function page(
 		},
 	);
 }
-const bootstrapScript = `
-const form = document.getElementById('setup');
-const status = document.getElementById('status');
-const tokenField = document.getElementById('bootstrap-token');
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  status.textContent = 'Preparing GitHub App registration…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/start', {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenField.value },
-      body: JSON.stringify({ name: form.elements.appName.value })
-    });
-    tokenField.value = '';
-    if (!response.ok) throw new Error('Unable to start registration. Check the operator token and relay configuration.');
-    const result = await response.json();
-    const action = new URL(result.action);
-    if (action.origin !== 'https://github.com' || action.pathname !== '/settings/apps/new') throw new Error('Unexpected GitHub registration address.');
-    const githubForm = document.createElement('form');
-    githubForm.method = 'POST'; githubForm.action = action.href;
-    const manifest = document.createElement('input');
-    manifest.type = 'hidden'; manifest.name = 'manifest'; manifest.value = JSON.stringify(result.manifest);
-    githubForm.append(manifest); document.body.append(githubForm); githubForm.submit();
-  } catch (error) { tokenField.value = ''; status.textContent = error.message || 'Registration could not start.'; }
-});`;
-const deviceFlowSetup =
-	"<p>After GitHub creates the App, enable <strong>Device Flow</strong> in its settings before finishing HoBo setup. This enables user authorization from CLI and headless environments.</p>";
 const accountScript = `
 const connect = document.getElementById('connect');
 const install = document.getElementById('install');
@@ -92,46 +66,6 @@ const phase = new URL(location.href).searchParams.get('status');
 if (phase === 'connected') status.textContent = 'Continue to install the GitHub App.';
 if (phase === 'installed') status.textContent = 'Review your connected installations in HoBo.';
 `;
-export function appBootstrapPage(): Response {
-	return page(
-		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
-		bootstrapScript,
-	);
-}
-
-const ownerBootstrapScript = `
-const form = document.getElementById('setup');
-const status = document.getElementById('status');
-const invitation = location.hash.slice(1);
-form.addEventListener('submit', async (event) => {
-  event.preventDefault(); status.textContent = 'Preparing GitHub App registration…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/start', {
-      method: 'POST', headers: { 'content-type': 'application/json', ...(invitation ? { 'authorization': 'Bearer ' + invitation } : {}) },
-      body: JSON.stringify({ name: form.elements.appName.value })
-    });
-    if (!response.ok) throw new Error('Unable to start registration.');
-    history.replaceState(null, '', location.pathname + location.search);
-    const result = await response.json(); const action = new URL(result.action);
-    if (action.origin !== 'https://github.com' || action.pathname !== '/settings/apps/new') throw new Error('Unexpected GitHub registration address.');
-    const githubForm = document.createElement('form');
-    githubForm.method = 'POST'; githubForm.action = action.href;
-    const manifest = document.createElement('input');
-    manifest.type = 'hidden'; manifest.name = 'manifest'; manifest.value = JSON.stringify(result.manifest);
-    githubForm.append(manifest); document.body.append(githubForm); githubForm.submit();
-  } catch (error) { status.textContent = error.message || 'Registration could not start.'; }
-});`;
-
-/** Public start is safe only when the server validates the converted App owner. */
-export function appOwnerBootstrapPage(): Response {
-	return page(
-		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
-		ownerBootstrapScript,
-	);
-}
-
 export function appInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",

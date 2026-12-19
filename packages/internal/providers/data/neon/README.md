@@ -201,6 +201,11 @@ inherits the rest, so renaming a proto field is a compile error here rather than
 silent drift. `data-models/provider_neon.cue` carries the invariants the parsers
 enforce (UUID form, `neon.new` claim host, expiry after creation, at least two
 claim actions, locator-shaped secret refs).
+The public schema test vets real records with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the `.tools`
+cache, then `PATH`) and fails when it is missing; it no longer falls back to
+whatever `cue` is on `PATH`. The channel-binding test starts its probe with the
+repository TypeScript loader, found through `repoPath`.
 
 ## Event architecture
 
@@ -319,6 +324,9 @@ request matched no interaction or broke its recorded path, headers or body.
 Hostile answers (a changed quota, a foreign owner, a missing organization
 field, another host or an extra connection parameter in the URI, a dropped
 create response) are edits of the recorded responses made in the test.
+The concurrent-create test holds the second attempt's journal claim until the
+first attempt has claimed, because the pact records only the first attempt's
+project name; the resolver refuses whichever attempt claims second.
 
 ```bash
 pnpm --filter @hobo/data-neon run build

@@ -10,8 +10,6 @@ Usage:
   hobo ci connect agent37          Preview or configure a disabled Agent37 pool
                                    [--environment <name>] [--pool-settings <file>] [--dry-run]
   hobo ci connect <provider>       Add a runner integration: blacksmith, depot, jog (usejog), boat
-  hobo ci github import-key        Import or rotate a self-hosted GitHub App key
-  hobo ci github key-status        Check the self-hosted App key configuration
   hobo ci app create               Create the hosted relay's GitHub App; credentials go straight to the secrets manager
                                    (--via-workflow: the deploy workflow converts the code over GitHub OIDC)
   hobo ci app deposit              In that workflow: convert HOBO_APP_MANIFEST_CODE and store the credentials
@@ -67,19 +65,14 @@ Connection options:
   -y, --yes                   Skip the connection confirmation
   --non-interactive           Never prompt (enable also requires --yes)
 
-Self-hosted App key import (hobo ci github import-key):
-  --app-id <id>               GitHub App ID
-  --key-file <path>           Read the App private key from a file
-  --webhook-secret-file <path> Read the webhook secret from a file
-  --home <path>               Private HoBo home outside the repository
-
 Hosted App creation (hobo ci app create):
   --relay <https-origin>      The hosted relay's public URL
   --owner-id <id>             Your numeric GitHub user id (gh api user --jq .id)
   --name <name>               App name (default: HoBo CI)
   -y, --yes                   Replace App credentials already in the config service
-  Reads INFISICAL_PROJECT_ID, INFISICAL_ENVIRONMENT, INFISICAL_SECRET_PATH and
-  INFISICAL_UNIVERSAL_AUTH_CLIENT_ID/_SECRET (or INFISICAL_TOKEN) from the environment.
+  Reads INFISICAL_PROJECT_ID, INFISICAL_ENVIRONMENT and INFISICAL_SECRET_PATH
+  from the environment and signs in to Infisical through the owner hand-off
+  (HoBo MCP's choose_secret_store), never with a token from the environment.
 
 Integration options (hobo ci connect <provider>):
   --auth <method>             github-app | oidc | device | secret-ref (default: safest supported)
@@ -107,7 +100,7 @@ Serve options (hobo ci serve):
   --print-config              Print resolved config (secrets redacted) and exit
   --db <path>                 SQLite relay store path
   --engine <name>             Serve only this engine (repeatable; default: profile + repo inventory)
-  --home <path>               HOBO_HOME for serve state (credentials, db)
+  --home <path>               HOBO_HOME for serve state (control tokens, db)
 
 Deploy options (hobo ci deploy; run in the relay's project directory, or pass --cwd):
   --repo <owner/repository>   The repository containing the source

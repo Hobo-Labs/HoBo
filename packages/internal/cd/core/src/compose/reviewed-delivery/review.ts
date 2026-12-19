@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { compareInstants, instant } from "@hobo/core/order";
 import { releaseId } from "../../freight/release.js";
 import type { CdContext } from "../../ports.js";
 import { evaluateReleaseCompatibility } from "../../promotion/release-compatibility.js";
@@ -58,8 +59,8 @@ function inspectStep<
 	if (
 		tenant !== ctx.tenant ||
 		ctx.signal?.aborted ||
-		ctx.now() >= expiresAt ||
-		observedAt > ctx.now()
+		compareInstants(instant(ctx.now()), instant(expiresAt)) >= 0 ||
+		compareInstants(instant(observedAt), instant(ctx.now())) > 0
 	)
 		return unavailable();
 
@@ -319,7 +320,7 @@ export function priced(r: Review, ctx: CdContext) {
 	for (const { input, step } of r.nodes) {
 		const { quote } = input;
 		if (
-			ctx.now() >= quote.expiresAt ||
+			compareInstants(instant(ctx.now()), instant(quote.expiresAt)) >= 0 ||
 			quote.currency !== r.plan.currency ||
 			quote.costMinor !== step.costMinor ||
 			quote.reservedMinor < quote.costMinor

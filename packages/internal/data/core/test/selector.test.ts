@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, test } from "vitest";
 import {
 	type ConformanceEvidence,
 	CUSTODY_ROLES,
 	type CustodyRole,
+	compareMigrationCandidates,
 	createReferenceEngine,
 	type DatasetSchema,
 	type EngineDeclaration,
@@ -11,6 +13,7 @@ import {
 	evaluateCustodyPath,
 	type JsonObject,
 	MIGRATION_PATTERNS,
+	MIGRATION_REALIZATIONS,
 	type MigrationCandidate,
 	type MigrationDecision,
 	type MigrationPatternId,
@@ -18,9 +21,11 @@ import {
 	parseDatasetSchema,
 	parseEngineDeclaration,
 	patternCatalogDigest,
+	ROLLBACK_POSTURES,
 	type SelectionRequest,
 	type SpiPortName,
 	selectMigrationPattern,
+	WRITE_FREEZES,
 } from "../src/index.js";
 
 const NOW = "2026-11-10T00:00:00.000Z";
@@ -758,5 +763,43 @@ describe("selectMigrationPattern", () => {
 		);
 		assert.equal(decision.selected, undefined);
 		assert.deepEqual(codes(decision), ["CUSTODY_INCOMPLETE"]);
+	});
+});
+
+describe("compareMigrationCandidates", () => {
+	const candidates = fc.record({
+		pattern: fc.constantFrom(...MIGRATION_PATTERNS),
+		realization: fc.constantFrom(...MIGRATION_REALIZATIONS),
+		eligible: fc.constant(true),
+		reasons: fc.constant([]),
+		writeFreeze: fc.constantFrom(...WRITE_FREEZES),
+		rollbackInSoak: fc.constantFrom(...ROLLBACK_POSTURES),
+		reverseTail: fc.boolean(),
+	});
+	const sameOrderKey = (left: MigrationCandidate, right: MigrationCandidate) =>
+		left.pattern === right.pattern &&
+		left.realization === right.realization &&
+		left.writeFreeze === right.writeFreeze &&
+		left.rollbackInSoak === right.rollbackInSoak;
+	const [first, second, third] = MIGRATION_PATTERNS;
+
+	test("totally orders candidates by rollback, freeze, realization and pattern without estimates", () => {
+		assertTotalOrder(
+			(left, right) => compareMigrationCandidates(left, right),
+			candidates,
+			{ equals: sameOrderKey },
+		);
+	});
+
+	test("totally orders candidates by rollback, freeze, realization, estimates and pattern with tied and unusable estimates", () => {
+		const estimates = {
+			custodyPoints: { [first]: 2, [second]: 2, [third]: -1 },
+			costMinorUnits: { [first]: 5, [second]: Number.NaN },
+		};
+		assertTotalOrder(
+			(left, right) => compareMigrationCandidates(left, right, estimates),
+			candidates,
+			{ equals: sameOrderKey },
+		);
 	});
 });

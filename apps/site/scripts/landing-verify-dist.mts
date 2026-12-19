@@ -2,12 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium, type Page } from "playwright";
-import {
-	PathEscapeError,
-	resolveInside,
-} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2)
