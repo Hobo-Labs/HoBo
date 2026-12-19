@@ -281,6 +281,12 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   `test/cloud-native-host.test.ts` drives the provider through
   `pactBackedTransport` and requires every request to match a recorded
   interaction. No provider has verified this pact.
+- `contracts/provider-cloudflare-temporary-account.pact.json` — hand-authored
+  consumer expectations for the Temporary Accounts and Workers Scripts calls
+  (challenge, preview account, script upload, workers.dev enable, subdomain
+  read, retirement). `test/temporary-account-transport.test.ts` drives the real
+  transport through `pactBackedTransport` and requires every request to match a
+  recorded interaction. No provider has verified this pact.
 
 ## Validation
 
