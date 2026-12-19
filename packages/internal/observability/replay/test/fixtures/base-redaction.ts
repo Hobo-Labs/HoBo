@@ -32,17 +32,13 @@ function redactDebugValue(value: unknown): unknown {
 	}
 	if (value === null || typeof value !== "object") return value;
 
-	const out: Record<string, unknown> = {};
 	// SAFETY: value is a non-null object here, so its entries are string keys.
-	for (const [key, nested] of Object.entries(
-		value as Record<string, unknown>,
-	)) {
-		if (SENSITIVE_DEBUG_KEY.test(key) || HIDDEN_REASONING_KEY.test(key)) {
-			out[key] = MASK_TOKEN;
-			continue;
-		}
-		out[key] = redactDebugValue(nested);
-	}
-	return Object.freeze(out);
+	const entries = Object.entries(value as Record<string, unknown>).map(
+		([key, nested]): [string, unknown] =>
+			SENSITIVE_DEBUG_KEY.test(key) || HIDDEN_REASONING_KEY.test(key)
+				? [key, MASK_TOKEN]
+				: [key, redactDebugValue(nested)],
+	);
+	return Object.freeze(Object.fromEntries(entries));
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type */

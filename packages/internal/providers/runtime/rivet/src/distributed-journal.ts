@@ -254,27 +254,6 @@ function validState(state: DistributedJournalState): boolean {
 	}
 }
 
-export function readDistributedJournal(state: DistributedJournalState):
-	| { readonly status: "denied"; readonly code: string }
-	| {
-			readonly status: "ok";
-			readonly revision: number;
-			readonly events: readonly {
-				readonly eventId: string;
-				readonly event: FoldEvent;
-			}[];
-	  } {
-	if (!validState(state)) return { status: "denied", code: "CORRUPT_STATE" };
-	return {
-		status: "ok",
-		revision: state.entries.length,
-		events: state.entries.map((entry) => ({
-			eventId: entry.eventId,
-			event: JSON.parse(entry.eventJson) as FoldEvent,
-		})),
-	};
-}
-
 export function transitionDistributedJournal(
 	state: DistributedJournalState,
 	command: DistributedJournalCommand,

@@ -51,9 +51,12 @@ export type DualFixtureStore = Readonly<{
 	blobs: SessionBlobStore;
 	index: SessionIndex;
 	rootDir: string;
+	eraseRecording(sessionId: string): Promise<void>;
 	label: "contract-asserted-replay-fixtures";
 	fidelity: "simulated";
 }>;
+
+const FILESYSTEM_BLOB_REF = /^fs:[0-9a-f]{64}\.json$/;
 
 function sha256(payload: string): `sha256:${string}` {
 	return `sha256:${createHash("sha256").update(payload).digest("hex")}`;
@@ -165,6 +168,12 @@ export function createMemoryDualFixtures(seed?: {
 		blobs,
 		index,
 		rootDir: ":memory:",
+		async eraseRecording(sessionId: string) {
+			for (const chunk of chunkLists.get(sessionId) ?? []) {
+				blobMap.delete(chunk.blobRef);
+			}
+			chunkLists.delete(sessionId);
+		},
 		label: "contract-asserted-replay-fixtures",
 		fidelity: "simulated",
 	});
@@ -195,7 +204,9 @@ export function createFilesystemDualFixtures(
 		const path = sessionPath(sessionId);
 		if (!existsSync(path)) return undefined;
 		const session = parseSessionRecord(JSON.parse(readFileSync(path, "utf8")));
-		if (!existsSync(chunksPath(sessionId))) return session;
+		if (session.status === "erased" || !existsSync(chunksPath(sessionId))) {
+			return session;
+		}
 		const chunks = readChunks(sessionId);
 		return Object.freeze({
 			...session,
@@ -203,6 +214,18 @@ export function createFilesystemDualFixtures(
 			totalBytes: chunks.reduce((sum, chunk) => sum + chunk.byteSize, 0),
 		});
 	};
+	const filesystemBlobPath = (blobRef: string): string | undefined =>
+		FILESYSTEM_BLOB_REF.test(blobRef)
+			? join(blobsDir, blobRef.slice(3))
+			: undefined;
+	const blobRefsOutside = (sessionId: string): ReadonlySet<string> =>
+		new Set(
+			readdirSync(chunksDir)
+				.filter((file) => file.endsWith(".json"))
+				.map((file) => decodeURIComponent(file.slice(0, -5)))
+				.filter((other) => other !== sessionId)
+				.flatMap((other) => readChunks(other).map((chunk) => chunk.blobRef)),
+		);
 	const withWriter = <T>(sessionId: string, action: () => T): T => {
 		const lock = join(locksDir, encodeURIComponent(sessionId));
 		try {
@@ -242,9 +265,8 @@ export function createFilesystemDualFixtures(
 			});
 		},
 		async get(blobRef) {
-			if (!blobRef.startsWith("fs:")) return undefined;
-			const path = join(blobsDir, blobRef.slice(3));
-			if (!existsSync(path)) return undefined;
+			const path = filesystemBlobPath(blobRef);
+			if (!path || !existsSync(path)) return undefined;
 			const raw = JSON.parse(readFileSync(path, "utf8")) as RrwebEvent[];
 			return Object.freeze(raw);
 		},
@@ -314,6 +336,18 @@ export function createFilesystemDualFixtures(
 		blobs,
 		index,
 		rootDir,
+		async eraseRecording(sessionId: string) {
+			withWriter(sessionId, () => {
+				const retainedRefs = blobRefsOutside(sessionId);
+				for (const chunk of readChunks(sessionId)) {
+					const path = filesystemBlobPath(chunk.blobRef);
+					if (path && !retainedRefs.has(chunk.blobRef)) {
+						rmSync(path, { force: true });
+					}
+				}
+				rmSync(chunksPath(sessionId), { force: true });
+			});
+		},
 		label: "contract-asserted-replay-fixtures",
 		fidelity: "simulated",
 	});

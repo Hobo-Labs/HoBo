@@ -10,20 +10,11 @@ import {
 	isJsonString,
 	type JsonValue,
 } from "@hobo/core/json";
-import { BUDGET_EVENTS, budgetSignalThresholdUsd } from "./budget-signals.js";
-
-function sameIdentity(
-	value: JsonValue | undefined,
-	identity: BudgetScopeIdentity,
-): boolean {
-	return (
-		isJsonObject(value) &&
-		value.tenantId === identity.tenantId &&
-		value.budgetId === identity.budgetId &&
-		value.periodId === identity.periodId &&
-		value.policyRevision === identity.policyRevision
-	);
-}
+import {
+	BUDGET_EVENTS,
+	budgetSignalThresholdUsd,
+	sameIdentity,
+} from "./budget-signals.js";
 
 export function scopedBudgetSignalUpdate(
 	signal: JsonValue | undefined,

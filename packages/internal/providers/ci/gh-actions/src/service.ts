@@ -1,4 +1,5 @@
 import { createServer, type ServerResponse } from "node:http";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { HostedRelayApplication } from "./http-handler.js";
 import { createNodeRelayHandler } from "./node-http.js";
 
@@ -109,7 +110,7 @@ export function createRelayService(options: RelayServiceOptions) {
 	let stoppingResult: Promise<{ drained: boolean }> | undefined;
 	let worker: Promise<void> | undefined;
 	let probe: Promise<boolean> | undefined;
-	let lastProbeAt = Number.NEGATIVE_INFINITY;
+	let nextProbeAt = Number.NEGATIVE_INFINITY;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const requests = new Set<Promise<void>>();
 	const responses = new Set<ServerResponse>();
@@ -125,7 +126,7 @@ export function createRelayService(options: RelayServiceOptions) {
 		response.writeHead(503).end('{"error":"service unavailable"}');
 	}
 	function ready(): boolean {
-		return !stopping && isReady && Date.now() - lastProbeAt < probeIntervalMs;
+		return !stopping && isReady && Date.now() < nextProbeAt;
 	}
 	const handle = options.handle(ready);
 	const handler = createNodeRelayHandler({
@@ -141,26 +142,33 @@ export function createRelayService(options: RelayServiceOptions) {
 			}
 		},
 	});
-	const server = createServer((request, response) => {
-		responses.add(response);
-		const probing =
-			request.method === "GET" &&
-			/\/(?:healthz|readyz)$/.test(request.url ?? "");
-		const pending = (
-			stopping && !probing ? unavailable(response) : handler(request, response)
-		)
-			.catch(() => {
-				log({ level: "error", event: "service.http_failed" });
-				if (!response.headersSent) void unavailable(response);
-				else response.destroy();
-			})
-			.finally(() => {
-				requests.delete(pending);
-				responses.delete(response);
-				if (stopping) server.closeIdleConnections();
-			});
-		requests.add(pending);
-	});
+	const server = createServer(
+		guardLoopbackRequests(
+			(request, response) => {
+				responses.add(response);
+				const probing =
+					request.method === "GET" &&
+					/\/(?:healthz|readyz)$/.test(request.url ?? "");
+				const pending = (
+					stopping && !probing
+						? unavailable(response)
+						: handler(request, response)
+				)
+					.catch(() => {
+						log({ level: "error", event: "service.http_failed" });
+						if (!response.headersSent) void unavailable(response);
+						else response.destroy();
+					})
+					.finally(() => {
+						requests.delete(pending);
+						responses.delete(response);
+						if (stopping) server.closeIdleConnections();
+					});
+				requests.add(pending);
+			},
+			() => options.origin,
+		),
+	);
 	server.headersTimeout = 10_000;
 	server.requestTimeout = 30_000;
 	server.keepAliveTimeout = 5_000;
@@ -191,7 +199,7 @@ export function createRelayService(options: RelayServiceOptions) {
 				isReady = false;
 			} finally {
 				clearTimeout(timeout);
-				lastProbeAt = Date.now();
+				nextProbeAt = Date.now() + probeIntervalMs;
 			}
 			if (!isReady && !stopping)
 				log({ level: "error", event: "readiness.failed" });
@@ -204,7 +212,7 @@ export function createRelayService(options: RelayServiceOptions) {
 	function tick(): void {
 		if (stopping || worker) return;
 		worker = (async () => {
-			if (Date.now() - lastProbeAt >= probeIntervalMs) await checkReadiness();
+			if (Date.now() >= nextProbeAt) await checkReadiness();
 			if (!ready()) return;
 			await options.tick();
 		})()

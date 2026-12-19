@@ -42,6 +42,7 @@ export {
 	type PamTransportConfig,
 	type PrivilegedAccessGateway,
 	type SessionHandle,
+	type SessionRenewal,
 	type SessionRequest,
 	type SessionTarget,
 	type StationContext,

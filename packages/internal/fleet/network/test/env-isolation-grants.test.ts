@@ -15,8 +15,17 @@
  * So the tests below drive the refusals, and drive each accessor across its
  * expiry boundary rather than trusting the `expiresAt` field to mean something.
  */
+import { generateKeyPairSync, sign } from "node:crypto";
+import { type PolicyRequest, parseTenantId } from "@hobo/core";
+import { verifyJwt } from "@hobo/fleet-core/keys";
 import { describe, expect, test } from "vitest";
 
+import {
+	type ElevatedCapabilityTrust,
+	type ElevatedSvidClaims,
+	mintElevatedAccessCapability,
+} from "../src/env-isolation/elevated-capability.js";
+import { evaluateEnvIsolation } from "../src/env-isolation/evaluate.js";
 import { ACCESS_EVENTS } from "../src/env-isolation/events.js";
 import {
 	BREAK_GLASS_SCHEMA,
@@ -27,6 +36,7 @@ import {
 import {
 	BREAK_GLASS_TTL_SECONDS,
 	ELEVATED_CAPABILITY_TTL_SECONDS,
+	isExpired,
 } from "../src/env-isolation/types.js";
 
 const TENANT = "tenant-a";
@@ -332,6 +342,25 @@ describe("cross-env grants: expiry on read", () => {
 		});
 		const c = clock();
 		expect(store.getActive(grant.id, c.at(200))).toBeNull();
+	});
+
+	test("a grant read at an instant that does not parse reads as absent", () => {
+		const store = crossEnvStore(() => T0);
+		const grant = store.issue({
+			fromClass: "development",
+			toClass: "staging",
+			reason: "r",
+			issuedBy: "alice",
+			ttlSeconds: 100,
+		});
+		expect(store.getActive(grant.id, "not a time")).toBeNull();
+	});
+
+	test("an expiry or a now that does not parse counts as expired", () => {
+		expect(isExpired("not a time", T0)).toBe(true);
+		expect(isExpired("2099-01-01T00:00:00.000Z", "not a time")).toBe(true);
+		expect(isExpired(undefined, T0)).toBe(false);
+		expect(isExpired("2099-01-01T00:00:00.000Z", T0)).toBe(false);
 	});
 
 	test("an unknown grant id reads as absent without emitting", () => {
@@ -915,4 +944,100 @@ describe("both stores are tenant-scoped and clock-injected", () => {
 			}).requestedAt,
 		).toBe("2026-06-06T00:00:00.000Z");
 	});
+});
+
+describe("elevated capability: subject binding", () => {
+	function elevatedIssuer() {
+		const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+		const jwks = {
+			keys: [
+				{
+					...publicKey.export({ format: "jwk" }),
+					kid: "elevated#1",
+					alg: "EdDSA",
+					use: "sig",
+				},
+			],
+		};
+		const encode = (
+			value:
+				| ElevatedSvidClaims
+				| Readonly<{ alg: string; kid: string; typ: string }>,
+		) => Buffer.from(JSON.stringify(value)).toString("base64url");
+		const issuerUrl = "https://identity.test";
+		const trust: ElevatedCapabilityTrust = {
+			issuer: issuerUrl,
+			async verify(token, options) {
+				const verified = verifyJwt(token, jwks, {
+					algorithms: ["EdDSA"],
+					issuer: options.issuer,
+					audience: options.audience,
+					now: () => options.now * 1000,
+				});
+				if (!verified.ok) throw new Error(verified.error.message);
+				return { claims: verified.value.payload };
+			},
+		};
+		return {
+			trust,
+			issuer: {
+				issuerUrl,
+				async signJwtSvid(claims: ElevatedSvidClaims) {
+					const input = `${encode({ alg: "EdDSA", kid: "elevated#1", typ: "JWT" })}.${encode({ ...claims, iss: issuerUrl })}`;
+					return `${input}.${sign(null, Buffer.from(input), privateKey).toString("base64url")}`;
+				},
+			},
+		};
+	}
+
+	function productionRead(
+		identity: string,
+		contextToken?: string,
+	): PolicyRequest {
+		const tenantId = parseTenantId(TENANT);
+		return {
+			subject: { identity, tenantId, tags: ["env:development"] },
+			action: "read",
+			resource: {
+				kind: "db",
+				id: "orders",
+				tenantId,
+				tags: ["env:production"],
+			},
+			context:
+				contextToken === undefined ? {} : { elevatedToken: contextToken },
+		};
+	}
+
+	test.each(["evaluation context", "request context"])(
+		"a capability minted for alice opens production for alice only, presented in the %s",
+		async (placement) => {
+			const { trust, issuer } = elevatedIssuer();
+			const { token } = await mintElevatedAccessCapability({
+				subject: "user:alice",
+				isolationClass: "production",
+				issuedBy: "cp-admin",
+				ttlSeconds: 600,
+				evidence: { kind: "step-up-mfa", ref: "mfa-1" },
+				issuer,
+			});
+			const evaluate = (identity: string) =>
+				placement === "evaluation context"
+					? evaluateEnvIsolation(productionRead(identity), {
+							elevatedToken: token,
+							elevatedTrust: trust,
+						})
+					: evaluateEnvIsolation(productionRead(identity, token), {
+							elevatedTrust: trust,
+						});
+
+			expect((await evaluate("user:alice")).code).toBe("elevated-capability");
+			expect((await evaluate("spiffe://yard/user:alice")).code).toBe(
+				"elevated-capability",
+			);
+			const mallory = await evaluate("user:mallory");
+			expect(mallory.allow).toBe(false);
+			expect(mallory.code).toBe("cross-env-denied");
+		},
+	);
 });
