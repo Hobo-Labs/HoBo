@@ -17,6 +17,7 @@ import {
 	parseReadRequest,
 	serviceReason,
 } from "@hobo/cd-core/service";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { CdOperatorHost } from "./cd-operators.js";
 import { isJsonString } from "./json.js";
 
@@ -439,7 +440,7 @@ export async function startCdListener(
 	const server: Server =
 		access.kind === "authenticated"
 			? createHttpsServer(access.tls, handler)
-			: createHttpServer(handler);
+			: createHttpServer(guardLoopbackRequests(handler));
 	let attemptedStart = false;
 	try {
 		await new Promise<void>((resolve, reject) => {

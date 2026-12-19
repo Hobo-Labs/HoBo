@@ -65,7 +65,7 @@ export function createWidgetLibrary(
 	const ToolAction = defineComponent({
 		name: "ToolAction",
 		description:
-			"A button that calls one HoBo MCP tool once, only after the person confirms. tool is the tool name, such as drift; summary says in plain words what the call will do; input holds the tool's arguments as strings, numbers or booleans.",
+			"A button for one HoBo MCP tool. The app asks the person before the tool runs. tool is the tool name, such as drift; summary says in plain words what the tool will do; input holds the tool's arguments as strings, numbers or booleans.",
 		props: definitionProps("Action"),
 		component: ({ props }) => {
 			const action = checkAction(props);

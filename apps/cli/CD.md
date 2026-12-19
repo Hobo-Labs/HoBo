@@ -1048,7 +1048,9 @@ do not publish to public app stores.
 ## Starting an authenticated release host
 
 Run `hobo serve cd` with the non-secret setting `HOBO_CD_RELEASE_HOST=enabled`
-and set `HOBO_TENANT` to the selected tenant. Use a persistent journal, a
+and set `HOBO_TENANT` to the selected tenant. An unset or empty
+`HOBO_TENANT` selects `local`; a blank value, or one with leading or
+trailing spaces, refuses startup. Use a persistent journal, a
 stable `HOBO_HOME` and the owner's configured store. Leave `--simulate`,
 `--yard` and `HOBO_CD_TOPOLOGY` unset. The default listener binds to
 loopback. Set `--host` and `--port` for the HTTPS endpoint. Its host and

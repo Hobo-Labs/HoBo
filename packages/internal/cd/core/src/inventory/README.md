@@ -97,7 +97,7 @@ failing sink never fails a command.
 |---|---|---|
 | `camp-unknown` | Camp not in declared topology | declare it in its Yard first |
 | `source-invalid` / `source-not-permitted` | unspecified source; agent reporting as non-`RECONCILER`; non-human `OPERATOR` | report with the principal that owns the source |
-| `condition-invalid` / `claim-invalid` | malformed or duplicated entries | fix the report |
+| `condition-invalid` / `claim-invalid` | malformed or duplicated entries; on a tick, a reconcile observation that names one claim with two values (the Camp is not updated that tick; a repeated identical claim is merged once) | fix the report |
 | `taint-invalid` / `taint-reserved` / `taint-automatic` | bad key/effect; `hobo.cd/` key; untaint of an automatic taint | see message |
 | `no-run-not-permitted` | `NO_RUN` without an operator or a satisfied Rail rule | operator taint, or enable the Rail rule |
 | `campset-invalid` / `campset-empty` / `selector-unsupported` | bad name; no selector and no ids; selector names Bindles | fix the definition |
