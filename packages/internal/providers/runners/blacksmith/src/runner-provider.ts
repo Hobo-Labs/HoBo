@@ -6,7 +6,7 @@ import type {
 	RunnerResult,
 	RunTrackingOptions,
 } from "@hobo/runners-github";
-import { RUNNER_CATEGORY, trackDispatchedRun } from "@hobo/runners-github";
+import { RUNNER_CATEGORY, trackWorkflowRun } from "@hobo/runners-github";
 
 import {
 	BLACKSMITH_PROVIDER_ID,
@@ -45,7 +45,7 @@ export function createBlacksmithRunnerProvider(
 					"runner-blacksmith: job.jobId must be a non-empty string",
 				);
 			}
-			await options.client.dispatchWorkflow({
+			const dispatched = await options.client.dispatchWorkflowRun({
 				workflow: job.workflow ?? workflow,
 				ref: job.ref ?? ref,
 				inputs: {
@@ -55,9 +55,9 @@ export function createBlacksmithRunnerProvider(
 					...(job.command === undefined ? undefined : { command: job.command }),
 				},
 			});
-			const run = await trackDispatchedRun(
+			const run = await trackWorkflowRun(
 				options.client,
-				job.workflow ?? workflow,
+				dispatched,
 				options.tracking,
 			);
 			const succeeded = run.conclusion === "success";

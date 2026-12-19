@@ -239,7 +239,29 @@ export class TrailRunService {
 		return this.record;
 	}
 
-	private emit(type: TrailEvent["type"], data: JsonObject): void {
+	historyRecorded(entry: {
+		readonly trailId: string;
+		readonly stepId: string;
+		readonly checksum: string;
+		readonly target: string;
+	}): void {
+		this.emit(
+			TRAIL_EVENTS.HistoryRecorded,
+			{
+				trailId: entry.trailId,
+				stepId: entry.stepId,
+				checksum: entry.checksum,
+				target: entry.target,
+			},
+			`cause-history-${entry.stepId}`,
+		);
+	}
+
+	private emit(
+		type: TrailEvent["type"],
+		data: JsonObject,
+		causationId?: string,
+	): void {
 		const rec = this.require();
 		this.seq += 1;
 		this.events.push(
@@ -249,6 +271,7 @@ export class TrailRunService {
 				seq: this.seq,
 				time: this.now(),
 				identityLinked: rec.identityLinked,
+				...(causationId !== undefined ? { causationId } : undefined),
 				data,
 			}),
 		);
