@@ -16,7 +16,7 @@ const { values } = parseArgs({
 		},
 	},
 });
-if (!process.env.DAGGER_SESSION_PORT || !process.env.DAGGER_SESSION_TOKEN)
+if (!process.env.DAGGER_SESSION_PORT)
 	throw new Error(
 		"Run this lane inside an explicitly selected local Dagger API session",
 	);

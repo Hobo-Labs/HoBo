@@ -1070,7 +1070,7 @@ export function createGithubPagesResolvers(
 				);
 			id = createdId;
 			// Only what GitHub shows: an unobserved status is unknown, not queued.
-			status = await deploymentStatus(s, site.treeSha);
+			status = await deploymentStatus(s, createdId);
 			action = prior === null ? "create" : "update";
 		}
 		const judged = judgeDeployment(t, site, pages, live, id, status);

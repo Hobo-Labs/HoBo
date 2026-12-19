@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { OUTCOMES, type VerificationRecord } from "./fleet-outcome.mts";
-
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
 
 export type OutcomeRunner = (id: string) => VerificationRecord | undefined;
 
@@ -53,7 +51,12 @@ export function outcomeProcess(root: string): OutcomeRunner {
 	return (id) => {
 		const result = spawnSync(
 			process.execPath,
-			[join(scriptsDir, "fleet-outcome.mts"), id, `--root=${root}`],
+			[
+				join(import.meta.dirname, "fleet-outcome.mts"),
+				`--root=${root}`,
+				"--",
+				id,
+			],
 			{
 				cwd: root,
 				encoding: "utf8",
@@ -86,7 +89,9 @@ if (
 			.find((arg) => arg.startsWith(`--${name}=`))
 			?.slice(`--${name}=`.length);
 	const rootArg = value("root");
-	const root = rootArg ? resolve(rootArg) : resolve(scriptsDir, "..", "..");
+	const root = rootArg
+		? resolve(rootArg)
+		: resolve(import.meta.dirname, "..", "..");
 	const ids = outcomeIds({
 		ids: value("ids")
 			?.split(",")

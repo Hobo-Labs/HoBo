@@ -35,7 +35,8 @@ pnpm --filter @hobo/patterns run generate:vscode
 The trainable greeting and yard merge tests link the built `@hobo/runtime-core`,
 `@hobo/camps` and `@hobo/yards` into a rendered project, then type-check and
 run it, so those packages must be built first; `turbo run test` builds them
-through the package's workspace devDependencies.
+through the package's workspace devDependencies. They find the repository's `tsc`,
+`@types` and the Azure provider atoms with `repoPath` from `@hobo/repo-root`.
 
 Programmatic use goes through `loadPatternCatalog`, `searchPatterns`,
 `renderPattern` and `applyPatternPlan`; `hobo new` reaches the CLI starters

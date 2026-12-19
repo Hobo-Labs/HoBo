@@ -447,7 +447,7 @@ function commentLocations(file: string, text: string): CommentLocation[] {
 			try {
 				return spawnSync(
 					AST_GREP,
-					["run", "--stdin", "--lang", language, "--kind", kind, "--json"],
+					["run", "--stdin", `--lang=${language}`, `--kind=${kind}`, "--json"],
 					{
 						stdio: [input, "pipe", "pipe"],
 						encoding: "utf8",

@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeFixtureProject } from "../src/fixture.js";
@@ -58,19 +58,18 @@ describe("generated app declarations compile", () => {
 	let projects = "";
 	beforeAll(async () => {
 		projects = await mkdtemp(join(tmpdir(), "hobo-codegen-compile-"));
-		const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 		await mkdir(join(projects, "node_modules/@hobo"), { recursive: true });
 		for (const [name, path] of [
 			["core", "packages/internal/core/kernel"],
 			["runtime-core", "packages/internal/runtime/core"],
 		] as const)
 			await symlink(
-				join(repo, path),
+				repoPath(import.meta.url, path),
 				join(projects, "node_modules/@hobo", name),
 				"dir",
 			);
 		await symlink(
-			join(repo, "node_modules/@types"),
+			repoPath(import.meta.url, "node_modules/@types"),
 			join(projects, "node_modules/@types"),
 			"dir",
 		);

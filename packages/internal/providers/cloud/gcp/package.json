@@ -28,5 +28,9 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
+	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	},
 	"description": "HoBo GCP CloudProvider: Cloud Run/Firestore/GCS/Cloud SQL/PubSub/Memorystore behind the agnostic ports (HOBO-713)."
 }
