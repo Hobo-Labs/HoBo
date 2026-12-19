@@ -3961,6 +3961,12 @@ importers:
       graphql:
         specifier: 16.14.2
         version: 16.14.2
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/ci/runner-catalog:
     dependencies:
