@@ -1,0 +1,2082 @@
+{
+	"consumer": {
+		"name": "HoboAwsLambdaHosting"
+	},
+	"provider": {
+		"name": "AwsLambdaApi"
+	},
+	"interactions": [
+		{
+			"description": "function app is absent",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"x-amzn-errortype": "ResourceNotFoundException"
+				},
+				"body": {
+					"Type": "User",
+					"Message": "Function not found: arn:aws:lambda:us-east-1:123456789012:function:app"
+				}
+			}
+		},
+		{
+			"description": "function app runs the pinned image with reserved concurrency",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app runs a tag rather than a digest",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "repo/app:latest"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app has no reserved concurrency yet",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app is owned by another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "another-owner"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app is still initializing",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"State": "Pending",
+						"LastUpdateStatus": "InProgress"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app runs the next image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app failed to initialize",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Failed",
+						"LastUpdateStatus": "Failed",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app carries another artifact",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+					}
+				}
+			}
+		},
+		{
+			"description": "create function app from the pinned image",
+			"request": {
+				"method": "POST",
+				"path": "/2015-03-31/functions",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"FunctionName": "app",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"Publish": false,
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo:artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-1"
+				}
+			}
+		},
+		{
+			"description": "reserve two concurrent executions for app",
+			"request": {
+				"method": "PUT",
+				"path": "/2017-10-31/functions/app/concurrency",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"ReservedConcurrentExecutions": 2
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ReservedConcurrentExecutions": 2
+				}
+			}
+		},
+		{
+			"description": "update app to the next image",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/code",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+					"Architectures": [
+						"arm64"
+					],
+					"RevisionId": "revision-1",
+					"Publish": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-1"
+				}
+			}
+		},
+		{
+			"description": "delete function app",
+			"request": {
+				"method": "DELETE",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 204,
+				"headers": {}
+			}
+		},
+		{
+			"description": "function app $LATEST is the pinned image at revision-1",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST at revision-1 still resolves the old image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "stale",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST is the pinned image at revision-2",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-2",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST at revision-2 carries the release marker",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-2",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST at revision-1 carries the release marker",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST is a ZIP at revision-1 with stale code",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Zip",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"Runtime": "nodejs22.x",
+						"Handler": "index.handler",
+						"CodeSha256": "stale",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST is a ZIP at revision-2",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Zip",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-2",
+						"Runtime": "nodejs22.x",
+						"Handler": "index.handler",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST is a ZIP at revision-1",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Zip",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"Runtime": "nodejs22.x",
+						"Handler": "index.handler",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST has a 60 second timeout",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 60,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST is tagged to another owner",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST resolves the old image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "function app $LATEST has an update in progress",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "InProgress",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "$LATEST",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "reading function app is throttled",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json",
+					"x-amzn-errortype": "TooManyRequestsException"
+				},
+				"body": {
+					"Reason": "CallerRateLimitExceeded",
+					"Type": "User",
+					"message": "Rate exceeded"
+				}
+			}
+		},
+		{
+			"description": "version 8 runs the pinned image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "8",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 8 carries the release marker",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-2",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "8",
+						"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 8 is the ZIP carrying the release marker",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Zip",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-2",
+						"Runtime": "nodejs22.x",
+						"Handler": "index.handler",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "8",
+						"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 8 runs under another role",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting-other",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "8",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 8 resolves the old image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "8",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 8 is a ZIP with other code",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=8",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+						"PackageType": "Zip",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"Runtime": "nodejs22.x",
+						"Handler": "index.handler",
+						"CodeSha256": "other",
+						"Version": "8",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 7 runs the prior image",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=7",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:7",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "7",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 7 runs under another role",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=7",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:7",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting2",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "7",
+						"Description": ""
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "version 7 has another dead-letter target",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app?Qualifier=7",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Configuration": {
+						"FunctionName": "app",
+						"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:7",
+						"PackageType": "Image",
+						"Role": "arn:aws:iam::123456789012:role/hosting",
+						"MemorySize": 512,
+						"Timeout": 30,
+						"Architectures": [
+							"arm64"
+						],
+						"State": "Active",
+						"LastUpdateStatus": "Successful",
+						"RevisionId": "revision-1",
+						"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+						"Version": "7",
+						"Description": "",
+						"DeadLetterConfig": {
+							"TargetArn": "different"
+						}
+					},
+					"Code": {
+						"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"ResolvedImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"Concurrency": {
+						"ReservedConcurrentExecutions": 2
+					},
+					"Tags": {
+						"hobo:owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"description": "alias live routes to version 7 at a1",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a1"
+				}
+			}
+		},
+		{
+			"description": "alias live sends 5% to version 8 at a2",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a2",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.05
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "alias live sends 25% to version 8 at a3",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a3",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.25
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "alias live routes to version 8 at a4",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "8",
+					"RevisionId": "a4",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "alias live routes to version 7 at a5",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a5",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "shift 5% of alias live to version 8",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a1",
+					"FunctionVersion": "7",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.05
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a2",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.05
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "shift 25% of alias live to version 8",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a2",
+					"FunctionVersion": "7",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.25
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a3",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.25
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "move alias live to version 8",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a3",
+					"FunctionVersion": "8",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "8",
+					"RevisionId": "a4",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "restore alias live to version 7",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a4",
+					"FunctionVersion": "7",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a5",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "shift alias live after another writer moved it",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a1",
+					"FunctionVersion": "7",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.05
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 412,
+				"headers": {
+					"content-type": "application/json",
+					"x-amzn-errortype": "PreconditionFailedException"
+				},
+				"body": {
+					"Type": "User",
+					"message": "The Revision Id provided does not match the latest Revision Id. Call the GetAlias API to retrieve the latest Revision Id"
+				}
+			}
+		},
+		{
+			"description": "shift alias live, read back before the change is visible",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/aliases/live",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "a1",
+					"FunctionVersion": "7",
+					"RoutingConfig": {
+						"AdditionalVersionWeights": {
+							"8": 0.05
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"AliasArn": "arn:aws:lambda:us-east-1:123456789012:function:app:live",
+					"Name": "live",
+					"FunctionVersion": "7",
+					"RevisionId": "a1"
+				}
+			}
+		},
+		{
+			"description": "list versions of app, first page",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/versions?MaxItems=50",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Versions": [
+						{
+							"Version": "$LATEST"
+						}
+					],
+					"NextMarker": "next/page"
+				}
+			}
+		},
+		{
+			"description": "list versions of app, last page without a numbered version",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/versions?Marker=next%2Fpage&MaxItems=50",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Versions": []
+				}
+			}
+		},
+		{
+			"description": "list versions of app, last page with version 8",
+			"request": {
+				"method": "GET",
+				"path": "/2015-03-31/functions/app/versions?Marker=next%2Fpage&MaxItems=50",
+				"headers": {
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"Versions": [
+						{
+							"Version": "8",
+							"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "publish revision-2 as version 8",
+			"request": {
+				"method": "POST",
+				"path": "/2015-03-31/functions/app/versions",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "revision-2",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-2",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Version": "8",
+					"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+				}
+			}
+		},
+		{
+			"description": "publish revision-1 as version 8",
+			"request": {
+				"method": "POST",
+				"path": "/2015-03-31/functions/app/versions",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"RevisionId": "revision-1",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app:8",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-1",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Version": "8",
+					"Description": "hobo:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+				}
+			}
+		},
+		{
+			"description": "stage the ZIP bytes at revision-1 without publishing",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/code",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"ZipFile": "UEsDBBQAAAAAAAAAIQAqWTvtIgAAACIAAAAIAAAAaW5kZXguanNleHBvcnRzLmhhbmRsZXIgPSAoKSA9PiAiZXhhbXBsZSI7UEsBAhQDFAAAAAAAAAAhACpZO+0iAAAAIgAAAAgAAAAAAAAAAAAAAIABAAAAAGluZGV4LmpzUEsFBgAAAAABAAEANgAAAEgAAAAAAA==",
+					"RevisionId": "revision-1",
+					"Publish": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+					"PackageType": "Zip",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-2",
+					"Runtime": "nodejs22.x",
+					"Handler": "index.handler",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Version": "$LATEST",
+					"Description": ""
+				}
+			}
+		},
+		{
+			"description": "stage the pinned image at revision-1 without publishing",
+			"request": {
+				"method": "PUT",
+				"path": "/2015-03-31/functions/app/code",
+				"headers": {
+					"content-type": "application/json",
+					"host": "lambda.us-east-1.amazonaws.com",
+					"x-amz-date": "20261029T000000Z"
+				},
+				"body": {
+					"ImageUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"RevisionId": "revision-1",
+					"Publish": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"FunctionName": "app",
+					"FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:app",
+					"PackageType": "Image",
+					"Role": "arn:aws:iam::123456789012:role/hosting",
+					"MemorySize": 512,
+					"Timeout": 30,
+					"Architectures": [
+						"arm64"
+					],
+					"State": "Active",
+					"LastUpdateStatus": "Successful",
+					"RevisionId": "revision-2",
+					"CodeSha256": "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=",
+					"Version": "$LATEST",
+					"Description": ""
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored consumer expectations from the AWS Lambda API reference: GetFunction (https://docs.aws.amazon.com/lambda/latest/api/API_GetFunction.html), CreateFunction (https://docs.aws.amazon.com/lambda/latest/api/API_CreateFunction.html), PutFunctionConcurrency (https://docs.aws.amazon.com/lambda/latest/api/API_PutFunctionConcurrency.html), UpdateFunctionCode (https://docs.aws.amazon.com/lambda/latest/api/API_UpdateFunctionCode.html), DeleteFunction (https://docs.aws.amazon.com/lambda/latest/api/API_DeleteFunction.html), ListVersionsByFunction (https://docs.aws.amazon.com/lambda/latest/api/API_ListVersionsByFunction.html), PublishVersion (https://docs.aws.amazon.com/lambda/latest/api/API_PublishVersion.html), GetAlias (https://docs.aws.amazon.com/lambda/latest/api/API_GetAlias.html), UpdateAlias (https://docs.aws.amazon.com/lambda/latest/api/API_UpdateAlias.html) and the Lambda error responses (https://docs.aws.amazon.com/lambda/latest/api/CommonErrors.html), signed with Signature Version 4 (https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html). The account, role, image digests, revisions and access key are synthetic. No provider has verified this pact; it is not captured traffic."
+	}
+}

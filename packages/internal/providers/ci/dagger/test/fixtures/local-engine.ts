@@ -34,6 +34,24 @@ function inside(workspace: string, cwd: string): string {
 	return path;
 }
 
+declare const groupLeaderPidBrand: unique symbol;
+type GroupLeaderPid = number & { readonly [groupLeaderPidBrand]: true };
+
+function parseGroupLeaderPid(pid: number): GroupLeaderPid {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
+	return pid as GroupLeaderPid;
+}
+
+function signalGroup(pid: GroupLeaderPid, signal: NodeJS.Signals): void {
+	try {
+		process.kill(-pid, signal);
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
+			throw error;
+	}
+}
+
 export function createLocalDaggerConnection(
 	directory: string,
 	onResult?: (
@@ -42,24 +60,12 @@ export function createLocalDaggerConnection(
 	) => void,
 ): DaggerConnection {
 	const workspace = resolve(directory);
-	const active = new Map<number, Promise<void>>();
+	const active = new Map<GroupLeaderPid, Promise<void>>();
 	let closed = false;
 	async function stop(): Promise<void> {
-		for (const pid of active.keys()) {
-			try {
-				process.kill(-pid, "SIGTERM");
-			} catch {
-				/* group already stopped */
-			}
-		}
+		for (const pid of active.keys()) signalGroup(pid, "SIGTERM");
 		const hard = setTimeout(() => {
-			for (const pid of active.keys()) {
-				try {
-					process.kill(-pid, "SIGKILL");
-				} catch {
-					/* already stopped */
-				}
-			}
+			for (const pid of active.keys()) signalGroup(pid, "SIGKILL");
 		}, 1000);
 		try {
 			await Promise.all(active.values());
@@ -151,6 +157,8 @@ export function createLocalDaggerConnection(
 					detached: true,
 					stdio: ["ignore", "pipe", "pipe"],
 				});
+				const leader =
+					child.pid === undefined ? undefined : parseGroupLeaderPid(child.pid);
 				let stdout = "";
 				let stderr = "";
 				let oversized = false;
@@ -159,23 +167,23 @@ export function createLocalDaggerConnection(
 					stdout += String(chunk);
 					if (stdout.length > limit) {
 						oversized = true;
-						if (child.pid) process.kill(-child.pid, "SIGKILL");
+						if (leader) signalGroup(leader, "SIGKILL");
 					}
 				});
 				child.stderr.on("data", (chunk) => {
 					stderr += String(chunk);
 					if (stderr.length > limit) {
 						oversized = true;
-						if (child.pid) process.kill(-child.pid, "SIGKILL");
+						if (leader) signalGroup(leader, "SIGKILL");
 					}
 				});
 				let finished: () => void = () => {};
 				const exit = new Promise<void>((done) => {
 					finished = done;
 				});
-				if (child.pid) active.set(child.pid, exit);
+				if (leader) active.set(leader, exit);
 				const done = () => {
-					if (child.pid) active.delete(child.pid);
+					if (leader) active.delete(leader);
 					finished();
 				};
 				child.once("error", (error) => {

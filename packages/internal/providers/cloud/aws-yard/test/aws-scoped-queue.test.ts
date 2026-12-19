@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	type DurableQueue,
 	durableQueueOperation,
-} from "../../../../core/kernel/src/ports/durable-queue.js";
+} from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import { scopeAwsQueue } from "../src/aws-scoped-queue.js";
 
 const limits = {

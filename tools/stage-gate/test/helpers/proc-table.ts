@@ -8,8 +8,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { parseGroupLeaderPid } from "../../src/process-group.js";
+
 export const PGID = 4242;
-export const GROUP = { pgid: PGID, sid: PGID } as const;
+export const GROUP = { pgid: parseGroupLeaderPid(PGID), sid: PGID } as const;
 
 export interface ProcEntry {
 	readonly pid: number;

@@ -1,12 +1,3 @@
-/**
- * GCP resolver tests, driven entirely through an injected fake `HttpTransport`.
- *
- * The fake is the whole provider: that is what lets a test assert "reconcile
- * twice made exactly one create call" at all, which is the property the
- * resolvers exist to have. Nothing here touches a network, a credential, or a
- * Google Cloud project — see the HONEST SCOPE section of `src/resolvers.ts`.
- */
-
 import {
 	type HttpTransport,
 	parseResolveOutcome,
@@ -23,7 +14,7 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "@hobo/core/json";
-import { isJsonObject } from "@hobo/core/json-value";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import {
 	GCP_API_ALLOWED_HOSTS,
@@ -45,6 +36,11 @@ import {
 	guardedGcpTransport,
 	redactGcpText,
 } from "../src/index.js";
+import {
+	GCP_RESOLVERS_PACT,
+	lifecycle,
+	trackGcpWorlds,
+} from "./support/pact-gcp.js";
 
 const PROJECT_ID = "hobo-demo";
 const CREDENTIAL_REF = "owner://GOOGLE_OAUTH_ACCESS_TOKEN";
@@ -82,15 +78,14 @@ function record(request: TransportRequest): RecordedCall {
 	};
 }
 
-function fakeTransport(
-	handler: (call: RecordedCall) => TransportResponse,
-): Fake {
+const world = trackGcpWorlds();
+
+function recording(serve: HttpTransport): Fake {
 	const calls: RecordedCall[] = [];
 	return {
 		transport: async (request) => {
-			const call = record(request);
-			calls.push(call);
-			return handler(call);
+			calls.push(record(request));
+			return serve(request);
 		},
 		calls,
 		countOf(method, path) {
@@ -101,6 +96,10 @@ function fakeTransport(
 	};
 }
 
+function replayed(scenario: PactLifecycle): Fake {
+	return recording(world(scenario).transport);
+}
+
 function json(status: number, payload: JsonValue): TransportResponse {
 	return {
 		status,
@@ -109,24 +108,21 @@ function json(status: number, payload: JsonValue): TransportResponse {
 	};
 }
 
-function notFound(): TransportResponse {
-	return json(404, {
-		error: { code: 404, message: "Not found", status: "NOT_FOUND" },
-	});
+function undocumented(answer: TransportResponse): Fake {
+	return recording(async () => answer);
 }
 
-function noContent(): TransportResponse {
-	return { status: 204, headers: {}, body: "" };
-}
-
-function unexpected(call: RecordedCall): TransportResponse {
-	return json(500, {
-		error: {
-			code: 500,
-			message: `the fake received an unexpected ${call.method} ${call.path}${call.search}`,
-			status: "INTERNAL",
-		},
-	});
+function answeringCreate(
+	scenario: PactLifecycle,
+	createPath: string,
+	answer: TransportResponse,
+): Fake {
+	const replay = world(scenario);
+	return recording((request) =>
+		request.method === "POST" && new URL(request.url).pathname === createPath
+			? Promise.resolve(answer)
+			: replay.transport(request),
+	);
 }
 
 function bodyOf(call: RecordedCall): Rec {
@@ -200,380 +196,317 @@ function checked(outcome: ResolveOutcome): ResolveOutcome {
 	return parseResolveOutcome(outcome);
 }
 
-// ---------------------------------------------------------------------------
-// Fake Google services
-// ---------------------------------------------------------------------------
-
 const BUCKET_PATH = "/storage/v1/b/hobo-assets";
 const BUCKET_COLLECTION = "/storage/v1/b";
+const BUCKET_GET = `GET ${BUCKET_PATH}`;
+const BUCKET_CREATE = "POST /storage/v1/b?project=hobo-demo";
 
-function bucketApi(initial?: Rec): (call: RecordedCall) => TransportResponse {
-	let bucket = initial;
-	return (call) => {
-		if (call.method === "GET" && call.path === BUCKET_PATH) {
-			return bucket === undefined ? notFound() : json(200, bucket);
-		}
-		if (call.method === "POST" && call.path === BUCKET_COLLECTION) {
-			const sent = bodyOf(call);
-			bucket = {
-				kind: "storage#bucket",
-				id: "hobo-assets",
-				name: "hobo-assets",
-				location: sent.location ?? "US",
-				storageClass: sent.storageClass ?? "STANDARD",
-				versioning: sent.versioning ?? { enabled: false },
-				iamConfiguration: sent.iamConfiguration ?? {},
-			};
-			return json(200, bucket);
-		}
-		if (call.method === "PATCH" && call.path === BUCKET_PATH) {
-			bucket =
-				bucket === undefined ? bodyOf(call) : { ...bucket, ...bodyOf(call) };
-			return json(200, bucket);
-		}
-		if (call.method === "DELETE" && call.path === BUCKET_PATH) {
-			if (bucket === undefined) return notFound();
-			bucket = undefined;
-			return noContent();
-		}
-		return unexpected(call);
-	};
+function bucket(
+	initial: "absent" | "versioned" | "unversioned" | "eu" | "denied",
+): PactLifecycle {
+	return lifecycle(
+		initial,
+		{
+			absent: {
+				[BUCKET_GET]: "bucket hobo-assets is absent",
+				[`DELETE ${BUCKET_PATH}`]: "delete absent bucket hobo-assets",
+			},
+			versioned: {
+				[BUCKET_GET]: "bucket hobo-assets is versioned with uniform access",
+			},
+			unversioned: { [BUCKET_GET]: "bucket hobo-assets is unversioned" },
+			eu: { [BUCKET_GET]: "bucket hobo-assets is in EU" },
+			denied: { [BUCKET_GET]: "the caller may not read bucket hobo-assets" },
+		},
+		{
+			[BUCKET_CREATE]: "versioned",
+			[`PATCH ${BUCKET_PATH}`]: "versioned",
+			[`DELETE ${BUCKET_PATH}`]: "absent",
+		},
+	);
 }
 
 const TOPIC_PATH = "/v1/projects/hobo-demo/topics/orders";
 
-function topicApi(config: { readonly conflictOnCreate?: boolean } = {}) {
-	let topic: Rec | undefined;
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === TOPIC_PATH) {
-			return topic === undefined ? notFound() : json(200, topic);
-		}
-		if (call.method === "PUT" && call.path === TOPIC_PATH) {
-			if (config.conflictOnCreate === true && topic === undefined) {
-				// Another writer won the race and the topic is now there.
-				topic = { name: "projects/hobo-demo/topics/orders" };
-				return json(409, {
-					error: {
-						code: 409,
-						message: "Resource already exists",
-						status: "ALREADY_EXISTS",
-					},
-				});
-			}
-			topic = { name: "projects/hobo-demo/topics/orders", ...bodyOf(call) };
-			return json(200, topic);
-		}
-		if (call.method === "PATCH" && call.path === TOPIC_PATH) {
-			const sent = bodyOf(call);
-			const patch = isJsonObject(sent.topic) ? sent.topic : {};
-			topic = topic === undefined ? { ...patch } : { ...topic, ...patch };
-			return json(200, topic);
-		}
-		if (call.method === "DELETE" && call.path === TOPIC_PATH) {
-			if (topic === undefined) return notFound();
-			topic = undefined;
-			return json(200, {});
-		}
-		return unexpected(call);
-	};
+const TOPIC = lifecycle(
+	"absent",
+	{
+		absent: {
+			[`GET ${TOPIC_PATH}`]: "topic orders is absent",
+			[`DELETE ${TOPIC_PATH}`]: "delete absent topic orders",
+		},
+		present: { [`GET ${TOPIC_PATH}`]: "topic orders has a retention" },
+	},
+	{ [`PUT ${TOPIC_PATH}`]: "present", [`DELETE ${TOPIC_PATH}`]: "absent" },
+);
+
+function topicCreatedByAnotherWriter(): Fake {
+	const racing = world(
+		lifecycle("racing", {
+			racing: {
+				[`GET ${TOPIC_PATH}`]: "topic orders is absent",
+				[`PUT ${TOPIC_PATH}`]: "topic orders already exists",
+			},
+		}),
+	);
+	const raced = world(
+		lifecycle("raced", {
+			raced: {
+				[`GET ${TOPIC_PATH}`]: "topic orders was created by another writer",
+			},
+		}),
+	);
+	let serving = racing;
+	return recording((request) => {
+		const answering = serving;
+		if (request.method === "PUT") serving = raced;
+		return answering.transport(request);
+	});
 }
 
 const SECRET_PATH = "/v1/projects/hobo-demo/secrets/session-signing";
 const SECRET_COLLECTION = "/v1/projects/hobo-demo/secrets";
 
-function secretApi() {
-	let secret: Rec | undefined;
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === SECRET_PATH) {
-			return secret === undefined ? notFound() : json(200, secret);
-		}
-		if (call.method === "POST" && call.path === SECRET_COLLECTION) {
-			secret = {
-				name: "projects/hobo-demo/secrets/session-signing",
-				...bodyOf(call),
-			};
-			return json(200, secret);
-		}
-		if (call.method === "DELETE" && call.path === SECRET_PATH) {
-			if (secret === undefined) return notFound();
-			secret = undefined;
-			return json(200, {});
-		}
-		return unexpected(call);
-	};
-}
+const SECRET = lifecycle(
+	"absent",
+	{
+		absent: {
+			[`GET ${SECRET_PATH}`]: "secret session-signing is absent",
+			[`DELETE ${SECRET_PATH}`]: "delete absent secret session-signing",
+		},
+		present: { [`GET ${SECRET_PATH}`]: "secret session-signing exists" },
+	},
+	{
+		[`POST ${SECRET_COLLECTION}?secretId=session-signing`]: "present",
+		[`DELETE ${SECRET_PATH}`]: "absent",
+	},
+);
 
 const QUEUE_COLLECTION = "/v2/projects/hobo-demo/locations/us-central1/queues";
 const QUEUE_PATH = `${QUEUE_COLLECTION}/mailers`;
 
-function queueApi() {
-	let queue: Rec | undefined;
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === QUEUE_PATH) {
-			return queue === undefined ? notFound() : json(200, queue);
-		}
-		if (call.method === "POST" && call.path === QUEUE_COLLECTION) {
-			queue = { state: "RUNNING", ...bodyOf(call) };
-			return json(200, queue);
-		}
-		if (call.method === "PATCH" && call.path === QUEUE_PATH) {
-			queue =
-				queue === undefined ? bodyOf(call) : { ...queue, ...bodyOf(call) };
-			return json(200, queue);
-		}
-		if (call.method === "DELETE" && call.path === QUEUE_PATH) {
-			if (queue === undefined) return notFound();
-			queue = undefined;
-			return json(200, {});
-		}
-		return unexpected(call);
-	};
-}
+const QUEUE = lifecycle(
+	"absent",
+	{
+		absent: {
+			[`GET ${QUEUE_PATH}`]: "queue mailers is absent",
+			[`DELETE ${QUEUE_PATH}`]: "delete absent queue mailers",
+		},
+		present: { [`GET ${QUEUE_PATH}`]: "queue mailers is running" },
+	},
+	{
+		[`POST ${QUEUE_COLLECTION}`]: "present",
+		[`DELETE ${QUEUE_PATH}`]: "absent",
+	},
+);
 
 const SQL_COLLECTION = "/v1/projects/hobo-demo/instances";
 const SQL_PATH = `${SQL_COLLECTION}/orders-db`;
 const SQL_OPERATION_PATH = "/v1/projects/hobo-demo/operations/op-sql-1";
+const SQL_GET = `GET ${SQL_PATH}`;
+const SQL_CREATE = `POST ${SQL_COLLECTION}`;
+const SQL_DELETE = `DELETE ${SQL_PATH}`;
+const SQL_POLL = `GET ${SQL_OPERATION_PATH}`;
+const SQL_ABSENT = "instance orders-db is absent";
+const SQL_RUNNABLE = "instance orders-db is runnable";
 
-interface SqlApiConfig {
-	/** How many operation reads it takes to reach DONE. 0 = done immediately. */
-	readonly pollsUntilDone?: number;
-	/** When set, the terminal operation carries this error message. */
-	readonly failWith?: string;
-	readonly instance?: Rec;
-}
-
-function sqlApi(config: SqlApiConfig = {}) {
-	const pollsUntilDone = config.pollsUntilDone ?? 0;
-	let instance = config.instance;
-	let polls = 0;
-	let pending: "create" | "patch" | "delete" | undefined;
-
-	function operation(): TransportResponse {
-		const done = polls >= pollsUntilDone;
-		// A failed operation leaves nothing behind, so a retry sees the same miss.
-		if (done && pending === "create" && config.failWith === undefined) {
-			instance = {
-				name: "orders-db",
-				region: "us-central1",
-				databaseVersion: "POSTGRES_15",
-				state: "RUNNABLE",
-				connectionName: "hobo-demo:us-central1:orders-db",
-				settings: { tier: "db-custom-1-3840", dataDiskSizeGb: 20 },
-			};
-		}
-		if (done && pending === "delete") instance = undefined;
-		return json(200, {
-			kind: "sql#operation",
-			name: "op-sql-1",
-			status: done ? "DONE" : "RUNNING",
-			...(done && config.failWith !== undefined
-				? {
-						error: {
-							errors: [{ code: "PERMISSION", message: config.failWith }],
-						},
-					}
-				: undefined),
-		});
-	}
-
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === SQL_PATH) {
-			return instance === undefined ? notFound() : json(200, instance);
-		}
-		if (call.method === "POST" && call.path === SQL_COLLECTION) {
-			pending = "create";
-			return operation();
-		}
-		if (call.method === "PATCH" && call.path === SQL_PATH) {
-			pending = "patch";
-			const sent = bodyOf(call);
-			instance = {
-				...(instance === undefined ? undefined : instance),
-				settings: {
-					...(isJsonObject(instance?.settings) ? instance.settings : undefined),
-					...(isJsonObject(sent.settings) ? sent.settings : undefined),
-				},
-			};
-			return operation();
-		}
-		if (call.method === "DELETE" && call.path === SQL_PATH) {
-			if (instance === undefined) return notFound();
-			pending = "delete";
-			return operation();
-		}
-		if (call.method === "GET" && call.path === SQL_OPERATION_PATH) {
-			polls += 1;
-			return operation();
-		}
-		return unexpected(call);
-	};
-}
+const SQL = {
+	createdAtOnce: lifecycle(
+		"absent",
+		{
+			absent: {
+				[SQL_GET]: SQL_ABSENT,
+				[SQL_CREATE]: "create instance orders-db, done at once",
+			},
+			ready: { [SQL_GET]: SQL_RUNNABLE },
+		},
+		{ [SQL_CREATE]: "ready" },
+	),
+	createdAfterTwoPolls: lifecycle(
+		"absent",
+		{
+			absent: {
+				[SQL_GET]: SQL_ABSENT,
+				[SQL_CREATE]: "create instance orders-db, still running",
+			},
+			pending: { [SQL_POLL]: "operation op-sql-1 is running" },
+			polled: {
+				[SQL_POLL]: "operation op-sql-1 is done",
+				[SQL_GET]: SQL_RUNNABLE,
+			},
+		},
+		{ [SQL_CREATE]: "pending", [SQL_POLL]: "polled" },
+	),
+	createStillRunning: lifecycle(
+		"absent",
+		{
+			absent: {
+				[SQL_GET]: SQL_ABSENT,
+				[SQL_CREATE]: "create instance orders-db, still running",
+			},
+			pending: { [SQL_POLL]: "operation op-sql-1 is running" },
+		},
+		{ [SQL_CREATE]: "pending" },
+	),
+	createFailed: lifecycle("absent", {
+		absent: {
+			[SQL_GET]: SQL_ABSENT,
+			[SQL_CREATE]: "create instance orders-db, failed",
+		},
+	}),
+	smallDisk: lifecycle(
+		"small",
+		{
+			small: { [SQL_GET]: "instance orders-db has a 10 GB disk" },
+			ready: { [SQL_GET]: SQL_RUNNABLE },
+		},
+		{ [`PATCH ${SQL_PATH}`]: "ready" },
+	),
+	inEurope: lifecycle("europe", {
+		europe: { [SQL_GET]: "instance orders-db is in europe-west1" },
+	}),
+	present: lifecycle(
+		"ready",
+		{
+			ready: { [SQL_DELETE]: "delete instance orders-db, done at once" },
+			absent: { [SQL_DELETE]: "delete absent instance orders-db" },
+		},
+		{ [SQL_DELETE]: "absent" },
+	),
+	deleteStillRunning: lifecycle(
+		"ready",
+		{
+			ready: { [SQL_DELETE]: "delete instance orders-db, still running" },
+			pending: { [SQL_POLL]: "operation op-sql-1 is running" },
+		},
+		{ [SQL_DELETE]: "pending" },
+	),
+};
 
 const REDIS_COLLECTION =
 	"/v1/projects/hobo-demo/locations/us-central1/instances";
 const REDIS_PATH = `${REDIS_COLLECTION}/session-cache`;
-const REDIS_OPERATION_PATH =
-	"/v1/projects/hobo-demo/locations/us-central1/operations/op-redis-1";
-const REDIS_OPERATION_NAME =
-	"projects/hobo-demo/locations/us-central1/operations/op-redis-1";
+const REDIS_GET = `GET ${REDIS_PATH}`;
+const REDIS_CREATE = `POST ${REDIS_COLLECTION}?instanceId=session-cache`;
+const REDIS_DELETE = `DELETE ${REDIS_PATH}`;
+const REDIS_POLL =
+	"GET /v1/projects/hobo-demo/locations/us-central1/operations/op-redis-1";
+const REDIS_ABSENT = "instance session-cache is absent";
+const REDIS_READY = "instance session-cache is ready";
 
-interface RedisApiConfig {
-	/** How many operation reads it takes to reach `done`. 0 = done immediately. */
-	readonly pollsUntilDone?: number;
-	readonly instance?: Rec;
-	/** When set, the operation name is this instead of the documented shape. */
-	readonly operationName?: string;
-}
-
-function redisApi(config: RedisApiConfig = {}) {
-	const pollsUntilDone = config.pollsUntilDone ?? 0;
-	let instance = config.instance;
-	let polls = 0;
-	let pending: "create" | "patch" | "delete" | undefined;
-	let sent: Rec = {};
-
-	function operation(): TransportResponse {
-		const done = polls >= pollsUntilDone;
-		if (done && pending === "create") {
-			instance = {
-				name: "projects/hobo-demo/locations/us-central1/instances/session-cache",
-				tier: sent.tier ?? "BASIC",
-				memorySizeGb: sent.memorySizeGb ?? 1,
-				redisVersion: sent.redisVersion ?? "REDIS_7_0",
-				locationId: "us-central1-a",
-				host: "10.0.0.3",
-				port: 6379,
-				state: "READY",
-			};
-		}
-		if (done && pending === "patch") {
-			instance =
-				instance === undefined ? { ...sent } : { ...instance, ...sent };
-		}
-		if (done && pending === "delete") instance = undefined;
-		return json(200, {
-			name: config.operationName ?? REDIS_OPERATION_NAME,
-			done,
-			...(done ? { response: instance ?? {} } : undefined),
-		});
-	}
-
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === REDIS_PATH) {
-			return instance === undefined ? notFound() : json(200, instance);
-		}
-		if (call.method === "POST" && call.path === REDIS_COLLECTION) {
-			pending = "create";
-			sent = bodyOf(call);
-			return operation();
-		}
-		if (call.method === "PATCH" && call.path === REDIS_PATH) {
-			pending = "patch";
-			sent = bodyOf(call);
-			return operation();
-		}
-		if (call.method === "DELETE" && call.path === REDIS_PATH) {
-			if (instance === undefined) return notFound();
-			pending = "delete";
-			return operation();
-		}
-		if (call.method === "GET" && call.path === REDIS_OPERATION_PATH) {
-			polls += 1;
-			return operation();
-		}
-		return unexpected(call);
-	};
-}
+const REDIS = {
+	createdAtOnce: lifecycle(
+		"absent",
+		{
+			absent: { [REDIS_GET]: REDIS_ABSENT },
+			ready: { [REDIS_GET]: REDIS_READY },
+		},
+		{ [REDIS_CREATE]: "ready" },
+	),
+	createStillRunning: lifecycle(
+		"absent",
+		{
+			absent: {
+				[REDIS_GET]: REDIS_ABSENT,
+				[REDIS_CREATE]: "create instance session-cache, still running",
+			},
+			pending: { [REDIS_POLL]: "operation op-redis-1 is running" },
+		},
+		{ [REDIS_CREATE]: "pending" },
+	),
+	oneGb: lifecycle(
+		"ready",
+		{
+			ready: { [REDIS_GET]: REDIS_READY },
+			scaled: { [REDIS_GET]: "instance session-cache has 5 GB" },
+		},
+		{ [`PATCH ${REDIS_PATH}?updateMask=memorySizeGb`]: "scaled" },
+	),
+	drifted: lifecycle("drifted", {
+		drifted: {
+			[REDIS_GET]: "instance session-cache runs Redis 6 in europe-west1-b",
+		},
+	}),
+	present: lifecycle(
+		"ready",
+		{
+			ready: { [REDIS_DELETE]: "delete instance session-cache, done at once" },
+			absent: { [REDIS_DELETE]: "delete absent instance session-cache" },
+		},
+		{ [REDIS_DELETE]: "absent" },
+	),
+	deleteStillRunning: lifecycle(
+		"ready",
+		{
+			ready: {
+				[REDIS_DELETE]: "delete instance session-cache, still running",
+			},
+			pending: { [REDIS_POLL]: "operation op-redis-1 is running" },
+		},
+		{ [REDIS_DELETE]: "pending" },
+	),
+};
 
 const RUN_COLLECTION = "/v2/projects/hobo-demo/locations/us-central1/services";
 const RUN_PATH = `${RUN_COLLECTION}/storefront`;
 const RUN_OPERATION_PATH =
 	"/v2/projects/hobo-demo/locations/us-central1/operations/op-run-1";
+const RUN_GET = `GET ${RUN_PATH}`;
+const RUN_CREATE = `POST ${RUN_COLLECTION}?serviceId=storefront`;
+const RUN_POLL = `GET ${RUN_OPERATION_PATH}`;
+const RUN_ABSENT = "service storefront is absent";
+const RUN_V1 = "service storefront serves v1";
 
-function runApi(config: { readonly pollsUntilDone?: number } = {}) {
-	const pollsUntilDone = config.pollsUntilDone ?? 0;
-	let service: Rec | undefined;
-	let polls = 0;
-	let pending: "apply" | "delete" | undefined;
-	let sentBody: Rec = {};
-
-	function operation(): TransportResponse {
-		const done = polls >= pollsUntilDone;
-		if (done && pending === "apply") {
-			service = {
-				name: "projects/hobo-demo/locations/us-central1/services/storefront",
-				generation: "1",
-				observedGeneration: "1",
-				terminalCondition: { state: "CONDITION_SUCCEEDED" },
-				uri: "https://storefront-abc.a.run.app",
-				ingress: sentBody.ingress ?? "INGRESS_TRAFFIC_ALL",
-				template: sentBody.template ?? {},
-			};
-		}
-		if (done && pending === "delete") service = undefined;
-		return json(200, {
-			name: "projects/hobo-demo/locations/us-central1/operations/op-run-1",
-			done,
-			...(done ? { response: service ?? {} } : undefined),
-		});
-	}
-
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === RUN_PATH) {
-			return service === undefined ? notFound() : json(200, service);
-		}
-		if (
-			(call.method === "POST" && call.path === RUN_COLLECTION) ||
-			(call.method === "PATCH" && call.path === RUN_PATH)
-		) {
-			pending = "apply";
-			sentBody = bodyOf(call);
-			return operation();
-		}
-		if (call.method === "DELETE" && call.path === RUN_PATH) {
-			if (service === undefined) return notFound();
-			pending = "delete";
-			return operation();
-		}
-		if (call.method === "GET" && call.path === RUN_OPERATION_PATH) {
-			polls += 1;
-			return operation();
-		}
-		return unexpected(call);
-	};
-}
+const RUN = {
+	createdAtOnce: lifecycle(
+		"absent",
+		{
+			absent: { [RUN_GET]: RUN_ABSENT },
+			v1: { [RUN_GET]: RUN_V1 },
+			v2: { [RUN_GET]: "service storefront serves v2" },
+		},
+		{
+			[RUN_CREATE]: "v1",
+			[`PATCH ${RUN_PATH}?updateMask=template,ingress,annotations`]: "v2",
+			[`DELETE ${RUN_PATH}`]: "absent",
+		},
+	),
+	createdAfterOnePoll: lifecycle(
+		"absent",
+		{
+			absent: {
+				[RUN_GET]: RUN_ABSENT,
+				[RUN_CREATE]: "create service storefront, still running",
+			},
+			pending: { [RUN_POLL]: "operation op-run-1 finished the service" },
+			v1: { [RUN_GET]: RUN_V1 },
+		},
+		{ [RUN_CREATE]: "pending", [RUN_POLL]: "v1" },
+	),
+	createStillRunning: lifecycle(
+		"absent",
+		{
+			absent: {
+				[RUN_GET]: RUN_ABSENT,
+				[RUN_CREATE]: "create service storefront, still running",
+			},
+			pending: { [RUN_POLL]: "operation op-run-1 is running" },
+		},
+		{ [RUN_CREATE]: "pending" },
+	),
+};
 
 const JOB_COLLECTION = "/v2/projects/hobo-demo/locations/us-central1/jobs";
 const JOB_PATH = `${JOB_COLLECTION}/nightly-report`;
 
-function jobApi() {
-	let job: Rec | undefined;
-	return (call: RecordedCall): TransportResponse => {
-		if (call.method === "GET" && call.path === JOB_PATH) {
-			return job === undefined ? notFound() : json(200, job);
-		}
-		if (call.method === "POST" && call.path === JOB_COLLECTION) {
-			job = {
-				name: "projects/hobo-demo/locations/us-central1/jobs/nightly-report",
-				...bodyOf(call),
-			};
-			return json(200, {
-				name: "projects/hobo-demo/locations/us-central1/operations/op-run-1",
-				done: true,
-				response: job,
-			});
-		}
-		if (call.method === "DELETE" && call.path === JOB_PATH) {
-			if (job === undefined) return notFound();
-			job = undefined;
-			return json(200, {
-				name: "projects/hobo-demo/locations/us-central1/operations/op-run-1",
-				done: true,
-			});
-		}
-		return unexpected(call);
-	};
-}
+const JOB = lifecycle(
+	"absent",
+	{
+		absent: { [`GET ${JOB_PATH}`]: "job nightly-report is absent" },
+		present: { [`GET ${JOB_PATH}`]: "job nightly-report exists" },
+	},
+	{ [`POST ${JOB_COLLECTION}?jobId=nightly-report`]: "present" },
+);
 
 // ---------------------------------------------------------------------------
 // Requests
@@ -701,7 +634,7 @@ describe("gcp resolver registry", () => {
 	});
 
 	it("refuses a request routed to the wrong resolver", async () => {
-		const fake = fakeTransport(bucketApi());
+		const fake = replayed(bucket("absent"));
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
@@ -732,7 +665,7 @@ describe("gcp resolver registry", () => {
 
 describe("cloud storage bucket resolver", () => {
 	it("creates, then converges to one bucket with one create call", async () => {
-		const fake = fakeTransport(bucketApi());
+		const fake = replayed(bucket("absent"));
 		const resolver = resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID);
 
 		const first = checked(
@@ -751,15 +684,7 @@ describe("cloud storage bucket resolver", () => {
 	});
 
 	it("reports a noop when the caller already knows the physical id", async () => {
-		const fake = fakeTransport(
-			bucketApi({
-				name: "hobo-assets",
-				location: "US",
-				storageClass: "STANDARD",
-				versioning: { enabled: true },
-				iamConfiguration: { uniformBucketLevelAccess: { enabled: true } },
-			}),
-		);
+		const fake = replayed(bucket("versioned"));
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
 				request({
@@ -777,15 +702,7 @@ describe("cloud storage bucket resolver", () => {
 	});
 
 	it("applies a mutable delta as an update rather than a replace", async () => {
-		const fake = fakeTransport(
-			bucketApi({
-				name: "hobo-assets",
-				location: "US",
-				storageClass: "STANDARD",
-				versioning: { enabled: false },
-				iamConfiguration: {},
-			}),
-		);
+		const fake = replayed(bucket("unversioned"));
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
 				BUCKET_REQUEST,
@@ -804,15 +721,7 @@ describe("cloud storage bucket resolver", () => {
 	});
 
 	it("reports immutable location drift as a diagnostic and never replaces", async () => {
-		const fake = fakeTransport(
-			bucketApi({
-				name: "hobo-assets",
-				location: "EU",
-				storageClass: "STANDARD",
-				versioning: { enabled: true },
-				iamConfiguration: { uniformBucketLevelAccess: { enabled: true } },
-			}),
-		);
+		const fake = replayed(bucket("eu"));
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
 				BUCKET_REQUEST,
@@ -825,7 +734,7 @@ describe("cloud storage bucket resolver", () => {
 	});
 
 	it("deletes, and treats an absent bucket as already deleted", async () => {
-		const fake = fakeTransport(bucketApi({ name: "hobo-assets" }));
+		const fake = replayed(bucket("versioned"));
 		const resolver = resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID);
 		await expect(
 			resolver.delete(BUCKET_REQUEST, fake.transport),
@@ -837,7 +746,7 @@ describe("cloud storage bucket resolver", () => {
 	});
 
 	it("reads an absent bucket as undefined", async () => {
-		const fake = fakeTransport(bucketApi());
+		const fake = replayed(bucket("absent"));
 		expect(
 			await resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).read?.(
 				BUCKET_REQUEST,
@@ -853,7 +762,7 @@ describe("cloud storage bucket resolver", () => {
 
 describe("pubsub topic resolver", () => {
 	it("creates, then converges with one PUT", async () => {
-		const fake = fakeTransport(topicApi());
+		const fake = replayed(TOPIC);
 		const resolver = resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID);
 
 		const first = checked(
@@ -871,7 +780,7 @@ describe("pubsub topic resolver", () => {
 	});
 
 	it("adopts on 409 ALREADY_EXISTS only after a re-read", async () => {
-		const fake = fakeTransport(topicApi({ conflictOnCreate: true }));
+		const fake = topicCreatedByAnotherWriter();
 		const outcome = checked(
 			await resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).reconcile(
 				TOPIC_REQUEST,
@@ -886,7 +795,7 @@ describe("pubsub topic resolver", () => {
 	});
 
 	it("reports declared-but-unapplied options rather than pretending", async () => {
-		const fake = fakeTransport(topicApi());
+		const fake = replayed(TOPIC);
 		const outcome = checked(
 			await resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).reconcile(
 				request({
@@ -903,7 +812,7 @@ describe("pubsub topic resolver", () => {
 	});
 
 	it("deletes, and treats an absent topic as already deleted", async () => {
-		const fake = fakeTransport(topicApi());
+		const fake = replayed(TOPIC);
 		const resolver = resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID);
 		await resolver.reconcile(TOPIC_REQUEST, fake.transport);
 		await expect(
@@ -921,7 +830,7 @@ describe("pubsub topic resolver", () => {
 
 describe("secret manager resolver", () => {
 	it("creates the container, converges, and never writes material", async () => {
-		const fake = fakeTransport(secretApi());
+		const fake = replayed(SECRET);
 		const resolver = resolverFor(GCP_SECRET_MANAGER_PRODUCT_ID);
 
 		const first = checked(
@@ -944,7 +853,7 @@ describe("secret manager resolver", () => {
 	});
 
 	it("refuses to choose a replication policy", async () => {
-		const fake = fakeTransport(secretApi());
+		const fake = replayed(SECRET);
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_SECRET_MANAGER_PRODUCT_ID).reconcile(
@@ -960,7 +869,7 @@ describe("secret manager resolver", () => {
 	});
 
 	it("deletes, and treats an absent secret as already deleted", async () => {
-		const fake = fakeTransport(secretApi());
+		const fake = replayed(SECRET);
 		const resolver = resolverFor(GCP_SECRET_MANAGER_PRODUCT_ID);
 		await resolver.reconcile(SECRET_REQUEST, fake.transport);
 		await expect(
@@ -978,7 +887,7 @@ describe("secret manager resolver", () => {
 
 describe("cloud tasks queue resolver", () => {
 	it("creates, then converges with one create call", async () => {
-		const fake = fakeTransport(queueApi());
+		const fake = replayed(QUEUE);
 		const resolver = resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID);
 
 		const first = checked(
@@ -998,7 +907,7 @@ describe("cloud tasks queue resolver", () => {
 	});
 
 	it("refuses to pick a location", async () => {
-		const fake = fakeTransport(queueApi());
+		const fake = replayed(QUEUE);
 		const message = await messageOf(() =>
 			resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID).reconcile(
 				request({
@@ -1014,7 +923,7 @@ describe("cloud tasks queue resolver", () => {
 	});
 
 	it("deletes, and treats an absent queue as already deleted", async () => {
-		const fake = fakeTransport(queueApi());
+		const fake = replayed(QUEUE);
 		const resolver = resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID);
 		await resolver.reconcile(QUEUE_REQUEST, fake.transport);
 		await expect(
@@ -1032,7 +941,7 @@ describe("cloud tasks queue resolver", () => {
 
 describe("cloud sql instance resolver", () => {
 	it("creates through a terminal operation and converges", async () => {
-		const fake = fakeTransport(sqlApi());
+		const fake = replayed(SQL.createdAtOnce);
 		const resolver = resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID);
 
 		const first = checked(
@@ -1054,7 +963,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("polls a running operation to a terminal state", async () => {
-		const fake = fakeTransport(sqlApi({ pollsUntilDone: 2 }));
+		const fake = replayed(SQL.createdAfterTwoPolls);
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID).reconcile(
 				SQL_REQUEST,
@@ -1068,7 +977,7 @@ describe("cloud sql instance resolver", () => {
 
 	it("waits between polls through the injected budget, never a clock", async () => {
 		const waits: number[] = [];
-		const fake = fakeTransport(sqlApi({ pollsUntilDone: 2 }));
+		const fake = replayed(SQL.createdAfterTwoPolls);
 		await resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID, {
 			operationPoll: {
 				attempts: 4,
@@ -1081,7 +990,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("reports an unfinished operation honestly instead of as a finished create", async () => {
-		const fake = fakeTransport(sqlApi({ pollsUntilDone: 99 }));
+		const fake = replayed(SQL.createStillRunning);
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID, {
 				operationPoll: { attempts: 1 },
@@ -1095,9 +1004,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("turns an operation that finished with an error into a redacted refusal", async () => {
-		const fake = fakeTransport(
-			sqlApi({ failWith: `denied for ${LEAKED_TOKEN}` }),
-		);
+		const fake = replayed(SQL.createFailed);
 		const resolver = resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID);
 		expect(
 			await codeOf(() => resolver.reconcile(SQL_REQUEST, fake.transport)),
@@ -1110,16 +1017,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("patches a mutable settings delta rather than replacing the instance", async () => {
-		const fake = fakeTransport(
-			sqlApi({
-				instance: {
-					name: "orders-db",
-					region: "us-central1",
-					databaseVersion: "POSTGRES_15",
-					settings: { tier: "db-custom-1-3840", dataDiskSizeGb: 10 },
-				},
-			}),
-		);
+		const fake = replayed(SQL.smallDisk);
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID).reconcile(
 				SQL_REQUEST,
@@ -1132,16 +1030,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("reports immutable region drift as a diagnostic, never a replace", async () => {
-		const fake = fakeTransport(
-			sqlApi({
-				instance: {
-					name: "orders-db",
-					region: "europe-west1",
-					databaseVersion: "POSTGRES_15",
-					settings: { tier: "db-custom-1-3840", dataDiskSizeGb: 20 },
-				},
-			}),
-		);
+		const fake = replayed(SQL.inEurope);
 		const outcome = checked(
 			await resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID).reconcile(
 				SQL_REQUEST,
@@ -1154,7 +1043,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("refuses a tier-less create and a bare engine version", async () => {
-		const fake = fakeTransport(sqlApi());
+		const fake = replayed(SQL.createdAtOnce);
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_CLOUD_SQL_MYSQL_PRODUCT_ID).reconcile(
@@ -1188,9 +1077,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("deletes through a terminal operation and treats an absent instance as gone", async () => {
-		const fake = fakeTransport(
-			sqlApi({ instance: { name: "orders-db", region: "us-central1" } }),
-		);
+		const fake = replayed(SQL.present);
 		const resolver = resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID);
 		await expect(
 			resolver.delete(SQL_REQUEST, fake.transport),
@@ -1201,12 +1088,7 @@ describe("cloud sql instance resolver", () => {
 	});
 
 	it("refuses to report an unconfirmed delete as a success", async () => {
-		const fake = fakeTransport(
-			sqlApi({
-				pollsUntilDone: 99,
-				instance: { name: "orders-db", region: "us-central1" },
-			}),
-		);
+		const fake = replayed(SQL.deleteStillRunning);
 		const resolver = resolverFor(GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID, {
 			operationPoll: { attempts: 1 },
 		});
@@ -1222,7 +1104,7 @@ describe("cloud sql instance resolver", () => {
 
 describe("cloud run resolvers", () => {
 	it("creates a service through a terminal operation and converges", async () => {
-		const fake = fakeTransport(runApi());
+		const fake = replayed(RUN.createdAtOnce);
 		const resolver = resolverFor(GCP_CLOUD_RUN_PRODUCT_ID);
 
 		const first = checked(
@@ -1243,7 +1125,7 @@ describe("cloud run resolvers", () => {
 	});
 
 	it("polls a running service operation and reports an unfinished one honestly", async () => {
-		const polled = fakeTransport(runApi({ pollsUntilDone: 1 }));
+		const polled = replayed(RUN.createdAfterOnePoll);
 		const confirmed = checked(
 			await resolverFor(GCP_CLOUD_RUN_PRODUCT_ID).reconcile(
 				RUN_REQUEST,
@@ -1253,7 +1135,7 @@ describe("cloud run resolvers", () => {
 		expect(polled.countOf("GET", RUN_OPERATION_PATH)).toBe(1);
 		expect(confirmed.outputs.operationConfirmed).toBe(true);
 
-		const stuck = fakeTransport(runApi({ pollsUntilDone: 99 }));
+		const stuck = replayed(RUN.createStillRunning);
 		const unconfirmed = checked(
 			await resolverFor(GCP_CLOUD_RUN_PRODUCT_ID, {
 				operationPoll: { attempts: 2 },
@@ -1266,7 +1148,7 @@ describe("cloud run resolvers", () => {
 	});
 
 	it("updates a drifted image through a PATCH, never a replace", async () => {
-		const fake = fakeTransport(runApi());
+		const fake = replayed(RUN.createdAtOnce);
 		const resolver = resolverFor(GCP_CLOUD_RUN_PRODUCT_ID);
 		await resolver.reconcile(RUN_REQUEST, fake.transport);
 		const outcome = checked(
@@ -1291,7 +1173,7 @@ describe("cloud run resolvers", () => {
 	});
 
 	it("refuses a service create with no image", async () => {
-		const fake = fakeTransport(runApi());
+		const fake = replayed(RUN.createdAtOnce);
 		expect(
 			await messageOf(() =>
 				resolverFor(GCP_CLOUD_RUN_PRODUCT_ID).reconcile(
@@ -1308,7 +1190,7 @@ describe("cloud run resolvers", () => {
 	});
 
 	it("creates a job and converges", async () => {
-		const fake = fakeTransport(jobApi());
+		const fake = replayed(JOB);
 		const resolver = resolverFor(GCP_CLOUD_RUN_JOB_PRODUCT_ID);
 		const first = checked(
 			await resolver.reconcile(JOB_REQUEST, fake.transport),
@@ -1325,7 +1207,7 @@ describe("cloud run resolvers", () => {
 	});
 
 	it("deletes a service and treats an absent one as already deleted", async () => {
-		const fake = fakeTransport(runApi());
+		const fake = replayed(RUN.createdAtOnce);
 		const resolver = resolverFor(GCP_CLOUD_RUN_PRODUCT_ID);
 		await resolver.reconcile(RUN_REQUEST, fake.transport);
 		await expect(
@@ -1347,7 +1229,7 @@ describe("cloud run resolvers", () => {
 
 describe("memorystore redis resolver", () => {
 	it("creates through a terminal operation and converges", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		const resolver = resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID);
 
 		const first = checked(
@@ -1371,7 +1253,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("names the instance through instanceId, which is what makes the read converge", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).reconcile(
 			REDIS_REQUEST,
 			fake.transport,
@@ -1391,7 +1273,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("reports an unfinished create as not confirmed rather than as done", async () => {
-		const fake = fakeTransport(redisApi({ pollsUntilDone: 99 }));
+		const fake = replayed(REDIS.createStillRunning);
 		const outcome = checked(
 			await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID, {
 				operationPoll: { attempts: 2 },
@@ -1405,20 +1287,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("scales memory through the documented updateMask and nothing else", async () => {
-		const fake = fakeTransport(
-			redisApi({
-				instance: {
-					name: "projects/hobo-demo/locations/us-central1/instances/session-cache",
-					tier: "BASIC",
-					memorySizeGb: 1,
-					redisVersion: "REDIS_7_0",
-					locationId: "us-central1-a",
-					host: "10.0.0.3",
-					port: 6379,
-					state: "READY",
-				},
-			}),
-		);
+		const fake = replayed(REDIS.oneGb);
 		const outcome = checked(
 			await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).reconcile(
 				request({
@@ -1449,20 +1318,7 @@ describe("memorystore redis resolver", () => {
 		// Memorystore's updateMask covers memorySizeGb, displayName, labels,
 		// redisConfig and replicaCount. Tier is fixed for the instance's life and
 		// a version move is the separate upgrade method, which restarts the node.
-		const fake = fakeTransport(
-			redisApi({
-				instance: {
-					name: "projects/hobo-demo/locations/us-central1/instances/session-cache",
-					tier: "BASIC",
-					memorySizeGb: 1,
-					redisVersion: "REDIS_6_X",
-					locationId: "europe-west1-b",
-					host: "10.0.0.3",
-					port: 6379,
-					state: "READY",
-				},
-			}),
-		);
+		const fake = replayed(REDIS.drifted);
 		const outcome = checked(
 			await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).reconcile(
 				request({
@@ -1489,7 +1345,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("refuses to guess the size, the tier vocabulary, or the version enum", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		const resolver = resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID);
 		const sizeless = request({
 			slot: "kv",
@@ -1537,7 +1393,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("refuses to place the instance in a region nobody asked for", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		expect(
 			await messageOf(() =>
 				resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).reconcile(
@@ -1554,7 +1410,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("says so when the tier fell back to Google's own default", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		const outcome = checked(
 			await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).reconcile(
 				request({
@@ -1570,15 +1426,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("deletes idempotently and refuses to report an unconfirmed delete as done", async () => {
-		const fake = fakeTransport(
-			redisApi({
-				instance: {
-					name: "projects/hobo-demo/locations/us-central1/instances/session-cache",
-					tier: "BASIC",
-					memorySizeGb: 1,
-				},
-			}),
-		);
+		const fake = replayed(REDIS.present);
 		const resolver = resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID);
 		await expect(
 			resolver.delete(REDIS_REQUEST, fake.transport),
@@ -1588,14 +1436,7 @@ describe("memorystore redis resolver", () => {
 			resolver.delete(REDIS_REQUEST, fake.transport),
 		).resolves.toBeUndefined();
 
-		const stuck = fakeTransport(
-			redisApi({
-				pollsUntilDone: 99,
-				instance: {
-					name: "projects/hobo-demo/locations/us-central1/instances/session-cache",
-				},
-			}),
-		);
+		const stuck = replayed(REDIS.deleteStillRunning);
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID, {
@@ -1608,8 +1449,10 @@ describe("memorystore redis resolver", () => {
 	it("refuses an operation name that is not the documented shape", async () => {
 		// The name is what the next poll URL is built from. An undocumented one
 		// leaves the outcome unknown, and unknown is refused rather than assumed.
-		const fake = fakeTransport(
-			redisApi({ pollsUntilDone: 1, operationName: "op-redis-1" }),
+		const fake = answeringCreate(
+			REDIS.createdAtOnce,
+			REDIS_COLLECTION,
+			json(200, { name: "op-redis-1", done: false }),
 		);
 		expect(
 			await codeOf(() =>
@@ -1622,7 +1465,7 @@ describe("memorystore redis resolver", () => {
 	});
 
 	it("reads an absent instance as absent, not as an error", async () => {
-		const fake = fakeTransport(redisApi());
+		const fake = replayed(REDIS.createdAtOnce);
 		expect(
 			await resolverFor(GCP_MEMORYSTORE_REDIS_PRODUCT_ID).read(
 				REDIS_REQUEST,
@@ -1634,7 +1477,7 @@ describe("memorystore redis resolver", () => {
 
 describe("gcp resolver credentials", () => {
 	it("refuses a credentialRef that carries material rather than a locator", async () => {
-		const fake = fakeTransport(bucketApi());
+		const fake = replayed(bucket("absent"));
 		// SAFETY: fixture skips parseResolveRequest so the resolver still refuses
 		// a material-shaped credentialRef.
 		const raw = {
@@ -1668,7 +1511,7 @@ describe("gcp resolver credentials", () => {
 	});
 
 	it("refuses an empty or unresolvable credentialRef with remediation", async () => {
-		const fake = fakeTransport(bucketApi());
+		const fake = replayed(bucket("absent"));
 		// SAFETY: fixture skips parseResolveRequest so the resolver still refuses
 		// a blank credentialRef.
 		const empty = { ...BUCKET_REQUEST, credentialRef: "  " } as ResolveRequest;
@@ -1692,7 +1535,7 @@ describe("gcp resolver credentials", () => {
 	});
 
 	it("puts the token in the authorization header and nowhere else", async () => {
-		const fake = fakeTransport(sqlApi());
+		const fake = replayed(SQL.createdAtOnce);
 		const outcome = await resolverFor(
 			GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID,
 		).reconcile(SQL_REQUEST, fake.transport);
@@ -1713,15 +1556,7 @@ describe("gcp resolver credentials", () => {
 
 describe("gcp provider error handling", () => {
 	it("turns a Google error body into a redacted provider refusal", async () => {
-		const fake = fakeTransport(() =>
-			json(403, {
-				error: {
-					code: 403,
-					message: `caller does not have permission; token ${LEAKED_TOKEN}`,
-					status: "PERMISSION_DENIED",
-				},
-			}),
-		);
+		const fake = replayed(bucket("denied"));
 		const resolver = resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID);
 		expect(
 			await codeOf(() => resolver.reconcile(BUCKET_REQUEST, fake.transport)),
@@ -1735,11 +1570,11 @@ describe("gcp provider error handling", () => {
 	});
 
 	it("refuses a malformed success body rather than assuming an outcome", async () => {
-		const notJson = fakeTransport(() => ({
+		const notJson = undocumented({
 			status: 200,
 			headers: { "content-type": "text/html" },
 			body: "<html>maintenance</html>",
-		}));
+		});
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
@@ -1749,7 +1584,7 @@ describe("gcp provider error handling", () => {
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 
-		const notObject = fakeTransport(() => json(200, ["unexpected"]));
+		const notObject = undocumented(json(200, ["unexpected"]));
 		expect(
 			await codeOf(() =>
 				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).reconcile(
@@ -1761,10 +1596,10 @@ describe("gcp provider error handling", () => {
 	});
 
 	it("refuses an operation whose name it cannot poll", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "POST" && call.path === SQL_COLLECTION
-				? json(200, { name: "../../admin", status: "RUNNING" })
-				: notFound(),
+		const fake = answeringCreate(
+			SQL.createdAtOnce,
+			SQL_COLLECTION,
+			json(200, { name: "../../admin", status: "RUNNING" }),
 		);
 		expect(
 			await codeOf(() =>
@@ -1784,15 +1619,42 @@ describe("gcp provider error handling", () => {
 	});
 });
 
+describe("gcp resolvers pact", () => {
+	it("reports a request the pact does not declare", async () => {
+		const unchecked = pactBackedTransport(GCP_RESOLVERS_PACT, {
+			lifecycle: bucket("absent"),
+		});
+		await resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID, {
+			resolveCredential: async () => "ya29anotheraccesstokenvalue0123456789",
+		}).read?.(BUCKET_REQUEST, unchecked.transport);
+		await unchecked.transport({
+			method: "POST",
+			url: "https://storage.googleapis.com/storage/v1/b?project=hobo-demo",
+			headers: {
+				accept: "application/json",
+				authorization: `Bearer ${TOKEN}`,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ name: "another-bucket" }),
+			timeoutMs: 1_000,
+			maxResponseBytes: 1_024,
+		});
+		expect(
+			unchecked.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch", "body-mismatch"]);
+	});
+});
+
 describe("gcp guarded transport", () => {
 	const request: TransportRequest = {
 		method: "GET",
 		url: "https://storage.googleapis.com/storage/v1/b/hobo-assets",
-		headers: {},
+		headers: { accept: "application/json", authorization: `Bearer ${TOKEN}` },
 		timeoutMs: 1_000,
 		maxResponseBytes: 1_024,
 	};
-	const inner: HttpTransport = async () => json(200, { name: "hobo-assets" });
+	const inner: HttpTransport = (sent) =>
+		world(bucket("versioned")).transport(sent);
 
 	it("allowlists exactly the seven service hosts it calls, never a wildcard", () => {
 		expect([...GCP_API_ALLOWED_HOSTS]).toEqual([

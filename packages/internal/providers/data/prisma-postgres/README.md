@@ -244,6 +244,9 @@ generated into `src/_generated/provider_prisma_postgres_pb.ts` by
 invariants the parsers enforce (project-id and claim-URL form, the region union,
 argv elements that need no quoting, the pinned specifier present and `@latest`
 absent, locator-shaped secret refs).
+The public and teardown schema tests vet real records with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`,
+then the `.tools` cache, then `PATH`) and fail when it is missing.
 
 The domain types are not hand-written copies of the wire messages. Each is a
 `DomainView<Wire, …>` (see `src/wire.ts`) over its generated counterpart: the

@@ -14,6 +14,7 @@ import {
 	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
+	SecretStoreConnectorError,
 	SUBMIT_SECRET_VALUE_TOOL,
 	secretCaptureSpec,
 	URL_ELICITATION_REQUIRED,
@@ -862,6 +863,57 @@ describe("the writer session", () => {
 		expect(result(status).structuredContent).toMatchObject({
 			state: "authorized",
 		});
+	});
+
+	it("refuses the submission when a writer session authorized after the capture ended is not confirmed ended", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
+			async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			},
+		);
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const submitted = app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: writer.ticketId,
+				formToken: writer.formToken,
+				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
+			},
+			APPS,
+		);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		vi.spyOn(store.connector, "endWriterSession").mockRejectedValueOnce(
+			new SecretStoreConnectorError("forbidden"),
+		);
+		release?.();
+		const refused = result(await submitted);
+		expect(refused.isError).toBe(true);
+		expect(refused.structuredContent).toMatchObject({
+			code: "SECRET_STORE_WRITER_NOT_ENDED",
+		});
+		expect(app.events().at(-1)).toMatchObject({
+			type: "secret.CaptureRefused",
+			code: "forbidden",
+		});
+		expect(
+			result(await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS))
+				.structuredContent,
+		).toMatchObject({ writerSession: "ended" });
 	});
 
 	it("ends a writer session authorized after the capture was ended", async () => {

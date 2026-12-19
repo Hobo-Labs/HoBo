@@ -163,8 +163,7 @@ describe("hobo ci setup", () => {
 		const result = await cli.run(["ci"], { cwd: home });
 		expect(result.exitCode).toBe(0);
 		expect(result.stdout).toContain("hobo ci connect");
-		expect(result.stdout).toContain("hobo ci github import-key");
-		expect(result.stdout).toContain("hobo ci github key-status");
+		expect(result.stdout).not.toContain("hobo ci github");
 		expect(requests).toEqual([]);
 	});
 	it.each([

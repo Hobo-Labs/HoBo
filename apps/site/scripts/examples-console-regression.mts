@@ -12,12 +12,10 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { type Browser, chromium, type Page } from "playwright";
 
-const REPO_ROOT = path.resolve(
-	fileURLToPath(new URL("../../..", import.meta.url)),
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 const BASE = (
 	process.env.EXAMPLES_BASE_URL ?? "http://127.0.0.1:4321/HoBo/"
 ).replace(/\/?$/u, "/");

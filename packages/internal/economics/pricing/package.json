@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
+		},
 		"./sync": {
 			"types": "./dist/sync/index.d.ts",
 			"default": "./dist/sync/index.js"
@@ -34,6 +38,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/core": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*"
 	},
 	"devDependencies": {
