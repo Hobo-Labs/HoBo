@@ -1,17 +1,18 @@
-import type { OneTimeActionStore } from "@hobo/claims";
+import type { OwnedOneTimeActionStore } from "@hobo/claims";
 import { epochMs } from "@hobo/core/measure";
-import { sealClaimAction, secretStoreBundleId } from "../src/index.js";
+import type { OwnerPrincipal } from "@hobo/identity-core";
+import { sealOwnedClaimAction, secretStoreBundleId } from "../src/index.js";
 
-declare const store: OneTimeActionStore;
-const scope = { tenantId: "t", projectId: "p", sessionId: "s" };
+declare const store: OwnedOneTimeActionStore;
+declare const owner: OwnerPrincipal;
 const now = epochMs(1);
 
 export function claimTimesMustBeParsed() {
 	// @ts-expect-error
 	secretStoreBundleId("ref", Date.now());
-	sealClaimAction({
+	sealOwnedClaimAction({
 		store,
-		scope,
+		owner,
 		id: "owner",
 		audience: "infisical",
 		value: "bearer",
@@ -19,9 +20,9 @@ export function claimTimesMustBeParsed() {
 		expiresAtMs: Number.NaN,
 		nowMs: now,
 	});
-	sealClaimAction({
+	sealOwnedClaimAction({
 		store,
-		scope,
+		owner,
 		id: "owner",
 		audience: "infisical",
 		value: "bearer",

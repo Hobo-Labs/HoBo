@@ -1,5 +1,10 @@
-import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { type JWTPayload, jwtVerify, SignJWT } from "jose";
+import {
+	createHmac,
+	generateKeyPairSync,
+	randomBytes,
+	randomUUID,
+} from "node:crypto";
+import { type JWTPayload, SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type BitwardenBinding,
@@ -65,24 +70,16 @@ function fixture() {
 		binding,
 		deploymentId,
 		read,
-		verify: async (token, options) => {
-			const {
-				issuer,
-				audience,
-				algorithms,
-				subject,
-				requiredClaims,
-				maxTokenAge,
-			} = options;
-			return jwtVerify(token, keys.publicKey, {
-				issuer,
-				audience,
-				algorithms,
-				subject,
-				requiredClaims,
-				maxTokenAge,
-			});
-		},
+		jwks: async () => ({
+			keys: [
+				{
+					...keys.publicKey.export({ format: "jwk" }),
+					kid: "test",
+					alg: "RS256",
+					use: "sig",
+				},
+			],
+		}),
 		signal: controller.signal,
 	});
 	return { handle, read, controller };
@@ -142,6 +139,25 @@ describe("Bitwarden projection", () => {
 		expect((await handle(await request({}, forged.privateKey))).status).toBe(
 			403,
 		);
+		expect(read).not.toHaveBeenCalled();
+	});
+	it("refuses an HS256 token keyed with the published RSA key (HOBO-1210)", async () => {
+		const { handle, read } = fixture();
+		const valid = await request();
+		const [, payload = ""] = (valid.headers.get("authorization") ?? "")
+			.slice(7)
+			.split(".");
+		const header = Buffer.from(
+			JSON.stringify({ alg: "HS256", kid: "test" }),
+		).toString("base64url");
+		const secret = JSON.stringify(keys.publicKey.export({ format: "jwk" }));
+		const signature = createHmac("sha256", secret)
+			.update(`${header}.${payload}`)
+			.digest("base64url");
+		const confused = new Request(audience, {
+			headers: { Authorization: `Bearer ${header}.${payload}.${signature}` },
+		});
+		expect((await handle(confused)).status).toBe(403);
 		expect(read).not.toHaveBeenCalled();
 	});
 	it("admits only one concurrent use per signed identifier", async () => {

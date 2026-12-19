@@ -14,6 +14,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import {
+	checkNonNegativeInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
+import {
 	assembleOciImage,
 	readBaseImage,
 	UnsupportedDockerfile,
@@ -72,7 +77,8 @@ export function toolchainLayout(
 			"-o",
 			"pipefail",
 			"-c",
-			'docker save "$1" | tar -xf - -C "$2"',
+			"--",
+			'docker save -- "$1" | tar -xf - --directory="$2"',
 			"bash",
 			toolchainRef,
 			partial,
@@ -115,7 +121,16 @@ export async function assembleReleaseImage(
 ): Promise<string> {
 	const env = input.env ?? process.env;
 	const cacheDir = releaseOciCacheDir(env);
-	const epoch = Number(env.SOURCE_DATE_EPOCH?.trim() || "0");
+	const epoch = inputOrDefault(
+		"SOURCE_DATE_EPOCH",
+		readEnvironment(
+			env,
+			"SOURCE_DATE_EPOCH",
+			checkNonNegativeInteger,
+			"number",
+		),
+		0,
+	);
 	const outDir = candidateLayoutDir(input.imageId, cacheDir);
 	const image = await assembleOciImage({
 		dockerfile: input.dockerfile,
@@ -219,7 +234,8 @@ function loadLayout(
 			"-o",
 			"pipefail",
 			"-c",
-			'dir="$1"; shift; tar -C "$dir" -cf - "$@" | docker load -q',
+			"--",
+			'dir="$1"; shift; tar --directory="$dir" -cf - -- "$@" | docker load -q',
 			"bash",
 			dir,
 			...members,
@@ -305,7 +321,7 @@ export function assembleReleaseImageSync(
 ): "assembled" | "unsupported" {
 	const result = spawnSync(
 		process.execPath,
-		["--no-warnings", import.meta.filename, JSON.stringify(input)],
+		["--no-warnings", "--", import.meta.filename, JSON.stringify(input)],
 		{
 			stdio: "inherit",
 			env: {

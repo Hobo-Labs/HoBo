@@ -59,12 +59,17 @@ heading is then visually hidden so the title is not shown twice.
 
 When `claude.use("sample")` resolves, New dashboard opens a box to ask for a
 dashboard. Pressing Compose sends `library.prompt()` from `@hobo/ui-widgets`,
-the names of the tools the viewer's servers serve, and the request to
-`sample`. It calls only when the person presses the button. The answer must be
+the observation tools the monitor serves (`observationSources`, read from the
+`#ObservationSource` CUE enum of `@hobo/mcp`), the HoBo commands the `hobo`
+server serves, and the request to `sample`. It calls only when the person presses the button. The answer must be
 an OpenUI program. `composeDashboard` parses it against the widget catalog and
-CUE, and refuses unknown components or tools the servers do not serve. The
-page lists the problems and keeps the current dashboard. Widgets only read. A
-dashboard may list up to 8 `ToolAction`s, and only for tools the servers serve.
+CUE, and refuses unknown components, widget sources the monitor does not
+serve and actions that name no served command. A
+refused program goes back to `sample` once, with the problems listed, for a
+corrected program. If that one is refused too, the page says so in plain
+words, folds the problems under "What HoBo refused" and keeps the current
+dashboard. Widgets only read. A dashboard may list up to 8 `ToolAction`s, each
+naming one HoBo command. With no `hobo` server, Claude is told to add none.
 
 A `not_granted` or `sampling_disabled` rejection hides the box. Other
 rejections are parsed as a `SampleFailure` (`data-models/sample_failure.cue`)
@@ -72,15 +77,13 @@ and shown as a short note. The page never retries by itself.
 
 ## Actions
 
-A `ToolAction` button never calls a tool by itself. Pressing it opens a dialog
-with the action's title, summary, tool and input. Only Run calls
-`mcp.callTool` on `host:hobo-monitor`, and only once: the button stays
-disabled after the first press. It never retries, even a retryable failure,
-since a write's outcome is then unknown. The answer is shown as text and
-recorded as an `ActionOutcome` (`data-models/action_outcome.cue`): `done`,
-`failed`, `declined` (the person declined the Claude app's own confirm) or
-`unavailable` (the monitor is not running). Without `mcp.callTool` the buttons
-are disabled.
+A `ToolAction` button never calls a tool. Pressing it opens the Commands view
+on the command it names, where the person checks the arguments and runs it with
+that view's own safeguards: terminal-only verbs say so, and a verb that removes
+resources asks first. Picking a command in the list, or pressing an action,
+brings its panel into view, which matters on a phone where the list comes
+first. The monitor cannot take actions: its one other tool,
+`deploy`, only reads `status` or `logs`.
 
 ## Commands
 
@@ -108,7 +111,10 @@ Run calls `mcp.callTool("host:hobo", <verb>, {cwd, camp, args})` once, with
 record (`data-models/command_reply.cue`) at `data/users/<id>/commands`, which
 is private to the viewer. HoBo's reply envelope is parsed as a `CommandReply`
 and shown as its state, code, message, steps and details; arrays of records
-become tables and nested records fold away. A `tool_error` rejection carries
+become tables and nested records fold away. Labels spell acronyms the usual way
+(`primaryUrl` reads "Primary URL"), a nested value that repeats a top-level one
+is shown once, only long unbroken values such as hashes wrap mid-token, and a text value over
+280 characters (a served page body, say) opens folded behind a one-line preview. A `tool_error` rejection carries
 the same envelope in its `result`, and a result marked `isError` counts as a
 failure. Help comes back as `{"raw": …}` and shows as plain text; a refusal
 with only `code` and `message` shows as a failed reply. Stop aborts the call. A declined call, a
@@ -127,7 +133,9 @@ With `db` and the viewer's `user.id()`, Pin this dashboard saves a
 viewer. A `db` collection path needs an odd number of segments, so the list
 sits under `lists/`. Pins are read back with `checkPinnedDashboard`, newest
 first, and anything malformed is skipped. Opening a pin composes its program
-again against the tools served now.
+again against the tools served now. If a tool it needs is no longer served,
+the page says the dashboard cannot be shown, asks the person to unpin it and
+ask again, and folds the problems under "What HoBo refused".
 
 ## Desktop app
 
@@ -202,8 +210,7 @@ pnpm --filter @hobo/claude-app exec vitest run
 
 `contracts/observations.pact.json` records the connector behavior: a live
 page, the monitor not running, a tool the page may not call, denial, keeping
-the last page, and an invalid answer. `contracts/actions.pact.json` records
-that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers and
+the last page, and an invalid answer. `contracts/compose.pact.json` records how `sample` answers, how many times it is asked, and
 rejections turn into a dashboard, a hidden box or a note.
 `contracts/pins.pact.json` records the `db` paths and records for listing,
 pinning and unpinning. `contracts/commands.pact.json` records the verb calls:

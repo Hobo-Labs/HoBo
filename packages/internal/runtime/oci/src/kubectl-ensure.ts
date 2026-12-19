@@ -1,15 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
@@ -82,16 +75,6 @@ function tryKubectl(bin: string): { version: string } | null {
 	}
 }
 
-async function downloadToFile(url: string, path: string): Promise<void> {
-	const response = await fetch(url, {
-		redirect: "follow",
-		signal: AbortSignal.timeout(120_000),
-	});
-	if (!response.ok)
-		throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
-	writeFileSync(path, Buffer.from(await response.arrayBuffer()));
-}
-
 export async function ensureKubectlBinary(
 	options: {
 		readonly hoboHome: string;
@@ -147,41 +130,26 @@ export async function ensureKubectlBinary(
 	}
 	const version = PINNED_KUBECTL_VERSION;
 	const url = `https://dl.k8s.io/release/v${version}/bin/${triple}/kubectl`;
-	const staging = join(
-		tmpdir(),
-		`hobo-kubectl-${version}-${process.pid}-${randomUUID()}`,
-	);
-	mkdirSync(staging, { recursive: true });
-	const archivePath = join(staging, "kubectl");
-
 	emit(
 		`hobo: downloading kubectl ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 	);
+	let binary: Uint8Array;
 	try {
-		await downloadToFile(url, archivePath);
+		binary = await fetchPinned(url, expectedSha256);
 	} catch (error) {
-		rmSync(staging, { recursive: true, force: true });
+		if (error instanceof PinnedFetchError && error.code === "DIGEST_MISMATCH")
+			throw new Error(
+				`downloaded kubectl ${version} does not match its expected pinned digest ${expectedSha256}: ${error.message}`,
+			);
 		throw new Error(
 			`failed to download kubectl ${version} from ${url}: ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
 
-	try {
-		const actualSha256 = createHash("sha256")
-			.update(readFileSync(archivePath))
-			.digest("hex");
-		if (actualSha256 !== expectedSha256) {
-			throw new Error(
-				`downloaded kubectl ${version} from ${url} has sha256 ${actualSha256}, expected pinned digest ${expectedSha256}`,
-			);
-		}
-		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
-		const installing = `${toolsPath}.${randomUUID()}.partial`;
-		writeFileSync(installing, readFileSync(archivePath), { mode: 0o755 });
-		renameSync(installing, toolsPath);
-	} finally {
-		rmSync(staging, { recursive: true, force: true });
-	}
+	mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
+	const installing = `${toolsPath}.${randomUUID()}.partial`;
+	writeFileSync(installing, binary, { mode: 0o755 });
+	renameSync(installing, toolsPath);
 
 	const verified = tryKubectl(toolsPath);
 	if (!verified) {

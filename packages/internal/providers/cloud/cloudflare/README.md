@@ -20,6 +20,8 @@ Capability Manifest.
   `client(port, outputs)`
 - `realize(plan)` emits a Pulumi `IacProgram` (the exact shape
   `@hobo/iac-pulumi.validateIacProgram()` accepts) plus an optional `BuildSpec`
+  for each resource plan. Two plans that share a resource name are refused
+  rather than realized as two resources with one name.
 - The direct Cron Triggers resolver can observe existing schedules, but refuses
   additions and removals: Cloudflare's update replaces the Worker's whole
   schedule list, and this resolver has no verified concurrency fence or
@@ -272,6 +274,12 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   pact (manifest publish + hello-bindle realize)
 - `contracts/provider-cloudflare-realize-emission.pact.json` —
   RealizeEmissionBoundary pact (ResourcePlan → IacProgram)
+- `contracts/provider-cloudflare-temporary-account.pact.json` — hand-authored
+  consumer expectations for the Temporary Accounts and Workers Scripts calls
+  (challenge, preview account, script upload, workers.dev enable, subdomain
+  read, retirement). `test/temporary-account-transport.test.ts` drives the real
+  transport through `pactBackedTransport` and requires every request to match a
+  recorded interaction. No provider has verified this pact.
 
 ## Validation
 

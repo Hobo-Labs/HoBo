@@ -38,6 +38,7 @@
         "apps/{name}",
         "tools/{name}",
         "!apps/agent-plugin",
+        "!apps/desktop-extension",
         "!apps/site",
         "!tools/agent-plugins",
         "!tools/ast-grep",

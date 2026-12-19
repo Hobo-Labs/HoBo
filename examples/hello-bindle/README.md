@@ -46,6 +46,11 @@ original settings.
 3. The [API](src/api.ts) reads `GREETING_PREFIX` and returns JSON. The page
    renders the message. Only the web service needs a public port.
 
+An unset or empty `GREETING_PREFIX` greets with `hello`, and an unset or
+empty `APP_TITLE` titles the page `hello-bindle`. A blank value, or one with
+leading or trailing spaces, is refused with HTTP 500 instead of falling back
+to the default.
+
 ## Check it from a terminal
 
 Stop the foreground server first. The first command probes the page once

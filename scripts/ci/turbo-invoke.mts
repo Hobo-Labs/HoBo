@@ -1,14 +1,24 @@
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { accessSync, constants, globSync } from "node:fs";
 import { join } from "node:path";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 export function turboCacheEmpty(env: NodeJS.ProcessEnv = process.env): boolean {
 	return (
 		!(env.TURBO_CACHE ?? "")
 			.split(",")
 			.some((item) => item.trim().startsWith("remote:")) &&
-		globSync("*.tar.zst", { cwd: env.TURBO_CACHE_DIR || ".turbo/cache" })
-			.length === 0
+		globSync("*.tar.zst", {
+			cwd: inputOrDefault(
+				"TURBO_CACHE_DIR",
+				readEnvironment(env, "TURBO_CACHE_DIR", checkInputText),
+				".turbo/cache",
+			),
+		}).length === 0
 	);
 }
 

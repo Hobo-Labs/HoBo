@@ -16,6 +16,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -35,7 +40,7 @@ export function run(cmd: string, args: string[], allowFail = false): number {
 
 export function dockerImagePresent(ref: string): boolean {
 	return (
-		spawnSync("docker", ["image", "inspect", ref], {
+		spawnSync("docker", ["image", "inspect", "--", ref], {
 			cwd: root,
 			stdio: "ignore",
 		}).status === 0
@@ -93,6 +98,16 @@ export function releaseWorkerEnsurePath(): boolean {
 	return ref.startsWith("refs/tags/");
 }
 
+export function ghcrActor(
+	env: Readonly<Record<string, string | undefined>>,
+): string {
+	return inputOrDefault(
+		"GITHUB_ACTOR",
+		readEnvironment(env, "GITHUB_ACTOR", checkInputText),
+		"github-actions",
+	);
+}
+
 function ghcrAuthToken(): string {
 	return (
 		process.env.GITHUB_TOKEN?.trim() || process.env.GHCR_TOKEN?.trim() || ""
@@ -107,7 +122,7 @@ export function dockerLoginGhcr(
 	if (!token) return false;
 	const login = spawnSync(
 		"docker",
-		["login", "ghcr.io", "-u", actor, "--password-stdin"],
+		["login", "ghcr.io", `--username=${actor}`, "--password-stdin"],
 		{ input: token, stdio: ["pipe", "inherit", "inherit"], timeout: timeoutMs },
 	);
 	return login.status === 0;
@@ -174,13 +189,18 @@ function runTimedDockerPull(
 			"bash",
 			[
 				"-c",
-				'set -o pipefail; timeout "$1" docker pull "$2" 2>&1 | tee "$3"',
-				"bash",
-				String(budgetSec),
-				remote,
-				logPath,
+				'set -o pipefail; timeout -- "$WORKER_PULL_BUDGET_SEC" docker pull -- "$WORKER_PULL_REF" 2>&1 | tee -- "$WORKER_PULL_LOG"',
 			],
-			{ cwd: root, stdio: "inherit" },
+			{
+				cwd: root,
+				env: {
+					...process.env,
+					WORKER_PULL_BUDGET_SEC: String(budgetSec),
+					WORKER_PULL_REF: remote,
+					WORKER_PULL_LOG: logPath,
+				},
+				stdio: "inherit",
+			},
 		).status;
 		return {
 			status,
@@ -294,7 +314,7 @@ export function pullWorkerFromGhcr(
 				console.log(
 					`GHCR pull attempt ${i}/${attempts} failed; retrying in ${sleepSec}s`,
 				);
-				spawnSync("sleep", [String(sleepSec)], { stdio: "ignore" });
+				spawnSync("sleep", ["--", String(sleepSec)], { stdio: "ignore" });
 			}
 		}
 	}
@@ -362,7 +382,7 @@ function workerManifestStatus(
 	// 43043419831). Ask the Docker CLI, which holds the login made just before.
 	const result = spawnSync(
 		"timeout",
-		[String(budgetSec), "docker", "manifest", "inspect", remote],
+		["--", String(budgetSec), "docker", "manifest", "inspect", "--", remote],
 		{ encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] },
 	);
 	return classifyWorkerManifestInspect(
@@ -441,7 +461,8 @@ export function probeWorkerPublicationManifest(
 			workerManifestBackoffSec(attempt),
 			afterProbeSec - 1,
 		);
-		if (delay > 0) spawnSync("sleep", [String(delay)], { stdio: "ignore" });
+		if (delay > 0)
+			spawnSync("sleep", ["--", String(delay)], { stdio: "ignore" });
 	}
 	return status;
 }
@@ -455,7 +476,7 @@ function probeWorkerPublication(
 	const now = options?.now ?? Date.now;
 	const deadline =
 		options?.deadline ?? now() + WORKER_PUBLISH_PROBE_BUDGET_SEC * 1000;
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const loginMs = Math.floor(deadline - now());
 	if (loginMs <= 0) return "budget-exhausted";
 	if (!dockerLoginGhcr(actor, token, loginMs)) return "login-failed";
@@ -506,14 +527,14 @@ export function resolveWorkerDigestRef(repo: string, version: string): string {
 			"resolving the GHCR worker digest requires repository and token",
 		);
 	}
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	if (!dockerLoginGhcr(actor, token)) {
 		throw new Error("GHCR login failed while resolving the worker digest");
 	}
 	const remote = remoteWorkerTag(repo, version);
 	const inspected = spawnSync(
 		"timeout",
-		["60", "docker", "manifest", "inspect", "-v", remote],
+		["--", "60", "docker", "manifest", "inspect", "--verbose", "--", remote],
 		{ cwd: root, encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
 	);
 	if (inspected.status !== 0) {
@@ -537,7 +558,7 @@ export function resolveWorkerDigestRefFromPulledImage(
 	const remote = remoteWorkerTag(repo, version);
 	const inspected = spawnSync(
 		"docker",
-		["image", "inspect", remote, "--format", "{{json .RepoDigests}}"],
+		["image", "inspect", "--format", "{{json .RepoDigests}}", "--", remote],
 		{ cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
 	);
 	if (inspected.status !== 0) {
@@ -638,7 +659,7 @@ export function resolveWorkerDigestRefWhenPullable(
 		console.log(
 			`worker image wait attempt ${attempt}: ${lastError}; retrying in ${sleepFor}s`,
 		);
-		spawnSync("sleep", [String(sleepFor)], { stdio: "ignore" });
+		spawnSync("sleep", ["--", String(sleepFor)], { stdio: "ignore" });
 	}
 	if (lastLoginFailure) {
 		throw new Error("GHCR login failed while resolving the worker digest");
@@ -708,7 +729,7 @@ export function materializeCiWorkerImageResult(): WorkerMaterializeResult {
 
 	const event = process.env.GITHUB_EVENT_NAME ?? "";
 	const token = ghcrAuthToken();
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const mayPullFromGhcr =
 		Boolean(repo) &&
 		Boolean(token) &&
@@ -801,6 +822,7 @@ export function ensureCiWorkerImage(): string {
 	const build = spawnSync(
 		"timeout",
 		[
+			"--",
 			String(buildBudgetSec),
 			"bash",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
@@ -841,7 +863,7 @@ function probePublishedWorkerManifest(
 ): WorkerPublicationProbe {
 	const now = options?.now ?? Date.now;
 	const deadline = now() + WORKER_PUBLISH_PROBE_BUDGET_SEC * 1000;
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const actor = ghcrActor(process.env);
 	const loginMs = Math.floor(deadline - now());
 	if (loginMs <= 0) return "budget-exhausted";
 	if (!dockerLoginGhcr(actor, token, loginMs)) return "login-failed";

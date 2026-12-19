@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWebSocketWitHost } from "../src/websocket-wit-host.js";
 
 const limits = {
@@ -54,6 +54,7 @@ describe("portable WebSocket WIT host", () => {
 	});
 
 	it("reports a timed-out close as unknown and retains its occupied capacity", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 		let finish: (() => void) | undefined;
 		const host = createWebSocketWitHost({
 			...options,
@@ -69,11 +70,17 @@ describe("portable WebSocket WIT host", () => {
 		if (attached.kind !== "attached") throw new Error("attach failed");
 		const peer = host.connectionRef(attached.connection);
 		if (!peer) throw new Error("missing reference");
-		expect(await host.wit.close(peer, 1000, "")).toEqual({ tag: "unknown" });
-		expect(host.isClosing(attached.connection)).toBe(true);
-		expect(host.detach(attached.connection)).toBe(true);
-		expect(host.occupied()).toBe(true);
-		finish?.();
+		try {
+			const closed = host.wit.close(peer, 1000, "");
+			await vi.advanceTimersByTimeAsync(5);
+			expect(await closed).toEqual({ tag: "unknown" });
+			expect(host.isClosing(attached.connection)).toBe(true);
+			expect(host.detach(attached.connection)).toBe(true);
+			expect(host.occupied()).toBe(true);
+			finish?.();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("rejects an ungranted or oversized close before invoking the transport", async () => {

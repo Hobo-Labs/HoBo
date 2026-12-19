@@ -10,6 +10,9 @@ export type SampleOptions = Readonly<{
 	modelTier?: "quick" | "default" | "complex";
 }>;
 
+export type ComposeOptions = SampleOptions &
+	Readonly<{ onRepair?: () => void }>;
+
 export type Sampler = (
 	input: string,
 	options?: SampleOptions,
@@ -36,16 +39,19 @@ const FENCE = /```[a-z-]*\n([\s\S]*?)```/;
 export function composePrompt(
 	library: WidgetLibrary,
 	request: string,
-	servedTools: readonly string[],
+	sources: readonly string[],
+	commands: readonly string[] = [],
 ): string {
 	return [
 		library.prompt({
 			preamble:
 				"You lay out a HoBo operator dashboard. Answer with an OpenUI Lang program only, with no prose.",
 			additionalRules: [
-				`A Widget source must be one of these HoBo observation tools: ${servedTools.join(", ")}.`,
+				`A Widget source must be one of these HoBo observation tools: ${sources.join(", ")}.`,
 				"Use at most 24 widgets. Each widget id is unique, lowercase, and at most 64 characters.",
-				"Widgets only read. Add a ToolAction only when the operator asks to act, with a tool from the same list, and put it in the Dashboard actions list. Each action runs once, only after the person confirms. Never add forms or other buttons.",
+				commands.length > 0
+					? `Widgets only read. Add a ToolAction only when the operator asks to act, and put it in the Dashboard actions list. It opens one HoBo command for the operator to check and run, so give it no input. Its tool must be one of these commands: ${commands.join(", ")}. Never add forms or other buttons.`
+					: "Widgets only read. Add no ToolAction, forms or other buttons.",
 			],
 			examples: [DEFAULT_DASHBOARD],
 			toolCalls: false,
@@ -60,24 +66,53 @@ export function extractProgram(text: string): string {
 	return (FENCE.exec(text)?.[1] ?? text).trim();
 }
 
+function repairPrompt(
+	prompt: string,
+	program: string,
+	problems: readonly string[],
+): string {
+	return [
+		prompt,
+		"Your last answer was:",
+		program,
+		"HoBo refused it for these problems:",
+		...problems.map((problem) => `- ${problem}`),
+		"Answer again with a corrected OpenUI Lang program only, using only the tools listed above.",
+	].join("\n\n");
+}
+
+export type ComposeTools = Readonly<{
+	sources: readonly string[];
+	commands?: readonly string[];
+}>;
+
 export async function requestDashboard(
 	sample: Sampler,
 	library: WidgetLibrary,
 	request: string,
-	servedTools: readonly string[],
-	options: SampleOptions = {},
+	tools: ComposeTools,
+	options: ComposeOptions = {},
 ): Promise<ComposeOutcome> {
+	const { onRepair, ...sampleOptions } = options;
+	const prompt = composePrompt(library, request, tools.sources, tools.commands);
 	try {
-		const { text } = await sample(
-			composePrompt(library, request, servedTools),
-			options,
+		const first = compose(
+			library,
+			tools,
+			(await sample(prompt, sampleOptions)).text,
 		);
-		const program = extractProgram(text);
-		return {
-			kind: "composed",
-			program,
-			composition: composeDashboard(library, program, servedTools),
-		};
+		if (first.composition.ok) return first;
+		onRepair?.();
+		return compose(
+			library,
+			tools,
+			(
+				await sample(
+					repairPrompt(prompt, first.program, first.composition.problems),
+					sampleOptions,
+				)
+			).text,
+		);
 	} catch (error) {
 		const failure = checkSampleFailure(error);
 		const code = failure.ok ? failure.value.code : "upstream_error";
@@ -86,4 +121,22 @@ export async function requestDashboard(
 		if (code === "cancelled") return { kind: "cancelled", text };
 		return { kind: "failed", code, text };
 	}
+}
+
+function compose(
+	library: WidgetLibrary,
+	tools: ComposeTools,
+	text: string,
+): Extract<ComposeOutcome, { kind: "composed" }> {
+	const program = extractProgram(text);
+	return {
+		kind: "composed",
+		program,
+		composition: composeDashboard(
+			library,
+			program,
+			tools.sources,
+			tools.commands ?? [],
+		),
+	};
 }

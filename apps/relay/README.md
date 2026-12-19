@@ -791,7 +791,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
 | `HOBO_CI_CACHE_MONTHLY_COMMANDS` | project env, optional | Upstash's allowance in the default offers |
-| `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents |
+| `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents; an unset or empty tenant is `hobo-ci`, a blank or padded one stops the relay at start |
 | Every `RelayRuntimeConfig` key | the config service | [Config service](CONFIG-SERVICE.md#what-the-folder-holds); `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` (32 random bytes, base64url) is required with `HOBO_CI_SANDBOX_ENABLED` |
 
 No `DATABASE_URL*` or Neon variable is read.
@@ -1076,12 +1076,28 @@ account's installations (a demoted or removed owner gets `not_owner`), and resol
 account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
 account credential that the account API (and the relay's MCP server) accept
 with the account's scopes. Any other entry is `not_resolvable`: the relay never
-returns its App private key or a stored entry. Nothing is written to the cache
-or the config service; every value is sealed and checked statelessly, and a
-configuration that drops the account ends its sessions. Refusals follow RFC 8628
+returns its App private key or a stored entry. Every value is sealed and checked
+statelessly, and a configuration that drops the account ends its sessions.
+
+Sessions, account credentials and MCP OAuth tokens carry the time their sign-in
+started and a session family, and are refused when that time is before the
+account's `sessionsIssuedBeforeMs` (the highest on its control credentials) or
+when the family is revoked. The relay keeps spent MCP codes, spent refresh
+tokens and revoked families in the cache (`CacheRelaySessionFamilies`).
+`POST /owner-login/sign-out-everywhere` takes an owner session as a bearer and
+a one-use `hobo-secret-writer` client id and secret in the body
+(`src/owner-sign-out.ts`): under the account's `owner-sign-out` cache lock it
+reads `HOBO_CI_CONTROL_TOKENS_JSON` fresh from the config service, sets the
+account's epoch to the later of its current value and now plus one
+millisecond, writes it back with the writer credential (never kept), drops the
+cached configuration and returns the epoch. The lock keeps two sign-outs from
+lowering it; a held lock, an unreadable store or a failed write is
+`store_unavailable`, a refused writer `writer_refused`. Only an Infisical
+config service offers it; elsewhere it is `not_configured`. Refusals follow RFC 8628
 (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) plus
 `not_owner`, `not_configured`, `device_flow_unavailable`, `session_required`,
-`not_bound`, `not_resolvable`, `invalid_request` and `github_refused`. The
+`not_bound`, `not_resolvable`, `invalid_request`, `github_refused`,
+`writer_refused` and `store_unavailable`. The
 messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)
@@ -1128,9 +1144,12 @@ The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-rea
 lets a deployment read its configuration through Vercel workload identity.
 It requires an online, authorized owner host. The relay cannot change the
 vault through this read-only connection.
-The host uses the Vercel SDK to validate the signature, team issuer,
-project and environment. HoBo also checks the approved deployment ID
-and rejects reuse of a workload token.
+The host verifies the token against Vercel's published JWKS through
+`verifyJwt` from `@hobo/fleet-core/keys`: RS256 only, each key bound to its
+`kid`, `alg` and `use`, with the team issuer, audience, `exp` and `nbf`
+checked on the host clock. HoBo also checks the subject, project, environment,
+approved deployment ID and token age, refuses an `iat` in the future, and
+rejects reuse of a workload token.
 
 ### Setup mode
 

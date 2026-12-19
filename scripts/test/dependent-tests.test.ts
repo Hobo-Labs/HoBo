@@ -28,6 +28,7 @@ import {
 	planUnitLoadSeconds,
 	queueWorkspaceTests,
 	type Repo,
+	RIVET_ENGINE_MUTEX,
 	readRepo,
 	shardTestPlan,
 	sharedWorkspaceCommands,
@@ -200,6 +201,26 @@ describe("parallel workspace shards", () => {
 		assert.ok(commands?.tests[0]?.[0]?.args.includes("--no-file-parallelism"));
 		const regular = sharedWorkspaceCommands([plan("a.test.ts")], graph, "4");
 		assert.equal(regular?.tests[0]?.[0]?.exclusive, false);
+		assert.equal(regular?.tests[0]?.[0]?.mutex, undefined);
+	});
+	it("puts both Rivet engine suites under one mutex", () => {
+		for (const dir of [
+			"packages/internal/providers/iac/alchemy-rivet",
+			"packages/internal/providers/runtime/rivet",
+		]) {
+			const spec: TestPlan = {
+				mode: "scoped",
+				full: [dir],
+				subsets: new Map(),
+				skipped: [],
+			};
+			const tasks: TestGraph = () =>
+				graph([]).map((t) => ({ ...t, directory: dir, command: "vitest run" }));
+			const command = sharedWorkspaceCommands([spec], tasks, "4")
+				?.tests[0]?.[0];
+			assert.equal(command?.mutex, RIVET_ENGINE_MUTEX, dir);
+			assert.equal(command?.exclusive, false, dir);
+		}
 	});
 	it("prewarms Wasmtime only for a reachable runtime or an unknown build", () => {
 		const spec = plan("x.test.ts");
@@ -1306,10 +1327,10 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		const fast = { defaultSeconds: 1, seconds: new Map([["apps/cli", 310]]) };
 		for (const [count, selected, expected] of [
-			[4, 12, 8],
-			[6, 7, 6],
+			[4, 12, 7],
+			[6, 7, 5],
 			[8, 5, 3],
-			[2, 12, 4],
+			[2, 12, 7],
 		] as const) {
 			const subset = {
 				...plan,
@@ -2484,6 +2505,26 @@ describe("planDependentTests", () => {
 		});
 	});
 
+	it("reads repoPath arguments as a path from the repository root", () => {
+		const rooted = extend(repo, {
+			"packages/none/test/joined.test.ts":
+				'const guide = repoPath(import.meta.url, "docs/guide.md");\n',
+			"packages/none/test/split.test.ts":
+				'const guide = repoPath(new URL(".", import.meta.url), "docs", "guide.md");\n',
+		});
+		assert.deepEqual(
+			scoped(planDependentTests(["docs/guide.md"], rooted)).subsets[
+				"packages/none"
+			],
+			["test/joined.test.ts", "test/split.test.ts", "test/x.test.ts"],
+		);
+		assert.deepEqual(scoped(planDependentTests(["docs/other.md"], rooted)), {
+			full: [],
+			subsets: {},
+			skipped: [],
+		});
+	});
+
 	it("limits a shared conformance helper to its readers and keeps uncertain dependents", () => {
 		const dir = "packages/internal/testing/conformance";
 		const helper = `${dir}/test/stack-fixture.ts`;
@@ -3281,6 +3322,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/internal/providers/runners/agent37",
 		"packages/internal/identity/secret-store-claim",
 		"packages/internal/providers/secrets/claim-adapters",
+		"apps/claude-app",
+		"packages/internal/economics/dispatcher",
+		"packages/internal/ui/widgets",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],
@@ -3435,10 +3479,10 @@ describe("the repository's own plans", { concurrency: true }, () => {
 it("uses CLI file durations when a small selection carries most of the cost", () => {
 	const dir = "apps/cli";
 	const selected = [
-		"test/starter-deployment-end-to-end.test.ts",
-		"test/persistent-local-deployment.test.ts",
-		"test/ci-secret-store-connect.test.ts",
-		"test/wasm-host-parity.test.ts",
+		"test/evals/browser-pages.bombadil.eval.test.ts",
+		"test/cd-production-yard-graph.test.ts",
+		"test/cd-production-yard.test.ts",
+		"test/static-site.test.ts",
 	];
 	const other = Array.from({ length: 100 }, (_, i) => `test/${i}.test.ts`);
 	const repo = {
@@ -3460,4 +3504,29 @@ it("uses CLI file durations when a small selection carries most of the cost", ()
 	assert.ok(weight(selected) > 3 * 45);
 	assert.ok(weight(other.slice(0, 50)) >= 80);
 	assert.ok(weight(other.slice(0, 4)) < 45);
+});
+
+describe("createWalker workspace inventory", () => {
+	const repo = (workspaces: Repo["workspaces"]): Repo => ({
+		files: new Set(["packages/a/package.json"]),
+		read: () => undefined,
+		workspaces,
+	});
+	const a = { dir: "packages/a", name: "@hobo/a", dependencies: [] };
+
+	it("accepts one workspace listed twice", () => {
+		assert.ok(createWalker(repo([a, { ...a }])));
+	});
+
+	it("refuses two directories that claim one package name", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, dir: "packages/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
+
+	it("refuses two package names in one directory", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, name: "@hobo/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
 });

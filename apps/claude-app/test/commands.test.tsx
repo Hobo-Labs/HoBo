@@ -19,7 +19,7 @@ import {
 } from "../src/command-run.js";
 import { type SettingsStore, settingsPath } from "../src/command-settings.js";
 import { Commands } from "../src/commands.js";
-import { replyData } from "../src/reply-data.js";
+import { labelOf, replyData } from "../src/reply-data.js";
 import { ReplyView } from "../src/reply-view.js";
 import {
 	parseHelp,
@@ -171,6 +171,54 @@ describe("owner hand-offs", () => {
 		return outcome.reply;
 	};
 
+	it("lets only long unbroken values such as hashes wrap mid-token", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: "planned",
+					data: {
+						changes: [
+							{
+								resourceId: "api",
+								desiredSpecHash: `sha256:${"ab".repeat(32)}`,
+								reason: "not yet provisioned",
+							},
+						],
+					},
+				})}
+			/>,
+		);
+		const long = [...document.querySelectorAll('[data-token="long"]')].map(
+			(element) => element.textContent,
+		);
+		expect(long).toEqual([`sha256:${"ab".repeat(32)}`]);
+	});
+
+	it("folds a long text value behind a one-line preview", () => {
+		const body = `<!doctype html>${"<p>howdy</p>".repeat(60)}`;
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: "served",
+					data: { served: { status: 200, body } },
+				})}
+			/>,
+		);
+		const folded = document.querySelector('[data-slot="data-long"]');
+		expect(folded?.tagName).toBe("DETAILS");
+		expect(folded?.hasAttribute("open")).toBe(false);
+		expect(folded?.querySelector("summary")?.textContent?.length).toBeLessThan(
+			100,
+		);
+		expect(folded?.querySelector("pre")?.textContent).toBe(body);
+	});
+
 	it("sends a relay sign-in to a Claude chat", () => {
 		render(
 			<ReplyView
@@ -248,11 +296,56 @@ describe("reply data", () => {
 		expect(table?.kind).toBe("table");
 		if (table?.kind !== "table") return;
 		expect(table.table.columns.map((column) => column.label)).toEqual([
-			"Recipe id",
+			"Recipe ID",
 			"Yard count",
 			"Sponsored",
 		]);
 		expect(table.table.rows).toHaveLength(2);
+	});
+
+	it("spells acronyms in labels the way people write them", () => {
+		expect(
+			[
+				"primaryUrl",
+				"campId",
+				"adr",
+				"ci",
+				"cd",
+				"projectDir",
+				"iacState",
+				"apiUri",
+			].map(labelOf),
+		).toEqual([
+			"Primary URL",
+			"Camp ID",
+			"ADR",
+			"CI",
+			"CD",
+			"Project directory",
+			"IaC state",
+			"API URI",
+		]);
+	});
+
+	it("leaves out a nested value that repeats one shown at the top", () => {
+		const resources = [{ name: "api", port: "compute" }];
+		const node = replyData({
+			resources,
+			dependencyOrder: ["api"],
+			plan: {
+				schema: "hobo.deployment-plan/v1",
+				resources,
+				dependencyOrder: ["api"],
+			},
+		});
+		if (node?.kind !== "fields") throw new Error("expected fields");
+		const plan = node.entries.find((entry) => entry.key === "plan")?.node;
+		if (plan?.kind !== "fields") throw new Error("expected plan fields");
+		expect(plan.entries.map((entry) => entry.key)).toEqual(["schema"]);
+		const empty = replyData({ warnings: [], plan: { warnings: [] } });
+		if (empty?.kind !== "fields") throw new Error("expected fields");
+		const kept = empty.entries.find((entry) => entry.key === "plan")?.node;
+		expect(kept?.kind === "fields" && kept.entries.length).toBe(1);
 	});
 
 	it("shows nothing when only the echoed command remains", () => {
@@ -297,6 +390,21 @@ describe("Commands", () => {
 			project: "/srv/app",
 			camp: "",
 		});
+	});
+
+	it("brings a picked command into view, but not the first one shown", () => {
+		const scroll = vi.fn();
+		const original = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = scroll;
+		try {
+			const { caller } = recordingCaller(async () => undefined);
+			render(<Commands caller={caller} verbs={VERBS} />);
+			expect(scroll).not.toHaveBeenCalled();
+			fireEvent.click(screen.getByRole("button", { name: /^drift / }));
+			expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+		} finally {
+			Element.prototype.scrollIntoView = original;
+		}
 	});
 
 	it("asks before a verb that removes resources", async () => {
