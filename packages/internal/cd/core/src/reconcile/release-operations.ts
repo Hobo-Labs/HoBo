@@ -1,4 +1,5 @@
 import type { DurableEventStore } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -117,7 +118,7 @@ export function createReleaseOperations(
 	authority: OperationAuthority,
 ) {
 	const tenant = authority.tenant;
-	const stream = (id: Digest) => "cd-operation-" + id;
+	const stream = (id: Digest) => `cd-operation-${id}`;
 	async function history(operationId: Digest) {
 		let state: OperationState | undefined;
 		for await (const event of store.read(stream(operationId))) {
@@ -205,8 +206,7 @@ export function createReleaseOperations(
 		)
 			return blocked();
 		const operationId = releaseOperationId(request);
-		const keyStream =
-			"cd-operation-key-" + hash(canonicalJson([tenant, idempotencyKey]));
+		const keyStream = `cd-operation-key-${hash(canonicalJson([tenant, idempotencyKey]))}`;
 		const ref: OperationRef = {
 			operationId,
 			requestDigest,
@@ -216,8 +216,9 @@ export function createReleaseOperations(
 			(await authority.authorize(request, decision, ctx, resolution)) &&
 			(await authority.holds(lease, request, ctx)) &&
 			!ctx.signal?.aborted &&
-			ctx.now() < lease.expiresAtMs &&
-			(decision === "resolve-uncertain" || ctx.now() < plan.expiresAt);
+			compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) < 0 &&
+			(decision === "resolve-uncertain" ||
+				compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0);
 		const options = (expectedSeq: number) => ({
 			expectedSeq,
 			actor: ctx.principal,

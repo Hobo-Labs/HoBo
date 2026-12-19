@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * The audited escape hatch.
  *
@@ -118,12 +119,10 @@ export function applyOperatorOverride(
 		);
 	}
 
-	const waived = [...new Set(override.waivedCodes)].sort((a, b) =>
-		a.localeCompare(b),
-	);
+	const waived = [...new Set(override.waivedCodes)].sort(compareCodeUnits);
 	const recorded = [
 		...new Set(verdict.reasons.map((reason) => reason.code)),
-	].sort((a, b) => a.localeCompare(b));
+	].sort(compareCodeUnits);
 	const unwaivedCodes = recorded.filter((code) => !waived.includes(code));
 	const active =
 		verdict.evaluatedAtMs >= override.grantedAtMs &&

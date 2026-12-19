@@ -23,6 +23,7 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { repoPath } from "@hobo/repo-root";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -510,12 +511,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			[
 				"--experimental-wasm-stack-switching",
 				"--import",
-				fileURLToPath(
-					new URL(
-						"../../../../../../scripts/lib/ts-loader.mts",
-						import.meta.url,
-					),
-				),
+				repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
 				queueName,
 				definitionName,

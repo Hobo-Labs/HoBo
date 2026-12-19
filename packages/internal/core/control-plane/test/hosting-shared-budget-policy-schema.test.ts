@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseBudgetPolicyJson } from "@hobo/core";
+import { cueBinary, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 describe("hosting shared policy CUE/runtime parity", () => {
@@ -12,18 +13,16 @@ describe("hosting shared policy CUE/runtime parity", () => {
 				`../contracts/hosting-budget-fixtures/${name}.json`,
 				import.meta.url,
 			);
-			const cue = process.env.HOBO_CUE_BIN ?? "cue";
+			const cue = cueBinary();
 			const result = spawnSync(
 				cue,
 				[
 					"vet",
 					"-d",
 					"#BudgetPolicyRecord",
-					fileURLToPath(
-						new URL(
-							"../../kernel/data-models/budget_policy.cue",
-							import.meta.url,
-						),
+					repoPath(
+						import.meta.url,
+						"packages/internal/core/kernel/data-models/budget_policy.cue",
 					),
 					fileURLToPath(file),
 				],

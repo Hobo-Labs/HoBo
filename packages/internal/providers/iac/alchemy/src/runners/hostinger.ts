@@ -96,10 +96,9 @@ export interface HostingerRunnerTransportRequest {
 export interface HostingerRunnerTransportResponse {
 	readonly status: number;
 	readonly body: {
-		readonly id?: string;
+		readonly id?: number;
+		readonly name?: string;
 		readonly state?: string;
-		readonly hostname?: string;
-		readonly actionId?: string;
 	};
 }
 
@@ -311,10 +310,13 @@ export function HostingerRunnerProvider(
 					runnerId: registeredRunnerId,
 					tier: "hostinger" as const,
 					machineId: news.machineId,
-					hostname: response.body.hostname ?? news.hostname,
+					hostname: news.hostname,
 					labels: [...news.labels],
 					state: response.body.state ?? "running",
-					actionId: response.body.actionId ?? `${news.machineId}:${action}`,
+					actionId:
+						response.body.id === undefined
+							? `${news.machineId}:${action}`
+							: String(response.body.id),
 					credentialLocator: locator,
 				};
 			}),

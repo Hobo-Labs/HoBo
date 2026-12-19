@@ -1,17 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHoboCli } from "@hobo/commands";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { resolveBrokerTarget } from "../src/broker-target.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
 describe("self-hosted broker without hosted services", () => {
 	it.each([

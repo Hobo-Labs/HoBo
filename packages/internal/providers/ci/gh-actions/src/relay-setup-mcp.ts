@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, type Instant, instant } from "@hobo/core/order";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type {
@@ -203,14 +204,15 @@ export function relaySetupForm(
 type Session = {
 	readonly server: McpServer;
 	readonly transport: WebStandardStreamableHTTPServerTransport;
-	lastSeenAt: number;
+	lastSeenAt: Instant;
 };
 
 export function createRelaySetupMcp(
 	options: RelaySetupMcpOptions,
 ): RelaySetupMcp {
 	const origin = new URL(options.publicOrigin).origin;
-	const now = options.now ?? Date.now;
+	const clock = options.now ?? Date.now;
+	const now = (): Instant => instant(clock());
 	const maxSessions = options.maxSessions ?? 16;
 	const sessionIdleMs = options.sessionIdleMs ?? 15 * 60_000;
 	const formTimeoutMs = options.formTimeoutMs ?? 240_000;
@@ -357,9 +359,9 @@ export function createRelaySetupMcp(
 	}
 
 	function sweep(): void {
-		const cutoff = now() - sessionIdleMs;
+		const cutoff = instant(clock() - sessionIdleMs);
 		for (const [id, session] of sessions)
-			if (session.lastSeenAt < cutoff) {
+			if (compareInstants(session.lastSeenAt, cutoff) < 0) {
 				sessions.delete(id);
 				session.transport.close().catch(() => undefined);
 			}
@@ -370,7 +372,10 @@ export function createRelaySetupMcp(
 		if (sessions.size >= maxSessions) {
 			let oldest: [string, Session] | undefined;
 			for (const entry of sessions)
-				if (oldest === undefined || entry[1].lastSeenAt < oldest[1].lastSeenAt)
+				if (
+					oldest === undefined ||
+					compareInstants(entry[1].lastSeenAt, oldest[1].lastSeenAt) < 0
+				)
 					oldest = entry;
 			if (oldest === undefined) return undefined;
 			sessions.delete(oldest[0]);
