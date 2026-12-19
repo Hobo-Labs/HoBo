@@ -11,5 +11,4 @@ Inventory: [`pact-inventory.md`](./pact-inventory.md).
 
 ```sh
 pnpm --filter @hobo/secrets-infisical test:contract:consumer
-pnpm --filter @hobo/secrets-infisical test:contract:provider
 ```
