@@ -65,6 +65,103 @@ it("uses the established session only at the selected site for a bound runtime f
 	expect(sent[0]?.searchParams.get("secretPath")).toBe("/config");
 	expect(sent[0]?.searchParams.get("projectId")).toBe("runtime");
 });
+const REVOKE = "/api/v1/auth/token/revoke";
+
+function workloadStore(revokeAnswers: number[]) {
+	const revoked: unknown[] = [];
+	const fetch: typeof globalThis.fetch = async (input, init) => {
+		const url = new URL(String(input));
+		if (url.origin === "https://token.actions.example.test")
+			return Response.json({ value: "header.payload.signature" });
+		if (url.pathname === "/api/v1/auth/oidc-auth/login")
+			return Response.json({
+				accessToken: "synthetic-store-access",
+				expiresIn: 600,
+				accessTokenMaxTTL: 600,
+				tokenType: "Bearer",
+			});
+		if (url.pathname === REVOKE) {
+			revoked.push(JSON.parse(String(init?.body)).accessToken);
+			const status = revokeAnswers.shift() ?? 200;
+			return status === 200
+				? Response.json({ message: "Successfully revoked access token" })
+				: Response.json({ statusCode: status }, { status });
+		}
+		return Response.json({ secrets: [], imports: [] });
+	};
+	return {
+		revoked,
+		open: () =>
+			openSecretStore(
+				"infisical",
+				{
+					INFISICAL_PROJECT_ID: "proj",
+					INFISICAL_ENVIRONMENT: "prod",
+					INFISICAL_SECRET_PATH: "/hobo-cd",
+					INFISICAL_IDENTITY_ID: "identity-1",
+				},
+				createTrustedVault(),
+				{
+					workloadOidc: {
+						ACTIONS_ID_TOKEN_REQUEST_URL:
+							"https://token.actions.example.test/token?api-version=2.0",
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-request-token",
+					},
+					fetch,
+				},
+			),
+	};
+}
+
+describe("signing out of an Infisical store opened with a workload identity", () => {
+	it("revokes the store's access token and keeps it until Infisical confirms", async () => {
+		const world = workloadStore([403]);
+		const opening = await world.open();
+		if (!opening.ok) throw new Error(opening.message);
+		await opening.store.readInfisicalFolder?.(
+			parseInfisicalBinding({
+				projectId: "proj",
+				environment: "prod",
+				secretPath: "/hobo-cd",
+			}),
+		);
+		expect(await opening.store.signOut?.()).toEqual({
+			signedOut: false,
+			code: "forbidden",
+		});
+		expect(await opening.store.signOut?.()).toEqual({ signedOut: true });
+		expect(await opening.store.signOut?.()).toEqual({ signedOut: true });
+		expect(world.revoked).toEqual([
+			"synthetic-store-access",
+			"synthetic-store-access",
+		]);
+	});
+
+	it("never revokes a token the owner handed over", async () => {
+		const vault = createTrustedVault();
+		vault.put("INFISICAL_TOKEN", "synthetic-session");
+		const sent: string[] = [];
+		const opened = await openSecretStore(
+			"infisical",
+			{
+				INFISICAL_PROJECT_ID: PROJECT,
+				INFISICAL_ENVIRONMENT: "prod",
+				INFISICAL_SECRET_PATH: "/owner",
+			},
+			vault,
+			{
+				fetch: async (input) => {
+					sent.push(new URL(String(input)).pathname);
+					return Response.json({ secrets: [] });
+				},
+			},
+		);
+		if (!opened.ok) throw new Error(opened.message);
+		expect(await opened.store.signOut?.()).toEqual({ signedOut: true });
+		expect(sent).toEqual([]);
+	});
+});
+
 describe("1Password through the owner's Connect server", () => {
 	const coordinates = {
 		OP_VAULT_ID: "k2l3m4n5o6p7q8r9s0t1u2v3w4",
