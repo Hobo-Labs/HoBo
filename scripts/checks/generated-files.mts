@@ -96,7 +96,7 @@ for (const { output, script, name } of checkedGenerators) {
 	if (!generated.every((file) => file === output)) continue;
 	const check = spawnSync(
 		process.execPath,
-		["--import", "../../scripts/lib/ts-loader.mts", script, "--check"],
+		["--import", "../../scripts/lib/ts-loader.mts", "--", script, "--check"],
 		{ cwd: "apps/relay", encoding: "utf8" },
 	);
 	if (check.status === 0) {

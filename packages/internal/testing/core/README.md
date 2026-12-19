@@ -437,6 +437,8 @@ outlives the run that earned it.
 
 - `data-models/test_harness.proto` / `.cue` — handle, fidelity report,
   deployed-graph and refusal records, plus the invariants above.
+  `test/fidelity-schema.test.ts` vets fidelity reports with the cue v0.18.0
+  that `cueBinary()` from `@hobo/repo-root` resolves.
 - `contracts/pacts/app-test-harness.pact.json` covers the suite and harness.
   Its Camp cases exercise a missing Yard, an ID-only declaration, a pasted
   credential and an imported Yard that reaches the provisioning gate.

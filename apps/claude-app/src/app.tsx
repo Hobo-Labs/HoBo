@@ -3,6 +3,7 @@ import {
 	createWidgetLibrary,
 	type ParsedAction,
 	type ParsedWidgetView,
+	WidgetDataProvider,
 } from "@hobo/ui-widgets";
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +17,8 @@ import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
 import type { DesktopBridge } from "./desktop.js";
 import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
+
+export const widgetLibrary = createWidgetLibrary();
 
 type Tracked = Readonly<{
 	status: SourceUpdate["status"];
@@ -139,13 +142,7 @@ export function HoboApp({
 	const [attempt, setAttempt] = useState(0);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
-		() =>
-			composeDashboard(
-				createWidgetLibrary(() => new Map()),
-				program,
-				tools,
-				actionTools,
-			),
+		() => composeDashboard(widgetLibrary, program, tools, actionTools),
 		[program, tools, actionTools],
 	);
 	useEffect(() => {
@@ -185,10 +182,6 @@ export function HoboApp({
 				);
 		return map;
 	}, [updates]);
-	const library = useMemo(
-		() => createWidgetLibrary(() => views, onAction),
-		[views, onAction],
-	);
 	const statuses = [...updates.values()].map((update) => update.status);
 	const offline =
 		statuses.length > 0 &&
@@ -230,7 +223,12 @@ export function HoboApp({
 					{notice}
 				</p>
 			) : null}
-			<Renderer library={library} response={program} />
+			<WidgetDataProvider
+				views={views}
+				{...(onAction === undefined ? {} : { onAction })}
+			>
+				<Renderer library={widgetLibrary} response={program} />
+			</WidgetDataProvider>
 			{desktop ? (
 				<DesktopAlerts
 					desktop={desktop}

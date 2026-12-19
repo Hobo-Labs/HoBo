@@ -11,12 +11,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { runAiBdd } from "../src/ai-bdd-process.js";
 import { killQuietly, REPO_ROOT } from "./helpers/release-gate.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const STOP_SCRIPT = join(
