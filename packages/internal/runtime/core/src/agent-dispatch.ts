@@ -6,6 +6,7 @@ import type {
 	EventInput,
 	EventStore,
 } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	parseAgentCheckpoint,
 	parseAgentDelivery,
@@ -196,8 +197,9 @@ export function createAgentDispatch(ports: AgentDispatchPorts) {
 		if (entries.has(id) || retired(id))
 			throw new FatalError("work already queued");
 		if (
-			work.task.deadline <= now ||
-			(work.trigger !== "scheduled" && work.availableAt > now)
+			compareInstants(instant(work.task.deadline), instant(now)) <= 0 ||
+			(work.trigger !== "scheduled" &&
+				compareInstants(instant(work.availableAt), instant(now)) > 0)
 		)
 			throw new FatalError("work time denied");
 		if (prior !== undefined) {

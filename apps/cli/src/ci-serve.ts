@@ -1051,14 +1051,14 @@ export async function startCiServe(input: {
 				input.workerScript ??
 				fileURLToPath(
 					new URL(
-						"../../../packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts",
-						import.meta.url,
+						"../scripts/isolated-worker-daemon.mts",
+						import.meta.resolve("@hobo/ci-gh-actions"),
 					),
 				);
 			// The App key and webhook secret go to the worker on an inherited pipe
 			// (fd 3), written once and closed: in neither its environment nor a file.
 			workerEnv[WORKER_SECRETS_FD] = "3";
-			const started = spawn(process.execPath, [script], {
+			const started = spawn(process.execPath, ["--", script], {
 				env: workerEnv,
 				stdio: ["ignore", "inherit", "pipe", "pipe"],
 			});

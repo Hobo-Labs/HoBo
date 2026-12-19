@@ -908,6 +908,7 @@ export function createCiCommand(
 						deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
 					interactive,
 					env: deps.env ?? process.env,
+					ownerInfisicalSession: deps.ownerInfisicalSessionFor?.(flags.cwd),
 					emitProgress,
 					fetch: deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
 					openBrowser: deps.openBrowser,

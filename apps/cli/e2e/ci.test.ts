@@ -22,6 +22,7 @@ import {
 	RELAY_OWNER_TOKEN_PATH,
 } from "@hobo/ci-gh-actions/owner-login";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
+import { repoPath } from "@hobo/repo-root";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createControlAuthenticator } from "../../../packages/internal/providers/ci/gh-actions/src/control-auth.js";
 import { createHostedControlPlane } from "../../../packages/internal/providers/ci/gh-actions/src/hosted-control.js";
@@ -100,9 +101,9 @@ async function compose() {
 	});
 	const configuration = parseConfiguration(
 		await readFile(
-			new URL(
-				"../../../packages/internal/ci/core/data-models/fixtures/valid/configuration.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/ci/core/data-models/fixtures/valid/configuration.json",
 			),
 			"utf8",
 		),

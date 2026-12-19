@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { toJsonString } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
@@ -11,9 +13,13 @@ import { parseCiPolicy } from "../src/policy.js";
 
 function fixture(kind: "valid" | "invalid", name: string): string {
 	return readFileSync(
-		new URL(
-			`../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/${kind}/${name}.json`,
-			import.meta.url,
+		join(
+			repoPath(
+				import.meta.url,
+				"packages/internal/providers/ci/gh-actions/data-models/fixtures/ci_provider_rules",
+			),
+			kind,
+			`${name}.json`,
 		),
 		"utf8",
 	);

@@ -7,10 +7,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -35,10 +35,8 @@ import {
 } from "./support/owner-store-stand-in.js";
 import { createRelayProject } from "./support/relay-project.js";
 
-const RELAY_DIR = fileURLToPath(
-	new URL("../../../apps/relay/", import.meta.url),
-);
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const RELAY_DIR = repoPath(import.meta.url, "apps/relay/");
+const REPO_ROOT = repoRoot(import.meta.url);
 const TOKEN = "synthetic-token-prebuilt-0123";
 const TEAM = "team_hobo";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -59,9 +57,9 @@ const PRODUCTION_ORIGIN = "https://relay.example.test";
 const INFISICAL_PACT = parsePactDocument(
 	JSON.parse(
 		readFileSync(
-			new URL(
-				"../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
 			),
 			"utf8",
 		),
@@ -491,9 +489,7 @@ describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
 			"build",
 			"deploy",
 		]);
-		expect(
-			build.runs.every((r) => r.cwd === REPO_ROOT.replace(/\/$/, "")),
-		).toBe(true);
+		expect(build.runs.every((r) => r.cwd === REPO_ROOT)).toBe(true);
 		const upload = build.runs[2]?.args ?? [];
 		expect(upload).toEqual(
 			expect.arrayContaining(["--prebuilt", "--prod", "--skip-domain"]),
