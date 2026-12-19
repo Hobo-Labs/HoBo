@@ -1,3 +1,5 @@
+import "./sqlite-activity.mts";
+import "./sqlite-restart.mts";
 import "./view-gap.mts";
 import { keyChecks } from "./routing-key.mts";
 import "./station-decisions.mts";
