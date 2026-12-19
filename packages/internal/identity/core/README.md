@@ -13,7 +13,10 @@ append-only credential-audit event stream, and a per-deploy token broker.
   OIDC `discovery()` / `jwks()`. TTL defaults to 900s, renewal grace 300s.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
-  / `token.Revoked`.
+  / `token.Revoked`. Its `federation` option pairs a provider STS with an
+  `OidcAssertionSigner`: `mintOidcFederationAssertion` signs an RS256 JWT with a
+  KMS key, and `createInMemoryProviderStsExchange` accepts it only through
+  `verifyJwt` against the trusted `issuer` and `jwks`.
 - **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
   and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
   only their issuer can mint; each carries a frozen `authority` of subject,
@@ -265,7 +268,9 @@ svc.start({
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
-  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks`.
+  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
+  through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
+  `kid`, `alg` and `use`).
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through

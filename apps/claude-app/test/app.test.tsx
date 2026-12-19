@@ -63,6 +63,23 @@ it("reads the local monitor only and shows its page", async () => {
 	expect(asked).toEqual(["host:hobo-monitor"]);
 });
 
+it("redraws a widget in place when its next page arrives", async () => {
+	let send: ((event: WatchEvent) => void) | undefined;
+	const mcp: ObservationWatcher = {
+		watchTool(_server, _tool, _input, handler) {
+			send = handler;
+			return () => {};
+		},
+	};
+	render(
+		<HoboApp mcp={mcp} servedTools={["monitoring-health"]} program={program} />,
+	);
+	const title = await screen.findByRole("heading", { name: "Overview" });
+	send?.(healthy);
+	expect(await screen.findByText("1 healthy")).toBeTruthy();
+	expect(screen.getByRole("heading", { name: "Overview" })).toBe(title);
+});
+
 it("shows how to connect when the monitor is not running, and checks again", async () => {
 	const offline: WatchEvent = {
 		type: "error",
@@ -95,8 +112,14 @@ it("says once that the page is not allowed to read", async () => {
 	);
 });
 
-it("lists the problems when no served tool backs a widget", () => {
+it("says what to do when no served tool backs a widget, with the problems folded", () => {
 	render(<HoboApp mcp={watcher({})} servedTools={[]} program={program} />);
+	expect(
+		screen.getByText(
+			"It reads or acts through tools that this HoBo does not serve now. Unpin it and ask for the dashboard again.",
+		),
+	).toBeTruthy();
+	expect(screen.getByText("What HoBo refused").tagName).toBe("SUMMARY");
 	expect(screen.getByText("unavailable: monitoring-health")).toBeTruthy();
 });
 

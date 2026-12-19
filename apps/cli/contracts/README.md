@@ -78,6 +78,18 @@ Vercel's REST reference: not captured traffic, and not verified by Vercel. The
 project-create, conflict, refusal and redaction cases use a scripted transport
 in the same file.
 
+The Infisical Universal Auth sign-in of the one-use writer has no pact here: it
+replays the Infisical adapter's own
+`../../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json`.
+`test/mcp-secret-capture.test.ts` (the MCP secret capture connector) and
+`test/ci-relay-prebuilt.test.ts` (the relay preflight's private repair) answer
+the login, the refused login and the token revoke through `pactBackedTransport`
+and require zero fidelity violations and zero unmatched calls. That pact records
+writes with a Universal Auth token only for `HOBO_CI_CONFIG_JSON` in
+`/owner-setup`, so the writes of `VALKEY_URL`, `TURSO_AUTH_TOKEN`,
+`VERCEL_TOKEN` and `HOBO_CI_WEBHOOK_SECRET` stay on a stub limited to
+`/api/v4/secrets/<name>` that accepts only the token the pact's login issued.
+
 `hobo ci deploy` adds no endpoint to that pact: `test/ci-relay-deploy.test.ts`
 drives the real CLI against the real relay declaration
 (`../../../apps/relay/src/bindle.ts`) and the same pact-backed transport, and
