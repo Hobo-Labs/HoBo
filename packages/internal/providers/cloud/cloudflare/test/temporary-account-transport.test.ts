@@ -30,18 +30,36 @@
  * silently on a rollout.
  */
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { TEMPORARY_STATION_TTL_MS } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import type { TemporaryEnvironmentStationInput } from "../src/temporary-station.js";
 
 import {
-	CF_API_BASE,
 	CLOUDFLARE_TEMPORARY_PROVIDER_ID,
 	createCloudflareTemporaryAccountTransport,
 	provisionTemporaryEnvironmentStation,
 	type TemporaryAccountTransport,
 } from "../src/temporary-station.js";
+
+const TEMPORARY_ACCOUNT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-cloudflare-temporary-account.pact.json",
+		import.meta.url,
+	),
+);
+const TEMPORARY_ACCOUNT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(TEMPORARY_ACCOUNT_PACT_PATH, "utf8")),
+	TEMPORARY_ACCOUNT_PACT_PATH,
+);
 
 /** A transport that provisions without solving anything. */
 function transport(
@@ -265,6 +283,91 @@ describe("what gets deployed", () => {
 	});
 });
 
+describe("the Cloudflare transport against its hand-authored pact", () => {
+	const ACCOUNT = "0123456789abcdef0123456789abcdef";
+	const TOKEN = "preview-api-token-0001";
+	const SCRIPT = "hobo-env-station-pact";
+	const SCRIPT_PATH = `/client/v4/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}`;
+	const WORKER_LIFECYCLE: PactLifecycle = {
+		initial: "absent",
+		created: "deployed",
+		creates: [`PUT ${SCRIPT_PATH}`],
+		identity: "client-supplied",
+		answers: {
+			deployed: {
+				[`GET ${SCRIPT_PATH}/settings`]:
+					"read the settings of a deployed worker",
+			},
+		},
+		transitions: {
+			[`PUT ${SCRIPT_PATH}`]: "deployed",
+			[`DELETE ${SCRIPT_PATH}`]: "absent",
+		},
+	};
+	const worlds: PactWorld[] = [];
+
+	function world() {
+		const created = pactBackedTransport(TEMPORARY_ACCOUNT_PACT, {
+			lifecycle: WORKER_LIFECYCLE,
+		});
+		worlds.push(created);
+		return created;
+	}
+
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+
+	it("provisions a station through every recorded call in order", async () => {
+		const w = world();
+		const station = await provisionTemporaryEnvironmentStation({
+			stationId: "station:pact",
+			scriptName: SCRIPT,
+			fetchImpl: w.fetchImpl,
+		});
+		expect(station).toMatchObject({
+			accountId: ACCOUNT,
+			scriptName: SCRIPT,
+			stationUrl: `https://${SCRIPT}.hobo-preview.workers.dev`,
+			claimUrl:
+				"https://dash.cloudflare.com/claim-preview?claimToken=claim-token-0001",
+		});
+		expect(w.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			"POST /client/v4/provisioning/previews/challenge",
+			"POST /client/v4/provisioning/previews",
+			`PUT ${SCRIPT_PATH}`,
+			`POST ${SCRIPT_PATH}/subdomain`,
+			`GET /client/v4/accounts/${ACCOUNT}/workers/subdomain`,
+		]);
+		expect(w.countCreates()).toBe(1);
+	});
+
+	it("returns the challenge without Cloudflare's envelope", async () => {
+		const api = createCloudflareTemporaryAccountTransport(world().fetchImpl);
+		const challenge = await api.requestChallenge();
+		expect(challenge).toMatchObject({ challengeToken: "chal-token-0001" });
+		expect(challenge).not.toHaveProperty("success");
+	});
+
+	it("observes the worker gone after retiring it", async () => {
+		const w = world();
+		const api = createCloudflareTemporaryAccountTransport(w.fetchImpl);
+		const credentials = { accountId: ACCOUNT, apiToken: TOKEN };
+		await api.deployWorkerScript({
+			...credentials,
+			scriptName: SCRIPT,
+			moduleSource: "export default {}",
+		});
+		if (!api.deleteWorkerScript) throw new Error("missing worker retirement");
+		expect(
+			await api.deleteWorkerScript({ ...credentials, scriptName: SCRIPT }),
+		).toEqual({ absent: true });
+	});
+});
+
 describe("the Cloudflare transport", () => {
 	type Call = { url: string; init: RequestInit };
 	const CHALLENGE = {
@@ -302,21 +405,6 @@ describe("the Cloudflare transport", () => {
 	}
 
 	const ok = (result: JsonValue) => ({ body: { success: true, result } });
-
-	it("asks the previews endpoint for a challenge", async () => {
-		const c = cf([ok({ challengeToken: "tok" })]);
-		expect(await c.api.requestChallenge()).toMatchObject({
-			challengeToken: "tok",
-		});
-		expect(c.calls[0]?.url).toBe(
-			`${CF_API_BASE}/provisioning/previews/challenge`,
-		);
-	});
-
-	it("unwraps Cloudflare's success envelope", async () => {
-		const c = cf([ok({ challengeToken: "tok" })]);
-		expect(await c.api.requestChallenge()).not.toHaveProperty("success");
-	});
 
 	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("treats success:false as a failure despite a 200", async () => {
@@ -398,19 +486,6 @@ describe("the Cloudflare transport", () => {
 		).toMatchObject({ accountId: "a", apiToken: "t" });
 	});
 
-	it("accepts the nested account shape", async () => {
-		const c = cf([
-			ok({
-				account: { id: "a", apiToken: "t" },
-				claim: { url: "https://dash.cloudflare.com/claim/test" },
-			}),
-		]);
-		expect(
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			await c.api.createPreviewAccount(CHALLENGE, { checkpoints: "" }),
-		).toMatchObject({ accountId: "a", apiToken: "t" });
-	});
-
 	it("refuses an account response missing any of the three essentials", async () => {
 		// A station with a token and no claim URL is an account nobody can keep.
 		const c = cf([ok({ accountId: "a", apiToken: "t" })]);
@@ -449,24 +524,6 @@ describe("the Cloudflare transport", () => {
 		).not.toHaveProperty("workersDevSubdomain");
 	});
 
-	it("accepts the terms explicitly rather than by omission", async () => {
-		// Creating an account on someone's behalf requires a recorded acceptance.
-		const c = cf([
-			ok({
-				accountId: "a",
-				apiToken: "t",
-				claimUrl: "https://dash.cloudflare.com/claim/test",
-			}),
-		]);
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-		await c.api.createPreviewAccount(CHALLENGE, {
-			checkpoints: "cp",
-		});
-		const sent = JSON.parse(String(c.calls[0]?.init.body));
-		expect(sent.acceptTermsOfService).toBe("yes");
-		expect(sent.challengeToken).toBe("tok");
-	});
-
 	it("uploads unmodified Wasm bytes and creates the requested SQLite binding", async () => {
 		const c = cf([ok({}), ok({ enabled: true }), ok({ subdomain: "team" })]);
 		const binary = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 255, 254);
@@ -491,39 +548,6 @@ describe("the Cloudflare transport", () => {
 		expect(description).toContain(
 			'"type":"durable_object_namespace","name":"SHOWS","class_name":"Show"',
 		);
-	});
-
-	it("uploads the script and enables its subdomain", async () => {
-		const c = cf([ok({}), ok({ enabled: true }), ok({ subdomain: "team" })]);
-		const result = await c.api.deployWorkerScript({
-			accountId: "acc",
-			apiToken: "tok",
-			scriptName: "hobo-env-station-x",
-			moduleSource: "export default {}",
-		});
-		expect(c.calls[0]?.init.method).toBe("PUT");
-		expect(c.calls[1]?.url).toContain("/subdomain");
-		expect(result.workersDevUrl).toBe(
-			"https://hobo-env-station-x.team.workers.dev",
-		);
-	});
-
-	it("authenticates the upload with the temporary token", async () => {
-		const c = cf([ok({}), ok({ enabled: true }), ok({ subdomain: "team" })]);
-		await c.api.deployWorkerScript({
-			accountId: "acc",
-			apiToken: "tok",
-			scriptName: "s",
-			moduleSource: "export default {}",
-		});
-		const headers = c.calls[0]?.init.headers;
-		expect(headers).toBeDefined();
-		if (headers === undefined) throw new Error("missing upload headers");
-		const authorization =
-			headers instanceof Headers
-				? headers.get("authorization")
-				: headers.authorization;
-		expect(authorization).toBe("Bearer tok");
 	});
 
 	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.

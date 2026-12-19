@@ -121,13 +121,11 @@ const cases = (
 for (const entry of cases)
 	for (const commit of [entry.merge, entry.ours, entry.theirs])
 		try {
-			execFileSync("git", [
-				"-C",
-				repository,
-				"cat-file",
-				"-e",
-				`${commit}^{commit}`,
-			]);
+			execFileSync(
+				"git",
+				["cat-file", "-e", "--end-of-options", `${commit}^{commit}`],
+				{ cwd: repository },
+			);
 		} catch {
 			throw new Error(
 				`${entry.id}: commit ${commit} is missing; fetch the pull request heads as eval/README.md says`,

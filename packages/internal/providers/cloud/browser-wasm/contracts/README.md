@@ -16,6 +16,10 @@ handed the pact's recorded response. The fake sits at the HTTP seam; the
 parsers, the same-origin guard and the **real Web Crypto digest over the pact's
 real bytes** are all the shipping ones.
 
+`test/guest-resolver.test.ts` serves the guest resolver from the same pact
+through `pactBackedTransport`. The pact names its consumer
+`HoboCloudBrowserWasm`, the participant form the shared pact parser accepts.
+
 **Only the consumer half is verified.** The provider half is whatever a HoBo
 host page serves, and this package's default test lane starts no page. The pact
 pins what this client sends and records — with a `metadata.source.checkedAt`
@@ -33,6 +37,7 @@ date — what the routes are expected to answer.
 | bytes that do not match | Digest mismatch, caught before instantiation |
 | core module with a correct digest | Right bytes, wrong layer: a component was expected |
 | `GUEST_NOT_FOUND` | The origin's own fault envelope, mapped to `BUNDLE_UNAVAILABLE` |
+| `GUEST_NOT_FOUND` for try-site | The same fault before the host page publishes the guest the resolver observes, so it reports `pending` |
 
 ### Binary bodies
 

@@ -288,7 +288,7 @@ export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
 			return { needed: false, reason: "the successful PR tested this tree" };
 		const script = join(dir, `${lane.id}.scope.sh`);
 		if (!existsSync(script)) return { needed: true, reason: "no scope script" };
-		const result = spawnSync("bash", [script], {
+		const result = spawnSync("bash", ["--", script], {
 			encoding: "utf8",
 			env: { ...laneBaseEnv(scopeEnv, lane), LANE_ID: lane.id },
 			timeout: 120_000,
@@ -731,7 +731,7 @@ export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
 	const trees = spawnSync(
 		"git",
-		["rev-parse", "--verify", `${base}^{commit}`],
+		["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`],
 		{
 			encoding: "utf8",
 		},
@@ -745,6 +745,7 @@ export function changedFiles(base: string): string[] | null {
 			"--no-renames",
 			"--ignore-submodules=none",
 			"-z",
+			"--end-of-options",
 			base,
 			"HEAD",
 		],
@@ -964,7 +965,7 @@ function runOne(
 	}
 	const started = Date.now();
 	return new Promise((resolve) => {
-		const child = spawn("bash", [join(dir, `${laneId}.sh`)], {
+		const child = spawn("bash", ["--", join(dir, `${laneId}.sh`)], {
 			env,
 			stdio: ["ignore", "pipe", "pipe", onPassed ? "pipe" : "ignore"],
 		});

@@ -579,6 +579,19 @@ describe("fleet health and membership signals feed Camp inventory conditions", (
 		).toEqual(["CONDITION_STATUS_UNKNOWN", "member-missing"]);
 	});
 
+	it("one device member reported twice reads once, and two different members with one name are refused", () => {
+		expect(
+			runnerFleetCampObservations(hosts(), [member(), member()], now),
+		).toEqual(runnerFleetCampObservations(hosts(), [member()], now));
+		expect(() =>
+			runnerFleetCampObservations(
+				hosts(),
+				[member(), member({ availability: Availability.LOST })],
+				now,
+			),
+		).toThrow(/share the key box/u);
+	});
+
 	it("the labels a member reports are claims, so a host that stopped serving a declared label reads as inconsistent", () => {
 		const observed = runnerFleetCampObservations(
 			hosts(),
