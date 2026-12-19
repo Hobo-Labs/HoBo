@@ -324,14 +324,16 @@ kubectl rollout status deployment/hobo-ci
 kubectl get pods -l app=hobo-ci
 ```
 
-The container's memory limit is 1Gi. Measured on Linux x64 with Node 24, a
+The container requests 384Mi and is limited to 1Gi. Measured on Linux x64 with Node 24, a
 loopback fixture App, a box configuration of one account and one connection,
 and no jobs: `hobo ci serve` from the staged `hobo-ci-serve` bundle held
 238.5 MiB at P50 and 259.1 MiB at P95 (5 runs of 60 s, 1,200 samples), and
 `hobo ci serve --with-worker` from a checkout, relay and isolated worker
 together, held 547.2 MiB at P50 and 548.9 MiB at P95, with short-lived child
 processes reaching 767.6 MiB. 1Gi leaves 87% over that P95 and 33% over the
-largest sample. Those runs had no Docker daemon, so the worker's Docker calls
+largest sample. The manifest runs `hobo ci serve` without `--with-worker`, whose
+P95 was 259.1 MiB from the bundle and 325.4 MiB from a checkout, so the 384Mi
+request is 18% over the larger. Those runs had no Docker daemon, so the worker's Docker calls
 were answered by a stand-in and no job ran; jobs add the supervisor's
 per-container state, while each container's own memory is outside the pod.
 
