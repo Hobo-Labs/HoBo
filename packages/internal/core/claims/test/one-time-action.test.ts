@@ -88,7 +88,7 @@ describe("one-time action store", () => {
 				audience: "cloudflare-account-claim",
 				now: Number.NaN,
 			}),
-		).rejects.toThrow(RangeError);
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
 	});
 
 	it("rejects an expired action", async () => {
@@ -106,6 +106,46 @@ describe("one-time action store", () => {
 			.catch((caught: ClaimError) => caught);
 		// SAFETY: `expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_EXPIRED");` is required at this I/O or test boundary.
 		expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_EXPIRED");
+	});
+
+	it.each([
+		["an unknown", Number.NaN],
+		["an infinite", Number.POSITIVE_INFINITY],
+		["a fractional", NOW + 0.5],
+	])("refuses to store an action with %s expiry", async (_name, expiresAt) => {
+		const store = createOneTimeActionStore(cipher);
+		await expect(store.put(put({ expiresAt }))).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		await expect(
+			store.redeem({
+				id: "action-1",
+				tenantId: "tenant-a",
+				projectId: "project-a",
+				sessionId: "session-a",
+				audience: "cloudflare-account-claim",
+				now: NOW,
+			}),
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
+	});
+
+	it("refuses to redeem or expire against an unknown clock", async () => {
+		const store = createOneTimeActionStore(cipher);
+		await store.put(put());
+		await expect(
+			store.redeem({
+				id: "action-1",
+				tenantId: "tenant-a",
+				projectId: "project-a",
+				sessionId: "session-a",
+				audience: "cloudflare-account-claim",
+				now: Number.NaN,
+			}),
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
+		await expect(store.expire(Number.NaN)).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		await expect(store.expire(NOW + 7_200_000)).resolves.toBe(1);
 	});
 
 	it.each([

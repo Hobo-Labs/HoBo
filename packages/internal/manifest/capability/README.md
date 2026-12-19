@@ -63,6 +63,8 @@ The profile registry hashes a canonical representation of its descriptors. A fea
 
 The neutral catalog’s round-trip test pins its digest before encoding and after decoding. It also checks that materializing missing lists changes the digest. The recipe tests check each golden offer against its own registry, which includes profiles supplied by the configured providers. [Capability round-trip tests](test/round-trip.test.ts) · [Recipe offer tests](../recipes/test/golden.test.ts)
 
+The round-trip test projects a requirement from the parsed fixture by own properties only, so a key is copied only when the fixture holds it.
+
 ## A shape that does not survive byte-identically, and why that is correct
 
 `parseCapabilityRequirement`'s doc comment says the returned requirement is
