@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
 import { adoptOwnerSignInCache } from "./owner-sign-in-cache-scope.js";
@@ -660,8 +661,9 @@ export function ownerWriteGuard(
 				const active = nonce(database);
 				if (
 					hasUncertainMarker(selected) ||
-					(active !== undefined && active !== ownerNonce) ||
-					(ownerNonce !== undefined && active !== ownerNonce)
+					!(active === undefined
+						? ownerNonce === undefined
+						: ownerNonce !== undefined && constantTimeEqual(active, ownerNonce))
 				)
 					throw new OwnerStoreOperationUncertainError();
 				const next = incrementSettingsRevision(database);

@@ -62,7 +62,8 @@ postconditions, and writes a snapshot after completion.
 Effect arguments follow core `JsonValue`/`JsonObject`, matching the Protobuf
 `args_json` wire field. Authoring parses and independently freezes nested JSON;
 cycles, non-finite numbers, functions and undefined argument values are refused
-before any effect runs. `test/runbook-arguments.test.ts` pins this boundary.
+before any effect runs. The argument record has no prototype, so a parsed
+`__proto__` argument stays data. `test/runbook-arguments.test.ts` pins this boundary.
 
 Completed executions replay without applying fixes again. If an effect started
 but its completion record was lost, retry observes its postcondition first and

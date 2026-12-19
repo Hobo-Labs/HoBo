@@ -120,18 +120,18 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 		if (Array.isArray(value))
 			return value.map((v, i) => walk(v, `${path}[${i}]`));
 		if (!isJsonObject(value)) return value;
-		const out: Record<string, JsonValue> = {};
+		const entries: [string, JsonValue][] = [];
 		for (const key of Object.keys(value).sort()) {
-			const member = value[key];
+			const member = Object.hasOwn(value, key) ? value[key] : undefined;
 			if (member === undefined) continue;
 			const at = path === "" ? key : `${path}.${key}`;
 			if (SECRET_MEMBER.test(key)) {
 				redacted.push(at);
 				continue;
 			}
-			out[key] = walk(member, at);
+			entries.push([key, walk(member, at)]);
 		}
-		return out;
+		return Object.fromEntries(entries);
 	};
 	const clean = walk(subject, "");
 	return { clean: isJsonObject(clean) ? clean : {}, redacted };
@@ -139,7 +139,7 @@ function scrub(subject: JsonObject): ScrubbedSubject {
 
 function resourceOf(s: CdActionSpec, subject: JsonObject): GovernedResource {
 	for (const key of s.resourceKeys) {
-		const value = subject[key];
+		const value = Object.hasOwn(subject, key) ? subject[key] : undefined;
 		if (isText(value) && value !== "")
 			return { kind: s.resourceKind, id: value };
 	}
@@ -154,8 +154,11 @@ function grantedScopes(
 	grants: AgentGrants | undefined,
 	principal: PrincipalRef,
 ): string[] {
-	const actions = grants?.[principal.id] ?? [];
-	return actions.map((a) => agentGrantScope(a));
+	const actions =
+		grants !== undefined && Object.hasOwn(grants, principal.id)
+			? grants[principal.id]
+			: undefined;
+	return (actions ?? []).map((a) => agentGrantScope(a));
 }
 
 export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {

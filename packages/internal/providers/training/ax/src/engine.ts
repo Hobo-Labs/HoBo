@@ -157,7 +157,9 @@ function scorePrediction(
 ): number {
 	const match = outputs.find((io) =>
 		Object.entries(io.input).every(
-			([key, value]) => String(example[key] ?? "") === jsonFieldString(value),
+			([key, value]) =>
+				(Object.hasOwn(example, key) ? String(example[key] ?? "") : "") ===
+				jsonFieldString(value),
 		),
 	);
 	const expected = match ?? outputs[0];
