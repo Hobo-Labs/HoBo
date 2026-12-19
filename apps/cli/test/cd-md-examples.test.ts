@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import { pinned } from "@hobo/cd-core/testing/artifacts";
 import { DEPLOY_SUBCOMMANDS } from "@hobo/commands";
+import { repoRoot } from "@hobo/repo-root";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
 	createComposedHoboCli,
@@ -15,7 +16,7 @@ import {
 import { candidate, operatorFixture } from "./support/cd-release-operator.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
-const REPO = join(PACKAGE, "..", "..");
+const REPO = repoRoot(import.meta.url);
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
 const CD_MD = readFileSync(join(PACKAGE, "CD.md"), "utf8");
 const SHELL_REFUSAL =
