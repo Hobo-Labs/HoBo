@@ -636,22 +636,37 @@ describe("a one-use writer session", () => {
 	});
 
 	it("keeps the token after a refused revoke and revokes it on the next attempt", async () => {
-		const runtime = client(writer);
-		await runtime.signIn();
-		const [token] = fake.issuedTokens;
-		fake.fail((request) => request.path === "/api/v1/auth/token/revoke", {
-			status: 403,
-			headers: { "content-type": "application/json" },
-			body: { statusCode: 403, message: "denied" },
+		let refusals = 1;
+		const replay = open({
+			auth: writer,
+			wrap: (inner) => async (request) => {
+				if (pathOf(request) !== "/api/v1/auth/token/revoke" || refusals === 0)
+					return inner(request);
+				refusals--;
+				return {
+					status: 403,
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ statusCode: 403, message: "denied" }),
+				};
+			},
 		});
+		const runtime = replay.client;
+		await runtime.signIn();
 		await expect(runtime.revoke()).rejects.toBeInstanceOf(InfisicalError);
-		expect(fake.revokedTokens).toEqual([]);
+		const revoked = () =>
+			replay.world.calls.filter(
+				(call) => call.path === "/api/v1/auth/token/revoke",
+			);
+		expect(revoked()).toEqual([]);
 		await runtime.revoke();
-		expect(fake.revokedTokens).toEqual([token]);
-		const revokes = fake.requests.filter(
-			(request) => request.path === "/api/v1/auth/token/revoke",
-		);
-		expect(revokes).toHaveLength(2);
+		expect(revoked().map((call) => call.body)).toEqual([
+			{ accessToken: "fixture-writer-token" },
+		]);
+		expect(
+			replay.chaos.calls.filter(
+				(request) => pathOf(request) === "/api/v1/auth/token/revoke",
+			),
+		).toHaveLength(2);
 	});
 
 	it("refuses to bind a client to another Infisical origin", () => {
