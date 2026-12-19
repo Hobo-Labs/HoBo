@@ -334,4 +334,41 @@ describe("createRegistryProjection", () => {
 			3,
 		);
 	});
+
+	it("bills every completed hour once after a metering sink fails once", async () => {
+		const at = await world();
+		await journal(at);
+		let failNext = false;
+		const flaky = new Map<string, number>();
+		at.metering.addSink({
+			sinkId: "flaky",
+			emit(event) {
+				if (failNext) {
+					failNext = false;
+					throw new Error("metering sink briefly unavailable");
+				}
+				const hour = String(event.metadata?.hour);
+				flaky.set(hour, (flaky.get(hour) ?? 0) + event.quantity);
+			},
+		});
+		const projection = projectionOf(at);
+		at.clock.ms = START;
+		for (let minute = 0; minute <= 150; minute += 1) {
+			if (at.clock.ms === START + HOUR) failNext = true;
+			await projection.tick().catch(() => undefined);
+			at.clock.advance(MINUTE);
+		}
+		const active = at.usage.filter(
+			(event) => event.eventType === "fleet.member.active",
+		);
+		const quantities = new Map<unknown, number>();
+		for (const event of active)
+			quantities.set(event.metadata?.usageKey, event.quantity);
+		expect([...quantities.values()]).toEqual([1, 1]);
+		expect(active.every((event) => event.quantity === 1)).toBe(true);
+		expect(Object.fromEntries(flaky)).toEqual({
+			[iso(START)]: 1,
+			[iso(START + HOUR)]: 1,
+		});
+	});
 });

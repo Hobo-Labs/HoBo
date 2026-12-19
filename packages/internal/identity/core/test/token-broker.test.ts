@@ -6,9 +6,14 @@ import {
 	createInMemoryVault,
 	IdentityService,
 	mintOidcFederationAssertion,
+	type ScopedTokenGrant,
 	TokenBroker,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
+import {
+	fixtureIdentityService,
+	issueFixtureSvid,
+} from "./support/issued-svid.js";
 
 const ISSUER_URL = "https://identity.yard.example";
 const NOW = "2026-06-25T15:00:00.000Z";
@@ -80,6 +85,7 @@ describe("identity + token events carry never-compact credential-audit retention
 	it("token.Granted retention is never-compacted and shares the identity retention object", async () => {
 		const { svid, service } = await issuedSvid();
 		const broker = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -104,8 +110,9 @@ describe("identity + token events carry never-compact credential-audit retention
 
 describe("token broker mints a per-deploy scoped token bound to the SVID", () => {
 	it("mints a token bound to the SVID subject and scope, emitting token.Granted", async () => {
-		const { svid } = await issuedSvid();
+		const { svid, service } = await issuedSvid();
 		const broker = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -136,6 +143,7 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 
 		// deterministic: the same binding mints the same fixture token
 		const broker2 = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -155,8 +163,9 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 	});
 
 	it("rejects a broker scope the SVID does not authorize (no widening past the SVID)", async () => {
-		const { svid } = await issuedSvid();
+		const { svid, service } = await issuedSvid();
 		const broker = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -176,8 +185,9 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 	});
 
 	it("emits token.Used and token.Revoked over the grant lifecycle", async () => {
-		const { svid } = await issuedSvid();
+		const { svid, service } = await issuedSvid();
 		const broker = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -192,7 +202,11 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 		});
 		if (granted.status !== "granted") throw new Error("expected granted");
 
-		const used = broker.useToken({ grantId: granted.grant.grantId, now: NOW });
+		const used = broker.useToken({
+			grant: granted.grant,
+			principal: svid,
+			now: NOW,
+		});
 		expect(used.status).toBe("used");
 		expect(used.events[0]?.type).toBe("token.Used");
 
@@ -205,19 +219,75 @@ describe("token broker mints a per-deploy scoped token bound to the SVID", () =>
 		expect(revoked.events[0]?.type).toBe("token.Revoked");
 
 		const afterRevoke = broker.useToken({
-			grantId: granted.grant.grantId,
+			grant: granted.grant,
+			principal: svid,
 			now: NOW,
 		});
 		expect(afterRevoke.status).toBe("denied");
 		if (afterRevoke.status === "denied")
 			expect(afterRevoke.reason).toBe("grant-revoked");
+
+		const regrant = broker.grantForDeploy({
+			svid,
+			scope: { port: "database", resource: "shop.db", action: "read" },
+			deployId: "deploy-7",
+			now: NOW,
+		});
+		expect(regrant).toMatchObject({
+			status: "denied",
+			reason: "grant-revoked",
+		});
+	});
+
+	it("keeps the authorized scope and refuses an unparseable clock", async () => {
+		const { svid, service } = await issuedSvid();
+		const broker = new TokenBroker({
+			identity: service,
+			vault: createInMemoryVault({
+				reference: "tokenref://vault/root-1",
+				rootSecret: FIXTURE_ROOT_SECRET,
+			}),
+			audience: "provider-sts",
+			ttlSeconds: 60,
+		});
+		const scope = { port: "database", resource: "shop.db", action: "read" };
+		const granted = broker.grantForDeploy({
+			svid,
+			scope,
+			deployId: "deploy-8",
+			now: NOW,
+		});
+		if (granted.status !== "granted") throw new Error("expected granted");
+		scope.resource = "billing.db";
+		scope.action = "delete";
+		expect(broker.getGrant(granted.grant.grantId)?.scope).toEqual({
+			port: "database",
+			resource: "shop.db",
+			action: "read",
+		});
+		expect(
+			broker.useToken({
+				grant: granted.grant,
+				principal: svid,
+				now: "garbage",
+			}),
+		).toMatchObject({ status: "denied", reason: "invalid-time" });
+		expect(
+			broker.grantForDeploy({
+				svid,
+				scope: { port: "database", resource: "shop.db", action: "read" },
+				deployId: "deploy-9",
+				now: "garbage",
+			}),
+		).toMatchObject({ status: "denied", reason: "invalid-time" });
 	});
 });
 
 describe("secret-scan: no static vaulted secret leaks outside the vault", () => {
 	it("the minted token, grant record, and every emitted event exclude the root secret", async () => {
-		const { svid } = await issuedSvid();
+		const { svid, service } = await issuedSvid();
 		const broker = new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -231,7 +301,7 @@ describe("secret-scan: no static vaulted secret leaks outside the vault", () => 
 			now: NOW,
 		});
 		if (granted.status !== "granted") throw new Error("expected granted");
-		broker.useToken({ grantId: granted.grant.grantId, now: NOW });
+		broker.useToken({ grant: granted.grant, principal: svid, now: NOW });
 		broker.revokeToken({
 			grantId: granted.grant.grantId,
 			reason: "done",
@@ -252,9 +322,11 @@ describe("secret-scan: no static vaulted secret leaks outside the vault", () => 
 
 describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 	function stsBroker(
+		service: IdentityService,
 		options: { available?: boolean; ttlSeconds?: number } = {},
 	) {
 		return new TokenBroker({
+			identity: service,
 			vault: createInMemoryVault({
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
@@ -270,8 +342,8 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 	}
 
 	it("mints a scoped provider token via the OIDC-federation exchange, no static secret", async () => {
-		const { svid } = await issuedSvid();
-		const broker = stsBroker();
+		const { svid, service } = await issuedSvid();
+		const broker = stsBroker(service);
 		const granted = broker.grantForDeploy({
 			svid,
 			scope: { port: "database", resource: "shop.db", action: "write" },
@@ -299,8 +371,8 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 	});
 
 	it("keeps the brokered ratio ≥99% across a batch (NFR-005)", async () => {
-		const { svid } = await issuedSvid();
-		const broker = stsBroker();
+		const { svid, service } = await issuedSvid();
+		const broker = stsBroker(service);
 		for (let i = 0; i < 100; i += 1) {
 			const granted = broker.grantForDeploy({
 				svid,
@@ -315,8 +387,8 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 	});
 
 	it("rejects an expired exchanged token (past-TTL grant cannot be used)", async () => {
-		const { svid } = await issuedSvid();
-		const broker = stsBroker({ ttlSeconds: 600 });
+		const { svid, service } = await issuedSvid();
+		const broker = stsBroker(service, { ttlSeconds: 600 });
 		const granted = broker.grantForDeploy({
 			svid,
 			scope: { port: "database", resource: "shop.db", action: "read" },
@@ -328,7 +400,8 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 
 		const afterExpiry = new Date(Date.parse(NOW) + 601 * 1000).toISOString();
 		const used = broker.useToken({
-			grantId: granted.grant.grantId,
+			grant: granted.grant,
+			principal: svid,
 			now: afterExpiry,
 		});
 		expect(used.status).toBe("denied");
@@ -366,11 +439,30 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 		expect(result.status).toBe("rejected");
 		if (result.status === "rejected")
 			expect(result.reason).toBe("oidc-assertion-expired");
+
+		const [tag, , signature] = assertion.token.split(".");
+		const neverExpires = Buffer.from(
+			JSON.stringify({
+				iss: "https://identity.yard.example",
+				sub: subject,
+				aud: "object-host",
+				exp: "never",
+			}),
+		).toString("base64url");
+		expect(
+			sts.exchange({
+				oidcToken: `${tag}.${neverExpires}.${signature}`,
+				audience: "object-host",
+				subject,
+				scope,
+				now: NOW,
+			}),
+		).toMatchObject({ status: "rejected", reason: "oidc-assertion-expired" });
 	});
 
 	it("falls back to the bounded static key only when federation is unavailable", async () => {
-		const { svid } = await issuedSvid();
-		const broker = stsBroker({ available: false });
+		const { svid, service } = await issuedSvid();
+		const broker = stsBroker(service, { available: false });
 		const granted = broker.grantForDeploy({
 			svid,
 			scope: { port: "database", resource: "shop.db", action: "write" },
@@ -426,5 +518,182 @@ describe("rotation narrows scope (accepts an equal-or-narrower scope)", () => {
 			now: "2026-06-25T15:14:30.000Z",
 		});
 		expect(narrowed.status).toBe("rotated");
+		if (narrowed.status !== "rotated") return;
+		expect(narrowed.svid.scope).toEqual([
+			{ port: "database", resource: "shop.db", verbs: ["read"] },
+		]);
+		expect(narrowed.events[0]?.tenant).toBe("tenant-a");
+		const auth = await service.authenticateAtGateway({
+			token: narrowed.token,
+			audience: "hobo-gateway",
+			now: "2026-06-25T15:14:30.000Z",
+		});
+		expect(auth).toMatchObject({
+			status: "authenticated",
+			tenant: "tenant-a",
+			scope: [{ port: "database", resource: "shop.db", verbs: ["read"] }],
+		});
+		for (const now of ["not-a-date", "2027-01-01T00:00:00.000Z"])
+			expect(
+				(
+					await service.authenticateAtGateway({
+						token: issued.token,
+						audience: "hobo-gateway",
+						now,
+					})
+				).status,
+			).toBe("denied");
+	});
+});
+
+describe("grants are bound to the issuing SVID and the current principal", () => {
+	const scope = {
+		port: "database",
+		resource: "shop.db",
+		verbs: ["read", "write"],
+	};
+	const later = (seconds: number) =>
+		new Date(Date.parse(NOW) + seconds * 1000).toISOString();
+
+	function brokerFor(service: IdentityService, ttlSeconds = 600) {
+		return new TokenBroker({
+			vault: createInMemoryVault({
+				reference: "tokenref://vault/root-1",
+				rootSecret: FIXTURE_ROOT_SECRET,
+			}),
+			identity: service,
+			audience: "provider-sts",
+			ttlSeconds,
+		});
+	}
+
+	it("caps a grant at the SVID expiry and refuses a grant from an expired SVID", async () => {
+		const service = fixtureIdentityService({ ttlSeconds: 120 });
+		const svid = await issueFixtureSvid(service, {
+			tenant: "tenant-a",
+			agentName: "deployer",
+			scope,
+			audience: "hobo-broker",
+		});
+		const broker = brokerFor(service, 600);
+		const granted = broker.grantForDeploy({
+			svid,
+			scope: { port: "database", resource: "shop.db", action: "read" },
+			deployId: "deploy-cap",
+			now: NOW,
+		});
+		if (granted.status !== "granted") throw new Error("expected granted");
+		expect(granted.grant.expiresAt).toBe(svid.expiresAt);
+		expect(
+			broker.useToken({
+				grant: granted.grant,
+				principal: svid,
+				now: later(121),
+			}),
+		).toMatchObject({ status: "denied", reason: "grant-expired" });
+		expect(
+			broker.grantForDeploy({
+				svid,
+				scope: { port: "database", resource: "shop.db", action: "read" },
+				deployId: "deploy-late",
+				now: later(121),
+			}),
+		).toMatchObject({ status: "denied", reason: "svid-not-current" });
+	});
+
+	it("refuses a grant presented by another tenant's principal and a copied grant", async () => {
+		const service = fixtureIdentityService();
+		const owner = await issueFixtureSvid(service, {
+			tenant: "tenant-a",
+			agentName: "deployer",
+			scope,
+			audience: "hobo-broker",
+		});
+		const other = await issueFixtureSvid(service, {
+			tenant: "tenant-b",
+			agentName: "deployer",
+			scope,
+			audience: "hobo-broker",
+		});
+		const broker = brokerFor(service);
+		const granted = broker.grantForDeploy({
+			svid: owner,
+			scope: { port: "database", resource: "shop.db", action: "write" },
+			deployId: "deploy-x",
+			now: NOW,
+		});
+		if (granted.status !== "granted") throw new Error("expected granted");
+		expect(
+			broker.useToken({ grant: granted.grant, principal: other, now: NOW }),
+		).toMatchObject({ status: "denied", reason: "subject-mismatch" });
+		const copied: ScopedTokenGrant = { ...granted.grant };
+		expect(
+			broker.useToken({ grant: copied, principal: owner, now: NOW }),
+		).toMatchObject({ status: "denied", reason: "unknown-grant" });
+		expect(
+			broker.useToken({ grant: granted.grant, principal: owner, now: NOW }),
+		).toMatchObject({ status: "used" });
+	});
+
+	it("gives each SVID its own bearer token, refuses a replayed attestation and rotates two identities", async () => {
+		const service = fixtureIdentityService({ renewalGraceSeconds: 900 });
+		const first = await issueFixtureSvid(service, {
+			tenant: "tenant-a",
+			agentName: "deployer",
+			scope,
+			audience: "hobo-broker",
+			runId: "run-1",
+		});
+		const second = await issueFixtureSvid(service, {
+			tenant: "tenant-a",
+			agentName: "deployer",
+			scope,
+			audience: "hobo-broker",
+			runId: "run-2",
+		});
+		expect(first.token).not.toBe(second.token);
+		await expect(
+			issueFixtureSvid(service, {
+				tenant: "tenant-a",
+				agentName: "deployer",
+				scope,
+				audience: "hobo-broker",
+				runId: "run-1",
+			}),
+		).rejects.toThrow(/identity-already-issued/);
+		service.revokeSvid({
+			identityId: first.identityId,
+			reason: "left",
+			now: NOW,
+		});
+		expect(
+			await service.authenticateAtGateway({
+				token: first.token,
+				audience: "hobo-broker",
+				now: NOW,
+			}),
+		).toMatchObject({ status: "denied", reason: "identity-not-current" });
+		expect(
+			await service.authenticateAtGateway({
+				token: second.token,
+				audience: "hobo-broker",
+				now: NOW,
+			}),
+		).toMatchObject({ status: "authenticated", principal: second });
+		const third = await issueFixtureSvid(service, {
+			tenant: "tenant-a",
+			agentName: "auditor",
+			scope,
+			audience: "hobo-broker",
+		});
+		for (const svid of [second, third]) {
+			expect(
+				(await service.rotateSvid({ identityId: svid.identityId, now: NOW }))
+					.status,
+			).toBe("rotated");
+		}
+		expect(
+			await service.rotateSvid({ identityId: second.identityId, now: NOW }),
+		).toMatchObject({ status: "denied", reason: "identity-already-rotated" });
 	});
 });

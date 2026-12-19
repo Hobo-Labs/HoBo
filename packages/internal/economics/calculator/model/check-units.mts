@@ -123,8 +123,7 @@ export function difference(candidate, baseline, clamp = false) {
     return clamp ? maxDecimal(delta, zero) : delta;
 }
 export function prorate(consumed, acquisition, face) {
-    const ratio = divideDecimal(acquisition, face);
-    return ratio && multiplyDecimal(consumed, ratio);
+    return divideDecimal(multiplyDecimal(consumed, acquisition), face);
 }
 export function settle(line, available, basis = zero) {
     const consumed = $consumed;

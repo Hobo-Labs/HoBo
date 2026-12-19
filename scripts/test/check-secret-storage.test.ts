@@ -504,6 +504,25 @@ describe("secrets:guard modes", () => {
 		assert.match(result.stderr, /^\.env:1: adds a secret or credential file/mu);
 	});
 
+	it("skips secret-named files inside gitignored build output", () => {
+		const repository = fixture();
+		write(repository, ".gitignore", ".env\ndist/\n");
+		git(repository, ["add", "."]);
+		git(repository, ["commit", "--quiet", "-m", "ignore build output"]);
+		write(repository, "dist/browser/root.pem", "-----BEGIN CERTIFICATE-----\n");
+		assert.equal(guard(repository, "--worktree").status, 0);
+		write(repository, "dist/.env", "A=1\n");
+		assert.equal(guard(repository, "--worktree").status, 0);
+		write(repository, "app/.env", "A=1\n");
+		const result = guard(repository, "--worktree");
+		assert.equal(result.status, 1);
+		assert.match(
+			result.stderr,
+			/^app\/\.env:1: adds a secret or credential file/mu,
+		);
+		assert.doesNotMatch(result.stderr, /dist\//u);
+	});
+
 	it("does not count a moved file's existing lines as additions", () => {
 		const repository = fixture();
 		write(
