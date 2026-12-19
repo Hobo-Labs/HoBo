@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-
 import { bindle, cadence, collectBindleManifest } from "@hobo/bindles";
 import {
 	createCloudflareProvider,
@@ -9,6 +8,7 @@ import {
 import { targetFromBindleDefinition } from "@hobo/commands";
 import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { renderPulumiYamlProgram } from "@hobo/iac-pulumi";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { relayPlatformDrift } from "../src/ci-up-relay.js";
@@ -85,7 +85,7 @@ describe("a schedule's cadence, from the Bindle to the provider", () => {
 });
 
 describe("the relay's vercel.json against its plan", () => {
-	const RELAY = new URL("../../../apps/relay/", import.meta.url).pathname;
+	const RELAY = repoPath(import.meta.url, "apps/relay/");
 
 	it("holds the schedule and queue consumers the relay's Bindle declares", async () => {
 		expect(await relayPlatformDrift(RELAY)).toEqual([]);

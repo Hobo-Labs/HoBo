@@ -9,6 +9,13 @@ position orders a catch-up read and is not part of the stored event. A page
 holds exactly the account's events; its `more` and `truncated` say when the
 page was full and the account has events after it, or older than it.
 
+`Configuration` holds accounts and repository connections and never a
+credential. Its definitions are closed, so a field they do not declare (a
+`token` on an account, a `privateKey` on a connection, a `webhookSecret` beside
+them) is refused, and an offer's `sourceUrl` carries no userinfo. The
+`configuration-*credential` fixtures under `fixtures/invalid` pin each case.
+Credentials come from the owner's secret store.
+
 Lease prices, runner labels and free-allocation validity are pinned when capacity
 is reserved. Recovery of an uncertain relay lease uses the runner label observed
 on its GitHub host job. When that evidence is unavailable the label stays unknown.

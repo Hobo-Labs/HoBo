@@ -1,6 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bindle } from "@hobo/bindles";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createAlchemyIacProvider,
@@ -13,11 +18,6 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
 import {
 	makeScenario,
 	perUnitCharge,
