@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
 	collectStream,
 	parseRegisteredDefinitions,
@@ -13,6 +12,7 @@ import {
 	defineProvider,
 	PROVIDER_MANIFEST_SCHEMA,
 } from "@hobo/manifest-provider";
+import { repoPath } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import { REGISTRY_STREAM } from "../src/add-command.js";
@@ -27,11 +27,9 @@ import {
 // `hobo registry add <manifest>` registers a provider described by a
 // hobo.provider-manifest/v1 data file — no provider package involved.
 
-const MANIFEST = fileURLToPath(
-	new URL(
-		"../../../packages/internal/manifest/provider/examples/acme-cloud.provider.yaml",
-		import.meta.url,
-	),
+const MANIFEST = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/provider/examples/acme-cloud.provider.yaml",
 );
 
 let openStores: RuntimeLocalEventStore[] = [];

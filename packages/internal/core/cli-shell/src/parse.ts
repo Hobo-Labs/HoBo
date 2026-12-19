@@ -511,7 +511,17 @@ const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
 	[
 		"--home",
 		{
-			verbs: ["doctor", "dev", "up", "claim", "login", "serve"],
+			verbs: [
+				"doctor",
+				"dev",
+				"up",
+				"claim",
+				"login",
+				"serve",
+				"connection",
+				"offer",
+				"broker",
+			],
 			key: "home",
 			value: true,
 		},
