@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+curl -fsSL -o /tmp/tool.tar.gz "https://example.invalid/tool.tar.gz"
+tar -xzf /tmp/tool.tar.gz -C "$HOME/.local/bin"

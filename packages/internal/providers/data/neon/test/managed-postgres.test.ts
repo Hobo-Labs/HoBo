@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
 	createClaimableOperationKeyDeriver,
 	type HttpTransport,
@@ -5,8 +7,14 @@ import {
 	type ResourceMutationJournal,
 } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
-import { isJsonObject } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createNeonManagedPostgresCandidate,
 	createNeonManagedPostgresResolver,
@@ -20,6 +28,42 @@ import {
 
 const NOW = 1_795_000_000_000;
 const ORG = "org-shiny-bar-70268179";
+const MANAGEMENT_PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-neon-management.pact.json", import.meta.url),
+);
+const MANAGEMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(MANAGEMENT_PACT_PATH, "utf8")),
+	MANAGEMENT_PACT_PATH,
+);
+const LIST_PROJECTS = `GET /api/v2/projects?org_id=${ORG}&limit=100`;
+const CREATE_PROJECT = "POST /api/v2/projects";
+const PROJECT_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "created",
+	creates: [CREATE_PROJECT],
+	answers: {
+		absent: {
+			[LIST_PROJECTS]: "list the projects of an organization that has none",
+		},
+		created: {
+			[LIST_PROJECTS]:
+				"list the projects of an organization that owns the created project",
+		},
+	},
+	transitions: { [CREATE_PROJECT]: "created" },
+};
+const RECORDED_ENDPOINT_HOSTS = [
+	"ep-ready.us-east-1.aws.neon.tech",
+	"ep-second.us-east-1.aws.neon.tech",
+];
+const worlds: PactWorld[] = [];
+
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
 const limits = {
 	activeTimeSeconds: 100_000,
 	computeTimeSeconds: 90_000,
@@ -47,9 +91,12 @@ function fixture() {
 	const claims = new Map<string, State>(),
 		records = new Map<string, NeonManagedProjectIdentity>(),
 		secrets = new Map<string, string>();
-	let project: JsonObject | undefined;
-	let posts = 0,
-		secretWrites = 0,
+	const world = pactBackedTransport(MANAGEMENT_PACT, {
+		lifecycle: PROJECT_LIFECYCLE,
+	});
+	worlds.push(world);
+	let tamperProject: ((project: JsonObject) => JsonObject) | undefined;
+	let secretWrites = 0,
 		probes = 0,
 		loseResponse = false,
 		failCreateAck = false,
@@ -143,94 +190,77 @@ function fixture() {
 		clock: () => NOW,
 		async probeSession(input) {
 			probes++;
-			expect(input.host).toBe("ep-ready.us-east-1.aws.neon.tech");
+			expect(RECORDED_ENDPOINT_HOSTS).toContain(input.host);
 			expect(input.database).toBe("hobo_journal");
 		},
 	};
-	const response = (status: number, value: JsonObject) => ({
-		status,
-		headers: {},
-		body: JSON.stringify(value),
-	});
+	const recordedObject = (value: JsonObject, key: string): JsonObject => {
+		const field = Object.hasOwn(value, key) ? value[key] : undefined;
+		if (!isJsonObject(field))
+			throw new Error(`the Neon pact records no object at ${key}`);
+		return field;
+	};
+	const recordedProjects = (value: JsonObject): JsonObject[] => {
+		const rows = value.projects;
+		if (!isJsonArray(rows) || !rows.every(isJsonObject))
+			throw new Error("the Neon pact records no project list");
+		return rows;
+	};
+	const editRecordedBody = (
+		body: string,
+		edit: (value: JsonObject) => JsonObject,
+	): string => JSON.stringify(edit(parseJsonObject(body)));
 	const transport: HttpTransport = async (call) => {
-		const url = new URL(call.url),
-			path = url.pathname;
-		if (call.method === "GET" && path === `/api/v2/organizations/${ORG}`)
-			return response(200, { id: ORG, plan: "free" });
-		if (call.method === "GET" && path === "/api/v2/projects")
-			return response(200, {
-				projects: project ? [project] : [],
-				pagination: {},
-			});
-		if (call.method === "POST" && path === "/api/v2/projects") {
-			posts++;
-			if (!call.body) throw new Error("missing body");
-			const body = parseJsonObject(call.body);
-			if (!isJsonObject(body.project)) throw new Error("missing project");
-			project = {
-				...body.project,
-				id: "careful-river-12345678",
-				owner_id: ORG,
+		const answered = await world.transport(call);
+		const path = new URL(call.url).pathname;
+		if (call.method === "POST" && loseResponse)
+			throw new Error("connection dropped");
+		if (path === "/api/v2/projects" && call.method === "GET" && tamperProject) {
+			const edit = tamperProject;
+			return {
+				...answered,
+				body: editRecordedBody(answered.body, (value) => ({
+					...value,
+					projects: recordedProjects(value).map(edit),
+				})),
 			};
-			if (loseResponse) throw new Error("connection dropped");
-			return response(201, {
-				project,
-				branch: {
-					id: "br-main-123",
-					project_id: project.id,
-					name: "main",
-					default: true,
-				},
-				endpoints: [
-					{
-						id: "ep-ready",
-						project_id: project.id,
-						branch_id: "br-main-123",
-						type: "read_write",
-					},
-				],
-			});
 		}
-		if (!project) return response(404, {});
 		if (path === "/api/v2/projects/careful-river-12345678") {
-			const current = badQuota
-				? { ...project, settings: { quota: {} } }
-				: project;
-			return response(200, { project: current });
+			return {
+				...answered,
+				body: editRecordedBody(answered.body, (value) => {
+					const recorded = recordedObject(value, "project");
+					const edited = tamperProject ? tamperProject(recorded) : recorded;
+					return {
+						project: badQuota
+							? {
+									...edited,
+									settings: {
+										...recordedObject(edited, "settings"),
+										quota: {},
+									},
+								}
+							: edited,
+					};
+				}),
+			};
 		}
-		if (path.endsWith("/branches/br-main-123"))
-			return response(200, {
-				branch: {
-					id: "br-main-123",
-					project_id: project.id,
-					name: "main",
-					default: true,
-				},
-			});
-		if (path.endsWith("/endpoints/ep-ready"))
-			return response(200, {
-				endpoint: {
-					id: "ep-ready",
-					project_id: project.id,
-					branch_id: "br-main-123",
-					type: "read_write",
-					region_id: "aws-us-east-1",
-					autoscaling_limit_min_cu: 0.25,
-					autoscaling_limit_max_cu: 0.25,
-					suspend_timeout_seconds: 300,
-					disabled: false,
-					host: "ep-ready.us-east-1.aws.neon.tech",
-				},
-			});
-		if (path.endsWith("/databases/hobo_journal"))
-			return response(200, {
-				database: { name: "hobo_journal", owner_name: "hobo_journal_owner" },
-			});
-		if (path.endsWith("/connection_uri"))
-			return response(200, {
-				uri: `postgresql://hobo_journal_owner:fake-value@${badHost ? "evil.example" : "ep-ready.us-east-1.aws.neon.tech"}/hobo_journal?sslmode=require&channel_binding=require${unsafeParameter ? "&host=evil.example" : ""}`,
-			});
-		throw new Error(`unexpected provider path ${path}`);
+		if (path.endsWith("/connection_uri") && (badHost || unsafeParameter)) {
+			return {
+				...answered,
+				body: editRecordedBody(answered.body, (value) => {
+					let uri = String(value.uri);
+					if (badHost)
+						uri = uri.replace(
+							"ep-ready.us-east-1.aws.neon.tech",
+							"evil.example",
+						);
+					if (unsafeParameter) uri = `${uri}&host=evil.example`;
+					return { uri };
+				}),
+			};
+		}
+		return answered;
 	};
 	return {
 		options,
@@ -238,7 +268,7 @@ function fixture() {
 		claims,
 		records,
 		secrets,
-		stats: () => ({ posts, secretWrites, probes }),
+		stats: () => ({ posts: world.countCreates(), secretWrites, probes }),
 		loseResponse: () => {
 			loseResponse = true;
 		},
@@ -255,13 +285,10 @@ function fixture() {
 			unsafeParameter = true;
 		},
 		omitOrganizationId: () => {
-			if (!project) throw new Error("missing project");
-			const { org_id: _, ...other } = project;
-			project = other;
+			tamperProject = ({ org_id: _, ...other }) => other;
 		},
 		changeOwner: () => {
-			if (!project) throw new Error("missing project");
-			project = { ...project, owner_id: "org-foreign" };
+			tamperProject = (recorded) => ({ ...recorded, owner_id: "org-foreign" });
 		},
 	};
 }

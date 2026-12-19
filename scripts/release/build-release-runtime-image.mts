@@ -99,15 +99,11 @@ export function ensureReleaseRuntimeImage(
 			"docker",
 			[
 				"build",
-				"-f",
-				join(root, RELEASE_RUNTIME_DIR, "Dockerfile"),
+				`--file=${join(root, RELEASE_RUNTIME_DIR, "Dockerfile")}`,
 				...(base === "carrier" ? ["--target", "carrier"] : []),
-				"-t",
-				tag,
-				"-t",
-				base === "carrier"
-					? RELEASE_CARRIER_LOCAL_TAG
-					: RELEASE_RUNTIME_LOCAL_TAG,
+				`--tag=${tag}`,
+				`--tag=${base === "carrier" ? RELEASE_CARRIER_LOCAL_TAG : RELEASE_RUNTIME_LOCAL_TAG}`,
+				"--",
 				context,
 			],
 			{ stdio: "inherit" },

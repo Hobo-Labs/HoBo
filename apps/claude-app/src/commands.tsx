@@ -114,6 +114,7 @@ function VerbDetail({
 	sample,
 	run,
 	onRun,
+	reveal,
 }: Readonly<{
 	verb: VerbEntry;
 	caller: CommandCaller;
@@ -121,7 +122,12 @@ function VerbDetail({
 	sample: Sampler | null;
 	run: Run | undefined;
 	onRun: (run: Run) => void;
+	reveal: boolean;
 }>) {
+	const detail = useRef<HTMLElement>(null);
+	useEffect(() => {
+		if (reveal) detail.current?.scrollIntoView?.({ block: "nearest" });
+	}, [reveal]);
 	const [argsText, setArgsText] = useState("");
 	const [confirming, setConfirming] = useState(false);
 	const controller = useRef<AbortController | null>(null);
@@ -145,7 +151,7 @@ function VerbDetail({
 		else start();
 	};
 	return (
-		<section data-slot="verb-detail" aria-labelledby="verb-title">
+		<section data-slot="verb-detail" aria-labelledby="verb-title" ref={detail}>
 			<header data-slot="verb-head">
 				<h2 id="verb-title">
 					<code>hobo {verb.name}</code>
@@ -321,21 +327,37 @@ function ProjectBar({
 	);
 }
 
+export type CommandFocus = Readonly<{ verb: string }>;
+
 export function Commands({
 	caller,
 	verbs,
 	sample = null,
 	access = null,
+	focus = null,
 }: Readonly<{
 	caller: CommandCaller;
 	verbs: readonly VerbEntry[];
 	sample?: Sampler | null;
 	access?: SettingsAccess | null;
+	focus?: CommandFocus | null;
 }>) {
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState(
 		verbs.find((verb) => verb.name === "doctor")?.name ?? verbs[0]?.name,
 	);
+	const [picked, setPicked] = useState(false);
+	const pick = (name: string) => {
+		setSelected(name);
+		setPicked(true);
+	};
+	useEffect(() => {
+		if (focus && verbs.some((verb) => verb.name === focus.verb)) {
+			setQuery("");
+			setSelected(focus.verb);
+			setPicked(true);
+		}
+	}, [focus, verbs]);
 	const [settings, setSettings] = useState(EMPTY_SETTINGS);
 	const [saving, setSaving] = useState("");
 	const [runs, setRuns] = useState<ReadonlyMap<string, Run>>(new Map());
@@ -381,7 +403,7 @@ export function Commands({
 										<button
 											type="button"
 											aria-current={entry.name === selected || undefined}
-											onClick={() => setSelected(entry.name)}
+											onClick={() => pick(entry.name)}
 										>
 											<code>{entry.name}</code>
 											<span>{entry.summary}</span>
@@ -403,6 +425,7 @@ export function Commands({
 						onRun={(run) =>
 							setRuns((current) => new Map(current).set(run.verb, run))
 						}
+						reveal={picked}
 					/>
 				) : null}
 			</div>
