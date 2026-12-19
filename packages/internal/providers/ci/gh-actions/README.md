@@ -757,7 +757,13 @@ and becomes unavailable during drain. A dispatch or runner claim that a crash
 interrupted is marked uncertain by the worker tick once it is two minutes old,
 never retried.
 External provider execution is verified by the separate runner acceptance path.
-A failed or hanging readiness probe cannot keep admissions open indefinitely.
+A failed or hanging readiness probe cannot keep admissions open indefinitely:
+readiness lasts until a deadline the last probe set, one probe interval after it.
+Stamps read back from disk follow `isFresh` from `@hobo/core/freshness`: the
+pnpm store prune stamp and a job's recorded OOM count only while they are
+younger than their window and not dated after the worker's clock, so a
+future-dated stamp neither blocks pruning nor pins a job's memory reservation
+to its full class forever, and a stamp exactly one window old has expired.
 Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
@@ -775,6 +781,12 @@ files or secret manager:
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
+
+The service answers through `guardLoopbackRequests` from `@hobo/core/loopback`.
+It accepts a loopback `Host` on its own port or the host of its public origin,
+and an `Origin` that is absent or matches that host. Any other `Host` gets 421
+and any other `Origin` gets 403. A proxy in front of a non-loopback listen
+address must preserve the public `Host`.
 
 The control-token file uses generated `@hobo/ci-core` protobuf JSON:
 

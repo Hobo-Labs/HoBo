@@ -88,7 +88,7 @@ describe("one-time action store", () => {
 				audience: "cloudflare-account-claim",
 				now: Number.NaN,
 			}),
-		).rejects.toThrow(RangeError);
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
 	});
 
 	it("rejects an expired action", async () => {
