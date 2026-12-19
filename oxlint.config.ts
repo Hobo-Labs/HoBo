@@ -138,5 +138,24 @@ export default defineConfig({
 				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},
 		},
+		{
+			files: ["apps/cli/src/**"],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "error",
+			},
+		},
+		{
+			files: [
+				"apps/cli/src/deployment-records-adapter.ts",
+				"apps/cli/src/local-deployment.ts",
+				"apps/cli/src/embedded-execution-yard.ts",
+				"apps/cli/src/import-command.ts",
+				"apps/cli/src/claim-command.ts",
+				"apps/cli/src/erase-command.ts",
+			],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "off",
+			},
+		},
 	],
 });
