@@ -23,7 +23,7 @@
 			"response": {
 				"status": 200,
 				"headers": { "content-type": "text/xml" },
-				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>web.example.com.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>funnel.ts.net.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets></ListResourceRecordSetsResponse>"
+				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>web.example.com.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>funnel.ts.net.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
 			}
 		},
 		{
@@ -34,7 +34,20 @@
 			},
 			"response": {
 				"status": 403,
-				"body": "AccessDenied"
+				"headers": { "content-type": "text/xml" },
+				"body": "<?xml version=\"1.0\"?>\n<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User: arn:aws:iam::000000000000:user/fixture is not authorized to perform: route53:ListResourceRecordSets on resource: arn:aws:route53:::hostedzone/ZFORBIDDEN</Message></Error><RequestId>00000000-0000-0000-0000-000000000000</RequestId></ErrorResponse>"
+			}
+		},
+		{
+			"description": "change resource record sets forbidden",
+			"request": {
+				"method": "POST",
+				"path": "/2013-04-01/hostedzone/ZFORBIDDEN/rrset/"
+			},
+			"response": {
+				"status": 403,
+				"headers": { "content-type": "text/xml" },
+				"body": "<?xml version=\"1.0\"?>\n<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User: arn:aws:iam::000000000000:user/fixture is not authorized to perform: route53:ChangeResourceRecordSets on resource: arn:aws:route53:::hostedzone/ZFORBIDDEN</Message></Error><RequestId>00000000-0000-0000-0000-000000000000</RequestId></ErrorResponse>"
 			}
 		}
 	],

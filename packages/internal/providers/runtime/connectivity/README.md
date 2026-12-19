@@ -274,6 +274,14 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
+
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
 
 ## Next-step surfaces (landed)
 
@@ -352,6 +360,19 @@ const invoice = billing.closePeriod({
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
 | Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
+
+## Rego-lite decisions
+
+`evaluateRegoLite` decides through `decideRegoLite`, which combines rules with
+`conjunction` from `@hobo/core/decision`. A matching deny rule wins over any
+allow rule wherever it sits, a deny rule whose match cannot be decided (an
+untagged environment, for example) keeps the result from allowing, and an
+allow needs at least one allow rule to match or `default: "allow"`. An empty
+action, kind or tag list matches nothing. `parseRegoLiteDocument` throws on a
+malformed or unknown predicate, a non-string or empty list, or a bad
+`default` instead of dropping it. A cross-env grant in
+`renderEnvIsolationTailscaleAcl` lets only nodes holding the grant tag reach
+the target environment.
 
 ## Residual / operational follow-ons
 

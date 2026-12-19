@@ -245,6 +245,19 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(acl.schemaVersion).toContain("tailscale-acl");
 		expect(acl.acls.length).toBeGreaterThan(5);
 		expect(acl.tagOwners["tag:env-production"]).toBeDefined();
+		const grants = acl.acls.filter((entry) =>
+			entry.src.includes("tag:grant-dev-to-stage"),
+		);
+		expect(grants.map((entry) => entry.src)).toEqual([
+			["tag:grant-dev-to-stage"],
+		]);
+		expect(
+			acl.acls.filter(
+				(entry) =>
+					entry.src.includes("tag:env-development") &&
+					entry.dst.includes("tag:env-staging:*"),
+			),
+		).toEqual([]);
 		expect(acl.notes.some((n) => n.includes("ElevatedAccessCapability"))).toBe(
 			true,
 		);
