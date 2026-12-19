@@ -13,6 +13,8 @@ const RUNNER_ORDER_SOURCE = new URL(
 const ALLOWED = new Set([
 	"@bufbuild/protobuf",
 	"@hobo/ci-core",
+	"@hobo/core/input",
+	"@hobo/core/input-schemas",
 	"@hobo/ci-core/runner-order",
 	"zod",
 	"node:buffer",
