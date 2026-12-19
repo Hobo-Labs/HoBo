@@ -62,3 +62,7 @@ The portable plugin mirror check uses the same parser and HoBo-owned
 frontmatter rules as the repository skill gate. The package agent docs
 describe canonical CLI and MCP operations. The website `llms.txt` and
 `llms-full.txt` index public documentation pages.
+
+The conformance tests read the repository's own `.agents/skills` tree through
+`repoPath` from [`@hobo/repo-root`](../repo-root), so they find it wherever the
+package lives.

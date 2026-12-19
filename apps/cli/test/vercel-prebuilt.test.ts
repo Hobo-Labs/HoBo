@@ -92,6 +92,7 @@ function staged(
 function recordingRunner(
 	exitCodes: Readonly<Record<string, number>> = {},
 	onDeploy?: () => void,
+	printed = `${staged().url}\n`,
 ) {
 	const runs: { args: readonly string[]; cwd: string }[] = [];
 	const run: VercelBuildRunner = async (args, options) => {
@@ -100,7 +101,7 @@ function recordingRunner(
 		if (args[0] === "deploy" && code === 0) onDeploy?.();
 		return {
 			code,
-			stdout: "",
+			stdout: args[0] === "deploy" ? printed : "",
 			stderr: code === 0 ? "" : `${args[0]} exploded\nline two`,
 		};
 	};
@@ -181,6 +182,69 @@ describe("staging a Freight's build", () => {
 		});
 		expect(result.ok ? "" : result.message).toContain("build exploded");
 		expect(runner.runs.map((r) => r.args[0])).toEqual(["pull", "build"]);
+	});
+
+	it("takes the build at the URL vercel deploy printed, not a newer build staged for the same Freight elsewhere", async () => {
+		const elsewhere = staged({
+			id: "dpl_elsewhere",
+			url: "https://hobo-ci-elsewhere.vercel.app",
+			createdAt: 3,
+		});
+		const state = { deployments: [elsewhere] };
+		const { client } = fakeClient(state);
+		const runner = recordingRunner({}, () => state.deployments.push(staged()));
+		const result = await stageVercelBuild({
+			run: runner.run,
+			client,
+			project: "hobo-ci",
+			cwd: "/repo",
+			head: SHA,
+			freightId: FREIGHT,
+			sha: SHA,
+			emit: () => {},
+		});
+		expect(result).toEqual({ ok: true, deployment: staged() });
+	});
+
+	it("fails when vercel deploy prints no deployment URL, whatever builds the Freight has", async () => {
+		const { client } = fakeClient({ deployments: [staged()] });
+		const result = await stageVercelBuild({
+			run: recordingRunner({}, undefined, "").run,
+			client,
+			project: "hobo-ci",
+			cwd: "/repo",
+			head: SHA,
+			freightId: FREIGHT,
+			sha: SHA,
+			emit: () => {},
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+		});
+	});
+
+	it("fails when the build at the printed URL names another Freight or commit", async () => {
+		for (const meta of [
+			{ hoboFreight: "frt_other", hoboSha: SHA },
+			{ hoboFreight: FREIGHT, hoboSha: "f".repeat(40) },
+		]) {
+			const { client } = fakeClient({ deployments: [staged({ meta })] });
+			const result = await stageVercelBuild({
+				run: recordingRunner().run,
+				client,
+				project: "hobo-ci",
+				cwd: "/repo",
+				head: SHA,
+				freightId: FREIGHT,
+				sha: SHA,
+				emit: () => {},
+			});
+			expect(result).toMatchObject({
+				ok: false,
+				code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+			});
+		}
 	});
 
 	it("fails when the upload reports success but no build carries the Freight", async () => {
@@ -360,7 +424,11 @@ describe("the staging checkout's Vercel output", () => {
 					await new Promise((resolve) => setTimeout(resolve, 20));
 					built.push(existsSync(file) ? readFileSync(file, "utf8") : "missing");
 				}
-				return { code: 0, stdout: "", stderr: "" };
+				return {
+					code: 0,
+					stdout: args[0] === "deploy" ? staged().url : "",
+					stderr: "",
+				};
 			};
 			return stageVercelBuild({
 				run,

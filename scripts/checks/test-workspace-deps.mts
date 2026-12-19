@@ -148,7 +148,8 @@ function trackedFiles(root: string):
 	| undefined {
 	try {
 		const git = (cwd: string, args: string[]) =>
-			execFileSync("git", ["-C", cwd, ...args], {
+			execFileSync("git", args, {
+				cwd,
 				encoding: "utf8",
 				maxBuffer: GIT_OUTPUT_MAX_BUFFER,
 				env: gitEnvironment(),

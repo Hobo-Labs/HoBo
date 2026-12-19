@@ -29,6 +29,7 @@
     "@hobo/runtime-wit": "workspace:*"
   },
   "devDependencies": {
+    "@hobo/repo-root": "workspace:*",
     "@types/node": "^22.15.29",
     "effect": "4.2.1",
     "vitest": "^5.1.2"
