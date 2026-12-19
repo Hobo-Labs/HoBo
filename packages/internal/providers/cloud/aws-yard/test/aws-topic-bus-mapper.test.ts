@@ -1,4 +1,5 @@
 import { Table } from "@alchemy.run/aws/DynamoDB";
+import { bindle } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -7,7 +8,6 @@ import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	awsDynamoDurableTopicBusesMappers,
 	awsDynamoDurableTopicBusMappers,
