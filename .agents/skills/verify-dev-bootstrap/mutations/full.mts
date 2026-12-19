@@ -52,6 +52,15 @@ const cases: readonly (readonly [
 		]
 	],
 	[
+		"installer digest",
+		[
+			[
+				"printf '%s  %s\\n' \"$checksum\" \"$script\" | sha256sum --check --status &&",
+				"true &&"
+			]
+		]
+	],
+	[
 		"existing executable",
 		[
 			[
@@ -72,6 +81,8 @@ function makeScratch(root: string): void {
 		"scripts/test/mise-install-retry.test.ts",
 		"mise.toml",
 		"mise.lock",
+		".github/actions/ci-runner-preflight/mise-installer.sha256",
+		"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
 		"AGENTS.md",
 		"CLAUDE.md",
 	]) {
