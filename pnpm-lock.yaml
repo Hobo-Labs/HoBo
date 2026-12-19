@@ -1897,6 +1897,9 @@ importers:
         specifier: workspace:*
         version: link:../../manifest/request
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
