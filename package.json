@@ -154,6 +154,7 @@
 		"@bufbuild/protoc-gen-es": "2.17.0",
 		"@changesets/cli": "^2.31.0",
 		"@cucumber/cucumber": "^13.0.0",
+		"@hobo/model-check": "workspace:*",
 		"@oxlint/plugins": "1.98.0",
 		"@stryker-mutator/api": "^10.1.1",
 		"@stryker-mutator/core": "^10.1.1",

@@ -50,6 +50,7 @@
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@tanstack/oracles": "^0.0.1",

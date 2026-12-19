@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-bindle-runtime-model-'));
 const names=['CheckOci','CheckWasm','NoInventOci','NoInventWasm','PreserveDeclared','PreserveMixed'];
 const cases=[['CheckOci','RequiredOci'],['CheckWasm','RequiredWasm'],['NoInventOci','NoUnneededOci'],['NoInventWasm','NoUnneededWasm'],['PreserveDeclared','DeclaredPreserved'],['PreserveMixed','RequiredWasm']];

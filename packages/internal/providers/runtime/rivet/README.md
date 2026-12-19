@@ -258,7 +258,7 @@ receipt and state-size exhaustion, batch rollback, clocks, authorization,
 storage isolation, host fencing or progress under persistent saturation.
 Run it from the repository root with
 `node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
-it checks the model with tla-next through `scripts/lib/model-check.mts`, with no JVM.
+it checks the model with tla-next through `@hobo/model-check`, with no JVM.
 
 The test-only `durable-topic-conformance` harness adapts host-supplied process,
 clock, fault and ownership controls to the generic durable-messaging suite. It
