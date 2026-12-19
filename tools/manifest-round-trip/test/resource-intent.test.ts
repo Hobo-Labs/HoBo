@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { parseCapabilityRequirement } from "@hobo/manifest-capability";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (relative: string): string =>
-	readFileSync(`${REPO_ROOT}${relative}`, "utf8");
+	readFileSync(repoPath(import.meta.url, relative), "utf8");
 
 function protoFields(source: string, message: string): readonly string[] {
 	const opener = new RegExp(`\\bmessage\\s+${message}\\s*\\{`, "u");
