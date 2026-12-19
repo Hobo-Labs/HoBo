@@ -359,6 +359,17 @@ body {
 	margin: 0;
 }
 
+[data-slot="composer-problems"] summary {
+	cursor: pointer;
+	color: var(--ui-muted-foreground);
+}
+
+[data-slot="composer-problems"] ul {
+	margin: 0.5rem 0 0;
+	overflow-wrap: anywhere;
+	color: var(--ui-muted-foreground);
+}
+
 [data-slot="dashboard-actions"] {
 	display: flex;
 	flex-wrap: wrap;
