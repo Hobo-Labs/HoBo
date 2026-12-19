@@ -33,8 +33,21 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: relay
-          image: hobo-ci-relay:local
+          image: ghcr.io/hobo-labs/hobo/hobo-cli:candidate
           imagePullPolicy: IfNotPresent
+          command: ["hobo", "ci", "serve"]
+          args:
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8787"
+            - --origin
+            - $(HOBO_CI_PUBLIC_URL)
+            - --db
+            - /var/lib/hobo-ci/relay.sqlite
+            - --home
+            - /home/hobo/.hobo
+          workingDir: /srv/hobo-ci
           ports:
             - {name: http, containerPort: 8787}
           resources:
@@ -45,19 +58,11 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           env:
-            - {name: HOBO_CI_HOST, value: 0.0.0.0}
-            - {name: HOBO_CI_PORT, value: "8787"}
-            - {name: HOBO_CI_DB, value: /var/lib/hobo-ci/relay.sqlite}
-            - {name: HOBO_CI_CONFIG, value: /etc/hobo-ci/config.json}
+            - {name: HOBO_HOME, value: /home/hobo/.hobo}
+            - {name: XDG_CONFIG_HOME, value: /home/hobo/.hobo/config}
             - name: HOBO_CI_PUBLIC_URL
               valueFrom:
                 configMapKeyRef: {name: hobo-ci-config, key: public-url}
-            - name: HOBO_CI_GITHUB_APP_ID
-              valueFrom:
-                secretKeyRef: {name: hobo-ci-secrets, key: app-id}
-            - {name: HOBO_CI_GITHUB_APP_KEY_FILE, value: /run/secrets/github-app-key.pem}
-            - {name: HOBO_CI_WEBHOOK_SECRET_FILE, value: /run/secrets/webhook-secret}
-            - {name: HOBO_CI_CONTROL_TOKENS_FILE, value: /run/secrets/control-tokens.json}
           startupProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 2
@@ -69,9 +74,9 @@ spec:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 15
           volumeMounts:
-            - {name: data, mountPath: /var/lib/hobo-ci}
-            - {name: config, mountPath: /etc/hobo-ci, readOnly: true}
-            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: data, mountPath: /var/lib/hobo-ci, subPath: relay}
+            - {name: data, mountPath: /home/hobo/.hobo, subPath: home}
+            - {name: config, mountPath: /srv/hobo-ci/.hobo, readOnly: true}
             - {name: temporary, mountPath: /tmp}
       volumes:
         - name: data
@@ -80,15 +85,7 @@ spec:
           configMap:
             name: hobo-ci-config
             items:
-              - {key: config.json, path: config.json}
-        - name: secrets
-          secret:
-            secretName: hobo-ci-secrets
-            defaultMode: 288 # 0440, written in decimal for YAML 1.1/1.2 parity.
-            items:
-              - {key: private-key.pem, path: github-app-key.pem}
-              - {key: webhook-secret, path: webhook-secret}
-              - {key: control-tokens.json, path: control-tokens.json}
+              - {key: ci.json, path: ci.json}
         - name: temporary
           emptyDir: {medium: Memory, sizeLimit: 16Mi}
 ---
