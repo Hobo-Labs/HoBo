@@ -227,7 +227,8 @@ past it works on **derived domain types** that cannot hold the rejected case:
   read. Hosts are compared by equality
   (`create-db.prisma.io`, `db.prisma.io`), so a prefix lookalike is rejected,
   and the connection string leaves the parser as a `SecretRef` plus a non-secret
-  endpoint inside one function scope.
+  endpoint inside one function scope. Its query parameters are collected in a
+  `Map` and returned through `Object.fromEntries`, so a `__proto__` parameter stays data.
 - `compilePrismaProvision` produces a `PrismaProvisionOperation` whose argv is
   already reviewed: the region is required, the version is pinned, and no
   element needs quoting. The executor takes that parsed operation, not a set of
