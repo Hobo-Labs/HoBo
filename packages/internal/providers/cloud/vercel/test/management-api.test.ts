@@ -2,7 +2,10 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOneTimeActionStore } from "@hobo/claims";
+import {
+	createOwnedOneTimeActionStore,
+	createOwnerAuthority,
+} from "@hobo/claims";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
@@ -559,7 +562,17 @@ describe("the claim action stays in custody", () => {
 				Buffer.from(plaintext, "utf8").toString("base64"),
 			open: (sealed: string) => Buffer.from(sealed, "base64").toString("utf8"),
 		};
-		const store = createOneTimeActionStore(cipher);
+		const owners = createOwnerAuthority();
+		const principal = (subject: string) =>
+			owners.issue({
+				subject,
+				tenant: "tenant-1",
+				namespace: PROJECT_ID,
+				scope: [],
+				expiresAt: "2026-08-09T12:00:00.000Z",
+			});
+		const owner = principal("owner:ada");
+		const store = createOwnedOneTimeActionStore(cipher, { identity: owners });
 		const code = new SecretValue(
 			parseSecretRef("hobo-token://vercel/project-transfer/example"),
 			"FAKE-00000000-0000-4000-8000-000000000000",
@@ -579,19 +592,23 @@ describe("the claim action stays in custody", () => {
 			store,
 			actionId: "ota-1",
 			claimAction: action,
-			tenantId: "tenant-1",
-			projectId: PROJECT_ID,
-			sessionId: "session-1",
+			owner,
 			issuedAt,
 		});
 		expect(stored.deadline).toBe(issuedAt + 24 * 60 * 60 * 1000);
 		expect(stored.redactedRef).not.toContain("FAKE-00000000");
 
+		await expect(
+			store.redeem({
+				id: "ota-1",
+				principal: principal("owner:bob"),
+				audience: "human-owner",
+				now: issuedAt + 500,
+			}),
+		).rejects.toThrow(/not available/u);
 		const redeemed = await store.redeem({
 			id: "ota-1",
-			tenantId: "tenant-1",
-			projectId: PROJECT_ID,
-			sessionId: "session-1",
+			principal: owner,
 			audience: "human-owner",
 			now: issuedAt + 1000,
 		});
@@ -599,9 +616,7 @@ describe("the claim action stays in custody", () => {
 		await expect(
 			store.redeem({
 				id: "ota-1",
-				tenantId: "tenant-1",
-				projectId: PROJECT_ID,
-				sessionId: "session-1",
+				principal: owner,
 				audience: "human-owner",
 				now: issuedAt + 2000,
 			}),

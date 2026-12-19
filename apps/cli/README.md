@@ -232,7 +232,9 @@ setting alone cannot secure a server against clients that it does not manage.
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
-browser. The link and code appear together on stderr. With `--json`, stdout
+browser. The link and code appear together on stderr; on a terminal the CLI
+also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
+sign-in and GitHub App setup use. With `--json`, stdout
 contains the final result. The pending command continues once after
 approval. The relay session and its credentials live in the current process
 and end on close or expiry. A separate invocation will need its own approval.
@@ -503,6 +505,9 @@ Local deployment operations use an OS-released SQLite lock, so an interrupted
 or killed CLI cannot leave a permanent lock that blocks subsequent launches.
 An application probe returning a server error rejects deployment and closes
 the worker before a receipt or control token is persisted.
+`up` hands the worker its control token on an inherited pipe (file descriptor
+3), written once and closed by both sides; the token is never in the worker's
+environment, so nothing the worker starts inherits it.
 Auth.md credential lifecycle operations serialize local reads, remote key
 changes, and persistence under the same kind of lock; simultaneous rotations or
 deployment associations cannot overwrite newer credential state.
@@ -534,6 +539,7 @@ Infrastructure claim gates further agent management on the required key rotation
 revocation refuses further token exchange and placement. Credentials stay in
 owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
 self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable
@@ -584,8 +590,9 @@ public origin.
 
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
-local loop. Omit the profile to use the base shell. This opt-in requires
-the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+local loop. Omit the profile to use the base shell. The profile reaches
+devenv bound as `--profile=<name>`, so a name that starts with `-` stays the
+profile. This opt-in requires the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
 no Nix installation. The local Yard still runs the project and reports its
 existing service fidelity.
 
@@ -977,6 +984,13 @@ passes that child the token from the run's fresh vault. The target project must
 build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
+
+A `--build prebuilt` stage identifies its build by the deployment URL that
+`vercel deploy` prints, then checks that the build carries this Freight and
+commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
+Freight, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another Freight or commit, fails with
+`HOBO_CI_DEPLOY_STAGE_FAILED`.
 
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
 protected-environment subject. Any other nonempty subject is malformed and makes the
@@ -1725,8 +1739,18 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
-| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+| `monitoring-releases` | Every deployment record: the Yard deployment from the event log, the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row) and up to 200 CD promotions from the HoBo home journal, oldest first. A live deployment is `healthy`. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions, and a rejected, rolled-back or blocked Yard deployment. |
+
+Monitoring, `hobo inspect`, `hobo inspect graph` and `hobo drift` read one
+set of deployment records (`src/deployment-records.ts`): the Yard event log,
+the local `hobo up` receipt and the CD promotions. Each reports the live
+records as `data.live` (inspect, graph and drift) or as `healthy` rows, so
+they agree on what is running. Inspect and graph also list every record in
+`data.deployments`, and a source they could not read in `data.unreadable`.
+`test/deployment-records.property.test.ts` drives `hobo up`, a Yard deploy,
+CD promotions and `hobo down` in random order and checks the views agree
+after each step.
 
 A journal that cannot be opened makes the read fail. It never answers as
 an empty page. Other tools are not served, so register this server beside

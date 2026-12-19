@@ -45,6 +45,7 @@ export default defineConfig({
 		"anti-slop/no-runtime-typeof": "error",
 		"anti-slop/no-secret-argv": "error",
 		"anti-slop/no-shape-in-symbol-names": "error",
+		"anti-slop/no-unchecked-archive-join": "error",
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
@@ -162,8 +163,28 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-fail-open-decision": "error",
+				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
+			},
+		},
+		{
+			files: ["apps/cli/src/**"],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "error",
+			},
+		},
+		{
+			files: [
+				"apps/cli/src/deployment-records-adapter.ts",
+				"apps/cli/src/local-deployment.ts",
+				"apps/cli/src/embedded-execution-yard.ts",
+				"apps/cli/src/import-command.ts",
+				"apps/cli/src/claim-command.ts",
+				"apps/cli/src/erase-command.ts",
+			],
+			rules: {
+				"anti-slop-hobo/no-direct-deployment-record-read": "off",
 			},
 		},
 	],

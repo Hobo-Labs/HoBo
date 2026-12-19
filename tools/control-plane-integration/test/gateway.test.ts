@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
@@ -15,6 +14,7 @@ import {
 import type { EventEnvelope } from "@hobo/core";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -43,11 +43,9 @@ afterEach(() => {
 function fixture(name: string): JsonValue {
 	return parseJsonValue(
 		readFileSync(
-			fileURLToPath(
-				new URL(
-					`../../../packages/internal/core/control-plane/test/fixtures/${name}`,
-					import.meta.url,
-				),
+			repoPath(
+				import.meta.url,
+				`packages/internal/core/control-plane/test/fixtures/${name}`,
 			),
 			"utf8",
 		),

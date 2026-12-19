@@ -25,3 +25,20 @@ vendored here as `github-schema.graphql.gz` from
 `pnpm contracts:github-schema` refreshes it.
 
 The AI SDK adapter checks the prompt and passes its mock model’s answers through the core resolver for every interaction in the shared resolution engine Pact. [Executable contract](resolution-engine.consumer.test.ts) · [Resolution engine Pact](../../../../ci/agent/contracts/resolution-engine.pact.json)
+
+# Model API contracts
+
+- `anthropic-messages.pact.json`: the Anthropic Messages API (`POST
+  /v1/messages`) as the Anthropic engine calls it through `@ai-sdk/anthropic`.
+  A Claude Sonnet 5.5 request carries `fallbacks: "default"` and the
+  `server-side-fallback-2026-07-01` beta header; a Claude Sonnet 4.6 request
+  carries neither.
+- `openai-compatible-chat.pact.json`: the Chat Completions endpoint of an
+  approved OpenAI-compatible server (`POST /v1/chat/completions`).
+
+Both pacts are hand-authored from the documentation URLs in their
+`metadata.sources`. No provider has verified this pact. `test/ai-sdk-engine.test.ts`
+drives the real engines through `pactBackedTransport` from `@hobo/testing-core`
+and requires every request to match a recorded interaction with no fidelity
+violation; a request that drops the documented fallback is reported as a body
+mismatch.

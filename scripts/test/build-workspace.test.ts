@@ -423,6 +423,14 @@ describe("parseArgs", () => {
 		assert.throws(() => parseArgs(["--builders", "0"]), /positive integer/u);
 		assert.throws(() => parseArgs(["--nope"]), /unknown argument/u);
 	});
+
+	it("ignores the argument separator pnpm forwards from `pnpm run build -- --filter`", () => {
+		assert.deepEqual(parseArgs(["--", "--filter", "@hobo/cli"]), {
+			packages: ["@hobo/cli"],
+			clean: false,
+			noCheck: false,
+		});
+	});
 });
 
 it("shares discovery while keeping build-only edges out of the dependency inventory", () => {

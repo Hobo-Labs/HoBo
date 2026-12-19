@@ -1,12 +1,12 @@
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
+import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	expectPricingCoverage,
 	previewMappedResources,

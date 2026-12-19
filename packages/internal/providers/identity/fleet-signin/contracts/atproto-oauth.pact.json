@@ -1,0 +1,128 @@
+{
+	"consumer": {
+		"name": "FleetAtprotoSignInProvider"
+	},
+	"provider": {
+		"name": "AtprotoAuthorizationServer"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored from the AT Protocol OAuth profile (https://atproto.com/specs/oauth), OAuth 2.0 Authorization Server Metadata (RFC 8414 section 3.2: https://www.rfc-editor.org/rfc/rfc8414#section-3.2), Pushed Authorization Requests (RFC 9126 section 2.2: https://www.rfc-editor.org/rfc/rfc9126#section-2.2) and DPoP server-provided nonces (RFC 9449 section 8: https://www.rfc-editor.org/rfc/rfc9449#section-8). Every request also carries a DPoP proof, which the client signs afresh each time, so the pact does not record it. No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "read the authorization server's metadata",
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/oauth-authorization-server",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"issuer": "https://pds.example",
+					"pushed_authorization_request_endpoint": "https://pds.example/par",
+					"authorization_endpoint": "https://pds.example/authorize",
+					"token_endpoint": "https://pds.example/token",
+					"require_pushed_authorization_requests": true,
+					"dpop_signing_alg_values_supported": [
+						"ES256"
+					],
+					"scopes_supported": [
+						"atproto",
+						"transition:generic"
+					]
+				}
+			}
+		},
+		{
+			"description": "push the authorization request",
+			"request": {
+				"method": "POST",
+				"path": "/par",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "client_id=https%3A%2F%2Fauthority.example%2Fclient-metadata.json&response_type=code&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&scope=atproto&state=state-1&code_challenge=ccccccccccccccccccccccccccccccccccccccccccc&code_challenge_method=S256"
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"request_uri": "urn:ietf:params:oauth:request_uri:abc",
+					"expires_in": 90
+				}
+			}
+		},
+		{
+			"description": "ask for a DPoP nonce before redeeming the code",
+			"providerStates": [
+				{
+					"name": "the server has issued the client no DPoP nonce"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=authorization_code&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&client_id=https%3A%2F%2Fauthority.example%2Fclient-metadata.json&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json",
+					"dpop-nonce": "n-1"
+				},
+				"body": {
+					"error": "use_dpop_nonce",
+					"error_description": "Authorization server requires nonce in DPoP proof"
+				}
+			}
+		},
+		{
+			"description": "redeem the code with a proof that carries the nonce",
+			"providerStates": [
+				{
+					"name": "the server issued the client DPoP nonce n-1"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=authorization_code&code=code-1&redirect_uri=https%3A%2F%2Fauthority.example%2Fv1%2Ffleet%2Fsignin%2Fcallback&client_id=https%3A%2F%2Fauthority.example%2Fclient-metadata.json&code_verifier=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json",
+					"dpop-nonce": "n-2"
+				},
+				"body": {
+					"access_token": "access-token-1",
+					"token_type": "DPoP",
+					"expires_in": 3600,
+					"refresh_token": "refresh-token-1",
+					"scope": "atproto",
+					"sub": "did:plc:alice"
+				}
+			}
+		}
+	]
+}

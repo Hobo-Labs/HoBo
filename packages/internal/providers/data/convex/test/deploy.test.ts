@@ -5,6 +5,7 @@ import {
 	ConvexDeployError,
 	type ConvexSpawn,
 	deployConvexApp,
+	describeConvexTarget,
 } from "../src/deploy.js";
 
 type ConvexSpawnCall = Parameters<ConvexSpawn>[0];
@@ -15,11 +16,24 @@ import {
 	WorkOsCredentialsError,
 } from "../src/workos.js";
 
+describe("describeConvexTarget", () => {
+	it("inspects deploy-key presence only", () => {
+		expect(describeConvexTarget({})).toEqual({
+			live: false,
+			missing: ["CONVEX_DEPLOY_KEY"],
+		});
+		expect(describeConvexTarget({ CONVEX_DEPLOY_KEY: "present" })).toEqual({
+			live: true,
+			missing: [],
+		});
+	});
+});
+
 describe("deployConvexApp", () => {
 	it("fails closed without deploy key or self-host pair", async () => {
-		await expect(deployConvexApp({ root: "/tmp/app" })).rejects.toBeInstanceOf(
-			ConvexDeployCredentialsError,
-		);
+		const failure = deployConvexApp({ root: "/tmp/app" });
+		await expect(failure).rejects.toBeInstanceOf(ConvexDeployCredentialsError);
+		await expect(failure).rejects.toThrow("owner://CONVEX_DEPLOY_KEY");
 	});
 
 	it("mock lane returns deterministic URL without spawn", async () => {

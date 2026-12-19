@@ -34,7 +34,7 @@ function rowTone(row: Row): Tone {
 }
 
 function headline(rows: readonly Row[]): string {
-	if (rows.length === 0) return "No observations";
+	if (rows.length === 0) return "None reported";
 	const counts = new Map<string, number>();
 	for (const row of rows)
 		counts.set(row.state, (counts.get(row.state) ?? 0) + 1);

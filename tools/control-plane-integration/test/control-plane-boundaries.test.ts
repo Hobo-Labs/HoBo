@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
@@ -28,6 +27,7 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -39,23 +39,21 @@ import { afterEach, describe, expect, it } from "vitest";
 // the ControlPlaneReferenceApp consumer of the lifted epic pacts. Each test
 // verifies our side honors the documented boundary schema.
 
-const packageRoot = dirname(fileURLToPath(import.meta.url));
 function loadPact(name: string) {
 	return JSON.parse(
 		readFileSync(
-			join(
-				packageRoot,
-				"../../../packages/internal/core/control-plane/contracts/pacts/",
-				name,
+			repoPath(
+				import.meta.url,
+				`packages/internal/core/control-plane/contracts/pacts/${name}`,
 			),
 			"utf8",
 		),
 	);
 }
 
-const fixturesDir = join(
-	packageRoot,
-	"../../../packages/internal/core/control-plane/test/fixtures",
+const fixturesDir = repoPath(
+	import.meta.url,
+	"packages/internal/core/control-plane/test/fixtures",
 );
 function helloBindle(): HoboManifest {
 	return parseManifest(
