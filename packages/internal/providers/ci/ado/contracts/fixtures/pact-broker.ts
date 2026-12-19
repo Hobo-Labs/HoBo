@@ -1,3 +1,4 @@
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	createMockProviderFromPact,
 	isRecursiveSubset,
@@ -12,6 +13,21 @@ export const adoEdgePact = parsePactDocument(edgeDocument);
 const allInteractions = [...adoPact.interactions, ...adoEdgePact.interactions];
 export const adoTarget = document.metadata.consumerFixtures.target;
 export const adoExpectedPlan = document.metadata.consumerFixtures.planDigest;
+
+export function adoOwnerCredentials(
+	material: Readonly<Record<string, string>> = { token: "fixture-pat" },
+) {
+	const calls: { ref: string; scope: string }[] = [];
+	const credentials: CredentialResolver = {
+		async resolve(ref, scope) {
+			calls.push({ ref, scope });
+			if (ref !== adoTarget.credentialRef)
+				throw new Error(`owner store has no ${ref}`);
+			return material;
+		},
+	};
+	return { credentials, calls };
+}
 
 /** Local scenario ordering over recorded interactions; never invents response payloads. */
 export function createAdoPactBroker(sequence: readonly string[]) {

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { JsonObject } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -331,7 +332,8 @@ export async function acceptReleasePlan(
 			"No active independent approval for this plan",
 			"Review the frozen plan before dispatch",
 		);
-	if (ctx.now() >= live.value.expiresAt) return stale();
+	if (compareInstants(instant(ctx.now()), instant(live.value.expiresAt)) >= 0)
+		return stale();
 	ctx.signal?.throwIfAborted();
 	const { accepted, generation } = await authority.claim(live.value, ctx);
 	if (!accepted)
