@@ -15,11 +15,7 @@ import {
 	type ResolutionEngine,
 	resolveConflicts,
 } from "@hobo/ci-agent-core/resolver";
-import {
-	createGateway,
-	type LanguageModelMiddleware,
-	wrapLanguageModel,
-} from "ai";
+import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import { createAiSdkEngine } from "../dist/ai-sdk-engine.js";
 import { parseAgentConfig } from "../dist/config.js";
 
@@ -69,7 +65,6 @@ type PricedModel = keyof typeof PRICES_PER_MILLION;
 const isPriced = (model: string | undefined): model is PricedModel =>
 	model !== undefined && Object.hasOwn(PRICES_PER_MILLION, model);
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-const VIAS = ["anthropic", "ant", "gateway"] as const;
 type Effort = (typeof EFFORTS)[number];
 const STUBS = new Set(["stub-ours", "stub-theirs"]);
 
@@ -99,7 +94,6 @@ function options() {
 		reps: Number(values.get("reps") ?? 1),
 		concurrency: Number(values.get("concurrency") ?? 4),
 		only: values.get("cases")?.split(","),
-		via: VIAS.find((via) => via === values.get("via")) ?? "anthropic",
 	};
 }
 
@@ -182,14 +176,7 @@ function claudeEngine(model: string, calls: Call[]): ResolutionEngine {
 		id: settings.variant,
 		modelName: model,
 		model: wrapLanguageModel({
-			model:
-				settings.via === "gateway"
-					? createGateway()(
-							`anthropic/${model.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`,
-						)
-					: settings.via === "ant"
-						? antSignInProvider()(model)
-						: createAnthropic()(model),
+			model: antSignInProvider()(model),
 			middleware,
 		}),
 	});

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cueBinary } from "@hobo/repo-root";
 import fc from "fast-check";
 import { describe, it } from "vitest";
 
@@ -155,11 +156,7 @@ describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", (
 		const schema = fileURLToPath(
 			new URL("../data-models/runner_github.cue", import.meta.url),
 		);
-		const cachedCue = fileURLToPath(
-			new URL("../../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
-		);
-		const cue =
-			process.env.HOBO_CUE_BIN ?? (existsSync(cachedCue) ? cachedCue : "cue");
+		const cue = cueBinary();
 		const candidate = {
 			provider: GITHUB_RUNNER_PROVIDER_ID,
 			effectiveMarginalCost: "0.0060",

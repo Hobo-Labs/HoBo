@@ -47,6 +47,7 @@ describe("dev-env bootstrap", () => {
 			"mktemp",
 			"sha256sum",
 			"rm",
+			"tr",
 		]) {
 			const command = [`/usr/bin/${name}`, `/bin/${name}`].find(existsSync);
 			assert.ok(command, `missing test command: ${name}`);
@@ -54,6 +55,15 @@ describe("dev-env bootstrap", () => {
 				mode: 0o755,
 			});
 		}
+		const sjqVersion = read(".github/action-pins.env").match(
+			/^sjq-version=(\S+)$/mu,
+		)?.[1];
+		assert.ok(sjqVersion, "sjq-version pin");
+		writeFileSync(
+			join(tools, "sjq"),
+			`#!/bin/sh\nprintf 'sjq ${sjqVersion} (fixture)\\n'\n`,
+			{ mode: 0o755 },
+		);
 		writeFileSync(
 			join(tools, "curl"),
 			'#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\ncat "$HOBO_MISE_TEST_INSTALLER" > "$2"\n',
@@ -113,6 +123,10 @@ describe("dev-env bootstrap", () => {
 						`${name}: bootstrap-dev failed:\n${result.stderr}\n${result.stdout}`,
 					);
 					assert.match(result.stdout, /bootstrap-dev: done/u);
+					assert.ok(
+						result.stdout.includes(`sjq=${join(tools, "sjq")})`),
+						result.stdout,
+					);
 				}
 				assert.equal(readFileSync(installs, "utf8"), "installed\n");
 				assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
