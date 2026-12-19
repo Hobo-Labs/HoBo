@@ -2282,6 +2282,9 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
