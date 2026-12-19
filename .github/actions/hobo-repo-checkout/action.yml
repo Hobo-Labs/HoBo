@@ -21,6 +21,12 @@ inputs:
     description: Optional newline-separated repo-relative files that must exist after checkout (fail closed)
     required: false
     default: ""
+outputs:
+  gates-nothing:
+    description: >-
+      `true` when the run's merge group left the queue or was rebuilt, so the
+      run gates nothing and the caller skips its remaining work.
+    value: ${{ steps.live.outputs.gates-nothing }}
 runs:
   using: composite
   steps:
@@ -30,6 +36,7 @@ runs:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
       run: bash "${GITHUB_ACTION_PATH}/../ci-runner-preflight/hosted-toolchain.sh"
     - name: Stop when the merge group left the queue
+      id: live
       if: github.event_name == 'merge_group'
       shell: bash
       env:

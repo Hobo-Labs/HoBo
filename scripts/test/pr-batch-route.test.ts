@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ always\(\) && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
+			/^ {4}if: \$\{\{ always\(\) && needs\.validate\.outputs\.gates-nothing != 'true' && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && /mu,
 		);
 		assert.match(report, /^ {8}run: \*report-gate$/mu);
 		const gate =
@@ -1280,6 +1280,11 @@ describe("PR batch routing", () => {
 			?.split("\n\n")[0]
 			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
+		assert.equal(
+			spawnSync("sjq", ["--version"]).error,
+			undefined,
+			"sjq is required on PATH: run bash scripts/dev/bootstrap.sh",
+		);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-report-required-checks-"),
 		);
