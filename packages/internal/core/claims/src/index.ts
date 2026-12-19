@@ -23,15 +23,11 @@ export {
 	EventSecretLeakError,
 	outstandingObligations,
 } from "./events.js";
-export {
-	type ActionCipher,
-	createOneTimeActionStore,
-	type OneTimeActionAudit,
-	type OneTimeActionRef,
-	type OneTimeActionStore,
-	type PutOneTimeActionInput,
-	type RedeemedOneTimeAction,
-	type RedeemOneTimeActionInput,
+export type {
+	ActionCipher,
+	OneTimeActionAudit,
+	OneTimeActionRef,
+	RedeemedOneTimeAction,
 } from "./one-time-action.js";
 export {
 	authorizeOwnedAction,
