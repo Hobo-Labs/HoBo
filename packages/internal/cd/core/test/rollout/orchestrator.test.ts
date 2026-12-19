@@ -111,7 +111,9 @@ describe("createRolloutOrchestrator", () => {
 		r.desired.promoted(input.campId, input.freightId, { converged: false });
 		expect(await lookup()).toBeUndefined();
 		r.desired.converge(input.campId);
-		r.time.advance(11 * MINUTE);
+		r.time.set(Date.parse(finishedAt) + 10 * MINUTE - 1);
+		expect(await lookup()).toMatchObject({ verdict: VerificationVerdict.PASS });
+		r.time.set(Date.parse(finishedAt) + 10 * MINUTE);
 		expect(await lookup()).toBeUndefined();
 	});
 

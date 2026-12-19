@@ -7,6 +7,12 @@ import {
 	type JsonValue,
 	toJson,
 } from "@bufbuild/protobuf";
+import {
+	parseSecretSource,
+	type SecretSource,
+	secretOption,
+	UsageError,
+} from "@hobo/cli-shell";
 import type { CommandModule } from "@hobo/commands";
 import type { RotatableKey } from "@hobo/fleet-authority";
 import {
@@ -341,6 +347,17 @@ const CLASSES = new Map<string, DeviceClass>([
 
 class FleetUsage extends Error {}
 
+function secretSource(values: Values, name: string): SecretSource | undefined {
+	const raw = text(values, name);
+	if (raw === undefined) return undefined;
+	try {
+		return parseSecretSource(`--${name}`, raw);
+	} catch (error) {
+		if (error instanceof UsageError) throw new FleetUsage(error.message);
+		throw error;
+	}
+}
+
 function usage(message: string): FleetResult {
 	return { ok: false, status: "usage", code: "HOBO_CLI_USAGE", message };
 }
@@ -662,7 +679,7 @@ const logout: Handler = async (deps, argv) => {
 
 const enroll: Handler = async (deps, argv) => {
 	const { values, positionals } = parse(argv, {
-		"token-file": { type: "string" },
+		"token-file": secretOption(),
 		oidc: { type: "string" },
 		fleet: { type: "string" },
 		name: { type: "string" },
@@ -675,7 +692,7 @@ const enroll: Handler = async (deps, argv) => {
 		tenant: { type: "string" },
 	});
 	noArgs(positionals);
-	const tokenFile = text(values, "token-file");
+	const tokenFile = secretSource(values, "token-file");
 	const oidcFile = text(values, "oidc");
 	const fleet = text(values, "fleet");
 	if (tokenFile !== undefined && oidcFile !== undefined)
@@ -800,7 +817,7 @@ export async function fleetViews(
 const doctor: Handler = async (deps, argv) => {
 	noArgs(parse(argv, {}).positionals);
 	const lines: string[] = [];
-	const checks: Record<string, JsonValue> = {};
+	const checks: Record<string, JsonValue> = Object.create(null);
 	const mark = (name: string, good: boolean, detail: string) => {
 		lines.push(`${good ? "ok  " : "FAIL"} ${name}: ${detail}`);
 		checks[name] = { ok: good, detail };
