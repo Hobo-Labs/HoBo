@@ -117,17 +117,6 @@
 				"mapsToHoboCode": "PROVIDER_OPERATION_AMBIGUOUS",
 				"note": "The idempotency key stays in-flight: there is no read-by-id API, so a retry could orphan an unreachable project."
 			}
-		},
-		{
-			"description": "a CLI build without --json prints the documented pretty output",
-			"request": {
-				"argv": ["npx", "--yes", "create-db@1.2.1", "create"]
-			},
-			"response": {
-				"code": 0,
-				"stdoutFixture": "create.human.txt",
-				"parsedBy": "human-v1"
-			}
 		}
 	]
 }

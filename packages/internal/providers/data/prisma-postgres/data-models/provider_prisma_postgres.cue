@@ -30,11 +30,7 @@ import "list"
 // only after the owner-rotation attestation as well.
 #PrismaClaimState: "unclaimed" | "claimed-pending-rotation" | "complete" | "expired"
 
-// How a record was read. `json` is the pinned CLI's machine-readable document,
-// `human-v1` the documented pretty output, and `local-journal` an observation
-// replayed from this package's own journal — there is no read-by-id API, so an
-// observation must say which of the three it came from.
-#PrismaOutputMode: "json" | "human-v1" | "local-journal"
+#PrismaOutputMode: "json" | "local-journal"
 
 #PrismaCreateDocument: {
 	project_id:                #ProjectId
