@@ -28,10 +28,8 @@ type Probe = "failure" | "stop" | "retryHere" | "retryElsewhere";
 
 type Scenario = Readonly<{
 	event: Event;
-	below: boolean;
 	attempt: 1 | 2;
 	groups: boolean;
-	reported: boolean;
 	runCancelled: boolean;
 	failed: ReadonlySet<string>;
 	validationProbe: Probe;
@@ -51,10 +49,8 @@ function subsets<T>(items: readonly T[]): T[][] {
 
 function* scenarios(): Generator<Scenario> {
 	for (const event of ["stackPr", "mainPr", "mergeGroup", "push"] as const)
-		for (const below of event === "stackPr" ? [false, true] : [false])
 			for (const attempt of [1, 2] as const)
 				for (const groups of [false, true])
-					for (const reported of groups ? [false] : [false, true])
 					for (const runCancelled of [false, true])
 						for (const failed of subsets(RUNNERS))
 							for (const validationProbe of [
@@ -66,10 +62,8 @@ function* scenarios(): Generator<Scenario> {
 								for (const directProbe of ["failure", "stop", "retryElsewhere"] as const)
 									yield {
 										event,
-										below,
 										attempt,
 										groups,
-										reported,
 										runCancelled,
 										failed: new Set(failed),
 										validationProbe,
@@ -114,8 +108,6 @@ function outcome(scenario: Scenario) {
 		if (id === "validation-probe") return probeOutcome(scenario.validationProbe);
 		if (id === "direct-probe") return probeOutcome(scenario.directProbe);
 		const result = scenario.failed.has(id) ? "failure" : "success";
-		if (id === "stack-top")
-			return { result: "success", outputs: { below: String(scenario.below) } };
 		if (id === "validate")
 			return {
 				result,
@@ -124,8 +116,6 @@ function outcome(scenario: Scenario) {
 					indexes: scenario.groups ? "[0]" : "[]",
 					local: scenario.groups ? "" : "success",
 					"worker-evidence": "true",
-					"stack-base": "",
-					reported: scenario.reported ? "true" : "",
 				},
 			};
 		return { result };
@@ -148,19 +138,6 @@ function gateSound(scenario: Scenario): boolean {
 		return scenario.directProbe === "retryElsewhere" && ran("validate-retry");
 	}
 	return scenario.validationProbe === "retryElsewhere" && ran("validate-retry");
-}
-
-function reportedByValidation(
-	scenario: Scenario,
-	settled: ReadonlyMap<string, Settled>,
-): boolean {
-	const validate = settled.get("validate");
-	return (
-		scenario.reported &&
-		!scenario.groups &&
-		validate?.result === "success" &&
-		settled.get("relay-validate")?.result === "success"
-	);
 }
 
 function gateClosure(graph: NeedsGraph, gate: string): NeedsGraph {
@@ -208,7 +185,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 		);
 		const verdict = gateVerdict(graph, gate, scenario, settled);
 		const expected =
-			!gateRequired(scenario) || reportedByValidation(scenario, settled)
+			!gateRequired(scenario)
 				? "skipped"
 				: gateSound(scenario)
 					? "pass"
@@ -220,7 +197,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 
 function describe(mismatch: Mismatch): string {
 	const { scenario } = mismatch;
-	return `${scenario.event} below=${scenario.below} attempt ${scenario.attempt} groups=${scenario.groups} reported=${scenario.reported} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
+	return `${scenario.event} attempt ${scenario.attempt} groups=${scenario.groups} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
 }
 
 const gates = [...REQUIRED_CHECK_GATES].map((entry) => entry.split(":") as [string, string]);
@@ -243,16 +220,6 @@ assert.ok(
 			verdict === "fail",
 	),
 	"the workflow from before the fix must fail a clean split merge group",
-);
-assert.ok(
-	broken.mismatches.some(
-		({ scenario, verdict }) =>
-			scenario.event === "stackPr" &&
-			scenario.below &&
-			!scenario.runCancelled &&
-			verdict === "skipped",
-	),
-	"a workflow that skips a ready stacked layer with a layer above it must break GateSound",
 );
 console.log(
 	`Expected counterexample: the workflow from before the fix breaks GateSound in ${broken.mismatches.length} scenarios`,

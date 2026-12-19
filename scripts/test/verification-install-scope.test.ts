@@ -639,17 +639,15 @@ test("refuses an affected install when two workspaces claim one name", () => {
 	);
 });
 
-test("plans a stack top's pull request against its main merge base", () => {
+test("plans a pull request against its tested merge's first parent", () => {
 	const saved = { ...process.env };
-	const stackBase = "a".repeat(40);
 	try {
-		Object.assign(process.env, {
-			EVENT_NAME: "pull_request",
-			PR_STACK_BASE: stackBase,
-		});
+		Object.assign(process.env, { EVENT_NAME: "pull_request" });
 		assert.deepEqual(verificationContext(), {
 			event: "pull_request",
-			base: stackBase,
+			base: execFileSync("git", ["rev-parse", "HEAD^1"], {
+				encoding: "utf8",
+			}).trim(),
 		});
 	} finally {
 		process.env = saved;

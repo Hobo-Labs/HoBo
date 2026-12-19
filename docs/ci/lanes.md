@@ -144,24 +144,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
-    runs whenever `validate` succeeds with groups, even when another job up
-    its `needs` chain was skipped.
+    runs whenever `validate` succeeds with groups.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. When `validate` passed a focused
-    plan on its own runner for a merge group or a same-repository PR, its
-    last step has already posted the five required check names plus
-    `PR impact gate` itself and set the `reported` output, so this job is
-    skipped instead of waiting for a second hosted runner to do four
-    seconds of work; GitHub counts a job skipped by its `if` as passing.
-    That saves a hosted-runner wait of about 55 seconds at the median and
-    up to 3 minutes, measured on 2026-12-17. The reporting step is
-    `continue-on-error`, so a failed post leaves `reported` unset and this
-    job still runs. In every other case it runs: for split
-    same-repository PRs whose workers did not record their own evidence,
-    it first checks every `validation-part-*` result against the plan and
-    records the tested tree, and it reports failure whenever validation
-    failed.
+  - `required-checks` is `PR impact gate`, the only check the `main`
+    ruleset requires. It runs on every ready pull request and every merge
+    group, and passes or fails from the validation jobs' results. For split
+    same-repository PRs whose workers did not record their own evidence, it
+    first checks every `validation-part-*` result against the plan and
+    records the tested tree. No job posts check runs through the API.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -348,13 +339,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
-  the current Fabric workflow alongside the standalone workflows. A single-runner
-  validation posts the required check names itself; otherwise a second job,
-  `PR impact gate`, publishes them from the validation results. Either way the
-  five alias contexts the `main` ruleset still requires are posted.
+  the current Fabric workflow alongside the standalone workflows.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
-  check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
+  check timeout, leaving time for the gate job. The queue deadline bounds each merge
   group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
   order or inputs change. The status check timeout applies to each group, while the PR's displayed
   queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
@@ -391,8 +379,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (the required `PR impact gate`) reports the validation result under the
-  required check names. RelayRunner chooses Linux capacity on the first attempt.
+- **Gate** (the required `PR impact gate`) passes when validation passed. RelayRunner chooses Linux capacity on the first attempt.
   A GitHub-hosted probe inspects failures in routing, planning, validation groups
   and evidence collection. A rejected runner setup, empty job or disconnected
   worker can trigger a complete replay. A failed check prevents that replay.
@@ -406,10 +393,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   capacity is unknown, no provider qualifies or the direct worker fails to
   start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
-  The reporting job also runs on GitHub, uses no repository code, and mirrors
-  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
-  `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. On a pull request its `!cancelled()` guard
+  The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge
   group runs it with `always()`, so a cancelled group reports failure instead
   of leaving the queue waiting for checks that never come.
@@ -660,10 +644,7 @@ The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
 run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
 requests and merge groups leave it unplanned, and the manual verification
-workflow runs it. The `main` ruleset still requires all six check names.
-The reporting job posts the five alias contexts with the same conclusion as
-`PR impact gate`, including the legacy cold-loop name, because those checks
-no longer run as their own jobs.
+workflow runs it. The `main` ruleset requires only `PR impact gate`.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
@@ -689,25 +670,15 @@ Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
 
-Pull request CI validates every ready layer of a stack. A layer into a branch
-other than `main` plans, scans and checks from its merge base with `main`
-(`PR_STACK_BASE`), so its lanes cover its own changes and every layer below it,
-and the `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
-(the tested merge revision outside a stack). The gate reports the required
-check names on each layer's head, because GitHub's stacked merge requires them
-on every pull request it lands; when CI skipped the layers below the top, it
-refused the whole stack. `lint:pr-scope` is the exception: it checks only each layer's own diff
-against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
-workspace package and the stack as a whole spans several. Deletions count the
-same way as edits at each layer: a stack whose layers each delete files in a
-different package fails when checked as a whole stack against `main`, passes
-as a layer whose own deletions stay in one package, and fails again once
-that layer also deletes in a second package
-(`scripts/test/pr-scope.test.ts`). Every job after another in
-`hobo-ci.yml` names its status condition (`!cancelled()` or another status
-function): GitHub skips a job whose implicit `success()` sees a skipped
-ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
-requests based on `main`, so a stacked layer's evidence is never reused.
+Every ready pull request runs its own CI against its own base, including
+each layer of a stack. `lint:pr-scope` checks each layer's diff against its
+parent, since each layer of a stack changes one workspace package and the stack
+as a whole spans several (`scripts/test/pr-scope.test.ts`). Every job after
+another in `hobo-ci.yml` names its status condition (`!cancelled()` or another
+status function): GitHub skips a job whose implicit `success()` sees a skipped
+ancestor, which once skipped every split validation group and failed the gate.
+The merge-group lookup below reuses only runs of pull requests based on `main`,
+so a lower layer's evidence, tested against its parent layer, is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

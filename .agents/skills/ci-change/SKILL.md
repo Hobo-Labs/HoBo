@@ -48,11 +48,6 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
-- `relay-validate` picks the runner for `validate` on every run's first
-  attempt. Every ready pull request validates, each layer of a stack included:
-  GitHub's stacked merge requires the gate's checks on every layer, so a layer
-  that skipped CI made the whole stack unlandable.
-
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
@@ -81,16 +76,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   checks the results against the plan and records the tested tree. Doing this
   in the gate saves a second runner wait after the last group. The gate
   passes when `validate-retry` or `validate-direct` succeeded, or `validate`
-  did, together with every group and that evidence check. It posts that
-  result under the five legacy required check names.
-- When `validate` runs the whole plan itself and passes, its last step
-  (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
-  the five legacy names for merge groups and same-repository PRs, then sets
-  the `reported` output. `required-checks` then skips
-  (`needs.validate.outputs.reported != 'true'`), so a passing focused run
-  needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. Both jobs share the `&report-gate` script. Only `validate`
-  has `checks: write`; the other validation jobs use `&validation-permissions`.
+  did, together with every group and that evidence check. It is the only
+  check the `main` ruleset requires; no job posts check runs through the API.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
 step list (`&validation-steps`), so a step change reaches all four.
@@ -166,8 +153,7 @@ for real ones. Known pins:
   `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
 - A job that needs a job with an `if` (directly or through others) uses
   `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
-  false when any job up its `needs` chain was skipped, so a skipped ancestor
-  would skip it too. Read `needs.X.result` wherever you read
+  false when any job up its `needs` chain was skipped. Read `needs.X.result` wherever you read
   `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
   runs with `always()` for merge groups and reads every `needs.*.result`.
   `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
@@ -345,11 +331,8 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` validates every ready layer of a stack. A layer into another
-  branch plans and checks from its merge base with `main` (`PR_STACK_BASE`),
-  covering itself and the layers below it, and the gate posts the required
-  checks on its head. GitHub's stacked merge needs those checks on every
-  layer it lands. Land stacks with
+- `hobo-ci.yml` runs on every ready pull request, including each layer of a
+  stack, against its own base. Land stacks with
   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them

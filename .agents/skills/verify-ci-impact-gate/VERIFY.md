@@ -90,14 +90,13 @@ when estimating elapsed time for a CPU request.
 impact gate. Each job ends `success`, `failure`, `cancelled` or `skipped`. A
 job whose `if` has no status function gets an implicit `success()`, which is
 false when any job it needs, directly or through others, did not succeed. So a
-skipped ancestor skips every such job below it, unless that job uses
+skipped job skips every such job below it, unless that job uses
 `always()` or `!cancelled()`. `GateSound` requires the gate to report on every
 merge group and every pull request it is required for, and to pass exactly when
 every selected lane succeeded; groups that `validate` did not plan are
 deselected, not missing. A merge group reports even when it is cancelled.
-When `validate` passes on one runner it reports the gate's checks itself and
-the gate job is skipped; `GateSound` then requires that every selected lane
-succeeded.
+The gate is a job on every ready pull request, including each layer of a
+stack, and on every merge group; nothing posts its result through the API.
 Five mutations must fail: the split relay without a status function (the bug
 that failed every merge group on 2026-12-17), the gate without a status
 function, the gate with `!cancelled()` instead of `always()` for merge groups,
@@ -111,9 +110,7 @@ position, attempts, groups, whether `validate` reported, run cancellation, each 
 recovery probes, and compares the gate's own `GATE` expression with GateSound in
 every case. The copy of `hobo-ci.yml` from before the fix in
 `scripts/test/fixtures/skip-propagation-hobo-ci.yml` must fail a clean split
-merge group, and must skip the gate on a ready stacked layer that has another
-layer above it: GitHub's stacked merge requires the gate's checks on every
-layer, so `GateSound` requires them on every ready pull request. `pnpm run actions:lint` holds every workflow to the same rule
+merge group. `pnpm run actions:lint` holds every workflow to the same rule
 statically.
 
 `SuiteReuse` checks that the pricing and affected lanes can credit only
