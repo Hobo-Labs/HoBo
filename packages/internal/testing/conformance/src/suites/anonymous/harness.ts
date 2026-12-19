@@ -177,18 +177,18 @@ export function aggregateChecks(
 		);
 	}
 
-	const checks: CaseOutcomeBag = {};
-	for (const check of [...declaredChecks].sort()) {
-		checks[check] = folded.get(check) ?? "unknown";
-	}
+	const declared = new Set(declaredChecks);
+	const checks: Array<[string, AnonymousCaseOutcome]> = [...declared]
+		.sort()
+		.map((check) => [check, folded.get(check) ?? "unknown"]);
 	for (const [check, outcome] of [...folded.entries()].sort(([a], [b]) =>
 		a.localeCompare(b),
 	)) {
-		if (!(check in checks)) {
-			checks[check] = outcome;
+		if (!declared.has(check)) {
+			checks.push([check, outcome]);
 		}
 	}
-	return checks;
+	return Object.fromEntries(checks);
 }
 
 export function worst(

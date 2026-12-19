@@ -2,6 +2,7 @@
 // observations, one mutator, and the projections HOBO_POSTURE reads.
 import { readdirSync, readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
+import type { JsonObject } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	CampConditionType,
@@ -38,7 +39,7 @@ import {
 	railFreight,
 	resolvedSet,
 } from "./fakes.js";
-import { type PostureHarness, postureHarness } from "./harness.js";
+import { type PostureHarness, postureHarness, TLS_PACK } from "./harness.js";
 
 const PROD = camp("prod-1");
 const RAIL_A = digest("a");
@@ -197,6 +198,29 @@ describe("evaluation and compliance records", () => {
 		).toEqual([1]);
 		expect(h.telemetry.named("hobo.cd.posture.pack_invalid")).toHaveLength(1);
 		expect(h.desired.opened).toEqual([]);
+	});
+
+	it("records UNKNOWN when a pack lookup returns one pack name with two different documents, and evaluates a repeated identical document", async () => {
+		const evaluate = async (packs: readonly JsonObject[]) => {
+			const h = postureHarness({ packs });
+			h.inventory.add(PROD);
+			bindEnforced(h, RemediationMode.ENFORCE);
+			await observe(h.store, PROD, [ROUTE_10]);
+			await h.service.tick(h.ctx());
+			const [record] = await h.service.compliance(PROD);
+			return {
+				state: record?.state,
+				invalid: h.telemetry.named("hobo.cd.posture.pack_invalid").length,
+			};
+		};
+		const rules = TLS_PACK.rules as JsonObject[];
+		expect(
+			await evaluate([TLS_PACK, { ...TLS_PACK, rules: rules.slice(1) }]),
+		).toEqual({ state: ComplianceState.UNKNOWN, invalid: 1 });
+		expect(await evaluate([TLS_PACK, structuredClone(TLS_PACK)])).toEqual({
+			state: ComplianceState.NONCOMPLIANT,
+			invalid: 0,
+		});
 	});
 
 	it("emits the noncompliant-ratio gauge and evaluation counters", async () => {

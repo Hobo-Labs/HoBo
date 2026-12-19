@@ -1142,7 +1142,11 @@ operation; otherwise it is unsupported. The host rejects invalid close codes
 and reasons before dispatch. A dispatched close prevents further sends and
 membership changes on the connection, and an uncertain result does not claim
 the peer closed. The connection remains occupied until its lifecycle adapter
-delivers the close callback and detaches it. `instantiateBindleWebSocketAsync`
+delivers the close callback and detaches it. A close whose send deadline
+has already passed when its turn comes is not dispatched and reports
+`unknown` without marking the connection closing; the close-timeout test
+drives the deadline with a fake clock so a slow runner cannot reach it first.
+`instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
 hosts. Startup refuses occupied hosts, blocks new admissions while starting and retires the host if
@@ -1580,4 +1584,6 @@ After failure, reconcile durable receipts and resume with a fresh epoch.
 only the call's own members, so an example key such as `__proto__` or
 `constructor` never matches an `Object.prototype` member. For the same
 reason, training metadata is sorted from its own entries and declared
-grounding inputs are collected into a null-prototype record.
+grounding inputs are collected into a null-prototype record. Grounded
+parameter descriptions are built from entries, so a parameter named
+`__proto__` keeps its description.
