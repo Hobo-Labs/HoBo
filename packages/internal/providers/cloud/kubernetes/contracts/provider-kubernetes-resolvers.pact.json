@@ -1,0 +1,224 @@
+{
+	"consumer": {
+		"name": "HoboKubernetesResolvers"
+	},
+	"provider": {
+		"name": "KubernetesApiServer"
+	},
+	"interactions": [
+		{
+			"description": "read a Deployment that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Deployment the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"replicas": 2
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4101",
+						"generation": 1,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 2
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read the Deployment it created",
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4101",
+						"generation": 1,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 2
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "merge-patch a changed Deployment spec",
+			"request": {
+				"method": "PATCH",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/merge-patch+json"
+				},
+				"body": {
+					"spec": {
+						"replicas": 3
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4102",
+						"generation": 2,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 3
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "delete the Deployment",
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete a Deployment that is already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"source": {
+			"url": "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/",
+			"apiVersions": [
+				"apps/v1"
+			],
+			"checkedAt": "2026-12-19"
+		}
+	}
+}

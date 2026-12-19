@@ -378,3 +378,16 @@ describe("assertLeaseLive", () => {
 		);
 	});
 });
+
+describe("createInMemoryPushLedger", () => {
+	it("refuses a seed with two records for one reference instead of keeping the last", () => {
+		assert.throws(
+			() =>
+				createInMemoryPushLedger([
+					{ pullReference: "ttl.sh/a:1h", state: "pushed", attemptedAtMs: 1 },
+					{ pullReference: "ttl.sh/a:1h", state: "failed", attemptedAtMs: 2 },
+				]),
+			{ name: "DuplicateKeyConflict", key: "ttl.sh/a:1h" },
+		);
+	});
+});

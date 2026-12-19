@@ -54,7 +54,9 @@ export function Composer({
 			setNote("");
 			onComposed(asked, outcome.program);
 		} else {
-			setNote("Claude's layout did not fit HoBo's widgets:");
+			setNote(
+				"Claude's layout still did not fit HoBo's widgets after one correction. Ask for it in other words.",
+			);
 			setProblems(outcome.composition.problems);
 		}
 	};
@@ -68,6 +70,7 @@ export function Composer({
 		void requestDashboard(sample, library, asked, servedTools, {
 			signal: ctl.signal,
 			onText: () => setNote("Laying out widgets..."),
+			onRepair: () => setNote("Correcting the layout..."),
 		}).then((outcome) => settle(outcome, asked));
 	};
 	return (
@@ -100,11 +103,14 @@ export function Composer({
 			</div>
 			{note ? <p data-slot="composer-note">{note}</p> : null}
 			{problems.length > 0 ? (
-				<ul data-slot="composer-problems">
-					{problems.map((problem) => (
-						<li key={problem}>{problem}</li>
-					))}
-				</ul>
+				<details data-slot="composer-problems">
+					<summary>What HoBo refused</summary>
+					<ul>
+						{problems.map((problem) => (
+							<li key={problem}>{problem}</li>
+						))}
+					</ul>
+				</details>
 			) : null}
 		</form>
 	);

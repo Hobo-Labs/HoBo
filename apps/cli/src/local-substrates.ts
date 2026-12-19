@@ -252,13 +252,13 @@ export function parseLocalSubstrateProbes(
 			},
 		);
 	}
-	const env: Record<string, string> = {};
-	const envEntries = Object.entries(rawEnv).sort(([left], [right]) =>
+	const envEntries: Array<[string, string]> = [];
+	for (const [key, value] of Object.entries(rawEnv).sort(([left], [right]) =>
 		left < right ? -1 : left > right ? 1 : 0,
-	);
-	for (const [key, value] of envEntries) {
-		if (isJsonString(value)) env[key] = value;
+	)) {
+		if (isJsonString(value)) envEntries.push([key, value]);
 	}
+	const env: Record<string, string> = Object.fromEntries(envEntries);
 	return Object.freeze({
 		which: asWhich(source.which),
 		exists: asExists(source.exists),

@@ -433,13 +433,9 @@ class StationDraft implements StationBuilder {
 function sortedRecord(
 	entries: ReadonlyMap<string, string>,
 ): Readonly<StringBag> {
-	const out: Record<string, string> = {};
-	for (const [key, value] of [...entries.entries()].sort(([a], [b]) =>
-		compareCodeUnits(a, b),
-	)) {
-		out[key] = value;
-	}
-	return out;
+	return Object.fromEntries(
+		[...entries.entries()].sort(([a], [b]) => compareCodeUnits(a, b)),
+	);
 }
 
 export function compareCampIds(a: Camp, b: Camp): number {

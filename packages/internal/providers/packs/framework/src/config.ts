@@ -10,6 +10,8 @@
  * configuration at all without a storage binding for every declared volume.
  */
 
+import { isDeepStrictEqual } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { isJsonBoolean, isJsonNumber, isJsonString } from "@hobo/core/json";
 import type { SecretRef } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
@@ -155,13 +157,22 @@ export function parsePackConfiguration(
 	input: PackConfigurationInput,
 ): ParsedPackConfiguration {
 	const bindings = input.volumeBindings ?? [];
+	const collectedBindings = collectUnique(
+		bindings,
+		(binding) => binding.volumeName,
+		isDeepStrictEqual,
+	);
+	if (collectedBindings.kind === "conflict") {
+		configurationInvalid(
+			`volume ${collectedBindings.error.key} is bound to two different storages`,
+			{ volume: collectedBindings.error.key },
+		);
+	}
+	const bindingByName = collectedBindings.entries;
 
 	if (manifest.persistence.requirement === "required") {
-		const byName = new Map(
-			bindings.map((binding) => [binding.volumeName, binding]),
-		);
 		for (const volume of manifest.persistence.volumes) {
-			const binding = byName.get(volume.name);
+			const binding = bindingByName.get(volume.name);
 			if (binding === undefined) {
 				throw new PackError(
 					"PACK_PERSISTENCE_REQUIRED",
@@ -196,7 +207,7 @@ export function parsePackConfiguration(
 				);
 			}
 		}
-		for (const binding of bindings) {
+		for (const binding of bindingByName.values()) {
 			if (
 				!manifest.persistence.volumes.some(
 					(volume) => volume.name === binding.volumeName,
@@ -213,11 +224,9 @@ export function parsePackConfiguration(
 		);
 	}
 
-	const schema = new Map(
-		manifest.configSchema.map((field) => [field.key, field]),
-	);
+	const declaredKeys = new Set(manifest.configSchema.map((field) => field.key));
 	for (const key of Object.keys(input.values)) {
-		if (!schema.has(key)) {
+		if (!declaredKeys.has(key)) {
 			configurationInvalid(
 				`configuration key ${JSON.stringify(key)} is not declared by the pack`,
 			);
@@ -244,9 +253,6 @@ export function parsePackConfiguration(
 	}
 
 	const entries = [...parsed.entries()].sort(([a], [b]) => a.localeCompare(b));
-	const bindingByName = new Map(
-		bindings.map((binding) => [binding.volumeName, binding]),
-	);
 
 	const requireKind = <K extends PackConfigurationValue["kind"]>(
 		key: string,
@@ -268,7 +274,7 @@ export function parsePackConfiguration(
 	return {
 		packId: manifest.packId,
 		entries,
-		volumeBindings: [...bindings].sort((a, b) =>
+		volumeBindings: [...bindingByName.values()].sort((a, b) =>
 			a.volumeName.localeCompare(b.volumeName),
 		),
 		get(key) {
