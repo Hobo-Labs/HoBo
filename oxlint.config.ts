@@ -43,6 +43,7 @@ export default defineConfig({
 		"anti-slop/no-reflect-apply": "error",
 		"anti-slop/no-reflect-get": "error",
 		"anti-slop/no-runtime-typeof": "error",
+		"anti-slop/no-secret-argv": "error",
 		"anti-slop/no-shape-in-symbol-names": "error",
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-returns": "error",
@@ -75,6 +76,19 @@ export default defineConfig({
 			],
 			rules: {
 				"no-restricted-imports": "off",
+			},
+		},
+		{
+			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test-d.ts",
+				"**/*.type-tests.ts",
+			],
+			rules: {
+				"anti-slop/no-secret-argv": "off",
 			},
 		},
 		{
