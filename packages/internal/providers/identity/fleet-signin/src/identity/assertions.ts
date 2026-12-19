@@ -1,5 +1,6 @@
 import { createHash, X509Certificate } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type {
 	Clock,
 	FleetFailure,
@@ -84,9 +85,16 @@ export function createIdentityAssertionVerifier(
 	options: AssertionOptions,
 ): IdentityAssertionVerifier {
 	const cacheMs = options.cacheMs ?? DEFAULT_CACHE_MS;
-	const pinned = new Map(
-		options.issuers.map((entry) => [entry.issuer.replace(/\/+$/u, ""), entry]),
+	const collected = collectUnique(
+		options.issuers,
+		(entry) => entry.issuer.replace(/\/+$/u, ""),
+		(first, second) => first.jwksUri === second.jwksUri,
 	);
+	if (collected.kind === "conflict")
+		throw new Error(
+			`issuer ${collected.error.key} is pinned twice with different key sets`,
+		);
+	const pinned = collected.entries;
 	const cache = new Map<string, CachedKeys>();
 
 	const getJson = async (url: string): Promise<JsonValue | undefined> => {

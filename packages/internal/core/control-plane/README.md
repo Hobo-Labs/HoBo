@@ -376,7 +376,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   port, or removal of an advertised feature or region, requires a new definition
   alongside the old one. Historical provider registrations replay as before.
   Provider approval still gates matching, and `match.Decided` records the
-  catalog hash after applying compatible revisions.
+  catalog hash after applying compatible revisions. `resourceDefinitionRevisionFacts`
+  accepts two identical prior definitions with one id and throws
+  `DuplicateKeyConflict` when they differ, rather than revising against the last.
 - **Planner** (`src/planner/`) — the pure function
   `plan(bindle, config, registry) → DeploymentPlan` (6 steps): lower manifest IR →
   `ResourceIntent`; collect bind-edge DAG; resolve a Resource Definition per
@@ -391,7 +393,9 @@ Records, messages, data shapes, and objects are defined in protobuf
 (`data-models/cloud.proto`) with CUE constraints (`data-models/cloud.cue`). The
 TypeScript domain types are **parsed derived types** (parse, don't validate): the
 constructors in `src/plan-types.ts` are the only way to build a plan value, so
-downstream code never re-validates a raw record.
+downstream code never re-validates a raw record. The orchestrator, compensation
+and compose review index plan resources with `resourcesByName`, which throws
+`DeploymentPlanError` for two resources with one name instead of keeping the last.
 Merged Yard binding realization parameters are a null-prototype record, so a
 parameter named `__proto__` stays data.
 

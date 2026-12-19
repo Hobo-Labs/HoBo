@@ -307,6 +307,25 @@ describe("publisher registry", () => {
 		expect(registry.names()).toEqual(["argo-cd"]);
 	});
 
+	it("refuses two different publishers under one name and registers a repeated one once", () => {
+		const git = fakeGitHub();
+		const argo = config("GITOPS_ENGINE_ARGO_CD");
+		const publisher = () =>
+			createGitopsPublisher({
+				config: argo,
+				http: git.http,
+				credentials: credentials(),
+			});
+		const first = { config: argo, port: publisher() };
+		expect(() =>
+			createPublisherRegistry([first, { config: argo, port: publisher() }]),
+		).toThrow(expect.objectContaining({ code: "gitops-publisher-duplicate" }));
+		const registry = createPublisherRegistry([first, first]);
+		expect(registry.names()).toEqual(["argo-cd"]);
+		const found = registry.get("argo-cd");
+		expect(found.ok && found.value).toBe(first.port);
+	});
+
 	it("names the publish target", () => {
 		expect(
 			publisherTarget(config("GITOPS_ENGINE_FLUX", "GIT_HOST_GITLAB")),

@@ -118,6 +118,34 @@ describe("OIDC assertions", () => {
 		).toEqual([["__proto__", "x"]]);
 	});
 
+	it("refuses one issuer pinned twice with different key sets", () => {
+		const p = provider();
+		expect(() =>
+			createIdentityAssertionVerifier({
+				issuers: [
+					{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` },
+					{ issuer: `${ISSUER}/`, jwksUri: "https://keys.example/jwks" },
+				],
+				fetch: p.fakeFetch,
+				now: () => NOW,
+			}),
+		).toThrow(`issuer ${ISSUER} is pinned twice with different key sets`);
+	});
+
+	it("accepts one issuer pinned twice with the same key set", async () => {
+		const p = provider();
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER }, { issuer: `${ISSUER}/` }],
+			fetch: p.fakeFetch,
+			now: () => NOW,
+		});
+		const verified = await verifier.verifyOidc(
+			jwt({ alg: "RS256", kid: "rsa-1" }, p.claims, p.rsa.privateKey),
+			AUDIENCE,
+		);
+		expect(verified.ok).toBe(true);
+	});
+
 	it("refuses an unpinned issuer, another audience, an expired token, a forged signature and alg none", async () => {
 		const p = provider();
 		const verifier = createIdentityAssertionVerifier({

@@ -209,6 +209,7 @@
 			"@types/node": "24.19.5",
 			"@vercel/gatsby-plugin-vercel-builder>esbuild": "0.27.7",
 			"@vercel/node>esbuild": "0.27.7",
+			"miniflare>sharp": "0.35.5",
 			"miniflare>workerd": "1.20261208.1",
 			"wrangler>esbuild": "0.28.2",
 			"wrangler>workerd": "1.20261208.1",

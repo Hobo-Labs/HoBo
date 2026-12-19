@@ -5,6 +5,9 @@ import { type DataNode, MAX_ROWS, replyData } from "./reply-data.js";
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
 
 const OPEN_DEPTH = 2;
+const LONG_TOKEN = /^\S{24,}$/u;
+const LONG_TEXT = 280;
+const PREVIEW = 72;
 
 function countLabel(count: number, noun: string): string {
 	return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
@@ -27,12 +30,21 @@ function DataNodeView({ node, depth = 0 }: DataViewProps) {
 	}
 	switch (node.kind) {
 		case "text":
-			return node.tone ? (
-				<span data-slot="value" data-tone={node.tone}>
+			if (node.text.length > LONG_TEXT)
+				return (
+					<details data-slot="data-long">
+						<summary>{`${node.text.slice(0, PREVIEW).trimEnd()}…`}</summary>
+						<pre>{node.text}</pre>
+					</details>
+				);
+			return (
+				<span
+					data-slot="value"
+					data-tone={node.tone}
+					data-token={LONG_TOKEN.test(node.text) ? "long" : undefined}
+				>
 					{node.text}
 				</span>
-			) : (
-				<span data-slot="value">{node.text}</span>
 			);
 		case "list":
 			return node.items.length === 0 ? (

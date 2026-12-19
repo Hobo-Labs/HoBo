@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export type Pull = Readonly<{
@@ -292,6 +292,20 @@ export function allowedMethod(
 	return repositoryAllowsMerge && rulesetAllowsMerge ? "merge" : "squash";
 }
 
+export const runCommand: Run = (command, ...args) => {
+	const result = spawnSync(command, args, {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+		maxBuffer: 256 * 1024 * 1024,
+	});
+	if (result.error) throw result.error;
+	if (result.status !== 0)
+		throw new Error(
+			result.stderr.trim() || `${command} exited with ${result.status}`,
+		);
+	return result.stdout;
+};
+
 export function github(run: Run, repo: string): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
 	return {
@@ -400,11 +414,5 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const { repo, ...options } = parseArgs(process.argv.slice(2));
-	const run: Run = (command, ...args) =>
-		execFileSync(command, args, {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			maxBuffer: 256 * 1024 * 1024,
-		});
-	for (const line of land(github(run, repo), options)) console.log(line);
+	for (const line of land(github(runCommand, repo), options)) console.log(line);
 }

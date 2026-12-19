@@ -86,6 +86,9 @@ the catalog.
 - `parseParams` and `fillTemplate` read supplied values by own property only,
   so a parameter or token named `constructor` or `__proto__` resolves to its
   supplied value or default, never an inherited member.
+- `encodeOntologyVector` refuses a vocabulary that lists one feature twice, and
+  `openPatternIndex` refuses an index file whose `catalog_meta` lists one key
+  twice, instead of keeping the last.
 
 This workspace is internal to HoBo.
 
