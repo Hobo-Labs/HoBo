@@ -12,9 +12,16 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
+import {
+	type NeedsGraph,
+	needsGraph,
+	optsOutOfPropagation,
+	skippableJobs,
+} from "../ci/job-results.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { secretArgumentFindings } from "./secret-arguments.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -530,7 +537,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true'))",
+		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
 	],
 	[
 		"hobo-ci.yml:stack-top",
@@ -1057,6 +1064,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
 				);
+			if (
+				dependencies.length > 0 &&
+				!/!cancelled\(\)|\balways\(\)/.test(asText(job.if) ?? "")
+			)
+				errors.push(
+					`${file}: ${id} needs [${dependencies.join(", ")}], so its if must start with !cancelled(); without it a skipped ancestor skips ${id} and ${targetId}`,
+				);
 			continue;
 		}
 		if (job.uses !== undefined) continue;
@@ -1083,6 +1097,85 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	}
 }
 
+function lintSecretArguments(
+	errors: string[],
+	file: string,
+	text: string,
+	kind: "workflow" | "shell",
+): void {
+	for (const finding of secretArgumentFindings(text, kind))
+		errors.push(`${file}:${finding.line}: ${finding.message}`);
+}
+
+function lintRepositoryShellScripts(errors: string[], repoRoot: string): void {
+	const walk = (directory: string): void => {
+		if (!existsSync(directory)) return;
+		for (const name of readdirSync(directory)) {
+			if (name === "node_modules" || name === "fixtures") continue;
+			const path = join(directory, name);
+			if (statSync(path).isDirectory()) {
+				walk(path);
+				continue;
+			}
+			if (!name.endsWith(".sh")) continue;
+			lintSecretArguments(
+				errors,
+				relative(repoRoot, path).replaceAll("\\", "/"),
+				readFileSync(path, "utf8"),
+				"shell",
+			);
+		}
+	};
+	walk(join(repoRoot, "scripts"));
+}
+
+export const REQUIRED_CHECK_GATES: ReadonlySet<string> = new Set([
+	"hobo-ci.yml:required-checks",
+]);
+
+export function skipPropagationFindings(
+	file: string,
+	text: string,
+): readonly string[] {
+	let graph: NeedsGraph;
+	try {
+		graph = needsGraph(text);
+	} catch {
+		return [];
+	}
+	const skippable = skippableJobs(graph);
+	const findings: string[] = [];
+	for (const [id, node] of graph) {
+		const condition = node.condition ?? "";
+		if (REQUIRED_CHECK_GATES.has(`${file}:${id}`)) {
+			const body = JSON.stringify(node.job);
+			const unread = node.needs.filter(
+				(need) => !body.includes(`needs.${need}.result`),
+			);
+			if (!/\balways\s*\(\s*\)/iu.test(condition) || unread.length > 0)
+				findings.push(
+					`${file}: gate ${id} must run if always() and read every needs.<job>.result${unread.length > 0 ? ` (missing ${unread.join(", ")})` : ""}`,
+				);
+			continue;
+		}
+		const skippableNeeds = node.needs.filter((need) => skippable.has(need));
+		if (skippableNeeds.length === 0) continue;
+		if (!optsOutOfPropagation(condition))
+			findings.push(
+				`${file}: ${id} needs ${skippableNeeds.join(", ")}, which can be skipped; its if must use !cancelled() or always() and check each result, or GitHub skips it with them`,
+			);
+		for (const need of skippableNeeds)
+			if (
+				condition.includes(`needs.${need}.outputs.`) &&
+				!condition.includes(`needs.${need}.result`)
+			)
+				findings.push(
+					`${file}: ${id} reads needs.${need}.outputs without needs.${need}.result; a skipped ${need} has empty outputs`,
+				);
+	}
+	return findings;
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1090,9 +1183,11 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	lintSecretArguments(errors, file, text, "workflow");
 	if (!requireDisabledJobs && file !== acceptanceFile)
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
+	if (!requireDisabledJobs) errors.push(...skipPropagationFindings(file, text));
 	lintRouting(errors, file, text);
 	if (file === providerLedgerFile && !requireDisabledJobs)
 		lintProviderLedgerWorkflow(errors, text);
@@ -1313,6 +1408,7 @@ function lintCompositeActions(errors: string[], githubRoot: string): void {
 			lintPinnedActionRefs(errors, rel, text);
 			lintRouting(errors, rel, text);
 			lintCompositeStepFields(errors, rel, text);
+			lintSecretArguments(errors, rel, text, "workflow");
 		}
 	};
 	walk(actionsRoot);
@@ -1380,6 +1476,7 @@ export async function lintActionsRepository(
 
 	lintCompositeActions(errors, githubRoot);
 	lintTemplates(errors, repoRoot);
+	lintRepositoryShellScripts(errors, repoRoot);
 
 	const verifyTargets: { file: string; text: string }[] = [];
 	for (const file of recognizedFiles) {
