@@ -16,6 +16,7 @@ import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { NodeHttpClient } from "@effect/platform-node";
+import { compareKeyTuples, keyTuple } from "@hobo/core/order";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -121,19 +122,21 @@ describe("AWS Alchemy Vite mapping", () => {
 			);
 			expect(mapped.primary.web?.Type).toBe("Website.Server");
 			expect(Object.keys(f.stack.bindings)).toEqual(["web/Bucket"]);
-			expect(mapped.resources.map((r) => [r.FQN, r.Type]).sort()).toEqual(
-				[
-					["web/Bucket", "AWS.S3.Bucket"],
-					["web/Build", "Website.Server"],
-					["web/Distribution", "AWS.CloudFront.Distribution"],
-					["web/Files", "AWS.Website.AssetDeployment"],
-					["web/Invalidation", "AWS.CloudFront.Invalidation"],
-					["web/KvEntries", "AWS.CloudFront.KvEntries"],
-					["web/KvStore", "AWS.CloudFront.KeyValueStore"],
-					["web/OriginAccessControl", "AWS.CloudFront.OriginAccessControl"],
-					["web/ViewerRequest", "AWS.CloudFront.Function"],
-				].sort(),
-			);
+			expect(
+				mapped.resources
+					.map((r) => keyTuple(r.FQN, r.Type))
+					.sort(compareKeyTuples),
+			).toEqual([
+				["web/Bucket", "AWS.S3.Bucket"],
+				["web/Build", "Website.Server"],
+				["web/Distribution", "AWS.CloudFront.Distribution"],
+				["web/Files", "AWS.Website.AssetDeployment"],
+				["web/Invalidation", "AWS.CloudFront.Invalidation"],
+				["web/KvEntries", "AWS.CloudFront.KvEntries"],
+				["web/KvStore", "AWS.CloudFront.KeyValueStore"],
+				["web/OriginAccessControl", "AWS.CloudFront.OriginAccessControl"],
+				["web/ViewerRequest", "AWS.CloudFront.Function"],
+			]);
 			const primary = mapped.primary.web;
 			if (!primary) throw new Error("missing build");
 			expect(alchemySourceFor(primary)?.claim).toMatchObject(

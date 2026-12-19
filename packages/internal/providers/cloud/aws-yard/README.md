@@ -674,3 +674,7 @@ admission, while the bounded model checks selection and accounting under its
 stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
+
+## Ordering
+
+Tests compare mapped resources as `(FQN, Type)` key tuples ordered by `compareKeyTuples` from `@hobo/core/order`, not by the string form of each pair.
