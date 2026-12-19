@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { resetTrainables } from "@hobo/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCodegen } from "../src/run-codegen.js";
@@ -168,7 +169,7 @@ void result; void service; void echoed;
 			await write(root, "package.json", JSON.stringify({ type: "module" }));
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			await symlink(
-				fileURLToPath(new URL("../../bindles", import.meta.url)),
+				repoPath(import.meta.url, "packages/internal/core/bindles"),
 				join(root, "node_modules/@hobo/bindles"),
 				"dir",
 			);
