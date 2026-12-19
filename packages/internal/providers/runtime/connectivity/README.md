@@ -269,7 +269,7 @@ No provider has verified these pacts, and none of them is captured traffic.
 | `contracts/pacts/route53-dns-api.pact.json` | [ListResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ListResourceRecordSets.html) | `test/pure/route53-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
 | `contracts/pacts/opa-policy-api.pact.json` | [OPA Data API](https://www.openpolicyagent.org/docs/latest/rest-api/#data-api) | `test/opa-policy-engine.test.ts` |
 | `contracts/pacts/traffic-routing-cloudflare.pact.json` | [load balancers](https://developers.cloudflare.com/api/resources/load_balancers/), [pools](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/), [pool health](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/subresources/health/methods/get/) | `test/pure/traffic-routing.test.ts` |
-| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts` |
+| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts`, `test/pure/vercel-unmet-capabilities.test.ts` |
 
 Each test replays its pact through `pactBackedTransport` (`test/support/pact-world.ts`)
 and fails if a request matched no interaction or broke its recorded path,
