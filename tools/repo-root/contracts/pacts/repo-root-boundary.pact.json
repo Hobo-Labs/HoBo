@@ -1,0 +1,15 @@
+{
+	"consumer": { "name": "RepositoryTestSuite" },
+	"provider": { "name": "RepoRootPackage" },
+	"interactions": [
+		{
+			"description": "the resolver is an in-process library with no service boundary",
+			"request": { "method": "GET", "path": "/repo-root/boundary" },
+			"response": {
+				"status": 200,
+				"body": { "ownsServiceBoundary": false }
+			}
+		}
+	],
+	"metadata": { "pactSpecification": { "version": "3.0.0" } }
+}

@@ -155,13 +155,10 @@ export async function verifyCliProvenance(
 	provenance: CompleteProvenance,
 ): Promise<void> {
 	const [head, sibling] = await Promise.all([
-		exec("git", ["-C", workspace, "rev-parse", "HEAD"]),
-		exec("git", [
-			"-C",
-			join(workspace, "external/ts-autocode"),
-			"rev-parse",
-			"HEAD",
-		]),
+		exec("git", ["rev-parse", "HEAD"], { cwd: workspace }),
+		exec("git", ["rev-parse", "HEAD"], {
+			cwd: join(workspace, "external/ts-autocode"),
+		}),
 	]);
 	if (
 		head.stdout.trim() !== provenance.revisions.hobo ||
@@ -235,9 +232,13 @@ function addPackage(index: RegistryIndex, entry: RegistryPackage): void {
 }
 
 async function manifestFromArchive(file: string): Promise<Package> {
-	const result = await exec("tar", ["-xOzf", file, "package/package.json"], {
-		maxBuffer: 32 * 1024 * 1024,
-	});
+	const result = await exec(
+		"tar",
+		["-xOz", `--file=${file}`, "package/package.json"],
+		{
+			maxBuffer: 32 * 1024 * 1024,
+		},
+	);
 	return packageSchema.parse(JSON.parse(result.stdout));
 }
 
@@ -346,15 +347,11 @@ async function packOfflineBatch(
 				"pack",
 				"--json",
 				"--ignore-scripts",
-				"--userconfig",
-				userConfig,
-				"--globalconfig",
-				globalConfig,
+				`--userconfig=${userConfig}`,
+				`--globalconfig=${globalConfig}`,
 				"--offline",
-				"--cache",
-				cacheDir,
-				"--pack-destination",
-				dir,
+				`--cache=${cacheDir}`,
+				`--pack-destination=${dir}`,
 				...sources,
 			],
 			{
@@ -568,13 +565,13 @@ async function verifyArchiveBytes(
 	workspace: string,
 	temp: string,
 ): Promise<void> {
-	const listing = await exec("tar", ["-tvzf", archive], {
+	const listing = await exec("tar", ["-tvz", `--file=${archive}`], {
 		maxBuffer: 16 * 1024 * 1024,
 	});
 	for (const line of listing.stdout.split("\n").filter(Boolean))
 		if (!line.startsWith("-") && !line.startsWith("d"))
 			throw new Error("CLI archive contains a link or unsupported entry");
-	const names = await exec("tar", ["-tzf", archive], {
+	const names = await exec("tar", ["-tz", `--file=${archive}`], {
 		maxBuffer: 16 * 1024 * 1024,
 	});
 	for (const name of names.stdout.split("\n").filter(Boolean))
@@ -582,7 +579,7 @@ async function verifyArchiveBytes(
 			throw new Error("CLI archive contains an unsafe path");
 	const unpacked = await mkdtemp(join(temp, "archive-"));
 
-	await exec("tar", ["-xzf", archive, "-C", unpacked]);
+	await exec("tar", ["-xz", `--file=${archive}`, `--directory=${unpacked}`]);
 	const pkg = join(unpacked, "package");
 	const provenance = provenanceSchema.parse(
 		JSON.parse(await readFile(join(pkg, "BUNDLE-PROVENANCE.json"), "utf8")),
@@ -698,14 +695,10 @@ export async function verifyCliSdkArtifacts(
 		const server = await registry(index, packs, cache, undefined, required);
 		try {
 			const npm = [
-				"--registry",
-				server.url,
-				"--cache",
-				cache,
-				"--userconfig",
-				userConfig,
-				"--globalconfig",
-				globalConfig,
+				`--registry=${server.url}`,
+				`--cache=${cache}`,
+				`--userconfig=${userConfig}`,
+				`--globalconfig=${globalConfig}`,
 				"--fetch-timeout=600000",
 				"--fetch-retries=2",
 				"--fetch-retry-mintimeout=100",
@@ -747,6 +740,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "acceptance.mts"),
 					workspace,
 				],
@@ -776,6 +770,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "financial-acceptance.mts"),
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
@@ -792,6 +787,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "iac-acceptance.mts"),
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
@@ -831,6 +827,7 @@ export async function verifyCliSdkArtifacts(
 			await exec(
 				process.execPath,
 				[
+					"--",
 					join(consumer, "node_modules/typescript/bin/tsc"),
 					"-p",
 					"tsconfig.json",
@@ -853,6 +850,7 @@ export async function verifyCliSdkArtifacts(
 			await exec(
 				process.execPath,
 				[
+					"--",
 					join(consumer, "node_modules/typescript/bin/tsc"),
 					"-p",
 					"iac-tsconfig.json",

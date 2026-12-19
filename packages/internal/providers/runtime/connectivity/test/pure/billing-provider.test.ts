@@ -272,12 +272,28 @@ describe("the Stripe-shaped provider", () => {
 			});
 		};
 
+	const substituting =
+		(
+			world: PactWorld,
+			substitutes: Readonly<Record<number, string>>,
+		): HttpTransport =>
+		async (request) => {
+			const substitute = substitutes[world.calls.length];
+			const served = await world.transport(request);
+			if (substitute === undefined) return served;
+			return { status: 500, headers: {}, body: substitute };
+		};
+
 	function stripe(
 		options: Partial<Parameters<typeof createStripeBillingProvider>[0]> = {},
 		faults: readonly ChaosInjection[] = [],
+		serverErrorBodies: Readonly<Record<number, string>> = {},
 	) {
 		const world = pactBackedTransport(pact);
-		const chaos = chaosTransport(decodeFormBodies(world.transport), faults);
+		const chaos = chaosTransport(
+			decodeFormBodies(substituting(world, serverErrorBodies)),
+			faults,
+		);
 		opened.push({ world, chaos, faults: faults.length });
 		return {
 			world,
@@ -399,15 +415,10 @@ describe("the Stripe-shaped provider", () => {
 	});
 
 	it("bounds the error body it quotes", async () => {
-		const fetchImpl: typeof fetch = async () =>
-			new Response(JSON.stringify({ detail: "x".repeat(4000) }), {
-				status: 500,
-			});
-		const provider = createStripeBillingProvider({
-			secretKey: "sk",
-			fetchImpl,
+		const s = stripe({}, [], {
+			0: JSON.stringify({ detail: "x".repeat(4000) }),
 		});
-		const error = await provider
+		const error = await s.provider
 			.ensureCustomer?.({ tenantId: TENANT })
 			.catch((error: Error) => error);
 		expect(error instanceof Error ? error.message.length : 0).toBeLessThan(400);

@@ -1,5 +1,4 @@
 import { createRoot } from "react-dom/client";
-import type { ActionCaller } from "./actions.js";
 import { Setup } from "./app.js";
 import { type CommandCaller, HOBO_SERVER } from "./command-run.js";
 import type { SettingsStore } from "./command-settings.js";
@@ -17,7 +16,6 @@ type ListedServers = Readonly<{
 }>;
 
 type McpNamespace = ObservationWatcher &
-	ActionCaller &
 	CommandCaller &
 	Readonly<{ listTools(): Promise<ListedServers> }>;
 
@@ -134,7 +132,6 @@ if (host) {
 				<Workspace
 					key={[...servedTools, "|", ...commandTools].join(",")}
 					mcp={mcp}
-					caller={mcp}
 					runner={mcp}
 					servedTools={servedTools}
 					commandTools={commandTools}

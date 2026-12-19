@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+	createInMemoryKms,
 	createInMemoryProviderStsExchange,
 	mintOidcFederationAssertion,
 	type TokenScope,
@@ -21,6 +22,8 @@ const pact = JSON.parse(
 );
 
 const NOW = "2026-06-25T15:00:00.000Z";
+const ISSUER_URL = "https://identity.yard.example";
+const ASSERTION_KID = "yard-oidc-1";
 
 describe("ProviderSTS token-exchange boundary (consumer contract)", () => {
 	it("names the identity reference consumer and the ProviderSTS provider", () => {
@@ -43,17 +46,22 @@ describe("ProviderSTS token-exchange boundary (consumer contract)", () => {
 			narrowed: boolean;
 		};
 
+		const kms = createInMemoryKms();
+		kms.generateRsaKey(ASSERTION_KID);
 		const sts = createInMemoryProviderStsExchange({
 			provider: request.audience,
 			audience: request.audience,
+			issuer: ISSUER_URL,
+			jwks: { keys: [kms.publicJwk(ASSERTION_KID)] },
 			ttlSeconds: expected.expiresInSeconds,
 		});
 		const assertion = mintOidcFederationAssertion({
-			issuer: "https://identity.yard.example",
+			issuer: ISSUER_URL,
 			subject: request.subject,
 			audience: request.audience,
 			scope: request.scope,
 			now: NOW,
+			signer: { kms, keyId: ASSERTION_KID },
 		});
 		const result = sts.exchange({
 			oidcToken: assertion.token,
