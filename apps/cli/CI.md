@@ -400,6 +400,13 @@ the proxy adds the credential. The route is renewed five minutes before the
 session expires. When the MCP server or the owner's store session closes,
 HoBo revokes the session, stops the proxy and deletes its data directory.
 
+When an owner store session ends (it is replaced, invalidated or closed), HoBo
+then signs out of the store: the Infisical access token a workload-identity
+sign-in obtained is revoked and kept until Infisical confirms. Closing the
+sessions sends each unconfirmed revoke again and rejects with
+`OwnerStoreSignOutUnconfirmed`, naming the error codes, while any stays
+unconfirmed. A token the owner handed over is never revoked.
+
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and
 `doctor`'s `ownerStoreSession.agentVault` reports the project name, its

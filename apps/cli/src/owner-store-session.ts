@@ -95,6 +95,15 @@ export interface OwnerStoreSessions {
 	close(): Promise<void>;
 }
 
+export class OwnerStoreSignOutUnconfirmed extends Error {
+	constructor(readonly codes: readonly string[]) {
+		super(
+			`the owner store's access token was not revoked (${codes.join(", ")}); it stays valid until it expires`,
+		);
+		this.name = "OwnerStoreSignOutUnconfirmed";
+	}
+}
+
 export class OwnerCredentialUnavailable extends Error {
 	constructor(
 		readonly ref: string,
@@ -361,15 +370,26 @@ export function createOwnerStoreSessions(options: {
 	const hostBinding = JSON.stringify(options.bitwardenBinding?.binding);
 	const keyOf = (project: string, family: "ci" | "cd") =>
 		`${family}\0${project}`;
+	const unrevoked = new Map<OpenedSecretStore, string>();
+	const signOut = async (store: OpenedSecretStore) => {
+		const ended = await store.signOut?.().catch(() => ({
+			signedOut: false as const,
+			code: "unavailable",
+		}));
+		if (ended === undefined || ended.signedOut) unrevoked.delete(store);
+		else unrevoked.set(store, ended.code);
+	};
 	const drop = (key: string) => {
 		const current = held.get(key);
-		current?.vault.clear();
+		if (current === undefined) return;
+		current.vault.clear();
 		held.delete(key);
-		const ending = current?.broker?.close().catch(() => undefined);
-		if (ending !== undefined) {
-			closing.add(ending);
-			void ending.finally(() => closing.delete(ending));
-		}
+		const ending = (async () => {
+			await current.broker?.close().catch(() => undefined);
+			await signOut(current.store);
+		})();
+		closing.add(ending);
+		void ending.finally(() => closing.delete(ending));
 	};
 	const currentFor = (project: string, family: "ci" | "cd") => {
 		const key = keyOf(project, family);
@@ -753,6 +773,9 @@ export function createOwnerStoreSessions(options: {
 			closed = true;
 			for (const key of held.keys()) drop(key);
 			await Promise.all(closing);
+			for (const store of [...unrevoked.keys()]) await signOut(store);
+			if (unrevoked.size > 0)
+				throw new OwnerStoreSignOutUnconfirmed([...unrevoked.values()]);
 		},
 	};
 }
