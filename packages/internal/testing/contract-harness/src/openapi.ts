@@ -72,8 +72,8 @@ export function pinOpenApiOperations(
 		paths,
 	};
 	const components = referencedComponents(root, paths);
-	if (components.size === 0) return pinned;
-	return {
+	if (components.size === 0) return withoutExamples(pinned);
+	return withoutExamples({
 		...pinned,
 		components: Object.fromEntries(
 			[...components]
@@ -85,7 +85,26 @@ export function pinOpenApiOperations(
 					),
 				]),
 		),
+	});
+}
+
+const EXAMPLE_KEYS = new Set(["example", "examples"]);
+
+function withoutExamples(value: JsonObject): JsonObject {
+	const strip = (member: JsonValue, named: boolean): JsonValue => {
+		if (Array.isArray(member))
+			return member.map((entry) => strip(entry, false));
+		if (!isJsonObject(member)) return member;
+		return Object.fromEntries(
+			Object.entries(member)
+				.filter(([key]) => named || !EXAMPLE_KEYS.has(key))
+				.map(([key, entry]) => [
+					key,
+					strip(entry, !named && key === "properties"),
+				]),
+		);
 	};
+	return objectOf(strip(value, false));
 }
 
 function interactionReasons(

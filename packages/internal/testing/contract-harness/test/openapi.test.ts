@@ -90,7 +90,8 @@ const document = {
 			Item: {
 				type: "object",
 				properties: {
-					id: { type: "string" },
+					id: { type: "string", example: "item-7" },
+					example: { type: "string" },
 					size: { type: "integer" },
 					kind: { type: "string", enum: ["small", "large"] },
 					note: { type: "string", nullable: true },
@@ -231,7 +232,7 @@ describe("openApiPactFailures", () => {
 });
 
 describe("pinOpenApiOperations", () => {
-	it("keeps the operations a pact uses, the components they reference and the pin", () => {
+	it("keeps the operations a pact uses, the components they reference and the pin, without examples", () => {
 		const pinned = pinOpenApiOperations(
 			document,
 			[pactOf(reading({ item: { id: "a", size: 1 } }))],
@@ -257,7 +258,10 @@ describe("pinOpenApiOperations", () => {
 				schemas: { ItemEnvelope: {}, Item: {} },
 			},
 		});
-		expect(JSON.stringify(pinned)).not.toMatch(/patch|Orphan|unused/);
+		expect(JSON.stringify(pinned)).not.toMatch(/patch|Orphan|unused|item-7/);
+		expect(pinned).toMatchObject({
+			components: { schemas: { Item: { properties: { example: {} } } } },
+		});
 		expect(
 			openApiPactFailures(
 				pactOf(reading({ item: { id: "a", size: 1 } })),
