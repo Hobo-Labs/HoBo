@@ -9,8 +9,6 @@ import {
 	openSync,
 	readSync,
 	realpathSync,
-	unlinkSync,
-	writeSync,
 } from "node:fs";
 import path from "node:path";
 import { toUSVString } from "node:util";
@@ -19,10 +17,14 @@ import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
 import { KEPT_STORE_SIGN_INS } from "./owner-channel.js";
 import {
+	noFollow,
 	OwnerSignInCacheUnavailableError,
 	type OwnerSignInEntries,
 	ownerSignInCache,
 	ownerSignInCacheDirectory,
+	removeQuiet,
+	syncDirectory,
+	writeAll,
 } from "./owner-sign-in-cache.js";
 import type { OwnerStoreDeps } from "./owner-store.js";
 
@@ -87,12 +89,6 @@ function ownedByCurrentUser(uid: number): boolean {
 	return current === undefined || uid === current;
 }
 
-function noFollow(): number {
-	const flag = z.number().int().positive().safeParse(constants.O_NOFOLLOW);
-	if (!flag.success) throw new OwnerSignInCacheUnavailableError();
-	return flag.data;
-}
-
 function hasCode(error: Error, code: string): boolean {
 	return "code" in error && error.code === code;
 }
@@ -105,15 +101,6 @@ function keyFromMaterial(material: string): Uint8Array {
 		);
 	} finally {
 		input.fill(0);
-	}
-}
-
-function syncDirectory(directory: string): void {
-	const handle = openSync(directory, constants.O_RDONLY | noFollow());
-	try {
-		fsyncSync(handle);
-	} finally {
-		closeSync(handle);
 	}
 }
 
@@ -190,24 +177,6 @@ function readSealKey(file: string): Uint8Array | undefined {
 		);
 	} finally {
 		closeSync(handle);
-	}
-}
-
-function writeAll(handle: number, body: Buffer): void {
-	let offset = 0;
-	while (offset < body.length) {
-		const wrote = writeSync(handle, body, offset, body.length - offset);
-		if (wrote <= 0) throw new OwnerSignInCacheUnavailableError();
-		offset += wrote;
-	}
-}
-
-function removeQuiet(file: string): void {
-	try {
-		unlinkSync(file);
-	} catch (error) {
-		if (error instanceof Error && hasCode(error, "ENOENT")) return;
-		throw new OwnerSignInCacheUnavailableError();
 	}
 }
 

@@ -175,7 +175,8 @@ the bad case:
 - `parseNeonDatabaseResponse` turns the raw JSON body into `NeonDatabaseResponse`
   — a UUID-shaped id, one of the three documented statuses, and a
   provider-reported `expires_at` instant. A body that is merely *close* is a
-  `PROVIDER_CONTRACT_CHANGED`, not a partially-trusted object.
+  `PROVIDER_CONTRACT_CHANGED`, not a partially-trusted object. It reads each
+  response field, like the managed quota fields, as an own property only.
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
@@ -290,6 +291,19 @@ The serializer has no public deterministic fallback.
 
 Fully offline; every fixture uses obviously fake values
 (`ep-fake-000000…aws.neon.tech`, password `REDACTED`).
+
+The claimable-database tests answer every `neon.new` request from
+`contracts/provider-neon-boundary.pact.json` through `@hobo/testing-core`
+`pactBackedTransport` (`neonApi` in `test/harness.ts`). A `PactLifecycle`
+picks which recorded interaction answers a read (unclaimed, claiming,
+claimed) or a create (created, ambiguous 500). Timeouts, dropped connections,
+429s and 5xx reads come from `chaosTransport` faults over the same pact, and
+each test fails if a request matched no interaction or broke its recorded
+path, headers or body. Only hostile bodies (a foreign database id, a moved
+project, an unknown status) and transport-guard cases (redirects, oversized
+bodies) use the hand-written stub. The managed Postgres tests
+(`test/managed-postgres.test.ts`) cover the Neon management API, which this
+pact does not describe, and still use an in-test transport.
 
 ```bash
 pnpm --filter @hobo/data-neon run build
