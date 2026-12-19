@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
@@ -21,14 +22,7 @@ import {
 	stdout,
 } from "./harness.js";
 
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/provider_prisma_postgres.cue", import.meta.url),
 );

@@ -1,5 +1,6 @@
 import { equals, fromBinary } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuditCheckpoint,
 	AuditCheckpointSchema,
@@ -80,7 +81,10 @@ function historyOf(
 		} catch {
 			continue;
 		}
-		if (record.sequence > pinned.sequence) continue;
+		if (
+			compareSequences(sequence(record.sequence), sequence(pinned.sequence)) > 0
+		)
+			continue;
 		if (!found.some((held) => held.from === from)) found.push({ record, from });
 	}
 	found.sort((a, b) => a.from - b.from);
@@ -88,11 +92,23 @@ function historyOf(
 		if (held.record.tenant !== pinned.tenant)
 			return `trust record ${held.record.sequence} is for another tenant`;
 		const before = found[index - 1];
-		if (before !== undefined && held.record.sequence <= before.record.sequence)
+		if (
+			before !== undefined &&
+			compareSequences(
+				sequence(held.record.sequence),
+				sequence(before.record.sequence),
+			) <= 0
+		)
 			return `trust record ${held.record.sequence} is journalled twice or out of order`;
 	}
 	const last = found.at(-1);
-	if (last === undefined || last.record.sequence < pinned.sequence)
+	if (
+		last === undefined ||
+		compareSequences(
+			sequence(last.record.sequence),
+			sequence(pinned.sequence),
+		) < 0
+	)
 		return [...found, { record: pinned, from: Number.POSITIVE_INFINITY }];
 	return equals(TrustRecordSchema, last.record, pinned)
 		? found

@@ -50,6 +50,7 @@
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
-		"@hobo/testing-core": "workspace:*"
+		"@hobo/testing-core": "workspace:*",
+		"fast-check": "^4.3.0"
 	}
 }

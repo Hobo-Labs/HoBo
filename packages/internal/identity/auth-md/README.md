@@ -163,7 +163,8 @@ the domain parsers. Public event replay never reconstructs key material.
 
 Wire forms and their constraints live in
 [`data-models/auth_md.proto`](data-models/auth_md.proto) and
-[`data-models/auth_md.cue`](data-models/auth_md.cue); the boundary is pinned by
+[`data-models/auth_md.cue`](data-models/auth_md.cue), which the consumer contract vets with
+the pinned cue from `cueBinary()` in `@hobo/repo-root`; the boundary is pinned by
 [`contracts/pacts/auth-md-protected-resource.pact.json`](contracts/pacts/auth-md-protected-resource.pact.json).
 
 ## Ports you must inject
@@ -221,6 +222,10 @@ if (result.status === "claimed") {
 pnpm --filter @hobo/identity-auth-md run build
 pnpm --filter @hobo/identity-auth-md run test
 ```
+
+The CLI state schema contract vets its public and private fixtures with the
+pinned cue from `cueBinary()` in `@hobo/repo-root`, which fails with the
+remedy when cue v0.18.0 is missing.
 
 Transport deadlines remain active while reading the response body. The stalled-body
 regression checks cancellation after headers, alongside successful streaming reads.

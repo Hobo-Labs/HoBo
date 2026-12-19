@@ -84,6 +84,9 @@ pnpm --filter @hobo/runtime-wit run roundtrip            # forward↔reverse sur
 pnpm --filter @hobo/runtime-wit test
 ```
 
+The named-bindings integrity test runs generated drivers through the repository
+TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
+
 ## Lock ceremony
 
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.
@@ -102,6 +105,9 @@ reports live in `data-models/` as protobuf with CUE constraints. Compat-floor
 versions are read as own properties of the lock, so an inherited name never
 counts as a pinned version. `extractWitContract` and `buildComponentManifest` build the
 normalized interface map with `Object.fromEntries`, so an interface name stays data.
+
+`surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
+are not orderings, so they no longer carry a `compare` name.
 
 ## Position in the event architecture
 

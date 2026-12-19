@@ -1,5 +1,4 @@
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
