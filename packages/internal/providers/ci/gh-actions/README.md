@@ -874,7 +874,8 @@ The [project JSON Schema](schema/ci-project.schema.json) defines the configurati
 format using JSON Schema draft 2020-12. The example's `$schema` annotation points
 editors to that schema, and the package exports it as
 `@hobo/ci-gh-actions/schema/ci-project.schema.json`. The parser uses its shipped
-schemas and never fetches the `$schema` URL while loading configuration.
+schemas and never fetches the `$schema` URL while loading configuration. Records it builds from entries,
+such as an environment's `engineRelays`, keep keys such as `__proto__` as data.
 
 ### Provider shapes
 

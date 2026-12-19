@@ -7,6 +7,8 @@ This package owns Station aggregates, Rails (content-addressed profiles), local
 Station client under `HOBO_HOME/stations/`, and StationService fold/events.
 The client creates a missing HoBo home through `ensureHoboHome`
 (`@hobo/core/hobo-home`), owner-only; a home that exists keeps its mode.
+`parseRail` and the StationService fold build records from entries, so a key
+such as `__proto__` in Rail metadata, a guardrail envelope or the rails map stays data.
 
 ## Install / consume
 
