@@ -3,6 +3,7 @@ import {
 	RelaySetupWriteError,
 	type RelaySetupWriteRefusal,
 	type RelaySetupWriter,
+	reportRelayFailure,
 } from "@hobo/ci-gh-actions";
 import {
 	createInfisicalClient,
@@ -147,7 +148,17 @@ export function createInfisicalRelaySetupWriter(
 					: "store-unavailable";
 			throw new RelaySetupWriteError(refusal);
 		} finally {
-			await client.revoke().catch(() => undefined);
+			try {
+				await client.revoke();
+			} catch (error) {
+				reportRelayFailure(
+					"hobo_ci_relay_setup_token_not_revoked",
+					{
+						code: error instanceof InfisicalError ? error.code : "unavailable",
+					},
+					error instanceof Error ? error : undefined,
+				);
+			}
 		}
 	};
 }

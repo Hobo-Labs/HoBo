@@ -278,6 +278,32 @@ describe("the setup writer", () => {
 		expectContract(world);
 	});
 
+	it("logs a writer token Infisical did not confirm revoked, after the write it made", async () => {
+		const { world, sent } = store();
+		const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const fetchImpl: typeof fetch = async (input, init) =>
+			new URL(String(input)).pathname === "/api/v1/auth/token/revoke"
+				? Response.json({ statusCode: 403 }, { status: 403 })
+				: world.fetchImpl(input, init);
+		await createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+			{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
+		);
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+		]);
+		const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+		expect(lines).toContainEqual(
+			expect.objectContaining({
+				event: "hobo_ci_relay_setup_token_not_revoked",
+				code: "forbidden",
+			}),
+		);
+		expect(JSON.stringify(lines)).not.toContain("fixture-client-secret");
+		expectContract(world);
+	});
+
 	it("reports a refused writer by code, never by value, and writes nothing", async () => {
 		const { world, sent } = store();
 		const error = await createInfisicalRelaySetupWriter(binding, {

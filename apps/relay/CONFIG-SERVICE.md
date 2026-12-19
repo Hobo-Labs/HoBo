@@ -420,7 +420,9 @@ and at finalize `DELETE`/`GET /api/v1/identities/{identityId}`. The admin calls
 are pinned by
 [`infisical-admin.pact.json`](../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-admin.pact.json)
 and membership by
-[`infisical-api.pact.json`](../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json).
+[`infisical-api.pact.json`](../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json). A revoke Infisical does not confirm after the write is
+logged as `hobo_ci_relay_setup_token_not_revoked` with its error code; the
+write still counts, and the token stays valid until it expires.
 
 The coordinates (the store's origin, project ids, the identity ids, the
 Vercel team id, the deploy subject and the claim bundle id) are the
