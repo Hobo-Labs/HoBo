@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- SAFETY: persisted and incoming JSON are parsed and bounded before use. */
 import { DURABLE_MESSAGING_LIMITS } from "@hobo/core";
+import { sequence as asSequence, compareSequences } from "@hobo/core/order";
 
 export const DURABLE_TOPIC_REDUCER_LIMITS = Object.freeze({
 	...DURABLE_MESSAGING_LIMITS,
@@ -318,8 +319,14 @@ function stateFromJson(encoded: string | undefined): State {
 			topic === undefined ||
 			!topics.has(item.deadLetterTopic) ||
 			groupKeys.has(key) ||
-			item.firstAvailableSequence > topic.floor ||
-			item.startSequence < item.firstAvailableSequence ||
+			compareSequences(
+				asSequence(item.firstAvailableSequence),
+				asSequence(topic.floor),
+			) > 0 ||
+			compareSequences(
+				asSequence(item.startSequence),
+				asSequence(item.firstAvailableSequence),
+			) < 0 ||
 			item.startSequence > topic.tail + 1 ||
 			(item.startAt === "earliest" &&
 				item.startSequence !== item.firstAvailableSequence)
@@ -376,8 +383,8 @@ function stateFromJson(encoded: string | undefined): State {
 		const seq = JSON.stringify([topicName, sequence]);
 		if (
 			topic === undefined ||
-			sequence < topic.floor ||
-			sequence > topic.tail ||
+			compareSequences(asSequence(sequence), asSequence(topic.floor)) < 0 ||
+			compareSequences(asSequence(sequence), asSequence(topic.tail)) > 0 ||
 			ids.has(id) ||
 			sequences.has(seq)
 		)
@@ -402,7 +409,10 @@ function stateFromJson(encoded: string | undefined): State {
 				origin.deadLetterTopic !== topicName ||
 				provenance.deliveryAttempt !== origin.maxDeliveryAttempts ||
 				provenance.originalSequence < origin.startSequence ||
-				provenance.originalSequence > sourceTopic.tail ||
+				compareSequences(
+					asSequence(provenance.originalSequence),
+					asSequence(sourceTopic.tail),
+				) > 0 ||
 				generated === null ||
 				!integer(counter, 1) ||
 				String(counter) !== generated[1] ||
@@ -876,7 +886,12 @@ export function reduceDurableTopic(
 				state,
 				0,
 				state.messages.filter(
-					(item) => item.topic === sub.topic && item.sequence >= startSequence,
+					(item) =>
+						item.topic === sub.topic &&
+						compareSequences(
+							asSequence(item.sequence),
+							asSequence(startSequence),
+						) >= 0,
 				).length,
 			);
 			const index = state.subscriptions.length;
@@ -891,7 +906,13 @@ export function reduceDurableTopic(
 				historyTruncated: topic.truncated,
 			});
 			for (const item of state.messages)
-				if (item.topic === sub.topic && item.sequence >= startSequence)
+				if (
+					item.topic === sub.topic &&
+					compareSequences(
+						asSequence(item.sequence),
+						asSequence(startSequence),
+					) >= 0
+				)
 					state.deliveries.push({
 						subscription: index,
 						sequence: item.sequence,
@@ -1001,7 +1022,9 @@ export function reduceDurableTopic(
 			const result: Array<Record<string, unknown>> = [];
 			const candidates = state.deliveries
 				.filter((item) => item.subscription === index)
-				.sort((a, b) => a.sequence - b.sequence);
+				.sort((a, b) =>
+					compareSequences(asSequence(a.sequence), asSequence(b.sequence)),
+				);
 			for (const delivery of candidates) {
 				if (result.length >= input.maxMessages) break;
 				if (
@@ -1152,7 +1175,10 @@ export function reduceDurableTopic(
 				state.deliveries.some(
 					(delivery) =>
 						state.subscriptions[delivery.subscription]?.topic === topic.name &&
-						delivery.sequence <= through &&
+						compareSequences(
+							asSequence(delivery.sequence),
+							asSequence(through),
+						) <= 0 &&
 						delivery.status !== "settled",
 				)
 			)
@@ -1161,12 +1187,14 @@ export function reduceDurableTopic(
 				throw new CapacityError();
 			const before = state.messages.length;
 			state.messages = state.messages.filter(
-				(item) => item.topic !== topic.name || item.sequence > through,
+				(item) =>
+					item.topic !== topic.name ||
+					compareSequences(asSequence(item.sequence), asSequence(through)) > 0,
 			);
 			state.deliveries = state.deliveries.filter(
 				(item) =>
 					state.subscriptions[item.subscription]?.topic !== topic.name ||
-					item.sequence > through,
+					compareSequences(asSequence(item.sequence), asSequence(through)) > 0,
 			);
 			const removedMessages = before - state.messages.length;
 			if (removedMessages > 0) {
@@ -1197,7 +1225,10 @@ export function readDurableTopicAudit(
 		!integer(input.afterSequence) ||
 		!integer(input.limit, 1) ||
 		input.limit > DURABLE_TOPIC_REDUCER_LIMITS.eventPageSize ||
-		input.afterSequence > state.eventTail
+		compareSequences(
+			asSequence(input.afterSequence),
+			asSequence(state.eventTail),
+		) > 0
 	)
 		return { status: "rejected", code: "invalid-argument" };
 	const floor = state.eventTail - state.events.length + 1;
@@ -1209,7 +1240,13 @@ export function readDurableTopicAudit(
 		};
 	const afterSequence = input.afterSequence;
 	const events = state.events
-		.filter((entry) => entry.sequence > afterSequence)
+		.filter(
+			(entry) =>
+				compareSequences(
+					asSequence(entry.sequence),
+					asSequence(afterSequence),
+				) > 0,
+		)
 		.slice(0, input.limit);
 	const nextAfterSequence =
 		events[events.length - 1]?.sequence ?? input.afterSequence;
@@ -1218,6 +1255,10 @@ export function readDurableTopicAudit(
 		events,
 		firstAvailableSequence: floor,
 		nextAfterSequence,
-		hasMore: nextAfterSequence < state.eventTail,
+		hasMore:
+			compareSequences(
+				asSequence(nextAfterSequence),
+				asSequence(state.eventTail),
+			) < 0,
 	};
 }

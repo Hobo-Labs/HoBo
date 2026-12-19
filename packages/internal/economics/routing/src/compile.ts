@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import type {
 	Event,
@@ -98,7 +99,11 @@ export function compile(input: Network) {
 	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
 	const base = new Map<string, bigint>();
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || n.now - r.observedAt > n.maxAge)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				n.now - r.observedAt > n.maxAge,
+		)
 		.map((r) => r.id);
 	const scenarios = n.events.map((event, index) => {
 		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));

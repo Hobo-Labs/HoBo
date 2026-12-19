@@ -13,7 +13,9 @@ The in-process API surface is described by
 ## Lanes
 
 The extended gate runs both categories in one Vitest process. The simulator
-suites keep test-home isolation and omit the Wasmtime download. The manifest
+suites keep test-home isolation and omit the Wasmtime download. The
+package's `vitest.config.ts` loads the repository's test-home setup through
+`repoPath` from [`@hobo/repo-root`](../repo-root). The manifest
 hash check covers all six orders of its three resource IDs.
 
 [HoBo fuzz nightly](../../.github/workflows/fuzz-nightly.yml) runs the bounded

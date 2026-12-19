@@ -172,8 +172,10 @@ deliberately admits" block:
 ## Testing
 
 `test/round-trip.test.ts` reads `@hobo/control-plane`'s fixtures from their real
-location rather than copying them, and asserts byte-identical canonical output
-plus the digest constant `@hobo/control-plane` already pins.
+location rather than copying them, finding them through `repoPath` from
+`@hobo/repo-root` by their path from the repository root. It asserts
+byte-identical canonical output plus the digest constant `@hobo/control-plane`
+already pins.
 `test/conformance.test.ts` covers the refusals, each asserting the specific
 error class, code and field path. `test/canonical-form.test.ts` pins the
 comparator. `test/pact.test.ts` executes

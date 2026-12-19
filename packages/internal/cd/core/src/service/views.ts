@@ -1,10 +1,16 @@
 import type { DurableEventStore } from "@hobo/core";
 import {
+	compareCodeUnits,
+	compareInstants,
+	parseInstant,
+} from "@hobo/core/order";
+import {
 	ArtifactKind,
 	type CampStatusRecord,
 	CampStatusRecordSchema,
 	ComplianceRecordSchema,
 	ConditionStatus,
+	type FailoverRecord,
 	FailoverRecordSchema,
 	FanoutStatusRecordSchema,
 	FreightApprovedRecordSchema,
@@ -145,12 +151,35 @@ const TIMELINE_ORDER = [
 
 type TimelineKind = (typeof TIMELINE_ORDER)[number];
 
-type TimelineEntry = Readonly<{
+export type TimelineEntry = Readonly<{
 	at: string;
 	kind: TimelineKind;
 	campId: string | undefined;
 	detail: WireValue;
 }>;
+
+export function compareTimelineEntries(
+	left: TimelineEntry,
+	right: TimelineEntry,
+): number {
+	return (
+		compareInstants(parseInstant(left.at), parseInstant(right.at)) ||
+		TIMELINE_ORDER.indexOf(left.kind) - TIMELINE_ORDER.indexOf(right.kind) ||
+		compareCodeUnits(left.campId ?? "", right.campId ?? "")
+	);
+}
+
+export function compareFailoversNewestFirst(
+	left: Pick<FailoverRecord, "updatedAt" | "failoverId">,
+	right: Pick<FailoverRecord, "updatedAt" | "failoverId">,
+): number {
+	return (
+		compareInstants(
+			parseInstant(right.updatedAt),
+			parseInstant(left.updatedAt),
+		) || compareCodeUnits(left.failoverId, right.failoverId)
+	);
+}
 
 const JOURNAL_KINDS = new Map<string, TimelineKind>([
 	[CD_EVENTS.FreightYanked, "yanked"],
@@ -343,12 +372,7 @@ export async function freightTimeline(
 			});
 		}
 	}
-	entries.sort(
-		(a, b) =>
-			a.at.localeCompare(b.at) ||
-			TIMELINE_ORDER.indexOf(a.kind) - TIMELINE_ORDER.indexOf(b.kind) ||
-			(a.campId ?? "").localeCompare(b.campId ?? ""),
-	);
+	entries.sort(compareTimelineEntries);
 	const camps = [
 		...new Set(entries.flatMap((e) => (e.campId ? [e.campId] : []))),
 	].sort();
@@ -511,11 +535,7 @@ export async function failoversView(
 	const rows = await d.cd.failover.list(
 		r.state === undefined ? undefined : { state: r.state },
 	);
-	const sorted = [...rows].sort(
-		(a, b) =>
-			b.updatedAt.localeCompare(a.updatedAt) ||
-			a.failoverId.localeCompare(b.failoverId),
-	);
+	const sorted = [...rows].sort(compareFailoversNewestFirst);
 	return {
 		ok: true,
 		value: {

@@ -175,7 +175,7 @@ describe("parseResolveRequest", () => {
 	it.each([
 		["secretref://vault/hobo/prod/vercel-token", "a vault path naming a token"],
 		["aws-secretsmanager://prod/hobo/vercel", "an aws locator"],
-		["env://HOBO_VERCEL_TOKEN", "an env locator"],
+		["owner://HOBO_VERCEL_TOKEN", "an owner store entry"],
 		["file://var/run/secrets/hobo/vercel", "a mounted-file locator"],
 	])("accepts the locator %s (%s)", (credentialRef) => {
 		expect(

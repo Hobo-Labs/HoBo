@@ -9,6 +9,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	compareDecimal,
 	type Decimal,
@@ -615,7 +616,8 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 						);
 					quotedCandidates.sort(
 						(a, b) =>
-							compareDecimal(a.score, b.score) || compareIdentity(a.key, b.key),
+							compareDecimal(a.score, b.score) ||
+							compareCodeUnits(a.key, b.key),
 					);
 				} catch {
 					return reject(
@@ -1316,7 +1318,8 @@ function placeRequirement(
 			if (comparison !== 0) return comparison;
 		}
 		return (
-			compareIdentity(a.providerId, b.providerId) || compareIdentity(a.id, b.id)
+			compareCodeUnits(a.providerId, b.providerId) ||
+			compareCodeUnits(a.id, b.id)
 		);
 	});
 	if (priced.length === 0) {
@@ -1400,10 +1403,6 @@ function placeRequirement(
 		}
 	}
 	return { placements };
-}
-
-function compareIdentity(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function eligibleRegions(
