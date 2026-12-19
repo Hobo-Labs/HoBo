@@ -11,6 +11,11 @@ import {
 import { runKeyStoreConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createFileKeyStore } from "../../src/keystore/index.js";
+import {
+	decodeAgentState,
+	emptyAgentState,
+	encodeAgentState,
+} from "../../src/keystore/state.js";
 
 const posix = process.platform !== "win32";
 
@@ -171,6 +176,18 @@ describe("createFileKeyStore", () => {
 		await expect(createFileKeyStore(home).readState()).rejects.toThrow(
 			/state/u,
 		);
+	});
+
+	it("keeps a __proto__ stream sequence through a state round trip", () => {
+		const state = {
+			...emptyAgentState(),
+			lastSequence: JSON.parse('{"__proto__":3,"orders":4}'),
+		};
+		const decoded = decodeAgentState(encodeAgentState(state));
+		expect(Object.entries(decoded.lastSequence)).toEqual([
+			["__proto__", 3],
+			["orders", 4],
+		]);
 	});
 
 	it("destroy removes every file it wrote", async () => {

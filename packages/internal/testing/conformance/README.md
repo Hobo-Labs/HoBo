@@ -21,6 +21,10 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `evaluateSdkParity(input)` — SDK parity report boundary
 - `firstDiff(expected, actual)` — JSON-path first difference; a key present on
   only one side (including a `null`-valued key) differs at the enclosing object
+- `runDeliveryRecordsConformance(subject, module)` — delivery-as-code checks
+  (`hobo.cd.delivery-records/v1`). A pipeline that repeats a node name fails
+  `nodeNamesAreUnique` and every graph assertion, because its upstream graph
+  is ambiguous; no node is silently dropped from the closure.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in

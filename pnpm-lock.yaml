@@ -338,6 +338,9 @@ importers:
 
   apps/claude-app:
     dependencies:
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
@@ -1167,6 +1170,9 @@ importers:
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../packages/internal/core/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       hono:
         specifier: ^4.6.14
         version: 4.12.27
@@ -2891,6 +2897,9 @@ importers:
 
   packages/internal/manifest/matrix:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles
@@ -5478,6 +5487,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
