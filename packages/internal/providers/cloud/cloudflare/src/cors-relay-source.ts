@@ -40,9 +40,9 @@ export const CORS_RELAY_WORKER_MODULE = [
 	"const CF_API = 'https://api.cloudflare.com/client/v4';",
 	"const TTL_MS = 60 * 60 * 1000;",
 	"const STATION_PREFIX = 'hobo-env-station';",
-	"const TEMP_ACCOUNT_ID = '__HOBO_TEMP_ACCOUNT_ID__';",
-	"const TEMP_API_TOKEN = '__HOBO_TEMP_API_TOKEN__';",
-	"const CLAIM_URL = '__HOBO_CLAIM_URL__';",
+	"const TEMP_ACCOUNT_ID = __HOBO_TEMP_ACCOUNT_ID__;",
+	"const TEMP_API_TOKEN = __HOBO_TEMP_API_TOKEN__;",
+	"const CLAIM_URL = __HOBO_CLAIM_URL__;",
 	"const ALLOWED = /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^https:\\/\\/([a-z0-9-]+\\.)*github\\.io$/iu;",
 	`const STATION_MODULE = ${JSON.stringify(STATION_MODULE_FOR_RELAY)};`,
 	`function corsHeaders(origin) {

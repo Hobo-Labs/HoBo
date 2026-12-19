@@ -21,7 +21,7 @@ hobo up --broker https://broker.example --anonymous
 hobo identity agent claim https://broker.example/ <registration-ref>
 # Approve the returned claim URL in a human browser, then poll.
 hobo identity agent poll https://broker.example/ <registration-ref>
-hobo claim <account> --broker https://broker.example --token <infrastructure-claim-token>
+hobo claim <account> --broker https://broker.example --token-file infrastructure-claim.token
 hobo identity agent rotate https://broker.example/ <registration-ref>
 hobo identity agent revoke https://broker.example/ <registration-ref>
 ```
@@ -224,7 +224,8 @@ Transport deadlines remain active while reading the response body. The stalled-b
 regression checks cancellation after headers, alongside successful streaming reads.
 
 Tests include bounded transport fixtures and real self-hosted HTTPS exchanges
-with Ed25519, ES256, and RS256 assertions. The composed CLI lifecycle proof is
+with Ed25519, ES256, and RS256 assertions, each verified through `verifyJws`
+from `@hobo/fleet-core/keys`. The composed CLI lifecycle proof is
 `apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 

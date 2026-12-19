@@ -93,7 +93,7 @@ function flagString(
 	...names: readonly string[]
 ): string | undefined {
 	for (const name of names) {
-		const candidate = flags[name];
+		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
 		if (isJsonString(candidate) && candidate.length > 0) {
 			return candidate;
 		}
@@ -106,7 +106,7 @@ function flagTrue(
 	...names: readonly string[]
 ): boolean {
 	for (const name of names) {
-		const candidate = flags[name];
+		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
 		if (candidate === true || candidate === "true") {
 			return true;
 		}
