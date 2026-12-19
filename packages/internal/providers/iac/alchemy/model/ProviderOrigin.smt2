@@ -16,6 +16,8 @@
 (declare-const activeId Name)
 (declare-const challengerId Name)
 (declare-const registrationId Name)
+(declare-const proposalId Name)
+(declare-const pendingId Name)
 (define-fun hasActive () Bool (and (distinct next 0) newDefined))
 (define-fun hasPending () Bool (or (= next 1) (= next 2)))
 (define-fun providerOrigin () Bool
@@ -27,12 +29,22 @@
  (=> (= command 4) (valid registration))
  (=> (= command 3) (valid proposal))))
 (define-fun preserved () Bool
- (and (=> hasActive (valid active)) (=> hasPending (valid pending))))
+ (and
+  (=> hasActive (and (valid active)
+    (= activeId (ite (= command 4) registrationId (ite (= command 5) challengerId priorId)))
+    (= active (ite (= command 4) registration (ite (= command 5) challenger incumbent)))))
+  (=> hasPending (and (valid pending)
+    (= pendingId (ite (= command 3) proposalId challengerId))
+    (= pending (ite (= command 3) proposal challenger))))))
 (push)(assert (and providerOrigin (not preserved)))(check-sat)(pop)
 (push)(assert (and challengerOrigin (not preserved)))(check-sat)(pop)
 (assert (and providerOrigin challengerOrigin))
 (push)(assert (and (= prior 0) (= command 4) (= next 6) hasActive))(check-sat)(pop)
 (push)(assert (and (= prior 6) (= command 3) (= next 1) hasActive))(check-sat)(pop)
 (push)(assert (and (= prior 2) (= command 5) (= next 6) hasActive))(check-sat)(pop)
+(push)(assert (and (= prior 6) (= command 3) (= next 1) hasActive
+ (= incumbent proposal) (distinct priorId proposalId)))(check-sat)(pop)
+(push)(assert (and (= prior 1) (= next 2) (= command 7) hasActive
+ (= incumbent challenger) (distinct priorId challengerId)))(check-sat)(pop)
 (assert (not preserved))
 (check-sat)

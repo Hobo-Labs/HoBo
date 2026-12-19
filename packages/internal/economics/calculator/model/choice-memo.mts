@@ -1,0 +1,139 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { bind, parse } from "./bind.mts";
+
+const read = (path: string) =>
+	readFileSync(new URL(path, import.meta.url), "utf8");
+const runtime = parse(
+	ts.transpileModule(read("terms.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const factory = runtime.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "problem",
+);
+ok(factory && ts.isFunctionDeclaration(factory) && factory.body);
+const expected = parse(`const names = new Map();
+let serial = 0;
+function fresh(sort) {
+ const id = \`v\${serial++}\`;
+ lines.push(\`(declare-const \${id} \${sort})\`);
+ return id;
+}
+function requireTerm(formula) {
+ lines.push(\`(assert \${formula})\`);
+}
+function choice(key,low,high) {
+ const prior = names.get(key);
+ if (prior) {
+ strictEqual($first, $minimum, "changed decision minimum");
+ strictEqual($second, $maximum, "changed decision maximum");
+ return prior.id;
+ }
+ const id=fresh("Int");
+ names.set(key,{id,low,high});
+ requireTerm(\`(and (<= \${low < 0 ? \`(- \${-low})\` : low} \${id}) (<= \${id} \${high}))\`);
+ return id;
+}`);
+const holes = new Map<string, ts.Node>();
+const names = new Set(["names", "serial", "fresh", "requireTerm", "choice"]);
+function memoStatements(n: ts.Statement) {
+	if (ts.isVariableStatement(n))
+		return n.declarationList.declarations.some((d) =>
+			names.has(d.name.getText()),
+		);
+	return ts.isFunctionDeclaration(n) && !!n.name && names.has(n.name.text);
+}
+const actual = factory.body.statements.filter(memoStatements);
+strictEqual(actual.length, expected.statements.length);
+for (const [index, pattern] of expected.statements.entries()) {
+	const node = actual[index];
+	ok(node);
+	bind(pattern, node, holes);
+}
+const uses = new Map([
+	["names", 0],
+	["serial", 0],
+]);
+function countReads(node: ts.Node) {
+	if (ts.isIdentifier(node) && uses.has(node.text))
+		uses.set(node.text, (uses.get(node.text) ?? 0) + 1);
+	ts.forEachChild(node, countReads);
+}
+countReads(factory);
+strictEqual(uses.get("names"), 3);
+strictEqual(uses.get("serial"), 2);
+const atoms = new Map(
+	Object.entries({
+		low: "low",
+		high: "high",
+		"prior.low": "(select lower key)",
+		"prior.high": "(select upper key)",
+	}),
+);
+function field(id: string) {
+	const node = holes.get(id);
+	ok(node);
+	const value = atoms.get(node.getText());
+	ok(value);
+	return value;
+}
+const guard = `(and (= ${field("$first")} ${field("$minimum")}) (= ${field("$second")} ${field("$maximum")}))`;
+const memo = read("ChoiceMemo.smt2").replace("@compatible", guard);
+const check = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(check(memo), `unsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(= (select lower key) low)", "true"],
+	["(= (select upper key) high)", "true"],
+	["(ite present prior serial)", "serial"],
+	["(store keys key id)", "(store keys probe id)"],
+	["(store lower key low)", "(store lower key high)"],
+	["(store upper key high)", "(store upper key low)"],
+	["(ite issue (+ serial 1) serial)", "serial"],
+	["(>= prior 0)", "(> prior 0)"],
+] as const) {
+	ok(memo.includes(from));
+	strictEqual(check(memo.replace(from, to)).split("\n")[0], "sat", from);
+}
+export function verifyChoiceDomain() {
+	const compatible = guard
+		.replaceAll("(select lower key)", "(lo group quantity)")
+		.replaceAll("(select upper key)", "(hi group rule quantity)")
+		.replaceAll(/\blow\b/g, "(lo otherGroup otherQuantity)")
+		.replaceAll(/\bhigh\b/g, "(hi otherGroup otherRule otherQuantity)");
+	const repeatLimit = read("../data-models/calculator.cue").match(
+		/^\s*repeat\?:\s*uint32 & >0 & <=([0-9]+)$/m,
+	)?.[1];
+	ok(repeatLimit);
+	const domain = read("ChoiceDomain.smt2")
+		.replace("@compatible", compatible)
+		.replaceAll("@repeatLimit", repeatLimit);
+	strictEqual(check(domain), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(= group otherGroup)", "true"],
+		["(= quantity otherQuantity)", "true"],
+		["(=> quantity (= rule otherRule))", "true"],
+		["(- (size g) 1)", "(size g)"],
+		["(ite q 1", "(ite q 0"],
+		["(<= 1 (size group)", "(<= 0 (size group)"],
+		[
+			"(lo otherGroup otherQuantity)",
+			"(hi otherGroup otherRule otherQuantity)",
+		],
+	] as const) {
+		ok(domain.includes(from), from);
+		strictEqual(check(domain.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Shared decision and quantity keys preserve certificate bounds in every scenario of one plan",
+	);
+}
