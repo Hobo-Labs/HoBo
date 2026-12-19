@@ -34,7 +34,10 @@ interface AppliedPlan {
 	readonly plan: RoutingPlan;
 	readonly result: ApplyResult;
 	readonly primary: BackendRef;
+	readonly exposure: FunnelExposure;
 }
+
+type FunnelExposure = "never-published" | "publish-refused" | "possibly-public";
 
 export function createFunnelTrafficRouting(
 	options: FunnelTrafficRoutingOptions,
@@ -56,6 +59,7 @@ export function createFunnelTrafficRouting(
 					result,
 					// SAFETY: assertion required at this I/O or test boundary.
 					primary: backends[0] as BackendRef,
+					exposure: "never-published",
 				});
 				await meter(options.metering, plan, "deny");
 				return result;
@@ -72,6 +76,7 @@ export function createFunnelTrafficRouting(
 					result,
 					// SAFETY: assertion required at this I/O or test boundary.
 					primary: backends[0] as BackendRef,
+					exposure: "never-published",
 				});
 				await meter(options.metering, plan, "deny");
 				return result;
@@ -91,6 +96,7 @@ export function createFunnelTrafficRouting(
 					result,
 					// SAFETY: assertion required at this I/O or test boundary.
 					primary: primary as BackendRef,
+					exposure: "never-published",
 				});
 				await meter(options.metering, plan, "deny");
 				return result;
@@ -137,7 +143,12 @@ export function createFunnelTrafficRouting(
 						: [...published.notes, ...multiNote],
 					backends.length > 1 ? ["weighted-backends"] : ["weighted-backends"],
 				);
-				applied.set(plan.planId, { plan, result, primary });
+				applied.set(plan.planId, {
+					plan,
+					result,
+					primary,
+					exposure: published.enabled ? "possibly-public" : "publish-refused",
+				});
 				await meter(
 					options.metering,
 					plan,
@@ -159,6 +170,7 @@ export function createFunnelTrafficRouting(
 					plan,
 					result,
 					primary,
+					exposure: "possibly-public",
 				});
 				await meter(options.metering, plan, "deny");
 				return result;
@@ -193,11 +205,15 @@ export function createFunnelTrafficRouting(
 					}),
 				);
 			}
-			if (current.result.realized === "none") {
+			if (current.exposure !== "possibly-public") {
 				return parseRevokeResult(
 					cloneAsJson({
 						ok: true,
-						notes: ["no route was realized"],
+						notes: [
+							current.exposure === "never-published"
+								? "no Funnel publish was attempted"
+								: "the overlay refused the Funnel publish",
+						],
 					}),
 				);
 			}

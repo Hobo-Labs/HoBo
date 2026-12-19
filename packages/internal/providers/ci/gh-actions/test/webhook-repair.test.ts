@@ -1,6 +1,29 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebhookRepair } from "../src/webhook-repair.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const DELIVERIES = loadPackagePact("github-app-webhook-deliveries.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
+
+function recordedScenario(name: string) {
+	const scenario: PactDocument = {
+		...DELIVERIES,
+		interactions: DELIVERIES.interactions.filter((interaction) =>
+			interaction.description.startsWith(`${name}: `),
+		),
+	};
+	expect(scenario.interactions.length).toBeGreaterThan(0);
+	return worlds.open(scenario);
+}
+
+const redelivered = (world: ReturnType<typeof recordedScenario>) =>
+	world.calls
+		.filter((call) => call.method === "POST")
+		.map((call) => Number(call.path.split("/").at(-2)));
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -52,7 +75,7 @@ describe("GitHub App missed delivery repair", () => {
 			appId: "123",
 			privateKey: pem,
 			claims: { ...base, startScan: async () => scan },
-			fetch: async () => Response.json([]),
+			fetch: recordedScenario("empty").fetchImpl,
 		});
 		await repair();
 		expect(closed).toBe(true);
@@ -258,6 +281,7 @@ describe("GitHub App missed delivery repair", () => {
 	it("paginates, authenticates with App JWT, skips successes and unsupported events, and deduplicates", async () => {
 		const claimed = new Set<string>();
 		const calls: string[] = [];
+		const world = recordedScenario("paginated");
 		const send: typeof fetch = async (input, init) => {
 			const url = String(input);
 			calls.push(`${init?.method ?? "GET"} ${url}`);
@@ -272,24 +296,7 @@ describe("GitHub App missed delivery repair", () => {
 					.update(`${header}.${payload}`)
 					.verify(publicKey, Buffer.from(signature ?? "", "base64url")),
 			).toBe(true);
-			if (init?.method === "POST") return new Response(null, { status: 202 });
-			if (url.includes("cursor="))
-				return Response.json([
-					delivery(2, "already-ok", 200),
-					delivery(3, "ignored", 500, "push"),
-				]);
-			return Response.json(
-				[
-					delivery(1, "already-ok", 503),
-					delivery(4, "retry", 503),
-					delivery(5, "retry", 503),
-				],
-				{
-					headers: {
-						link: '<https://api.github.com/app/hook/deliveries?per_page=100&cursor=next>; rel="next"',
-					},
-				},
-			);
+			return world.fetchImpl(input, init);
 		};
 		const repair = createWebhookRepair({
 			appId: "123",
@@ -334,6 +341,7 @@ describe("GitHub App missed delivery repair", () => {
 		expect(writes).toBe(0);
 	});
 	it("claims before POST and leaves ambiguous failures on cooldown", async () => {
+		const cooldown = recordedScenario("cooldown");
 		let claimed = false;
 		let posts = 0;
 		const repair = createWebhookRepair({
@@ -345,12 +353,12 @@ describe("GitHub App missed delivery repair", () => {
 				claimed = true;
 				return true;
 			}),
-			fetch: async (_input, init) => {
+			fetch: async (input, init) => {
 				if (init?.method === "POST") {
 					posts++;
 					throw new Error("network");
 				}
-				return Response.json([delivery(1, "retry", 500)]);
+				return cooldown.fetchImpl(input, init);
 			},
 		});
 		await expect(repair()).rejects.toThrow();
@@ -358,30 +366,13 @@ describe("GitHub App missed delivery repair", () => {
 		expect(posts).toBe(1);
 	});
 	it("continues a large history across invocations using a durable cursor", async () => {
-		const requested: number[] = [];
+		const world = recordedScenario("history");
 		const repair = createWebhookRepair({
 			appId: "123",
 			privateKey: pem,
 			now: () => now,
 			claims: claims(async () => true),
-			fetch: async (input, init) => {
-				const url = new URL(String(input));
-				if (init?.method === "POST") {
-					requested.push(Number(url.pathname.split("/").at(-2)));
-					return new Response(null, { status: 202 });
-				}
-				const page = Number(url.searchParams.get("cursor") ?? "1");
-				return Response.json(
-					[delivery(page, `guid-${page}`, 500)],
-					page < 12
-						? {
-								headers: {
-									link: `<https://api.github.com/app/hook/deliveries?cursor=${page + 1}>; rel="next"`,
-								},
-							}
-						: {},
-				);
-			},
+			fetch: world.fetchImpl,
 		});
 		expect(await repair()).toEqual({
 			scanned: 5,
@@ -401,12 +392,12 @@ describe("GitHub App missed delivery repair", () => {
 			truncated: false,
 			more: false,
 		});
-		expect(requested).toEqual(
+		expect(redelivered(world)).toEqual(
 			Array.from({ length: 12 }, (_, index) => index + 1),
 		);
 	});
 	it("suppresses prior success across page batches and repairs gaps older than a day", async () => {
-		const requests: number[] = [];
+		const world = recordedScenario("suppressed");
 		const store = claims(async () => true);
 		const repair = createWebhookRepair({
 			appId: "123",
@@ -414,41 +405,11 @@ describe("GitHub App missed delivery repair", () => {
 			now: () => now,
 			claims: store,
 			isAccepted: async (guid) => guid === "accepted",
-			fetch: async (input, init) => {
-				const url = new URL(String(input));
-				if (init?.method === "POST") {
-					requests.push(Number(url.pathname.split("/").at(-2)));
-					return new Response(null, { status: 202 });
-				}
-				const page = Number(url.searchParams.get("cursor") ?? "1");
-				const items =
-					page === 1
-						? [delivery(1, "ignored-but-succeeded", 202)]
-						: page === 6
-							? [
-									delivery(2, "ignored-but-succeeded", 500),
-									delivery(3, "accepted", 500),
-									{
-										...delivery(4, "old", 500),
-										delivered_at: "2026-10-25T11:55:00Z",
-									},
-								]
-							: [];
-				return Response.json(
-					items,
-					page < 6
-						? {
-								headers: {
-									link: `<https://api.github.com/app/hook/deliveries?cursor=${page + 1}>; rel="next"`,
-								},
-							}
-						: {},
-				);
-			},
+			fetch: world.fetchImpl,
 		});
 		expect((await repair()).more).toBe(true);
 		expect((await repair()).requested).toBe(1);
-		expect(requests).toEqual([4]);
+		expect(redelivered(world)).toEqual([4]);
 	});
 	it("resumes the same page after the shared minute limit without starving later deliveries", async () => {
 		let current = now;
@@ -470,14 +431,7 @@ describe("GitHub App missed delivery repair", () => {
 			privateKey: pem,
 			now: () => current,
 			claims: state,
-			fetch: async (_input, init) =>
-				init?.method === "POST"
-					? new Response(null, { status: 202 })
-					: Response.json(
-							Array.from({ length: 30 }, (_, index) =>
-								delivery(index + 1, `guid-${index}`, 500),
-							),
-						),
+			fetch: recordedScenario("rate-limited").fetchImpl,
 		});
 		expect(await repair()).toEqual({
 			scanned: 30,
@@ -492,5 +446,29 @@ describe("GitHub App missed delivery repair", () => {
 			truncated: false,
 			more: false,
 		});
+	});
+	it("reports a redelivery its recorded scenario does not declare", async () => {
+		const cooldown: PactDocument = {
+			...DELIVERIES,
+			interactions: DELIVERIES.interactions.filter((interaction) =>
+				interaction.description.startsWith("cooldown: "),
+			),
+		};
+		const world = pactWorlds().open(cooldown);
+		const repair = createWebhookRepair({
+			appId: "123",
+			privateKey: pem,
+			now: () => now,
+			claims: claims(async () => true),
+			fetch: world.fetchImpl,
+		});
+		await expect(repair()).rejects.toThrow("redelivery request failed (404)");
+		expect(world.fidelityViolations()).toMatchObject([
+			{
+				kind: "unmatched-path",
+				method: "POST",
+				path: "/app/hook/deliveries/1/attempts",
+			},
+		]);
 	});
 });

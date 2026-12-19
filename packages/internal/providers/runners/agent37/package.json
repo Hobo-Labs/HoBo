@@ -49,6 +49,8 @@
 		"effect": "4.2.1"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^22.15.29",
 		"testcontainers": "11.8.1",
 		"typescript": "^6.0.3",

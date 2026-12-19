@@ -14,6 +14,9 @@ instructions and compares each with its SMT definition on arbitrary
 integers. A transition model checks majority intersection, monotonic
 fencing epochs, lag and dwell under a successful restore. It assumes
 the underlying store enforces fencing and membership.
+The parser proof checks that this package links the checkout's
+`@hobo/economics-calculator`, which it finds through `repoPath` from
+`@hobo/repo-root`.
 
 Call `route(network)` with a parsed Network. The executable Pact under
 `contracts/pacts` shows the full wire format. Each demand is indivisible.
