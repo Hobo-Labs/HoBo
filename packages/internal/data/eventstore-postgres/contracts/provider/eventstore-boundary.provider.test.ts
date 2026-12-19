@@ -65,7 +65,7 @@ async function arrange(
 }
 
 function field(request: JsonObject, name: string): string {
-	const value = request[name];
+	const value = Object.hasOwn(request, name) ? request[name] : undefined;
 	if (!isJsonString(value)) throw new Error(`request.${name} missing`);
 	return value;
 }
