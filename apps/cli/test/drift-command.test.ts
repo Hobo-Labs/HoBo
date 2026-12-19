@@ -30,6 +30,10 @@ import {
 } from "../src/index.js";
 import { isJsonObject } from "../src/json.js";
 import { ownerKeys, PULUMI_STATE_KEY } from "../src/owner-key-vault.js";
+import {
+	RUNNING_LOCAL_DEPLOYMENT,
+	writeRunningLocalDeployment,
+} from "./helpers/local-deployment-receipt.js";
 
 // `hobo drift` — REAL drift detection: the declared bindle manifest's desired
 // resources are compared against the state the IaC backend actually holds.
@@ -402,6 +406,26 @@ describe("createDriftCommand", () => {
 			expect(result.status).toBe("no_deployment");
 			// SAFETY: assertion required at this I/O or test boundary.
 			expect((result.data as DriftData).checked).toBe(0);
+		});
+	});
+
+	it("reports a running local deployment as local, with nothing for IaC drift to compare", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd);
+			const result = await createComposedHoboCli().run(["drift", "--json"], {
+				cwd,
+			});
+			expect(JSON.parse(result.stdout)).toMatchObject({
+				ok: true,
+				status: "local",
+				code: "HOBO_OK",
+				data: {
+					command: "drift",
+					checked: 0,
+					mode: "local",
+					primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+				},
+			});
 		});
 	});
 

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	isManualVerificationTest,
 	isWorkspaceModelInput,
@@ -137,7 +138,11 @@ export function createScriptsTestGraph(repo: Repo) {
 		else into.globs.add(`${dir}/*`).add(`${dir}/**/package.json`);
 	}
 
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	function addWorkspace(name: string, into: Sets, seen = new Set<string>()) {
 		const ws = byName.get(name);
 		if (ws === undefined || seen.has(ws.dir)) return;

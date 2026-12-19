@@ -10,6 +10,9 @@ export type SampleOptions = Readonly<{
 	modelTier?: "quick" | "default" | "complex";
 }>;
 
+export type ComposeOptions = SampleOptions &
+	Readonly<{ onRepair?: () => void }>;
+
 export type Sampler = (
 	input: string,
 	options?: SampleOptions,
@@ -60,24 +63,48 @@ export function extractProgram(text: string): string {
 	return (FENCE.exec(text)?.[1] ?? text).trim();
 }
 
+function repairPrompt(
+	prompt: string,
+	program: string,
+	problems: readonly string[],
+): string {
+	return [
+		prompt,
+		"Your last answer was:",
+		program,
+		"HoBo refused it for these problems:",
+		...problems.map((problem) => `- ${problem}`),
+		"Answer again with a corrected OpenUI Lang program only, using only the tools listed above.",
+	].join("\n\n");
+}
+
 export async function requestDashboard(
 	sample: Sampler,
 	library: WidgetLibrary,
 	request: string,
 	servedTools: readonly string[],
-	options: SampleOptions = {},
+	options: ComposeOptions = {},
 ): Promise<ComposeOutcome> {
+	const { onRepair, ...sampleOptions } = options;
+	const prompt = composePrompt(library, request, servedTools);
 	try {
-		const { text } = await sample(
-			composePrompt(library, request, servedTools),
-			options,
+		const first = compose(
+			library,
+			servedTools,
+			(await sample(prompt, sampleOptions)).text,
 		);
-		const program = extractProgram(text);
-		return {
-			kind: "composed",
-			program,
-			composition: composeDashboard(library, program, servedTools),
-		};
+		if (first.composition.ok) return first;
+		onRepair?.();
+		return compose(
+			library,
+			servedTools,
+			(
+				await sample(
+					repairPrompt(prompt, first.program, first.composition.problems),
+					sampleOptions,
+				)
+			).text,
+		);
 	} catch (error) {
 		const failure = checkSampleFailure(error);
 		const code = failure.ok ? failure.value.code : "upstream_error";
@@ -86,4 +113,17 @@ export async function requestDashboard(
 		if (code === "cancelled") return { kind: "cancelled", text };
 		return { kind: "failed", code, text };
 	}
+}
+
+function compose(
+	library: WidgetLibrary,
+	servedTools: readonly string[],
+	text: string,
+): Extract<ComposeOutcome, { kind: "composed" }> {
+	const program = extractProgram(text);
+	return {
+		kind: "composed",
+		program,
+		composition: composeDashboard(library, program, servedTools),
+	};
 }

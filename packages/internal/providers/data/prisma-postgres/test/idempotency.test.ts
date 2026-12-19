@@ -199,3 +199,21 @@ describe("createPrismaClient idempotency", () => {
 		});
 	});
 });
+
+describe("seeding the in-memory store", () => {
+	it("refuses two records for one key instead of keeping the last", () => {
+		expect(() =>
+			createInMemoryIdempotencyStore([
+				{
+					key: KEY,
+					state: "created",
+					attemptedAtMs: FIXTURE_NOW_MS,
+					snapshot: SNAPSHOT,
+				},
+				{ key: KEY, state: "failed", attemptedAtMs: FIXTURE_NOW_MS },
+			]),
+		).toThrow(
+			expect.objectContaining({ name: "DuplicateKeyConflict", key: KEY }),
+		);
+	});
+});
