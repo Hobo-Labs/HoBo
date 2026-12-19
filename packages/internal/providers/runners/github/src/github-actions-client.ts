@@ -121,7 +121,6 @@ export interface GithubActionsClient {
 		packageName: string,
 		run: DispatchedWorkflowRun,
 	): Promise<string>;
-	latestContainerDigest(packageName: string): Promise<string>;
 }
 
 const globalFetch: GithubFetch = (url, init) => {
@@ -246,24 +245,6 @@ export function createGithubActionsClient(
 				`${repoBase}/actions/runs/${run.id}`,
 			);
 			return parseRun(await response.json(), run.id);
-		},
-
-		async latestContainerDigest(packageName) {
-			const response = await request(
-				"GET",
-				`${baseUrl}/orgs/${owner}/packages/container/${encodeURIComponent(packageName)}/versions?per_page=1`,
-			);
-			const versions = await response.json();
-			const first = isJsonArray(versions) ? versions[0] : undefined;
-			const digest =
-				isJsonObject(first) && isJsonString(first.name) ? first.name : "";
-			if (!digest.startsWith("sha256:")) {
-				throw new GithubApiError(
-					`runner-github: package ${packageName} has no sha256 version digest yet`,
-					200,
-				);
-			}
-			return digest;
 		},
 
 		async containerDigestForRun(packageName, run) {
