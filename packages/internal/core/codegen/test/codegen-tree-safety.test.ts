@@ -92,6 +92,16 @@ describe("generated tree safety", () => {
 				),
 			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
 			await expect(
+				compareGeneratedTree(
+					root,
+					[
+						artifact("generated/a.ts", "one"),
+						artifact("generated/a.ts", "two"),
+					],
+					["generated"],
+				),
+			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
+			await expect(
 				writeGeneratedTree(root, [], ["generated", "generated/nested"]),
 			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
 		});

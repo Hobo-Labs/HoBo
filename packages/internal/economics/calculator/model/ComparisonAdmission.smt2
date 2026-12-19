@@ -42,7 +42,7 @@
  (= @offers (not distinctAfter))
  (= (duplicateOffers length sizeAfter) (not distinctAfter))
  (=> (not (duplicateOffers length sizeAfter)) (and (= sizeAfter (+ length 1)) (= used length) (not seen)))
- (= @rates (not distinctAfter))
+ (=> unique (= @rates (not distinctAfter)))
  (= @currencies (not uniformAfter))
  (<= 0 sizeAfter) (<= sizeAfter (+ length 1))
  (<= 1 currenciesAfter) (<= currenciesAfter (+ length 1))

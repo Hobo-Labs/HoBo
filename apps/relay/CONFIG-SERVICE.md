@@ -535,7 +535,10 @@ While the folder is incomplete the relay serves its
 [setup mode](README.md#setup-mode) at `/mcp`: the owner reads the same names
 with `relay_setup_status` and fills them with `relay_setup_provide`, which
 writes as `hobo-secret-writer` with a one-use client secret the owner enters
-in the form, never through a workflow input or an Actions secret.
+in the form, never through a workflow input or an Actions secret. The writer's
+tests replay its Universal Auth login (and its refusal), the write and the
+token revoke from
+[`infisical-api.pact.json`](../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json).
 
 One entry per key, named as the relay's environment variable; the loader
 refuses a folder holding any other key, and names it (never its value).

@@ -26,6 +26,7 @@ import {
 	verificationContext,
 } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
+import { DuplicateKeyConflict } from "../lib/input-schemas.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -530,6 +531,7 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	for (const file of [
 		"test/mcp-cold-start.test.ts",
 		"test/evals/owner-ceremony-smoke.eval.test.ts",
+		"test/evals/agent-sdk-elicitation.eval.test.ts",
 	]) {
 		plan.subsets.set(cli, [file]);
 		assert.ok(needsWorkspaceLockfile(plan));
@@ -622,6 +624,21 @@ test("scopes the pr-affected install to ci-dagger, affected packages and their c
 	);
 });
 
+test("refuses an affected install when two workspaces claim one name", () => {
+	const [first, second] = readWorkspace(process.cwd());
+	assert.ok(first && second);
+	assert.throws(
+		() =>
+			affectedInstallSeeds(
+				{ mode: "skip", reason: "docs" },
+				[first, { ...second, name: first.name }],
+				() => ({}),
+				{},
+			),
+		DuplicateKeyConflict,
+	);
+});
+
 test("plans a stack top's pull request against its main merge base", () => {
 	const saved = { ...process.env };
 	const stackBase = "a".repeat(40);
@@ -637,4 +654,40 @@ test("plans a stack top's pull request against its main merge base", () => {
 	} finally {
 		process.env = saved;
 	}
+});
+
+test("installs schema-tools for an affected package whose schema check runs it", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const calculator = workspaces.find(
+		(entry) => entry.name === "@hobo/economics-calculator",
+	);
+	assert.ok(calculator);
+	const lanes = {
+		mode: "filtered" as const,
+		filters: [`--filter=./${calculator.dir}`],
+	};
+	const schemaCheck = {
+		"test:schema":
+			"pnpm --dir ../../../.. exec node tools/schema-tools/src/cli.ts --check",
+	};
+	assert.ok(
+		affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			(dir) => (dir === calculator.dir ? schemaCheck : {}),
+		)?.includes("@hobo/schema-tools"),
+	);
+	assert.ok(
+		!affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			() => ({
+				lint: "biome check",
+			}),
+		)?.includes("@hobo/schema-tools"),
+	);
 });
