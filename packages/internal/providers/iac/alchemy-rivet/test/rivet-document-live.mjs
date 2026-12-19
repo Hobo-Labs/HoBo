@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle } from "@hobo/bindles";
 import {
 	createAtomicDocumentEngine,
 	encodeRecordKey,
@@ -21,7 +22,6 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../core/bindles/src/bindle.ts";
 import { createRivetDocumentMapper } from "../src/index.ts";
 import { documents, registry } from "./fixtures/rivet-document-definition.mjs";
 import { testStateOwnership } from "./route-fixture.ts";

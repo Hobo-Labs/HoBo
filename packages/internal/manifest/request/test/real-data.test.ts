@@ -10,6 +10,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -23,16 +24,11 @@ import {
 	isJsonString,
 	type JsonValue,
 } from "../src/json.js";
-import { REPO_ROOT, readRepoFile } from "./fixtures.js";
+import { readRepoFile } from "./fixtures.js";
 
-const GOLDEN_DIR = join(
-	REPO_ROOT,
-	"packages",
-	"internal",
-	"manifest",
-	"recipes",
-	"test",
-	"golden",
+const GOLDEN_DIR = repoPath(
+	import.meta.url,
+	"packages/internal/manifest/recipes/test/golden",
 );
 
 const WATCHED = {

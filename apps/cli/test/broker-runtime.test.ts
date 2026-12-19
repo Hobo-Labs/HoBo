@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { assertNoBindleProviderSelection } from "@hobo/bindles";
 import { loadBindleDefinition } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import {
@@ -15,9 +15,7 @@ import { createComposedHoboCli } from "../src/cli.js";
 import { ensureEmbeddedBroker } from "../src/index.js";
 import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {

@@ -1,10 +1,9 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	BINDLE_KV_WIT_INTERFACE,
 	type BindleKvAsyncImports,
 	instantiateBindleKvAsync,
 } from "@hobo/runtime-core/bindle-kv-host";
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,

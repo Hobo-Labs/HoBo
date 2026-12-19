@@ -16,6 +16,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { readLocalControlToken } from "./local-control-token.js";
 import {
 	clearLocalDeployment,
 	LOCAL_DEPLOYMENT_SCHEMA,
@@ -28,8 +29,7 @@ import {
 import { staticSiteBindle } from "./static-site-bindle.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
-const token = process.env.HOBO_LOCAL_CONTROL_TOKEN;
-delete process.env.HOBO_LOCAL_CONTROL_TOKEN;
+const token = readLocalControlToken();
 let receipt: LocalDeploymentReceipt | undefined;
 let closeServe: (() => Promise<void>) | undefined;
 let control: Server | undefined;

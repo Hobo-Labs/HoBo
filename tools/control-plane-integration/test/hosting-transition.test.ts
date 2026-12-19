@@ -25,6 +25,7 @@ import {
 } from "@hobo/control-plane";
 import type { ResourceMutationJournal } from "@hobo/core";
 import { ResourceMutationJournalEntrySchema } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -1177,9 +1178,9 @@ describe("durable budgeted hosting transitions", () => {
 		const f = setup();
 		const pact = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../packages/internal/core/control-plane/contracts/hosting-transition.pact.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/core/control-plane/contracts/hosting-transition.pact.json",
 				),
 				"utf8",
 			),
