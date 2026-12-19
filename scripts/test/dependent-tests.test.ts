@@ -28,6 +28,7 @@ import {
 	planUnitLoadSeconds,
 	queueWorkspaceTests,
 	type Repo,
+	RIVET_ENGINE_MUTEX,
 	readRepo,
 	shardTestPlan,
 	sharedWorkspaceCommands,
@@ -200,6 +201,26 @@ describe("parallel workspace shards", () => {
 		assert.ok(commands?.tests[0]?.[0]?.args.includes("--no-file-parallelism"));
 		const regular = sharedWorkspaceCommands([plan("a.test.ts")], graph, "4");
 		assert.equal(regular?.tests[0]?.[0]?.exclusive, false);
+		assert.equal(regular?.tests[0]?.[0]?.mutex, undefined);
+	});
+	it("puts both Rivet engine suites under one mutex", () => {
+		for (const dir of [
+			"packages/internal/providers/iac/alchemy-rivet",
+			"packages/internal/providers/runtime/rivet",
+		]) {
+			const spec: TestPlan = {
+				mode: "scoped",
+				full: [dir],
+				subsets: new Map(),
+				skipped: [],
+			};
+			const tasks: TestGraph = () =>
+				graph([]).map((t) => ({ ...t, directory: dir, command: "vitest run" }));
+			const command = sharedWorkspaceCommands([spec], tasks, "4")
+				?.tests[0]?.[0];
+			assert.equal(command?.mutex, RIVET_ENGINE_MUTEX, dir);
+			assert.equal(command?.exclusive, false, dir);
+		}
 	});
 	it("prewarms Wasmtime only for a reachable runtime or an unknown build", () => {
 		const spec = plan("x.test.ts");
@@ -3281,6 +3302,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/internal/providers/runners/agent37",
 		"packages/internal/identity/secret-store-claim",
 		"packages/internal/providers/secrets/claim-adapters",
+		"apps/claude-app",
+		"packages/internal/economics/dispatcher",
+		"packages/internal/ui/widgets",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],
