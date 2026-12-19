@@ -591,6 +591,658 @@
           ]
         }
       }
+    },
+    {
+      "description": "read a public repository",
+      "providerStates": [
+        {
+          "name": "octo/app is public"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": 1,
+          "full_name": "octo/app",
+          "private": false,
+          "owner": {
+            "login": "octo",
+            "type": "Organization"
+          }
+        }
+      }
+    },
+    {
+      "description": "read a repository a user owns",
+      "providerStates": [
+        {
+          "name": "octo/app is private and owned by the user octo"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": 1,
+          "full_name": "octo/app",
+          "private": true,
+          "owner": {
+            "login": "octo",
+            "type": "User"
+          }
+        }
+      }
+    },
+    {
+      "description": "list the runner groups without organization administrator access",
+      "providerStates": [
+        {
+          "name": "the token cannot administer the organization octo"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orgs/octo/actions/runner-groups",
+        "query": "visible_to_repository=app&per_page=100"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "message": "Must have admin rights to Repository.",
+          "documentation_url": "https://docs.github.com/rest/actions/self-hosted-runner-groups#list-self-hosted-runner-groups-for-an-organization",
+          "status": "403"
+        }
+      }
+    },
+    {
+      "description": "list the runner groups when none admits the repository",
+      "providerStates": [
+        {
+          "name": "no runner group of octo admits octo/app"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orgs/octo/actions/runner-groups",
+        "query": "visible_to_repository=app&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 0,
+          "runner_groups": []
+        }
+      }
+    },
+    {
+      "description": "list the organization's runners, the macOS one offline",
+      "providerStates": [
+        {
+          "name": "the organization runner mac-mini is offline"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orgs/octo/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 2,
+          "runners": [
+            {
+              "id": 21,
+              "name": "mac-mini",
+              "os": "macOS",
+              "status": "offline",
+              "busy": false,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "macOS",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "ARM64",
+                  "type": "read-only"
+                }
+              ],
+              "runner_group_id": 1
+            },
+            {
+              "id": 22,
+              "name": "secret-team",
+              "os": "Linux",
+              "status": "online",
+              "busy": false,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "X64",
+                  "type": "read-only"
+                }
+              ],
+              "runner_group_id": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "list the organization's runners, the macOS one carrying runner 11's adoption label",
+      "providerStates": [
+        {
+          "name": "the organization runner mac-mini carries the adoption label of runner 11 of octo/app"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orgs/octo/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 2,
+          "runners": [
+            {
+              "id": 21,
+              "name": "mac-mini",
+              "os": "macOS",
+              "status": "online",
+              "busy": false,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "macOS",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "ARM64",
+                  "type": "read-only"
+                },
+                {
+                  "id": 4,
+                  "name": "hobo-runner-f4c4d042",
+                  "type": "custom"
+                }
+              ],
+              "runner_group_id": 1
+            },
+            {
+              "id": 22,
+              "name": "secret-team",
+              "os": "Linux",
+              "status": "online",
+              "busy": false,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "X64",
+                  "type": "read-only"
+                }
+              ],
+              "runner_group_id": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "list the repository's runners, one at the label limit",
+      "providerStates": [
+        {
+          "name": "runner 11 of octo/app carries 32 labels"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "runners": [
+            {
+              "id": 11,
+              "name": "build-box",
+              "os": "Linux",
+              "status": "online",
+              "busy": true,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "X64",
+                  "type": "read-only"
+                },
+                {
+                  "id": 4,
+                  "name": "extra-0",
+                  "type": "custom"
+                },
+                {
+                  "id": 5,
+                  "name": "extra-1",
+                  "type": "custom"
+                },
+                {
+                  "id": 6,
+                  "name": "extra-2",
+                  "type": "custom"
+                },
+                {
+                  "id": 7,
+                  "name": "extra-3",
+                  "type": "custom"
+                },
+                {
+                  "id": 8,
+                  "name": "extra-4",
+                  "type": "custom"
+                },
+                {
+                  "id": 9,
+                  "name": "extra-5",
+                  "type": "custom"
+                },
+                {
+                  "id": 10,
+                  "name": "extra-6",
+                  "type": "custom"
+                },
+                {
+                  "id": 11,
+                  "name": "extra-7",
+                  "type": "custom"
+                },
+                {
+                  "id": 12,
+                  "name": "extra-8",
+                  "type": "custom"
+                },
+                {
+                  "id": 13,
+                  "name": "extra-9",
+                  "type": "custom"
+                },
+                {
+                  "id": 14,
+                  "name": "extra-10",
+                  "type": "custom"
+                },
+                {
+                  "id": 15,
+                  "name": "extra-11",
+                  "type": "custom"
+                },
+                {
+                  "id": 16,
+                  "name": "extra-12",
+                  "type": "custom"
+                },
+                {
+                  "id": 17,
+                  "name": "extra-13",
+                  "type": "custom"
+                },
+                {
+                  "id": 18,
+                  "name": "extra-14",
+                  "type": "custom"
+                },
+                {
+                  "id": 19,
+                  "name": "extra-15",
+                  "type": "custom"
+                },
+                {
+                  "id": 20,
+                  "name": "extra-16",
+                  "type": "custom"
+                },
+                {
+                  "id": 21,
+                  "name": "extra-17",
+                  "type": "custom"
+                },
+                {
+                  "id": 22,
+                  "name": "extra-18",
+                  "type": "custom"
+                },
+                {
+                  "id": 23,
+                  "name": "extra-19",
+                  "type": "custom"
+                },
+                {
+                  "id": 24,
+                  "name": "extra-20",
+                  "type": "custom"
+                },
+                {
+                  "id": 25,
+                  "name": "extra-21",
+                  "type": "custom"
+                },
+                {
+                  "id": 26,
+                  "name": "extra-22",
+                  "type": "custom"
+                },
+                {
+                  "id": 27,
+                  "name": "extra-23",
+                  "type": "custom"
+                },
+                {
+                  "id": 28,
+                  "name": "extra-24",
+                  "type": "custom"
+                },
+                {
+                  "id": 29,
+                  "name": "extra-25",
+                  "type": "custom"
+                },
+                {
+                  "id": 30,
+                  "name": "extra-26",
+                  "type": "custom"
+                },
+                {
+                  "id": 31,
+                  "name": "extra-27",
+                  "type": "custom"
+                },
+                {
+                  "id": 32,
+                  "name": "extra-28",
+                  "type": "custom"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "list the repository's runners, one without an architecture label",
+      "providerStates": [
+        {
+          "name": "runner 11 of octo/app has no architecture label"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "runners": [
+            {
+              "id": 11,
+              "name": "build-box",
+              "os": "Linux",
+              "status": "online",
+              "busy": true,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "list the repository's runners, one carrying runner 21's adoption label",
+      "providerStates": [
+        {
+          "name": "runner 11 of octo/app carries the adoption label of runner 21 of octo"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "runners": [
+            {
+              "id": 11,
+              "name": "build-box",
+              "os": "Linux",
+              "status": "online",
+              "busy": true,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "X64",
+                  "type": "read-only"
+                },
+                {
+                  "id": 4,
+                  "name": "hobo-runner-3e66ccd3",
+                  "type": "custom"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "list the repository's runners, one adopted and carrying runner 21's adoption label",
+      "providerStates": [
+        {
+          "name": "runner 11 of octo/app is adopted and carries the adoption label of runner 21 of octo"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/repos/octo/app/actions/runners",
+        "query": "per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "runners": [
+            {
+              "id": 11,
+              "name": "build-box",
+              "os": "Linux",
+              "status": "online",
+              "busy": true,
+              "ephemeral": false,
+              "labels": [
+                {
+                  "id": 1,
+                  "name": "self-hosted",
+                  "type": "read-only"
+                },
+                {
+                  "id": 2,
+                  "name": "Linux",
+                  "type": "read-only"
+                },
+                {
+                  "id": 3,
+                  "name": "X64",
+                  "type": "read-only"
+                },
+                {
+                  "id": 4,
+                  "name": "hobo-runner-3e66ccd3",
+                  "type": "custom"
+                },
+                {
+                  "id": 5,
+                  "name": "hobo-runner-f4c4d042",
+                  "type": "custom"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "remove the adoption label from a repository runner that keeps runner 21's adoption label",
+      "providerStates": [
+        {
+          "name": "runner 11 of octo/app is adopted and carries the adoption label of runner 21 of octo"
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "path": "/repos/octo/app/actions/runners/11/labels/hobo-runner-f4c4d042"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 4,
+          "labels": [
+            {
+              "id": 1,
+              "name": "self-hosted",
+              "type": "read-only"
+            },
+            {
+              "id": 2,
+              "name": "Linux",
+              "type": "read-only"
+            },
+            {
+              "id": 3,
+              "name": "X64",
+              "type": "read-only"
+            },
+            {
+              "id": 4,
+              "name": "hobo-runner-3e66ccd3",
+              "type": "custom"
+            }
+          ]
+        }
+      }
     }
   ]
 }

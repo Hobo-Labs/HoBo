@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	JsonValue,
@@ -7,11 +9,28 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import { ResourceMutationNotSentError } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	VERCEL_BLOB_PRODUCT_ID,
 	vercelResolverRegistry,
 } from "../src/index.js";
+
+const BLOB_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-blob-storage.pact.json",
+		import.meta.url,
+	),
+);
+const BLOB_PACT = parsePactDocument(
+	JSON.parse(readFileSync(BLOB_PACT_PATH, "utf8")),
+	BLOB_PACT_PATH,
+);
 
 type Connection = {
 	id: string;
@@ -220,6 +239,117 @@ function pinned(
 	});
 }
 
+describe("Vercel Blob lifecycle against its hand-authored pact", () => {
+	const QUERY = `?teamId=${team}`;
+	const LIST = `GET /v1/storage/stores${QUERY}`;
+	const READ = `GET /v1/storage/stores/store_1${QUERY}`;
+	const CREATE = `POST /v1/storage/stores/blob${QUERY}`;
+	const CONNECT = `POST /v1/storage/stores/store_1/connections${QUERY}`;
+	const CONNECTION = `/v1/storage/stores/store_1/connections/conn_1${QUERY}`;
+	const STORE_ANSWERS = {
+		created: {
+			[LIST]: "list the team's stores holding an unconnected Blob store",
+			[READ]: "read the Blob store before it is connected",
+		},
+		connected: {
+			[LIST]: "list the team's stores holding the connected Blob store",
+			[READ]: "read the Blob store connected for production",
+		},
+		expanded: {
+			[READ]: "read the Blob store connected for preview and production",
+		},
+		empty: { [READ]: "read the Blob store before it is connected" },
+		absent: {
+			[LIST]: "list the team's stores before any exists",
+			[READ]: "read a Blob store that is not there",
+		},
+	};
+	const lifecycle = (
+		initial: string,
+		transitions: Readonly<Record<string, string>>,
+	): PactLifecycle => ({
+		initial,
+		created: "created",
+		creates: [CREATE],
+		answers: STORE_ANSWERS,
+		transitions: { [CREATE]: "created", ...transitions },
+	});
+	const worlds: PactWorld[] = [];
+	function world(blobLifecycle: PactLifecycle) {
+		const created = pactBackedTransport(BLOB_PACT, {
+			lifecycle: blobLifecycle,
+		});
+		worlds.push(created);
+		return { world: created, resolver: fixture().resolver };
+	}
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+
+	it("creates once, connects through OIDC, then adopts what it created", async () => {
+		const { world: w, resolver } = world(
+			lifecycle("absent", { [CONNECT]: "connected" }),
+		);
+		const first = await resolver.reconcile(request(), w.transport);
+		expect(first).toMatchObject({
+			action: "create",
+			physicalId: "store_1",
+			outputs: {
+				name: "hobo-ci-cache",
+				oidc: true,
+				environments: ["production"],
+			},
+		});
+		const second = await resolver.reconcile(request(), w.transport);
+		expect(second.action).toBe("adopt");
+		expect(w.countCreates()).toBe(1);
+	});
+
+	it("widens the connection to another environment", async () => {
+		const { world: w, resolver } = world(
+			lifecycle("connected", { [`PATCH ${CONNECTION}`]: "expanded" }),
+		);
+		const expanded = await resolver.reconcile(
+			pinned("store_1", ["preview"]),
+			w.transport,
+		);
+		expect(expanded.action).toBe("update");
+		expect(expanded.outputs.environments).toEqual(["preview", "production"]);
+		expect(w.countCreates()).toBe(0);
+	});
+
+	it("narrows a shared connection, then disconnects and deletes the empty store", async () => {
+		const { world: w, resolver } = world(
+			lifecycle("expanded", {
+				[`PATCH ${CONNECTION}`]: "connected",
+				[`DELETE ${CONNECTION}`]: "empty",
+				[`DELETE /v1/storage/stores/blob/store_1${QUERY}`]: "absent",
+			}),
+		);
+		await resolver.delete(
+			pinned("store_1", ["preview"], { deleteWhenEmpty: true }),
+			w.transport,
+		);
+		expect(w.calls.some((call) => call.method === "DELETE")).toBe(false);
+		await resolver.delete(
+			pinned("store_1", ["production"], { deleteWhenEmpty: true }),
+			w.transport,
+		);
+		await resolver.delete(
+			pinned("store_1", ["production"], { deleteWhenEmpty: true }),
+			w.transport,
+		);
+		expect(
+			w.calls
+				.filter((call) => call.method === "DELETE")
+				.map((call) => call.path),
+		).toEqual([CONNECTION, `/v1/storage/stores/blob/store_1${QUERY}`]);
+	});
+});
+
 describe("Vercel Blob provider lifecycle", () => {
 	it("resolves the approved project name and pins its identity before connecting or retiring Blob", async () => {
 		const api = fixture();
@@ -293,48 +423,6 @@ describe("Vercel Blob provider lifecycle", () => {
 			),
 		).rejects.toThrow(/project identity/u);
 		expect(api.calls.some((call) => call.method !== "GET")).toBe(false);
-	});
-	it("creates once, connects with OIDC, adopts, expands environments, and tears down without removing a shared environment", async () => {
-		const api = fixture();
-		const first = await api.resolver.reconcile(request(), api.transport);
-		expect(first.action).toBe("create");
-		expect(first.outputs).toMatchObject({
-			name: "hobo-ci-cache",
-			oidc: true,
-			environments: ["production"],
-		});
-		const second = await api.resolver.reconcile(request(), api.transport);
-		expect(second.action).toBe("adopt");
-		expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(2);
-		const expanded = await api.resolver.reconcile(
-			pinned(first.physicalId, ["preview"]),
-			api.transport,
-		);
-		expect(expanded.action).toBe("update");
-		expect(expanded.outputs.environments).toEqual(["preview", "production"]);
-		await api.resolver.delete(
-			pinned(first.physicalId, ["preview"], { deleteWhenEmpty: true }),
-			api.transport,
-		);
-		expect(
-			api.stores.get(first.physicalId)?.projectsMetadata[0]?.environments,
-		).toEqual(["production"]);
-		await api.resolver.delete(
-			pinned(first.physicalId, ["production"], { deleteWhenEmpty: true }),
-			api.transport,
-		);
-		expect(api.stores.size).toBe(0);
-		await api.resolver.delete(
-			pinned(first.physicalId, ["production"], { deleteWhenEmpty: true }),
-			api.transport,
-		);
-		for (const call of api.calls) {
-			expect(call.url).not.toContain("test-provider-credential");
-			expect(call.body ?? "").not.toContain("test-provider-credential");
-			expect(call.headers.authorization).toBe(
-				"Bearer test-provider-credential",
-			);
-		}
 	});
 	it("preserves retained objects and other projects", async () => {
 		const occupied = fixture([store({ count: 1 })]);
