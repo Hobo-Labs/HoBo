@@ -97,8 +97,9 @@ function treeEntries(
 			"ls-tree",
 			"-z",
 			"--name-only",
+			"--end-of-options",
 			sha,
-			...(dir === "" ? [] : ["--", `:(literal)${dir}/`]),
+			...(dir === "" ? [] : [`:(literal)${dir}/`]),
 		],
 		{
 			cwd,
@@ -190,7 +191,14 @@ export function readRelaySource(cwd: string, sha: string): PinnedGitSource {
 	);
 	const optional = spawnSync(
 		"git",
-		["ls-tree", "-z", "--name-only", sha, "--", ...OPTIONAL_ROOT_INPUTS],
+		[
+			"ls-tree",
+			"-z",
+			"--name-only",
+			"--end-of-options",
+			sha,
+			...OPTIONAL_ROOT_INPUTS,
+		],
 		{
 			cwd: root,
 			env,

@@ -180,9 +180,15 @@ private-network or overlay HTTP station is reported without a
 HTTP. A digest change on a running station is refused: deliver the new version
 to a new station id. Outputs: `#WebernetesPodOutputs`
 (`data-models/pod_resolver.cue`). PACT:
-`contracts/provider-webernetes-station-host.pact.json`. The local lane needs no
-credential and always runs: a real loopback server probed through the bounded
-fetch transport.
+`contracts/provider-webernetes-station-host.pact.json` for the in-process host
+seam, and `contracts/provider-webernetes-station-probe.pact.json`, a
+hand-authored pact of the readiness probe written from the Examples dev
+server's anonymous host route (the station page while the host is live, a
+`host-not-found` 404 once it has expired). `test/pod-resolver.test.ts` replays
+the probe pact through `pactBackedTransport` and requires every probe to match
+a recorded interaction. No provider has verified this pact. The local lane
+needs no credential and always runs: a real loopback server probed through the
+bounded fetch transport.
 
 ## Runbook
 

@@ -28,9 +28,10 @@ const pact: { interactions: readonly Interaction[] } = JSON.parse(
 );
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
+const LINT_RUN_SHA = "793f0c7ca1a4eb55ce40657a8c090b16ac0c34f0";
 
 it("reads what a runner-less check needs through every declared GitHub interaction", async () => {
-	expect(pact.interactions).toHaveLength(6);
+	expect(pact.interactions).toHaveLength(8);
 	const matched = new Set<string>();
 	const unmatched: string[] = [];
 	function serve(
@@ -125,7 +126,13 @@ it("reads what a runner-less check needs through every declared GitHub interacti
 	expect(new TextDecoder().decode(await source.archive(pullRef, SHA))).toBe(
 		"gzipped tarball",
 	);
-	expect(downloads).toEqual([`/octo/app/legacy.tar.gz/${SHA}`]);
+	expect(
+		new TextDecoder().decode(await source.archive(pullRef, LINT_RUN_SHA)),
+	).toBe("gzipped tarball");
+	expect(downloads).toEqual([
+		`/octo/app/legacy.tar.gz/${SHA}`,
+		`/octo/app/legacy.tar.gz/${LINT_RUN_SHA}`,
+	]);
 
 	expect(unmatched).toEqual([]);
 	expect([...matched].sort()).toEqual(

@@ -99,6 +99,26 @@ with Node loading the installed Alchemy modules directly.
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
   These are hand-authored consumer pacts, not provider-verified traffic.
+- Pull flow (`test/pull-flow.test.ts`, consumer `HoboCdGitopsPullFlow`):
+  the end-to-end Kargo + Argo CD flows (direct PR lifecycle, CdRelease
+  promotion, closed PR with degraded rollback) are served from
+  `contracts/pacts/cd_gitops_pull_flow_github.pact.json` and
+  `cd_gitops_pull_flow_argocd.pact.json` through `pactBackedTransport`.
+  `test/support/pull-flow-world.ts` names the recorded interaction that
+  answers each read in each `PactLifecycle` state. A move made outside the
+  publisher, such as a human merging or closing the PR or Argo CD reporting
+  `Degraded`, enters a new phase with a fresh pact world. After each test,
+  every world must report no unmatched calls and no fidelity violations.
+- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
+  observation on each host, and Argo CD label-selector observation with sync,
+  are served through `pactBackedTransport` from the hand-authored pacts
+  `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
+  `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
+  `cd_gitops_argocd_selector.pact.json`. Each pact's `metadata.provenance`
+  cites the provider documentation it was written from. No provider has
+  verified these pacts. A call that carries a token the pact does not record
+  is reported as a header-mismatch fidelity violation.
 
 ## Runbook
 
