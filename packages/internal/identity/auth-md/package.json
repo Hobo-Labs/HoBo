@@ -18,6 +18,7 @@
 		"access": "public"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
