@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { repoPath } from "@hobo/repo-root";
+import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
 import { isJsonObject, type JsonObject } from "./json.js";
 
@@ -82,6 +82,8 @@ function run(
 	});
 }
 
+const CUE_TS_DIR = fileURLToPath(new URL("../../cue-ts/", import.meta.url));
+
 let build: Promise<string> | undefined;
 
 export function buildCueTs(): Promise<string> {
@@ -90,11 +92,7 @@ export function buildCueTs(): Promise<string> {
 			await mkdtemp(join(tmpdir(), "hobo-cue-ts-")),
 			process.platform === "win32" ? "cue-ts.exe" : "cue-ts",
 		);
-		await run(
-			"go",
-			["build", "-o", out, "."],
-			repoPath(import.meta.url, "tools/cue-ts"),
-		);
+		await run("go", ["build", "-o", out, "."], CUE_TS_DIR);
 		return out;
 	})();
 	return build;

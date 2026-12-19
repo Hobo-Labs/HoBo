@@ -6512,9 +6512,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
-      '@hobo/repo-root':
-        specifier: workspace:*
-        version: link:../repo-root
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -6525,6 +6522,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
