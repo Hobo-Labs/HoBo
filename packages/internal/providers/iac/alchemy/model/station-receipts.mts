@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { activityTransition } from "./sqlite-activity.mts";
 
 const emit = translator(
 	new Map(
@@ -331,4 +332,89 @@ for (const term of [
 }
 console.log(
 	"Ramp continuation, completion, restoration and reconciliation partition all provider outcomes",
+);
+
+const journal = activityTransition.split("(push)")[0];
+ok(journal);
+const decision =
+	journal.replace(
+		"(success (value Int))",
+		"(success (value Int) (stamp Int) (verified Bool) (detail Int))",
+	) +
+	read("ActivityDecision.smt2").replace(/@(\w+)/g, (_, name: string) => {
+		const guard = checks.get(name);
+		ok(guard, name);
+		return guard;
+	});
+strictEqual(run(decision), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(select next (location i))", "(select stored (location i))"],
+	["(= i stage) reply", "(= i stage) computed"],
+	["(activityName i) (retry i)", "(name key) (retry i)"],
+	["(retry i)", "0"],
+	["(live 1) (live 2)", "(live 2) (live 1)"],
+	["(replay 3) (replay 4)", "(replay 4) (replay 3)"],
+	["(= requested 100) promote advance", "true promote advance"],
+	["(not healthy)", "healthy"],
+	["(distinct ttl previous)", "false"],
+	["(= low absent) pending", "(= low absent) flag"],
+] as const) {
+	ok(decision.includes(from), from);
+	strictEqual(run(decision.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"SQLite activity publication preserves the compiled cutover decision across every receipt slot and restart",
+);
+
+const stages = decision.indexOf("(declare-const stage");
+ok(stages > 0);
+const history = decision.slice(0, stages) + read("ActivityHistory.smt2");
+strictEqual(run(history), "unsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(store observed key reply)", "(store observed key computed)"],
+	["(store observed key reply)", "(store observed probe reply)"],
+	["(store latest key computed)", "(store latest probe computed)"],
+	["(ite lost 0 1)", "1"],
+	["(not (distinct prior absent))", "true"],
+] as const)
+	strictEqual(run(history.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Completed receipt decisions persist across arbitrary activity journal extensions",
+);
+for (const field of ["low", "weight", "health", "restore", "resetTtl"]) {
+	const from = `(= ${field} absent) pending`;
+	strictEqual(
+		run(history.replace(from, `(= ${field} absent) flag`)).split("\n")[0],
+		"sat",
+		field,
+	);
+}
+
+const ramp =
+	history.slice(0, history.indexOf("(push)")) + read("ActivityRamp.smt2");
+strictEqual(run(ramp), "unsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(stamp (healthRow next))", "replayTime"],
+	["(+ replayCursor 1)", "replayCursor"],
+	[
+		"(healthRow next)\n         (select next",
+		"(select next (location 1))\n         (select next",
+	],
+	["(< healthTime lastTime)", "false"],
+	["(= requested 100) promote advance", "false promote advance"],
+	["(< restorationTime healthTime)", "false"],
+	["(extends observed stored)", "true"],
+	["(< priorWeight requested)", "(<= priorWeight requested)"],
+] as const) {
+	ok(ramp.includes(from), from);
+	strictEqual(run(ramp.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Replayed ramp prefixes preserve the health clock, route version and terminal decision",
+);
+strictEqual(
+	run(ramp.replace("(- cap 103)", "(- cap 102)")).split("\n")[0],
+	"sat",
 );
