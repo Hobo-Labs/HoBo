@@ -42,6 +42,8 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      github: ubuntu-latest
 
   docker-bootstrap:
     name: Clean container bootstrap

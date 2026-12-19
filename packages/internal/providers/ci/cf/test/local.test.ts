@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePipeline } from "@hobo/ci-core/execution";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import pipelineJson from "../examples/local/pipeline.json" with {
 	type: "json",
@@ -15,8 +16,9 @@ import {
 } from "../src/local-config.js";
 import { assertLocalPreparation } from "../src/local-source.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const pipeline = parsePipeline(JSON.stringify(pipelineJson));
@@ -109,9 +111,9 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 				// Reproduce a launcher called by a hook in a different repository.
 				env: {
 					...process.env,
-					GIT_DIR: join(packageRoot, "../../../../../.git"),
-					GIT_WORK_TREE: resolve(packageRoot, "../../../../ci/.."),
-					GIT_INDEX_FILE: join(packageRoot, "../../../../.git/index"),
+					GIT_DIR: repoPath(import.meta.url, ".git"),
+					GIT_WORK_TREE: repoRoot(import.meta.url),
+					GIT_INDEX_FILE: repoPath(import.meta.url, ".git/index"),
 				},
 			},
 		);

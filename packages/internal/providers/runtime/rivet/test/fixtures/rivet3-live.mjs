@@ -7,9 +7,9 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { createRemoteDurableQueueWitHost } from "@hobo/runtime-core/remote-durable-queue-host";
 import { actor, setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
-import { createRemoteDurableQueueWitHost } from "../../../../../runtime/core/src/remote-durable-queue-host.ts";
 import {
 	createRivetDistributedJournal,
 	createRivetDistributedJournalActor,
