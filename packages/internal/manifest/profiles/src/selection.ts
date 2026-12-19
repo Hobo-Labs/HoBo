@@ -1,3 +1,10 @@
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 /**
  * Hard-gate compatibility filtering plus deterministic lexicographic ranking.
  *
@@ -248,7 +255,7 @@ export function selectCapabilityImplementation(
 	// Sorting the input first makes gate evaluation order independent of
 	// registration order, which the metamorphic tests assert.
 	const ordered = [...input.candidates].sort((a, b) =>
-		a.definitionId.localeCompare(b.definitionId),
+		compareCodeUnits(a.definitionId, b.definitionId),
 	);
 
 	for (const candidate of ordered) {
@@ -546,70 +553,55 @@ export function selectCapabilityImplementation(
 		survivors.push(candidate);
 	}
 
-	const ranked = [...survivors].sort((a, b) => compareCandidates(a, b, nowMs));
+	const ranked = [...survivors].sort((a, b) =>
+		compareSelectionCandidates(a, b, nowMs),
+	);
 	const winner = ranked[0];
 	const rejectionsByCandidate = [...rejections].sort(
 		(a, b) =>
-			a.definitionId.localeCompare(b.definitionId) ||
-			a.code.localeCompare(b.code),
+			compareCodeUnits(a.definitionId, b.definitionId) ||
+			compareCodeUnits(a.code, b.code),
 	);
 	return winner === undefined
 		? { ranked, rejections: rejectionsByCandidate }
 		: { ranked, winner, rejections: rejectionsByCandidate };
 }
 
-function compareCandidates(
+function evidenceFreshnessDays(
+	candidate: SelectionCandidate,
+	nowMs: number,
+): number {
+	return Math.floor(
+		((candidate.evidenceExpiresAtMs ?? nowMs) - nowMs) / 86_400_000,
+	);
+}
+
+function selectionRankKey(
+	candidate: SelectionCandidate,
+	nowMs: number,
+): KeyTuple {
+	return keyTuple(
+		-evidenceFreshnessDays(candidate, nowMs),
+		AUTHORITY_RANK[candidate.creatorAuthorityAfterClaim],
+		ATOMICITY_RANK[candidate.claimAtomicity],
+		candidate.claimActionCount,
+		CONTINUITY_RANK[candidate.continuity.endpoint],
+		CONTINUITY_RANK[candidate.continuity.data],
+		CREDENTIAL_RANK[candidate.continuity.credentials],
+		candidate.supportsExport ? 0 : 1,
+		candidate.sponsorExposureMinorUnits,
+		PROVIDER_CLASS_RANK[candidate.providerClass],
+		candidate.definitionId,
+	);
+}
+
+export function compareSelectionCandidates(
 	a: SelectionCandidate,
 	b: SelectionCandidate,
 	nowMs: number,
-): number {
-	// Fresher evidence first, bucketed by day so trivial clock differences do
-	// not reorder otherwise-equivalent candidates.
-	const freshnessA = Math.floor(
-		((a.evidenceExpiresAtMs ?? nowMs) - nowMs) / 86_400_000,
+): Ordering {
+	return compareKeyTuples(
+		selectionRankKey(a, nowMs),
+		selectionRankKey(b, nowMs),
 	);
-	const freshnessB = Math.floor(
-		((b.evidenceExpiresAtMs ?? nowMs) - nowMs) / 86_400_000,
-	);
-	if (freshnessA !== freshnessB) return freshnessB - freshnessA;
-
-	const authority =
-		AUTHORITY_RANK[a.creatorAuthorityAfterClaim] -
-		AUTHORITY_RANK[b.creatorAuthorityAfterClaim];
-	if (authority !== 0) return authority;
-
-	const atomicity =
-		ATOMICITY_RANK[a.claimAtomicity] - ATOMICITY_RANK[b.claimAtomicity];
-	if (atomicity !== 0) return atomicity;
-
-	if (a.claimActionCount !== b.claimActionCount) {
-		return a.claimActionCount - b.claimActionCount;
-	}
-
-	const endpoint =
-		CONTINUITY_RANK[a.continuity.endpoint] -
-		CONTINUITY_RANK[b.continuity.endpoint];
-	if (endpoint !== 0) return endpoint;
-
-	const data =
-		CONTINUITY_RANK[a.continuity.data] - CONTINUITY_RANK[b.continuity.data];
-	if (data !== 0) return data;
-
-	const credentials =
-		CREDENTIAL_RANK[a.continuity.credentials] -
-		CREDENTIAL_RANK[b.continuity.credentials];
-	if (credentials !== 0) return credentials;
-
-	const portability = Number(b.supportsExport) - Number(a.supportsExport);
-	if (portability !== 0) return portability;
-
-	if (a.sponsorExposureMinorUnits !== b.sponsorExposureMinorUnits) {
-		return a.sponsorExposureMinorUnits - b.sponsorExposureMinorUnits;
-	}
-
-	const maturity =
-		PROVIDER_CLASS_RANK[a.providerClass] - PROVIDER_CLASS_RANK[b.providerClass];
-	if (maturity !== 0) return maturity;
-
-	return a.definitionId.localeCompare(b.definitionId);
 }

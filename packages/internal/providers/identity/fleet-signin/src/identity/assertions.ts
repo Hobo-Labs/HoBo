@@ -1,10 +1,4 @@
-import {
-	createHash,
-	createPublicKey,
-	type KeyObject,
-	verify as verifySignature,
-	X509Certificate,
-} from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import type {
@@ -13,7 +7,11 @@ import type {
 	IdentityAssertionVerifier,
 	Outcome,
 } from "@hobo/fleet-core";
-import { parsePublicJwk } from "@hobo/fleet-core/keys";
+import {
+	parsePublicJwk,
+	type TokenRefusalReason,
+	verifyJwt,
+} from "@hobo/fleet-core/keys";
 
 const SKEW_S = 60;
 const DEFAULT_CACHE_MS = 60 * 60_000;
@@ -38,22 +36,26 @@ function refused<T>(message: string): Outcome<T> {
 	return { ok: false, error };
 }
 
-function keyServesAlgorithm(
-	key: KeyObject,
-	algorithm: "RS256" | "ES256",
-): boolean {
-	return algorithm === "RS256"
-		? key.asymmetricKeyType === "rsa"
-		: key.asymmetricKeyType === "ec" &&
-				key.asymmetricKeyDetails?.namedCurve === "prime256v1";
+const REFUSALS = {
+	malformed: "the assertion is not a compact JWS",
+	algorithm: "the assertion's algorithm is not allowed",
+	kid: "the assertion's key is not the issuer's",
+	key: "the assertion's key is not the issuer's",
+	signature: "the assertion's signature does not verify",
+	issuer: "the assertion's issuer is not pinned",
+	audience: "the assertion is not for this authority",
+	expired: "the assertion has expired",
+	premature: "the assertion is not yet valid",
+} satisfies Readonly<Record<TokenRefusalReason, string>>;
+
+function refusalFor(reason: string | undefined): string {
+	const known = Object.entries(REFUSALS).find(([name]) => name === reason);
+	return known?.[1] ?? "the assertion does not verify";
 }
 
 const tagOf = Object.prototype.toString;
 function isText(value: JsonValue | undefined): value is string {
 	return tagOf.call(value) === "[object String]";
-}
-function isCount(value: JsonValue | undefined): value is number {
-	return tagOf.call(value) === "[object Number]" && Number.isFinite(value);
 }
 function isRecord(value: JsonValue | undefined): value is JsonObject {
 	return tagOf.call(value) === "[object Object]";
@@ -77,7 +79,7 @@ function claimText(value: JsonValue): string {
 	return isRecord(value) ? JSON.stringify(value) : String(value);
 }
 
-type CachedKeys = { keys: Map<string, KeyObject>; fetchedAtMs: number };
+type CachedKeys = { keys: Map<string, JsonObject>; fetchedAtMs: number };
 
 export function createIdentityAssertionVerifier(
 	options: AssertionOptions,
@@ -130,14 +132,9 @@ export function createIdentityAssertionVerifier(
 		if (uri === undefined) return undefined;
 		const document = await getJson(uri);
 		if (!isRecord(document) || !Array.isArray(document.keys)) return undefined;
-		const keys = new Map<string, KeyObject>();
-		for (const key of document.keys) {
-			if (!isRecord(key) || !isText(key.kid)) continue;
-			if (key.d !== undefined) continue;
-			try {
-				keys.set(key.kid, createPublicKey({ key, format: "jwk" }));
-			} catch {}
-		}
+		const keys = new Map<string, JsonObject>();
+		for (const key of document.keys)
+			if (isRecord(key) && isText(key.kid)) keys.set(key.kid, key);
 		const loaded = { keys, fetchedAtMs: options.now() };
 		cache.set(issuer, loaded);
 		return loaded;
@@ -147,7 +144,7 @@ export function createIdentityAssertionVerifier(
 		issuer: string,
 		entry: PinnedIssuer,
 		kid: string,
-	): Promise<KeyObject | undefined> => {
+	): Promise<JsonObject | undefined> => {
 		let cached = cache.get(issuer);
 		const age =
 			cached === undefined
@@ -169,7 +166,7 @@ export function createIdentityAssertionVerifier(
 			const parts = assertion.split(".");
 			if (parts.length !== 3)
 				return refused("the assertion is not a compact JWS");
-			const [head = "", body = "", signature = ""] = parts;
+			const [head = "", body = ""] = parts;
 			const header = decode(head);
 			const claims = decode(body);
 			if (!isRecord(header) || !isRecord(claims))
@@ -184,7 +181,7 @@ export function createIdentityAssertionVerifier(
 					: undefined;
 			if (algorithm === undefined || !isText(header.kid))
 				return refused("the assertion's algorithm is not allowed");
-			let key: KeyObject | undefined;
+			let key: JsonObject | undefined;
 			try {
 				key = await keyFor(issuer, entry, header.kid);
 			} catch {
@@ -196,25 +193,22 @@ export function createIdentityAssertionVerifier(
 					},
 				};
 			}
-			if (key === undefined || !keyServesAlgorithm(key, algorithm))
+			if (key === undefined)
 				return refused("the assertion's key is not the issuer's");
-			const valid = verifySignature(
-				algorithm === "ES256" ? "sha256" : "RSA-SHA256",
-				Buffer.from(`${head}.${body}`),
-				algorithm === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key,
-				Buffer.from(signature, "base64url"),
+			const verified = verifyJwt(
+				assertion,
+				{ keys: [key] },
+				{
+					algorithms: [algorithm],
+					issuer: isText(claims.iss) ? claims.iss : issuer,
+					audience: expectedAudience,
+					now: options.now,
+					skewSeconds: SKEW_S,
+					maxTokenBytes: MAX_ASSERTION_BYTES,
+				},
 			);
-			if (!valid) return refused("the assertion's signature does not verify");
-			const nowS = options.now() / 1000;
-			const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-			if (!audiences.includes(expectedAudience))
-				return refused("the assertion is not for this authority");
-			if (!isCount(claims.exp) || claims.exp + SKEW_S <= nowS)
-				return refused("the assertion has expired");
-			if (isCount(claims.nbf) && claims.nbf - SKEW_S > nowS)
-				return refused("the assertion is not yet valid");
-			if (isCount(claims.iat) && claims.iat - SKEW_S > nowS)
-				return refused("the assertion was issued in the future");
+			if (!verified.ok)
+				return refused(refusalFor(verified.error.detail?.reason));
 			if (!isText(claims.sub) || claims.sub.length === 0)
 				return refused("the assertion has no subject");
 			const strings: Record<string, string> = {};
