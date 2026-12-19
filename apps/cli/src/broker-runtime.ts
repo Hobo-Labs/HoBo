@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
+import { ensureHoboHome } from "@hobo/core/hobo-home";
 import type { HoboRuntimeHost } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
 import {
@@ -294,7 +295,7 @@ export function saveEmbeddedBrokerState(
 	state: EmbeddedBrokerState,
 	hoboHome: string = defaultHoboHome(),
 ): string {
-	mkdirSync(hoboHome, { recursive: true });
+	ensureHoboHome(hoboHome);
 	const path = brokerStatePath(hoboHome);
 	writeFileSync(path, `${JSON.stringify(state, null, "\t")}\n`, "utf8");
 	return path;
