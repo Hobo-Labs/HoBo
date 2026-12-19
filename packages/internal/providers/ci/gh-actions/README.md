@@ -208,6 +208,12 @@ The test setup overrides process-global state only through
 `no-leaked-handles.ts` opens its tracking timers on `globalThis` with
 `propertyOverlay`, so overlapping scopes can close in any order.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow

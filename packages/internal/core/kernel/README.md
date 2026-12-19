@@ -183,8 +183,8 @@ result does not depend on order or duplicates; `test/decision.property.test.ts`
 checks this and the lattice laws with fast-check.
 
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
-contract refuses a pair of blank identifiers. Core schema tests use CUE on
-PATH or `HOBO_CUE_BIN` and pass JSON over stdin.
+contract refuses a pair of blank identifiers. Core schema tests run the cue v0.18.0
+that `cueBinary()` from `@hobo/repo-root` resolves and pass JSON over stdin.
 
 Run `pnpm run test:mutation:core` to mutate the three parse boundaries.
 The literal regex test reads the original source because instrumentation

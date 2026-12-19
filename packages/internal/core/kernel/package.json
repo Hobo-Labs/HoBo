@@ -151,6 +151,7 @@
 	},
 	"devDependencies": {
 		"@cedar-policy/cedar-wasm": "4.15.0",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@stryker-mutator/core": "^10.1.1",
 		"@stryker-mutator/vitest-runner": "^10.1.1",
