@@ -350,7 +350,7 @@ describe("port-forwarding", () => {
 		const api = transport(
 			portForwardListeningBody({
 				prefix:
-					'if (!(argv.includes("-n") && argv.includes("prod"))) { process.exit(1); }\n\t\t\t',
+					'if (!argv.includes("--namespace=prod")) { process.exit(1); }\n\t\t\t',
 			}),
 		);
 		expect(

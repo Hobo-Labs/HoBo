@@ -251,6 +251,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/vercel-yard
@@ -1312,6 +1315,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1683,6 +1689,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../redaction
@@ -1696,6 +1705,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.9.0
+        version: 4.9.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2606,6 +2618,9 @@ importers:
         specifier: workspace:*
         version: link:../calculator
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -2865,6 +2880,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -3350,6 +3368,13 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/kube-fleet:
     dependencies:
@@ -3404,6 +3429,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3528,6 +3556,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../../core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
@@ -3553,6 +3584,9 @@ importers:
       '@hobo/ci-runner-catalog':
         specifier: workspace:*
         version: link:../runner-catalog
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -3581,6 +3615,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -3602,6 +3639,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/ci/gh-actions:
     dependencies:
@@ -3687,6 +3728,12 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@pact-foundation/pact':
         specifier: 17.1.4
         version: 17.1.4
@@ -4149,6 +4196,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4247,6 +4297,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/local:
     dependencies:
@@ -4297,6 +4354,12 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4312,6 +4375,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/oci-registry:
     dependencies:
@@ -4327,6 +4397,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/cloud/ttl-sh:
     dependencies:
@@ -4377,15 +4451,12 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
-      '@emulators/core':
-        specifier: 0.15.0
-        version: 0.15.0
-      '@emulators/vercel':
-        specifier: 0.15.0
-        version: 0.15.0
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4441,6 +4512,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/data/convex:
     dependencies:
@@ -4572,6 +4650,12 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4726,6 +4810,12 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5026,6 +5116,12 @@ importers:
         specifier: workspace:*
         version: link:../../../fleet/core
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5187,6 +5283,12 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5240,6 +5342,12 @@ importers:
       '@hobo/runners-blacksmith':
         specifier: workspace:*
         version: link:../blacksmith
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/runners/github:
     dependencies:
@@ -5470,6 +5578,9 @@ importers:
       '@hobo/identity-auth-md':
         specifier: workspace:*
         version: link:../../../identity/auth-md
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../../identity/core
       '@hobo/identity-secret-store-claim':
         specifier: workspace:*
         version: link:../../../identity/secret-store-claim
@@ -5734,6 +5845,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -5775,6 +5889,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/runtime/wasm:
     dependencies:
@@ -6230,10 +6347,17 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  tools/agent-skills: {}
+  tools/agent-skills:
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
 
   tools/ci-guard:
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6374,6 +6498,9 @@ importers:
       '@hobo/iac-pulumi':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/pulumi
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -8748,9 +8875,6 @@ packages:
 
   '@emulators/core@0.15.0':
     resolution: {integrity: sha512-mfAbjjwUBdi7KC7+YO5epdJtPP865A8wJjp3sk6Y31wlJjPe6jL2YeQNeT/m3vAGz9NBkjOnkqbQLElSFn/Ccw==}
-
-  '@emulators/vercel@0.15.0':
-    resolution: {integrity: sha512-1T9dBhL4OhX07siO8196RyoOM2E5ll0pmC/KF2hL/FDj8eootE7nna2k+FK2bAfVGv7IJyB6llEqTE/XOAwYkg==}
 
   '@erdos-ai/tla-next-darwin-arm64@0.5.0':
     resolution: {integrity: sha512-6T2KBpjJAyD+rgCGzvoTJyD2SRKAzQU7zHV/PwF9FQPI+Pu7nc9Abe4U4x+AdsJPK5HBN/HgADRK+Vb0y5oitQ==}
@@ -21989,10 +22113,6 @@ snapshots:
   '@emulators/core@0.15.0':
     dependencies:
       jose: 6.2.4
-
-  '@emulators/vercel@0.15.0':
-    dependencies:
-      '@emulators/core': 0.15.0
 
   '@erdos-ai/tla-next-darwin-arm64@0.5.0':
     optional: true

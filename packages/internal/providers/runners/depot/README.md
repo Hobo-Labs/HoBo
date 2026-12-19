@@ -29,6 +29,21 @@ and records the rationale in `dispatch.Decided` (ADR-0071).
   tests assert exact CreateBuild request formation and the recorded
   cache-fact sequence — no network. Successful build registration requires
   non-empty build IDs and tokens.
+- **Depot API pact:** `contracts/depot-build-api.pact.json` is a
+  hand-authored pact written from Depot's SDK reference and API schema
+  (sources and the 2026-12-19 check date are in its `metadata`). It records
+  `CreateBuild` on the build execution service
+  (`depot.build.v1.BuildService`), `GetBuild` on the build records service
+  (`depot.core.v1.BuildService`, answering `{ "build": { ... } }` with a
+  `STATUS_*` enum the client reports as `running`, `success` and so on, or
+  `unknown` when Depot omits it) and a revoked token's Connect
+  `unauthenticated` refusal. Connect JSON uses protobuf JSON field names, so
+  requests send `projectId` and `buildId` and responses carry `buildId` and
+  `buildToken`. `test/depot-client.test.ts` drives the client through
+  `pactBackedTransport` (`test/support/pact-depot.ts`) and fails on any
+  unmatched call or fidelity violation. Malformed success bodies and the
+  other Connect error statuses replace the recorded answer while the request
+  still reaches the pact world. No provider has verified this pact.
 - **Live lane (credential-gated):** `owner://DEPOT_PROJECT_TOKEN`, a
   short-lived project token resolved through the owner store session
   (`ownerDepotTokenProvider`; the environment is never read) + the `depot` CLI executor; a missing

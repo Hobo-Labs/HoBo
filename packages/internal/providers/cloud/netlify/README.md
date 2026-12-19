@@ -122,7 +122,10 @@ The claim URL is bearer authority over a live site that merely looks like a link
 It is deposited into custody the moment it is parsed and into the `@hobo/claims`
 one-time action store; every record, receipt, plan, and error carries a
 `SecretRef` instead. It is reusable inside its window (a human bounced to a login
-needs the same link) — the hour is what bounds the exposure.
+needs the same link) — the hour is what bounds the exposure. The driver takes
+the owner principal (`actionOwner`, the `OwnerPrincipal` that `@hobo/claims`
+re-exports from `@hobo/identity-core`) and stores the action as that owner's owned one-time action, so only the same
+owner can open it; any other principal is refused.
 
 ### Verified provider facts
 
@@ -193,6 +196,20 @@ credentials.
   missing-account response that fails closed. `test/boundary.contract.test.ts`
   replays it through `createNetlifyClient`. The anonymous deploy itself never
   appears in it, because it has no credential to call the API with.
+- `contracts/provider-netlify-api-transport.pact.json` — hand-authored from the
+  documented site read and file-digest deploy. `test/production-boundary.test.ts`
+  and `test/custody-scanner-transport.test.ts` drive `createNetlifyClient` and
+  `createFetchTransport` through `pactBackedTransport`. No provider has verified
+  this pact.
+- `contracts/provider-netlify-drop-password-gate.pact.json` — hand-authored from
+  the documented site password protection and the form the 2026-10-30 anonymous
+  acceptance observed: the password form, the login that sets the session
+  cookie, the served artifact, and an unprotected page.
+  `test/anonymous-health.test.ts` drives `observeNetlifyAnonymousSite` through
+  it. No provider has verified this pact.
+- The tests keep inline doubles only for responses Netlify does not document: a
+  redirect to a foreign origin, a site body naming a different site, oversized
+  multi-byte bodies, a stalled stream and a dropped connection.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript

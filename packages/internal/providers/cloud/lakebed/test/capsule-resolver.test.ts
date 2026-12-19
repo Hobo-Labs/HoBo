@@ -4,14 +4,20 @@
  * telemetry and resolver conformance on fixtures.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
-	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 	ResolverError,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	createLakebedResolvers,
@@ -39,9 +45,43 @@ const TOKEN = "lakebed-deploy-token-material";
 const CREDENTIAL_REF = "vault://lakebed/deploy";
 const URL_OK = "https://shop-prod.lakebed.app";
 
+const PROBE_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-lakebed-capsule-probe.pact.json",
+		import.meta.url,
+	),
+);
+const PROBE_PACT = parsePactDocument(
+	JSON.parse(readFileSync(PROBE_PACT_PATH, "utf8")),
+	PROBE_PACT_PATH,
+);
+
+type CapsuleServing = "serving" | "starting";
+
+function probeLifecycle(initial: CapsuleServing): PactLifecycle {
+	return {
+		initial,
+		created: "serving",
+		creates: [],
+		answers: {
+			serving: {},
+			starting: { "GET /": "probe a capsule that is not serving yet" },
+		},
+		transitions: {},
+	};
+}
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
 function world(
 	initial?: LakebedCapsuleRecord,
-	options: { readonly probeStatus?: number } = {},
+	options: { readonly capsule?: CapsuleServing } = {},
 ) {
 	let record = initial;
 	const deployed: { program: DriverProgram; token: string }[] = [];
@@ -69,17 +109,16 @@ function world(
 			record = { state: "retired", deploymentId: input.deploymentId };
 		},
 	};
-	const probes: string[] = [];
-	const transport: HttpTransport = async (call) => {
-		probes.push(call.url);
-		return { status: options.probeStatus ?? 200, headers: {}, body: "ok" };
-	};
+	const probe = pactBackedTransport(PROBE_PACT, {
+		lifecycle: probeLifecycle(options.capsule ?? "serving"),
+	});
+	worlds.push(probe);
 	return {
 		host,
-		transport,
+		transport: probe.transport,
+		probe,
 		deployed,
 		retired,
-		probes,
 		tokensSeen,
 		mutations: () => deployed.length + retired.length,
 		set(next: LakebedCapsuleRecord | undefined) {
@@ -227,7 +266,10 @@ describe("Lakebed capsule resolver", () => {
 		expect(program?.resources.map((entry) => entry.type)).toEqual([
 			"lakebed:capsule",
 		]);
-		expect(fx.probes).toEqual([URL_OK]);
+		expect(outcome.outputs.capsuleUrl).toBe(URL_OK);
+		expect(fx.probe.calls.map((call) => `${call.method} ${call.path}`)).toEqual(
+			["GET /"],
+		);
 	});
 
 	it("realizes declared kv, file-store and reactive-db resources inside the same capsule program", async () => {
@@ -296,7 +338,7 @@ describe("Lakebed capsule resolver", () => {
 	});
 
 	it("reports not-ready when the capsule probe fails: readiness is observed, never assumed (I5)", async () => {
-		const fx = world(LIVE, { probeStatus: 503 });
+		const fx = world(LIVE, { capsule: "starting" });
 		const outcome = await resolver(fx).reconcile(
 			request({}, "shop-prod"),
 			fx.transport,
@@ -305,6 +347,22 @@ describe("Lakebed capsule resolver", () => {
 		expect(outcome.outputs.ready).toBe(false);
 		expect(outcome.outputs.servingEndpoint).toBeUndefined();
 		expect(outcome.diagnostics.join(" ")).toContain("HTTP 503");
+	});
+
+	it("reports a probe the pact does not record as a fidelity violation", async () => {
+		const probe = pactBackedTransport(PROBE_PACT, {
+			lifecycle: probeLifecycle("serving"),
+		});
+		await probe.transport({
+			method: "GET",
+			url: URL_OK,
+			headers: { accept: "text/html" },
+			timeoutMs: 1_000,
+			maxResponseBytes: 1_024,
+		});
+		expect(
+			probe.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
 	});
 
 	it("refuses an in-place artifact change; a new version goes to a new deployment id", async () => {
