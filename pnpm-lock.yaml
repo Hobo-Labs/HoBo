@@ -3763,6 +3763,12 @@ importers:
       '@ai-sdk/sandbox-just-bash':
         specifier: 1.0.180
         version: 1.0.180(ws@8.21.0)(zod@4.6.7)
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       emulate:
         specifier: 0.14.0
         version: 0.14.0
