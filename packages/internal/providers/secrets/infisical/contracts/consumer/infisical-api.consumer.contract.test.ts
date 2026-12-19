@@ -204,6 +204,34 @@ describe("the Infisical API (consumer contract)", () => {
 		expectRecorded();
 	});
 
+	it("writes with the access token Universal Auth issued to an owner's machine", async () => {
+		const c = client("/owner-setup", {
+			method: "universal-auth",
+			clientId: "owner-client",
+			clientSecret: "fixture-client-secret",
+		});
+		expect(
+			await c.putSecret("HOBO_CI_CONFIG_JSON", "relay-config-fixture"),
+		).toEqual({ version: 2 });
+		expect(seen[1]?.request.headers?.authorization).toBe(
+			"Bearer fixture-owner-token",
+		);
+		expectRecorded();
+	});
+
+	it("maps a refused Universal Auth login", async () => {
+		const c = client("/hobo-ci-relay", {
+			method: "universal-auth",
+			clientId: "owner-client",
+			clientSecret: "revoked-client-secret",
+		});
+		expect(await codeOf(c.signIn())).toBe("login-denied");
+		expect(seen.map((entry) => entry.request.path)).toEqual([
+			"/api/v1/auth/universal-auth/login",
+		]);
+		expectRecorded();
+	});
+
 	it("signs in, then revokes the token it obtained, in the body and without a bearer header", async () => {
 		const c = client("/hobo-ci-relay", {
 			method: "universal-auth",

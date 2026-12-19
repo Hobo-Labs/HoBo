@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export type Pull = Readonly<{
@@ -85,6 +85,8 @@ export function layersBelow(planned: Plan, pull: number): Plan {
 
 const notDescendant = /PR #(\d+)'s branch is not a linear descendant/u;
 const queueRefusesMethod = /Custom merge params are not supported/u;
+const layerMergeRefused =
+	/Merging stacked PRs via this endpoint is not supported/u;
 
 export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
@@ -168,6 +170,21 @@ function mergeLayersThenQueue(
 			message: "no layer merge",
 		};
 		report.push(`#${layer.number}: ${result.status} ${result.message}`.trim());
+		if (result.status === "failed" && layerMergeRefused.test(result.message)) {
+			const remaining = currentStack(gh, planned.bottom.number);
+			report.push(
+				"  GitHub refuses to merge one layer of a stack; landing the stack as one unit",
+			);
+			return [
+				...report,
+				...landOne(
+					gh,
+					remaining ? plan(remaining, maxLayers) : planned,
+					method,
+					maxLayers,
+				),
+			];
+		}
 		if (result.status !== "merged") return report;
 	}
 	const bottom =
@@ -274,6 +291,20 @@ export function allowedMethod(
 	const rulesetAllowsMerge = allowed.length === 0 || allowed.includes("merge");
 	return repositoryAllowsMerge && rulesetAllowsMerge ? "merge" : "squash";
 }
+
+export const runCommand: Run = (command, ...args) => {
+	const result = spawnSync(command, args, {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+		maxBuffer: 256 * 1024 * 1024,
+	});
+	if (result.error) throw result.error;
+	if (result.status !== 0)
+		throw new Error(
+			result.stderr.trim() || `${command} exited with ${result.status}`,
+		);
+	return result.stdout;
+};
 
 export function github(run: Run, repo: string): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
@@ -383,11 +414,5 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const { repo, ...options } = parseArgs(process.argv.slice(2));
-	const run: Run = (command, ...args) =>
-		execFileSync(command, args, {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			maxBuffer: 256 * 1024 * 1024,
-		});
-	for (const line of land(github(run, repo), options)) console.log(line);
+	for (const line of land(github(runCommand, repo), options)) console.log(line);
 }

@@ -83,6 +83,11 @@ const DEFAULT_ASSETS = path.join(
 
 const MAX_BODY_BYTES = 16 * 1024;
 
+const CONNECT_ASSETS = new Map([
+	["connect.js", { file: "connect.js", contentType: "text/javascript" }],
+	["connect.css", { file: "connect.css", contentType: "text/css" }],
+]);
+
 function send(
 	res: ServerResponse,
 	status: number,
@@ -261,15 +266,13 @@ export async function startConnectPage(
 						renderConnectPageShell(base),
 						[...formOrigins].join(" ") || "'none'",
 					);
-				if (
-					req.method === "GET" &&
-					(route === "connect.js" || route === "connect.css")
-				)
+				const asset = CONNECT_ASSETS.get(route);
+				if (req.method === "GET" && asset !== undefined)
 					return send(
 						res,
 						200,
-						route.endsWith(".js") ? "text/javascript" : "text/css",
-						await readFile(path.join(assetsDir, route)),
+						asset.contentType,
+						await readFile(path.join(assetsDir, asset.file)),
 					);
 				if (req.method === "GET" && route === "view") {
 					const body = await view();

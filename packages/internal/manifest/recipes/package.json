@@ -24,7 +24,8 @@
 		"@hobo/claims": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/manifest-trust": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/yards": "workspace:*",
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/data-convex": "workspace:*",

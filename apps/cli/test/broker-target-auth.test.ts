@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSecretSource } from "@hobo/cli-shell";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -237,7 +238,7 @@ describe("remote anonymous up + claim", () => {
 				brokerUri: null,
 				anonymous: false,
 				temporary: false,
-				tokenFile: data.claimToken,
+				tokenFile: parseSecretSource("--token-file", data.claimToken),
 			},
 			args: ["acme"],
 			verb: "claim",

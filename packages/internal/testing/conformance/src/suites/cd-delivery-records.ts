@@ -4,12 +4,14 @@
 // checks the module before anything reaches the gate: the graph, lineage
 // shape, fan-out shape, shadow-before-enforce, pinned trust, and that no
 // record carries a secret.
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type CdConformanceReport,
 	type CdSuiteOptions,
 	check,
 	checkSecretFree,
 	runCdAssertions,
+	violation,
 } from "./cd-kit.js";
 
 export const DELIVERY_RECORDS_SUITE = "hobo.cd.delivery-records/v1";
@@ -95,7 +97,18 @@ function upstreamClosure(
 	pipeline: PipelineLike,
 	start: PipelineNodeLike,
 ): readonly PipelineNodeLike[] {
-	const byName = new Map(pipeline.nodes.map((node) => [node.name, node]));
+	const collected = collectUnique(
+		pipeline.nodes,
+		(node) => node.name,
+		() => false,
+	);
+	if (collected.kind === "conflict") {
+		violation(
+			`pipeline ${pipeline.name} repeats node name ${collected.error.key}, so its upstream graph is ambiguous`,
+			"give every node a unique name",
+		);
+	}
+	const byName = collected.entries;
 	const seen = new Set<string>();
 	const out: PipelineNodeLike[] = [];
 	const queue = [...start.fromNodes];

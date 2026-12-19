@@ -149,6 +149,8 @@ Blob GETs that a registry redirects to object storage are followed through a
 short HTTPS chain (at most three hops), only to hosts in the endpoint's
 `blobRedirectHosts`, and never with the registry credential. Manifest and
 referrers GETs follow the same chain when the registry redirects them.
+The captured redirect response copies its headers from entries, so every
+header name stays data.
 
 ## Tests
 
