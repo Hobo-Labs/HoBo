@@ -42,7 +42,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
   The emulator suite uses up to four Vitest workers within the runner's memory budget.
 - **Hosted disk headroom.** Release jobs on GitHub-hosted machines run `.github/actions/hosted-disk-headroom`, which removes the preinstalled Android, .NET, GHC, CodeQL, Boost and PowerShell trees, in parallel, only when `/` has less free space than the job needs: `HOBO_CI_RUNNER_DISK_HEADROOM_GB` (12 GiB by default), plus the deps rebuild reserve and its inodes for jobs that may rebuild deps (`scripts/ci/hosted-disk-headroom.mts`). Removing them unconditionally cost 64 to 217 seconds per job on machines that already had enough room.
-- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_KEY` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
+- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_DIGEST` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box
@@ -486,6 +486,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   re-runs the same tree), and `pr-offpath` diffs the PR merge commit against its first parent: when
   `affected-lanes.mts` prints nothing and no pin, submodule or package-boundary path changed, it skips
   install, the ts-autocode surface tests and `build:packages` and frees its slot in seconds.
+- **A merge group that left the queue ends without a failure.** The preflight's liveness step
+  (`merge-group-live.sh`) writes `gates-nothing=true` and exits 0 when the group's queue ref is gone
+  without landing or names another SHA, with a `::notice` instead of an `::error`. The validation
+  steps after `id: preflight` and the PR impact gate (`needs.validate.outputs.gates-nothing`) then
+  skip, so the run concludes success with that notice rather than failing every required check name.
+  `LIVENESS_ENDS` maps each liveness kind to `continue` or `gates-nothing`, and
+  `scripts/test/merge-group-live.test.ts` holds that no kind exits non-zero or reports an error.
 - **Live data engines.** `data-live` runs the data packages' suites against a real PostgreSQL 16 and a
   real MongoDB 8 replica set (`pnpm run test:data-live`). A fleet job is a container on the host
   engine, so `scripts/ci/data-live-servers.mts` starts the two servers as *sibling* containers on the
@@ -887,17 +894,22 @@ Its publish job has 40 minutes: after a lockfile change it waits up to five
 minutes for other isolated jobs and then builds the new deps image from scratch,
 which ran past the former 20-minute limit and left main's release jobs without
 the image.
-The publish job runs on GitHub-hosted `ubuntu-26.04`, not `hobo-trunk`. From
+The publish job runs on a GitHub-hosted runner, not `hobo-trunk`. From
 2026-12-03 the trunk label was served by ARC pods with no shared pnpm store, where
 the cold build downloaded every package from the registry, ran into the 40-minute
 limit or was cancelled by the next main run, and never pushed. Release OCI builds
 on `hobo-trunk` then failed as `hobo-ci-deps-layer-unavailable` because main's
 deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
-hosted build publishes the tag that trunk consumers look up. The Actions runner
-lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-26.04` for that one job
-(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow; it asks
-for `ubuntu-26.04` rather than `ubuntu-24.04` because the box's Docker-less local
-pool registers runners for `ubuntu-24.04` (see the [release pipelines](../release/pipelines.md)).
+hosted build publishes the tag that trunk consumers look up.
+Every job that needs a Docker daemon, the deps and runner image publishers
+included, gets its runner from a relay that asks for `github: ubuntu-latest`
+alone (`GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`). A relay
+with no inputs or with `os: linux` can answer `ubuntu-24.04`, and GitHub hands
+any job queued on that label to a just-in-time runner the box's Docker-less
+local pool registered: run 50508525035 lost its deps publish to
+`hobo-local-1797696429`, where `docker ps` found no daemon.
+`scripts/test/local-pool-docker-jobs.test.ts` fails on any Docker job whose
+relay can name a label a box pool registers.
 Both publish relays run only for a `workflow_run` whose triggering event is `push`
 and whose head repository is this repository. The `branches: [main]` filter matches
 the head branch name alone, so a fork pull request from a branch named `main` would

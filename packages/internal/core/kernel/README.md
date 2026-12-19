@@ -182,6 +182,22 @@ variances cannot cancel out. Reasons are sorted and deduplicated, so the
 result does not depend on order or duplicates; `test/decision.property.test.ts`
 checks this and the lattice laws with fast-check.
 
+## Revocations
+
+`@hobo/core/revocation` is the result every revoke, cancel, sign-out or
+credential delete returns: `revoked`, `already-gone` or `unknown`. Both ended
+kinds carry a `ProviderIssuedId`, which only `providerIssuedId(value)` makes,
+so an id invented locally does not type-check as one. Call it on the id the
+provider's own response named. `revocationFromStatus(id, status, documented)`
+counts only the provider's documented success statuses as `revoked`; the
+documented list accepts 200, 201, 202 and 204, so a 404 or 410 cannot be listed
+as success, and any status outside the list is `unknown`. Return `already-gone`
+only when the provider answered for that id with a record in a terminal state.
+`requireAccessEnded(outcome)` throws `RevocationUnconfirmedError`
+(`revocation-unconfirmed`) for `unknown`, so a caller that must not report
+success without confirmation fails closed. `test/revocation.type-tests.ts`
+holds the compile-time refusals.
+
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
 contract refuses a pair of blank identifiers. Core schema tests run the cue v0.18.0
 that `cueBinary()` from `@hobo/repo-root` resolves and pass JSON over stdin.

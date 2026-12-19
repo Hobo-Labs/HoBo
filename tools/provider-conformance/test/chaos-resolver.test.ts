@@ -21,7 +21,7 @@ import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { chaosTransport } from "@hobo/testing-core";
 import { beforeEach, describe, expect, it } from "vitest";
 
-const CREDENTIAL_REF = "env://CLOUDFLARE_API_TOKEN";
+const CREDENTIAL_REF = "owner://CLOUDFLARE_API_TOKEN";
 const TOKEN = "cf-secret-token-value";
 
 /** A fake account that really holds state, so duplicates are observable. */

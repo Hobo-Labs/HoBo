@@ -490,6 +490,10 @@ store, read with the store's cursor (`eventsSince`, see
 [`@hobo/ci-core`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
 replays from any cursor because the journal is the source.
 
+Events from several accounts are merged by the instant they happened, then by
+journal sequence, and leases are listed newest first by creation instant, not
+by the text of their timestamps.
+
 **`wait_for_events` on every host.** Call it with the `cursor` of your last
 result. The relay polls its own journal once a second inside the call and
 answers as soon as there is a matching event, or with `timedOut: true` and the

@@ -1,4 +1,5 @@
 import type { EngineRequest } from "@hobo/ci-agent-core/resolver";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -11,6 +12,15 @@ import {
 	resolutionPrompt,
 } from "../src/ai-sdk-engine.js";
 import { parseAgentConfig } from "../src/config.js";
+import {
+	ANTHROPIC_MESSAGES_PACT,
+	ANTHROPIC_PACT_API_KEY,
+	OPENAI_COMPATIBLE_CHAT_PACT,
+	trackPactWorlds,
+} from "./support/pact-model-apis.js";
+
+const anthropicWorld = trackPactWorlds(ANTHROPIC_MESSAGES_PACT);
+const openAiCompatibleWorld = trackPactWorlds(OPENAI_COMPATIBLE_CHAT_PACT);
 
 const usage = {
 	inputTokens: {
@@ -198,42 +208,46 @@ describe("AI SDK engine", () => {
 			const RequestBody = z.object({
 				fallbacks: z.literal("default").optional(),
 			});
-			const bodies: z.infer<typeof RequestBody>[] = [];
-			vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
-				bodies.push(RequestBody.parse(JSON.parse(String(init?.body))));
-				return Response.json({
-					id: "msg_1",
-					type: "message",
-					role: "assistant",
-					model,
-					content: [
-						{
-							type: "text",
-							text: JSON.stringify({
-								regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
-							}),
-						},
-					],
-					stop_reason: "end_turn",
-					stop_sequence: null,
-					usage: { input_tokens: 10, output_tokens: 5 },
-				});
-			});
+			const world = anthropicWorld();
+			vi.stubGlobal("fetch", world.fetchImpl);
 			try {
 				const [engine] = await createConfiguredEngines(
 					config([
 						{ id: "ant", kind: "anthropic", model, credential: "env:KEY" },
 					]),
-					{ credential: environmentCredentials({ KEY: "k" }) },
+					{
+						credential: environmentCredentials({
+							KEY: ANTHROPIC_PACT_API_KEY,
+						}),
+					},
 				);
-				await engine?.resolve(request());
+				expect(await engine?.resolve(request())).toMatchObject({
+					regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+				});
 			} finally {
 				vi.unstubAllGlobals();
 			}
+			const bodies = world.calls.map((call) => RequestBody.parse(call.body));
 			expect(bodies).toHaveLength(1);
 			expect(bodies[0]?.fallbacks).toEqual(expected?.fallbacks);
 		},
 	);
+
+	it("reports a Claude Sonnet 5.5 request that drops the documented fallback", async () => {
+		const world = pactBackedTransport(ANTHROPIC_MESSAGES_PACT);
+		await world.fetchImpl("https://api.anthropic.com/v1/messages", {
+			method: "POST",
+			headers: {
+				"x-api-key": ANTHROPIC_PACT_API_KEY,
+				"anthropic-version": "2023-06-01",
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1 }),
+		});
+		expect(world.fidelityViolations().map((v) => v.kind)).toEqual([
+			"body-mismatch",
+		]);
+	});
 
 	it("refuses to start with a named credential the host cannot supply", async () => {
 		await expect(
@@ -386,30 +400,12 @@ describe("AI SDK engine", () => {
 
 	it("uses only the approved OpenAI-compatible endpoint offline", async () => {
 		const endpoint = "https://models.example/v1";
+		const world = openAiCompatibleWorld();
 		const calls: string[] = [];
-		const transport = vi
-			.spyOn(globalThis, "fetch")
-			.mockImplementation(async (input) => {
-				calls.push(input instanceof Request ? input.url : String(input));
-				return Response.json({
-					id: "fixture",
-					model: "local",
-					created: 1,
-					choices: [
-						{
-							index: 0,
-							finish_reason: "stop",
-							message: {
-								role: "assistant",
-								content: JSON.stringify({
-									regions: [{ id: 0, resolution: "x", confidence: 0.95 }],
-								}),
-							},
-						},
-					],
-					usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
-				});
-			});
+		vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+			calls.push(String(input));
+			return world.fetchImpl(input, init);
+		});
 		try {
 			const [engine] = await createConfiguredEngines(
 				config([
@@ -430,7 +426,7 @@ describe("AI SDK engine", () => {
 			});
 			expect(calls).toEqual([`${endpoint}/chat/completions`]);
 		} finally {
-			transport.mockRestore();
+			vi.unstubAllGlobals();
 		}
 	});
 });

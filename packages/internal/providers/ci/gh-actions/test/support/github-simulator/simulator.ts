@@ -7,6 +7,12 @@ import type {
 	SimulatedRunner,
 	WebhookHandler,
 } from "../github-simulator-port.js";
+import {
+	documentedResponse,
+	type FidelityViolation,
+	githubRoute,
+	requestViolations,
+} from "../pact-github-routes.js";
 import type {
 	BillingUsageItem,
 	DeliveryRecord,
@@ -81,6 +87,16 @@ function area(path: string): RecordedRequest["area"] {
 	return "unknown";
 }
 
+const UNREPORTED = new Set<GithubSimulator>();
+
+export function takeUnreportedFidelityViolations(): readonly FidelityViolation[] {
+	const found = [...UNREPORTED].flatMap((simulator) =>
+		simulator.unreportedViolations(),
+	);
+	UNREPORTED.clear();
+	return found;
+}
+
 export class GithubSimulator implements GithubSimulatorPort {
 	readonly baseUrl: string;
 	readonly webhookSecret: string;
@@ -88,6 +104,8 @@ export class GithubSimulator implements GithubSimulatorPort {
 	readonly state: SimulatorState;
 	private readonly webhookUrl: string;
 	private readonly recorded: RecordedRequest[] = [];
+	private readonly violations: FidelityViolation[] = [];
+	private reported = 0;
 	private mounted: MountedRunnerService | undefined;
 
 	constructor(options: GithubSimulatorOptions = {}) {
@@ -118,6 +136,9 @@ export class GithubSimulator implements GithubSimulatorPort {
 				`fetch failed: the simulator has no network to reach ${url.origin}`,
 			);
 		const body = request.body ? await request.text() : "";
+		const route = url.pathname.startsWith(RUNNER_SERVICE_PATH)
+			? undefined
+			: githubRoute(request.method, url.pathname);
 		const base = {
 			atMs: this.state.now(),
 			method: request.method,
@@ -125,6 +146,7 @@ export class GithubSimulator implements GithubSimulatorPort {
 			query: url.search,
 			body,
 			authorized: request.headers.has("authorization"),
+			route: route?.template,
 		};
 		if (url.pathname.startsWith(RUNNER_SERVICE_PATH)) {
 			const mounted = this.mounted;
@@ -148,6 +170,13 @@ export class GithubSimulator implements GithubSimulatorPort {
 			});
 			return response;
 		}
+		if (route === undefined)
+			return this.refuse({ ...base, status: 0, area: "unknown" }, [
+				"GitHub documents no such route",
+			]);
+		const refused = requestViolations(route, url, body);
+		if (refused.length > 0)
+			return this.refuse({ ...base, status: 0, area: "rest" }, refused);
 		const routed = routeRest(
 			{
 				state: this.state,
@@ -158,19 +187,61 @@ export class GithubSimulator implements GithubSimulatorPort {
 			url,
 			body,
 		);
-		this.recorded.push({
+		const documented = await documentedResponse(route, routed.response);
+		const answered = {
 			...base,
 			status: routed.response.status,
 			area: routed.area,
-		});
-		const location = routed.response.headers.get("location");
-		if (routed.response.status === 302 && location) {
+		};
+		if (documented.problems.length > 0)
+			return this.refuse(answered, documented.problems);
+		this.recorded.push(answered);
+		const location = documented.response.headers.get("location");
+		if (documented.response.status === 302 && location) {
 			if (redirect === "error")
 				throw new TypeError("fetch failed: unexpected redirect");
 			if (redirect === "follow")
 				return this.send(new Request(location), redirect);
 		}
-		return routed.response;
+		return documented.response;
+	}
+
+	private refuse(request: RecordedRequest, problems: readonly string[]): never {
+		this.recorded.push(request);
+		UNREPORTED.add(this);
+		for (const detail of problems)
+			this.violations.push({
+				method: request.method,
+				path: request.path,
+				route: request.route,
+				detail,
+			});
+		throw new TypeError(
+			`fetch failed: GitHub does not document ${request.method} ${request.path}${request.query} as the simulator was asked or answered it: ${problems.join("; ")}`,
+		);
+	}
+
+	private assertFaithful(): void {
+		if (this.violations.length === 0) return;
+		throw new Error(
+			`the GitHub simulator was asked for or answered something github-simulator-rest.pact.json does not record: ${this.violations
+				.map(
+					(violation) =>
+						`${violation.method} ${violation.path}: ${violation.detail}`,
+				)
+				.join("; ")}`,
+		);
+	}
+
+	fidelityViolations(): readonly FidelityViolation[] {
+		this.reported = this.violations.length;
+		return [...this.violations];
+	}
+
+	unreportedViolations(): readonly FidelityViolation[] {
+		const unreported = this.violations.slice(this.reported);
+		this.reported = this.violations.length;
+		return unreported;
 	}
 
 	queueJob(input: QueueJobInput): SimulatedJob {
@@ -178,6 +249,7 @@ export class GithubSimulator implements GithubSimulatorPort {
 	}
 
 	async deliver(handler: WebhookHandler): Promise<readonly Response[]> {
+		this.assertFaithful();
 		const responses: Response[] = [];
 		for (const delivery of this.state.takePending()) {
 			delivery.delivered += 1;
@@ -215,10 +287,12 @@ export class GithubSimulator implements GithubSimulatorPort {
 	}
 
 	runners(): readonly SimulatedRunner[] {
+		this.assertFaithful();
 		return [...this.state.runners.values()].map(runnerSnapshot);
 	}
 
 	jobs(): readonly SimulatedJob[] {
+		this.assertFaithful();
 		return [...this.state.jobs.values()]
 			.filter((job) => !job.blocked)
 			.map(jobSnapshot);
@@ -312,6 +386,7 @@ export class GithubSimulator implements GithubSimulatorPort {
 	}
 
 	deliveries(): readonly SimulatedDelivery[] {
+		this.assertFaithful();
 		return this.state.deliveries.map((delivery: DeliveryRecord) =>
 			Object.freeze({
 				id: delivery.id,
@@ -323,6 +398,7 @@ export class GithubSimulator implements GithubSimulatorPort {
 	}
 
 	requests(): readonly RecordedRequest[] {
+		this.assertFaithful();
 		return [...this.recorded];
 	}
 }

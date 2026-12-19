@@ -1,4 +1,5 @@
 import type { OwnedOneTimeActionStore } from "@hobo/claims";
+import type { EpochMs } from "@hobo/core/measure";
 import type { OwnerPrincipal } from "@hobo/identity-core";
 import { sealOwnedClaimAction } from "@hobo/identity-secret-store-claim";
 
@@ -11,8 +12,8 @@ type ClaimActionInput = Readonly<{
 	id: string;
 	audience: string;
 	value: string;
-	expiresAtMs: number;
-	nowMs: number;
+	expiresAtMs: EpochMs;
+	nowMs: EpochMs;
 	singleUse?: boolean;
 }>;
 
