@@ -159,7 +159,8 @@ describe("the MCP App view", () => {
 			? opened._meta[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY]
 			: undefined;
 		expect(params.name).toBe(SUBMIT_SECRET_VALUE_TOOL);
-		expect(isJsonObject(form) && args.formToken === form.formToken).toBe(true);
+		expect(isJsonObject(form)).toBe(true);
+		expect(args.formToken).toBe(isJsonObject(form) ? form.formToken : null);
 		const answer = await app.callTool(SUBMIT_SECRET_VALUE_TOOL, args, APPS);
 		expect(toolResult(answer).isError).toBe(false);
 		const read = await store.runtime.access("HOBO_CI_WEBHOOK_SECRET");
