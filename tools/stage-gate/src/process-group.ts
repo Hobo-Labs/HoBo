@@ -114,14 +114,21 @@ export function scanGroup(
 	return strangers > 0 ? "elsewhere" : "live";
 }
 
+declare const groupLeaderPidBrand: unique symbol;
+export type GroupLeaderPid = number & { readonly [groupLeaderPidBrand]: true };
+
+export function parseGroupLeaderPid(pid: number | undefined): GroupLeaderPid {
+	if (pid === undefined || !Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
+	return pid as GroupLeaderPid;
+}
+
 /** `signal` (0 only asks) to every member of group `pgid`. */
 function signalPgid(
 	kill: Kill,
-	pgid: number,
+	pgid: GroupLeaderPid,
 	signal: NodeJS.Signals | 0,
 ): GroupSignal {
-	if (!Number.isSafeInteger(pgid) || pgid < 2)
-		throw new Error(`refusing to signal process group ${pgid}`);
 	try {
 		kill(-pgid, signal);
 	} catch (cause) {
@@ -132,7 +139,7 @@ function signalPgid(
 }
 
 export interface ProcessGroup {
-	readonly pgid: number;
+	readonly pgid: GroupLeaderPid;
 	readonly sid: number;
 }
 
