@@ -1459,3 +1459,6 @@ transport). The relay ignores the retired config-store keys
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../docs/runbooks/fleet/index.md).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
