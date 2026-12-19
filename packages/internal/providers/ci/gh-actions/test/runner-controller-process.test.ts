@@ -13,6 +13,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
 import { type HttpTransport, ResolverError } from "@hobo/core";
 import { Health, ObservationSchema } from "@hobo/fleet-core";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type ControllerChild,
@@ -367,6 +368,40 @@ setInterval(() => {}, 1000);
 		await supervisor.shutdown();
 		expect(supervisor.childPid()).toBeUndefined();
 		expect((await port.status())?.state).toBe("stopped");
+	});
+
+	it("runs a release entry and its arguments as the script and its operands", async () => {
+		const dir = await freshDir();
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.tuple(
+						fc.constantFrom("", "-", "--"),
+						fc.stringMatching(/^[A-Za-z0-9_]{1,12}$/u),
+					)
+					.map(([prefix, stem]) => `${prefix}${stem}.mjs`),
+				fc.string().filter((value) => !value.includes("\0")),
+				async (entry, argument) => {
+					await writeFile(
+						join(dir, entry),
+						`import { writeFileSync } from "node:fs";
+writeFileSync(new URL("./argv.json", import.meta.url), JSON.stringify([process.env.HOBO_CI_CONTROLLER_DIGEST, ...process.argv.slice(2)]));
+`,
+					);
+					await rm(join(dir, "argv.json"), { force: true });
+					const child = nodeControllerLauncher({
+						args: [argument],
+						env: {},
+						cwd: dir,
+					})({ entry, digest: "sha256:release" });
+					expect(await child.exited).toBe(0);
+					expect(
+						JSON.parse(await readFile(join(dir, "argv.json"), "utf8")),
+					).toEqual(["sha256:release", argument]);
+				},
+			),
+			{ numRuns: 10 },
+		);
 	});
 });
 

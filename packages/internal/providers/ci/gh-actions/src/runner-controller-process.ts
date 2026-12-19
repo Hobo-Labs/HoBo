@@ -300,10 +300,6 @@ export type ControllerLauncher = (
 	input: Readonly<{ entry: string; digest: string }>,
 ) => ControllerChild;
 
-/**
- * Start a release with this Node binary: `node <entry> ...args`, the given
- * env plus `HOBO_CI_CONTROLLER_DIGEST`. No shell is involved.
- */
 export function nodeControllerLauncher(
 	input: Readonly<{
 		args?: readonly string[];
@@ -312,11 +308,15 @@ export function nodeControllerLauncher(
 	}>,
 ): ControllerLauncher {
 	return ({ entry, digest }) => {
-		const child = spawn(process.execPath, [entry, ...(input.args ?? [])], {
-			env: { ...input.env, HOBO_CI_CONTROLLER_DIGEST: digest },
-			stdio: "inherit",
-			...(input.cwd ? { cwd: input.cwd } : undefined),
-		});
+		const child = spawn(
+			process.execPath,
+			["--", entry, ...(input.args ?? [])],
+			{
+				env: { ...input.env, HOBO_CI_CONTROLLER_DIGEST: digest },
+				stdio: "inherit",
+				...(input.cwd ? { cwd: input.cwd } : undefined),
+			},
+		);
 		const exited = new Promise<number | null>((resolve) => {
 			child.once("exit", (code) => resolve(code));
 			child.once("error", () => resolve(-1));
