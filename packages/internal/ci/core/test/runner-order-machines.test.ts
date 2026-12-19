@@ -314,6 +314,24 @@ describe("provider health", () => {
 		expect(isProviderMiss(0, limit - 1)).toBe(false);
 		expect(isProviderMiss(0, limit)).toBe(true);
 	});
+
+	it("counts a job queued further ahead of this node than the clock skew as missed", () => {
+		const now = 10 * minute;
+		expect(isProviderMiss(now + MACHINE_DISCONNECT_SLACK_MS, now)).toBe(false);
+		expect(isProviderMiss(now + MACHINE_DISCONNECT_SLACK_MS + 1, now)).toBe(
+			true,
+		);
+		expect(isProviderMiss(Number.NaN, now)).toBe(true);
+	});
+
+	it("does not hold a provider in a trial dated after now", () => {
+		const tripped = misses([0, 1, 2]);
+		const due = 2 + 10 * minute;
+		const future = startProviderTrial(tripped, due + 5 * minute);
+		expect(providerHealthState(future, due)).toBe("trial");
+		const running = startProviderTrial(tripped, due);
+		expect(providerHealthState(running, due)).toBe("unhealthy");
+	});
 });
 
 describe("retries", () => {

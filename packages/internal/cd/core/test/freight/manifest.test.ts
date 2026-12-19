@@ -141,7 +141,9 @@ describe("hobo.freight-manifest/v1 parse boundary", () => {
 		const text = new TextDecoder().decode(
 			writeFreightManifest(parsed(manifest())),
 		);
-		const tampered = JSON.stringify({ ...JSON.parse(text), deployNow: true });
+		const tampered = JSON.stringify(
+			Object.assign(Object.create(null), JSON.parse(text), { deployNow: true }),
+		);
 		expect(codes(tampered)).toEqual([FREIGHT_REASON.manifestInvalid]);
 	});
 
