@@ -60,7 +60,8 @@ namespace with old documents or uncertain writes is fresh.
 The supervisor opens `createUpstashBlobJournalTransport` for the independently
 observed R2 account, bucket, namespace and object bound. It uses Node HTTPS with
 certificate verification, no redirects, a total deadline and bounded streaming
-responses. `assertUpstashBlobImmutableJournalWiring` checks the exact transport
+responses; its response header record is built from entries and keeps keys such
+as `__proto__` as data. `assertUpstashBlobImmutableJournalWiring` checks the exact transport
 and callback identities supplied by the supervisor. The supervisor must verify
 the custody and funding authority independently. Each credential mint and R2
 operation needs its own admitted hold, checked once before its I/O and once
