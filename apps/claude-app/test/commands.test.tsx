@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -170,6 +171,81 @@ describe("owner hand-offs", () => {
 		if (outcome.state !== "done") throw new Error(outcome.state);
 		return outcome.reply;
 	};
+
+	it("folds a long message away when the reply's details carry the same data", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message:
+						'hobo collect: hello-bindle (2 resources)\n{\n  "resources": {}\n}',
+					data: { bindleId: "hello-bindle" },
+				})}
+			/>,
+		);
+		expect(
+			document.querySelector('[data-slot="reply-message"]')?.textContent,
+		).toBe("hobo collect: hello-bindle (2 resources)");
+		expect(
+			document
+				.querySelector('[data-slot="reply-full-text"]')
+				?.hasAttribute("open"),
+		).toBe(false);
+	});
+
+	it("offers a failed reply's available choices once, as choices", () => {
+		const picked: string[] = [];
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: false,
+					status: "usage",
+					code: "HOBO_ADD_NO_PROVIDER",
+					message: "hobo add needs a provider",
+					data: { command: "add", available: ["aws", "gcp"] },
+				})}
+				onUse={(args) => picked.push(args)}
+			/>,
+		);
+		expect(screen.getByRole("heading", { name: "Available" })).toBeTruthy();
+		expect(document.querySelector('[data-slot="reply-data"]')).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "gcp" }));
+		expect(picked).toEqual(["gcp"]);
+		cleanup();
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: "listed",
+					data: { available: ["aws", "gcp"] },
+				})}
+				onUse={(args) => picked.push(args)}
+			/>,
+		);
+		expect(screen.queryByRole("button", { name: "gcp" })).toBeNull();
+		expect(
+			document.querySelector('[data-slot="reply-data"]')?.textContent,
+		).toContain("gcp");
+	});
+
+	it("reads no hand-off into help text that names an owner tool", () => {
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message:
+						"HoBo CI\n\nUsage:\n  hobo ci app create   credentials go through choose_secret_store",
+				})}
+			/>,
+		);
+		expect(screen.queryByText("Continue in a chat")).toBeNull();
+	});
 
 	it("lets only long unbroken values such as hashes wrap mid-token", () => {
 		render(
@@ -373,6 +449,51 @@ describe("reply data", () => {
 });
 
 describe("Commands", () => {
+	it("offers the subcommands a usage reply names and keeps its examples together", async () => {
+		const caller: CommandCaller = {
+			callTool: async () => ({
+				content: [
+					{
+						type: "text",
+						text: JSON.stringify({
+							ok: false,
+							status: "usage",
+							code: "HOBO_CONNECTION_USAGE",
+							message: "hobo connection: unknown subcommand '(none)'",
+							remediation: [
+								"Usage: hobo connection <create|list> …",
+								"Examples:",
+								"  hobo connection create asana --alias work",
+								"  hobo connection list --provider asana",
+							],
+							data: { command: "connection", subcommands: ["create", "list"] },
+						}),
+					},
+				],
+			}),
+		};
+		const { access } = memorySettings({ project: "/srv/shop" });
+		render(<Commands caller={caller} verbs={VERBS} access={access} />);
+		fireEvent.click(screen.getByRole("button", { name: /^connection / }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Run hobo connection" }),
+		);
+		await screen.findByText("HOBO_CONNECTION_USAGE");
+		const items = [
+			...document.querySelectorAll('[data-slot="reply-steps"] li'),
+		].map((item) => item.textContent);
+		expect(items).toEqual([
+			"Usage: hobo connection <create|list> …",
+			"Examples:hobo connection create asana --alias work\nhobo connection list --provider asana",
+		]);
+		expect(document.querySelector('[data-slot="reply-data"]')).toBeNull();
+		const subcommands = screen.getByRole("list", { name: "Subcommands" });
+		fireEvent.click(within(subcommands).getByRole("button", { name: "list" }));
+		expect((screen.getByLabelText("Arguments") as HTMLInputElement).value).toBe(
+			"list",
+		);
+	});
+
 	it("runs a verb in the saved project folder and Camp", async () => {
 		const { caller, calls } = recordingCaller(async () => undefined);
 		const { access } = memorySettings({ project: "/srv/shop", camp: "edge" });
