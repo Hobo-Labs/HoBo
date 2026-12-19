@@ -1,0 +1,385 @@
+{
+	"consumer": { "name": "HoboCloudVercelManagement" },
+	"provider": { "name": "VercelManagementApi" },
+	"metadata": {
+		"pactSpecification": { "version": "3.0.0" },
+		"boundary": {
+			"description": "Hand-authored consumer expectations for the documented Vercel REST management endpoints that src/management-api.ts (transfer request, project ownership read, token revocation) and src/deployment-client.ts (project production target read, promote, rollback, deployment listing) call on https://api.vercel.com. No provider has verified this pact. Ids and tokens are synthetic.",
+			"allowedHosts": ["api.vercel.com"],
+			"sources": {
+				"createProjectTransferRequest": "https://vercel.com/docs/rest-api/reference/endpoints/projects/create-project-transfer-request",
+				"getProject": "https://vercel.com/docs/rest-api/reference/endpoints/projects/find-a-project-by-id-or-name",
+				"deleteAuthToken": "https://vercel.com/docs/rest-api/reference/endpoints/authentication/delete-an-authentication-token",
+				"promoteDeployment": "https://vercel.com/docs/rest-api/projects/point-production-traffic-to-a-given-deployment",
+				"rollbackProduction": "https://vercel.com/docs/rest-api/projects/point-production-traffic-to-a-previous-production-deployment-by-id",
+				"listDeployments": "https://vercel.com/docs/rest-api/reference/endpoints/deployments/list-deployments",
+				"errorEnvelope": "https://vercel.com/docs/rest-api/reference/errors"
+			},
+			"checkedOn": "2026-12-19"
+		}
+	},
+	"interactions": [
+		{
+			"description": "create a project transfer request for the sponsored project and receive its code",
+			"request": {
+				"method": "POST",
+				"path": "/projects/prj_FAKEsponsoredproject000000/transfer-request",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 200,
+				"body": { "code": "FAKE-00000000-0000-4000-8000-000000000000" }
+			}
+		},
+		{
+			"description": "read the sponsored project while the sponsor team still owns it",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEsponsoredproject000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEsponsoredproject000000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_FAKEhobosponsor0000000",
+					"framework": null,
+					"live": true
+				}
+			}
+		},
+		{
+			"description": "read a project after the claiming team accepted the transfer",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEtransferredproject0000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEtransferredproject0000",
+					"name": "hobo-transferred-example",
+					"accountId": "team_FAKEclaiminguser000000",
+					"framework": null,
+					"live": true
+				}
+			}
+		},
+		{
+			"description": "the sponsoring credential is refused a project it can no longer see",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEunreachableproject0000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": "forbidden",
+						"message": "You don't have permission to access this resource."
+					}
+				}
+			}
+		},
+		{
+			"description": "delete a sponsoring token that existed before the claim",
+			"request": {
+				"method": "DELETE",
+				"path": "/v3/user/tokens/FAKEtokenid0000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": { "tokenId": "FAKEtokenid0000000000000" }
+			}
+		},
+		{
+			"description": "delete a sponsoring token that no longer exists",
+			"request": {
+				"method": "DELETE",
+				"path": "/v3/user/tokens/FAKEtokenidgone00000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": { "code": "not_found", "message": "Token not found" }
+				}
+			}
+		},
+		{
+			"description": "delete a sponsoring token by an id Vercel does not know",
+			"request": {
+				"method": "DELETE",
+				"path": "/v3/user/tokens/gone",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": { "code": "not_found", "message": "Token not found" }
+				}
+			}
+		},
+		{
+			"description": "team-scoped project read while production serves dpl_live",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_0000000000000000000000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {
+						"production": {
+							"id": "dpl_live",
+							"url": "hobo-ci-abc.vercel.app"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped project read after production moved to dpl_staged1",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_0000000000000000000000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {
+						"production": {
+							"id": "dpl_staged1",
+							"url": "hobo-ci-staged.vercel.app"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped project read by name while production serves dpl_live",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {
+						"production": {
+							"id": "dpl_live",
+							"url": "hobo-ci-abc.vercel.app"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "project read while production serves dpl_live",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_0000000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {
+						"production": {
+							"id": "dpl_live",
+							"url": "hobo-ci-abc.vercel.app"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "project read after production moved to dpl_staged1",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_0000000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {
+						"production": {
+							"id": "dpl_staged1",
+							"url": "hobo-ci-staged.vercel.app"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "project read while a queued promotion has left no production assignment yet",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_0000000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_0000000000000000000000000000",
+					"name": "hobo-ci",
+					"targets": {}
+				}
+			}
+		},
+		{
+			"description": "project read for a project production has never served",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_1111111111111111111111111111",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1111111111111111111111111111",
+					"name": "hobo-ci-unserved",
+					"targets": {}
+				}
+			}
+		},
+		{
+			"description": "team-scoped promotion of dpl_staged1 completes",
+			"request": {
+				"method": "POST",
+				"path": "/v10/projects/prj_0000000000000000000000000000/promote/dpl_staged1?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": { "status": 201 }
+		},
+		{
+			"description": "promotion of dpl_staged1 is queued",
+			"request": {
+				"method": "POST",
+				"path": "/v10/projects/prj_0000000000000000000000000000/promote/dpl_staged1",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": { "status": 202 }
+		},
+		{
+			"description": "promotion of a deployment Vercel cannot promote yet is refused with a conflict",
+			"request": {
+				"method": "POST",
+				"path": "/v10/projects/prj_0000000000000000000000000000/promote/dpl_unready1",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"error": {
+						"code": "deployment_not_ready",
+						"message": "The deployment is not ready to be promoted"
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped rollback of production to dpl_previous with a description",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/prj_0000000000000000000000000000/rollback/dpl_previous?description=hobo+ci+deploy%3A+production+verification+failed&teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": { "status": 201 }
+		},
+		{
+			"description": "team-scoped listing of the project's production deployments",
+			"request": {
+				"method": "GET",
+				"path": "/v6/deployments?projectId=prj_0000000000000000000000000000&limit=100&target=production&teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer synthetic-vercel-token-for-tests"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_staged",
+							"name": "hobo-ci",
+							"url": "hobo-ci-staged.vercel.app",
+							"created": 1794600000000,
+							"state": "READY",
+							"type": "LAMBDAS",
+							"target": "production",
+							"meta": {
+								"hoboFreight": "frt_1",
+								"hoboSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+							}
+						}
+					],
+					"pagination": { "count": 1, "next": null, "prev": null }
+				}
+			}
+		}
+	]
+}

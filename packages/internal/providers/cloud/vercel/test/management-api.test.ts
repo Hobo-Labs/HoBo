@@ -8,7 +8,9 @@ import {
 } from "@hobo/claims";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
 	type AssociatedResourceOwnershipProbe,
@@ -26,7 +28,6 @@ import {
 	type SponsoringCredential,
 	storeClaimAction,
 	summarizePostClaimVerification,
-	type TransportRequest,
 	type TransportResponse,
 	VERCEL_API_ALLOWED_HOSTS,
 	type VercelTransport,
@@ -47,6 +48,41 @@ function fixture(name: string): string {
 const SPONSOR_ACCOUNT = "team_FAKEhobosponsor0000000";
 const CLAIMING_ACCOUNT = "team_FAKEclaiminguser000000";
 const PROJECT_ID = "prj_FAKEsponsoredproject000000";
+const TRANSFERRED_PROJECT_ID = "prj_FAKEtransferredproject0000";
+const UNREACHABLE_PROJECT_ID = "prj_FAKEunreachableproject0000";
+
+const MANAGEMENT_PACT_PATH = path.join(
+	path.dirname(fileURLToPath(import.meta.url)),
+	"..",
+	"contracts",
+	"provider-vercel-management-api.pact.json",
+);
+const MANAGEMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(MANAGEMENT_PACT_PATH, "utf8")),
+	MANAGEMENT_PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+type PactBackedVercel = {
+	readonly transport: VercelTransport;
+	readonly world: PactWorld;
+};
+
+function pactTransport(): PactBackedVercel {
+	const world = pactBackedTransport(MANAGEMENT_PACT);
+	worlds.push(world);
+	return {
+		transport: createGuardedTransport({ request: world.transport }),
+		world,
+	};
+}
 
 /** Obviously fake, and wrapped so it cannot be stringified by accident. */
 function sponsoringCredential(): SponsoringCredential {
@@ -60,32 +96,12 @@ function sponsoringCredential(): SponsoringCredential {
 	};
 }
 
-type Recorded = { readonly request: TransportRequest };
-
-type ScriptedTransport = {
-	readonly transport: VercelTransport;
-	readonly calls: Recorded[];
-};
-
-function scriptedTransport(
-	responses: readonly TransportResponse[],
-): ScriptedTransport {
-	const calls: Recorded[] = [];
-	let index = 0;
-	const inner: VercelTransport = {
-		async request(request) {
-			calls.push({ request });
-			const response = responses[Math.min(index, responses.length - 1)];
-			index += 1;
-			if (response === undefined) throw new Error("no scripted response");
+function answering(response: TransportResponse): VercelTransport {
+	return createGuardedTransport({
+		async request() {
 			return response;
 		},
-	};
-	return { transport: createGuardedTransport(inner), calls };
-}
-
-function ok(body: string): TransportResponse {
-	return { status: 200, headers: {}, body };
+	});
 }
 
 describe("outbound requests are pinned to the official API", () => {
@@ -230,9 +246,7 @@ describe("outbound requests are pinned to the official API", () => {
 
 describe("transfer request and project reads", () => {
 	it("seals the returned code and derives the documented 24 hour expiry", async () => {
-		const { transport, calls } = scriptedTransport([
-			ok(fixture("transfer-request.created.json")),
-		]);
+		const { transport, world } = pactTransport();
 		const issuedAt = Date.UTC(2026, 7, 8, 12, 0, 0);
 		const request = await createProjectTransferRequest(
 			transport,
@@ -246,10 +260,28 @@ describe("transfer request and project reads", () => {
 		expect(request.code.expose()).toBe(
 			"FAKE-00000000-0000-4000-8000-000000000000",
 		);
-		expect(calls[0]?.request.url).toBe(
-			`https://api.vercel.com/projects/${PROJECT_ID}/transfer-request`,
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			`POST /projects/${PROJECT_ID}/transfer-request`,
+		]);
+	});
+
+	it("reports a transfer request sent with an unrecorded credential as a fidelity violation", async () => {
+		const world = pactBackedTransport(MANAGEMENT_PACT);
+		const credential = sponsoringCredential();
+		await createProjectTransferRequest(
+			createGuardedTransport({ request: world.transport }),
+			{
+				...credential,
+				token: new SecretValue(
+					parseSecretRef("hobo-token://vercel/sponsor/unrecorded"),
+					"FAKE-unrecorded-token-0000000000",
+				),
+			},
+			{ projectId: PROJECT_ID, issuedAt: 0 },
 		);
-		expect(calls[0]?.request.method).toBe("POST");
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
 	});
 
 	it("maps provider statuses onto stable HoBo codes", async () => {
@@ -292,13 +324,11 @@ describe("transfer request and project reads", () => {
 			},
 		];
 		for (const scenario of cases) {
-			const { transport } = scriptedTransport([
-				{
-					status: scenario.status,
-					headers: { "retry-after": "2" },
-					body: fixture("transfer-request.expired.json"),
-				},
-			]);
+			const transport = answering({
+				status: scenario.status,
+				headers: { "retry-after": "2" },
+				body: fixture("transfer-request.expired.json"),
+			});
 			const call =
 				scenario.method === "POST"
 					? createProjectTransferRequest(transport, sponsoringCredential(), {
@@ -322,30 +352,28 @@ describe("transfer request and project reads", () => {
 	});
 
 	it("rejects a response missing a documented field instead of guessing", async () => {
-		const { transport } = scriptedTransport([
-			ok('{"name":"x","accountId":"y"}'),
-		]);
+		const transport = answering({
+			status: 200,
+			headers: {},
+			body: '{"name":"x","accountId":"y"}',
+		});
 		await expect(
 			getProject(transport, sponsoringCredential(), { projectId: PROJECT_ID }),
 		).rejects.toThrow(/missing the documented id field/u);
 	});
 
 	it("adopts an already-transferred project after an ambiguous mutation", async () => {
-		const { transport } = scriptedTransport([
-			ok(fixture("project.after-transfer.json")),
-		]);
+		const { transport } = pactTransport();
 		await expect(
 			observeOrAdoptProject(transport, sponsoringCredential(), {
-				projectId: PROJECT_ID,
+				projectId: TRANSFERRED_PROJECT_ID,
 			}),
 		).resolves.toEqual({
 			state: "already-transferred",
 			accountId: CLAIMING_ACCOUNT,
 		});
 
-		const stillOurs = scriptedTransport([
-			ok(fixture("project.owned-by-sponsor.json")),
-		]);
+		const stillOurs = pactTransport();
 		await expect(
 			observeOrAdoptProject(stillOurs.transport, sponsoringCredential(), {
 				projectId: PROJECT_ID,
@@ -355,12 +383,10 @@ describe("transfer request and project reads", () => {
 			accountId: SPONSOR_ACCOUNT,
 		});
 
-		const denied = scriptedTransport([
-			{ status: 403, headers: {}, body: "{}" },
-		]);
+		const denied = pactTransport();
 		await expect(
 			observeOrAdoptProject(denied.transport, sponsoringCredential(), {
-				projectId: PROJECT_ID,
+				projectId: UNREACHABLE_PROJECT_ID,
 			}),
 		).resolves.toEqual({ state: "unreachable-by-sponsor" });
 	});
@@ -377,14 +403,12 @@ describe("both ownership facts are verified independently", () => {
 	});
 
 	it("verifies the project through the account id that owns it", async () => {
-		const { transport } = scriptedTransport([
-			ok(fixture("project.after-transfer.json")),
-		]);
+		const { transport } = pactTransport();
 		const verification = await verifyProjectOwnership(
 			transport,
 			sponsoringCredential(),
 			{
-				projectId: PROJECT_ID,
+				projectId: TRANSFERRED_PROJECT_ID,
 				expectedAccountId: CLAIMING_ACCOUNT,
 				acceptanceVerified: true,
 				evidenceRef: "evidence://vercel/project/FAKE",
@@ -395,14 +419,12 @@ describe("both ownership facts are verified independently", () => {
 	});
 
 	it("does not accept sponsor access loss alone as proof of a claim", async () => {
-		const { transport } = scriptedTransport([
-			{ status: 403, headers: {}, body: "{}" },
-		]);
+		const { transport } = pactTransport();
 		const unsigned = await verifyProjectOwnership(
 			transport,
 			sponsoringCredential(),
 			{
-				projectId: PROJECT_ID,
+				projectId: UNREACHABLE_PROJECT_ID,
 				expectedAccountId: CLAIMING_ACCOUNT,
 				acceptanceVerified: false,
 				evidenceRef: "evidence://vercel/project/FAKE",
@@ -478,10 +500,7 @@ describe("both ownership facts are verified independently", () => {
 
 describe("post-claim revocation and rotation", () => {
 	it("revokes every token known before the claim and tolerates a missing one", async () => {
-		const { transport, calls } = scriptedTransport([
-			ok(fixture("token.deleted.json")),
-			{ status: 404, headers: {}, body: "{}" },
-		]);
+		const { transport, world } = pactTransport();
 		const result = await revokeSponsorAuthority(
 			transport,
 			sponsoringCredential(),
@@ -495,28 +514,25 @@ describe("post-claim revocation and rotation", () => {
 		);
 		expect(result.revokedTokenIds).toHaveLength(2);
 		expect(result.sponsorPrincipalRemoved).toBe(true);
-		expect(calls.map((call) => call.request.method)).toEqual([
-			"DELETE",
-			"DELETE",
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			"DELETE /v3/user/tokens/FAKEtokenid0000000000000",
+			"DELETE /v3/user/tokens/FAKEtokenidgone00000000",
 		]);
 	});
 
 	it("refuses to claim revocation when the caller recorded no tokens", async () => {
-		const { transport } = scriptedTransport([
-			ok(fixture("token.deleted.json")),
-		]);
+		const { transport, world } = pactTransport();
 		await expect(
 			revokeSponsorAuthority(transport, sponsoringCredential(), {
 				tokenIdsKnownBeforeClaim: [],
 				evidenceRef: "evidence://vercel/revocation/FAKE",
 			}),
 		).rejects.toThrow(/tokens known before the claim/u);
+		expect(world.calls).toEqual([]);
 	});
 
 	it("treats an absent token as revoked rather than an error", async () => {
-		const { transport } = scriptedTransport([
-			{ status: 404, headers: {}, body: "{}" },
-		]);
+		const { transport } = pactTransport();
 		await expect(
 			revokeSponsoringToken(transport, sponsoringCredential(), {
 				tokenId: "gone",
