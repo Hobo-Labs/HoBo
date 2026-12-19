@@ -502,12 +502,16 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 			await slips.tick();
 		}
 		const times = api.commits().map((call) => call.atMs);
-		for (const at of times) {
+		for (const commitMs of times) {
 			expect(
-				times.filter((other) => other >= at && other < at + 60_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 60_000,
+				).length,
 			).toBeLessThanOrEqual(20);
 			expect(
-				times.filter((other) => other >= at && other < at + 3_600_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 3_600_000,
+				).length,
 			).toBeLessThanOrEqual(300);
 		}
 		expect(times.length).toBeGreaterThan(300);
