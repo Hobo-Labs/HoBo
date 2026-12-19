@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
@@ -275,6 +275,33 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 		}
 		const watched = [...reached].map((name) => directories.get(name));
 		expect(SELF_UPDATE_PATHS).toEqual(expect.arrayContaining(watched));
+	});
+
+	it("watches every repository file the daemon entry imports", () => {
+		const root = repoRoot(import.meta.url);
+		const relativeImport = /\bfrom\s+"(\.{1,2}\/[^"]+)"/gu;
+		const reached = new Set<string>();
+		const pending = [SELF_UPDATE_DEFAULT_ENTRY];
+		for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+			if (reached.has(file)) continue;
+			reached.add(file);
+			const source = readFileSync(join(root, file), "utf8");
+			for (const [, specifier] of source.matchAll(relativeImport))
+				if (specifier !== undefined)
+					pending.push(
+						relative(root, resolve(root, dirname(file), specifier)).replace(
+							/\.js$/u,
+							".ts",
+						),
+					);
+		}
+		const unwatched = [...reached].filter(
+			(file) =>
+				!SELF_UPDATE_PATHS.some(
+					(path) => file === path || file.startsWith(`${path}/`),
+				),
+		);
+		expect(unwatched).toEqual([]);
 	});
 
 	it("moves only forward along main's first-parent line", async () => {
