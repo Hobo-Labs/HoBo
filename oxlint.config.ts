@@ -35,6 +35,7 @@ export default defineConfig({
 		"unicorn/no-new-array": "error",
 		"unicorn/no-unnecessary-await": "error",
 		"unicorn/prefer-string-starts-ends-with": "error",
+		"anti-slop/no-argv-option-injection": "error",
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
 		"anti-slop/no-known-value-widening": "error",
@@ -89,6 +90,7 @@ export default defineConfig({
 				"**/*.type-tests.ts",
 			],
 			rules: {
+				"anti-slop/no-argv-option-injection": "off",
 				"anti-slop/no-secret-argv": "off",
 			},
 		},

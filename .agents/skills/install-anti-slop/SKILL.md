@@ -60,6 +60,7 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
 
    ```json
    {
+     "anti-slop/no-argv-option-injection": "error",
      "anti-slop/no-chained-type-assertions": "error",
      "anti-slop/no-conditional-empty-object-spread": "error",
      "anti-slop/no-known-value-widening": "error",

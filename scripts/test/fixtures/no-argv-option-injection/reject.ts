@@ -1,0 +1,17 @@
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+export async function merge(path: string, branch: string, directory: string, count: number): Promise<void> {
+	spawn("mergiraf", ["merge", "--path-name", path]);
+	spawnSync("git", ["rev-parse", branch]);
+	execFileSync("git", ["-C", directory, "status"]);
+	await run("tar", ["-x", "-f", join(directory, "a.tar")]);
+	const args = ["log", `${branch}^{commit}`];
+	spawnSync("git", args);
+	spawnSync("sleep", [String(count)]);
+	spawnSync("git", ["diff", ...(directory === "" ? [] : ["--stat", directory])]);
+	spawn("docker", ["rm", "-f", branch, "--", path]);
+}

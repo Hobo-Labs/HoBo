@@ -1,0 +1,18 @@
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const MODE = "fast";
+
+export function merge(path: string, branch: string, directory: string, run: typeof spawn): void {
+	spawn("mergiraf", ["merge", `--path-name=${path}`, "--mode", MODE]);
+	spawnSync("git", ["rev-parse", "--end-of-options", branch]);
+	execFileSync("git", ["log", "--format=%H", "--", path]);
+	execFile("tar", ["-x", `--file=${join(ROOT, "a.tar")}`, "-C", resolve(directory)], () => undefined);
+	spawn(process.execPath, [join(import.meta.dirname, "child.ts"), `refs/heads/${branch}`, 3]);
+	spawnSync("git", ["show", `HEAD:${path}`]);
+	spawnSync("git", ["diff", ...(branch === "" ? [] : ["--end-of-options", branch])]);
+	run("unrelated", [branch]);
+	spawn(branch, ["--version"]);
+}
