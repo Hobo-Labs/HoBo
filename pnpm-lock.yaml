@@ -3081,6 +3081,9 @@ importers:
 
   packages/internal/manifest/trust:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles
