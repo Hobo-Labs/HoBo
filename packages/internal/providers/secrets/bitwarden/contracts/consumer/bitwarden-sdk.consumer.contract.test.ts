@@ -80,6 +80,7 @@ const client: BitwardenSdkClient = {
 				note,
 				projectIds,
 			})) as never,
+		delete: async (ids) => (await send("secrets.delete", { ids })) as never,
 	}),
 };
 const port = createBitwardenSecretsPort({
