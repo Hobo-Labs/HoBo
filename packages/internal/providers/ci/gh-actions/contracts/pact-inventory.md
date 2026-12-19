@@ -130,6 +130,18 @@ no run history, which names the command that reads GitHub instead.
 and `read-api.provider.test.ts` answers every interaction from `createReadApi`
 over a fixture store.
 
+Telemetry sink boundaries: `cloudevents-http-sink.pact.json` holds a
+hand-authored consumer expectation of a CloudEvents receiver taking a batch in
+the HTTP binding's batched content mode
+(`application/cloudevents-batch+json`), and `otlp-http-traces.pact.json` one
+of an OTLP/HTTP collector taking an OTLP/JSON trace export at `/v1/traces`
+under its base endpoint. `../test/cloud-events.test.ts` and
+`../test/relay-trace.test.ts` replay them through `pactBackedTransport`, and a
+negative control in each shows an unrecorded token or path is reported. A
+refused delivery (HTTP 500 or 503) stays an inline double, because neither
+specification defines a receiver's failure body. No receiver or collector has
+verified these pacts.
+
 MCP insight boundary: `mcp-insights.pact.json` holds hand-authored consumer
 expectations of the eight read-only insight tools: their list, the committed
 runner order, a route explanation that records nothing, route decisions with
