@@ -3599,6 +3599,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/ci/gh-actions:
     dependencies:
