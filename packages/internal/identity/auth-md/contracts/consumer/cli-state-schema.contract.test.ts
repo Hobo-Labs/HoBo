@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson, toJson } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { cueBinary } from "../../../../../../tools/stage-gate/test/helpers/cue-binary.js";
 import {
 	CliAuthMdStateRecordSchema,
 	StoredCliAuthMdStateRecordSchema,
