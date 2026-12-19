@@ -1984,7 +1984,8 @@ gauntlet case M10).
 The only writes are the two labels calls. Nothing is installed on the
 machine and no registration token is asked for. The calls are pinned by
 [`contracts/github-runner-labels.pact.json`](contracts/github-runner-labels.pact.json),
-hand-authored from GitHub's REST reference and executed by its consumer test;
+hand-authored from GitHub's REST reference and executed by its consumer test
+and, over `pactBackedTransport`, by `test/runner-adoption.test.ts`;
 no provider verification or live run has been recorded, so the channel is
 built, not proven. A CLI for these operations is not yet included.
 

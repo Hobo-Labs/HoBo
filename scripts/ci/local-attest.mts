@@ -261,12 +261,16 @@ function assertUnmodifiedGitGraph(root: string): void {
 }
 
 function gitConfigValue(cwd: string, name: string): string | undefined {
-	const result = spawnSync("git", ["config", "--null", "--get", name], {
-		cwd,
-		encoding: "utf8",
-		env: gitEnvironment(),
-		stdio: ["ignore", "pipe", "pipe"],
-	});
+	const result = spawnSync(
+		"git",
+		["config", "--null", "--get", "--end-of-options", name],
+		{
+			cwd,
+			encoding: "utf8",
+			env: gitEnvironment(),
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
 	if (result.status === 1) return undefined;
 	if (
 		result.status !== 0 ||

@@ -40,6 +40,10 @@ jobs:
           sparse-checkout: |
             ${{ runner.environment == 'github-hosted' && '/*' || '' }}
             .github/actions/pnpm-store/action.yml
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
             patches/
             pnpm-lock.yaml
             pnpm-workspace.yaml
@@ -62,6 +66,7 @@ jobs:
             scripts/ci/workspace-test-durations.mts
             scripts/dev/build-workspace.mts
             scripts/dev/relevant-check-policy.ts
+            scripts/lib/input-schemas.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
