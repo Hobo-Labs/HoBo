@@ -1,24 +1,16 @@
 export {
-	checkActionOutcome,
 	checkPinnedDashboard,
 	checkSampleFailure,
 	checkSourceStatus,
-	type ParsedActionOutcome,
 	type ParsedPinnedDashboard,
 	type ParsedSourceStatus,
-	parseActionOutcome,
 	parsePinnedDashboard,
 	parseSourceStatus,
 } from "./_generated/cue/claude_app/parse.js";
-export { ActionConfirm } from "./action-confirm.js";
-export {
-	type ActionCaller,
-	type CalledResult,
-	runAction,
-} from "./actions.js";
 export { HoboApp, Setup } from "./app.js";
 export {
 	type ComposeOutcome,
+	type ComposeTools,
 	composePrompt,
 	extractProgram,
 	requestDashboard,
@@ -28,6 +20,7 @@ export {
 	MONITOR_SERVER,
 	MONITOR_TOOLS,
 	type ObservationWatcher,
+	observationSources,
 	type SourceUpdate,
 	type WatchEvent,
 	watchObservation,
