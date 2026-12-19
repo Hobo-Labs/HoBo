@@ -79,6 +79,9 @@ importers:
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:tools/model-check
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
@@ -1939,6 +1942,9 @@ importers:
         specifier: workspace:*
         version: link:../../manifest/request
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -2327,6 +2333,9 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -2536,6 +2545,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3137,6 +3149,9 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4306,6 +4321,9 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
@@ -5229,6 +5247,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../../tools/model-check
       '@hobo/packs-better-auth':
         specifier: workspace:*
         version: link:../../packs/better-auth
@@ -5327,6 +5348,9 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../../tools/model-check
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit

@@ -24,7 +24,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-authority-binding
 ```
 
 The runner checks the bounded model with tla-next through
-`scripts/lib/model-check.mts` with `-workers 1`, then runs the three executable
+`@hobo/model-check` with `-workers 1`, then runs the three executable
 checks. It needs Node 24 and installed workspace dependencies. It needs no
 credentials, network or JVM.
 
