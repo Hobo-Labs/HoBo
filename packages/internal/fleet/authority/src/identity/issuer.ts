@@ -1,4 +1,4 @@
-import { createPublicKey, createVerify, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
 	type JsonObject,
 	type JsonValue,
@@ -14,6 +14,7 @@ import {
 	parseMemberId,
 	type VerifiedToken,
 } from "@hobo/fleet-core";
+import { verifyJws } from "@hobo/fleet-core/keys";
 import { JwtSvidIssuer, type KmsLike } from "@hobo/identity-core";
 
 const MEMBER_KIND = "member";
@@ -53,17 +54,6 @@ function texts(value: JsonValue | undefined): string[] | undefined {
 		out.push(item);
 	}
 	return out;
-}
-
-function decodeSegment(segment: string): JsonValue | undefined {
-	try {
-		const parsed: JsonValue = JSON.parse(
-			Buffer.from(segment, "base64url").toString("utf8"),
-		);
-		return parsed;
-	} catch {
-		return undefined;
-	}
 }
 
 function principalOf(kind: string, id: string): PrincipalRef | undefined {
@@ -183,39 +173,35 @@ export function createJwtCredentialIssuer(
 			);
 		},
 		verify(token, audience, nowMs) {
-			const parts = token.split(".");
-			if (parts.length !== 3) return denied("the token is not a compact JWS");
-			const [head, body, signature] = parts;
-			const header = decodeSegment(head ?? "");
-			const claims = decodeSegment(body ?? "");
-			if (!isRecord(header) || !isRecord(claims))
-				return denied("the token does not decode");
-			if (header.alg !== ALGORITHM || !isText(header.kid))
-				return denied("the token is not signed by this issuer");
 			const kms = options.kms();
-			if (!ringKeyIds(kms, options.prefix).includes(header.kid))
-				return denied("the token is not signed by this issuer");
-			let valid = false;
-			try {
-				valid = createVerify("RSA-SHA256")
-					.update(`${head}.${body}`)
-					.end()
-					.verify(
-						createPublicKey({ key: kms.publicJwk(header.kid), format: "jwk" }),
-						Buffer.from(signature ?? "", "base64url"),
-					);
-			} catch {
-				valid = false;
-			}
-			if (!valid) return denied("the token signature does not verify");
+			const keys = ringKeyIds(kms, options.prefix).flatMap((kid) => {
+				try {
+					return [{ ...kms.publicJwk(kid), kid }];
+				} catch {
+					return [];
+				}
+			});
+			const verified = verifyJws(token, { keys }, { algorithms: [ALGORITHM] });
+			if (!verified.ok)
+				return denied(
+					verified.error.detail?.reason === "signature"
+						? "the token signature does not verify"
+						: "the token is not signed by this issuer",
+				);
+			const claims = verified.value.payload;
 			if (claims.iss !== issuerUrl)
 				return denied("the token has another issuer");
-			const { exp, iat, cnf, incarnation } = claims;
+			const { exp, iat, nbf, cnf, incarnation } = claims;
 			if (!isCount(exp) || !isCount(iat))
 				return denied("the token has no exp or iat");
 			if (exp * 1000 <= nowMs) return denied("the token has expired");
 			if (iat - ALLOWED_SKEW_S > nowMs / 1000)
 				return denied("the token was issued in the future");
+			if (
+				nbf !== undefined &&
+				(!isCount(nbf) || nbf - ALLOWED_SKEW_S > nowMs / 1000)
+			)
+				return denied("the token is not yet valid");
 			if (!isCount(incarnation) || incarnation < options.incarnation())
 				return {
 					ok: false,

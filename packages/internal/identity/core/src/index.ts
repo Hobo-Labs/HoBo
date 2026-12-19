@@ -349,6 +349,12 @@ export {
 	type OpenFeatureResolutionDetails,
 } from "./openfeature-provider.js";
 export {
+	createOwnerAuthority,
+	type OwnerAuthority,
+	type OwnerPrincipal,
+	type PrincipalAuthority,
+} from "./owner-principal.js";
+export {
 	IDENTITY_INTERFACE,
 	IDENTITY_PORT,
 	type IdentityProvider,

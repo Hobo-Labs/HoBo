@@ -419,6 +419,16 @@ describe("release actions", () => {
 		).toBe("DENIED");
 		expect(h.calls).toEqual([]);
 	});
+	it("refuses a proposal whose observation is a full minute old and accepts one a millisecond younger", async () => {
+		const h = await proposalHost();
+		h.snapshot.observed.observedAt = h.ctx.now() - 60000;
+		expect(await h.service.preview(h.draft, h.ctx)).toMatchObject({
+			ok: false,
+			reason: "INSUFFICIENT_EVIDENCE",
+		});
+		h.snapshot.observed.observedAt = h.ctx.now() - 59999;
+		expect((await h.service.preview(h.draft, h.ctx)).ok).toBe(true);
+	});
 	it("checks authority again between proposal and execution and immediately before dispatch", async () => {
 		const h = await proposalHost();
 		const preview = await h.service.preview(h.draft, h.ctx);

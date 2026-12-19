@@ -124,6 +124,19 @@ describe("secret-capture-mcp-app pact", () => {
 			...shown._meta[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY],
 		};
 		const value = synthetic("SYNTHETIC-webhook", 24);
+		const withoutToken = body(
+			await capture.callTool(
+				"submit_secret_value",
+				{
+					ticketId: ticket.ticketId,
+					sealed: await sealAsTheFormDoes(ticket, value),
+				},
+				APPS,
+			),
+		);
+		expect(withoutToken).toMatchObject(
+			interaction("submit_secret_value without the form token").response.body,
+		);
 		const submitted = roundTrip<{ structuredContent: JsonObject }>(
 			JSON.stringify(
 				body(

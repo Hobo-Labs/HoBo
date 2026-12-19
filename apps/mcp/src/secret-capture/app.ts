@@ -6,7 +6,12 @@ import {
 	SecretCaptureError,
 	SecretStoreConnectorError,
 } from "./errors.js";
-import { FormGrant, type FormToken } from "./form-token.js";
+import {
+	authorizeForm,
+	type FormAuthority,
+	FormGrant,
+	type FormToken,
+} from "./form-token.js";
 import {
 	renderSecretCaptureHtml,
 	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
@@ -483,7 +488,8 @@ export function createSecretCaptureApp(
 			charset: ticket.spec.charset,
 			maxBytes: ticket.spec.maxBytes,
 		};
-		if (open) shown.key = { ...ticket.publicKey };
+		if (open && ticket.channel !== "mcp-app")
+			shown.key = { ...ticket.publicKey };
 		if (open && ticket.url !== undefined) shown.url = ticket.url;
 		return shown;
 	}
@@ -522,11 +528,11 @@ export function createSecretCaptureApp(
 			},
 			async submit(id, token, sealed): Promise<LoopbackAnswer> {
 				const ticket = openTicket(id);
-				if (
-					ticket === undefined ||
-					ticket.channel === "mcp-app" ||
-					!ticket.form.matches(token)
-				)
+				const authority =
+					ticket === undefined || ticket.channel === "mcp-app"
+						? undefined
+						: authorizeForm(ticket, token);
+				if (authority === undefined)
 					return {
 						status: 404,
 						body: {
@@ -535,7 +541,7 @@ export function createSecretCaptureApp(
 								"This capture is closed or this page is not the one it opened.",
 						},
 					};
-				const outcome = await submit(ticket, sealed);
+				const outcome = await submit(authority, sealed);
 				return {
 					status: outcome.isError ? 422 : 200,
 					body: outcome.structuredContent,
@@ -891,9 +897,10 @@ export function createSecretCaptureApp(
 	}
 
 	async function submit(
-		ticket: Ticket,
+		authority: FormAuthority<Ticket>,
 		sealedJson: JsonValue,
 	): Promise<SecretCaptureToolResult> {
+		const ticket = authority.owner;
 		let secret: CapturedSecret;
 		try {
 			const sealed = parseSealedSecret(sealedJson);
@@ -1042,7 +1049,11 @@ export function createSecretCaptureApp(
 				);
 			const id = stringArg(args, "ticketId") ?? "";
 			const ticket = TICKET_ID.test(id) ? openTicket(id) : undefined;
-			if (ticket === undefined || ticket.channel !== "mcp-app")
+			const authority =
+				ticket?.channel === "mcp-app"
+					? authorizeForm(ticket, objectAt(args, "formToken"))
+					: undefined;
+			if (authority === undefined)
 				throw new SecretCaptureError(
 					"SECRET_CAPTURE_UNKNOWN_TICKET",
 					"This capture is closed, expired or was not opened in a form.",
@@ -1051,7 +1062,7 @@ export function createSecretCaptureApp(
 			const sealed = objectAt(args, "sealed");
 			return {
 				kind: "result",
-				result: await submit(ticket, sealed ?? null),
+				result: await submit(authority, sealed ?? null),
 			};
 		}
 		if (tool === SECRET_CAPTURE_STATUS_TOOL) {
@@ -1218,7 +1229,7 @@ export function createSecretCaptureApp(
 						formToken: { type: "string" },
 						sealed: { type: "object" },
 					},
-					required: ["ticketId", "sealed"],
+					required: ["ticketId", "formToken", "sealed"],
 					additionalProperties: false,
 				},
 				_meta: {

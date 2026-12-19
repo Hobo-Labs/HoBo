@@ -7,7 +7,10 @@
 - **What it serves.** `CONNECT host:port` tunnels and absolute-form requests
   (`GET http://host/…` and `GET https://host/…`, which busybox wget sends for
   HTTPS through a proxy; the proxy makes the TLS connection upstream). It
-  keeps answering a client that half-closes after its request.
+  keeps answering a client that half-closes after its request. Every other
+  request target gets 400 from `guardLoopbackProxyRequests`
+  (`@hobo/core/loopback`), so a page that rebinds a name to the proxy cannot
+  use it.
 - **Allowlist.** Exactly the order's hosts plus `fleetAllow()`, which is read
   on every request, so a host the fleet drops stops at once. Names are
   compared lower-cased without a trailing dot; no wildcard or suffix match.

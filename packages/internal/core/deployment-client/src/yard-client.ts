@@ -801,7 +801,7 @@ const STATUS_EVENT = {
 } as const satisfies Readonly<Record<ReconcileStatus, string>>;
 
 const ANONYMOUS_CLAIM_HINT =
-	"Claim this deployment: `hobo login` then `hobo up` (local Yard), or `hobo claim <account> --broker <uri> --token <token>` (remote)."; // public-contract: claim next step printed after `hobo up --anonymous`
+	"Claim this deployment: `hobo login` then `hobo up` (local Yard), or `hobo claim <account> --broker <uri> --token-file -` with the claim token on standard input (remote).";
 
 function remediationOf(
 	resource: string,

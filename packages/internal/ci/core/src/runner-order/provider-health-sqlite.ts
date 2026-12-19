@@ -183,7 +183,10 @@ export function providerOutcomeOfJob(
 		return { atMs: job.startedAtMs, started: true };
 	const waitedUntil = job.completedAtMs ?? nowMs;
 	if (!isProviderMiss(job.queuedAtMs, waitedUntil, options)) return undefined;
-	return { atMs: job.queuedAtMs + options.missedAfterMs, started: false };
+	return {
+		atMs: Math.min(job.queuedAtMs + options.missedAfterMs, waitedUntil),
+		started: false,
+	};
 }
 
 export function countsForProviderHealth(

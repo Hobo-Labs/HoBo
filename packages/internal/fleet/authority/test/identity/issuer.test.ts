@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import { parseTenantId } from "@hobo/core";
 import { MemberRecordSchema, MembershipSchema } from "@hobo/fleet-core";
@@ -195,5 +196,38 @@ describe("the JWT credential issuer", () => {
 		const offered: KmsLike = { ...ring, activeKeyId: () => `${PREFIX}#1` };
 		expect(activeKeyId(offered, PREFIX)).toBe(`${PREFIX}#1`);
 		expect(activeKeyId(ring, PREFIX)).toBe(`${PREFIX}#1`);
+	});
+});
+
+describe("the JWT credential issuer's algorithm binding (HOBO-1210)", () => {
+	it("refuses alg none and an HS256 token keyed with the published RSA key", async () => {
+		const h = await harness();
+		const svid = await h.issuer.issueMember({
+			member,
+			audiences: [ISSUER, "nats"],
+			jkt: "sign-key-thumbprint",
+			ttlMs: 15 * 60_000,
+		});
+		const [, body = ""] = svid.token.split(".");
+		const kid = activeKeyId(h.kms(), PREFIX) ?? "";
+		const head = (alg: string) =>
+			Buffer.from(JSON.stringify({ alg, kid, typ: "JWT" })).toString(
+				"base64url",
+			);
+		const published = JSON.stringify(h.kms().publicJwk(kid));
+		const confused = createHmac("sha256", published)
+			.update(`${head("HS256")}.${body}`)
+			.digest("base64url");
+		for (const token of [
+			`${head("none")}.${body}.`,
+			`${head("HS256")}.${body}.${confused}`,
+		])
+			expect(h.issuer.verify(token, "nats", h.at())).toEqual({
+				ok: false,
+				error: {
+					code: "unauthenticated",
+					message: "the token is not signed by this issuer",
+				},
+			});
 	});
 });

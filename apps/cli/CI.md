@@ -900,7 +900,8 @@ the form, opened in the `hobo-mcp` process and written with a one-use
 `hobo-secret-writer` session (`src/mcp-secret-capture.ts`). Tools:
 `capture_secret`, `secret_capture_status`, `end_secret_capture`, and the
 form's own `submit_secret_value` (listed only to MCP Apps hosts, with
-`visibility: ["app"]`). `HOBO_SECRET_STORE_PROJECT` names the relay project
+`visibility: ["app"]`, and sent with the form token the capture result gives
+the view in `_meta`). `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).

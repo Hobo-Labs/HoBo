@@ -1,5 +1,5 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
-
 import {
 	BINDING_REALIZATIONS,
 	BINDING_RESOLUTION_CONTRACT,
@@ -7,11 +7,11 @@ import {
 	BindingRecordError,
 	type BindingResolution,
 	canonicalizeAppliedRows,
-	compareCanonical,
 	parseBindingResolution,
 	parseYardBindingRowKey,
 	yardBindingRowKey,
 } from "../src/index.js";
+import { compareAppliedRowKeys } from "../src/resolution.js";
 
 function resolution(
 	overrides: Partial<BindingResolution> = {},
@@ -216,11 +216,11 @@ describe("canonical Yard binding row keys", () => {
 		expect(Object.isFrozen(rows)).toBe(true);
 	});
 
-	it("orders by codepoint so the audit trail does not depend on a locale", () => {
-		expect(compareCanonical("a", "b")).toBe(-1);
-		expect(compareCanonical("b", "a")).toBe(1);
-		expect(compareCanonical("a", "a")).toBe(0);
-		// A locale-aware collation would sort "Z" after "a"; codepoint order does not.
-		expect(compareCanonical("Z", "a")).toBe(-1);
+	it("orders row keys by a total segment-wise order", () => {
+		const segment = fc.constantFrom("", "a", "Z", "a.b", "kv.cache/v1");
+		const rowKey = fc
+			.tuple(segment, segment, segment)
+			.map((segments) => segments.join("|"));
+		assertTotalOrder(compareAppliedRowKeys, rowKey);
 	});
 });

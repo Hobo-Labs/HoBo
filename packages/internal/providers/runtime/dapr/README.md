@@ -33,7 +33,10 @@ const bundle = createDaprRuntimeHost({
 // bundle.actors.fidelity === "live"
 ```
 
-Generate Dapr component YAML (no hand-written secrets):
+Generate Dapr component YAML (no hand-written secrets). Every name, type,
+version, metadata key and value, and scope is written as a double-quoted YAML
+scalar by `quoteYamlString` from `@hobo/core/source-literals`, so a value
+cannot add keys or list items to the component:
 
 ```ts
 const yaml = bundle.generateKafkaPubsubYaml("fromBinding:kafka-bootstrap");

@@ -21,7 +21,7 @@ hobo up --broker https://broker.example --anonymous
 hobo identity agent claim https://broker.example/ <registration-ref>
 # Approve the returned claim URL in a human browser, then poll.
 hobo identity agent poll https://broker.example/ <registration-ref>
-hobo claim <account> --broker https://broker.example --token <infrastructure-claim-token>
+hobo claim <account> --broker https://broker.example --token-file infrastructure-claim.token
 hobo identity agent rotate https://broker.example/ <registration-ref>
 hobo identity agent revoke https://broker.example/ <registration-ref>
 ```

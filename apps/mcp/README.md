@@ -345,13 +345,28 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
 
 ### Security boundaries
 
-- **The form carries a token the model never sees.** Every capture result
-  for an MCP Apps host mints a per-ticket form token and returns it, with the
-  sealing key, in the result `_meta` under `hobo/secretCaptureForm`; the form
-  reads both from there and sends the token with `submit_secret_value`. MCP
-  Apps 2026-01-26 (Data Passing) keeps `_meta` out of model context and
-  delivers it to the view in `ui/notifications/tool-result`. Covered by
-  `test/secret-capture-view.test.ts`.
+- **The form, not the ticket id, authorizes a submission.** Every capture
+  result for an MCP Apps host mints a per-ticket form token and returns it,
+  with the sealing key, only in the result `_meta` under
+  `hobo/secretCaptureForm`. The model-visible `content` and
+  `structuredContent` carry the ticket id and never the token or key.
+  `submit_secret_value` and the loopback POST accept a value only with a
+  token the server minted for that ticket, compared as SHA-256 digests in
+  constant time; anything else is refused as an unknown ticket and does not
+  count against the capture. `_meta.ui.visibility: ["app"]` hides the tool,
+  and the token is what the server checks. The submit path takes a
+  `FormAuthority` that only `authorizeForm` in
+  `src/secret-capture/form-token.ts` creates. Hosts keep `_meta` out of
+  the model's context: MCP Apps 2026-01-26 (Data Passing) says `_meta` is
+  "not intended for model context" and delivers it to the view in
+  `ui/notifications/tool-result`; the OpenAI Apps SDK calls it
+  "client-specific data hidden from the model". Enforced by
+  `test/secret-capture-form-authority.test.ts` (a fast-check state machine:
+  a submission without the token its form was given is always refused,
+  whatever ticket id, token or sealed value it carries) and
+  `test/secret-capture-view.test.ts` (the form reads the token from `_meta`
+  and submits with it), and by the pact interaction "submit_secret_value
+  without the form token".
 - **No network access.** The form loads no external script, stylesheet, font,
   image, or other resource. Only the sealed value goes to the app-owned
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by

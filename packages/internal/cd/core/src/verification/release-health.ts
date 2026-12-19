@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { isFresh } from "@hobo/core/freshness";
 import { VerificationVerdict } from "../_generated/cd_pb.js";
 import type { ReleaseExposureUnit } from "../placement/release-capability.js";
 import type { CdContext } from "../ports.js";
@@ -278,7 +279,7 @@ export function evaluateReleaseHealth(
 	}
 	if (invalidTime || !previous || start === undefined)
 		return decision("unknown");
-	if (now - previous.windowEnd > target.policy.maxAgeMs)
+	if (!isFresh(previous.windowEnd, now, target.policy.maxAgeMs, 0))
 		return decision("stale", 0, previous);
 	const healthyForMs = previous.windowEnd - start;
 	return decision(

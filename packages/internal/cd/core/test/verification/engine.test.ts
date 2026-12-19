@@ -688,7 +688,7 @@ describe("release health by target and immutable revision", () => {
 			context(() => T0 + at * 1000),
 		);
 	}
-	it("credits only measured intervals at the 599/600 and 90/91 second boundaries", () => {
+	it("credits only measured intervals at the 599/600 soak, 90 second age and 90/91 second gap boundaries", () => {
 		expect(evaluate(600, stream(599))).toMatchObject({
 			action: "hold",
 			healthyForMs: 599000,
@@ -699,8 +699,8 @@ describe("release health by target and immutable revision", () => {
 			verdict: VerificationVerdict.PASS,
 			healthyForMs: 600000,
 		});
-		expect(evaluate(690, stream()).state).toBe("healthy");
-		expect(evaluate(691, stream())).toMatchObject({
+		expect(evaluate(689, stream()).state).toBe("healthy");
+		expect(evaluate(690, stream())).toMatchObject({
 			state: "stale",
 			action: "hold",
 		});

@@ -175,7 +175,7 @@ describe("receiveMachineAdvert", () => {
 				ACCOUNT,
 			],
 			[signed(), { ...ACCOUNT, accountId: "acct-2" }],
-			[signed({ lastSeenMs: NOW - MACHINE_ADVERT_TTL_MS - 1 }), ACCOUNT],
+			[signed({ lastSeenMs: NOW - MACHINE_ADVERT_TTL_MS }), ACCOUNT],
 			[signed({ lastSeenMs: NOW + MACHINE_ADVERT_TTL_MS + 1 }), ACCOUNT],
 		] as const) {
 			const verdict = await receiveMachineAdvert(registry, sent, context);
@@ -395,8 +395,15 @@ describe("owner changes", () => {
 describe("machineCandidates", () => {
 	it("is online for 90 seconds after the last advert", () => {
 		const kept = advert();
-		expect(machineOnline(kept, NOW + MACHINE_ADVERT_TTL_MS)).toBe(true);
-		expect(machineOnline(kept, NOW + MACHINE_ADVERT_TTL_MS + 1)).toBe(false);
+		expect(machineOnline(kept, NOW + MACHINE_ADVERT_TTL_MS - 1)).toBe(true);
+		expect(machineOnline(kept, NOW + MACHINE_ADVERT_TTL_MS)).toBe(false);
+	});
+
+	it("tolerates an advert dated at most 90 seconds ahead of this node", () => {
+		const kept = advert();
+		expect(machineOnline(kept, NOW - MACHINE_ADVERT_TTL_MS)).toBe(true);
+		expect(machineOnline(kept, NOW - MACHINE_ADVERT_TTL_MS - 1)).toBe(false);
+		expect(machineOnline({ ...kept, lastSeenMs: Number.NaN }, NOW)).toBe(false);
 	});
 
 	it("takes whether the owner can read the repository as an argument", () => {

@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * The request manifest: one catalog offer, as selection sees it.
  *
@@ -259,10 +260,6 @@ const RECORD_FIELDS = [
 	"secret_custody_available",
 ] as const;
 
-function compareCodePoints(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 const tagOf = Object.prototype.toString;
 
 function asObject<T>(value: T, path: string): JsonObject {
@@ -290,7 +287,7 @@ function rejectUnknownKeys(
 ): void {
 	const unknownKeys = Object.keys(source)
 		.filter((key) => !known.includes(key))
-		.sort(compareCodePoints);
+		.sort(compareCodeUnits);
 	if (unknownKeys.length > 0) {
 		throw new SelectionCandidateError(
 			path,
@@ -390,7 +387,7 @@ function parseStringSet(
 		asNonEmptyString(entry, `${path}[${index}]`),
 	);
 	assertNoDuplicates(entries, path);
-	return [...entries].sort(compareCodePoints);
+	return [...entries].sort(compareCodeUnits);
 }
 
 function parseRuntimeModels(
@@ -401,7 +398,7 @@ function parseRuntimeModels(
 		asMember(entry, BINDLE_RUNTIMES, `${path}[${index}]`),
 	);
 	assertNoDuplicates(entries, path);
-	return [...entries].sort(compareCodePoints);
+	return [...entries].sort(compareCodeUnits);
 }
 
 function parseCapabilityValue(
@@ -434,7 +431,7 @@ function parseStructuredCapabilities(
 	path: string,
 ): Readonly<Record<string, StructuredCapabilityValue>> {
 	const source = asObject(value, path);
-	const keys = Object.keys(source).sort(compareCodePoints);
+	const keys = Object.keys(source).sort(compareCodeUnits);
 	for (const key of keys) {
 		if (!CAPABILITY_KEY_PATTERN.test(key)) {
 			throw new SelectionCandidateError(

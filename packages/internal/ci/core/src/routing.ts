@@ -1,4 +1,5 @@
 import { evaluateBudgetPolicy } from "@hobo/core";
+import { minorUnits } from "@hobo/core/measure";
 import { validFinancialTime } from "@hobo/economics-broker";
 import {
 	createDispatcherRegistry,
@@ -288,7 +289,7 @@ export function route(
 							...reserved.map((lease) => lease.reservedFreeMinutes),
 						],
 						minutes,
-						offer.priceMicrosPerMinute,
+						minorUnits(offer.priceMicrosPerMinute),
 					));
 				} catch {
 					return [];

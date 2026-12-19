@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isFresh } from "@hobo/core/freshness";
 import { ReconcileStatus } from "../_generated/cd_pb.js";
 import type {
 	CampId,
@@ -112,14 +113,11 @@ export function createDeliveryAdvisor(binding: Binding) {
 			const result = monitor.compare({ tenant, now: () => now });
 			if (
 				!Number.isSafeInteger(now) ||
-				!Number.isFinite(observed) ||
-				observed > now ||
-				now - observed >= 60000 ||
+				!isFresh(observed, now, 60000, 0) ||
 				result.status !== "observed" ||
 				result.name !== "hobo.application.errors" ||
 				result.unit !== "1" ||
-				result.toMs > now ||
-				now - result.toMs >= 60000 ||
+				!isFresh(result.toMs, now, 60000, 0) ||
 				result.fromMs !== result.toMs - 300000 ||
 				result.pairs.length !== 5 ||
 				result.pairs.some(

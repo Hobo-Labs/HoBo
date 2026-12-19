@@ -117,6 +117,19 @@ no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
 `@hobo/data-eventstore-postgres` (multi-node journal).
 
+## Evidence freshness
+
+Every check of an externally supplied stamp (route and health observations,
+telemetry samples, trace and log events, recovery facts, installation windows,
+verification results, release-proposal observations and webhook timestamps)
+goes through `isFresh(stamp, now, ttl, skew)` from `@hobo/core/freshness`.
+A stamp is fresh only while `now - ttl < stamp <= now + skew`: a stamp exactly
+`ttl` old is stale, and a stamp that is `NaN`, negative or dated further ahead
+than the skew is never fresh. Skew is 0 everywhere except webhook signature
+verification, whose Standard Webhooks tolerance applies in both directions.
+The time-zone formatter cache behind change windows keeps at most 64 zones and
+evicts the least recently used one.
+
 ## Runbook
 
 Start with the symptom index in [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md).

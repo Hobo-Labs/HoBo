@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	fromLocal,
 	occurrenceStarts,
@@ -293,5 +293,23 @@ describe("RRULE subset", () => {
 			"UTC",
 		);
 		expect(() => take(s, 1)).toThrow(RecurrenceLimitError);
+	});
+});
+
+describe("time-zone formatter cache", () => {
+	it("evicts the least recently used zone instead of growing with every distinct zone", () => {
+		const zones = Intl.supportedValuesOf("timeZone");
+		const [first] = zones;
+		if (first === undefined) throw new Error("no time zones");
+		for (const zone of zones) toLocal(0, zone);
+		const created = vi.spyOn(Intl, "DateTimeFormat");
+		try {
+			toLocal(0, zones.at(-1) ?? first);
+			expect(created).not.toHaveBeenCalled();
+			toLocal(0, first);
+			expect(created).toHaveBeenCalledTimes(1);
+		} finally {
+			created.mockRestore();
+		}
 	});
 });

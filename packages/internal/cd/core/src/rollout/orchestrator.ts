@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { create, equals, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { EventPosition, ReadAllOptions } from "@hobo/core";
 import { parseTrafficRoutingOfferingId } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import {
 	DeltaRecordSchema,
 	type ObligationRef,
@@ -1528,15 +1529,17 @@ export function createRolloutOrchestrator(
 				return undefined;
 			const observed = await d.desired.status(input.campId);
 			const current = await d.desired.current(input.campId);
-			const ageMs = ctx.now() - Date.parse(result.finishedAt);
 			if (
 				observed?.status !== ReconcileStatus.CONVERGED ||
 				observed.setId !== input.setId ||
 				current?.setId !== input.setId ||
 				current.freightId !== input.freightId ||
-				!Number.isFinite(ageMs) ||
-				ageMs < 0 ||
-				ageMs > Number(input.spec.windowMs)
+				!isFresh(
+					Date.parse(result.finishedAt),
+					ctx.now(),
+					Number(input.spec.windowMs),
+					0,
+				)
 			)
 				return undefined;
 			return result;

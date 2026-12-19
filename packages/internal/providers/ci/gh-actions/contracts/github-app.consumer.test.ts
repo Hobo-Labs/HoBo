@@ -1,5 +1,6 @@
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { verifyJws } from "@hobo/fleet-core/keys";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -78,12 +79,11 @@ function assertSignedAppJwt(authorization: string | null): void {
 		fixtures.appJwtClaims,
 	);
 	expect(
-		verify(
-			"RSA-SHA256",
-			Buffer.from(`${header}.${payload}`),
-			publicKey,
-			Buffer.from(signature, "base64url"),
-		),
+		verifyJws(
+			authorization.slice(7),
+			{ keys: [{ ...publicKey.export({ format: "jwk" }) }] },
+			{ algorithms: ["RS256"] },
+		).ok,
 	).toBe(true);
 }
 

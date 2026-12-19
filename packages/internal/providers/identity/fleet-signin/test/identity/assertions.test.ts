@@ -160,6 +160,34 @@ describe("OIDC assertions", () => {
 			});
 	});
 
+	it("refuses a key the issuer publishes for encryption or for another algorithm", async () => {
+		const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+		const jwk = rsa.publicKey.export({ format: "jwk" });
+		const keys = [
+			{ ...jwk, kid: "enc-1", use: "enc" },
+			{ ...jwk, kid: "ps-1", alg: "PS256" },
+		];
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
+			fetch: async () => Response.json({ keys }),
+			now: () => NOW,
+		});
+		const claims = provider().claims;
+		for (const kid of ["enc-1", "ps-1"])
+			await expect(
+				verifier.verifyOidc(
+					jwt({ alg: "RS256", kid }, claims, rsa.privateKey),
+					AUDIENCE,
+				),
+			).resolves.toEqual({
+				ok: false,
+				error: {
+					code: "unauthenticated",
+					message: "the assertion's key is not the issuer's",
+				},
+			});
+	});
+
 	it("re-reads the JWKS for an unknown kid at most once a minute", async () => {
 		const p = provider();
 		let now = NOW;

@@ -106,7 +106,7 @@ describe("release monitor", () => {
 		expect(await monitor.baseline({ ...point, unit: "ms" }, ctx)).toBe(
 			"invalid",
 		);
-		expect(await monitor.baseline(point, { ...ctx, now: () => 90001 })).toBe(
+		expect(await monitor.baseline(point, { ...ctx, now: () => 90000 })).toBe(
 			"stale",
 		);
 		expect(await monitor.baseline(point, ctx)).toBe("disabled");
@@ -248,7 +248,7 @@ it("joins bounded trace and log metadata without copying payloads or accepting a
 		more: true,
 		rows: expect.any(Array),
 	});
-	expect(investigation.application(parent, { ...ctx, now: () => 120000 })).toBe(
+	expect(investigation.application(parent, { ...ctx, now: () => 90000 })).toBe(
 		"skew",
 	);
 	expect(

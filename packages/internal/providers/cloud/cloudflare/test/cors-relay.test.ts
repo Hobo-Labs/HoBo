@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -29,6 +30,23 @@ describe("CORS relay Temporary Accounts bootstrap", () => {
 		expect(source).toContain("acct_abc");
 		expect(source).toContain("temp_tok_secret");
 		expect(source).not.toContain("__HOBO_TEMP_");
+	});
+
+	it("keeps hostile credentials inside their string literals", () => {
+		const credentials = {
+			accountId: "acct_abc",
+			apiToken: "tok'; globalThis.leak = TEMP_API_TOKEN; '$&$`\\\n",
+			claimUrl: "https://dash.cloudflare.com/claim/\"x\u2028$'",
+		};
+		const source = materializeCorsRelayModule(credentials);
+		const constant = (name: string) => {
+			const prefix = `const ${name} = `;
+			const line = source.split("\n").find((text) => text.startsWith(prefix));
+			return runInNewContext(line?.slice(prefix.length, -1) ?? "");
+		};
+		expect(constant("TEMP_ACCOUNT_ID")).toBe(credentials.accountId);
+		expect(constant("TEMP_API_TOKEN")).toBe(credentials.apiToken);
+		expect(constant("CLAIM_URL")).toBe(credentials.claimUrl);
 	});
 
 	it("bootstraps relay via mocked Temporary Accounts transport", async () => {

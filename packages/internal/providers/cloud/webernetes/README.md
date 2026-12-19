@@ -155,14 +155,15 @@ against the real provider in `test/boundary.contract.test.ts`, and
 protobuf + CUE boundary shapes in `data-models/`.
 `test/endpoint-cue.test.ts` runs the actual CUE validator against loopback,
 IPv6, private-network and overlay records, and rejects public locators labelled
-local, mismatched authority fields and invalid IPv4 ranges. The temporary station
+local, mismatched authority fields and invalid IPv4 ranges. The CUE tests use `HOBO_CUE_BIN`, then the
+repository `.tools/cue/v0.18.0` binary, then `cue` on `PATH`. The temporary station
 test also serves and probes a real loopback HTTP endpoint through the injected host.
 
 ## Delivery coverage (ADR-0182: I14)
 
 | Export | What it is |
 |---|---|
-| `webernetesResolverRegistry({ host })` | Registry with `webernetes.pod/v1` (`src/pod-resolver.ts`) over an injected `WebernetesStationHost` (`provision`, `describe`, `release`). Reconcile describes first, provisions only an unknown station, re-describes, then probes the parsed local URL over the caller's `HttpTransport`. Delete releases and confirms by observation. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
+| `webernetesResolverRegistry({ host })` | Registry with `webernetes.pod/v1` (`src/pod-resolver.ts`) over an injected `WebernetesStationHost` (`provision`, `describe`, `release`). Reconcile describes first, provisions only an unknown station (reading only `stationUrl` and `claimUrl` from the reply), re-describes, then probes the parsed local URL over the caller's `HttpTransport`. Delete releases and confirms by observation. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
 | `WEBERNETES_TRAFFIC_ROUTING_PROFILE` | Provider `webernetes`; only `inprocess.weighted` (the local router splits between stations). Funnel and every public offering are absent: a local yard is never public. |
 | `WEBERNETES_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, with its reason (ADR-0144). |
 | `WEBERNETES_HOSTING_COVERAGE` | The I14 document; CUE `#HostingCoverage`, design-time protobuf `data-models/hosting_coverage.proto`. |

@@ -8,6 +8,7 @@ import {
 	toJsonString,
 } from "@bufbuild/protobuf";
 import type { BudgetPolicyEvaluationContext } from "@hobo/core";
+import { minorUnits } from "@hobo/core/measure";
 import {
 	openSqlite,
 	type SqliteConnection,
@@ -1965,7 +1966,7 @@ export class LeaseStore {
 					: 0,
 				[],
 				billedMinutes,
-				lease.priceMicrosPerMinute,
+				minorUnits(lease.priceMicrosPerMinute),
 			);
 			if (!Number.isSafeInteger(quote.paid))
 				throw new Error("unsafe settlement cost");

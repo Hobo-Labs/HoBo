@@ -41,7 +41,6 @@ export {
 	type BindingResolution,
 	type BindingUnavailableCode,
 	canonicalizeAppliedRows,
-	compareCanonical,
 	parseBindingResolution,
 	parseYardBindingRowKey,
 	yardBindingRowKey,

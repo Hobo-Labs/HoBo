@@ -169,3 +169,10 @@ load-bearing.
 | `hetzner.load-balancer/v1` | `GET/POST/DELETE /v1/load_balancers`, `POST …/actions/change_algorithm` |
 | `hetzner.volume/v1` | `GET/POST/DELETE /v1/volumes`, `POST …/actions/resize` |
 | `hetzner.object-storage/v1` | `HEAD/PUT/DELETE /{bucket}` on `<location>.your-objectstorage.com` (SigV4) |
+
+## Tests
+
+`pnpm --filter @hobo/cloud-hetzner test` runs against the built `dist/`. Under turbo the `build`
+dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
+The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
+once never reads half-written declarations.

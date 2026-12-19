@@ -1,3 +1,11 @@
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type KeySegment,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 import { isString } from "./resolution.js";
 import type { ParsedSecretRef, SecretRef } from "./secret-ref.js";
 
@@ -41,6 +49,28 @@ export type BindingEndpoint = {
 	/** e.g. "primary", "pooled", "read-replica", "http-actions". */
 	readonly role?: string;
 };
+
+function optionalSegments(value: string | number | undefined): KeySegment[] {
+	return value === undefined ? [0] : [1, value];
+}
+
+function endpointKey(endpoint: BindingEndpoint): KeyTuple {
+	return keyTuple(
+		endpoint.protocol,
+		...optionalSegments(endpoint.role),
+		endpoint.addressRef.host,
+		...optionalSegments(endpoint.addressRef.port),
+		...optionalSegments(endpoint.addressRef.path),
+		endpoint.addressRef.tls ? 1 : 0,
+	);
+}
+
+export function compareBindingEndpoints(
+	a: BindingEndpoint,
+	b: BindingEndpoint,
+): Ordering {
+	return compareKeyTuples(endpointKey(a), endpointKey(b));
+}
 
 export type CapabilityBindingInput = {
 	readonly schemaVersion: "hobo.capability-binding/v1";
@@ -147,13 +177,7 @@ export function parseCapabilityBinding(
 			? parseRef(rawCertificateRef).ref
 			: undefined;
 
-	// Endpoints are canonically ordered so two equivalent bindings hash alike.
-	const endpoints = [...input.endpoints].sort(
-		(a, b) =>
-			a.protocol.localeCompare(b.protocol) ||
-			(a.role ?? "").localeCompare(b.role ?? "") ||
-			a.addressRef.host.localeCompare(b.addressRef.host),
-	);
+	const endpoints = [...input.endpoints].sort(compareBindingEndpoints);
 
 	// SAFETY: rest is the validated input with only secret locator fields removed.
 	const parsed = {
@@ -212,7 +236,9 @@ export function createConnectivityRegistry(
 		}
 		seen.add(implementation.id);
 	}
-	const ordered = [...implementations].sort((a, b) => a.id.localeCompare(b.id));
+	const ordered = [...implementations].sort((a, b) =>
+		compareCodeUnits(a.id, b.id),
+	);
 
 	return {
 		list() {

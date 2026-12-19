@@ -13,6 +13,7 @@
  * as well as at compile time.
  */
 
+import { compareCodeUnits, type Ordering } from "@hobo/core/order";
 import {
 	isParsedCredentialBinding,
 	type ParsedCredentialBinding,
@@ -45,19 +46,18 @@ function entry(binding: ParsedCredentialBinding): string {
 	].join("\n");
 }
 
-/** Code-unit order: the same on every machine and locale, unlike `localeCompare`. */
-function compareCodeUnits(left: string, right: string): number {
-	if (left === right) return 0;
-	return left < right ? -1 : 1;
+export function compareBindingsByEnvName(
+	left: ParsedCredentialBinding,
+	right: ParsedCredentialBinding,
+): Ordering {
+	return compareCodeUnits(left.envName, right.envName);
 }
 
 /** The schema text for `bindings`, entries ordered by variable name. */
 export function renderEnvSchema(
 	bindings: readonly ParsedCredentialBinding[],
 ): string {
-	const entries = [...bindings]
-		.sort((left, right) => compareCodeUnits(left.envName, right.envName))
-		.map(entry);
+	const entries = [...bindings].sort(compareBindingsByEnvName).map(entry);
 	if (entries.length === 0) return HEADER;
 	return `${HEADER}\n${entries.join("\n\n")}\n`;
 }

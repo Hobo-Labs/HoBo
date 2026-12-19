@@ -48,7 +48,7 @@ after the regression check passes for the same receipt and recovered
 window digest. Supply distinct authenticated actor digests.
 
 Feed one aligned positive-traffic sample per minute before and after
-detection. Use a monotone clock. Accept observations within 30 seconds.
+detection. Use a monotone clock. Accept observations less than 30 seconds old.
 Record an alert for each distinct breach reference. A sustained recovery
 requires five consecutive intervals within the service threshold and
 the allowed drift from the mean of five healthy pre-incident intervals.

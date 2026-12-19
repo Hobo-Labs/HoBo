@@ -1,3 +1,5 @@
+import { isFresh } from "@hobo/core/freshness";
+import { MACHINE_DISCONNECT_SLACK_MS } from "../runner-order/retries.js";
 import { compareText } from "./order.js";
 import {
 	type InsightConclusion,
@@ -69,7 +71,12 @@ function missedByRunner(job: InsightJob, options: RunnerTimeOptions): boolean {
 	if (job.completedAtMs !== undefined) return true;
 	if (options.nowMs === undefined) return false;
 	const missedAfterMs = options.missedAfterMs ?? DEFAULT_MISSED_AFTER_MS;
-	return options.nowMs - job.queuedAtMs > missedAfterMs;
+	return !isFresh(
+		job.queuedAtMs,
+		options.nowMs,
+		missedAfterMs,
+		MACHINE_DISCONNECT_SLACK_MS,
+	);
 }
 
 export function runnerTimes(

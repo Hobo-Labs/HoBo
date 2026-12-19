@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { isFresh } from "@hobo/core/freshness";
 import { z } from "zod";
 
 const MAX_SAMPLES = 20;
@@ -34,7 +35,7 @@ export function learnedReservationMb(
 ): number {
 	if (
 		history?.oomAt !== undefined &&
-		Date.parse(history.oomAt) >= now - OOM_WINDOW_MS
+		isFresh(Date.parse(history.oomAt), now, OOM_WINDOW_MS, 0)
 	)
 		return classMb;
 	if (!history || history.peaksMb.length < 3) return unmeasuredMb;

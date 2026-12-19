@@ -123,6 +123,12 @@ resource.
 `bindle()` returns frozen `BindleManifest` derived types. Invalid dependency handles are
 unrepresentable past the builder seam.
 
+A service publishes its `ctx.bindings` surface as TypeScript in
+`typescript.ctxBindings`. Each alias is written through
+`quoteTypeScriptPropertyName`, so `orders-db` becomes a quoted property, and a
+bound handle whose `clientType` is not a TypeScript type name is refused when
+the service is declared.
+
 Nameless Bindles compile as `app`. Provider pins fail with the exported stable error code and
 remediation text because provider selection belongs on a Yard.
 

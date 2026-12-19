@@ -218,7 +218,9 @@ the entire reserved host duration, as must pricing evidence, for an offer to qua
 Sandbox evidence also covers any extra reserved proxy VM duration.
 
 Unknown balances are zero. Offers require an observation time, expiry/freshness
-limit and evidence URL. Prices are account-supplied integer USD microdollars per
+limit and evidence URL. Under prepaid-only spending, a prepaid balance counts
+only while its read is at most three hours old and not dated after the
+router's clock. Prices are account-supplied integer USD microdollars per
 minute, including applicable platform fees; this package ships no vendor price
 catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
 account entitlement has one account/offer owner; there is no cross-tenant pooling.
@@ -985,7 +987,9 @@ keeps them in the host's SQLite file (ADR-0135).
   the sender authenticated as, and a renewal keeps the owner the machine
   connected with; otherwise it is refused as `wrong_account` or `wrong_owner`.
 - An advert not renewed for 90 seconds is offline, and the walk passes the
-  machine over. An advert dated ahead of the reader's clock is kept at the
+  machine over: one exactly 90 seconds old is already offline. An advert dated
+  90 seconds or more behind, or more than 90 seconds ahead of, the receiving
+  node's clock is refused as `stale`. An advert dated ahead of the reader's clock is kept at the
   reader's clock.
 - Pause and sharing are the owner's settings. A renewal from the machine never
   undoes them. A paused machine takes no new job; its running jobs finish.
@@ -1040,8 +1044,10 @@ it cannot read, so a missing measurement never blocks a step.
   (`@hobo/ci-core/runner-order/provider-health-sqlite`) keeps one
   `ProviderHealthRecord` per runner type in a SQLite file, so a tripped type
   stays tripped across a restart. `feedProviderHealth` records a start when a
-  runner took a job, or a miss when the job sat queued past ten minutes, for
-  each hosted label the job asked for; each job counts once per label and
+  runner took a job, or a miss when the job sat queued for ten minutes, for
+  each hosted label the job asked for; a job queued more than two minutes
+  ahead of this node's clock is a miss at once, dated when it was seen, and a
+  trial dated after now no longer holds the type back; each job counts once per label and
   outcome, so a redelivered webhook or a poller seeing the job again does not
   count twice. While a type is tripped, only the trial job's miss doubles the
   back-off: a miss of a job queued before the trial was let through was routed
