@@ -1,14 +1,13 @@
 import { Buffer } from "node:buffer";
 import type { JsonValue } from "@bufbuild/protobuf";
-import { createOneTimeActionStore } from "@hobo/claims";
 import { parseScopes, parseSessionBinding } from "@hobo/identity-auth-md";
 import { describe, expect, it } from "vitest";
 import {
 	AUTH_MD_PROVIDER_ID,
-	claimScopeFor,
 	probeAuthMdStore,
 	provisionAuthMdStore,
 } from "../src/index.js";
+import { ownedCustody } from "./support/owned-custody.js";
 
 // A made-up store that publishes auth.md; nothing here reaches a network.
 const RESOURCE = "https://secrets.example.test";
@@ -103,8 +102,7 @@ describe("any store that publishes auth.md", () => {
 		});
 		expect(probe.evidence.available).toBe(true);
 		if (!probe.discovery) throw new Error("no discovery");
-		const store = createOneTimeActionStore(passthrough);
-		const scope = claimScopeFor("ci-vercel", {});
+		const { store, owner } = ownedCustody(passthrough);
 		const { registration, bundle } = await provisionAuthMdStore({
 			port,
 			discovery: probe.discovery,
@@ -112,7 +110,7 @@ describe("any store that publishes auth.md", () => {
 			requestedScopes: parseScopes(["secrets:write"]),
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 		});
 		expect(registration.registrationRef).toBe("reg-0001");
@@ -126,7 +124,7 @@ describe("any store that publishes auth.md", () => {
 		expect(JSON.stringify(bundle)).not.toContain("FAKE-CLAIM-CODE");
 		const opened = await store.redeem({
 			id: item?.oneTimeActionRef ?? "",
-			...scope,
+			principal: owner,
 			audience: AUTH_MD_PROVIDER_ID,
 			now: NOW.getTime() + 1000,
 		});

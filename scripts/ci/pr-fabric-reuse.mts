@@ -326,6 +326,7 @@ function changedTestSettings(from: string, to: string) {
 		"--no-renames",
 		"--no-abbrev",
 		"-z",
+		"--end-of-options",
 		from,
 		to,
 	]);
@@ -361,7 +362,12 @@ export function independentSettingsBase(
 	)
 		return;
 	try {
-		const parent = localGit(["rev-parse", `${base}^1`]).trim();
+		const parent = localGit([
+			"rev-parse",
+			"--verify",
+			"--end-of-options",
+			`${base}^1`,
+		]).trim();
 		if (!SHA.test(parent)) return;
 		const advanced = changedTestSettings(parent, base);
 		const queued = changedTestSettings(base, headTree);
