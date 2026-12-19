@@ -64,7 +64,8 @@ dagger api with-session --engine=container://my-dagger-engine -- \
 ```
 
 The script requires an existing API session instead of provisioning another
-engine. It uses a digest-pinned Debian image with GNU coreutils; `--image` selects
+engine: it checks that `DAGGER_SESSION_PORT` is set and leaves the session token
+that `dagger api with-session` mints to the SDK, never reading it itself. It uses a digest-pinned Debian image with GNU coreutils; `--image` selects
 another reviewed digest-pinned toolchain. It verifies chained source snapshots,
 clean step environments, binary artifact bytes and SHA-256, nonzero command exits
 and logs, skipped later steps, and artifact symlinks escaping the workspace.
