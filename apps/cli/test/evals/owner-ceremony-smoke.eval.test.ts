@@ -62,6 +62,8 @@ function ownerMachineEnv(): NodeJS.ProcessEnv {
 }
 type Message = z.infer<typeof message>;
 
+const STDERR_TAIL_LIMIT = 4000;
+
 function startServer(env: NodeJS.ProcessEnv) {
 	const launcher = z
 		.object({
@@ -86,7 +88,10 @@ function startServer(env: NodeJS.ProcessEnv) {
 		exited = true;
 		for (const wake of waiters.splice(0)) wake();
 	});
-	child.stderr.resume();
+	let stderrTail = "";
+	child.stderr.on("data", (chunk: Buffer) => {
+		stderrTail = (stderrTail + chunk.toString()).slice(-STDERR_TAIL_LIMIT);
+	});
 	child.stdout.on("data", (chunk: Buffer) => {
 		buffer += chunk.toString();
 		let nl = buffer.indexOf("\n");
@@ -106,7 +111,10 @@ function startServer(env: NodeJS.ProcessEnv) {
 			const at = inbox.findIndex(match);
 			const [found] = at === -1 ? [] : inbox.splice(at, 1);
 			if (found !== undefined) return found;
-			if (exited) throw new Error("The synthetic MCP server exited early.");
+			if (exited)
+				throw new Error(
+					`The synthetic MCP server exited early (code ${child.exitCode ?? "none"}, signal ${child.signalCode ?? "none"}). Its stderr ended with:\n${stderrTail}`,
+				);
 			await new Promise<void>((resolve) => waiters.push(resolve));
 		}
 	};
