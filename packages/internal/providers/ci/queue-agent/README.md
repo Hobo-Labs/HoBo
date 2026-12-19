@@ -340,6 +340,10 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+A host that opened the owner's secret store passes the App private key and
+webhook secret in memory as `startRelayWithAgentFromEnvironment(env, { secrets })`;
+the relay and the agent's GitHub transport both use them, and the entry tests
+start the relay that way, with no key or secret file.
 It starts only as the process's own entry: a bundle that includes this module,
 such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
 `runsAsEntry` then never starts the relay.
@@ -750,23 +754,21 @@ Each case ends as one of:
 
 The stub variants cost nothing and set the floor a model has to beat:
 `stub-ours` (always the pull request's side) is correct on 30% of cases and
-`stub-theirs` on 3%. A Claude variant calls the Messages API with
-`ANTHROPIC_API_KEY` and bills it: one pass is 58 calls, about $1–2 on
+`stub-theirs` on 3%. A Claude variant calls the Messages API as the
+account signed in to the Claude Console's `ant` CLI and bills it: one pass is 58 calls, about $1–2 on
 `claude-sonnet-5-5` and at most $4.64 at the 8,000-token output cap. With 30
 cases and two repetitions, differences under about 13 points are noise.
 
 ```sh
 pnpm --filter @hobo/ci-agent build
 node --experimental-strip-types eval/replay-eval.mts --variant stub-ours
-ANTHROPIC_API_KEY=... node --experimental-strip-types eval/replay-eval.mts \
+node --experimental-strip-types eval/replay-eval.mts \
   --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
 ```
 
-`--via ant` signs in through the Claude Console's `ant` CLI instead of a key:
-run `ant auth login` once, and each request sends the short-lived access token
-from `ant auth print-credentials --access-token`. `--via gateway` sends the same requests through the AI Gateway with
-`AI_GATEWAY_API_KEY` instead (the model becomes `anthropic/claude-sonnet-5.5`);
-`providerOptions.anthropic.effort` passes through unchanged.
+Run `ant auth login` once; each request sends the short-lived access token
+from `ant auth print-credentials --access-token`, so no API key is set or
+stored.
 
 Results go to `eval/.tmp/runs/<variant>/`: `results.jsonl` (outcome, tokens,
 thinking tokens, truncated calls and cost per case), `summary.json`, and the

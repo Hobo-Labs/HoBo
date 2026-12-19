@@ -28,9 +28,6 @@
  * **A delete raises rather than returning.** `delete()` has no diagnostics
  * channel, so an unconfirmed delete has nowhere to put its honesty except an
  * exception — and the delete is idempotent, so re-running converges.
- *
- * Everything runs through an injected fake transport with an injected poll
- * spacing. No network, no credential, no Azure subscription.
  */
 
 import type {
@@ -40,8 +37,9 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import { parseResolveRequest, type ResolveOutcome } from "@hobo/core";
-import type { JsonObject, JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import type { JsonObject } from "@hobo/core/json";
+import type { PactLifecycle } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	AZURE_BLOB_STORAGE_PRODUCT_ID,
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
@@ -52,18 +50,30 @@ import {
 	azureResolverRegistry,
 	redactAzureText,
 } from "../src/index.js";
+import {
+	AZURE_PACT_TOKEN,
+	assertWorldsHonouredThePact,
+	azureWorld,
+} from "./support/pact-world.js";
 
 type Rec = JsonObject;
 type ResolverProbe =
 	| (() => Promise<ResolveOutcome | undefined>)
 	| (() => Promise<void>);
 
+afterEach(assertWorldsHonouredThePact);
+
 const CREDENTIAL_REF = "owner://AZURE_ARM_ACCESS_TOKEN";
 /** A JWT-shaped ARM bearer token. Never expected anywhere but a header. */
 const TOKEN =
 	"eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL21hbmFnZW1lbnQuYXp1cmUuY29tIn0.fakesignaturewithrealisticlengthabcdefghij";
-const SUBSCRIPTION_ID = "00000000-0000-4000-8000-000000000000";
-const RESOURCE_GROUP = "hobo-test-rg";
+const SUBSCRIPTION_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+const RESOURCE_GROUP = "hobo-rg";
+const CACHE_PATH = `/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.Cache/redis/hobo-cache`;
+const CACHE_SELECTOR = `${CACHE_PATH}?api-version=2023-08-01`;
+const OPERATION_ID = "c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34";
+const LOCATION_SELECTOR = `/subscriptions/${SUBSCRIPTION_ID}/providers/Microsoft.Cache/locations/eastus/operationResults/${OPERATION_ID}?api-version=2023-08-01`;
+const ASYNC_OPERATION_URL = `https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/providers/Microsoft.Cache/locations/eastus/asyncOperations/${OPERATION_ID}?api-version=2023-08-01`;
 
 function options(
 	overrides: Partial<AzureResolverOptions> = {},
@@ -71,7 +81,7 @@ function options(
 	return {
 		subscriptionId: SUBSCRIPTION_ID,
 		resourceGroup: RESOURCE_GROUP,
-		resolveCredential: async () => TOKEN,
+		resolveCredential: async () => AZURE_PACT_TOKEN,
 		...overrides,
 	};
 }
@@ -99,7 +109,7 @@ function request(input: {
 		ref: {
 			slot: input.slot ?? "kv",
 			productId: input.productId,
-			logicalId: input.logicalId ?? "thing",
+			logicalId: input.logicalId ?? "hobo-cache",
 			...(input.physicalId !== undefined
 				? { physicalId: input.physicalId }
 				: undefined),
@@ -109,42 +119,63 @@ function request(input: {
 	});
 }
 
-function always(response: TransportResponse): HttpTransport {
-	return async () => response;
+function cacheWorld(state: string, lifecycle?: PactLifecycle): HttpTransport {
+	return azureWorld(`redis cache hobo-cache ${state}`, lifecycle).transport;
 }
 
-function sequence(...responses: readonly TransportResponse[]): HttpTransport {
-	let index = 0;
-	return async () => {
-		const next = responses[Math.min(index, responses.length - 1)];
-		index += 1;
-		if (next === undefined) throw new Error("the fake ran out of responses");
-		return next;
-	};
-}
-
-function json(
-	status: number,
-	payload: JsonValue,
-	headers: Readonly<Record<string, string>> = {},
-): TransportResponse {
+function settlesInto(state: string, answer: string): PactLifecycle {
 	return {
-		status,
-		headers: { "content-type": "application/json", ...headers },
-		body: JSON.stringify(payload),
+		initial: "absent",
+		created: "present",
+		creates: [`PUT ${CACHE_SELECTOR}`],
+		identity: "client-supplied",
+		transitions: { [`PUT ${CACHE_SELECTOR}`]: "present" },
+		answers: {
+			present: {
+				[`GET ${CACHE_SELECTOR}`]: `redis cache hobo-cache ${state}: ${answer}`,
+			},
+		},
 	};
 }
 
-function raw(
-	status: number,
-	body: string,
-	headers: Readonly<Record<string, string>> = {},
-): TransportResponse {
-	return { status, headers, body };
+function rewriting(
+	transport: HttpTransport,
+	method: string,
+	pathPart: string,
+	change: (answer: TransportResponse) => TransportResponse,
+): HttpTransport {
+	return async (sent) => {
+		const answer = await transport(sent);
+		return sent.method === method &&
+			new URL(sent.url).pathname.includes(pathPart)
+			? change(answer)
+			: answer;
+	};
 }
 
-/** An ARM operation URL on the allowlisted surface. */
-const OPERATION_URL = `https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/providers/Microsoft.Cache/locations/eastus/operationResults/op-1`;
+function withBody(body: string) {
+	return (answer: TransportResponse): TransportResponse => ({
+		...answer,
+		body,
+	});
+}
+
+function provisioned(state: string, error?: Rec) {
+	return withBody(
+		JSON.stringify({
+			id: CACHE_PATH,
+			name: "hobo-cache",
+			type: "Microsoft.Cache/Redis",
+			location: "eastus",
+			properties: {
+				sku: { capacity: 1, family: "C", name: "Basic" },
+				hostName: "hobo-cache.redis.cache.windows.net",
+				provisioningState: state,
+			},
+			...(error === undefined ? undefined : { error }),
+		}),
+	);
+}
 
 async function codeOf(run: ResolverProbe): Promise<string> {
 	try {
@@ -171,16 +202,13 @@ async function messageOf(run: ResolverProbe): Promise<string> {
 }
 
 /** A cache create: the read answers 404, then the PUT answers however asked. */
-function createCache(
-	putResponse: TransportResponse,
-	...rest: readonly TransportResponse[]
-) {
+function createCache(transport: HttpTransport) {
 	return resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).reconcile(
 		request({
 			productId: AZURE_REDIS_CACHE_PRODUCT_ID,
 			desired: { location: "eastus", skuName: "Basic", capacity: 1 },
 		}),
-		sequence(raw(404, ""), putResponse, ...rest),
+		transport,
 	);
 }
 
@@ -315,9 +343,9 @@ describe("the credential boundary", () => {
 	}
 
 	it("refuses an empty credentialRef", async () => {
-		expect(await codeOf(() => readCache(always(raw(404, "")), {}, "   "))).toBe(
-			"RESOLVER_CREDENTIAL_MISSING",
-		);
+		expect(
+			await codeOf(() => readCache(cacheWorld("present"), {}, "   ")),
+		).toBe("RESOLVER_CREDENTIAL_MISSING");
 	});
 
 	it("refuses a credentialRef that is really a token", async () => {
@@ -326,21 +354,21 @@ describe("the credential boundary", () => {
 		// which is what makes the leak invisible without this check.
 		expect(
 			await codeOf(() =>
-				readCache(always(raw(404, "")), {}, "not-a-locator-token-value"),
+				readCache(cacheWorld("present"), {}, "not-a-locator-token-value"),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
 	});
 
 	it("refuses a ref that is not a locator", async () => {
 		expect(
-			await codeOf(() => readCache(always(raw(404, "")), {}, "my token")),
+			await codeOf(() => readCache(cacheWorld("present"), {}, "my token")),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
 	});
 
 	it("never echoes a rejected ref unredacted", async () => {
 		expect(
 			await messageOf(() =>
-				readCache(always(raw(404, "")), {}, `oops ${TOKEN}`),
+				readCache(cacheWorld("present"), {}, `oops ${TOKEN}`),
 			),
 		).not.toContain("fakesignature");
 	});
@@ -348,7 +376,7 @@ describe("the credential boundary", () => {
 	it("refuses when the host's resolver throws", async () => {
 		expect(
 			await codeOf(() =>
-				readCache(always(raw(404, "")), {
+				readCache(cacheWorld("present"), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -360,7 +388,7 @@ describe("the credential boundary", () => {
 	it("quotes the host's reason so the operator can fix it", async () => {
 		expect(
 			await messageOf(() =>
-				readCache(always(raw(404, "")), {
+				readCache(cacheWorld("present"), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -372,7 +400,7 @@ describe("the credential boundary", () => {
 	it("survives a host that throws a non-Error", async () => {
 		expect(
 			await codeOf(() =>
-				readCache(always(raw(404, "")), {
+				readCache(cacheWorld("present"), {
 					resolveCredential: async () => {
 						throw "sealed";
 					},
@@ -387,7 +415,7 @@ describe("the credential boundary", () => {
 		// is a reference nobody registered.
 		expect(
 			await codeOf(() =>
-				readCache(always(raw(404, "")), {
+				readCache(cacheWorld("present"), {
 					resolveCredential: async () => "   ",
 				}),
 			),
@@ -403,8 +431,12 @@ describe("reading an ARM body", () => {
 		);
 	}
 
+	function presentAnswering(body: string): HttpTransport {
+		return rewriting(cacheWorld("present"), "GET", CACHE_PATH, withBody(body));
+	}
+
 	it("refuses an empty successful resource read instead of reporting absence", async () => {
-		await expect(readCache(always(raw(200, "")))).rejects.toThrow(
+		await expect(readCache(presentAnswering(""))).rejects.toThrow(
 			/absence is not confirmed/,
 		);
 	});
@@ -412,7 +444,7 @@ describe("reading an ARM body", () => {
 	it("refuses a body that is not JSON", async () => {
 		// An HTML error page from a proxy is the usual source, and the outcome of
 		// the call is then unknown.
-		expect(await codeOf(() => readCache(always(raw(200, "<html>oops"))))).toBe(
+		expect(await codeOf(() => readCache(presentAnswering("<html>oops")))).toBe(
 			"RESOLVER_OUTPUT_UNPARSEABLE",
 		);
 	});
@@ -421,43 +453,46 @@ describe("reading an ARM body", () => {
 		// ARM's contract is versioned; a body this code cannot read is as likely
 		// to be a version drift as a proxy, and saying so saves an hour.
 		expect(
-			await messageOf(() => readCache(always(raw(200, "<html>oops")))),
+			await messageOf(() => readCache(presentAnswering("<html>oops"))),
 		).toContain("pinned api-version has changed");
 	});
 
 	it("refuses JSON that is not an ARM resource object", async () => {
-		expect(await codeOf(() => readCache(always(raw(200, "[1,2,3]"))))).toBe(
+		expect(await codeOf(() => readCache(presentAnswering("[1,2,3]")))).toBe(
 			"RESOLVER_OUTPUT_UNPARSEABLE",
 		);
 	});
 
 	it("quotes ARM's code and message on a refusal", async () => {
 		expect(
-			await messageOf(() =>
-				readCache(
-					always(
-						json(403, {
-							error: { code: "AuthorizationFailed", message: "no access" },
-						}),
-					),
-				),
-			),
-		).toContain("no access");
+			await messageOf(() => readCache(cacheWorld("read is forbidden"))),
+		).toContain("does not have authorization to perform action");
 	});
 
 	it("reads an unwrapped error envelope too", async () => {
 		// Some ARM surfaces answer with the error object at the top level.
 		expect(
 			await messageOf(() =>
-				readCache(always(json(403, { code: "Denied", message: "nope" }))),
+				readCache(
+					rewriting(
+						cacheWorld("read is forbidden"),
+						"GET",
+						CACHE_PATH,
+						withBody(JSON.stringify({ code: "Denied", message: "nope" })),
+					),
+				),
 			),
 		).toContain("nope");
 	});
 
 	it("says so plainly when ARM sent no detail", async () => {
-		expect(await messageOf(() => readCache(always(raw(500, ""))))).toContain(
-			"no error detail was returned",
-		);
+		expect(
+			await messageOf(() =>
+				readCache(
+					rewriting(cacheWorld("read fails"), "GET", CACHE_PATH, withBody("")),
+				),
+			),
+		).toContain("no error detail was returned");
 	});
 
 	it("does not quote unredactable bytes from a non-JSON error body", async () => {
@@ -465,47 +500,54 @@ describe("reading an ARM body", () => {
 		// quoting, and quoting the raw bytes would be quoting text nothing has
 		// scrubbed.
 		const message = await messageOf(() =>
-			readCache(always(raw(500, "<html>secret-ish content</html>"))),
+			readCache(
+				rewriting(
+					cacheWorld("read fails"),
+					"GET",
+					CACHE_PATH,
+					withBody("<html>secret-ish content</html>"),
+				),
+			),
 		);
 		expect(message).toContain("status 500");
 		expect(message).not.toContain("secret-ish");
 	});
 
 	it("carries the typed code, not just a message", async () => {
-		expect(await codeOf(() => readCache(always(raw(503, ""))))).toBe(
+		expect(await codeOf(() => readCache(cacheWorld("read fails")))).toBe(
 			"RESOLVER_PROVIDER_REJECTED",
 		);
 	});
 });
 
 describe("settling a long-running write", () => {
+	function createAnswering(
+		change: (answer: TransportResponse) => TransportResponse,
+	) {
+		return createCache(
+			rewriting(cacheWorld("absent"), "PUT", CACHE_PATH, change),
+		);
+	}
+
 	it("treats an absent provisioningState as already done", async () => {
 		// A blob container or a Service Bus queue has no provisioning phase at
 		// all; demanding one would hang every create of a resource type that
 		// never reports it.
-		const outcome = await createCache(json(201, { name: "thing" }));
+		const outcome = await createAnswering(
+			withBody(JSON.stringify({ id: CACHE_PATH, name: "hobo-cache" })),
+		);
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
 
 	it("treats a terminal Succeeded as done", async () => {
-		const outcome = await createCache(
-			json(201, {
-				name: "thing",
-				properties: { provisioningState: "Succeeded" },
-			}),
-		);
+		const outcome = await createCache(cacheWorld("absent"));
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
 
 	it("compares the state case-insensitively", async () => {
 		// ARM has answered both `Succeeded` and `succeeded`; treating them as
 		// different states would report a finished create as unconfirmed.
-		const outcome = await createCache(
-			json(201, {
-				name: "thing",
-				properties: { provisioningState: "SUCCEEDED" },
-			}),
-		);
+		const outcome = await createAnswering(provisioned("SUCCEEDED"));
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
 
@@ -517,11 +559,10 @@ describe("settling a long-running write", () => {
 			// and eventually report it as merely unconfirmed.
 			expect(
 				await codeOf(() =>
-					createCache(
-						json(200, {
-							name: "thing",
-							properties: { provisioningState: state },
-							error: { code: "QuotaExceeded", message: "no capacity" },
+					createAnswering(
+						provisioned(state, {
+							code: "QuotaExceeded",
+							message: "no capacity",
 						}),
 					),
 				),
@@ -532,11 +573,10 @@ describe("settling a long-running write", () => {
 	it("quotes the failure detail", async () => {
 		expect(
 			await messageOf(() =>
-				createCache(
-					json(200, {
-						name: "thing",
-						properties: { provisioningState: "Failed" },
-						error: { code: "QuotaExceeded", message: "no capacity" },
+				createAnswering(
+					provisioned("Failed", {
+						code: "QuotaExceeded",
+						message: "no capacity",
 					}),
 				),
 			),
@@ -547,14 +587,13 @@ describe("settling a long-running write", () => {
 		// The resource is the only handle there is; giving up instead would
 		// report every slow create as unconfirmed.
 		const outcome = await createCache(
-			json(200, {
-				name: "thing",
-				properties: { provisioningState: "Creating" },
-			}),
-			json(200, {
-				name: "thing",
-				properties: { provisioningState: "Succeeded" },
-			}),
+			cacheWorld(
+				"still creating",
+				settlesInto(
+					"still creating",
+					"read the redis cache once it has settled",
+				),
+			),
 		);
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
@@ -562,13 +601,17 @@ describe("settling a long-running write", () => {
 	it("says a 202 with no operation header is not confirmed", async () => {
 		// There is nothing to follow. Reporting a finished create here is the
 		// exact failure this machinery exists to prevent.
-		const outcome = await createCache(raw(202, ""));
+		const outcome = await createCache(
+			cacheWorld("accepted without an operation header"),
+		);
 		expect(outcome.diagnostics.join(" ")).toContain("NOT confirmed complete");
 		expect(outcome.diagnostics.join(" ")).toContain("no operation to follow");
 	});
 
 	it("tells the operator not to treat an unconfirmed write as a create", async () => {
-		const outcome = await createCache(raw(202, ""));
+		const outcome = await createCache(
+			cacheWorld("accepted without an operation header"),
+		);
 		expect(outcome.diagnostics.join(" ")).toContain(
 			"do not treat this outcome as a finished create",
 		);
@@ -579,35 +622,36 @@ describe("settling a long-running write", () => {
 		// one that points somewhere else would send an ARM token to a host of
 		// somebody else's choosing.
 		const outcome = await createCache(
-			raw(202, "", { "azure-asyncoperation": "https://evil.example.com/op" }),
+			rewriting(
+				cacheWorld("accepted asynchronously"),
+				"PUT",
+				CACHE_PATH,
+				(answer) => ({
+					...answer,
+					headers: { "Azure-AsyncOperation": "https://evil.example.com/op" },
+				}),
+			),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("outside the allowlisted");
 	});
 
 	it("follows Azure-AsyncOperation to a success", async () => {
 		const outcome = await createCache(
-			raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-			json(200, { status: "Succeeded" }),
-			json(200, {
-				name: "thing",
-				properties: { provisioningState: "Succeeded" },
-			}),
+			cacheWorld(
+				"accepted asynchronously",
+				settlesInto(
+					"accepted asynchronously",
+					"read the redis cache after the operation settled",
+				),
+			),
 		);
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
 
 	it("refuses when the async operation reports a failure", async () => {
-		expect(
-			await codeOf(() =>
-				createCache(
-					raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-					json(200, {
-						status: "Failed",
-						error: { code: "QuotaExceeded", message: "no capacity" },
-					}),
-				),
-			),
-		).toBe("RESOLVER_PROVIDER_REJECTED");
+		expect(await codeOf(() => createCache(cacheWorld("operation fails")))).toBe(
+			"RESOLVER_PROVIDER_REJECTED",
+		);
 	});
 
 	it("refuses an async-operation document with no status", async () => {
@@ -616,8 +660,12 @@ describe("settling a long-running write", () => {
 		expect(
 			await codeOf(() =>
 				createCache(
-					raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-					json(200, { note: "no status here" }),
+					rewriting(
+						cacheWorld("accepted asynchronously"),
+						"GET",
+						"asyncOperations",
+						withBody(JSON.stringify({ note: "no status here" })),
+					),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -627,12 +675,25 @@ describe("settling a long-running write", () => {
 		// A Location poll answers 202 while the work is running and the resource
 		// once it is done; treating the 202 as a body would fail to parse a
 		// document that was never sent.
+		const state = "redis cache hobo-cache accepted with a Location";
 		const outcome = await createCache(
-			raw(202, "", { location: OPERATION_URL }),
-			raw(202, ""),
-			json(200, {
-				name: "thing",
-				properties: { provisioningState: "Succeeded" },
+			cacheWorld("accepted with a Location", {
+				initial: "absent",
+				created: "settled",
+				creates: [`PUT ${CACHE_SELECTOR}`],
+				identity: "client-supplied",
+				transitions: {
+					[`PUT ${CACHE_SELECTOR}`]: "accepted",
+					[`GET ${LOCATION_SELECTOR}`]: "settled",
+				},
+				answers: {
+					accepted: {
+						[`GET ${LOCATION_SELECTOR}`]: `${state}: poll the Location while the create is running`,
+					},
+					settled: {
+						[`GET ${LOCATION_SELECTOR}`]: `${state}: poll the Location once the create is done`,
+					},
+				},
 			}),
 		);
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
@@ -646,11 +707,7 @@ describe("settling a long-running write", () => {
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
 				desired: { location: "eastus", skuName: "Basic", capacity: 1 },
 			}),
-			sequence(
-				raw(404, ""),
-				raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-				json(200, { status: "Running" }),
-			),
+			cacheWorld("operation in progress"),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("2-poll budget");
 	});
@@ -670,11 +727,7 @@ describe("settling a long-running write", () => {
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
 				desired: { location: "eastus", skuName: "Basic", capacity: 1 },
 			}),
-			sequence(
-				raw(404, ""),
-				raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-				json(200, { status: "Running" }),
-			),
+			cacheWorld("operation in progress"),
 		);
 		expect(attempts).toEqual([1, 2]);
 	});
@@ -683,12 +736,21 @@ describe("settling a long-running write", () => {
 		// HTTP header names are not case-significant, and ARM's casing has not
 		// been consistent across API versions.
 		const outcome = await createCache(
-			raw(202, "", { "Azure-AsyncOperation": OPERATION_URL }),
-			json(200, { status: "Succeeded" }),
-			json(200, {
-				name: "thing",
-				properties: { provisioningState: "Succeeded" },
-			}),
+			rewriting(
+				cacheWorld(
+					"accepted asynchronously",
+					settlesInto(
+						"accepted asynchronously",
+						"read the redis cache after the operation settled",
+					),
+				),
+				"PUT",
+				CACHE_PATH,
+				(answer) => ({
+					...answer,
+					headers: { "AZURE-ASYNCOPERATION": ASYNC_OPERATION_URL },
+				}),
+			),
 		);
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
@@ -698,7 +760,7 @@ describe("required desired fields", () => {
 	function reconcileCache(desired: Rec) {
 		return resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).reconcile(
 			request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID, desired }),
-			sequence(raw(404, ""), json(201, { name: "thing" })),
+			cacheWorld("absent"),
 		);
 	}
 
@@ -757,33 +819,34 @@ describe("required desired fields", () => {
 });
 
 describe("Container Apps desired shapes", () => {
-	const ENVIRONMENT = `/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/managedEnvironments/env-1`;
-	const APP_ID = `/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/containerApps/thing`;
-	function appJson(status: number, body: Rec): TransportResponse {
-		return json(status, { id: APP_ID, ...body });
-	}
+	const ENVIRONMENT = `/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/managedEnvironments/hobo-env`;
 
-	const IMAGE = "ghcr.io/hobo/app:sha256-abc";
+	const IMAGE = "ghcr.io/hobo/web:1";
+
+	function appWorld(state: string): HttpTransport {
+		return azureWorld(`container app hobo-web ${state}`).transport;
+	}
 
 	function appRequest(desired: Rec) {
 		return request({
 			productId: AZURE_CONTAINER_APPS_PRODUCT_ID,
 			slot: "service",
+			logicalId: "hobo-web",
 			desired,
 		});
 	}
 
-	function reconcileApp(desired: Rec, transport?: HttpTransport) {
+	function reconcileApp(desired: Rec, state = "absent before an edge create") {
 		return resolverFor(AZURE_CONTAINER_APPS_PRODUCT_ID).reconcile(
 			appRequest(desired),
-			transport ?? sequence(raw(404, ""), appJson(201, { name: "thing" })),
+			appWorld(state),
 		);
 	}
 
-	function readApp(desired: Rec, transport: HttpTransport) {
+	function readApp(desired: Rec, state: string) {
 		return resolverFor(AZURE_CONTAINER_APPS_PRODUCT_ID).read(
 			appRequest(desired),
-			transport,
+			appWorld(state),
 		);
 	}
 
@@ -878,98 +941,41 @@ describe("Container Apps desired shapes", () => {
 	it("leaves an app alone when it already runs the declared shape", async () => {
 		// A PATCH here would create a new revision and restart the app for no
 		// change at all.
-		const outcome = await reconcileApp(
-			complete,
-			always(
-				appJson(200, {
-					name: "thing",
-					location: "eastus",
-					properties: {
-						managedEnvironmentId: ENVIRONMENT,
-						template: { containers: [{ image: IMAGE, name: "thing" }] },
-					},
-				}),
-			),
-		);
+		const outcome = await reconcileApp(complete, "runs the declared image");
 		expect(outcome.action).toBe("adopt");
 	});
 
 	it("patches an app whose image drifted", async () => {
+		const outcome = await reconcileApp(complete, "runs an older image");
+		expect(outcome.action).toBe("update");
+	});
+
+	it.each([
+		["cpu", "runs a quarter core"],
+		["memory", "runs with 2Gi"],
+	])("patches an app whose %s drifted", async (_label, state) => {
 		const outcome = await reconcileApp(
-			complete,
-			sequence(
-				appJson(200, {
-					name: "thing",
-					properties: {
-						template: { containers: [{ image: "old:1", name: "thing" }] },
-					},
-				}),
-				appJson(200, { name: "thing" }),
-			),
+			{ ...complete, cpu: 0.5, memory: "1Gi" },
+			state,
 		);
 		expect(outcome.action).toBe("update");
 	});
 
 	it.each([
-		["cpu", { cpu: 0.5, memory: "1Gi" }, { cpu: 0.25, memory: "1Gi" }],
-		["memory", { cpu: 0.5, memory: "1Gi" }, { cpu: 0.5, memory: "2Gi" }],
-	])(
-		"patches an app whose %s drifted",
-		async (_label, wanted, observedResources) => {
-			const outcome = await reconcileApp(
-				{ ...complete, ...wanted },
-				sequence(
-					appJson(200, {
-						name: "thing",
-						properties: {
-							template: {
-								containers: [
-									{ image: IMAGE, name: "thing", resources: observedResources },
-								],
-							},
-						},
-					}),
-					appJson(200, { name: "thing" }),
-				),
-			);
-			expect(outcome.action).toBe("update");
-		},
-	);
-
-	it.each(["minReplicas", "maxReplicas"])(
-		"patches an app whose %s drifted",
-		async (key) => {
-			// A replica count nobody applied is a capacity ceiling nobody has.
-			const outcome = await reconcileApp(
-				{ ...complete, [key]: 3 },
-				sequence(
-					appJson(200, {
-						name: "thing",
-						properties: {
-							template: {
-								containers: [{ image: IMAGE, name: "thing" }],
-								scale: { [key]: 1 },
-							},
-						},
-					}),
-					appJson(200, { name: "thing" }),
-				),
-			);
-			expect(outcome.action).toBe("update");
-		},
-	);
+		["minReplicas", "scales from one minimum replica"],
+		["maxReplicas", "scales to one maximum replica"],
+	])("patches an app whose %s drifted", async (key, state) => {
+		// A replica count nobody applied is a capacity ceiling nobody has.
+		const outcome = await reconcileApp({ ...complete, [key]: 3 }, state);
+		expect(outcome.action).toBe("update");
+	});
 
 	it("reports a managed-environment move rather than making one", async () => {
 		// Moving a Container App between environments is a delete-and-recreate,
 		// so "converging" it would take the app down and give it a new address.
 		const outcome = await readApp(
 			{ managedEnvironmentId: ENVIRONMENT },
-			always(
-				appJson(200, {
-					name: "thing",
-					properties: { managedEnvironmentId: `${ENVIRONMENT}-other` },
-				}),
-			),
+			"lives in another managed environment",
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("delete-and-recreate");
 	});
@@ -980,12 +986,7 @@ describe("Container Apps desired shapes", () => {
 		// reconcile of an app that never moved.
 		const outcome = await readApp(
 			{ managedEnvironmentId: ENVIRONMENT.toUpperCase() },
-			always(
-				appJson(200, {
-					name: "thing",
-					properties: { managedEnvironmentId: ENVIRONMENT },
-				}),
-			),
+			"runs the declared image",
 		);
 		expect(outcome?.diagnostics).toEqual([]);
 	});
@@ -993,30 +994,16 @@ describe("Container Apps desired shapes", () => {
 	it("reports location drift rather than correcting it", async () => {
 		const outcome = await readApp(
 			{ location: "westus" },
-			always(appJson(200, { name: "thing", location: "eastus" })),
+			"runs the declared image",
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("immutable");
 	});
 
 	it("publishes the fqdn a caller needs to reach the app", async () => {
-		const outcome = await readApp(
-			{},
-			always(
-				appJson(200, {
-					name: "thing",
-					properties: {
-						provisioningState: "Succeeded",
-						latestRevisionName: "thing--rev1",
-						configuration: {
-							ingress: { fqdn: "thing.eastus.azurecontainerapps.io" },
-						},
-					},
-				}),
-			),
-		);
+		const outcome = await readApp({}, "serves ingress");
 		expect(outcome?.outputs).toMatchObject({
-			fqdn: "thing.eastus.azurecontainerapps.io",
-			latestRevisionName: "thing--rev1",
+			fqdn: "hobo-web.kindsky-1a2b3c4d.eastus.azurecontainerapps.io",
+			latestRevisionName: "hobo-web--rev1",
 			provisioningState: "Succeeded",
 		});
 	});
@@ -1024,12 +1011,14 @@ describe("Container Apps desired shapes", () => {
 	it("omits app fields ARM did not send", async () => {
 		// Publishing `fqdn: undefined` would make a binding believe it has an
 		// address to route to.
-		const outcome = await readApp({}, always(appJson(200, { name: "thing" })));
+		const outcome = await readApp({}, "still provisioning");
 		expect(outcome?.outputs).toMatchObject({
-			appName: "thing",
+			appName: "hobo-web",
 			ready: false,
 			operationConfirmed: false,
 		});
+		expect(outcome?.outputs).not.toHaveProperty("fqdn");
+		expect(outcome?.outputs).not.toHaveProperty("latestRevisionName");
 	});
 });
 
@@ -1040,22 +1029,24 @@ describe("naming", () => {
 		const outcome = await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 			request({
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
-				desired: { cacheName: "chosen", name: "ignored" },
+				logicalId: "logical",
+				desired: { cacheName: "hobo-cache", name: "ignored" },
 			}),
-			always(json(200, { name: "chosen" })),
+			cacheWorld("present"),
 		);
-		expect(String(outcome?.physicalId)).toContain("chosen");
+		expect(String(outcome?.physicalId)).toContain("hobo-cache");
 	});
 
 	it("falls back to the generic name key", async () => {
 		const outcome = await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 			request({
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
-				desired: { name: "by-name" },
+				logicalId: "logical",
+				desired: { name: "hobo-cache" },
 			}),
-			always(json(200, { name: "by-name" })),
+			cacheWorld("present"),
 		);
-		expect(String(outcome?.physicalId)).toContain("by-name");
+		expect(String(outcome?.physicalId)).toContain("hobo-cache");
 	});
 
 	it("falls back to the logical id", async () => {
@@ -1063,11 +1054,11 @@ describe("naming", () => {
 		const outcome = await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 			request({
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
-				logicalId: "logical",
+				logicalId: "hobo-cache",
 			}),
-			always(json(200, { name: "logical" })),
+			cacheWorld("present"),
 		);
-		expect(String(outcome?.physicalId)).toContain("logical");
+		expect(String(outcome?.physicalId)).toContain("hobo-cache");
 	});
 });
 
@@ -1079,7 +1070,7 @@ describe("routing", () => {
 			await codeOf(() =>
 				resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 					request({ productId: AZURE_BLOB_STORAGE_PRODUCT_ID }),
-					always(raw(404, "")),
+					cacheWorld("present"),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -1098,7 +1089,7 @@ describe("adopt versus noop", () => {
 		// audit record, not something folded into "nothing happened".
 		const outcome = await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 			request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }),
-			always(json(200, { name: "thing" })),
+			cacheWorld("present"),
 		);
 		expect(outcome?.action).toBe("adopt");
 	});
@@ -1109,7 +1100,7 @@ describe("adopt versus noop", () => {
 				productId: AZURE_REDIS_CACHE_PRODUCT_ID,
 				physicalId: `/subscriptions/${SUBSCRIPTION_ID}/x`,
 			}),
-			always(json(200, { name: "thing" })),
+			cacheWorld("present"),
 		);
 		expect(outcome?.action).toBe("noop");
 	});
@@ -1118,40 +1109,38 @@ describe("adopt versus noop", () => {
 		expect(
 			await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 				request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }),
-				always(raw(404, "")),
+				cacheWorld("absent"),
 			),
 		).toBeUndefined();
 	});
 });
 
 describe("deletes", () => {
-	function deleteCache(...responses: readonly TransportResponse[]) {
+	function deleteCache(transport: HttpTransport) {
 		return resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID, {
 			pollBudget: 2,
-		}).delete(
-			request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }),
-			sequence(...responses),
-		);
+		}).delete(request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }), transport);
 	}
 
 	it("treats a 404 as already gone", async () => {
 		// Two reconciles racing is normal, and absence is the goal state.
-		await expect(deleteCache(raw(404, ""))).resolves.toBeUndefined();
+		await expect(
+			deleteCache(
+				rewriting(cacheWorld("absent"), "DELETE", CACHE_PATH, (answer) => ({
+					...answer,
+					status: 404,
+				})),
+			),
+		).resolves.toBeUndefined();
 	});
 
 	it("confirms a 204 delete with an absent resource read", async () => {
-		await expect(
-			deleteCache(raw(204, ""), raw(404, "")),
-		).resolves.toBeUndefined();
+		await expect(deleteCache(cacheWorld("absent"))).resolves.toBeUndefined();
 	});
 
 	it("follows a long-running delete to completion", async () => {
 		await expect(
-			deleteCache(
-				raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-				json(200, { status: "Succeeded" }),
-				raw(404, ""),
-			),
+			deleteCache(cacheWorld("delete accepted")),
 		).resolves.toBeUndefined();
 	});
 
@@ -1160,21 +1149,13 @@ describe("deletes", () => {
 		// the only way to stop a caller reading an unfinished delete as a
 		// finished one.
 		expect(
-			await codeOf(() =>
-				deleteCache(
-					raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-					json(200, { status: "Running" }),
-				),
-			),
+			await codeOf(() => deleteCache(cacheWorld("operation in progress"))),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 
 	it("says the resource may still exist and that re-running converges", async () => {
 		const message = await messageOf(() =>
-			deleteCache(
-				raw(202, "", { "azure-asyncoperation": OPERATION_URL }),
-				json(200, { status: "Running" }),
-			),
+			deleteCache(cacheWorld("operation in progress")),
 		);
 		expect(message).toContain("the resource may still exist");
 		expect(message).toContain("re-run delete to converge");
@@ -1182,9 +1163,7 @@ describe("deletes", () => {
 
 	it("still refuses a delete ARM rejected outright", async () => {
 		expect(
-			await codeOf(() =>
-				deleteCache(json(403, { error: { code: "AuthorizationFailed" } })),
-			),
+			await codeOf(() => deleteCache(cacheWorld("delete is forbidden"))),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 });

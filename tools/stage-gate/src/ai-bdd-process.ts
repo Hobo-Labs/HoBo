@@ -5,6 +5,7 @@ import { CHECK_OUTPUT_LIMIT } from "./gate-status.js";
 import {
 	type GroupStop,
 	groupTarget,
+	parseGroupLeaderPid,
 	type StopTarget,
 	stopGroup as stopTarget,
 } from "./process-group.js";
@@ -96,7 +97,7 @@ function targetOf(child: ChildProcess): StopTarget {
 	}
 	if (process.platform === "win32") return commandTarget(child);
 	return groupTarget(
-		{ pgid: child.pid, sid: child.pid },
+		{ pgid: parseGroupLeaderPid(child.pid), sid: child.pid },
 		process.platform === "linux" ? { procRoot: "/proc" } : {},
 	);
 }
