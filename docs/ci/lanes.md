@@ -134,7 +134,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout of the tested merge so it can avoid a second repository download.
   The planner still packs lanes into buckets, which the jobs below run in
   order. The reusable `lane-bucket.yml` workflow is no longer called by any
-  workflow; only its tests and `actions:lint` read it.
+  workflow; only its tests and `actions:lint` read it. Its `lane` job's
+  checks now run as lanes or `hobo-ci.yml` steps: the offline sibling-pin
+  check (`bootstrap-siblings.mts --status --offline`) is the `pins-status`
+  lane, selected when `tools/pins/siblings.json`, `.gitmodules`, a gitlink or
+  the pins scripts change. `scripts/test/pins-wiring.test.ts` fails when a
+  repository program that job ran is no longer run by `hobo-ci.yml`, its
+  composite actions, `ci:verify` or a pull request lane.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
