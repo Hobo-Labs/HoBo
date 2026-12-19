@@ -40,11 +40,12 @@ export async function signEnvelopeWith(
 	context: FleetContext,
 	payload: Uint8Array,
 ): Promise<SignedEnvelope> {
+	const { keyId, algorithm } = signer;
 	const signature = await signer.sign(signingInput(context, payload));
 	return create(SignedEnvelopeSchema, {
 		context,
-		keyId: signer.keyId,
-		algorithm: signer.algorithm,
+		keyId,
+		algorithm,
 		payload: new Uint8Array(payload),
 		signature: new Uint8Array(signature),
 	});

@@ -55,7 +55,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/service` | `src/service/` | Service host, tick loop and `/v1/cd/` read API |
 | `@hobo/cd-core/boundary` | `src/boundary/` | CDEvents, CloudEvents webhooks, the neutral-core scan (D17, I11) |
 | `@hobo/cd-core/telemetry` | `src/telemetry/` | OTel CI/CD semantic conventions, DORA, alert rules (D17) |
-| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10) |
+| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10). Agent grants and subject members are read as own properties, so a principal or member named `constructor` or `__proto__` is data, not an inherited value. |
 | `@hobo/cd-core/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19) |
 | `@hobo/cd-core/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
 | `@hobo/cd-core/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
@@ -104,6 +104,8 @@ Pass a `delivery` result to exercise failure handling. This double does not
 persist dead letters or simulate webhook transport, retries, or a notification
 provider.
 
+Event corpus bodies built from entries keep keys such as `__proto__` as data.
+
 ## Boundaries
 
 `@hobo/cd-core` is a layer-3 package. It composes `@hobo/control-plane`, `@hobo/contracts`,
@@ -114,6 +116,19 @@ no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 `@hobo/cd-gitops` (publisher), `@hobo/cd-kube-fleet` (Kubernetes fleet
 transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
 `@hobo/data-eventstore-postgres` (multi-node journal).
+
+## Evidence freshness
+
+Every check of an externally supplied stamp (route and health observations,
+telemetry samples, trace and log events, recovery facts, installation windows,
+verification results, release-proposal observations and webhook timestamps)
+goes through `isFresh(stamp, now, ttl, skew)` from `@hobo/core/freshness`.
+A stamp is fresh only while `now - ttl < stamp <= now + skew`: a stamp exactly
+`ttl` old is stale, and a stamp that is `NaN`, negative or dated further ahead
+than the skew is never fresh. Skew is 0 everywhere except webhook signature
+verification, whose Standard Webhooks tolerance applies in both directions.
+The time-zone formatter cache behind change windows keeps at most 64 zones and
+evicts the least recently used one.
 
 ## Runbook
 
