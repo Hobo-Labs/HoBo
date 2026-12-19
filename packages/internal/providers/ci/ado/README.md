@@ -210,6 +210,8 @@ The scheduler integration test imports the offer rules from
 `@hobo/ci-runner-catalog/provider-contracts`. It runs an Azure job against a
 durable reservation, reopens the store, and verifies that replaying completion
 does not run the job a second time.
+The tests load `examples/ci.json` relative to the repository root, which they
+find through `@hobo/repo-root` rather than by counting `..` from the test file.
 The complete REST Pact declares pool discovery, revision lookup, compiled/shortcut
 previews, pinned queueing, polling, timeline, artifacts, cancellation, redirects
 and authorization failures. Tests exercise the shipped client through both an

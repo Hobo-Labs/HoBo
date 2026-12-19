@@ -65,12 +65,19 @@ still leaves the vendor figures.
 
 `contracts/depot-usage.pact.json`, `namespace-usage.pact.json` and
 `warpbuild-usage.pact.json` are hand-authored consumer expectations, one per
-provider, each with a reading and a refused token. They are not captured
-traffic and no vendor has verified them.
-`contracts/provider-usage.consumer.test.ts` drives each reader through a fake
-that answers only what its pact declares (`test/support/provider-usage-pact.ts`)
-and checks that every interaction ran. Gauntlet case P02 syncs all three
-through the same fake.
+provider, each with a reading and a refused token. The Depot pact also records
+a month with no usage, whose zero cost
+[protobuf's JSON mapping](https://protobuf.dev/programming-guides/json/) omits,
+and an internal failure in the
+[Connect error envelope](https://connectrpc.com/docs/protocol/#error-codes).
+They are not captured traffic. No provider has verified these pacts.
+`test/support/provider-usage-pact.ts` replays them through
+`pactBackedTransport`, one world per vendor;
+`contracts/provider-usage.consumer.test.ts` drives each reader through every
+interaction, and `test/provider-usage.test.ts` reads Depot's documented answers
+from the pact. Only reply shapes no vendor documents (a number for an int64, a
+lowercase or foreign currency, a negative or non-numeric cost) stay inline
+doubles there. Gauntlet case P02 syncs all three through the same worlds.
 
 ## Not proven
 
