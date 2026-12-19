@@ -9,6 +9,8 @@ grants trust is a signed envelope verified against the pinned trust record.
 
 Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Entry points
 
 | Entry point | Does |

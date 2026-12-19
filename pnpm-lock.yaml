@@ -2858,6 +2858,9 @@ importers:
         specifier: 3.4.0
         version: 3.4.0
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
