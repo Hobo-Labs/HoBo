@@ -202,6 +202,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow

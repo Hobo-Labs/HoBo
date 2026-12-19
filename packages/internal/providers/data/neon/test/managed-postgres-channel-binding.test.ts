@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createSecureContext, TLSSocket } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { generate } from "selfsigned";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 type Authentication = "plain-scram" | "md5" | "plus" | "trust";
