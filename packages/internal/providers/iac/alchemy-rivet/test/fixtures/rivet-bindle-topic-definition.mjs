@@ -1,3 +1,4 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createDurableMessagingLifecycle,
@@ -12,8 +13,6 @@ import {
 } from "@hobo/runtime-rivet";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../../core/bindles/src/bindle.ts";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
 import {
 	bindRivetBindleTopicEntrypoint,
 	createRivetBindleTopicBusApplication,

@@ -1,7 +1,7 @@
 import { matchResource } from "@hobo/control-plane";
-import { defineResource } from "@hobo/sdk";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { defineResource } from "../../../core/sdk/src/resource.js";
 import { createBroker } from "../src/broker.js";
 import { assessCatalogPrice } from "../src/catalog-price.js";
 import type { BrokerCatalog, BrokerCatalogDefinition } from "../src/types.js";

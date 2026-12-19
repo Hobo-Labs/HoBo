@@ -1,4 +1,5 @@
 import { Pool, type Providers } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
@@ -11,8 +12,6 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,

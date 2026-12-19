@@ -360,6 +360,12 @@ Refusals are `CueConstraintError`s that name the protobuf field path. The
 TypeScript keeps only what CUE cannot state: residency tag semantics, duplicate
 resource IDs and labels, canonical property text, sorted lists and the digest.
 
+The tests vet receipts against these schemas with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the
+`.tools` cache, then `PATH`) and fail when it is missing. They reach the
+TypeScript loader and the pricing corpus through `repoPath`, so they read the
+same files wherever the package sits in the checkout.
+
 Exact Yard or Camp selection requires a nonblank ID, and supplied IDs,
 environment types and requirement entries must be nonblank. A request must name
 its `objective` and `ownerTenantId`; the parser no longer assumes `min-cost`
@@ -1802,3 +1808,7 @@ must find counterexamples. The proof assumes atomic, monotonic revisions
 and truthful provider capacities. Vitest checks the actual delivery gate,
 the complete 64-case sleep table and randomized reservations through two
 connections. It cannot establish correctness of provider observations.
+
+## Ordering
+
+Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.

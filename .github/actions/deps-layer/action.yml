@@ -56,7 +56,7 @@ runs:
     - name: Link deps layer
       if: inputs.mode == 'lane'
       env:
-        HOBO_CI_DEPS_EXPECTED_KEY: ${{ inputs.expected-key }}
+        HOBO_CI_DEPS_EXPECTED_DIGEST: ${{ inputs.expected-key }}
       shell: bash
       run: node --experimental-strip-types scripts/ci/deps-layer.mts link
     - name: Check deps layer match
@@ -64,7 +64,7 @@ runs:
       id: deps-layer
       shell: bash
       env:
-        HOBO_CI_DEPS_EXPECTED_KEY: ${{ inputs.expected-key }}
+        HOBO_CI_DEPS_EXPECTED_DIGEST: ${{ inputs.expected-key }}
       run: node --experimental-strip-types scripts/ci/deps-layer.mts check
     - name: Verify deps layer sibling links
       if: inputs.mode == 'lane' && steps.deps-layer.outputs.match == 'true'

@@ -747,7 +747,7 @@ export function tallyVitest(path: string): VitestTally {
 }
 
 export const runInShell: CommandRunner = (command, cwd) => {
-	const result = spawnSync("bash", ["-c", command], {
+	const result = spawnSync("bash", ["-c", "--", command], {
 		cwd,
 		stdio: ["ignore", 2, 2],
 	});

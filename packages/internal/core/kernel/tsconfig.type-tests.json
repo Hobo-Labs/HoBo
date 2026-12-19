@@ -1,5 +1,5 @@
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": { "noEmit": true, "rootDir": "." },
-	"include": ["src", "test/measure.type-tests.ts"]
+	"include": ["src", "test/measure.type-tests.ts", "test/revocation.type-tests.ts"]
 }
