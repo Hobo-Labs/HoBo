@@ -68,7 +68,7 @@ function optionalField<T>(
 	path: string,
 	parse: (value: JsonValue, path: string) => T,
 ): T | undefined {
-	const value = source[key];
+	const value = Object.hasOwn(source, key) ? source[key] : undefined;
 	return value === undefined ? undefined : parse(value, `${path}.${key}`);
 }
 

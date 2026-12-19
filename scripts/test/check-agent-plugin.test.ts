@@ -1851,6 +1851,26 @@ describe("checkAgentPlugin (integration)", () => {
 		).toBe(true);
 	});
 
+	it("requires the typescript package beside the bundle", async () => {
+		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
+			"plugin.json": JSON.stringify(validManifest),
+			"README.md": "# hobo\n",
+			"bin/hobo-mcp.mjs": "x".repeat(1024 * 1024),
+			"fixtures/deploy/vercel/package.json": "{}\n",
+		});
+		const report = await checkAgentPlugin({
+			pluginRoot,
+			repoRoot: scratchRepo,
+		});
+		expect(
+			report.issues.some(
+				(issue) =>
+					issue.file === "node_modules/typescript" &&
+					issue.message.includes("missing"),
+			),
+		).toBe(true);
+	});
+
 	it("pins vendored schema digests from MANIFEST.sha256", async () => {
 		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
 			"plugin.json": JSON.stringify(validManifest),

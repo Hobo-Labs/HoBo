@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { FreightRecordSchema } from "../../src/_generated/cd_pb.js";
+import { sha256Digest } from "../../src/artifacts/digest.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
 import {
 	createReleaseUpgradeProjector,
@@ -11,6 +12,8 @@ import {
 	type UpgradeCheckpoint,
 } from "../../src/compose/release-upgrade.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
+import { canonicalJson } from "../../src/freight/canonical.js";
+import { jsonOf } from "../../src/freight/json.js";
 import { freightIdentity } from "../../src/freight/manifest.js";
 import { parseRelease } from "../../src/freight/release.js";
 import {
@@ -130,6 +133,33 @@ it("refuses unknown event versions and a checkpoint from a different tenant", as
 	expect(
 		await projectReleaseUpgrade({ store, tenant: TENANT, resume: first.value }),
 	).toMatchObject({ ok: false, reasons: [{ code: "INCOMPATIBLE" }] });
+});
+it("refuses a checkpoint that repeats a Freight even when its digest matches", async () => {
+	const store = await fixture();
+	const first = await projectReleaseUpgrade({ store, tenant: TENANT });
+	if (!first.ok) throw new Error("projection failed");
+	const [member] = first.value.freight;
+	if (member === undefined) throw new Error("projection holds no Freight");
+	const { digest: _digest, ...projection } = first.value;
+	const repeated = { ...projection, freight: [member, member] };
+	const value = jsonOf({
+		...repeated,
+		position: repeated.position?.toString(),
+	});
+	if (value === undefined) throw new Error("projection is not JSON");
+	const digest = sha256Digest(new TextEncoder().encode(canonicalJson(value)));
+	expect(
+		await projectReleaseUpgrade({
+			store,
+			tenant: TENANT,
+			resume: { ...repeated, digest },
+		}),
+	).toMatchObject({
+		ok: false,
+		reasons: [
+			{ code: "INCOMPATIBLE", message: "Checkpoint repeats a Freight or Camp" },
+		],
+	});
 });
 const proof: ReleaseUpgradeInput["resolve"] = async (freight) => {
 	const artifact = freight.manifest?.artifacts[0];

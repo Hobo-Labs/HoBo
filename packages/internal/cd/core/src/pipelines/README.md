@@ -188,6 +188,11 @@ pipeline-generated idempotency keys, or `failover:<id>:promote` and
 `failover:<id>:purge`, to identify automatic work. Promotion
 bodies, which WP6 owns, are decoded as `PromotionRecord`.
 
+Apply refuses a pipeline that declares a node name twice. Should a stored
+pipeline still repeat a node name, or the Freight ledger list one Freight id
+twice, candidate selection throws `DuplicateKeyConflict` from
+`@hobo/core/collect-unique` instead of keeping the last entry.
+
 ## Metrics
 
 All metrics are counters on `TelemetrySink` and carry `tenant`, `pipeline`

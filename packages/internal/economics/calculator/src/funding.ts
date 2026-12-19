@@ -71,7 +71,10 @@ function deficitIndex(needed: Assets) {
 		return node;
 	};
 }
-function merge(left: Assets, right: Assets) {
+function merge(
+	left: ReadonlyMap<string, Decimal>,
+	right: ReadonlyMap<string, Decimal>,
+) {
 	const sum = new Map(left);
 	for (const [id, v] of right) accrue(sum, id, v);
 	return sum;
@@ -88,7 +91,11 @@ function validate(bundle: Bundle) {
 	}
 }
 
-export function fund(usage: Assets, offer: ProviderOffer, at: number) {
+export function fund(
+	usage: ReadonlyMap<string, Decimal>,
+	offer: ProviderOffer,
+	at: number,
+) {
 	const balances: Assets = new Map();
 	grant(balances, offer.balances ?? [], at);
 	const needed = new Map(usage);

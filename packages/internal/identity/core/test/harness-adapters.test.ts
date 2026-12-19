@@ -516,6 +516,16 @@ describe("built-in experiment analysis", () => {
 		}));
 	}
 
+	test("refuses an experiment that declares one variant twice", () => {
+		expect(() =>
+			analysis.analyze(
+				def(["control", "treatment", "control"]),
+				assignments(["control"]),
+				1,
+			),
+		).toThrow("experiment exp-1 declares variant control twice");
+	});
+
 	test("a treatment majority alone is inconclusive", () => {
 		const result = analysis.analyze(
 			def(["control", "treatment"]),
