@@ -58,10 +58,10 @@ describe("parseCreateDbJson", () => {
 	});
 
 	it("rejects a project id that is not a proj_ identifier", () => {
-		const body = {
-			...parseJsonObject(fixture("create.success.json")),
-			projectId: "../../admin",
-		};
+		const body = Object.fromEntries([
+			...Object.entries(parseJsonObject(fixture("create.success.json"))),
+			["projectId", "../../admin"],
+		]);
 		expect(() => parseCreateDbJson(JSON.stringify(body))).toThrowError(
 			/`proj_…` identifier/u,
 		);

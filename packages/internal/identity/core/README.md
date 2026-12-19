@@ -14,9 +14,33 @@ append-only credential-audit event stream, and a per-deploy token broker.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
   / `token.Revoked`.
+- **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
+  and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
+  only their issuer can mint; each carries a frozen `authority` of subject,
+  tenant, namespace (the SVID audience), scope and expiry. A structural copy is
+  refused. `TokenBroker.useToken({ grant, principal })` takes the caller's
+  current SVID and checks it with `authorizeUse`: same subject, tenant and
+  namespace, a scope that still covers the grant, and neither expired. The
+  grant's source SVID and the principal must both still be current.
+- **Owner principals.** A person acting through HoBo, rather than an attested
+  workload, holds an `OwnerPrincipal`. Only `createOwnerAuthority().issue` makes
+  one, with the same frozen authority as an SVID. `authorizeUse` accepts either
+  kind of `Principal` with the same checks. A consumer gives its store the
+  issuing authority as a `PrincipalAuthority` and asks `isCurrent`: a principal
+  from another authority, a structural copy, an ended principal (`end`) or an
+  expired one is not current. `test/owner-principal.property.test.ts` checks
+  this with fast-check (200 runs, seed 1225).
+- **Rotation and revocation.** A same-scope rotation renews the SVID; the
+  predecessor still authenticates until it expires but cannot be rotated
+  again. A narrowing rotation (a role change) retires the predecessor at once.
+  `revokeSvid` retires an SVID, emits `identity.Revoked`, and stops its token at
+  the gateway and every grant minted from it. A grant never outlives its SVID,
+  and each SVID token carries its identity as `jti`. SVID standing is private
+  to the service: read it with `currentSvid` and `isCurrent`, and change it only
+  by issuing, rotating or revoking.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. `resolveConfigSchema` and the development fixtures build their records from entries, so a field named `__proto__` stays data.
+  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. `resolveConfigSchema` builds its records from entries, and development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
 - Every identity and token event carries the never-compact
   `CREDENTIAL_AUDIT_RETENTION` descriptor.
 - **Continuous Identity Migration Plane**
