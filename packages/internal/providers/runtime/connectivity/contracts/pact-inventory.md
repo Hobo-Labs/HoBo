@@ -20,5 +20,6 @@ to the mock) with inventory + provider verification gates.
 ## Notes
 
 - Pure algorithms (SigV4 math, DPoP ES256, JWT-SVID claims, rego-lite parse) are still unit-tested under `test/pure/` for cryptographic correctness; they do **not** replace boundary contracts.
+- The Tailscale and NetBird API client tests (`../test/pure/tailscale-api.test.ts`, `../test/pure/netbird-api.test.ts`) replay `pacts/tailscale-control-api.pact.json` and `pacts/netbird-management-api.pact.json` through `pactBackedTransport` with fidelity checks.
 - All HTTP clients accept injectable `fetchImpl` and must be driven by PACT in consumer tests — no ad-hoc fetch stubs outside `createPactFetch`.
 - The overlay credential minters' consumer pacts (Tailscale auth keys, NetBird setup keys) live with their tests in `../test/minters/pacts/` (`tailscale-auth-keys.pact.json`, `netbird-setup-keys.pact.json`), driven by `test/minters/minters.pact.test.ts`; the Tailscale cases of `test/minters/minters.test.ts` replay `tailscale-auth-keys.pact.json` through `pactBackedTransport` with fidelity checks. They are consumer-only until provider-recorded interactions are committed under `../test/minters/recorded/` (assumption A13; see the root `fleet-fallbacks.json`).
