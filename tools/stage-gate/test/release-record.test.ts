@@ -283,8 +283,8 @@ describe("the not_run status", () => {
 		expect(recordStatusOf(of("passed", "not_run", "skipped"))).toBe("not_run");
 		expect(recordStatusOf(of("not_run", "failed"))).toBe("failed");
 		expect(recordStatusOf(of("passed", "passed"))).toBe("passed");
-		expect(recordStatusOf(of("passed", "skipped"))).toBe("failed");
-		expect(recordStatusOf([])).toBe("passed");
+		expect(recordStatusOf(of("passed", "skipped"))).toBe("not_run");
+		expect(recordStatusOf([])).toBe("failed");
 		expect(runnerExitCodeOf("not_run")).toBe(3);
 		expect(runnerExitCodeOf("failed")).toBe(1);
 		expect(runnerExitCodeOf("passed")).toBe(0);

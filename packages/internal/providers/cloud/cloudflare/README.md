@@ -400,6 +400,9 @@ and deep freezing all apply. On the resolver side the parse boundaries are
 returns **derived types** — `SlotBinding`, `ResolveOutcome`,
 `CloudflareYardCatalog` — never a partially-valid object, and every refusal
 carries a `code` rather than a message to match on.
+Fields of a parsed Cloudflare response are read as own properties only, so a
+key named `constructor` or `toString` is absent rather than an `Object.prototype`
+member.
 
 ## Event architecture
 
