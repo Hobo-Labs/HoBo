@@ -1,0 +1,6 @@
+import { spawnSync } from "node:child_process";
+
+export function install(url: string, zip: string, dir: string): void {
+	spawnSync("curl", ["-fsSL", "-o", zip, url]);
+	spawnSync("unzip", ["-o", zip, "-d", dir]);
+}

@@ -246,7 +246,7 @@ export function buildServiceImage(input: {
 		rmSync(layoutDir, { recursive: true, force: true });
 		throw error;
 	} finally {
-		spawnSync("docker", ["image", "rm", "--force", candidate], {
+		spawnSync("docker", ["image", "rm", "--force", "--", candidate], {
 			stdio: "ignore",
 		});
 	}

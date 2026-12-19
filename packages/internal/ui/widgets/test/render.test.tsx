@@ -2,7 +2,11 @@
 import { Renderer } from "@openuidev/react-lang";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { createWidgetLibrary, parseWidgetView } from "../src/index.js";
+import {
+	createWidgetLibrary,
+	parseWidgetView,
+	WidgetDataProvider,
+} from "../src/index.js";
 
 afterEach(cleanup);
 
@@ -65,4 +69,46 @@ drift = ToolAction("check-drift", "Compare the deployed Bindle with its declared
 			.getByRole("button", { name: "Check drift" })
 			.hasAttribute("disabled"),
 	).toBe(true);
+});
+
+it("updates widgets and actions in place when the provided data changes", () => {
+	const library = createWidgetLibrary();
+	const program = `root = Dashboard("Release watch", [releases], [drift])
+releases = Widget("releases", "table", "monitoring-releases", "Deployments")
+drift = ToolAction("check-drift", "Compare the deployed Bindle with its declared state.", "Check drift", "drift")`;
+	const requested: string[] = [];
+	const { rerender } = render(
+		<WidgetDataProvider views={new Map()}>
+			<Renderer library={library} response={program} />
+		</WidgetDataProvider>,
+	);
+	const title = screen.getByRole("heading", { name: "Release watch" });
+	expect(screen.getByText("Loading")).toBeTruthy();
+	expect(
+		screen
+			.getByRole("button", { name: "Check drift" })
+			.hasAttribute("disabled"),
+	).toBe(true);
+	rerender(
+		<WidgetDataProvider
+			views={
+				new Map([
+					[
+						"releases",
+						parseWidgetView({
+							observedAtMs: 0,
+							items: [{ label: "api 1.4.2" }],
+						}),
+					],
+				])
+			}
+			onAction={(action) => requested.push(action.tool)}
+		>
+			<Renderer library={library} response={program} />
+		</WidgetDataProvider>,
+	);
+	expect(screen.getByText("api 1.4.2")).toBeTruthy();
+	expect(screen.getByRole("heading", { name: "Release watch" })).toBe(title);
+	fireEvent.click(screen.getByRole("button", { name: "Check drift" }));
+	expect(requested).toEqual(["drift"]);
 });
