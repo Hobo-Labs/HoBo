@@ -1577,3 +1577,11 @@ effect. A reconnect requires a fresh write decision. Keep the destination
 receipt keyed by task digest and epoch. A process suppresses duplicate
 admissions through the original lease, including a lost acknowledgement.
 After failure, reconcile durable receipts and resume with a fresh epoch.
+
+## Boundary mock matching
+
+`isSubsetMatch` compares a recorded boundary example with a call by reading
+only the call's own members, so an example key such as `__proto__` or
+`constructor` never matches an `Object.prototype` member. For the same
+reason, training metadata is sorted from its own entries and declared
+grounding inputs are collected into a null-prototype record.

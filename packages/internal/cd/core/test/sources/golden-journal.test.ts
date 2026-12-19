@@ -4,6 +4,7 @@
 // never an edit here.
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonObject } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ArtifactKind,
@@ -342,7 +343,10 @@ async function resolutions(requireProvenance = false) {
 				{
 					id: "index",
 					authenticate(headers, _query, _body, secret) {
-						return secret.token === headers.get("authorization");
+						return constantTimeEqual(
+							secret.token,
+							headers.get("authorization") ?? undefined,
+						);
 					},
 					keys() {
 						return [urlKey(INDEX) ?? ""];

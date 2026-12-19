@@ -331,7 +331,7 @@ function optionalString(
 	key: string,
 ): string | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
@@ -340,7 +340,7 @@ function optionalBoolean(
 	key: string,
 ): boolean | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
@@ -349,7 +349,7 @@ function optionalInteger(
 	key: string,
 ): number | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -473,7 +473,7 @@ function observedEnvMarkers(record: JsonObject): JsonObject {
 
 function nestedRecord(record: JsonObject | undefined, key: string): JsonObject {
 	if (record === undefined) return {};
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonObject(value) ? value : {};
 }
 
@@ -2103,7 +2103,7 @@ function componentsOf(
 	spec: JsonObject,
 	kind: AppComponentKind,
 ): readonly JsonObject[] {
-	const list = spec[kind];
+	const list = Object.hasOwn(spec, kind) ? spec[kind] : undefined;
 	return Array.isArray(list) ? list.filter(isJsonObject) : [];
 }
 

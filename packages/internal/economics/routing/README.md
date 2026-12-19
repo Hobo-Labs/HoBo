@@ -410,6 +410,18 @@ EventResult instantiates the compiled event fold for the winner and an arbitrary
 
 EventPivot isolates one event for the invoice proof. At the marked position the full accumulator equals the prefix extended by that event. Each subsequent step preserves the same relation with the marked event applied last. All nine compiled and reference registers agree, including the hard budget check at zero probability. The projection operates on evaluated events of a fixed plan and leaves assignment order and diagnostic positions unchanged.
 
+FrontierRanks connects a reverse scan of dense array slots to the original sparse search ranks. Each splice preserves relative order, retains exactly the intended members and leaves the next lower slot unchanged. Appending the new rank preserves order and fits the declared visit limit. This supplies the ordered traversal used by the earliest minimum proof.
+
+ProjectionText connects the calculator decimal formatter and the route projection to the certificate reader. For any nonnegative coefficient at the emitted scale, the unique maximal zero suffix and optional point removal preserve the whole prefix and produce canonical digits. Padding recovers the exact coefficient and agrees with the plan divisor. The induction pairs the reader accumulator with successive native decimal quotients from the empty prefix to the last whole digit. It checks all five legal suffix lengths. This uses native base-ten BigInt conversion and the standard semantics of the two anchored replacements.
+
+BaselineRank follows the first choice through every appended mixed-radix digit. In an admitted network the first event is required, so its first demand supplies the first choice slot. Dividing the winning rank by the product of the remaining widths recovers the selected path index, including an omitted zero digit.
+
+BaselineProjection uses the emitted baseline rejection guard, path choice and projection predicates. Across every prefix of an admitted demand group it proves the first retained demand and path match the selected index and the completed group contains exactly one assignment. Witnesses include the first and last possible pick at maximum array length.
+
+DwellReplay binds the trace verifier and instantiates the emitted baseline choice at the last path of an arbitrary demand group. For any later scan state, reading one more snapshot and then its prefix recovers the same path and start time as the forward update. Empty histories, reset boundaries, skipped decisions, repeated assignments and external locks are covered.
+
+AdmissionReplay binds the independent network rejection scan to the nine emitted admission predicates. Prefix induction checks repeated identifiers, remaining probability, and the first failure. Integer majority by division agrees with the compiled doubled threshold even at the largest odd and even voter counts. The proof checks the nonempty identifier and positive quorum schema constraints.
+
 ## Ordering
 
 A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.

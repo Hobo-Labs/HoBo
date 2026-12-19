@@ -80,6 +80,7 @@ export {
 	type InProcessDeployment,
 } from "./lanes/in-process.js";
 export {
+	fetchFromTransport,
 	PACT_FIDELITY_KINDS,
 	type PactFidelityKind,
 	type PactFidelityViolation,
