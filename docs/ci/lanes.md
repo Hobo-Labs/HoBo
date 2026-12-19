@@ -769,6 +769,8 @@ Other local verification commands include the following.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
+`scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative imports, so a helper they start importing is copied too.
+
 
 The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate
 shares one checkout and dependency installation for the release-range secret scan, product
