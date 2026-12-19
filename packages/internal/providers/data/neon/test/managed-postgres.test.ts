@@ -386,15 +386,50 @@ describe("account-owned Neon PostgreSQL", () => {
 
 	it("serializes concurrent create attempts with different retry keys for one resource", async () => {
 		const f = fixture();
-		const resolver = createNeonManagedPostgresResolver(f.options);
+		const shared = f.options.journal;
+		const bothInspected = Promise.withResolvers<void>();
+		const firstClaimSettled = Promise.withResolvers<void>();
+		let createInspections = 0;
+		const isCreate = (mutationId: string) => mutationId.endsWith(":create");
+		const attemptJournal = (
+			claimsFirst: boolean,
+		): NeonManagedPostgresOptions["journal"] => ({
+			persistence: shared.persistence,
+			acknowledge: (mutationId, digest) =>
+				shared.acknowledge(mutationId, digest),
+			uncertain: (mutationId, digest) => shared.uncertain(mutationId, digest),
+			async inspect(input) {
+				const prior = await shared.inspect(input);
+				if (isCreate(input.mutationId) && ++createInspections === 2)
+					bothInspected.resolve();
+				return prior;
+			},
+			async claim(input) {
+				if (!isCreate(input.mutationId)) return shared.claim(input);
+				await bothInspected.promise;
+				if (!claimsFirst) await firstClaimSettled.promise;
+				try {
+					return await shared.claim(input);
+				} finally {
+					if (claimsFirst) firstClaimSettled.resolve();
+				}
+			},
+		});
 		const changed = {
 			...request,
 			desired: { ...request.desired, idempotencyKey: "different-attempt" },
 		};
 		const results = await Promise.allSettled([
-			resolver.reconcile(request, f.transport),
-			resolver.reconcile(changed, f.transport),
+			createNeonManagedPostgresResolver({
+				...f.options,
+				journal: attemptJournal(true),
+			}).reconcile(request, f.transport),
+			createNeonManagedPostgresResolver({
+				...f.options,
+				journal: attemptJournal(false),
+			}).reconcile(changed, f.transport),
 		]);
+		expect(results[1]).toMatchObject({ status: "rejected" });
 		expect(
 			results.filter((result) => result.status === "fulfilled"),
 		).toHaveLength(1);
