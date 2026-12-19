@@ -98,7 +98,7 @@ If startup fails after opening listeners, the in-process lane closes them before
 reporting the failure. If that cleanup also fails, the harness reports the
 cleanup error and keeps the Bindle fenced until `destroy(bindle)()` successfully
 retries the cleanup.
-The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/SKILL.md)
+The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/)
 records its tests, bounded state models, assumptions, and verification commands,
 including checks that the exposed cleanup failure retains its retry path.
 
@@ -253,7 +253,7 @@ otherwise duplicate code without testing a service contract.
 | AWS resolvers | `@hobo/cloud-aws` has an opt-in [AWS Emulator lane](../../providers/cloud/aws/README.md#aws-emulator-lane) | Requires the local emulator; supported APIs are limited and a pass does not verify live IAM |
 | Vercel project resolver | `@hobo/cloud-vercel` uses [Vercel Labs' in-process emulator](../../providers/cloud/vercel/README.md#local-vercel-api-emulation) | Covers a project API subset, not deployed execution or all creation paths |
 | Azure ARM resolvers | `@hobo/cloud-azure` tests inject a stateful fake `HttpTransport` | Models selected ARM interactions, not a complete Azure emulator or live provider |
-| External HTTP provider | `@hobo/testing-contract-harness` `createMockProviderFromPact`; `@hobo/testing-core` `pactBackedTransport` for stateful sequences | Hand-authored or unverified Pact expectations are not evidence about the live provider |
+| External HTTP provider | `@hobo/testing-contract-harness` `createMockProviderFromPact`; `@hobo/testing-core` `pactBackedTransport` for stateful sequences; it serves a recorded text body (XML, base64) verbatim with only the recorded headers and a recorded JSON value as `application/json`; `fetchFromTransport` adapts a world to `fetch` and serves a recorded 204, 205 or 304 with no body | Hand-authored or unverified Pact expectations are not evidence about the live provider |
 | Other resource kinds | Provider-specific doubles and external emulators where available | The application harness currently exposes only placeholders for those kinds |
 
 ### Resource catalog coverage

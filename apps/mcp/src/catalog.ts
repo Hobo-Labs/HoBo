@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
-	Observation,
+	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
 import type { AuthContext } from "./auth.js";
@@ -65,7 +65,7 @@ export function createGovernanceProjections<P extends Pack>(
 		measures,
 	} = host;
 	function fact(
-		state: Observation["state"],
+		state: ObservationRow["state"],
 		ref: string,
 		at = observedAtMs,
 		amount?: number,
@@ -118,7 +118,7 @@ export function createGovernanceProjections<P extends Pack>(
 							]),
 						)
 						.digest("hex");
-					const row: Observation = { seq, state, observedAtMs, evidence };
+					const row: ObservationRow = { seq, state, observedAtMs, evidence };
 					if (amount !== undefined) row.amount = amount;
 					return row;
 				});

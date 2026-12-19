@@ -115,10 +115,10 @@ describe("release sparse cone requirements", () => {
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",
 		);
-		const cone = parseJobHoboCheckoutSparsePaths(
-			parseReleaseJobBlock(workflow, "release-oci-build-mcp"),
-			"release-oci-build-mcp",
-		);
+		const block = parseReleaseJobBlock(workflow, "release-oci-build-cli");
+		expect(block).toContain("build-release-oci-image.mts hobo-mcp");
+		expect(block).toContain("sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}");
+		const cone = parseWorkflowEnvMultiline(workflow, "RELEASE_SPARSE_PATHS");
 		const hosted = readFileSync(
 			join(root, ".github/actions/ci-runner-preflight/hosted-toolchain.sh"),
 			"utf8",
@@ -372,21 +372,21 @@ describe("release-hobo affected image job", () => {
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});
 
-	it("nbgv and scheduled qualification share the release dependencies", () => {
-		const block = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+	it("scheduled qualification installs the release dependencies before its tests", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-qualify");
 		expect(block.indexOf("pnpm run pins:fetch ts-autocode")).toBeLessThan(
 			block.indexOf(DEPS_LAYER_ACTION),
 		);
 		expect(block.indexOf(DEPS_LAYER_ACTION)).toBeLessThan(
 			block.indexOf("pnpm run test:unit"),
 		);
-		expect(block.indexOf("pnpm run test:unit")).toBeLessThan(
-			block.indexOf("scripts/release/compute-release-version.mts"),
-		);
+		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		expect(gate).not.toContain(DEPS_LAYER_ACTION);
+		expect(gate).not.toContain("pnpm run test:unit");
 	});
 
 	it("reuses the Fabric deps layer instead of always installing", () => {
-		for (const job of ["release-main-train-gate", "release-hobo-cli"]) {
+		for (const job of ["release-qualify", "release-hobo-cli"]) {
 			const block = parseReleaseJobBlock(hoboWorkflow, job);
 			expect(block).toMatch(
 				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,
@@ -428,7 +428,9 @@ describe("release workflow shell lint diff base", () => {
 	);
 
 	it("release contract lint uses HEAD^1 for the tested merge revision", () => {
-		expect(lane).toContain("pnpm run lint:shell:changed -- --base=HEAD^1");
+		expect(lane).toContain(
+			'pnpm run lint:shell:changed -- --base="${PR_STACK_BASE:-HEAD^1}"',
+		);
 		expect(lane).not.toMatch(/lint:shell:changed[^\n]*--base=origin\/main/);
 	});
 });

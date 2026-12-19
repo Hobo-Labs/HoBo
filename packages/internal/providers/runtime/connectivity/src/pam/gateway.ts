@@ -59,6 +59,10 @@ export type PrivilegedAccessGatewayHandle = PrivilegedAccessGateway & {
 	handoffSession(sessionId: string): SessionHandle;
 };
 
+function elevatedSubjectSpiffeId(subject: string): string {
+	return subject.startsWith("spiffe://") ? subject : `spiffe://yard/${subject}`;
+}
+
 function parseTarget(
 	target: string | SessionTarget,
 	gatewayClass: IsolationClass,
@@ -121,6 +125,10 @@ export function createPrivilegedAccessGateway(
 	const now = options.now ?? (() => new Date().toISOString());
 	const sessions = new Map<string, SessionHandle & { remoteId?: string }>();
 	const targets = new Map<string, SessionTarget>();
+	const grants = new Map<
+		string,
+		Readonly<{ subject: string; ttlSeconds: number }>
+	>();
 	let running = false;
 	let ctx: StationContext | null = null;
 	let remote: RemoteTransport | null = null;
@@ -136,7 +144,9 @@ export function createPrivilegedAccessGateway(
 		});
 	}
 
-	async function requireElevated(req: SessionRequest): Promise<void> {
+	async function requireElevated(
+		req: Pick<SessionRequest, "subject" | "elevatedToken">,
+	): Promise<void> {
 		const needs =
 			capabilityRequired.has(options.isolationClass) ||
 			options.isolationClass === "production";
@@ -160,6 +170,12 @@ export function createPrivilegedAccessGateway(
 			throw Object.assign(
 				new Error(`elevated capability invalid: ${verified.reason}`),
 				{ code: verified.code },
+			);
+		}
+		if (verified.tokenClaims.sub !== elevatedSubjectSpiffeId(req.subject)) {
+			throw Object.assign(
+				new Error("elevated capability was granted to another subject"),
+				{ code: "elevated-subject-mismatch" },
 			);
 		}
 	}
@@ -202,6 +218,7 @@ export function createPrivilegedAccessGateway(
 				);
 			}
 			sessions.delete(sessionId);
+			grants.delete(sessionId);
 			return session;
 		},
 		registerTarget(target) {
@@ -248,7 +265,7 @@ export function createPrivilegedAccessGateway(
 					stationId: ctx?.stationId ?? "unknown",
 					tenant: ctx?.tenant ?? "unknown",
 					sessionId: id,
-					subject: session.sessionId,
+					subject: grants.get(id)?.subject ?? "unknown",
 					target: session.targetId,
 					isolationClass: options.isolationClass,
 					kind: options.kind,
@@ -257,6 +274,7 @@ export function createPrivilegedAccessGateway(
 				});
 			}
 			sessions.clear();
+			grants.clear();
 			if (ctx) {
 				await sink.append({
 					type: "pam.GatewayStopped",
@@ -382,6 +400,10 @@ export function createPrivilegedAccessGateway(
 			}
 
 			sessions.set(sessionId, handle);
+			grants.set(
+				sessionId,
+				Object.freeze({ subject: req.subject, ttlSeconds: ttl }),
+			);
 			await sink.append({
 				type: "pam.SessionStarted",
 				time: now(),
@@ -397,20 +419,33 @@ export function createPrivilegedAccessGateway(
 			});
 			return handle;
 		},
-		async renewSession(sessionId, ttlSeconds = 900) {
+		async renewSession(sessionId, renewal) {
 			if (!running || !ctx) {
 				throw Object.assign(new Error("PAM gateway not started"), {
 					code: "pam-not-running",
 				});
 			}
 			const prev = sessions.get(sessionId);
-			if (!prev) {
+			const grant = grants.get(sessionId);
+			if (!prev || !grant) {
 				throw Object.assign(new Error("session not found"), {
 					code: "session-missing",
 				});
 			}
+			if (renewal.subject !== grant.subject) {
+				throw Object.assign(
+					new Error("session was brokered for another subject"),
+					{ code: "session-subject-mismatch" },
+				);
+			}
+			await requireElevated(renewal);
+			const ttlSeconds = Math.min(
+				renewal.ttlSeconds ?? grant.ttlSeconds,
+				grant.ttlSeconds,
+			);
+			const [localToken, ...binding] = prev.sessionToken.split("~");
 			const verified = verifySessionToken({
-				token: prev.sessionToken.split("~")[0] ?? prev.sessionToken,
+				token: localToken ?? prev.sessionToken,
 				keys,
 			});
 			if (!verified.ok) {
@@ -436,7 +471,7 @@ export function createPrivilegedAccessGateway(
 				expiresAt: new Date(
 					Date.parse(now()) + ttlSeconds * 1000,
 				).toISOString(),
-				sessionToken: renewedMint.token,
+				sessionToken: [renewedMint.token, ...binding].join("~"),
 				credentialRef: renewedMint.credentialRef,
 			});
 			sessions.set(sessionId, handle);
@@ -461,6 +496,7 @@ export function createPrivilegedAccessGateway(
 				await remote.revokeSession(prev.remoteId).catch(() => {});
 			}
 			sessions.delete(sessionId);
+			grants.delete(sessionId);
 			const verified = verifySessionToken({
 				token: prev.sessionToken.split("~")[0] ?? prev.sessionToken,
 				keys,

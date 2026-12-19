@@ -146,7 +146,7 @@ describe("doctor assistance and repair", () => {
 
 describe("verb-scoped flags", () => {
 	const scoped = [
-		{ flag: "--token", value: true, verbs: ["claim"] },
+		{ flag: "--token-file", value: true, verbs: ["claim"] },
 		{ flag: "--anonymous", value: false, verbs: ["up"] },
 		{ flag: "--temporary", value: false, verbs: ["up"] },
 		{ flag: "--init", value: false, verbs: ["broker"] },
@@ -189,8 +189,28 @@ describe("verb-scoped flags", () => {
 	});
 
 	it("refuses a scoped flag written before its verb", () => {
-		expect(() => parse(["--token", "abc", "claim"])).toThrow(UsageError);
-		expect(() => parse(["claim", "--token", "abc"])).not.toThrow();
+		expect(() => parse(["--token-file", "t", "claim"])).toThrow(UsageError);
+		expect(() => parse(["claim", "--token-file", "t"])).not.toThrow();
+	});
+
+	it("refuses a claim token on the command line", () => {
+		expect(() => parse(["claim", "acme", "--token", "secret"])).toThrow(
+			/never goes on a command line/u,
+		);
+		expect(() => parse(["claim", "acme", "--token", "secret"])).not.toThrow(
+			/secret/u,
+		);
+	});
+
+	it("reads the claim token from a file or standard input", () => {
+		expect(
+			parse(["claim", "acme", "--token-file", "claim.token"]).flags,
+		).toMatchObject({
+			tokenFile: "claim.token",
+		});
+		expect(parse(["claim", "acme", "--token-file", "-"]).flags).toMatchObject({
+			tokenFile: "-",
+		});
 	});
 
 	it("refuses a scoped flag with no verb at all", () => {
