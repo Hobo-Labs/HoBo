@@ -1715,7 +1715,7 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal, oldest request first. |
+| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
 | `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
 
 A journal that cannot be opened makes the read fail. It never answers as
