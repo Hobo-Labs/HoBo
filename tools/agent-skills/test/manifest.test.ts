@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,11 +14,8 @@ import {
 	SkillParseError,
 } from "../src/index.js";
 
-const REPO_ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../..",
-);
-const REPO_SKILLS_ROOT = path.join(REPO_ROOT, ".agents/skills");
+const REPO_ROOT = repoRoot(import.meta.url);
+const REPO_SKILLS_ROOT = repoPath(import.meta.url, ".agents/skills");
 
 const scratches: string[] = [];
 afterEach(async () => {

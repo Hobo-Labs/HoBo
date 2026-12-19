@@ -1,0 +1,118 @@
+{
+	"consumer": {
+		"name": "HoboCloudflareCloudNativeHost"
+	},
+	"provider": {
+		"name": "CloudflareUserApiTokensApi"
+	},
+	"interactions": [
+		{
+			"description": "verify an active API token",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/user/tokens/verify",
+				"headers": {
+					"authorization": "Bearer tok-active-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "ed17574386854bf78a67040be0a770b0",
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "verify a disabled API token",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/user/tokens/verify",
+				"headers": {
+					"authorization": "Bearer tok-disabled-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "9a7806061c88ada191ed06f989cc3dac",
+						"status": "disabled"
+					}
+				}
+			}
+		},
+		{
+			"description": "verify an expired API token",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/user/tokens/verify",
+				"headers": {
+					"authorization": "Bearer tok-expired-0001"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "3f4e6b5c2a1d4e8f9b0c7a6d5e4f3a2b",
+						"status": "expired",
+						"expires_on": "2026-01-01T00:00:00Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "verify an invalid API token",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/user/tokens/verify",
+				"headers": {
+					"authorization": "Bearer tok-invalid-0001"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 1000,
+							"message": "Invalid API Token"
+						}
+					],
+					"messages": [],
+					"result": null
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

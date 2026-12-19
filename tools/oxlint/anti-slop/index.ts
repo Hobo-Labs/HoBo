@@ -11,6 +11,7 @@ import { noReflectGetRule } from "./rules/no-reflect-get.ts";
 import { noRuntimeTypeofRule } from "./rules/no-runtime-typeof.ts";
 import { noSecretArgvRule } from "./rules/no-secret-argv.ts";
 import { noForbiddenTermInSymbolNamesRule } from "./rules/no-shape-in-symbol-names.ts";
+import { noUncheckedArchiveJoinRule } from "./rules/no-unchecked-archive-join.ts";
 import { noUnknownParametersRule } from "./rules/no-unknown-parameters.ts";
 import { noUnknownReturnsRule } from "./rules/no-unknown-returns.ts";
 import { noUnknownTypeAliasesRule } from "./rules/no-unknown-type-aliases.ts";
@@ -37,6 +38,7 @@ const antiSlopPlugin = eslintCompatPlugin({
 		"no-unsafe-dictionary-type": noUnsafeDictionaryTypeRule,
 		"no-untrusted-record-member-access": noUntrustedRecordMemberAccessRule,
 		"no-shape-in-symbol-names": noForbiddenTermInSymbolNamesRule,
+		"no-unchecked-archive-join": noUncheckedArchiveJoinRule,
 		"no-unknown-parameters": noUnknownParametersRule,
 		"no-unknown-returns": noUnknownReturnsRule,
 		"no-unknown-type-aliases": noUnknownTypeAliasesRule,

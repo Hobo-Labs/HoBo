@@ -71,7 +71,6 @@ type StageInput = Readonly<{
 	freightId: string;
 	sha: string;
 	emit: (message: string) => void;
-	verifyUpload?: boolean;
 	removeOutput?: (directory: string) => void;
 	bundle?: Readonly<{ file: string; text: string }>;
 }>;
@@ -248,23 +247,24 @@ async function buildAndUpload(
 				message: `vercel ${args[0]} failed (exit ${result.code}) trying to ${what}:\n${lastLines(result.stderr || result.stdout)}`,
 			};
 	}
-	const staged = await findStagedBuild(
-		input.client,
-		input.project,
-		input.freightId,
-	);
+	if (!uploaded)
+		return {
+			ok: false,
+			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+			message:
+				"vercel deploy reported success but printed no deployment URL, so the staged build cannot be identified.",
+		};
+	const staged = await findUploadedBuild(input.client, input.project, uploaded);
 	if (staged === undefined)
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
-			message: `vercel deploy reported success, but project ${input.project} lists no production build with ${VERCEL_PREBUILT_META.freight}=${input.freightId}.`,
+			message: `vercel deploy reported ${uploaded}, but project ${input.project} lists no production build at that URL.`,
 		};
 	if (
-		input.verifyUpload &&
-		(staged.target !== "production" ||
-			staged.meta[VERCEL_PREBUILT_META.sha] !== sha ||
-			!uploaded ||
-			staged.url !== uploaded)
+		staged.target !== "production" ||
+		staged.meta[VERCEL_PREBUILT_META.freight] !== input.freightId ||
+		staged.meta[VERCEL_PREBUILT_META.sha] !== sha
 	)
 		return {
 			ok: false,
@@ -273,6 +273,19 @@ async function buildAndUpload(
 				"The staged relay build does not match the Vercel upload receipt.",
 		};
 	return { ok: true, deployment: staged };
+}
+
+async function findUploadedBuild(
+	client: VercelClient,
+	project: string,
+	url: string,
+): Promise<VercelProjectDeployment | undefined> {
+	const builds = await client.listProjectDeployments({
+		project,
+		target: "production",
+		limit: 100,
+	});
+	return builds.find((build) => build.url === url);
 }
 
 export async function findStagedBuild(

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types as utilTypes } from "node:util";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -27,6 +28,13 @@ import {
 	migrateRivetAsyncKv,
 } from "../src/rivet-kv-runtime.js";
 import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
+import {
+	actorFetch,
+	actorWorld,
+	KV_ACTOR_PACT,
+	KV_STORED_LIFECYCLE,
+	pinKvRequestIds,
+} from "./support/pact-actor-world.js";
 
 const timerHarness = vi.hoisted(() => {
 	vi.resetModules();
@@ -462,7 +470,9 @@ describe("Rivet actor-local async byte storage", () => {
 			actorKey: ["tenant", "app"],
 			semanticDigest: TEST_DIGEST,
 			verifyTransport: () => true,
-			fetch: async () => new Response(),
+			fetch: async () => {
+				throw new Error("a refused request must not reach the actor");
+			},
 		};
 		const key = ["tenant", "app"];
 		Object.defineProperty(actor, "authorize", {
@@ -731,7 +741,9 @@ describe("Rivet actor-local async byte storage", () => {
 				actorKey: ["tenant", "app"],
 				semanticDigest: TEST_DIGEST,
 				verifyTransport: () => true,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("a refused request must not reach the actor");
+				},
 			},
 			{ get: fail, getPrototypeOf: fail, getOwnPropertyDescriptor: fail },
 		);
@@ -1791,7 +1803,9 @@ describe("Rivet actor-local async byte storage", () => {
 			},
 			actorKey: ["tenant", "app"],
 			semanticDigest: TEST_DIGEST,
-			fetch: async () => new Response(),
+			fetch: async () => {
+				throw new Error("a refused request must not reach the actor");
+			},
 			verifyTransport: () => true,
 		};
 		const ownKeys = Reflect.ownKeys;
@@ -1881,7 +1895,9 @@ describe("Rivet actor-local async byte storage", () => {
 				actorId: "actor-1",
 				actorKey: ["tenant", "app"],
 				semanticDigest: TEST_DIGEST,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("a refused request must not reach the actor");
+				},
 				verifyTransport: (claim) => {
 					protectedClaim =
 						isFrozen(claim) &&
@@ -1912,7 +1928,7 @@ describe("Rivet actor-local async byte storage", () => {
 			},
 			fetch: async () => {
 				dispatched++;
-				return new Response();
+				throw new Error("a refused request must not reach the actor");
 			},
 		});
 		const original = globalThis.setTimeout;
@@ -2004,7 +2020,7 @@ describe("Rivet actor-local async byte storage", () => {
 				},
 				fetch: async () => {
 					dispatched++;
-					return new Response();
+					throw new Error("a refused request must not reach the actor");
 				},
 			});
 			const original = globalThis.setTimeout;
@@ -2630,7 +2646,9 @@ describe("Rivet actor-local async byte storage", () => {
 				decisions++;
 				return false;
 			},
-			fetch: async () => new Response(),
+			fetch: async () => {
+				throw new Error("a refused request must not reach the actor");
+			},
 		});
 		try {
 			Object.defineProperty(AbortController.prototype, "signal", {
@@ -2652,6 +2670,8 @@ describe("Rivet actor-local async byte storage", () => {
 	});
 
 	it("does not expose its private deadline signal to the transport", async () => {
+		pinKvRequestIds();
+		const fetchFromPact = actorFetch(actorWorld(KV_ACTOR_PACT));
 		let traps = 0;
 		const client = createRivetAsyncKvClient({
 			actorName: "store",
@@ -2659,7 +2679,7 @@ describe("Rivet actor-local async byte storage", () => {
 			actorKey: ["tenant", "app"],
 			semanticDigest: TEST_DIGEST,
 			verifyTransport: () => true,
-			fetch: async (_path, init) => {
+			fetch: async (path, init) => {
 				if (!init.signal) throw new Error("missing transport signal");
 				for (const field of [
 					"aborted",
@@ -2673,14 +2693,7 @@ describe("Rivet actor-local async byte storage", () => {
 							throw new Error("transport signal accessor");
 						},
 					});
-				const headers = new Headers(init.headers);
-				return Response.json({
-					requestId: headers.get("x-hobo-kv-request-id"),
-					fingerprint: headers.get("x-hobo-kv-fingerprint"),
-					operation: "get",
-					semanticDigest: TEST_DIGEST,
-					value: null,
-				});
+				return await fetchFromPact(path, init);
 			},
 		});
 		expect(await client.get("k")).toEqual({ status: "ok", value: undefined });
@@ -2982,7 +2995,7 @@ describe("Rivet actor-local async byte storage", () => {
 					},
 					fetch: async () => {
 						dispatched++;
-						return new Response();
+						throw new Error("a refused request must not reach the actor");
 					},
 				});
 				for (let index = 0; index < 128; index++) {
@@ -3097,7 +3110,7 @@ describe("Rivet actor-local async byte storage", () => {
 				}),
 			fetch: async () => {
 				started++;
-				return new Response();
+				throw new Error("a refused request must not reach the actor");
 			},
 		});
 		const result = client.set("k", Uint8Array.of(1));
@@ -3201,7 +3214,7 @@ describe("Rivet actor-local async byte storage", () => {
 			verifyTransport: blockPastDeadline,
 			fetch: async () => {
 				dispatched++;
-				return new Response();
+				throw new Error("a refused request must not reach the actor");
 			},
 		});
 		expect(await client.set("late-client", Uint8Array.of(1))).toEqual({
@@ -4191,7 +4204,7 @@ describe("Rivet actor-local async byte storage", () => {
 				},
 				fetch: async () => {
 					dispatches++;
-					return new Response();
+					throw new Error("a refused request must not reach the actor");
 				},
 			});
 			for (let index = 0; index < 65; index++) {
@@ -4366,5 +4379,67 @@ describe("Rivet actor-local async byte storage", () => {
 			status: "ok",
 			value: Uint8Array.of(2),
 		});
+	});
+});
+
+describe("Rivet async key-value client against the actor HTTP pact", () => {
+	const transportFor = (world: PactWorld) => ({
+		actorName: "store",
+		actorId: "actor-1",
+		actorKey: ["tenant", "app"],
+		semanticDigest: TEST_DIGEST,
+		verifyTransport: () => true,
+		fetch: actorFetch(world),
+	});
+
+	it("round-trips get, exists, set and delete through the recorded actor routes", async () => {
+		pinKvRequestIds();
+		const world = actorWorld(KV_ACTOR_PACT, KV_STORED_LIFECYCLE);
+		const client = createRivetAsyncKvClient(transportFor(world));
+		expect(await client.get("k")).toEqual({ status: "ok", value: undefined });
+		expect(await client.exists("k")).toEqual({ status: "ok", value: false });
+		expect(await client.set("k", Uint8Array.of(1))).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+		expect(world.state()).toBe("stored");
+		expect(await client.get("k")).toEqual({
+			status: "ok",
+			value: Uint8Array.of(1),
+		});
+		expect(await client.exists("k")).toEqual({ status: "ok", value: true });
+		expect(await client.delete("k")).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+		expect(world.state()).toBe("absent");
+		expect(world.calls.map((call) => call.path)).toEqual([
+			"/get",
+			"/exists",
+			"/set",
+			"/get",
+			"/exists",
+			"/delete",
+		]);
+	});
+
+	it("reports the actor's recorded operation refusal as a denial", async () => {
+		pinKvRequestIds();
+		const client = createRivetAsyncKvClient(
+			transportFor(actorWorld(KV_ACTOR_PACT)),
+		);
+		expect(await client.set("private", Uint8Array.of(1))).toEqual({
+			status: "denied",
+			code: "forbidden",
+		});
+	});
+
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(KV_ACTOR_PACT);
+		const client = createRivetAsyncKvClient(transportFor(world));
+		expect((await client.get("k")).status).toBe("unknown");
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "header-mismatch", path: "/get" }),
+		]);
 	});
 });
