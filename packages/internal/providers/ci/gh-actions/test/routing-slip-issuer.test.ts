@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -29,8 +29,7 @@ import {
 import { runnerRoutingLabels } from "../src/runner-routing.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
-const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
-const POLICY = readBoxRoutingPolicy(root).policy;
+const POLICY = readBoxRoutingPolicy(repoRoot(import.meta.url)).policy;
 const LABELS = runnerRoutingLabels(POLICY);
 const NOW = Date.parse("2026-11-13T16:00:00.000Z");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -503,12 +502,16 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 			await slips.tick();
 		}
 		const times = api.commits().map((call) => call.atMs);
-		for (const at of times) {
+		for (const commitMs of times) {
 			expect(
-				times.filter((other) => other >= at && other < at + 60_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 60_000,
+				).length,
 			).toBeLessThanOrEqual(20);
 			expect(
-				times.filter((other) => other >= at && other < at + 3_600_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 3_600_000,
+				).length,
 			).toBeLessThanOrEqual(300);
 		}
 		expect(times.length).toBeGreaterThan(300);

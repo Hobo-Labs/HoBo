@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * What an operator demands before a provider adapter may be selected.
  *
@@ -119,9 +120,7 @@ export function parseTrustRequirement(
 		allowSponsor: input.allowSponsor ?? false,
 		allowPack: input.allowPack ?? true,
 		allowBridge: input.allowBridge ?? false,
-		requiredChecks: [...new Set(requiredChecks)].sort((a, b) =>
-			a.localeCompare(b),
-		),
+		requiredChecks: [...new Set(requiredChecks)].sort(compareCodeUnits),
 		// The brand is a type-level witness that this value passed the parser.
 	};
 	return parsed as TrustRequirement;

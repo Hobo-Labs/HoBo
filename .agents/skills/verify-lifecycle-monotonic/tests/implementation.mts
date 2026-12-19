@@ -1,9 +1,12 @@
 import { strict as assert } from 'node:assert';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const stationsRoot = process.env.LIFECYCLE_STATIONS_SOURCE_ROOT ?? path.resolve('packages/internal/core/stations/src');
 const mcpRoot = process.env.LIFECYCLE_MCP_SOURCE_ROOT ?? path.resolve('apps/mcp/src');
+const managementRoot = process.env.LIFECYCLE_MANAGEMENT_SOURCE_ROOT ?? path.resolve('packages/internal/core/management/src');
 const load = (root: string, file: string) => import(pathToFileURL(path.join(root, file)).href);
 const { StationService, foldStationEvents } = await load(stationsRoot, 'station-service.ts');
 const { STATION_EVENTS } = await load(stationsRoot, 'events.ts');
@@ -104,3 +107,42 @@ async function captureEndedMidDelivery(ending: 'end' | 'expire') {
 
 await captureEndedMidDelivery('end');
 await captureEndedMidDelivery('expire');
+
+const connections = await load(managementRoot, 'connection-ops.ts');
+const { createManagementContext } = await load(managementRoot, 'context.ts');
+{
+  const hoboHome = mkdtempSync(path.join(os.tmpdir(), 'hobo-lifecycle-connections-'));
+  try {
+    let tick = 0;
+    const ctx = createManagementContext({ hoboHome, now: () => new Date(Date.UTC(2026, 11, 19, 0, 0, tick++)).toISOString() });
+    assert.equal(connections.connectionCreate(ctx, { provider: 'github', alias: 'work', stationId: 'station:lifecycle' }).ok, true);
+    assert.equal(connections.connectionAuthorize(ctx, { idOrAlias: 'work' }).ok, true);
+    const actor = { kind: 'user', id: 'user:local' };
+    let first = true;
+    assert.throws(() => ctx.updateConnections('local', (service: { rotate: (input: object) => unknown }) => {
+      if (first) { first = false; assert.equal(connections.connectionRevoke(ctx, { idOrAlias: 'work' }).ok, true); }
+      return service.rotate({ idOrAlias: 'work', actor });
+    }), /revoked/, 'a rotation read before a concurrent revoke must not commit');
+    assert.equal(ctx.loadConnectionService('local').get('work').status, 'revoked', 'TerminalAbsorbing: the concurrent revoke survives');
+    console.log('PASS: TerminalAbsorbing — a revoke committed during a rotation survives');
+    const journal = path.join(hoboHome, 'connections', 'events.jsonl');
+    const lines = readFileSync(journal, 'utf8').split('\n').filter(Boolean);
+    const seqs = lines.map((line) => JSON.parse(line).seq);
+    assert.equal(new Set(seqs).size, seqs.length, 'SeqUnique: every committed line has its own seq');
+    const fresh = mkdtempSync(path.join(os.tmpdir(), 'hobo-lifecycle-connections-'));
+    try {
+      const other = createManagementContext({ hoboHome: fresh, now: () => new Date(Date.UTC(2026, 11, 19, 0, 0, tick++)).toISOString() });
+      connections.connectionCreate(other, { provider: 'github', alias: 'work', stationId: 'station:lifecycle' });
+      connections.connectionAuthorize(other, { idOrAlias: 'work' });
+      connections.connectionRotate(other, { idOrAlias: 'work' });
+      const rotatedLines = readFileSync(path.join(fresh, 'connections', 'events.jsonl'), 'utf8').split('\n').filter(Boolean);
+      const latest = other.loadConnectionService('local').get('work').credentialRef;
+      connections.connectionRotate(other, { idOrAlias: 'work' });
+      const newest = other.loadConnectionService('local').get('work').credentialRef;
+      assert.notEqual(newest, latest);
+      appendFileSync(path.join(fresh, 'connections', 'events.jsonl'), `${rotatedLines.at(-1)}\n`);
+      assert.equal(other.loadConnectionService('local').get('work').credentialRef, newest, 'VersionMonotonic: a redelivered rotation must not restore an older credential');
+      console.log('PASS: VersionMonotonic — a redelivered rotation keeps the newest credential');
+    } finally { rmSync(fresh, { recursive: true, force: true }); }
+  } finally { rmSync(hoboHome, { recursive: true, force: true }); }
+}

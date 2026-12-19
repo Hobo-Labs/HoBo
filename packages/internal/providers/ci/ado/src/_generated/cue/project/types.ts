@@ -49,14 +49,13 @@ status: ("succeeded" | "failed" | "cancelled" | "timed_out" | "uncertain" | "blo
 stepCount: number
 }
 export interface AdoLiveTarget {
-authentication: ("pat" | "bearer")
+credentialRef: string
 organizationUrl: string
 pipelineId: number
 project: string
 refName: string
 sourceVersion: string
 timeoutSeconds: number
-tokenEnv: EnvironmentName
 }
 export interface AdoLiveResult {
 /**
