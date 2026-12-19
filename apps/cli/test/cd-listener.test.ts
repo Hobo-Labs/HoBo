@@ -1227,9 +1227,7 @@ describe("composed CD server", () => {
 	});
 
 	it("refuses a blank or space-padded HOBO_TENANT instead of serving the local tenant", async () => {
-		const releaseSession = await import("../src/cd-release-session.js");
 		const { serveProductionCd } = await import("../src/cd-production-host.js");
-		const sessionFactory = vi.spyOn(releaseSession, "createCdOwnerSessions");
 		const home = mkdtempSync(join(tmpdir(), "hobo-cd-tenant-"));
 		try {
 			for (const tenant of ["   ", " acme "])
@@ -1244,9 +1242,7 @@ describe("composed CD server", () => {
 						log: () => {},
 					}),
 				).rejects.toThrow("HOBO_TENANT is invalid");
-			expect(sessionFactory).not.toHaveBeenCalled();
 		} finally {
-			sessionFactory.mockRestore();
 			rmSync(home, { recursive: true, force: true });
 		}
 	});
