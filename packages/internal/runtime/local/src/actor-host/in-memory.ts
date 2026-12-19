@@ -6,6 +6,7 @@ import type {
 } from "@hobo/core";
 import { isJsonObject, isJsonString, type JsonValue } from "@hobo/core/json";
 import { mustGet } from "@hobo/core/total-access";
+import { requireNonEmptyString } from "../queue-clock-store.js";
 
 export const ACTOR_HOST_RUNTIME_PORT_VERSION =
 	"hobo.actor-host-runtime-port/v1";
@@ -241,7 +242,7 @@ function createLeaseFacade(
 					`stale fence for ${record.key}: ${record.fenceToken.toString()}`,
 				);
 			}
-			if (record.expiresAtMs <= ctx.clock.nowMs()) {
+			if (record.released || record.expiresAtMs <= ctx.clock.nowMs()) {
 				throw new LeaseExpiredError(
 					`expired lease for ${record.key}: ${record.fenceToken.toString()}`,
 				);
@@ -311,13 +312,6 @@ function normalizeEvent(event: FoldEvent) {
 		...structuredClone(event),
 		type,
 	});
-}
-
-function requireNonEmptyString(value: JsonValue, fieldName: string): string {
-	if (!isJsonString(value) || value.length === 0) {
-		throw new TypeError(`${fieldName} must be a non-empty string`);
-	}
-	return value;
 }
 
 function requirePositiveInteger(value: number, fieldName: string) {

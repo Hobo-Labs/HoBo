@@ -53,90 +53,90 @@
     {
       "name": "PrismaOutputMode",
       "file": "provider_prisma_postgres.cue",
-      "line": 37,
+      "line": 33,
       "supported": true
     },
     {
       "name": "PrismaCreateDocument",
       "file": "provider_prisma_postgres.cue",
-      "line": 39,
+      "line": 35,
       "supported": true
     },
     {
       "name": "PrismaNonSecretEndpoint",
       "file": "provider_prisma_postgres.cue",
-      "line": 49,
+      "line": 45,
       "supported": true
     },
     {
       "name": "PrismaClaimAction",
       "file": "provider_prisma_postgres.cue",
-      "line": 56,
+      "line": 52,
       "supported": true
     },
     {
       "name": "PrismaAssociatedResourceRef",
       "file": "provider_prisma_postgres.cue",
-      "line": 65,
+      "line": 61,
       "supported": true
     },
     {
       "name": "PrismaClaimPlan",
       "file": "provider_prisma_postgres.cue",
-      "line": 82,
+      "line": 78,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "provider_prisma_postgres.cue:94:2"
+          "at": "provider_prisma_postgres.cue:90:2"
         }
       ]
     },
     {
       "name": "Ttl",
       "file": "provider_prisma_postgres.cue",
-      "line": 101,
+      "line": 97,
       "supported": true
     },
     {
       "name": "ArgvElement",
       "file": "provider_prisma_postgres.cue",
-      "line": 106,
+      "line": 102,
       "supported": true
     },
     {
       "name": "PrismaProvisionOperation",
       "file": "provider_prisma_postgres.cue",
-      "line": 108,
+      "line": 104,
       "supported": false,
       "unsupported": [
         {
           "construct": "call:list.Contains",
-          "at": "provider_prisma_postgres.cue:131:8"
+          "at": "provider_prisma_postgres.cue:127:8"
         }
       ]
     },
     {
       "name": "PrismaClaimSummary",
       "file": "provider_prisma_postgres.cue",
-      "line": 135,
+      "line": 131,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "provider_prisma_postgres.cue:145:2"
+          "at": "provider_prisma_postgres.cue:141:2"
         }
       ]
     },
     {
       "name": "PrismaProvisionReceipt",
       "file": "provider_prisma_postgres.cue",
-      "line": 150,
+      "line": 146,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "provider_prisma_postgres.cue:145:2",
+          "at": "provider_prisma_postgres.cue:141:2",
           "via": "#PrismaClaimSummary"
         }
       ]
@@ -144,7 +144,7 @@
     {
       "name": "PrismaProviderFact",
       "file": "provider_prisma_postgres.cue",
-      "line": 177,
+      "line": 173,
       "supported": true
     },
     {

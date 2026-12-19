@@ -24,7 +24,7 @@ const cue =
 	process.env.HOBO_CUE_BIN ||
 	fileURLToPath(
 		new URL(
-			`../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
+			`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
 			import.meta.url,
 		),
 	);
@@ -34,7 +34,7 @@ const schema = fileURLToPath(
 function wire(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(wire);
 	if (isJsonObject(value)) {
-		const result: Record<string, JsonValue> = {};
+		const result: Record<string, JsonValue> = Object.create(null);
 		for (const [key, entry] of Object.entries(value))
 			result[key.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)] =
 				wire(entry);

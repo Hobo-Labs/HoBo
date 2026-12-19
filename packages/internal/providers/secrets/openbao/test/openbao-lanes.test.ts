@@ -410,7 +410,11 @@ describe("listing versions from the server", () => {
 		// of the value when it does not. Asserting the id the put actually
 		// returned tests the relationship rather than pinning a literal that
 		// depends on which of those two branches the fixture took.
-		const { impl } = loggedIn(() => answer);
+		const { impl } = loggedIn((url) =>
+			url.includes("/metadata/")
+				? answer
+				: { ok: true, status: 200, body: { data: { version: 1 } } },
+		);
 		const port = live(impl);
 		const written = await port.put("db/password", "written-here");
 		expect(await port.listVersions("db/password")).toEqual([written.versionId]);
@@ -548,7 +552,7 @@ describe("the local station helper", () => {
 		expect(result.reason).toMatch(/transport failed/u);
 	});
 
-	it("degrades a put to the local store when the server is unreachable", async () => {
+	it("refuses a put when the server is unreachable", async () => {
 		// Every other live put failure (auth rejected, non-2xx) already fell
 		// through to the local versioned store; a transport throw used to escape
 		// `put` entirely instead. An unreachable server now takes the same
@@ -559,8 +563,10 @@ describe("the local station helper", () => {
 				HOBO_OPENBAO_ADDR: "http://127.0.0.1:1",
 			},
 		});
-		const written = await port.put("db/password", "seed-1");
-		expect(written.versionId).toBe("obv1");
+		await expect(port.put("db/password", "seed-1")).rejects.toThrow(
+			/openbao-transport-failed/u,
+		);
+		expect((await port.access("db/password")).status).toBe("denied");
 	});
 
 	it("addresses the server from HOBO_OPENBAO_ADDR", async () => {

@@ -10,7 +10,7 @@ import {
 	customEndpoint,
 	type Endpoints,
 	type Offer,
-	outputTokens,
+	outputLimit,
 	providers,
 } from "./catalog.js";
 
@@ -61,7 +61,11 @@ function usageCost(usage: JsonObject, route: Route) {
 	return { costCents, estimated, tokens };
 }
 function receipt(data: JsonObject, route: Route) {
-	const { model, choices, usage, content } = data;
+	const { model, choices, usage, content, stop_reason } = data;
+	if (route.tag === "anthropic" && stop_reason === "refusal")
+		throw new Error(
+			"Claude declined this question. Check usage, then reword it or choose another route.",
+		);
 	if (!isJsonString(model) || !isJsonObject(usage)) throw new Error(uncertain);
 	const valid = [
 		route.id,
@@ -98,7 +102,12 @@ function receipt(data: JsonObject, route: Route) {
 			: isJsonObject(choice) && isJsonObject(choice.message)
 				? choice.message.content
 				: undefined;
-	if (!isJsonString(answer) || !answer.trim()) throw new Error(uncertain);
+	if (!isJsonString(answer) || !answer.trim())
+		throw new Error(
+			route.tag === "anthropic" && stop_reason === "max_tokens"
+				? "Claude reached the token limit before answering. Check usage, then try a simpler question or another model."
+				: uncertain,
+		);
 	return {
 		tag: route.tag,
 		model: route.id,
@@ -132,7 +141,7 @@ export async function sendQuestion(
 		if (anthropic) {
 			if (federated) headers.set("Authorization", "Bearer " + key);
 			else headers.set("x-api-key", key);
-			headers.set("anthropic-version", "2023-06-01");
+			headers.set("anthropic-version", "2026-10-21");
 			if (!custom && globalThis.document)
 				headers.set("anthropic-dangerous-direct-browser-access", "true");
 		} else headers.set("Authorization", "Bearer " + key);
@@ -148,9 +157,10 @@ export async function sendQuestion(
 		body: JSON.stringify({
 			model: route.id,
 			messages: [{ role: "user", content: prompt }],
+			...(anthropic && !custom ? route.messagesFields : undefined),
 			...(source.tag === "openai" && !custom
-				? { max_completion_tokens: outputTokens }
-				: { max_tokens: outputTokens }),
+				? { max_completion_tokens: outputLimit(route) }
+				: { max_tokens: outputLimit(route) }),
 			provider:
 				source.tag === "openrouter"
 					? {
