@@ -1,4 +1,5 @@
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createRivetJobActor,
@@ -10,8 +11,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpJobApplication } from "../src/rivet-http-job.js";
 import { createRivetHttpJobMappers } from "../src/rivet-http-job-mapper.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";

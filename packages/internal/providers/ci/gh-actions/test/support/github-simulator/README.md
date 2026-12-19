@@ -30,6 +30,8 @@ All of it is reached through `github.fetch` under `github.baseUrl`. Every reques
 | Billing | `GET /users/{user}/settings/billing/usage` and `/organizations/{org}/settings/billing/usage`, filtered by `year`, `month` and `day` |
 | Runner service | whatever is mounted with `mountRunnerService` under `RUNNER_SERVICE_PATH`; 501 until something is |
 
+Every route above is pinned by the hand-authored pact [`github-simulator-rest.pact.json`](../../../contracts/github-simulator-rest.pact.json), written from GitHub's REST documentation and its OpenAPI description, plus `GET /repos/{owner}/{repo}/pulls/{pull_number}`, which the simulator always answers 404. [`pact-github-routes.ts`](../pact-github-routes.ts) maps each request to its documented route template, and every answer is the simulator's state laid over that route's documented body. A documented field the simulator does not model keeps the example's value, or `null`. The simulator fails closed. It refuses a route, query parameter or request field the pact does not record, and an answer carrying a field or status the pact does not record. It throws from `fetch`, lists the refusal in `fidelityViolations()` and throws from `requests()`, `jobs()`, `runners()`, `deliveries()` and `deliver()`. The package's `test/setup/github-simulator-fidelity.ts` also fails any test that leaves a refusal it never read. Webhook bodies are checked the same way against the documented `workflow_job` and `workflow_run` schemas, so a `workflow_run` webhook carries the documented lite repository, without `visibility` or `default_branch`. No provider has verified this pact.
+
 `simulatorTransport(github)` wraps it as the relay's `GithubTransport`, so code that takes a transport runs against it unchanged.
 
 ## Webhooks
@@ -57,6 +59,7 @@ These are simplifications. A test should not depend on them.
 - A skipped dependent sends only its `completed` webhook.
 - A run attempt completes when the last job it lists completes, so a test queues every job of a run before it finishes any.
 - Runner OS is always `linux`, and the RSA parameters in a JIT config are placeholders.
+- `rerun` and `rerun-failed-jobs` on a run that is still running, or has no failed job, answer 403, but GitHub documents only 201 for them, so the simulator refuses that answer as undocumented.
 - Release downloads are not served. The machine worker's `actions/runner` archive downloads are answered by the hand-authored pact [`github-runner-release.pact.json`](../../../contracts/github-runner-release.pact.json) through [`runner-release-pact.ts`](../runner-release-pact.ts). No provider has verified this pact.
 
 GitHub behaviour is taken from GitHub's REST and Actions documentation and the `actions/runner` source, read on 2026-11-17. The source files are named in `state.ts`, `rest.ts` and `jit-config.ts`.

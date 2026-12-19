@@ -5,13 +5,12 @@ import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
 import type { JobWitHost } from "@hobo/runtime-core/job-wit-host";
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { renderNamedBindleImports } from "../../../../runtime/wit/src/named-bindings.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import {
