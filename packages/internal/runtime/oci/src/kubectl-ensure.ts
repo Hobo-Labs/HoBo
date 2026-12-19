@@ -1,18 +1,37 @@
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export const PINNED_KUBECTL_VERSION = "1.31.0" as const;
+
+export const PINNED_KUBECTL_SHA256 = {
+	"linux/amd64":
+		"7c27adc64a84d1c0cc3dcf7bf4b6e916cc00f3f576a2dbac51b318d926032437",
+	"linux/arm64":
+		"f42832db7d77897514639c6df38214a6d8ae1262ee34943364ec1ffaee6c009c",
+	"darwin/amd64":
+		"fb6e07a69acc4e16885eda55b524c13b84bfbcf78cfac8d6c378d2bad321e105",
+	"darwin/arm64":
+		"b7472df17a885574ed7273947a8a274c156357db21b981208e8e109b9ed4022d",
+} as const satisfies Readonly<Record<string, string>>;
+
+function releaseDigestFor(
+	digests: Readonly<Record<string, string>>,
+	triple: string,
+): string | undefined {
+	return Object.hasOwn(digests, triple) ? digests[triple] : undefined;
+}
 
 export type KubectlBinary = Readonly<{
 	binPath: string;
@@ -79,10 +98,10 @@ export async function ensureKubectlBinary(
 		readonly env?: NodeJS.ProcessEnv;
 		readonly download?: boolean;
 		readonly emitProgress?: (message: string) => void;
+		readonly releaseSha256?: Readonly<Record<string, string>>;
 	} = { hoboHome: "" },
 ): Promise<KubectlBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome || env.HOBO_HOME || join(tmpdir(), "hobo");
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -94,6 +113,7 @@ export async function ensureKubectlBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome || resolveHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "kubectl");
 	const toolsProbe = tryKubectl(toolsPath);
 	if (toolsProbe) {
@@ -116,12 +136,15 @@ export async function ensureKubectlBinary(
 	}
 
 	const triple = platformTriple();
-	if (!triple.startsWith("linux/") && !triple.startsWith("darwin/")) {
+	const expectedSha256 = releaseDigestFor(
+		options.releaseSha256 ?? PINNED_KUBECTL_SHA256,
+		triple,
+	);
+	if (expectedSha256 === undefined) {
 		throw new Error(
 			`automatic kubectl download unsupported for ${triple}; install kubectl and set HOBO_KUBECTL_BIN`,
 		);
 	}
-
 	const version = PINNED_KUBECTL_VERSION;
 	const url = `https://dl.k8s.io/release/v${version}/bin/${triple}/kubectl`;
 	const staging = join(
@@ -143,10 +166,22 @@ export async function ensureKubectlBinary(
 		);
 	}
 
-	mkdirSync(toolsDir(hoboHome), { recursive: true });
-	writeFileSync(toolsPath, readFileSync(archivePath));
-	chmodSync(toolsPath, 0o755);
-	rmSync(staging, { recursive: true, force: true });
+	try {
+		const actualSha256 = createHash("sha256")
+			.update(readFileSync(archivePath))
+			.digest("hex");
+		if (actualSha256 !== expectedSha256) {
+			throw new Error(
+				`downloaded kubectl ${version} from ${url} has sha256 ${actualSha256}, expected pinned digest ${expectedSha256}`,
+			);
+		}
+		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
+		const installing = `${toolsPath}.${randomUUID()}.partial`;
+		writeFileSync(installing, readFileSync(archivePath), { mode: 0o755 });
+		renameSync(installing, toolsPath);
+	} finally {
+		rmSync(staging, { recursive: true, force: true });
+	}
 
 	const verified = tryKubectl(toolsPath);
 	if (!verified) {

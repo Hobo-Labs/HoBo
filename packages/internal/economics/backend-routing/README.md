@@ -70,7 +70,8 @@ budget cap; any other member is a candidate only below `switchBackBelow`
 the month. A move for preference alone needs a cheaper tier or month and
 waits out `minDwellMs`. No cap means no money. A member failing longer than
 `failoverAfterMs` is left for the best reachable one that is not past a stop
-or a cap. Unknown is never a reason to move.
+or a cap. Unknown is never a reason to move. Stored bytes are a level held
+now; every other unit is projected to the end of the month at its rate so far.
 
 `decideFleet` is the database fleet's policy: a planned switch only to a
 standby that is provably affordable with headroom, a failover to the freshest

@@ -217,11 +217,9 @@ function canonicalJson(value: JsonValue | undefined): string {
 	if (Array.isArray(value)) {
 		return `[${value.map((entry) => canonicalJson(entry)).join(",")}]`;
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
-	const record = value as JsonObject;
-	const keys = Object.keys(record).sort();
-	return `{${keys
-		.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+	return `{${Object.entries(value)
+		.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+		.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
 		.join(",")}}`;
 }
 
