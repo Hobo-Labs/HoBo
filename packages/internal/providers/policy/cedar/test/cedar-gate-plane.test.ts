@@ -32,6 +32,35 @@ function fetchReturning(
 }
 
 describe("createCedarGatePlane", () => {
+	it("names hyphenated kinds as Cedar entity types", () => {
+		const cedarRequest = buildCedarRequest({
+			request: {
+				...request,
+				resource: { kind: "iac-target-execution", id: 'x" || true' },
+			},
+			costQuota,
+		});
+		expect(cedarRequest.resource).toBe('IacTargetExecution::"x\\" || true"');
+	});
+
+	it("denies without calling the engine when a kind cannot be a Cedar type", async () => {
+		let called = false;
+		const plane = createCedarGatePlane({
+			endpoint: "https://cedar.test",
+			fetchFn: async () => {
+				called = true;
+				return { status: 200, json: async () => ({ decision: "Allow" }) };
+			},
+		});
+		const decision = await plane.evaluate({
+			request: { ...request, subject: { kind: "9lives", id: "u1" } },
+			costQuota,
+		});
+		expect(called).toBe(false);
+		expect(decision.effect).toBe("deny");
+		expect(decision.reasons[0]?.code).toBe("policy-request-invalid");
+	});
+
 	it("maps the Policy IR request onto Cedar entity literals", () => {
 		const cedarRequest = buildCedarRequest({ request, costQuota });
 		expect(cedarRequest.principal).toBe('User::"u1"');
