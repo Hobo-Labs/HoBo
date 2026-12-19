@@ -94,7 +94,10 @@ pnpm --filter @hobo/schema-tools run test
 
 Offline failure tests mock `fetch`; they never depend on a real CUE download
 failing on the host. Toolchain selection requires a successful version probe
-with the pinned CUE version.
+with the pinned CUE version. When no CUE is cached or on `PATH`, the release
+archive is downloaded through `fetchPinned` from `@hobo/core/fetch-pinned`
+against the sha256 that `mise.lock` pins for that archive
+(`pinnedCueArchiveDigest`), and an archive `mise.lock` does not pin is refused.
 
 The package tests run codegen against a temporary copy of
 `test/fixtures/codegen-packages`, never the live checkout, so a test in another

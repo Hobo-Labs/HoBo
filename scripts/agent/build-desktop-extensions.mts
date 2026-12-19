@@ -6,7 +6,6 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +13,7 @@ import { crc32, deflateRawSync } from "node:zlib";
 
 import { z } from "zod";
 
-import { bundleHoboMcp } from "./build-plugin.mts";
+import { bundleHoboMcp, typescriptRoot } from "./build-plugin.mts";
 
 const DesktopManifest = z.looseObject({ name: z.string() });
 
@@ -22,11 +21,6 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const extensionRoot = path.join(repoRoot, "apps", "desktop-extension");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
 const pluginManifest = path.join(repoRoot, "apps/agent-plugin/plugin.json");
-const typescriptRoot = path.dirname(
-	createRequire(path.join(repoRoot, "apps/cli/package.json")).resolve(
-		"typescript/package.json",
-	),
-);
 
 export type ZipEntry = Readonly<{ name: string; data: Uint8Array }>;
 

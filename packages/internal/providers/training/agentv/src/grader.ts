@@ -75,18 +75,19 @@ export function createAgentVLiveEvalGrader(
 			const root = trajectory.spans.find((span) => span.parentId === "");
 			const output = root?.outputsJson ?? "";
 
-			const namedScores: Record<string, number> = {};
+			const scored: [string, number][] = [];
 			const failures: string[] = [];
 			for (const [metric, assertion] of Object.entries(options.metrics)) {
 				const result = await runMetric(assertion, output);
 				const score = clampScore(result.score);
-				namedScores[metric] = score;
+				scored.push([metric, score]);
 				if (scoreToVerdict(score, threshold) !== "pass") {
 					failures.push(metric);
 				}
 			}
 
-			const scores = Object.values(namedScores);
+			const namedScores: Record<string, number> = Object.fromEntries(scored);
+			const scores = scored.map(([, value]) => value);
 			const score = clampScore(
 				scores.reduce((sum, value) => sum + value, 0) / scores.length,
 			);

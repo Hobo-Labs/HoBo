@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "@hobo/core";
+import { quoteYamlString } from "@hobo/core/source-literals";
 import { GitopsError } from "./errors.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import { stableDocument } from "./render.js";
@@ -138,7 +139,11 @@ function formatYamlScalar(value: string | number | boolean): string {
 			"yaml-scalar string value must not contain newlines",
 		);
 	}
-	return isSafePlainYamlString(value) ? value : JSON.stringify(value);
+	return isSafePlainYamlString(value) ? value : quoteYamlString(value);
+}
+
+function formatYamlKey(segment: string): string {
+	return isSafePlainYamlString(segment) ? segment : quoteYamlString(segment);
 }
 
 const SAFE_PLAIN_YAML_STRING = /^[A-Za-z][A-Za-z0-9._/-]*$/u;
@@ -242,7 +247,7 @@ export function applyYamlScalarUpdate(
 
 		matchedDepth = depth + 1;
 		if (depth === keyPath.length - 1) {
-			const prefix = `${" ".repeat(foundIndent)}${targetKey}: `;
+			const prefix = `${" ".repeat(foundIndent)}${formatYamlKey(targetKey)}: `;
 			lines[foundIndex] = `${prefix}${formatted}`;
 			return `${lines.join("\n")}${hadTrailingNewline ? "\n" : ""}`;
 		}
@@ -269,9 +274,9 @@ export function applyYamlScalarUpdate(
 		if (segment === undefined) continue;
 		const indentStr = " ".repeat(currentIndent);
 		if (depth === keyPath.length - 1) {
-			newLines.push(`${indentStr}${segment}: ${formatted}`);
+			newLines.push(`${indentStr}${formatYamlKey(segment)}: ${formatted}`);
 		} else {
-			newLines.push(`${indentStr}${segment}:`);
+			newLines.push(`${indentStr}${formatYamlKey(segment)}:`);
 			currentIndent += 2;
 		}
 	}

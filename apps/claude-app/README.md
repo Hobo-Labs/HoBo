@@ -62,8 +62,11 @@ dashboard. Pressing Compose sends `library.prompt()` from `@hobo/ui-widgets`,
 the names of the tools the viewer's servers serve, and the request to
 `sample`. It calls only when the person presses the button. The answer must be
 an OpenUI program. `composeDashboard` parses it against the widget catalog and
-CUE, and refuses unknown components or tools the servers do not serve. The
-page lists the problems and keeps the current dashboard. Widgets only read. A
+CUE, and refuses unknown components or tools the servers do not serve. A
+refused program goes back to `sample` once, with the problems listed, for a
+corrected program. If that one is refused too, the page says so in plain
+words, folds the problems under "What HoBo refused" and keeps the current
+dashboard. Widgets only read. A
 dashboard may list up to 8 `ToolAction`s, and only for tools the servers serve.
 
 A `not_granted` or `sampling_disabled` rejection hides the box. Other
@@ -206,7 +209,7 @@ pnpm --filter @hobo/claude-app exec vitest run
 `contracts/observations.pact.json` records the connector behavior: a live
 page, the monitor not running, a tool the page may not call, denial, keeping
 the last page, and an invalid answer. `contracts/actions.pact.json` records
-that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers and
+that an action calls the monitor once and never retries. `contracts/compose.pact.json` records how `sample` answers, how many times it is asked, and
 rejections turn into a dashboard, a hidden box or a note.
 `contracts/pins.pact.json` records the `db` paths and records for listing,
 pinning and unpinning. `contracts/commands.pact.json` records the verb calls:
