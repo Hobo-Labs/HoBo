@@ -35,3 +35,7 @@ commands SDK without a separate codegen package.
 Engine and generated-application tests live here. Tests that invoke CLI verbs
 stay with commands. The local CLI contract exercises clean and stale output
 through the same entry point the adapter calls.
+
+Generated-application tests link workspace packages, `@types` and the repository test
+setup into scratch projects through `repoPath` from `@hobo/repo-root`, and the CUE
+contract test runs the cue v0.18.0 that its `cueBinary()` resolves.
