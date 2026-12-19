@@ -14,6 +14,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { HttpTransport, TransportResponse } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import { CD_DEFAULTS } from "../events.js";
 import type {
 	CredentialResolver,
@@ -183,7 +184,7 @@ export function verifyWebhookSignature(input: {
 		);
 	}
 	const tolerance = input.toleranceMs ?? WEBHOOK_TIMESTAMP_TOLERANCE_MS;
-	if (Math.abs(input.now() - timestamp * 1000) > tolerance) {
+	if (!isFresh(timestamp * 1000, input.now(), tolerance, tolerance)) {
 		throw new BoundaryError(
 			"webhook-timestamp-stale",
 			`timestamp ${timestamp} outside ±${tolerance} ms`,

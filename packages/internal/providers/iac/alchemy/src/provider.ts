@@ -2683,16 +2683,28 @@ export function createAlchemyIacProvider<
 					deadline.reservationId = claimedReservationId;
 					heldReservation = claimedReservationId;
 					fenceMapSet(claimed, key, claimedReservationId);
+					const retainUncertain = (
+						code: string,
+						message: string,
+						detail: FinancialDecision | undefined,
+					) =>
+						Effect.gen(function* () {
+							yield* Effect.promise(() => markUncertain(claimedReservationId));
+							return {
+								error: new AlchemyIacError(
+									code,
+									message,
+									detail,
+									claimedReservationId,
+								),
+							};
+						});
 					if (decision.inventoryHash !== permit.inventoryHash) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"ROUTE_INVENTORY_MISMATCH",
-								"admission does not match the shared route inventory",
-								decision,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"ROUTE_INVENTORY_MISMATCH",
+							"admission does not match the shared route inventory",
+							decision,
+						);
 					}
 					if (
 						checkedExpectation !== undefined &&
@@ -2704,30 +2716,22 @@ export function createAlchemyIacProvider<
 									checkedExpectation.modelHash !== decision.modelHash ||
 									checkedExpectation.quoteHash !== decision.quoteHash))
 					) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"ADMISSION_QUOTE_MISMATCH",
-								"admission differs from the ranked pricing assessment",
-								undefined,
-								heldReservation,
-							),
-						};
+						return yield* retainUncertain(
+							"ADMISSION_QUOTE_MISMATCH",
+							"admission differs from the ranked pricing assessment",
+							undefined,
+						);
 					}
 					let admission: HeldFinancialDecision;
 					if (decision.budget.evaluation === "bypassed") {
 						const policy = decision.unpricedPolicyProof;
 						const scope = decision.reservation.unpricedScopeProof;
 						if (policy === undefined || scope === undefined) {
-							yield* Effect.promise(() => markUncertain(claimedReservationId));
-							return {
-								error: new AlchemyIacError(
-									"ADMISSION_RECEIPT_INVALID",
-									"unbounded policy or scope proof is missing",
-									decision,
-									claimedReservationId,
-								),
-							};
+							return yield* retainUncertain(
+								"ADMISSION_RECEIPT_INVALID",
+								"unbounded policy or scope proof is missing",
+								decision,
+							);
 						}
 						admission = {
 							...decision,
@@ -2769,15 +2773,11 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!confirmed) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"ADMISSION_REVALIDATION_FAILED",
-								"the claimed financial authorization could not be revalidated; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"ADMISSION_REVALIDATION_FAILED",
+							"the claimed financial authorization could not be revalidated; the reservation is retained",
+							admission,
+						);
 					}
 					const routeBeforeApply = yield* Effect.promise(() =>
 						verifyRoute(
@@ -2791,15 +2791,11 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (routeBeforeApply === undefined) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"ROUTE_PERMIT_UNVERIFIED",
-								"the route attempt is no longer authorized; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"ROUTE_PERMIT_UNVERIFIED",
+							"the route attempt is no longer authorized; the reservation is retained",
+							admission,
+						);
 					}
 					const currentOperation = yield* Effect.promise(() =>
 						resolveAuthorizedOperation(program, requestId, deadline),
@@ -2811,15 +2807,11 @@ export function createAlchemyIacProvider<
 						currentOperation.requestId !== requestId ||
 						currentOperation.operation.operationId !== operation.operationId
 					) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"ROUTE_OPERATION_REVALIDATION_FAILED",
-								"the operation is no longer authorized; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"ROUTE_OPERATION_REVALIDATION_FAILED",
+							"the operation is no longer authorized; the reservation is retained",
+							admission,
+						);
 					}
 					try {
 						verifyCompositeEnvironment(
@@ -2831,26 +2823,18 @@ export function createAlchemyIacProvider<
 						if (deadlineExpired(deadline))
 							return { error: deadlineError(deadline) };
 						if (inspectSafely(plan).digest !== inspected.digest) {
-							yield* Effect.promise(() => markUncertain(claimedReservationId));
-							return {
-								error: new AlchemyIacError(
-									"PLAN_CHANGED_AFTER_ADMISSION",
-									"plan changed after admission; the reservation is retained",
-									undefined,
-									heldReservation,
-								),
-							};
+							return yield* retainUncertain(
+								"PLAN_CHANGED_AFTER_ADMISSION",
+								"plan changed after admission; the reservation is retained",
+								undefined,
+							);
 						}
 					} catch {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
-								"plan cannot be checked after admission; the reservation is retained",
-								undefined,
-								heldReservation,
-							),
-						};
+						return yield* retainUncertain(
+							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+							"plan cannot be checked after admission; the reservation is retained",
+							undefined,
+						);
 					}
 					const applyOwnership = yield* Effect.promise(() =>
 						verifyStateOwnership(program, "apply", deadline),
@@ -2858,15 +2842,11 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!applyOwnership) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"STATE_SCOPE_UNVERIFIED",
-								"state ownership changed after admission; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"STATE_SCOPE_UNVERIFIED",
+							"state ownership changed after admission; the reservation is retained",
+							admission,
+						);
 					}
 					try {
 						verifyCompositeEnvironment(
@@ -2878,40 +2858,28 @@ export function createAlchemyIacProvider<
 						if (deadlineExpired(deadline))
 							return { error: deadlineError(deadline) };
 						if (inspectSafely(plan).digest !== inspected.digest) {
-							yield* Effect.promise(() => markUncertain(claimedReservationId));
-							return {
-								error: new AlchemyIacError(
-									"PLAN_CHANGED_AFTER_ADMISSION",
-									"the plan changed during ownership verification; the reservation is retained",
-									admission,
-									claimedReservationId,
-								),
-							};
+							return yield* retainUncertain(
+								"PLAN_CHANGED_AFTER_ADMISSION",
+								"the plan changed during ownership verification; the reservation is retained",
+								admission,
+							);
 						}
 					} catch {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
-								"host authorization changed during ownership verification; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+							"host authorization changed during ownership verification; the reservation is retained",
+							admission,
+						);
 					}
 					const finalState = yield* verifyStateWithinDeadline(plan, deadline);
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!finalState) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"STATE_IDENTITY_UNVERIFIED",
-								"persisted Alchemy state identities changed or became unavailable; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"STATE_IDENTITY_UNVERIFIED",
+							"persisted Alchemy state identities changed or became unavailable; the reservation is retained",
+							admission,
+						);
 					}
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
@@ -2920,26 +2888,18 @@ export function createAlchemyIacProvider<
 							reinspectSafely(plan, inspected.bindingCoverage) !==
 							inspected.digest
 						) {
-							yield* Effect.promise(() => markUncertain(claimedReservationId));
-							return {
-								error: new AlchemyIacError(
-									"PLAN_CHANGED_AFTER_ADMISSION",
-									"the plan changed during the final state scan; the reservation is retained",
-									admission,
-									claimedReservationId,
-								),
-							};
+							return yield* retainUncertain(
+								"PLAN_CHANGED_AFTER_ADMISSION",
+								"the plan changed during the final state scan; the reservation is retained",
+								admission,
+							);
 						}
 					} catch {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
-								"the plan cannot be checked after the final state scan; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+							"the plan cannot be checked after the final state scan; the reservation is retained",
+							admission,
+						);
 					}
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
@@ -2954,15 +2914,11 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (Exit.isFailure(outcome)) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"APPLY_OUTCOME_UNKNOWN",
-								"provider outcome is unknown; the budget reservation is retained",
-								undefined,
-								heldReservation,
-							),
-						};
+						return yield* retainUncertain(
+							"APPLY_OUTCOME_UNKNOWN",
+							"provider outcome is unknown; the budget reservation is retained",
+							undefined,
+						);
 					}
 					deadline.phase = "completed";
 					const completedOwnership = yield* Effect.promise(() =>
@@ -2971,15 +2927,11 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!completedOwnership) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								"STATE_SCOPE_UNCERTAIN",
-								"the provider completed but state ownership could not be reverified; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							"STATE_SCOPE_UNCERTAIN",
+							"the provider completed but state ownership could not be reverified; the reservation is retained",
+							admission,
+						);
 					}
 					let authorizationVerified = false;
 					try {
@@ -2998,17 +2950,13 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!authorizationVerified) {
-						yield* Effect.promise(() => markUncertain(claimedReservationId));
-						return {
-							error: new AlchemyIacError(
-								inspected.hasSourceClaims
-									? "SOURCE_FENCE_UNCERTAIN"
-									: "COMPOSITE_AUTHORIZATION_UNCERTAIN",
-								"the provider completed but host authorization could not be verified; the reservation is retained",
-								admission,
-								claimedReservationId,
-							),
-						};
+						return yield* retainUncertain(
+							inspected.hasSourceClaims
+								? "SOURCE_FENCE_UNCERTAIN"
+								: "COMPOSITE_AUTHORIZATION_UNCERTAIN",
+							"the provider completed but host authorization could not be verified; the reservation is retained",
+							admission,
+						);
 					}
 					const outputs =
 						program.action === "destroy" ? {} : readOutputs(outcome.value);
@@ -3366,8 +3314,8 @@ export function createAlchemyIacProvider<
 				"EXECUTION_LIMIT",
 				"provider execution capacity reached",
 			);
-		const token = Symbol("alchemy-execution");
-		fenceMapSet(pending, fenceKey, token);
+		const execution = Symbol("alchemy-execution");
+		fenceMapSet(pending, fenceKey, execution);
 		let started = false;
 		return boundedOperation(
 			deadline,
@@ -3383,12 +3331,12 @@ export function createAlchemyIacProvider<
 						fenceKey,
 					);
 				} finally {
-					if (fenceMapGet(pending, fenceKey) === token)
+					if (fenceMapGet(pending, fenceKey) === execution)
 						fenceMapDelete(pending, fenceKey);
 				}
 			},
 			() => {
-				if (!started && fenceMapGet(pending, fenceKey) === token)
+				if (!started && fenceMapGet(pending, fenceKey) === execution)
 					fenceMapDelete(pending, fenceKey);
 				fenceMapSet(
 					unresolved,

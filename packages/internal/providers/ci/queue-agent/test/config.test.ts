@@ -51,7 +51,7 @@ describe("agent configuration", () => {
 		const config = parseAgentConfig(
 			JSON.stringify({
 				mode: "observe",
-				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-4-5" }],
+				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-5-5" }],
 			}),
 		);
 		const { queue, resolution, budget } = agentPolicies(config);
