@@ -45,9 +45,8 @@ import (
 	pipelineId:      int & >0
 	refName:         string & =~"^refs/heads/[A-Za-z0-9_./-]+$" & !~"[.][.]|//|/$|[.]$|(^|/)[.]|[.]lock(/|$)"
 	sourceVersion:   string & =~"^[a-f0-9]{40}$"
-	tokenEnv:        #EnvironmentName
-	authentication:  "pat" | "bearer"
 	timeoutSeconds:  int & >=1 & <=3600
+	credentialRef:   string & =~"^owner://[A-Z][A-Z0-9_]{0,63}$"
 }
 #AdoLiveResult:             {runId: int & >0, sourceVersion: string & =~"^[a-f0-9]{40}$", pool: string & !="", result: "succeeded", artifactNames: [string, ...string], url: string & =~"^https://dev[.]azure[.]com/"}
 #AdoRemotePool:             {id: int & >=0, name: string, isHosted?: bool}
