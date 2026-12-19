@@ -30,5 +30,10 @@
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"effect": "4.2.1"
+	},
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	}
 }

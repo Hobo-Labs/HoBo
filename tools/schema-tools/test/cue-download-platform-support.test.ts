@@ -1,13 +1,10 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { cueArchiveName, pinnedCueArchiveDigest } from "../src/cue.js";
 
-const MISE_LOCK = readFileSync(
-	fileURLToPath(new URL("../../../mise.lock", import.meta.url)),
-	"utf8",
-);
+const MISE_LOCK = readFileSync(repoPath(import.meta.url, "mise.lock"), "utf8");
 
 describe("hosts the download supports", () => {
 	for (const [platform, expected] of [

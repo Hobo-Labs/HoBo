@@ -1,10 +1,8 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { EXISTING_INTENTS } from "./fixtures/existing-intents.js";
-
-const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 function squash(value: string): string {
 	return value.replace(/\s+/gu, "");
@@ -15,7 +13,9 @@ const sourceCache = new Map<string, string>();
 function sourceOf(relativePath: string): string {
 	const cached = sourceCache.get(relativePath);
 	if (cached !== undefined) return cached;
-	const contents = squash(readFileSync(`${REPO_ROOT}${relativePath}`, "utf8"));
+	const contents = squash(
+		readFileSync(repoPath(import.meta.url, relativePath), "utf8"),
+	);
 	sourceCache.set(relativePath, contents);
 	return contents;
 }
@@ -46,7 +46,10 @@ describe("fixture provenance", () => {
 	it("the hello-bindle intents match the manifest fixture they are lowered from", () => {
 		const manifest = JSON.parse(
 			readFileSync(
-				`${REPO_ROOT}packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json`,
+				repoPath(
+					import.meta.url,
+					"packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+				),
 				"utf8",
 			),
 		) as { resources: Record<string, { bind?: string[] }> };

@@ -40,7 +40,7 @@ export function run(cmd: string, args: string[], allowFail = false): number {
 
 export function dockerImagePresent(ref: string): boolean {
 	return (
-		spawnSync("docker", ["image", "inspect", ref], {
+		spawnSync("docker", ["image", "inspect", "--", ref], {
 			cwd: root,
 			stdio: "ignore",
 		}).status === 0
@@ -109,9 +109,7 @@ export function ghcrActor(
 }
 
 function ghcrAuthToken(): string {
-	return (
-		process.env.GITHUB_TOKEN?.trim() || process.env.GHCR_TOKEN?.trim() || ""
-	);
+	return process.env.GITHUB_TOKEN?.trim() ?? "";
 }
 
 export function dockerLoginGhcr(
@@ -122,7 +120,7 @@ export function dockerLoginGhcr(
 	if (!token) return false;
 	const login = spawnSync(
 		"docker",
-		["login", "ghcr.io", "-u", actor, "--password-stdin"],
+		["login", "ghcr.io", `--username=${actor}`, "--password-stdin"],
 		{ input: token, stdio: ["pipe", "inherit", "inherit"], timeout: timeoutMs },
 	);
 	return login.status === 0;
@@ -189,13 +187,18 @@ function runTimedDockerPull(
 			"bash",
 			[
 				"-c",
-				'set -o pipefail; timeout "$1" docker pull "$2" 2>&1 | tee "$3"',
-				"bash",
-				String(budgetSec),
-				remote,
-				logPath,
+				'set -o pipefail; timeout -- "$WORKER_PULL_BUDGET_SEC" docker pull -- "$WORKER_PULL_REF" 2>&1 | tee -- "$WORKER_PULL_LOG"',
 			],
-			{ cwd: root, stdio: "inherit" },
+			{
+				cwd: root,
+				env: {
+					...process.env,
+					WORKER_PULL_BUDGET_SEC: String(budgetSec),
+					WORKER_PULL_REF: remote,
+					WORKER_PULL_LOG: logPath,
+				},
+				stdio: "inherit",
+			},
 		).status;
 		return {
 			status,
@@ -309,7 +312,7 @@ export function pullWorkerFromGhcr(
 				console.log(
 					`GHCR pull attempt ${i}/${attempts} failed; retrying in ${sleepSec}s`,
 				);
-				spawnSync("sleep", [String(sleepSec)], { stdio: "ignore" });
+				spawnSync("sleep", ["--", String(sleepSec)], { stdio: "ignore" });
 			}
 		}
 	}
@@ -377,7 +380,7 @@ function workerManifestStatus(
 	// 43043419831). Ask the Docker CLI, which holds the login made just before.
 	const result = spawnSync(
 		"timeout",
-		[String(budgetSec), "docker", "manifest", "inspect", remote],
+		["--", String(budgetSec), "docker", "manifest", "inspect", "--", remote],
 		{ encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] },
 	);
 	return classifyWorkerManifestInspect(
@@ -456,7 +459,8 @@ export function probeWorkerPublicationManifest(
 			workerManifestBackoffSec(attempt),
 			afterProbeSec - 1,
 		);
-		if (delay > 0) spawnSync("sleep", [String(delay)], { stdio: "ignore" });
+		if (delay > 0)
+			spawnSync("sleep", ["--", String(delay)], { stdio: "ignore" });
 	}
 	return status;
 }
@@ -528,7 +532,7 @@ export function resolveWorkerDigestRef(repo: string, version: string): string {
 	const remote = remoteWorkerTag(repo, version);
 	const inspected = spawnSync(
 		"timeout",
-		["60", "docker", "manifest", "inspect", "-v", remote],
+		["--", "60", "docker", "manifest", "inspect", "--verbose", "--", remote],
 		{ cwd: root, encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
 	);
 	if (inspected.status !== 0) {
@@ -552,7 +556,7 @@ export function resolveWorkerDigestRefFromPulledImage(
 	const remote = remoteWorkerTag(repo, version);
 	const inspected = spawnSync(
 		"docker",
-		["image", "inspect", remote, "--format", "{{json .RepoDigests}}"],
+		["image", "inspect", "--format", "{{json .RepoDigests}}", "--", remote],
 		{ cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
 	);
 	if (inspected.status !== 0) {
@@ -653,7 +657,7 @@ export function resolveWorkerDigestRefWhenPullable(
 		console.log(
 			`worker image wait attempt ${attempt}: ${lastError}; retrying in ${sleepFor}s`,
 		);
-		spawnSync("sleep", [String(sleepFor)], { stdio: "ignore" });
+		spawnSync("sleep", ["--", String(sleepFor)], { stdio: "ignore" });
 	}
 	if (lastLoginFailure) {
 		throw new Error("GHCR login failed while resolving the worker digest");
@@ -816,6 +820,7 @@ export function ensureCiWorkerImage(): string {
 	const build = spawnSync(
 		"timeout",
 		[
+			"--",
 			String(buildBudgetSec),
 			"bash",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",

@@ -65,10 +65,14 @@ function run(command: string, args: string[]): string {
 
 function refAvailable(ref: string): boolean {
 	return (
-		spawnSync("git", ["rev-parse", "--verify", `${ref}^{commit}`], {
-			shell: false,
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
+			{
+				shell: false,
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 
@@ -100,10 +104,14 @@ function existsAtBase(file: string): boolean {
 		return false;
 	}
 	return (
-		spawnSync("git", ["cat-file", "-e", `${effectiveBase()}:${file}`], {
-			shell: false,
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["cat-file", "-e", "--end-of-options", `${effectiveBase()}:${file}`],
+			{
+				shell: false,
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 

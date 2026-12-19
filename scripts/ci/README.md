@@ -4,6 +4,19 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
+## Child-process arguments
+
+A ref, path, image, account or duration taken from data never sits where the
+child's option parser reads flags. Git revisions follow `--end-of-options`
+(`rev-parse` also needs `--verify`, or it prints the marker), paths follow
+`--`, Docker, `gh`, `bash`, `sleep` and `timeout` operands follow `--`, and
+option values are bound as `--name=value` where the program accepts it. A path
+whose program has no such form is made absolute first. `bash -c` scripts read
+their data from the environment and pass it on after `--`.
+`scripts/test/ci-argv-operands.test.ts` drives the git and Docker callers with
+recording executables and checks that values starting with `-` arrive as one
+operand.
+
 ## Playwright on Fabric runners
 
 Fabric checks the selected workspace suites and spec files before selecting
@@ -520,6 +533,8 @@ root `typecheck:root` can follow imports from `apps/site/scripts/build-browser-w
 [`ensure-ci-worker-image.mts`](ensure-ci-worker-image.mts) materialize and digest
 resolution contracts are exercised in
 [`scripts/test/ensure-ci-worker-image.test.ts`](../test/ensure-ci-worker-image.test.ts).
+It and [`push-ci-runner-image-ghcr.mts`](push-ci-runner-image-ghcr.mts) log in to
+GHCR with the per-job `GITHUB_TOKEN` only; without it they skip the registry.
 Release `--resolve-digest` pins the worker only when `docker image inspect` lists
 exactly one matching `RepoDigests` entry for `ghcr.io/<repo>/hobo-ci-worker@sha256:<64 lowercase hex>`.
 The publisher gives a confirmed manifest up to nine minutes to pull. If a tag

@@ -1,13 +1,11 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { createServer } from "@emulators/core";
-import {
-	getVercelStore,
-	seedFromConfig,
-	vercelPlugin,
-} from "@emulators/vercel";
 import type { ResolveRequest, ResourceMutationJournal } from "@hobo/core";
-import { describe, expect, it, vi } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createVercelStaticDeploymentResolver,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
@@ -16,52 +14,70 @@ import { createVercelDeploymentEmulator } from "../src/testing.js";
 
 const TOKEN = "synthetic-vercel-token";
 const API = "https://api.vercel.com";
+const TEAM = "team_fixture";
+const PROJECT = { id: "prj_fixture", name: "sample", teamId: TEAM };
+const OTHER_PROJECT = { id: "prj_fixture_other", name: "other", teamId: TEAM };
+
+const PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-emulator-projects.pact.json",
+		import.meta.url,
+	),
+);
+const PACT = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function contractWorld(): PactWorld {
+	const world = pactBackedTransport(PACT);
+	worlds.push(world);
+	return world;
+}
+
+function forwardedOf(world: PactWorld): string[] {
+	return world.calls.map(
+		(call) => `${call.method} ${new URL(call.path, API).pathname}`,
+	);
+}
 
 function fixture(
 	initialState: "BUILDING" | "READY" = "BUILDING",
 	opaqueSourceArchives = false,
 ) {
-	const { app, store } = createServer(vercelPlugin, {
-		baseUrl: API,
-		tokens: { [TOKEN]: { login: "admin", id: 1 } },
-	});
-	vercelPlugin.seed?.(store, API);
-	seedFromConfig(store, API, {
-		teams: [{ slug: "fixture" }],
-		projects: [{ name: "sample", team: "fixture" }],
-	});
-	const state = getVercelStore(store);
-	const team = state.teams.findOneBy("slug", "fixture");
-	const project = state.projects.findOneBy("name", "sample");
-	if (!team || !project) throw new Error("Fixture is unavailable.");
-	state.projects.update(project.id, { framework: null });
-	const forwarded: string[] = [];
-	const projectFetch: typeof fetch = async (input, init) => {
-		const request = new Request(input, init);
-		forwarded.push(`${request.method} ${new URL(request.url).pathname}`);
-		return app.fetch(request);
-	};
+	const world = contractWorld();
 	const emulator = createVercelDeploymentEmulator({
-		teamId: team.uid,
+		teamId: TEAM,
 		token: TOKEN,
-		projectFetch,
+		projectFetch: world.fetchImpl,
 		initialState,
 		opaqueSourceArchives,
 	});
-	emulator.seedProject({
-		id: project.uid,
-		name: project.name,
-		teamId: team.uid,
-	});
+	emulator.seedProject(PROJECT);
 	const send = (path: string, init: RequestInit = {}) =>
 		emulator.fetch(
-			`${API}${path}${path.includes("?") ? "&" : "?"}teamId=${team.uid}`,
+			`${API}${path}${path.includes("?") ? "&" : "?"}teamId=${TEAM}`,
 			{
 				...init,
 				headers: { authorization: `Bearer ${TOKEN}`, ...init.headers },
 			},
 		);
-	return { emulator, project, team, send, forwarded, store };
+	return {
+		emulator,
+		project: { uid: PROJECT.id, name: PROJECT.name },
+		team: { uid: TEAM },
+		send,
+		forwarded: () => forwardedOf(world),
+		world,
+	};
 }
 
 function journal(): ResourceMutationJournal {
@@ -128,7 +144,7 @@ describe("Vercel deployment emulator", () => {
 		).toBe(created.physicalId);
 		await resolver.delete(pinned, f.emulator.transport);
 		expect(await resolver.read?.(pinned, f.emulator.transport)).toBeUndefined();
-		expect(f.forwarded).toContain(`GET /v9/projects/${f.project.uid}`);
+		expect(f.forwarded()).toContain(`GET /v9/projects/${f.project.uid}`);
 	});
 
 	it("recovers an applied deployment after the create reply is lost", async () => {
@@ -172,7 +188,7 @@ describe("Vercel deployment emulator", () => {
 			body: source,
 		});
 		expect(upload.status).toBe(200);
-		expect(f.forwarded).toContain("POST /v2/files");
+		expect(f.forwarded()).toContain("POST /v2/files");
 		source.fill(0);
 		const created = await f.send("/v13/deployments", {
 			method: "POST",
@@ -348,7 +364,7 @@ describe("Vercel deployment emulator", () => {
 			},
 		);
 		expect(foreign.status).toBe(404);
-		const forwardedBeforeScopeChecks = f.forwarded.length;
+		const forwardedBeforeScopeChecks = f.forwarded().length;
 		for (const query of [
 			`teamId=${f.team.uid}&teamId=team_foreign`,
 			`teamId=${f.team.uid}&slug=foreign`,
@@ -360,7 +376,7 @@ describe("Vercel deployment emulator", () => {
 			);
 			expect(response.status).toBe(404);
 		}
-		expect(f.forwarded).toHaveLength(forwardedBeforeScopeChecks);
+		expect(f.forwarded()).toHaveLength(forwardedBeforeScopeChecks);
 		expect((await f.send("/unimplemented")).status).toBe(501);
 		expect(
 			(
@@ -462,16 +478,7 @@ describe("Vercel deployment emulator", () => {
 
 	it("does not move an alias to a deployment from another project", async () => {
 		const f = fixture("READY");
-		seedFromConfig(f.store, API, {
-			projects: [{ name: "other", team: "fixture" }],
-		});
-		const other = getVercelStore(f.store).projects.findOneBy("name", "other");
-		if (!other) throw new Error("Fixture is unavailable.");
-		f.emulator.seedProject({
-			id: other.uid,
-			name: other.name,
-			teamId: f.team.uid,
-		});
+		f.emulator.seedProject(OTHER_PROJECT);
 		f.emulator.seedDeployment({
 			id: "dpl_previous",
 			projectId: f.project.uid,
@@ -479,7 +486,7 @@ describe("Vercel deployment emulator", () => {
 		});
 		f.emulator.seedDeployment({
 			id: "dpl_other",
-			projectId: other.uid,
+			projectId: OTHER_PROJECT.id,
 			target: "production",
 		});
 		f.emulator.seedAlias("fixture.vercel.app", "dpl_previous");
@@ -585,16 +592,7 @@ describe("Vercel deployment emulator", () => {
 
 	it("keeps a configured alias owned by its project after deployment deletion", async () => {
 		const f = fixture("READY");
-		seedFromConfig(f.store, API, {
-			projects: [{ name: "other", team: "fixture" }],
-		});
-		const other = getVercelStore(f.store).projects.findOneBy("name", "other");
-		if (!other) throw new Error("Fixture is unavailable.");
-		f.emulator.seedProject({
-			id: other.uid,
-			name: other.name,
-			teamId: f.team.uid,
-		});
+		f.emulator.seedProject(OTHER_PROJECT);
 		f.emulator.seedDeployment({
 			id: "dpl_previous",
 			projectId: f.project.uid,
@@ -602,7 +600,7 @@ describe("Vercel deployment emulator", () => {
 		});
 		f.emulator.seedDeployment({
 			id: "dpl_other",
-			projectId: other.uid,
+			projectId: OTHER_PROJECT.id,
 			target: "production",
 		});
 		f.emulator.seedAlias("fixture.vercel.app", "dpl_previous");
@@ -649,13 +647,15 @@ describe("Vercel deployment emulator", () => {
 	it("enforces the shared transport deadline and cancels a stalled project fetch", async () => {
 		vi.useFakeTimers();
 		try {
+			const world = contractWorld();
 			let aborted = false;
 			let markStarted = () => {};
 			const started = new Promise<void>((resolve) => {
 				markStarted = resolve;
 			});
-			const projectFetch: typeof fetch = (_input, init) =>
-				new Promise((_resolve, reject) => {
+			const projectFetch: typeof fetch = async (input, init) => {
+				markStarted();
+				await new Promise<void>((_resolve, reject) => {
 					init?.signal?.addEventListener(
 						"abort",
 						() => {
@@ -664,18 +664,15 @@ describe("Vercel deployment emulator", () => {
 						},
 						{ once: true },
 					);
-					markStarted();
 				});
+				return world.fetchImpl(input, init);
+			};
 			const emulator = createVercelDeploymentEmulator({
-				teamId: "team_fixture",
+				teamId: TEAM,
 				token: TOKEN,
 				projectFetch,
 			});
-			emulator.seedProject({
-				id: "prj_fixture",
-				name: "sample",
-				teamId: "team_fixture",
-			});
+			emulator.seedProject(PROJECT);
 			const request = {
 				method: "GET" as const,
 				url: `${API}/v9/projects/prj_fixture`,
@@ -692,6 +689,7 @@ describe("Vercel deployment emulator", () => {
 			await vi.advanceTimersByTimeAsync(request.timeoutMs);
 			await timedOut;
 			expect(aborted).toBe(true);
+			expect(world.calls).toHaveLength(0);
 			await expect(
 				emulator.transport({ ...request, timeoutMs: Number.NaN }),
 			).rejects.toMatchObject({ code: "TRANSPORT_TIMEOUT_EXCEEDED" });
@@ -727,33 +725,21 @@ describe("Vercel deployment emulator", () => {
 			const started = new Promise<void>((resolve) => {
 				markStarted = resolve;
 			});
-			const projectFetch: typeof fetch = (input) => {
-				if (new URL(String(input)).pathname === "/v2/files")
-					return new Promise((resolve) => {
-						release = () => resolve(new Response("[]"));
-						markStarted();
-					});
-				return Promise.resolve(
-					new Response(
-						JSON.stringify({
-							id: "prj_fixture",
-							name: "sample",
-							accountId: "team_fixture",
-							framework: null,
-						}),
-					),
-				);
+			const world = contractWorld();
+			const projectFetch: typeof fetch = (input, init) => {
+				if (new URL(String(input)).pathname !== "/v2/files")
+					return world.fetchImpl(input, init);
+				return new Promise((resolve) => {
+					release = () => resolve(world.fetchImpl(input, init));
+					markStarted();
+				});
 			};
 			const emulator = createVercelDeploymentEmulator({
-				teamId: "team_fixture",
+				teamId: TEAM,
 				token: TOKEN,
 				projectFetch,
 			});
-			emulator.seedProject({
-				id: "prj_fixture",
-				name: "sample",
-				teamId: "team_fixture",
-			});
+			emulator.seedProject(PROJECT);
 			const body = "synthetic source";
 			const sha = createHash("sha1").update(body).digest("hex");
 			const timedOut = expect(
@@ -781,6 +767,10 @@ describe("Vercel deployment emulator", () => {
 				}),
 			});
 			expect(deployment.status).toBe(400);
+			expect(forwardedOf(world)).toEqual([
+				"POST /v2/files",
+				"GET /v9/projects/prj_fixture",
+			]);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -882,7 +872,7 @@ describe("Vercel deployment emulator", () => {
 		} as const);
 		controller.abort();
 		await expect(upload).rejects.toMatchObject({ name: "AbortError" });
-		expect(f.forwarded).not.toContain("POST /v2/files");
+		expect(f.forwarded()).not.toContain("POST /v2/files");
 	});
 
 	it("bounds aggregate deployment content even for repeated uploaded references", async () => {
@@ -925,6 +915,6 @@ describe("Vercel deployment emulator", () => {
 				body: new Uint8Array(32 * 1024 * 1024 + 1),
 			}),
 		).rejects.toThrow("Synthetic request exceeds the byte limit");
-		expect(f.forwarded).not.toContain("POST /v2/files");
+		expect(f.forwarded()).not.toContain("POST /v2/files");
 	});
 });

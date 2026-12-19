@@ -1,3 +1,4 @@
+import { documentedWebhook } from "../pact-github-routes.js";
 import type {
 	JobRecord,
 	RepositoryRecord,
@@ -27,6 +28,18 @@ export function repositoryJson(repository: RepositoryRecord) {
 	};
 }
 
+export function repositoryLiteJson(repository: RepositoryRecord) {
+	const [, name = repository.fullName] = repository.fullName.split("/");
+	return {
+		id: repository.id,
+		name,
+		full_name: repository.fullName,
+		private: repository.private,
+		fork: false,
+		owner: { login: repository.ownerLogin, id: repository.ownerId },
+	};
+}
+
 export function workflowPath(run: RunRecord): string {
 	const at = run.workflowRef.lastIndexOf("@");
 	const path = at < 0 ? run.workflowRef : run.workflowRef.slice(0, at);
@@ -46,6 +59,7 @@ export function runJson(
 	attempt: number,
 	state: AttemptState,
 	repository: RepositoryRecord,
+	view: typeof repositoryJson | typeof repositoryLiteJson = repositoryJson,
 ) {
 	const actor = { login: `user-${run.actorId}`, id: Number(run.actorId) };
 	const path = workflowPath(run);
@@ -66,9 +80,9 @@ export function runJson(
 		updated_at: githubTime(state.updatedAtMs),
 		actor,
 		triggering_actor: actor,
-		repository: repositoryJson(repository),
+		repository: view(repository),
 		head_repository: {
-			...repositoryJson(repository),
+			...view(repository),
 			id: run.fork ? repository.id + 1_000_000 : repository.id,
 			fork: run.fork,
 		},
@@ -117,4 +131,31 @@ export function runnerJson(runner: RunnerRecord) {
 		ephemeral: runner.ephemeral,
 		labels: runner.labels.map((label) => ({ ...label })),
 	};
+}
+
+export type WebhookEnvelope = Readonly<{
+	event: "workflow_job" | "workflow_run";
+	action: string;
+	workflow: Readonly<
+		Partial<{
+			workflow_job: ReturnType<typeof jobJson>;
+			workflow_run: ReturnType<typeof runJson>;
+		}>
+	>;
+	repository: RepositoryRecord;
+	installationId: number;
+	actorId: string;
+}>;
+
+export function webhookJson(envelope: WebhookEnvelope) {
+	return documentedWebhook(envelope.event, envelope.action, {
+		action: envelope.action,
+		...envelope.workflow,
+		repository: repositoryJson(envelope.repository),
+		installation: { id: envelope.installationId },
+		sender: {
+			login: `user-${envelope.actorId}`,
+			id: Number(envelope.actorId),
+		},
+	});
 }

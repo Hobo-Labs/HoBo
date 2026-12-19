@@ -1,0 +1,82 @@
+{
+	"consumer": {"name":"HoboDigitalOceanResolvers"},
+	"provider": {"name":"DigitalOceanSpaces"},
+	"interactions": [
+		{
+			"description": "bucket hobo-assets absent: head the bucket, which does not exist",
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {"status":404}
+		},
+		{
+			"description": "bucket hobo-assets absent: create the bucket",
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {"status":200}
+		},
+		{
+			"description": "bucket hobo-assets absent: head the bucket after it was created",
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {"status":200}
+		},
+		{
+			"description": "bucket hobo-assets absent: delete the bucket, which does not exist",
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {
+				"status": 404,
+				"headers": {"content-type":"application/xml"},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist.</Message><BucketName>hobo-assets</BucketName><RequestId>tx00000000000000000001-0068a4b6c0-nyc3a</RequestId><HostId>nyc3a</HostId></Error>"
+			}
+		},
+		{
+			"description": "bucket name hobo-assets taken: head the bucket, which is not ours",
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {"status":404}
+		},
+		{
+			"description": "bucket name hobo-assets taken: create the bucket is refused",
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {
+				"status": 409,
+				"headers": {"content-type":"application/xml"},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>BucketAlreadyExists</Code><Message>The requested bucket name is not available.</Message><BucketName>hobo-assets</BucketName><RequestId>tx00000000000000000001-0068a4b6c0-nyc3a</RequestId><HostId>nyc3a</HostId></Error>"
+			}
+		},
+		{
+			"description": "bucket hobo-assets holds objects: delete the bucket is refused",
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-assets",
+				"headers": {"x-amz-content-sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+			},
+			"response": {
+				"status": 409,
+				"headers": {"content-type":"application/xml"},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>BucketNotEmpty</Code><Message>The bucket you tried to delete is not empty.</Message><BucketName>hobo-assets</BucketName><RequestId>tx00000000000000000001-0068a4b6c0-nyc3a</RequestId><HostId>nyc3a</HostId></Error>"
+			}
+		}
+	],
+	"metadata": {"pactSpecification":{"version":"3.0.0"}}
+}

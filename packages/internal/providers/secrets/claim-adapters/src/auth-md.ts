@@ -16,7 +16,8 @@
  */
 
 import { create } from "@bufbuild/protobuf";
-import type { ClaimBundle, OneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle } from "@hobo/claims";
+import { type EpochMs, epochMsFromUtc } from "@hobo/core/measure";
 import {
 	type AgentRegistration,
 	type AuthMdDiscovery,
@@ -29,17 +30,17 @@ import {
 	type SessionBinding,
 } from "@hobo/identity-auth-md";
 import {
-	type ClaimScope,
 	type ParsedSecretStoreEvidence,
 	parseSecretStoreEvidence,
 	SECRET_STORE_CLAIM_ITEM,
 	SecretStoreError,
 	SecretStoreEvidenceSchema,
-	sealClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
 } from "@hobo/identity-secret-store-claim";
+import { type ClaimActionCustody, sealCustodyAction } from "./claim-custody.js";
+import { claimClock } from "./claim-time.js";
 
 // public-contract: the claim item's provider id; `hobo claim open` redeems with it.
 export const AUTH_MD_PROVIDER_ID = "auth-md";
@@ -95,22 +96,20 @@ export async function probeAuthMdStore(input: {
 	};
 }
 
-export async function provisionAuthMdStore(input: {
-	readonly port: HttpPort;
-	readonly discovery: AuthMdDiscovery;
-	readonly binding: SessionBinding;
-	readonly requestedScopes: readonly Scope[];
-	readonly deploymentRef: string;
-	readonly store: OneTimeActionStore;
-	readonly scope: ClaimScope;
-	readonly now: Date;
-}): Promise<
-	Readonly<{ registration: AgentRegistration; bundle: ClaimBundle }>
-> {
-	const nowMs = input.now.getTime();
+export async function provisionAuthMdStore(
+	input: {
+		readonly port: HttpPort;
+		readonly discovery: AuthMdDiscovery;
+		readonly binding: SessionBinding;
+		readonly requestedScopes: readonly Scope[];
+		readonly deploymentRef: string;
+		readonly now: Date;
+	} & ClaimActionCustody,
+): Promise<Readonly<{ registration: AgentRegistration; bundle: ClaimBundle }>> {
+	const nowMs = claimClock(input.now);
 	let registration: AgentRegistration;
 	let claimUrl: string;
-	let deadlineMs: number;
+	let deadlineMs: EpochMs;
 	try {
 		registration = await registerAnonymousAgent({
 			port: input.port,
@@ -126,7 +125,7 @@ export async function provisionAuthMdStore(input: {
 			now: () => input.now,
 		});
 		claimUrl = initiation.claimUrl;
-		deadlineMs = Date.parse(initiation.expiresAt);
+		deadlineMs = epochMsFromUtc(initiation.expiresAt);
 	} catch (error) {
 		throw new SecretStoreError(
 			"SECRET_STORE_PROVIDER_FAILED",
@@ -138,9 +137,7 @@ export async function provisionAuthMdStore(input: {
 	const bundleId = secretStoreBundleId(input.deploymentRef, nowMs);
 	// HoBo treats the claim URL as bearer material even where auth.md calls it
 	// safe to show: it is sealed, and opened once by the owner.
-	const action = await sealClaimAction({
-		store: input.store,
-		scope: input.scope,
+	const action = await sealCustodyAction(input, {
 		id: `${bundleId}.owner`,
 		audience: AUTH_MD_PROVIDER_ID,
 		value: claimUrl,
