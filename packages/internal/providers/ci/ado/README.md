@@ -168,7 +168,7 @@ plan guard/native verification. It then queues one run and checks source/pool
 provenance, successful producer/consumer jobs and native upload/download/hash
 tasks, and a retained Pipeline Artifact. The JSON result includes the run URL.
 Timeout or interruption cancels a known unfinished run and waits for terminal
-state. Ambiguous run creation is never automatically retried; inspect ADO's run
+state, for at most 15 seconds by default (`cancelMilliseconds`). Ambiguous run creation is never automatically retried; inspect ADO's run
 list before retrying manually. This command requires `verifyArtifacts: true`.
 It does not create pipelines, install agents or infer billing entitlements.
 

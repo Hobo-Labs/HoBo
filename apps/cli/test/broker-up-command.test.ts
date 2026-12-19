@@ -344,9 +344,14 @@ describe("anonymous lane", () => {
 		const hint = (result.data as { claimHint: string }).claimHint;
 		expect(hint).toContain("hobo claim");
 		expect(hint).toContain(`--broker ${BROKER}`);
-		expect(hint).toContain("--token");
+		expect(hint).toContain("--token-file -");
+		const { claimToken } = result.data as { claimToken: string };
+		expect(hint).not.toContain(claimToken);
 		// And the same line reaches anyone watching the stream.
 		expect(progressLines.some((line) => line.includes(hint))).toBe(true);
+		expect(
+			progressLines.filter((line) => line.includes(claimToken)),
+		).toHaveLength(1);
 	});
 
 	it("treats --temporary as --anonymous", async () => {

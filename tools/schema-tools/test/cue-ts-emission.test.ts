@@ -75,6 +75,25 @@ describe("CUE package emission", () => {
 		});
 	});
 
+	it("exports the package JSON Schema only when the package opts in", async () => {
+		const plain = await emitCuePackage(
+			"pkg/data-models",
+			definitions,
+			"@hobo/core/cue",
+		);
+		expect(plain.has("p/schema.ts")).toBe(false);
+		const files = await emitCuePackage(
+			"pkg/data-models",
+			definitions,
+			"@hobo/core/cue",
+			{ jsonSchema: true },
+		);
+		expect(files.get("p/schema.ts")).toContain(
+			'"$id": "https://cue.hobo.invalid/p/definitions.json"',
+		);
+		expect(files.get("p/schema.ts")).toMatch(/^export const definitions = \{/m);
+	});
+
 	it("compiles validators that need no runtime dependency", async () => {
 		const pkg = packageSchema("https://cue.hobo.invalid/t/", definitions);
 		const dir = await mkdtemp(join(tmpdir(), "cue-ts-emission-"));

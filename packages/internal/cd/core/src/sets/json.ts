@@ -32,7 +32,9 @@ export function toJsonValue<T>(value: T): JsonValue {
 }
 
 export function member<T>(value: T, key: string): JsonValue | undefined {
-	return isJsonObject(value) ? value[key] : undefined;
+	return isJsonObject(value) && Object.hasOwn(value, key)
+		? value[key]
+		: undefined;
 }
 
 export function textMember<T>(value: T, key: string): string | undefined {
@@ -43,12 +45,12 @@ export function textMember<T>(value: T, key: string): string | undefined {
 export function sortDeep(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortDeep);
 	if (isJsonObject(value)) {
-		const out: Record<string, JsonValue> = {};
+		const entries: [string, JsonValue][] = [];
 		for (const key of Object.keys(value).sort()) {
-			const child = value[key];
-			if (child !== undefined) out[key] = sortDeep(child);
+			const child = Object.hasOwn(value, key) ? value[key] : undefined;
+			if (child !== undefined) entries.push([key, sortDeep(child)]);
 		}
-		return out;
+		return Object.fromEntries(entries);
 	}
 	return value;
 }
