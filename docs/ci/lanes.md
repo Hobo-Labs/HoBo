@@ -197,6 +197,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
   group waited 2–863 seconds, and this forecast missed by a median of 126
   seconds. If the planner cannot read its wait, it keeps the split.
+  Both reads use the step's per-job `GITHUB_TOKEN` and nothing else.
   A pull-request planner first counts queued and running merge-group runs
   (`actions/runs?event=merge_group`). While any exist, or the count cannot be
   read, it runs the plan itself and leaves `validate-parts` empty, so a pull
