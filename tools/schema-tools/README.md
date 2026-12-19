@@ -60,7 +60,8 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
 - `schema.ts`: only when the package's `package.json` sets
   `"hobo": { "cueJsonSchema": true }`, the package's JSON Schema as
   `definitions`, for consumers such as a form or a generative UI library that
-  read JSON Schema rather than TypeScript;
+  read JSON Schema rather than TypeScript (its `$defs` are built with
+  `Object.fromEntries`, so a definition named like `__proto__` stays data);
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 
