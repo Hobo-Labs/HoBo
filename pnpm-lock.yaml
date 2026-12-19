@@ -5785,6 +5785,9 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
