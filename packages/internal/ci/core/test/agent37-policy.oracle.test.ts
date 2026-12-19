@@ -1,13 +1,19 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { parseCiPolicy } from "../src/policy.js";
 
 const fixture = (kind: "valid" | "invalid", name: string) =>
 	readFileSync(
-		new URL(
-			`../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/${kind}/${name}.json`,
-			import.meta.url,
+		join(
+			repoPath(
+				import.meta.url,
+				"packages/internal/providers/ci/gh-actions/data-models/fixtures/ci_provider_rules",
+			),
+			kind,
+			`${name}.json`,
 		),
 		"utf8",
 	);

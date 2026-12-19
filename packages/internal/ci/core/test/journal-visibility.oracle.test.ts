@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { ControlRecordSchema, JobSchema } from "../src/_generated/ci_pb.js";
@@ -39,7 +40,9 @@ oracleProperty({
 		);
 		const after = from === "head" ? 2 : from;
 		const eligible = positions.filter(
-			(seq) => after === "latest" || seq > after,
+			(seq) =>
+				after === "latest" ||
+				compareSequences(sequence(seq), sequence(after)) > 0,
 		);
 		const selected =
 			after === "latest" ? eligible.slice(-limit) : eligible.slice(0, limit);

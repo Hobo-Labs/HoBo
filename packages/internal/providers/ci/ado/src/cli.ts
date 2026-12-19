@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { toJsonString } from "@bufbuild/protobuf";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { AdoLiveResultSchema } from "./_generated/project_pb.js";
 import {
 	artifactReportDigest,
@@ -42,8 +43,11 @@ function options(
 	}
 	return parsed;
 }
-async function main(): Promise<void> {
-	const args = process.argv.slice(2);
+export async function runAdoCli(
+	argv: readonly string[],
+	deps: { readonly credentials?: CredentialResolver } = {},
+): Promise<void> {
+	const args = [...argv];
 	const command = args.shift();
 	const input = args.shift();
 	if (!input || !["run", "yaml", "verify", "live"].includes(command ?? ""))
@@ -62,12 +66,17 @@ async function main(): Promise<void> {
 		const target = parseAdoLiveTarget(
 			await readFile(resolve(root, targetPath), "utf8"),
 		);
+		if (!deps.credentials)
+			throw new Error(
+				`live Azure verification needs the owner session's credential resolver for ${target.credentialRef}`,
+			);
 		const stop = new AbortController();
 		const cancel = () => stop.abort(new Error("live verification interrupted"));
 		process.on("SIGINT", cancel);
 		process.on("SIGTERM", cancel);
 		try {
 			const result = await verifyLiveAdoPipeline(target, project, pipeline, {
+				credentials: deps.credentials,
 				signal: stop.signal,
 			});
 			process.stdout.write(`${toJsonString(AdoLiveResultSchema, result)}\n`);
@@ -178,7 +187,7 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-	void main().catch((error: Error) => {
+	void runAdoCli(process.argv.slice(2)).catch((error: Error) => {
 		process.stderr.write(
 			`HoBo CI ADO: ${logText(error.message.slice(0, 2048)).replaceAll("\n", "\n  ")}\n`,
 		);

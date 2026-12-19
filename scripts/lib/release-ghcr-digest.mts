@@ -370,11 +370,7 @@ export const REGISTRY_DIGEST_RESOLVE_MAX_ATTEMPTS = 12;
 export const REGISTRY_DIGEST_RESOLVE_DELAY_MS = 10_000;
 
 function sleepSyncMs(ms: number): void {
-	const sec = Math.max(1, Math.ceil(ms / 1000));
-	const slept = spawnSync("sleep", [String(sec)]);
-	if (slept.error) {
-		throw slept.error;
-	}
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 /**
