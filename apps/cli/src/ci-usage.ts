@@ -10,6 +10,7 @@ import {
 	parseInsightWebhook,
 } from "@hobo/ci-gh-actions";
 import { usageReport } from "@hobo/ci-gh-actions/runner-usage";
+import { type SecretSource, secretOption } from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import {
@@ -20,6 +21,7 @@ import {
 	type RelayReadTarget,
 	readRelayApi,
 	relayReplyInvalid,
+	relayTokenSource,
 	selectRelay,
 	stopping,
 } from "./ci-activity.js";
@@ -382,7 +384,7 @@ export async function readRelayReport<T>(
 export type InsightArgs = Readonly<{
 	source: "relay" | "github";
 	relay: string | undefined;
-	tokenFile: string | undefined;
+	tokenFile: SecretSource | undefined;
 	repo: string | undefined;
 	sinceMs: number;
 	runs: number;
@@ -409,7 +411,7 @@ export function parseInsightArgs(
 			options: {
 				source: { type: "string" },
 				relay: { type: "string" },
-				"token-file": { type: "string" },
+				"token-file": secretOption(),
 				repo: { type: "string" },
 				since: { type: "string" },
 				runs: { type: "string" },
@@ -445,7 +447,10 @@ export function parseInsightArgs(
 	return {
 		source,
 		relay: values.relay,
-		tokenFile: values["token-file"],
+		tokenFile:
+			values["token-file"] === undefined
+				? undefined
+				: relayTokenSource(values["token-file"], "--token-file"),
 		repo: values.repo,
 		sinceMs,
 		runs,
