@@ -1,14 +1,3 @@
-/**
- * Hostinger resolver tests, driven entirely through an injected fake
- * `HttpTransport`.
- *
- * The fake is the whole provider: that is what lets a test assert "reconcile
- * twice made no mutating call at all" — the property that matters on a provider
- * where allocation is a purchase rather than an API call. Nothing here touches
- * a network, a credential, or a Hostinger account — see the HONEST SCOPE
- * section of `src/resolvers.ts`.
- */
-
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +23,8 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import type { PactLifecycle } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	guardedHostingerTransport,
 	HOSTINGER_ALLOWED_PATH_PREFIXES,
@@ -54,6 +44,17 @@ import {
 	hostingerResolvers,
 	redactHostingerText,
 } from "../src/index.js";
+import {
+	finishedHostingerApiWorlds,
+	hostingerApiWorld,
+} from "./support/pact-hostinger-api.js";
+
+afterEach(() => {
+	for (const finished of finishedHostingerApiWorlds()) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = parseJsonObject(
@@ -112,6 +113,19 @@ function fakeTransport(
 		calls,
 		mutating() {
 			return calls.filter((call) => call.method !== "GET");
+		},
+	};
+}
+
+function pactFake(states: readonly string[], lifecycle?: PactLifecycle): Fake {
+	const api = hostingerApiWorld(states, lifecycle);
+	return {
+		transport: api.transport,
+		get calls() {
+			return api.requests.map(record);
+		},
+		mutating() {
+			return api.requests.map(record).filter((call) => call.method !== "GET");
 		},
 	};
 }
@@ -205,84 +219,46 @@ function checked(outcome: ResolveOutcome): ResolveOutcome {
 	return parseResolveOutcome(outcome);
 }
 
-// ---------------------------------------------------------------------------
-// Fake Hostinger API
-// ---------------------------------------------------------------------------
-
 const MACHINES = "/api/vps/v1/virtual-machines";
 const ZONE = "/api/dns/v1/zones/example.com";
 
-function runningMachine(overrides: Rec = {}) {
-	return {
-		id: 12345,
-		hostname: "api-1",
-		state: "running",
-		template: { name: "ubuntu-24-04" },
-		data_center: { name: "Phoenix" },
-		ipv4: [{ address: "203.0.113.9" }],
-		...overrides,
-	};
-}
+const SETUP_LIFECYCLE: PactLifecycle = {
+	initial: "unprovisioned",
+	created: "set up",
+	creates: [`POST ${MACHINES}/999/setup`],
+	identity: "client-supplied",
+	answers: {
+		"set up": {
+			[`GET ${MACHINES}/999`]: "the machine reads as creating after setup",
+		},
+	},
+	transitions: { [`POST ${MACHINES}/999/setup`]: "set up" },
+};
 
-function vpsApi(
-	initial: Rec[] = [],
-): (call: RecordedCall) => TransportResponse {
-	let machines = [...initial];
-	return (call) => {
-		if (call.method === "GET" && call.path === MACHINES) {
-			return json(200, { data: machines });
-		}
-		if (call.method === "GET" && call.path.startsWith(`${MACHINES}/`)) {
-			const id = Number(call.path.slice(MACHINES.length + 1));
-			const found = machines.find((entry) => entry.id === id);
-			return found === undefined ? notFound() : json(200, { data: found });
-		}
-		if (call.method === "POST" && call.path.endsWith("/setup")) {
-			const id = Number(call.path.split("/")[5]);
-			const sent = bodyOf(call);
-			machines = machines.map((entry) =>
-				entry.id === id
-					? {
-							...entry,
-							hostname: sent.hostname,
-							state: "installing",
-							template: { name: "ubuntu-24-04" },
-						}
-					: entry,
-			);
-			return json(202, { message: "setup queued" });
-		}
-		if (call.method === "PUT" && call.path.endsWith("/hostname")) {
-			const id = Number(call.path.split("/")[5]);
-			const sent = bodyOf(call);
-			machines = machines.map((entry) =>
-				entry.id === id ? { ...entry, hostname: sent.hostname } : entry,
-			);
-			return json(200, { message: "hostname updated" });
-		}
-		return unexpected(call);
-	};
-}
+const RENAME_LIFECYCLE: PactLifecycle = {
+	initial: "old-name",
+	created: "renamed",
+	creates: [],
+	answers: {
+		renamed: {
+			[`GET ${MACHINES}/999`]:
+				"the provisioned machine reads back under its new name",
+		},
+	},
+	transitions: { [`PUT ${MACHINES}/999/hostname`]: "renamed" },
+};
 
-function dnsApi(initial?: Rec[]): (call: RecordedCall) => TransportResponse {
-	let zone = initial;
-	return (call) => {
-		if (call.method === "GET" && call.path === ZONE) {
-			return zone === undefined ? notFound() : json(200, zone);
-		}
-		if (call.method === "PUT" && call.path === ZONE) {
-			const zoneBody = bodyOf(call).zone;
-			zone = isJsonArray(zoneBody) ? zoneBody.filter(isJsonObject) : [];
-			return json(200, { message: "zone updated" });
-		}
-		if (call.method === "DELETE" && call.path === ZONE) {
-			if (zone === undefined) return notFound();
-			zone = [];
-			return json(200, { message: "zone reset" });
-		}
-		return unexpected(call);
-	};
-}
+const ZONE_LIFECYCLE: PactLifecycle = {
+	initial: "stale",
+	created: "replaced",
+	creates: [],
+	answers: {
+		replaced: {
+			[`GET ${ZONE}`]: "the zone reads back the authored A record",
+		},
+	},
+	transitions: { [`PUT ${ZONE}`]: "replaced" },
+};
 
 const VPS_REQUEST = {
 	slot: "web",
@@ -315,21 +291,6 @@ const ORDER_ID = 8675309;
 /** Material the host's custody hands over. Expected in one request body only. */
 const DATABASE_PASSWORD = "c0rrect-horse-battery-staple";
 
-function websiteRecord(overrides: Rec = {}) {
-	return {
-		domain: "example.com",
-		vhost_type: "main",
-		is_enabled: true,
-		username: ACCOUNT,
-		client_id: 1,
-		order_id: ORDER_ID,
-		created_at: "2026-08-19T12:00:00Z",
-		root_directory: "public_html",
-		website_type: "other",
-		...overrides,
-	};
-}
-
 function websiteRequest(productId: string, desired: Rec = {}): ResolveRequest {
 	return request({
 		slot: "web",
@@ -339,30 +300,21 @@ function websiteRequest(productId: string, desired: Rec = {}): ResolveRequest {
 	});
 }
 
-/** A fake account that starts with no site and remembers the one created. */
+const WEBSITE_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "created",
+	creates: [`POST ${WEBSITES_PATH}`],
+	answers: {
+		created: {
+			[`GET ${WEBSITES_PATH}?domain=example.com`]:
+				"the site created inside the order is listed for the domain",
+		},
+	},
+	transitions: { [`POST ${WEBSITES_PATH}`]: "created" },
+};
+
 function websiteWorld(): Fake {
-	let existing: Rec | undefined;
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === WEBSITES_PATH) {
-			const wanted = new URLSearchParams(call.search).get("domain");
-			const matches =
-				existing !== undefined && existing.domain === wanted ? [existing] : [];
-			return json(200, { data: matches, meta: {} });
-		}
-		if (call.method === "POST" && call.path === WEBSITES_PATH) {
-			const body = bodyOf(call);
-			existing = websiteRecord({
-				domain: body.domain,
-				order_id: body.order_id,
-			});
-			return json(201, { message: "Website created" });
-		}
-		if (call.method === "DELETE" && call.path.startsWith(`${WEBSITES_PATH}/`)) {
-			existing = undefined;
-			return json(200, { message: "Website deleted" });
-		}
-		return unexpected(call);
-	});
+	return pactFake(["website absent", "website created"], WEBSITE_LIFECYCLE);
 }
 
 describe("the website resolvers fill a plan without buying one", () => {
@@ -480,15 +432,7 @@ describe("the website resolvers fill a plan without buying one", () => {
 		// The create answers with a message and no record. A resolver that
 		// synthesised outputs from the request would report a site that may not
 		// exist; this one refuses instead.
-		const fake = fakeTransport((call) => {
-			if (call.method === "GET" && call.path === WEBSITES_PATH) {
-				return json(200, { data: [], meta: {} });
-			}
-			if (call.method === "POST" && call.path === WEBSITES_PATH) {
-				return json(201, { message: "Website created" });
-			}
-			return unexpected(call);
-		});
+		const fake = pactFake(["website absent"]);
 		const resolver = resolverFor(HOSTINGER_WEB_HOSTING_PRODUCT_ID);
 		expect(
 			await codeOf(() =>
@@ -501,20 +445,7 @@ describe("the website resolvers fill a plan without buying one", () => {
 	});
 
 	it("refuses to adopt a near-miss domain", async () => {
-		const fake = fakeTransport((call) => {
-			if (call.method === "GET" && call.path === WEBSITES_PATH) {
-				// The filter answered with a neighbour, which is what a substring
-				// match does. Adopting it would manage the wrong site.
-				return json(200, {
-					data: [websiteRecord({ domain: "staging.example.com" })],
-					meta: {},
-				});
-			}
-			if (call.method === "POST" && call.path === WEBSITES_PATH) {
-				return json(201, { message: "Website created" });
-			}
-			return unexpected(call);
-		});
+		const fake = pactFake(["website neighbour"]);
 		const resolver = resolverFor(HOSTINGER_WEB_HOSTING_PRODUCT_ID);
 		await resolver
 			.reconcile(
@@ -539,11 +470,7 @@ describe("the website resolvers fill a plan without buying one", () => {
 	});
 
 	it("says so when the site exists but is disabled", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === WEBSITES_PATH
-				? json(200, { data: [websiteRecord({ is_enabled: false })], meta: {} })
-				: unexpected(call),
-		);
+		const fake = pactFake(["website disabled"]);
 		const resolver = resolverFor(HOSTINGER_WEB_HOSTING_PRODUCT_ID);
 		const read = await resolver.read(
 			websiteRequest(HOSTINGER_WEB_HOSTING_PRODUCT_ID),
@@ -556,22 +483,6 @@ describe("the website resolvers fill a plan without buying one", () => {
 		expect(outcome.diagnostics.join(" ")).toContain("disabled");
 	});
 });
-
-function databaseRecord(overrides: Rec = {}) {
-	return {
-		name: "appdb",
-		user: "appuser",
-		domain: "example.com",
-		permissions: {},
-		created_at: "2026-08-19T12:00:00Z",
-		updated_at: "2026-08-19T12:00:00Z",
-		disk_usage_mb: 0,
-		max_size_mb: 1024,
-		host: "mysql.hostinger.com",
-		port: 3306,
-		...overrides,
-	};
-}
 
 function databaseRequest(desired: Rec = {}): ResolveRequest {
 	return request({
@@ -587,33 +498,24 @@ function databaseRequest(desired: Rec = {}): ResolveRequest {
 	});
 }
 
+const DATABASE_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "created",
+	creates: [`POST ${DATABASES_PATH}`],
+	answers: {
+		created: {
+			[`GET ${DATABASES_PATH}?search=appdb`]:
+				"the created database is listed under its name",
+		},
+	},
+	transitions: {
+		[`POST ${DATABASES_PATH}`]: "created",
+		[`DELETE ${DATABASES_PATH}/appdb`]: "absent",
+	},
+};
+
 function databaseWorld(): Fake {
-	let existing: Rec | undefined;
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === DATABASES_PATH) {
-			const wanted = new URLSearchParams(call.search).get("search") ?? "";
-			const matches =
-				existing !== undefined &&
-				String(existing.name).includes(wanted) &&
-				wanted.length > 0
-					? [existing]
-					: [];
-			return json(200, { data: matches, meta: {} });
-		}
-		if (call.method === "POST" && call.path === DATABASES_PATH) {
-			const body = bodyOf(call);
-			existing = databaseRecord({ name: body.name, user: body.user });
-			return json(201, { message: "Database created" });
-		}
-		if (
-			call.method === "DELETE" &&
-			call.path.startsWith(`${DATABASES_PATH}/`)
-		) {
-			existing = undefined;
-			return json(200, { message: "Database deleted" });
-		}
-		return unexpected(call);
-	});
+	return pactFake(["database absent", "database created"], DATABASE_LIFECYCLE);
 }
 
 describe("the MySQL resolver converges a database inside a hosting account", () => {
@@ -699,18 +601,7 @@ describe("the MySQL resolver converges a database inside a hosting account", () 
 	 * `appdb_staging` and then manage — or delete — the wrong database.
 	 */
 	it("refuses to adopt a database whose name merely contains the wanted one", async () => {
-		const fake = fakeTransport((call) => {
-			if (call.method === "GET" && call.path === DATABASES_PATH) {
-				return json(200, {
-					data: [databaseRecord({ name: "appdb_staging" })],
-					meta: {},
-				});
-			}
-			if (call.method === "POST" && call.path === DATABASES_PATH) {
-				return json(201, { message: "Database created" });
-			}
-			return unexpected(call);
-		});
+		const fake = pactFake(["database neighbour"]);
 		const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
 		await resolver
 			.reconcile(databaseRequest(), fake.transport)
@@ -805,7 +696,7 @@ describe("the registry covers exactly the products with a convergent API", () =>
 
 describe("allocation is a purchase, and this package will not make it", () => {
 	it("refuses when nothing in the account can be adopted", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request(VPS_REQUEST),
@@ -830,7 +721,7 @@ describe("allocation is a purchase, and this package will not make it", () => {
 	});
 
 	it("refuses to remove a VPS, because that cancels a paid plan", async () => {
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).delete(
 				request(VPS_REQUEST),
@@ -842,7 +733,7 @@ describe("allocation is a purchase, and this package will not make it", () => {
 	});
 
 	it("treats an already-absent VPS as nothing to do", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		await expect(
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).delete(
 				request(VPS_REQUEST),
@@ -854,7 +745,7 @@ describe("allocation is a purchase, and this package will not make it", () => {
 
 describe("VPS adopt-and-converge", () => {
 	it("adopts a machine you already own without mutating it", async () => {
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request(VPS_REQUEST),
@@ -887,7 +778,7 @@ describe("VPS adopt-and-converge", () => {
 		const productId = isJsonString(body.productId) ? body.productId : "";
 		const logicalId = isJsonString(body.logicalId) ? body.logicalId : "";
 		const desired = isJsonObject(body.desired) ? body.desired : {};
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		const resolver = resolverFor(productId);
 		const first = checked(
 			await resolver.reconcile(
@@ -926,8 +817,9 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("sets up a machine that was bought but never provisioned", async () => {
-		const fake = fakeTransport(
-			vpsApi([{ id: 999, hostname: null, state: "initial", ipv4: [] }]),
+		const fake = pactFake(
+			["vps 999 unprovisioned", "vps 999 set up"],
+			SETUP_LIFECYCLE,
 		);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
@@ -960,7 +852,7 @@ describe("VPS adopt-and-converge", () => {
 	 * in the event log, so a password in it is a password in the log.
 	 */
 	it("refuses a root password in desired, before any call is made", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		const code = await codeOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
@@ -975,9 +867,7 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("refuses setup without a public-key id rather than inventing access", async () => {
-		const fake = fakeTransport(
-			vpsApi([{ id: 999, hostname: null, state: "initial", ipv4: [] }]),
-		);
+		const fake = pactFake(["vps 999 unprovisioned"]);
 		const code = await codeOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
@@ -992,8 +882,9 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("renames a provisioned machine adopted by id, and leaves its OS alone", async () => {
-		const fake = fakeTransport(
-			vpsApi([runningMachine({ id: 999, hostname: "old-name" })]),
+		const fake = pactFake(
+			["vps 999 provisioned as old-name", "vps 999 renamed"],
+			RENAME_LIFECYCLE,
 		);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
@@ -1011,7 +902,7 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("reports a template drift rather than recreating the machine", async () => {
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({ ...VPS_REQUEST, desired: { template: "debian-12" } }),
@@ -1024,9 +915,7 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("refuses when a hostname matches more than one machine", async () => {
-		const fake = fakeTransport(
-			vpsApi([runningMachine(), runningMachine({ id: 12346 })]),
-		);
+		const fake = pactFake(["vps duplicate hostnames"]);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request(VPS_REQUEST),
@@ -1037,7 +926,9 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("refuses a virtualMachineId that is not in the account", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = fakeTransport((call) =>
+			call.path === MACHINES ? json(200, []) : notFound(),
+		);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
@@ -1052,7 +943,7 @@ describe("VPS adopt-and-converge", () => {
 	});
 
 	it("read answers undefined for a machine that is not there", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		await expect(
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).read(
 				request(VPS_REQUEST),
@@ -1064,16 +955,7 @@ describe("VPS adopt-and-converge", () => {
 
 describe("DNS zones converge", () => {
 	it("makes no write when the zone already matches, key order aside", async () => {
-		const fake = fakeTransport(
-			dnsApi([
-				{
-					ttl: 300,
-					records: [{ content: "203.0.113.9" }],
-					type: "A",
-					name: "@",
-				},
-			]),
-		);
+		const fake = pactFake(["dns current"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
 				request(ZONE_REQUEST),
@@ -1090,16 +972,7 @@ describe("DNS zones converge", () => {
 	 * authored set is sent — a partial body would silently delete records.
 	 */
 	it("replaces the zone in full rather than patching it", async () => {
-		const fake = fakeTransport(
-			dnsApi([
-				{
-					name: "@",
-					type: "A",
-					ttl: 300,
-					records: [{ content: "198.51.100.1" }],
-				},
-			]),
-		);
+		const fake = pactFake(["dns stale", "dns replaced"], ZONE_LIFECYCLE);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
 				request(ZONE_REQUEST),
@@ -1117,7 +990,7 @@ describe("DNS zones converge", () => {
 	});
 
 	it("refuses to invent records", async () => {
-		const fake = fakeTransport(dnsApi([]));
+		const fake = pactFake(["dns held"]);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
 				request({ ...ZONE_REQUEST, desired: {} }),
@@ -1128,7 +1001,11 @@ describe("DNS zones converge", () => {
 	});
 
 	it("refuses a domain the account does not hold", async () => {
-		const fake = fakeTransport(dnsApi(undefined));
+		const fake = fakeTransport((call) =>
+			call.method === "GET" && call.path === ZONE
+				? notFound()
+				: unexpected(call),
+		);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
 				request(ZONE_REQUEST),
@@ -1140,14 +1017,14 @@ describe("DNS zones converge", () => {
 	});
 
 	it("resets the zone on remove and treats an absent domain as success", async () => {
-		const fake = fakeTransport(dnsApi([]));
+		const fake = pactFake(["dns held"]);
 		await expect(
 			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).delete(
 				request(ZONE_REQUEST),
 				fake.transport,
 			),
 		).resolves.toBeUndefined();
-		const absent = fakeTransport(dnsApi(undefined));
+		const absent = pactFake(["dns not held"]);
 		await expect(
 			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).delete(
 				request(ZONE_REQUEST),
@@ -1159,7 +1036,7 @@ describe("DNS zones converge", () => {
 
 describe("credentials are locators and never leak", () => {
 	it("sends the token in exactly one place: the authorization header", async () => {
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request(VPS_REQUEST),
@@ -1175,7 +1052,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses a credentialRef that is the token itself", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		const code = await codeOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				parseResolveRequest({
@@ -1195,7 +1072,7 @@ describe("credentials are locators and never leak", () => {
 	});
 
 	it("refuses when the host resolves the locator to nothing", async () => {
-		const fake = fakeTransport(vpsApi());
+		const fake = pactFake(["vps empty"]);
 		const code = await codeOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID, {
 				resolveCredential: async () => "",
@@ -1249,7 +1126,7 @@ describe("the transport guard bounds where a token can be sent", () => {
 	});
 
 	it("keeps every real call on an allowlisted namespace", async () => {
-		const fake = fakeTransport(vpsApi([runningMachine()]));
+		const fake = pactFake(["vps api-1 running"]);
 		await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 			request(VPS_REQUEST),
 			fake.transport,
