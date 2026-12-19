@@ -87,6 +87,7 @@
 	"devDependencies": {
 		"@bytecodealliance/jco": "1.43.0",
 		"@bytecodealliance/jco-transpile": "0.25.0",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.6.2",
 		"typescript": "^6.0.3",
