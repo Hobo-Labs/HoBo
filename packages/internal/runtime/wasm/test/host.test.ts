@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -33,16 +34,7 @@ describe("@hobo/runtime-wasm", () => {
 	}, 180_000);
 
 	it("resolves private guest from src/<resourceName>.ts", () => {
-		const projectDir = join(
-			import.meta.dirname,
-			"..",
-			"..",
-			"..",
-			"..",
-			"..",
-			"examples",
-			"hello-bindle",
-		);
+		const projectDir = repoPath(import.meta.url, "examples/hello-bindle");
 		const resolved = resolvePrivateWasmGuest({
 			projectDir,
 			resourceName: "api",

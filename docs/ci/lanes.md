@@ -144,8 +144,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
-    runs whenever `validate` succeeds with groups, even when `stack-top` was
-    skipped, as it is for every pull request into `main`, merge group and push.
+    runs whenever `validate` succeeds with groups, even when another job up
+    its `needs` chain was skipped.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. When `validate` passed a focused
@@ -310,7 +310,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout and the payload marker before replacing workspace links.
   The fleet prewarm requests Linux through RelayRunner
   on changes to the lockfile or seed implementation. Routing can still choose
-  another provider. An unmounted worker copies complete packages up to 1 MiB
+  another provider. Its self-hosted sparse checkout lists every module the
+  prewarm entry loads at runtime, including the kernel CUE validators behind
+  the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
+  imports the entry from only those paths. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
@@ -411,9 +414,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   group runs it with `always()`, so a cancelled group reports failure instead
   of leaving the queue waiting for checks that never come.
   A relay that needs another job starts its `if` with `!cancelled()` and
-  checks that job's result. Without the guard, a skipped ancestor such as
-  `stack-top` on a pull request into `main` skips the relay and its job, so a
-  split validation never runs its groups. `actions:lint` enforces this.
+  checks that job's result. Without the guard, a skipped ancestor skips the
+  relay and its job, so a split validation never runs its groups.
+  `actions:lint` enforces this.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
@@ -686,34 +689,25 @@ Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
 
-Pull request CI runs once per stack, on its top layer. For a ready pull request
-into a branch other than `main`, the `stack-top` job looks for an open pull
-request based on its head branch. When one exists, validation and the PR impact
-gate skip that layer. The top layer plans, scans and checks from its merge base
-with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
-`release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
-(the tested merge revision outside a stack). The
-gate reports the required check names on the top layer's head and on the head of
-every layer below it that the top layer's head contains, found by following each
-layer's base branch down to `main`, whether `validate` reports the gate
-itself or leaves it to the `required-checks` job. GitHub's stacked merge refuses a stack while
-any layer lacks the required checks, so without them on the lower layers a stack
-could land only one layer at a time. Lower layers are validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
+Pull request CI validates every ready layer of a stack. A layer into a branch
+other than `main` plans, scans and checks from its merge base with `main`
+(`PR_STACK_BASE`), so its lanes cover its own changes and every layer below it,
+and the `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
+(the tested merge revision outside a stack). The gate reports the required
+check names on each layer's head, because GitHub's stacked merge requires them
+on every pull request it lands; when CI skipped the layers below the top, it
+refused the whole stack. `lint:pr-scope` is the exception: it checks only each layer's own diff
 against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
 workspace package and the stack as a whole spans several. Deletions count the
 same way as edits at each layer: a stack whose layers each delete files in a
 different package fails when checked as a whole stack against `main`, passes
-as a top layer whose own deletions stay in one package, and fails again once
-the top layer also deletes in a second package
-(`scripts/test/pr-scope.test.ts`). A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+as a layer whose own deletions stay in one package, and fails again once
+that layer also deletes in a second package
+(`scripts/test/pr-scope.test.ts`). Every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
 function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
-requests based on `main`, so a stack top's evidence is never reused.
-
-On every other run `stack-top` is skipped. GitHub skips a job whose `needs`
-chain holds a skipped job unless its `if` uses a status function, so each job
-that depends on another in `hobo-ci.yml` starts its `if` with `!cancelled()`.
+requests based on `main`, so a stacked layer's evidence is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

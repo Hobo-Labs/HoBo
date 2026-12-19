@@ -45,7 +45,10 @@ mismatches, unchecked negative controls and legacy compatibility.
 
 `hobo-codegen` also turns every CUE definition in a package's `data-models/`
 into TypeScript, through [`tools/cue-ts`](../cue-ts/README.md) (a Go module,
-so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
+so codegen needs the Go toolchain pinned in `mise.toml`, and finds that module
+beside this package, so it runs only inside the HoBo checkout). The tests find
+repository files through [`@hobo/repo-root`](../repo-root), a dev dependency:
+the package boundary check refuses a runtime import of tooling. Output lands in
 `src/_generated/cue/`, one folder per CUE `package` clause:
 
 - `types.ts`: one type per definition (json-schema-to-typescript);

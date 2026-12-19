@@ -706,7 +706,9 @@ pnpm --filter @hobo/ci-agent-core --filter @hobo/ci-agent test
 ```
 
 The suites need `git` 2.38 or newer. `test` uses no network; `test:live`
-calls the model:
+calls the model. `test/config.test.ts` reads the configuration fixtures in
+`@hobo/ci-agent-core`'s `data-models/`, and the Vitest config its SQLite setup
+file, through `@hobo/repo-root`:
 
 ```sh
 AI_GATEWAY_API_KEY=... pnpm --filter @hobo/ci-agent test:live

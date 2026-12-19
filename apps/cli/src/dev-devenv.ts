@@ -30,7 +30,7 @@ export async function launchDevInDevenv(
 		...args.slice(flagEnd),
 	];
 	const shellArgs = [
-		...(profile === undefined ? [] : ["--profile", profile]),
+		...(profile === undefined ? [] : [`--profile=${profile}`]),
 		"shell",
 		"--",
 		process.execPath,

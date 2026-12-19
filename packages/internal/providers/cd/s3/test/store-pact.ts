@@ -115,6 +115,35 @@ export function storeLifecycle(initial: string): PactLifecycle {
 	};
 }
 
+const PINNED_SOURCE =
+	"GET /publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D";
+
+export type SourceState = "pinned" | "denied" | "deleted" | "moved";
+
+export function sourceLifecycle(initial: SourceState): PactLifecycle {
+	return {
+		initial,
+		created: "pinned",
+		creates: [],
+		identity: "client-supplied",
+		answers: {
+			pinned: { [PINNED_SOURCE]: "read the pinned release binary version" },
+			denied: {
+				[PINNED_SOURCE]:
+					"refuse the pinned release binary version without s3:GetObjectVersion",
+			},
+			deleted: {
+				[PINNED_SOURCE]: "report the pinned release binary version as deleted",
+			},
+			moved: {
+				[PINNED_SOURCE]:
+					"redirect the pinned release binary version to another endpoint",
+			},
+		},
+		transitions: {},
+	};
+}
+
 function lowered(headers: Readonly<Record<string, string>> | undefined) {
 	return new Map(
 		Object.entries(headers ?? {}).map(([name, value]) => [
@@ -142,6 +171,7 @@ export type StoreReplay = Readonly<{
 
 export type StoreReplays = Readonly<{
 	open(faults?: readonly ChaosInjection[]): StoreReplay;
+	source(initial?: SourceState): PactWorld;
 	assertHonoured(): void;
 	assertEveryRequestSent(): void;
 }>;
@@ -150,13 +180,12 @@ export function storeReplays(): StoreReplays {
 	const worlds: PactWorld[] = [];
 	const opened: Array<Readonly<{ chaos: ChaosTransport; faults: number }>> = [];
 	const sent: PactWorld["calls"][number][] = [];
-	const openWorld = (initial: string) => {
-		const world = pactBackedTransport(S3_PACT, {
-			lifecycle: storeLifecycle(initial),
-		});
+	const register = (lifecycle: PactLifecycle) => {
+		const world = pactBackedTransport(S3_PACT, { lifecycle });
 		worlds.push(world);
 		return world;
 	};
+	const openWorld = (initial: string) => register(storeLifecycle(initial));
 	return {
 		open(faults = []) {
 			let world = openWorld("empty");
@@ -172,6 +201,9 @@ export function storeReplays(): StoreReplays {
 					world = openWorld(`${labelOf(digest)} tampered`);
 				},
 			};
+		},
+		source(initial = "pinned") {
+			return register(sourceLifecycle(initial));
 		},
 		assertHonoured() {
 			for (const world of worlds.splice(0)) {
