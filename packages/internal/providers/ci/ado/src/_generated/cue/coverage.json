@@ -66,103 +66,103 @@
     {
       "name": "AdoLiveResult",
       "file": "project.cue",
-      "line": 52,
+      "line": 51,
       "supported": true
     },
     {
       "name": "AdoRemotePool",
       "file": "project.cue",
-      "line": 53,
+      "line": 52,
       "supported": true
     },
     {
       "name": "AdoRemotePools",
       "file": "project.cue",
-      "line": 54,
+      "line": 53,
       "supported": true
     },
     {
       "name": "AdoRemoteRun",
       "file": "project.cue",
-      "line": 55,
+      "line": 54,
       "supported": true
     },
     {
       "name": "AdoRemoteQueue",
       "file": "project.cue",
-      "line": 56,
+      "line": 55,
       "supported": true
     },
     {
       "name": "AdoRemoteBuild",
       "file": "project.cue",
-      "line": 57,
+      "line": 56,
       "supported": true
     },
     {
       "name": "AdoRemoteTimelineRecord",
       "file": "project.cue",
-      "line": 58,
+      "line": 57,
       "supported": true
     },
     {
       "name": "AdoRemoteTimeline",
       "file": "project.cue",
-      "line": 59,
+      "line": 58,
       "supported": true
     },
     {
       "name": "AdoRemoteArtifactResource",
       "file": "project.cue",
-      "line": 60,
+      "line": 59,
       "supported": true
     },
     {
       "name": "AdoRemoteArtifact",
       "file": "project.cue",
-      "line": 61,
+      "line": 60,
       "supported": true
     },
     {
       "name": "AdoRemoteArtifacts",
       "file": "project.cue",
-      "line": 62,
+      "line": 61,
       "supported": true
     },
     {
       "name": "AdoYamlPool",
       "file": "project.cue",
-      "line": 63,
+      "line": 62,
       "supported": true
     },
     {
       "name": "AdoYamlJob",
       "file": "project.cue",
-      "line": 64,
+      "line": 63,
       "supported": true
     },
     {
       "name": "AdoYaml",
       "file": "project.cue",
-      "line": 65,
+      "line": 64,
       "supported": true
     },
     {
       "name": "AdoYamlStage",
       "file": "project.cue",
-      "line": 66,
+      "line": 65,
       "supported": true
     },
     {
       "name": "AdoRemoteDefinition",
       "file": "project.cue",
-      "line": 68,
+      "line": 67,
       "supported": true
     },
     {
       "name": "AdoYamlStep",
       "file": "project.cue",
-      "line": 70,
+      "line": 69,
       "supported": true
     }
   ]

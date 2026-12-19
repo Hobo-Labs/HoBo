@@ -40,6 +40,7 @@ import {
 	secretStoreClaimItem,
 } from "@hobo/identity-secret-store-claim";
 import { type ClaimActionCustody, sealCustodyAction } from "./claim-custody.js";
+import { claimClock, claimInstant } from "./claim-time.js";
 
 // public-contract: the claim item's provider id; `hobo claim open` redeems with it.
 export const CLOUDFLARE_PROVIDER_ID = "cloudflare-temporary";
@@ -66,7 +67,7 @@ export async function provisionCloudflareTemporaryStore(
 			"SECRET_STORE_CONSENT_REQUIRED",
 			"a Cloudflare temporary account needs the owner to accept Cloudflare's Terms of Service and Privacy Policy first",
 		);
-	const nowMs = input.now.getTime();
+	const nowMs = claimClock(input.now);
 	const vault = createInMemoryOneTimeActionVault();
 	const custody = createInMemorySecretCustody();
 	const audienceRef = `hobo-secret-store:${input.deploymentRef}`;
@@ -92,7 +93,7 @@ export async function provisionCloudflareTemporaryStore(
 		// The Worker upload that would use it is designed only: drop it now.
 		await custody.destroy(receipt.apiTokenRef);
 
-		const deadlineMs = receipt.lease.claimExpiresAtMs;
+		const deadlineMs = claimInstant(receipt.lease.claimExpiresAtMs);
 		const bundleId = secretStoreBundleId(input.deploymentRef, nowMs);
 		const action = await sealCustodyAction(input, {
 			id: `${bundleId}.owner`,

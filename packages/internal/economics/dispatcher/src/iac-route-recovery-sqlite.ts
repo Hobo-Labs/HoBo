@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- SAFETY: validate persisted SQLite values before using them. */
 import { randomBytes } from "node:crypto";
 import { types } from "node:util";
+import { compareInstants, instant } from "@hobo/core/order";
 import { openSqlite, type SqliteOutputValue } from "@hobo/core/sqlite";
 import { stableHash } from "./dispatcher.js";
 import {
@@ -362,8 +363,12 @@ export function createSqliteIacRouteRecoveryStore(options: {
 				const currentTime = now();
 				if (
 					!Number.isSafeInteger(currentTime) ||
-					currentTime >= claim.expiresAt ||
-					claim.expiresAt > currentTime + 300_000
+					compareInstants(instant(currentTime), instant(claim.expiresAt)) >=
+						0 ||
+					compareInstants(
+						instant(claim.expiresAt),
+						instant(currentTime + 300_000),
+					) > 0
 				)
 					throw new Error("recovery authorization expired");
 				const before = snapshot(claim, claim.operationId);

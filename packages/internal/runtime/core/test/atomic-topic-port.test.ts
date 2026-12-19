@@ -1,6 +1,6 @@
+import { bindle } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../core/bindles/src/bindle.js";
 import type { AtomicTopicStore } from "../src/atomic-topic-journal.js";
 import {
 	createAtomicTopicBusPort,

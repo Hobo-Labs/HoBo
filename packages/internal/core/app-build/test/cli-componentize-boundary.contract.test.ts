@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import {
 	componentizeHelloBindle,
 	PINNED_TOOLCHAIN,
@@ -16,11 +17,9 @@ const pactPath = join(
 	"cli-componentize-boundary.pact.json",
 );
 
-const HELLO_BINDLE_FIXTURE = fileURLToPath(
-	new URL(
-		"../../../runtime/componentize/test/fixtures/hello-bindle",
-		import.meta.url,
-	),
+const HELLO_BINDLE_FIXTURE = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/componentize/test/fixtures/hello-bindle",
 );
 
 describe("CLI componentize boundary pact", () => {

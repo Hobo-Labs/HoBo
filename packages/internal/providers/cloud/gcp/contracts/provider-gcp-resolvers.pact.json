@@ -1,0 +1,3256 @@
+{
+	"consumer": {
+		"name": "HoboGcpResolvers"
+	},
+	"provider": {
+		"name": "GoogleCloudRestApis"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored consumer expectations from Google's REST references: Cloud Storage buckets insert/get/patch/delete (https://cloud.google.com/storage/docs/json_api/v1/buckets), Pub/Sub projects.topics create/get/delete (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics), Secret Manager projects.secrets (https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets), Cloud Tasks projects.locations.queues (https://cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues), the Cloud SQL Admin API instances and operations (https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances, https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations), Memorystore for Redis projects.locations.instances and operations (https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances), Cloud Run v2 services, jobs and operations (https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.services, https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs) and Google's error model (https://cloud.google.com/apis/design/errors). Ids, the access token and the token-shaped text in two error messages are synthetic. No provider has verified this pact; it is not captured traffic. Pub/Sub projects.topics.patch takes its update mask in the body only, because the method maps body \"*\" (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/patch); Cloud Storage error codes (https://cloud.google.com/storage/docs/json_api/v1/status-codes) and the Google error model status codes (https://cloud.google.com/apis/design/errors#handling_errors) give the error bodies; checked 2026-12-19."
+	},
+	"interactions": [
+		{
+			"description": "bucket hobo-assets is absent",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create bucket hobo-assets",
+			"request": {
+				"method": "POST",
+				"path": "/storage/v1/b?project=hobo-demo",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-assets",
+					"location": "US",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "hobo-assets",
+					"name": "hobo-assets",
+					"location": "US",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "bucket hobo-assets is versioned with uniform access",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "hobo-assets",
+					"name": "hobo-assets",
+					"location": "US",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "bucket hobo-assets is unversioned",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "hobo-assets",
+					"name": "hobo-assets",
+					"location": "US",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": false
+					},
+					"iamConfiguration": {}
+				}
+			}
+		},
+		{
+			"description": "bucket hobo-assets is in EU",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "hobo-assets",
+					"name": "hobo-assets",
+					"location": "EU",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "patch bucket hobo-assets",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "hobo-assets",
+					"name": "hobo-assets",
+					"location": "US",
+					"storageClass": "STANDARD",
+					"versioning": {
+						"enabled": true
+					},
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "delete bucket hobo-assets",
+			"request": {
+				"method": "DELETE",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "delete absent bucket hobo-assets",
+			"request": {
+				"method": "DELETE",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "the caller may not read bucket hobo-assets",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/hobo-assets",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "caller does not have permission; token abcdefghij0123456789ABCDEFGHIJ0123456789",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		},
+		{
+			"description": "topic orders is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create topic orders with a retention",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageRetentionDuration": "600s"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/orders",
+					"messageRetentionDuration": "600s"
+				}
+			}
+		},
+		{
+			"description": "create topic orders",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/orders"
+				}
+			}
+		},
+		{
+			"description": "topic orders has a retention",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/orders",
+					"messageRetentionDuration": "600s"
+				}
+			}
+		},
+		{
+			"description": "topic orders was created by another writer",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/orders"
+				}
+			}
+		},
+		{
+			"description": "topic orders already exists",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"messageRetentionDuration": "600s"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 409,
+						"message": "Resource already exists in the project (resource=orders).",
+						"status": "ALREADY_EXISTS"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete topic orders",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "delete absent topic orders",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/topics/orders",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "secret session-signing is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/secrets/session-signing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create secret session-signing",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/secrets?secretId=session-signing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"replication": {
+						"automatic": {}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/secrets/session-signing",
+					"replication": {
+						"automatic": {}
+					},
+					"createTime": "2026-11-10T12:00:00Z",
+					"etag": "\"1\""
+				}
+			}
+		},
+		{
+			"description": "secret session-signing exists",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/secrets/session-signing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/secrets/session-signing",
+					"replication": {
+						"automatic": {}
+					},
+					"createTime": "2026-11-10T12:00:00Z",
+					"etag": "\"1\""
+				}
+			}
+		},
+		{
+			"description": "delete secret session-signing",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/secrets/session-signing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "delete absent secret session-signing",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/secrets/session-signing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "queue mailers is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/queues/mailers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create queue mailers",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/queues",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/queues/mailers",
+					"rateLimits": {
+						"maxConcurrentDispatches": 10
+					},
+					"retryConfig": {
+						"maxAttempts": 5
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/queues/mailers",
+					"rateLimits": {
+						"maxDispatchesPerSecond": 500,
+						"maxBurstSize": 100,
+						"maxConcurrentDispatches": 10
+					},
+					"retryConfig": {
+						"maxAttempts": 5,
+						"minBackoff": "0.100s",
+						"maxBackoff": "3600s",
+						"maxDoublings": 16
+					},
+					"state": "RUNNING"
+				}
+			}
+		},
+		{
+			"description": "queue mailers is running",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/queues/mailers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/queues/mailers",
+					"rateLimits": {
+						"maxDispatchesPerSecond": 500,
+						"maxBurstSize": 100,
+						"maxConcurrentDispatches": 10
+					},
+					"retryConfig": {
+						"maxAttempts": 5,
+						"minBackoff": "0.100s",
+						"maxBackoff": "3600s",
+						"maxDoublings": 16
+					},
+					"state": "RUNNING"
+				}
+			}
+		},
+		{
+			"description": "delete queue mailers",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/queues/mailers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "delete absent queue mailers",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/queues/mailers",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "instance orders-db is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance orders-db, done at once",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/instances",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "orders-db",
+					"region": "us-central1",
+					"databaseVersion": "POSTGRES_15",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 20
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "CREATE",
+					"status": "DONE"
+				}
+			}
+		},
+		{
+			"description": "create instance orders-db, still running",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/instances",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "orders-db",
+					"region": "us-central1",
+					"databaseVersion": "POSTGRES_15",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 20
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "CREATE",
+					"status": "RUNNING"
+				}
+			}
+		},
+		{
+			"description": "create instance orders-db, failed",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/instances",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "orders-db",
+					"region": "us-central1",
+					"databaseVersion": "POSTGRES_15",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 20
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "CREATE",
+					"status": "DONE",
+					"error": {
+						"kind": "sql#operationErrors",
+						"errors": [
+							{
+								"kind": "sql#operationError",
+								"code": "PERMISSION",
+								"message": "denied for abcdefghij0123456789ABCDEFGHIJ0123456789"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "operation op-sql-1 is running",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/operations/op-sql-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "CREATE",
+					"status": "RUNNING"
+				}
+			}
+		},
+		{
+			"description": "operation op-sql-1 is done",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/operations/op-sql-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "CREATE",
+					"status": "DONE"
+				}
+			}
+		},
+		{
+			"description": "instance orders-db is runnable",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#instance",
+					"name": "orders-db",
+					"project": "hobo-demo",
+					"region": "us-central1",
+					"databaseVersion": "POSTGRES_15",
+					"state": "RUNNABLE",
+					"connectionName": "hobo-demo:us-central1:orders-db",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 20
+					}
+				}
+			}
+		},
+		{
+			"description": "instance orders-db has a 10 GB disk",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#instance",
+					"name": "orders-db",
+					"project": "hobo-demo",
+					"region": "us-central1",
+					"databaseVersion": "POSTGRES_15",
+					"state": "RUNNABLE",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "instance orders-db is in europe-west1",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#instance",
+					"name": "orders-db",
+					"project": "hobo-demo",
+					"region": "europe-west1",
+					"databaseVersion": "POSTGRES_15",
+					"state": "RUNNABLE",
+					"settings": {
+						"tier": "db-custom-1-3840",
+						"dataDiskSizeGb": 20
+					}
+				}
+			}
+		},
+		{
+			"description": "grow instance orders-db's disk",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "orders-db",
+					"settings": {
+						"dataDiskSizeGb": 20
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "UPDATE",
+					"status": "DONE"
+				}
+			}
+		},
+		{
+			"description": "delete instance orders-db, done at once",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "DELETE",
+					"status": "DONE"
+				}
+			}
+		},
+		{
+			"description": "delete instance orders-db, still running",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "sql#operation",
+					"name": "op-sql-1",
+					"targetId": "orders-db",
+					"operationType": "DELETE",
+					"status": "RUNNING"
+				}
+			}
+		},
+		{
+			"description": "delete absent instance orders-db",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/instances/orders-db",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "instance session-cache is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance session-cache, done at once",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1,
+					"tier": "BASIC",
+					"redisVersion": "REDIS_7_0"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+						"tier": "BASIC",
+						"memorySizeGb": 1,
+						"redisVersion": "REDIS_7_0",
+						"locationId": "us-central1-a",
+						"host": "10.0.0.3",
+						"port": 6379,
+						"state": "READY"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance session-cache with Google's default tier",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+						"tier": "BASIC",
+						"memorySizeGb": 1,
+						"redisVersion": "REDIS_7_0",
+						"locationId": "us-central1-a",
+						"host": "10.0.0.3",
+						"port": 6379,
+						"state": "READY"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance session-cache, still running",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1,
+					"tier": "BASIC",
+					"redisVersion": "REDIS_7_0"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "operation op-redis-1 is running",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "instance session-cache is ready",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+					"tier": "BASIC",
+					"memorySizeGb": 1,
+					"redisVersion": "REDIS_7_0",
+					"locationId": "us-central1-a",
+					"host": "10.0.0.3",
+					"port": 6379,
+					"state": "READY"
+				}
+			}
+		},
+		{
+			"description": "instance session-cache runs Redis 6 in europe-west1-b",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+					"tier": "BASIC",
+					"memorySizeGb": 1,
+					"redisVersion": "REDIS_6_X",
+					"locationId": "europe-west1-b",
+					"host": "10.0.0.3",
+					"port": 6379,
+					"state": "READY"
+				}
+			}
+		},
+		{
+			"description": "scale instance session-cache to 5 GB",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache?updateMask=memorySizeGb",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 5
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+						"tier": "BASIC",
+						"memorySizeGb": 5,
+						"redisVersion": "REDIS_7_0",
+						"locationId": "us-central1-a",
+						"host": "10.0.0.3",
+						"port": 6379,
+						"state": "READY"
+					}
+				}
+			}
+		},
+		{
+			"description": "instance session-cache has 5 GB",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/instances/session-cache",
+					"tier": "BASIC",
+					"memorySizeGb": 5,
+					"redisVersion": "REDIS_7_0",
+					"locationId": "us-central1-a",
+					"host": "10.0.0.3",
+					"port": 6379,
+					"state": "READY"
+				}
+			}
+		},
+		{
+			"description": "delete instance session-cache, done at once",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": true,
+					"response": {}
+				}
+			}
+		},
+		{
+			"description": "delete instance session-cache, still running",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-1",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "delete absent instance session-cache",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "service storefront is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create service storefront, done at once",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services?serviceId=storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v1"
+							}
+						],
+						"scaling": {
+							"maxInstanceCount": 4
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/services/storefront",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://storefront-abc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_ALL",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v1"
+								}
+							],
+							"scaling": {
+								"maxInstanceCount": 4
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create service storefront, still running",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services?serviceId=storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v1"
+							}
+						],
+						"scaling": {
+							"maxInstanceCount": 4
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "operation op-run-1 is running",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/operations/op-run-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "operation op-run-1 finished the service",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/operations/op-run-1",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/services/storefront",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://storefront-abc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_ALL",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v1"
+								}
+							],
+							"scaling": {
+								"maxInstanceCount": 4
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "service storefront serves v1",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/services/storefront",
+					"generation": "1",
+					"observedGeneration": "1",
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"uri": "https://storefront-abc.a.run.app",
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v1"
+							}
+						],
+						"scaling": {
+							"maxInstanceCount": 4
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "update service storefront to v2",
+			"request": {
+				"method": "PATCH",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/storefront?updateMask=template,ingress,annotations",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/services/storefront",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://storefront-abc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_ALL",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
+								}
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "service storefront serves v2",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/services/storefront",
+					"generation": "1",
+					"observedGeneration": "1",
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"uri": "https://storefront-abc.a.run.app",
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "delete service storefront",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/storefront",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": true,
+					"response": {}
+				}
+			}
+		},
+		{
+			"description": "job nightly-report is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/jobs/nightly-report",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "create job nightly-report",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/jobs?jobId=nightly-report",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"taskCount": 2,
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/report:v1"
+								}
+							],
+							"maxRetries": 1
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-1",
+					"done": true,
+					"response": {
+						"name": "projects/hobo-demo/locations/us-central1/jobs/nightly-report",
+						"template": {
+							"taskCount": 2,
+							"template": {
+								"containers": [
+									{
+										"image": "us-docker.pkg.dev/hobo-demo/app/report:v1"
+									}
+								],
+								"maxRetries": 1
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "job nightly-report exists",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/jobs/nightly-report",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/jobs/nightly-report",
+					"template": {
+						"taskCount": 2,
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/report:v1"
+								}
+							],
+							"maxRetries": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "topic thing is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource not found (resource=thing).",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "topic thing exists",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/thing"
+				}
+			}
+		},
+		{
+			"description": "topic thing keeps messages for 300s",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/thing",
+					"messageRetentionDuration": "300s"
+				}
+			}
+		},
+		{
+			"description": "topic thing keeps messages for 600s",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/thing",
+					"messageRetentionDuration": "600s"
+				}
+			}
+		},
+		{
+			"description": "the caller may not read topic thing",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "User not authorized to perform this action.",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		},
+		{
+			"description": "the token reading topic thing is rejected",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 401,
+						"message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developers.google.com/identity/sign-in/web/devconsole-project.",
+						"status": "UNAUTHENTICATED"
+					}
+				}
+			}
+		},
+		{
+			"description": "reading topic thing fails inside Google",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 500,
+						"message": "Internal error encountered.",
+						"status": "INTERNAL"
+					}
+				}
+			}
+		},
+		{
+			"description": "topic thing is unavailable",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 503,
+						"message": "The service is currently unavailable.",
+						"status": "UNAVAILABLE"
+					}
+				}
+			}
+		},
+		{
+			"description": "create topic thing",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/thing"
+				}
+			}
+		},
+		{
+			"description": "topic thing was created by another writer",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 409,
+						"message": "Resource already exists in the project (resource=thing).",
+						"status": "ALREADY_EXISTS"
+					}
+				}
+			}
+		},
+		{
+			"description": "keep topic thing's messages for 600s",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"topic": {
+						"name": "projects/hobo-demo/topics/thing",
+						"messageRetentionDuration": "600s"
+					},
+					"updateMask": "messageRetentionDuration"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/topics/thing",
+					"messageRetentionDuration": "600s"
+				}
+			}
+		},
+		{
+			"description": "delete topic thing",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "delete absent topic thing",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource not found (resource=thing).",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "the caller may not delete topic thing",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/hobo-demo/topics/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "User not authorized to perform this action.",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		},
+		{
+			"description": "service thing is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource not found (resource=thing).",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "service thing runs v2",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/services/thing",
+					"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+					"generation": "1",
+					"observedGeneration": "1",
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"uri": "https://thing-abc123-uc.a.run.app",
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "service thing runs v1",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/services/thing",
+					"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+					"generation": "1",
+					"observedGeneration": "1",
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"uri": "https://thing-abc123-uc.a.run.app",
+					"ingress": "INGRESS_TRAFFIC_ALL",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v1"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "service thing serves internal traffic only",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/services/thing",
+					"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+					"generation": "1",
+					"observedGeneration": "1",
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"uri": "https://thing-abc123-uc.a.run.app",
+					"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create service thing on v2, still running",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services?serviceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "create service thing on v2, done at once",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services?serviceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": true,
+					"response": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing",
+						"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://thing-abc123-uc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_ALL",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+								}
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "operation op-run-thing is running",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "move service thing to v2",
+			"request": {
+				"method": "PATCH",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing?updateMask=template,ingress,annotations",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": true,
+					"response": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing",
+						"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://thing-abc123-uc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_ALL",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+								}
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "restrict service thing to internal traffic",
+			"request": {
+				"method": "PATCH",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing?updateMask=template,ingress,annotations",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": true,
+					"response": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing",
+						"uid": "6f1c0d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f",
+						"generation": "1",
+						"observedGeneration": "1",
+						"terminalCondition": {
+							"type": "Ready",
+							"state": "CONDITION_SUCCEEDED"
+						},
+						"uri": "https://thing-abc123-uc.a.run.app",
+						"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+						"template": {
+							"containers": [
+								{
+									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
+								}
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "move service thing to v3, still running",
+			"request": {
+				"method": "PATCH",
+				"path": "/v2/projects/hobo-demo/locations/us-central1/services/thing?updateMask=template,ingress,annotations",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v3"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-run-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.run.v2.Service",
+						"name": "projects/hobo-demo/locations/us-central1/services/thing"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "instance thing is absent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource not found (resource=thing).",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "instance thing is ready",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/instances/thing",
+					"tier": "BASIC",
+					"memorySizeGb": 1,
+					"redisVersion": "REDIS_7_0",
+					"locationId": "us-central1-a",
+					"host": "10.0.0.5",
+					"port": 6379,
+					"state": "READY"
+				}
+			}
+		},
+		{
+			"description": "instance thing runs in europe-west1-b",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/instances/thing",
+					"tier": "BASIC",
+					"memorySizeGb": 1,
+					"redisVersion": "REDIS_7_0",
+					"locationId": "europe-west1-b",
+					"host": "10.0.0.5",
+					"port": 6379,
+					"state": "READY"
+				}
+			}
+		},
+		{
+			"description": "create basic instance thing, still running",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1,
+					"tier": "BASIC"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata",
+						"createTime": "2026-08-19T12:00:00Z",
+						"target": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"verb": "create",
+						"apiVersion": "v1"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "create basic instance thing, done at once",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1,
+					"tier": "BASIC"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata",
+						"createTime": "2026-08-19T12:00:00Z",
+						"target": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"verb": "create",
+						"apiVersion": "v1"
+					},
+					"done": true,
+					"response": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.Instance",
+						"name": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"tier": "BASIC",
+						"memorySizeGb": 1,
+						"redisVersion": "REDIS_7_0",
+						"locationId": "us-central1-a",
+						"host": "10.0.0.5",
+						"port": 6379,
+						"state": "READY"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance thing with Google's default tier",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata",
+						"createTime": "2026-08-19T12:00:00Z",
+						"target": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"verb": "create",
+						"apiVersion": "v1"
+					},
+					"done": true,
+					"response": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.Instance",
+						"name": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"tier": "BASIC",
+						"memorySizeGb": 1,
+						"redisVersion": "REDIS_7_0",
+						"locationId": "us-central1-a",
+						"host": "10.0.0.5",
+						"port": 6379,
+						"state": "READY"
+					}
+				}
+			}
+		},
+		{
+			"description": "create instance thing fails on quota",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/instances?instanceId=thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"memorySizeGb": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata",
+						"createTime": "2026-08-19T12:00:00Z",
+						"target": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"verb": "create",
+						"apiVersion": "v1"
+					},
+					"done": true,
+					"error": {
+						"code": 8,
+						"message": "Quota exceeded for quota metric 'Basic tier instances' and limit 'Basic tier instances per project per region'."
+					}
+				}
+			}
+		},
+		{
+			"description": "operation op-redis-thing is running",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"name": "projects/hobo-demo/locations/us-central1/operations/op-redis-thing",
+					"metadata": {
+						"@type": "type.googleapis.com/google.cloud.redis.v1.OperationMetadata",
+						"createTime": "2026-08-19T12:00:00Z",
+						"target": "projects/hobo-demo/locations/us-central1/instances/thing",
+						"verb": "create",
+						"apiVersion": "v1"
+					},
+					"done": false
+				}
+			}
+		},
+		{
+			"description": "bucket thing is absent",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "The specified bucket does not exist.",
+						"errors": [
+							{
+								"message": "The specified bucket does not exist.",
+								"domain": "global",
+								"reason": "notFound"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "bucket thing has no optional settings",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "1",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "STANDARD",
+					"etag": "CAE="
+				}
+			}
+		},
+		{
+			"description": "bucket thing is nearline in US",
+			"request": {
+				"method": "GET",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "1",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "NEARLINE",
+					"etag": "CAE=",
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": false
+						},
+						"publicAccessPrevention": "inherited"
+					}
+				}
+			}
+		},
+		{
+			"description": "create bucket thing in US",
+			"request": {
+				"method": "POST",
+				"path": "/storage/v1/b?project=hobo-demo",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "thing",
+					"location": "US"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "1",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "STANDARD",
+					"etag": "CAE="
+				}
+			}
+		},
+		{
+			"description": "move bucket thing to coldline",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"storageClass": "COLDLINE"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "2",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "COLDLINE",
+					"etag": "CAE="
+				}
+			}
+		},
+		{
+			"description": "version bucket thing",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"versioning": {
+						"enabled": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "2",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "STANDARD",
+					"etag": "CAE=",
+					"versioning": {
+						"enabled": true
+					}
+				}
+			}
+		},
+		{
+			"description": "enforce uniform access on bucket thing",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "2",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "STANDARD",
+					"etag": "CAE=",
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": true,
+							"lockedTime": "2026-11-17T12:00:00.000Z"
+						},
+						"publicAccessPrevention": "inherited"
+					}
+				}
+			}
+		},
+		{
+			"description": "prevent public access to bucket thing",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"iamConfiguration": {
+						"publicAccessPrevention": "enforced"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "2",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "STANDARD",
+					"etag": "CAE=",
+					"iamConfiguration": {
+						"uniformBucketLevelAccess": {
+							"enabled": false
+						},
+						"publicAccessPrevention": "enforced"
+					}
+				}
+			}
+		},
+		{
+			"description": "move bucket thing to coldline and version it",
+			"request": {
+				"method": "PATCH",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
+					"content-type": "application/json"
+				},
+				"body": {
+					"storageClass": "COLDLINE",
+					"versioning": {
+						"enabled": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"kind": "storage#bucket",
+					"id": "thing",
+					"selfLink": "https://www.googleapis.com/storage/v1/b/thing",
+					"projectNumber": "123456789012",
+					"name": "thing",
+					"timeCreated": "2026-08-01T09:00:00.000Z",
+					"updated": "2026-08-01T09:00:00.000Z",
+					"metageneration": "2",
+					"location": "US",
+					"locationType": "multi-region",
+					"storageClass": "COLDLINE",
+					"etag": "CAE=",
+					"versioning": {
+						"enabled": true
+					}
+				}
+			}
+		},
+		{
+			"description": "delete absent bucket thing",
+			"request": {
+				"method": "DELETE",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "The specified bucket does not exist.",
+						"errors": [
+							{
+								"message": "The specified bucket does not exist.",
+								"domain": "global",
+								"reason": "notFound"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "bucket thing is not empty",
+			"request": {
+				"method": "DELETE",
+				"path": "/storage/v1/b/thing",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 409,
+						"message": "The bucket you tried to delete is not empty.",
+						"errors": [
+							{
+								"message": "The bucket you tried to delete is not empty.",
+								"domain": "global",
+								"reason": "conflict"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}
