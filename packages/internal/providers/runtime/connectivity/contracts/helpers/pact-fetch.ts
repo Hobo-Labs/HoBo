@@ -36,7 +36,7 @@ export function createFetchFromProvider(provider: ProviderStub): typeof fetch {
 			new Headers(init?.headers ?? requestInput?.headers),
 		);
 
-		let body: JsonValue;
+		let body: JsonValue | undefined;
 		const rawBody = init?.body;
 		if (isJsonString(rawBody) && rawBody.length > 0) {
 			const ct = requestHeaders["content-type"] ?? "";

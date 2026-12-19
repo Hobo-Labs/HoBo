@@ -4,9 +4,12 @@ import {
 	checkCommandReply,
 	type ParsedCommandReply,
 } from "./_generated/cue/claude_app/parse.js";
-import type { CalledResult } from "./actions.js";
-
 export const HOBO_SERVER = "host:hobo";
+
+export type CalledResult = Readonly<{
+	content?: readonly Readonly<{ type: string; text?: string }>[];
+	payload?: unknown;
+}>;
 
 type CommandFields = {
 	cwd?: string;
