@@ -511,6 +511,44 @@ describe("pages-deployment mode", () => {
 		expect(world.deployments).toHaveLength(1);
 	});
 
+	it("reads the status of the Pages deployment its POST returned, not of the build version", async () => {
+		const world = workflowWorld();
+		const tree = await treeOf(SITE_DEPLOY);
+		const minted = "9001";
+		const statusReads: string[] = [];
+		const transport: typeof world.transport = async (sent) => {
+			const path = new URL(sent.url).pathname;
+			if (
+				sent.method === "GET" &&
+				path.endsWith(`/pages/deployments/${minted}`)
+			) {
+				statusReads.push(path);
+				return world.transport({
+					...sent,
+					url: sent.url.replace(`/${minted}`, `/${tree}`),
+				});
+			}
+			const answer = await world.transport(sent);
+			return sent.method === "POST" && path.endsWith("/pages/deployments")
+				? {
+						...answer,
+						body: JSON.stringify({
+							...JSON.parse(answer.body),
+							id: Number(minted),
+						}),
+					}
+				: answer;
+		};
+		const created = parsed(
+			await resolverFor(withOidc).reconcile(deployment(), transport),
+		);
+		expect(statusReads).toHaveLength(1);
+		expect(created.outputs).toMatchObject({
+			pagesDeploymentId: minted,
+			pagesDeploymentStatus: "deployment_queued",
+		});
+	});
+
 	it("is not converged once another deployment goes live, and redeploys the Freight", async () => {
 		const world = workflowWorld();
 		const resolver = resolverFor(withOidc);
