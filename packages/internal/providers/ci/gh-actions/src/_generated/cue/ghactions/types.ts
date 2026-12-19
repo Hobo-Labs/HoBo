@@ -152,6 +152,8 @@ RelayOwnerTokenRequest?: RelayOwnerTokenRequest
 RelayOwnerSession?: RelayOwnerSession
 RelayOwnerCredentialRequest?: RelayOwnerCredentialRequest
 RelayOwnerCredential?: RelayOwnerCredential
+RelayOwnerSignOutRequest?: RelayOwnerSignOutRequest
+RelayOwnerSignOut?: RelayOwnerSignOut
 }
 export interface CiPolicyAgent37Budget {
 limitMicros: number
@@ -732,4 +734,11 @@ scope: string
 export interface RelayOwnerCredential {
 expires_in: number
 token: string
+}
+export interface RelayOwnerSignOutRequest {
+writer_client_id: string
+writer_client_secret: string
+}
+export interface RelayOwnerSignOut {
+sessions_issued_before_ms: number
 }

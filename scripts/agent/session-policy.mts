@@ -97,11 +97,12 @@ export function workstreamOf(head: string): string {
 	return dash > 0 ? branch.slice(0, slash + 1 + dash) : branch;
 }
 
-function optionValue(tokens: readonly string[], names: readonly string[]) {
-	for (const [index, token] of tokens.entries()) {
+function optionValue(args: readonly string[], names: readonly string[]) {
+	for (const [index, argument] of args.entries()) {
 		for (const name of names) {
-			if (token === name) return tokens[index + 1];
-			if (token.startsWith(`${name}=`)) return token.slice(name.length + 1);
+			if (argument === name) return args[index + 1];
+			if (argument.startsWith(`${name}=`))
+				return argument.slice(name.length + 1);
 		}
 	}
 	return undefined;

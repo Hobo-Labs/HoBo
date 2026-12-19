@@ -51,7 +51,10 @@ Pull requests, merge groups and pushes to `main` run one workflow,
 - `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
   pull request into a branch other than `main`. It reports `below=true` when
   an open pull request uses this one's head branch as its base; validation and
-  the gate then skip, so a stack runs CI once, on its top layer.
+  the gate then skip, so a stack runs CI once, on its top layer. On the top
+  layer it lists the heads of the layers below that the top's head contains
+  (`layers`), and both steps that report the gate (in `validate` and in
+  `required-checks`) post the required checks on each of them too.
   It is skipped on every other run, so every job with `needs` must start its
   `if` with `!cancelled()`; an implicit `success()` skips it.
 
@@ -352,7 +355,7 @@ ones already on `main`.
   skips a pull request into another branch when an open pull request is
   stacked on its head branch. The top layer plans and checks from its merge
   base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
-  on its head. A pull request into `main` always runs CI. Land stacks with
+  on its head and on every lower layer's head it contains. A pull request into `main` always runs CI. Land stacks with
   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them

@@ -25,6 +25,7 @@ import type {
 	ServiceRole,
 } from "../_generated/cue/release/types.js";
 import { desiredSpecHash } from "../orchestrator/desired-state.js";
+import { resourcesByName } from "../plan-resources.js";
 import { type PlanConfig, plan } from "../planner/plan.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
 
@@ -316,17 +317,19 @@ export function changedComposeResources(
 ) {
 	if (before.deploymentId !== after.deploymentId)
 		refuse("scope", "compare plans for one deployment");
-	const hashes = (review: ComposePlan) =>
-		new Map(
-			review.plan.resources.map((r) => [
-				r.name,
+	const hashes = (review: ComposePlan) => {
+		const byName = new Map<string, string>();
+		for (const [name, r] of resourcesByName(review.plan.resources))
+			byName.set(
+				name,
 				desiredSpecHash({
 					...r,
 					deps: [...r.deps],
 					nonPortableRows: r.nonPortableRows?.slice(),
 				}),
-			]),
-		);
+			);
+		return byName;
+	};
 	const left = hashes(before),
 		right = hashes(after);
 	return [...new Set([...left.keys(), ...right.keys()])]

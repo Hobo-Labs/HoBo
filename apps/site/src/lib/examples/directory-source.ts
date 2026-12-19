@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import type {
 	AppListing,
@@ -224,9 +225,14 @@ function supportedCheck(
 
 export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const apps: AppListing[] = [];
-	const byId = new Map(examples.map((example) => [example.id, example]));
-	if (byId.size !== examples.length)
+	const collected = collectUnique(
+		examples,
+		(example) => example.id,
+		() => false,
+	);
+	if (collected.kind !== "ok")
 		throw new TypeError("examples.id must be unique");
+	const byId = collected.entries;
 	for (const { check, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;

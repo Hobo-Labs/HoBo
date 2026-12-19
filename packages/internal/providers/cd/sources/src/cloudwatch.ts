@@ -40,12 +40,12 @@ function parseMetricStat(text: string): CloudWatchMetricStat | undefined {
 		return undefined;
 	if (!isJsonNumber(period) || !Number.isInteger(period) || period < 1)
 		return undefined;
-	const dims: Record<string, string> = {};
+	const dims: Array<[string, string]> = [];
 	if (dimensions !== undefined) {
 		if (!isJsonObject(dimensions)) return undefined;
 		for (const [name, dim] of Object.entries(dimensions)) {
 			if (!isJsonString(dim)) return undefined;
-			dims[name] = dim;
+			dims.push([name, dim]);
 		}
 	}
 	return create(CloudWatchMetricStatSchema, {
@@ -53,7 +53,7 @@ function parseMetricStat(text: string): CloudWatchMetricStat | undefined {
 		metricName,
 		stat,
 		period,
-		dimensions: dims,
+		dimensions: Object.fromEntries(dims),
 	});
 }
 

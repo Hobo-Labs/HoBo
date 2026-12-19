@@ -1,6 +1,7 @@
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { CLOUD_EVENTS } from "../events.js";
+import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
 import { desiredSpecHash, recordedResources } from "./desired-state.js";
 import {
@@ -48,9 +49,7 @@ export async function pendingOrchestrationBarriers(
 	},
 ): Promise<PendingResourceOperation[]> {
 	const recorded = recordedResources(events);
-	const declared = new Map(
-		plan.resources.map((resource) => [resource.name, resource]),
-	);
+	const declared = resourcesByName(plan.resources);
 	const output: PendingResourceOperation[] = [];
 	const dependenciesStable = (
 		resource: ResourcePlan,
