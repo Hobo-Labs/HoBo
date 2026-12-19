@@ -68,13 +68,20 @@ run against the in-test collection fake, which no pact records yet.
 ## `provider-kubernetes-arc-runner-sets.pact.json`
 
 The contract for the Actions Runner Controller and batch surfaces
-`createArcRunnerSetClient` calls on behalf of `hobo ci fleet caches`.
-`test/arc-runner-sets.contract.test.ts` replays every interaction through the
-real client and guarded transport, asserting the emitted method, path, query,
-headers and whole body; `apps/cli/test/ci-fleet-caches.test.ts` asserts the
-verb sends exactly the pact's patch and Job bodies. The responses were written
-by hand from the Kubernetes API reference (`AutoscalingRunnerSet` from ARC's
-`actions.github.com/v1alpha1` CRD, `Job` from `batch/v1`, `Status` failures).
+`createArcRunnerSetClient` calls on behalf of `hobo ci fleet caches`. It is
+hand-authored: the responses were written from the Kubernetes API reference
+(`AutoscalingRunnerSet` from ARC's `actions.github.com/v1alpha1` CRD, `Job`
+from `batch/v1`, `Status` failures). No provider has verified this pact.
+`test/arc-runner-sets.contract.test.ts` drives the real client and guarded
+transport through `pactBackedTransport`, requires every request to match a
+recorded interaction (path and query, `Accept`, `Content-Type` and bearer
+token, body) with no fidelity violation, and asserts the whole body sent.
+Interactions on one path differ by what was sent: the stale `resourceVersion`
+is the conflicting patch, a read-only service account's token is the
+forbidden one, and a lifecycle answers the second create of the same Job with
+`AlreadyExists`. An unrecorded token or patch body is reported as a fidelity
+violation. `apps/cli/test/ci-fleet-caches.test.ts` asserts the verb sends
+exactly the pact's patch and Job bodies.
 
 | Interaction | What it pins |
 |---|---|
@@ -82,8 +89,8 @@ by hand from the Kubernetes API reference (`AutoscalingRunnerSet` from ARC's
 | read one runner scale set | `GET …/autoscalingrunnersets/<name>` with the runner template the patch is computed from |
 | NotFound for a scale set | A 404 reads as absent, not as a failure to retry |
 | JSON-patch the node caches | `PATCH` with `application/json-patch+json`: a `resourceVersion` `test`, then the hostPath volumes, the `hobo-cache-owner` init container, the runner's mounts and env |
-| resourceVersion test no longer holds | A 422 means the object moved under the patch: `PROVISIONING_CONFLICT`, run again |
-| not authorized | A 403 maps to `PROVIDER_AUTH_FAILED` |
+| resourceVersion test no longer holds | A patch testing a stale `resourceVersion` answers 422: the object moved under the patch, so `PROVISIONING_CONFLICT`, run again |
+| not authorized | A read-only service account's patch answers 403, which maps to `PROVIDER_AUTH_FAILED` |
 | create the store prewarm Job | `POST …/jobs` with the whole Job, labelled with its scale set and commit |
 | AlreadyExists on that create | A 409 means this commit's prewarm already ran or is running |
 | prewarm Jobs by label | `GET …/jobs?labelSelector=hobo.ci/store-prewarm=<scale set>`; `--status` reads the newest one's conditions |
