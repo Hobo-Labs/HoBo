@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DurableEventStore, PrincipalRef } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	isJsonObject,
 	isNumber,
@@ -145,12 +146,12 @@ function fold(
 			...infrastructure.keys(),
 			...control.keys(),
 		]),
-	).sort((a, b) => a - b);
+	).sort((a, b) => compareSequences(sequence(a), sequence(b)));
 	const releases: Health[] = [];
 	const incidents = [];
 	let { incident, previous, previousSeq, clean, openedAt } = cursor;
 	for (const seq of sequences) {
-		if (seq <= previousSeq) continue;
+		if (compareSequences(sequence(seq), sequence(previousSeq)) <= 0) continue;
 		if (incidents.length >= limit) break;
 		const a = application.get(seq);
 		const b = infrastructure.get(seq);
@@ -240,7 +241,9 @@ function fold(
 type Incident = ReturnType<typeof fold>["incidents"][number];
 
 function page(rows: Health[], request: Request) {
-	const selected = rows.filter((row) => row.seq > request.after);
+	const selected = rows.filter(
+		(row) => compareSequences(sequence(row.seq), sequence(request.after)) > 0,
+	);
 	return {
 		rows: selected.slice(0, request.limit),
 		more: selected.length > request.limit,
@@ -297,7 +300,9 @@ export function createReleaseObserver(
 		const tenant = request.tenant;
 		const expectedSeq = store.getStreamHead(streamId)?.revision ?? 0;
 		const prior = await restore(store, streamId, tenant, expectedSeq);
-		if (request.after > prior.previousSeq)
+		if (
+			compareSequences(sequence(request.after), sequence(prior.previousSeq)) > 0
+		)
 			throw new RangeError("Cannot skip uncommitted observations");
 		const { cursor, incidents } = fold(
 			binding,
@@ -342,7 +347,8 @@ export function createReleaseObserver(
 			let after = request.after;
 			let delivered = 0;
 			for (const event of result.incidents) {
-				if (event.row.seq <= after) continue;
+				if (compareSequences(sequence(event.row.seq), sequence(after)) <= 0)
+					continue;
 				if (delivered >= request.limit) break;
 				request.signal.throwIfAborted();
 				await enqueueOnce(event, request.signal);

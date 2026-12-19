@@ -77,7 +77,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   in the gate saves a second runner wait after the last group. The gate
   passes when `validate-retry` or `validate-direct` succeeded, or `validate`
   did, together with every group and that evidence check. It is the only
-  check the `main` ruleset requires; no job posts check runs through the API.
+  check the `main` ruleset requires; no job posts check runs through the API. It skips when the preflight found
+  the merge group gone (`needs.validate.outputs.gates-nothing`).
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
 step list (`&validation-steps`), so a step change reaches all four.
@@ -136,6 +137,9 @@ for real ones. Known pins:
   `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
   `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
   `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `scripts/test/sparse-checkout-closure.test.ts` fails when a job's sparse
+  checkout leaves out a file its `run:` steps import or read; add the path to
+  the job's list rather than pinning the list in a test.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.

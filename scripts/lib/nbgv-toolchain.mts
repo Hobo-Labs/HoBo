@@ -71,7 +71,7 @@ export type EnsureNbgvToolchainOptions = {
 function trustReleaseMise(repoRoot: string, log: NbgvToolchainLog): void {
 	const config = nbgvMiseConfigPath(repoRoot);
 	log(`nbgv-toolchain: trusting ${NBGV_MISE_TOML}`);
-	const trust = spawnSync("mise", ["trust", config], {
+	const trust = spawnSync("mise", ["trust", "--", config], {
 		cwd: repoRoot,
 		encoding: "utf8",
 	});

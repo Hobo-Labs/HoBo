@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { repoRoot } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	loadAdoProject,
@@ -7,6 +8,7 @@ import {
 	verifyLiveAdoPipeline,
 } from "../src/index.js";
 import {
+	adoOwnerCredentials,
 	adoPact,
 	adoPrelude,
 	adoSuccess,
@@ -57,7 +59,7 @@ async function loopback(sequence: readonly string[]) {
 		throw new Error("local Pact broker has no address");
 	const port = Object.getOwnPropertyDescriptor(address, "port")?.value;
 	const { project, pipeline } = await loadAdoProject(
-		new URL("../../../../../..", import.meta.url).pathname,
+		repoRoot(import.meta.url),
 		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	let connections = 0;
@@ -82,7 +84,7 @@ async function loopback(sequence: readonly string[]) {
 				pipeline,
 				{
 					fetch: transport,
-					hostEnvironment: { ADO_TEST_PAT: "fixture-pat" },
+					credentials: adoOwnerCredentials().credentials,
 					pollMilliseconds: 1,
 				},
 			),

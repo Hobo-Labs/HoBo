@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	buildCiNeutralImportAllowlist,
@@ -8,8 +9,8 @@ import {
 } from "../../../../../../scripts/lib/ci-neutral-import-boundary.mts";
 import { importSpecifiersOf } from "../../../../../../scripts/lib/test-import-specifiers.mts";
 
-const PACKAGES_DIR = resolve(import.meta.dirname, "../../../..");
-const REPO_ROOT = resolve(PACKAGES_DIR, "../..");
+const REPO_ROOT = repoRoot(import.meta.url);
+const PACKAGES_DIR = repoPath(import.meta.url, "packages/internal");
 
 function collectTypeScriptFiles(dir: string): string[] {
 	const results: string[] = [];

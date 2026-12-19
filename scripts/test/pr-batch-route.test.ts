@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
-			/^ {4}if: \$\{\{ always\(\) && \(github\.event_name == 'merge_group' \|\| /mu,
+			/^ {4}if: \$\{\{ always\(\) && needs\.validate\.outputs\.gates-nothing != 'true' && \(github\.event_name == 'merge_group' \|\| /mu,
 		);
 		assert.match(report, /^ {8}run: test "\$GATE" = true$/mu);
 		assert.doesNotMatch(

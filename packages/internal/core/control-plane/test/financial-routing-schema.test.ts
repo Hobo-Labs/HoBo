@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	FinancialRoutingDisclosureSchema,
@@ -11,7 +12,7 @@ import {
 } from "../src/_generated/cloud_pb.js";
 import { matchDecided } from "../src/events.js";
 
-const cue = process.env.HOBO_CUE_BIN ?? "cue";
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/cloud.cue", import.meta.url),
 );

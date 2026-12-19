@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cueBinary } from "@hobo/repo-root";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseAiBddRunReport } from "../src/acceptance.js";
 import { parseJsonText } from "../src/json.js";
@@ -19,7 +20,6 @@ import {
 	nodeAt,
 	type ReportDoc,
 } from "./helpers/ai-bdd-report.js";
-import { cueBinary } from "./helpers/cue-binary.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA_MODELS = join(HERE, "..", "data-models");
@@ -27,7 +27,7 @@ const RECORDS = join(HERE, "fixtures", "records");
 const SCHEMAS = ["stage_gate_record.cue", "acceptance_evidence.cue"];
 const DEFINITIONS = ["StageGateRecord", "AcceptanceEvidence"];
 
-const CUE = cueBinary(process.env);
+const CUE = cueBinary();
 
 const scratch = mkdtempSync(join(tmpdir(), "hobo-record-cue-"));
 afterAll(() => {

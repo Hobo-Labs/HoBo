@@ -18,7 +18,11 @@
  *    request as a failure, because a dropped request never proves the server
  *    did nothing.
  */
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
 	depositSecret,
@@ -32,6 +36,17 @@ import {
 	scanForCredentialMaterial,
 } from "../src/receipt.js";
 import { createFetchTransport } from "../src/transport.js";
+
+const API_TRANSPORT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-netlify-api-transport.pact.json",
+		import.meta.url,
+	),
+);
+const API_TRANSPORT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(API_TRANSPORT_PACT_PATH, "utf8")),
+	API_TRANSPORT_PACT_PATH,
+);
 
 const SCOPE: SecretCustodyScope = {
 	providerId: "netlify",
@@ -373,38 +388,77 @@ describe("assertNoCredentialMaterial", () => {
 });
 
 describe("createFetchTransport", () => {
-	function respond(
-		body: string,
-		init: { status?: number; headers?: Record<string, string> } = {},
-	) {
-		return new Response(body, {
-			status: init.status ?? 200,
-			headers: init.headers,
-		});
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+
+	function pactWorld(): PactWorld {
+		const world = pactBackedTransport(API_TRANSPORT_PACT);
+		worlds.push(world);
+		return world;
+	}
+
+	function recordingInit(world: PactWorld) {
+		const seen: RequestInit[] = [];
+		const fetchImpl: typeof fetch = async (input, init) => {
+			seen.push(init ?? {});
+			return world.fetchImpl(input, init);
+		};
+		return { seen, fetchImpl };
 	}
 
 	const REQUEST = {
 		method: "GET" as const,
-		url: "https://api.netlify.com/api/v1/sites",
-		headers: { accept: "application/json" },
+		url: "https://api.netlify.com/api/v1/sites/site-claimed-demo",
+		headers: {
+			authorization: "Bearer <redacted-claiming-token>",
+			accept: "application/json",
+		},
 		timeoutMs: 1000,
 		maxResponseBytes: 1024,
 	};
+
+	const DEPLOY_REQUEST = {
+		...REQUEST,
+		method: "POST" as const,
+		url: "https://api.netlify.com/api/v1/sites/site-claimed-demo/deploys",
+		headers: {
+			authorization: "Bearer <redacted-claiming-token>",
+			"content-type": "application/json",
+		},
+		body: JSON.stringify({
+			files: { "/index.html": "907d14fb3af2b0d4f18c2d46abe8aedce17367bd" },
+		}),
+	};
+
+	const SITE_BODY_BYTES = Buffer.byteLength(
+		JSON.stringify(
+			API_TRANSPORT_PACT.interactions.find(
+				(interaction) =>
+					interaction.request.method === "GET" &&
+					interaction.request.path === "/api/v1/sites/site-claimed-demo",
+			)?.response.body,
+		),
+	);
 
 	it("returns the status, lowercased headers and body", async () => {
 		// Headers are lowercased because HTTP header names are case-insensitive
 		// but a plain object lookup is not — a caller reading `content-type`
 		// would miss a server that sent `Content-Type`.
 		const transport = createFetchTransport({
-			fetchImpl: async () =>
-				respond('{"ok":true}', {
-					headers: { "Content-Type": "application/json" },
-				}),
+			fetchImpl: pactWorld().fetchImpl,
 		});
 		const response = await transport.request(REQUEST);
 		expect(response.status).toBe(200);
 		expect(response.headers["content-type"]).toBe("application/json");
-		expect(response.body).toBe('{"ok":true}');
+		expect(JSON.parse(response.body)).toMatchObject({
+			id: "site-claimed-demo",
+			account_id: "team-claiming",
+		});
 	});
 
 	it("refuses a response over the byte cap", async () => {
@@ -412,18 +466,19 @@ describe("createFetchTransport", () => {
 		// It is measured in *bytes*, not characters, so a multi-byte body cannot
 		// slip past a length check.
 		const transport = createFetchTransport({
-			fetchImpl: async () => respond("x".repeat(2048)),
+			fetchImpl: pactWorld().fetchImpl,
 		});
+		const cap = SITE_BODY_BYTES - 1;
 		await expect(
-			transport.request({ ...REQUEST, maxResponseBytes: 100 }),
-		).rejects.toThrow(/exceeded the 100 byte cap/u);
+			transport.request({ ...REQUEST, maxResponseBytes: cap }),
+		).rejects.toThrow(new RegExp(`exceeded the ${cap} byte cap`, "u"));
 	});
 
 	it("counts multi-byte characters by their byte length", async () => {
 		// Ten "é" is ten characters but twenty bytes. A `String.length` check
 		// would let a body twice the intended size through.
 		const transport = createFetchTransport({
-			fetchImpl: async () => respond("é".repeat(10)),
+			fetchImpl: async () => new Response("é".repeat(10)),
 		});
 		await expect(
 			transport.request({ ...REQUEST, maxResponseBytes: 15 }),
@@ -433,10 +488,10 @@ describe("createFetchTransport", () => {
 	it("allows a body exactly at the cap", async () => {
 		// `>` not `>=`, so a body of exactly the permitted size is permitted.
 		const transport = createFetchTransport({
-			fetchImpl: async () => respond("x".repeat(100)),
+			fetchImpl: pactWorld().fetchImpl,
 		});
 		await expect(
-			transport.request({ ...REQUEST, maxResponseBytes: 100 }),
+			transport.request({ ...REQUEST, maxResponseBytes: SITE_BODY_BYTES }),
 		).resolves.toMatchObject({ status: 200 });
 	});
 
@@ -465,7 +520,7 @@ describe("createFetchTransport", () => {
 		// would tell a caller the request might have succeeded when the adapter
 		// knows it read a complete, oversized response.
 		const transport = createFetchTransport({
-			fetchImpl: async () => respond("x".repeat(2048)),
+			fetchImpl: pactWorld().fetchImpl,
 		});
 		try {
 			await transport.request({ ...REQUEST, maxResponseBytes: 10 });
@@ -479,43 +534,32 @@ describe("createFetchTransport", () => {
 	it("sends a body only when one was given", async () => {
 		// The conditional spread. Passing `body: undefined` to `fetch` on a GET
 		// is not the same as omitting it in every runtime.
-		const seen: RequestInit[] = [];
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, init) => {
-				seen.push(init as RequestInit);
-				return respond("{}");
-			},
-		});
+		const world = pactWorld();
+		const { fetchImpl, seen } = recordingInit(world);
+		const transport = createFetchTransport({ fetchImpl });
 		await transport.request(REQUEST);
 		expect(Object.hasOwn(seen[0] ?? {}, "body")).toBe(false);
 
-		await transport.request({ ...REQUEST, method: "POST", body: '{"a":1}' });
-		expect(seen[1]?.body).toBe('{"a":1}');
+		await expect(transport.request(DEPLOY_REQUEST)).resolves.toMatchObject({
+			status: 200,
+		});
+		expect(seen[1]?.body).toBe(DEPLOY_REQUEST.body);
+		expect(world.calls[1]?.body).toEqual(JSON.parse(DEPLOY_REQUEST.body));
 	});
 
 	it("never follows a redirect automatically", async () => {
 		// `redirect: "manual"`. A followed redirect would forward the request's
 		// Authorization header to wherever the redirect pointed — the classic
 		// credential-exfiltration path through an API that starts returning 302.
-		const seen: RequestInit[] = [];
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, init) => {
-				seen.push(init as RequestInit);
-				return respond("{}");
-			},
-		});
+		const { fetchImpl, seen } = recordingInit(pactWorld());
+		const transport = createFetchTransport({ fetchImpl });
 		await transport.request(REQUEST);
 		expect(seen[0]?.redirect).toBe("manual");
 	});
 
 	it("passes an abort signal so the timeout can cancel the request", async () => {
-		const seen: RequestInit[] = [];
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, init) => {
-				seen.push(init as RequestInit);
-				return respond("{}");
-			},
-		});
+		const { fetchImpl, seen } = recordingInit(pactWorld());
+		const transport = createFetchTransport({ fetchImpl });
 		await transport.request(REQUEST);
 		expect(seen[0]?.signal).toBeDefined();
 	});
@@ -523,17 +567,24 @@ describe("createFetchTransport", () => {
 	it("copies the request headers rather than passing the caller's object", async () => {
 		// `{ ...request.headers }`. Handing the caller's object to `fetch` would
 		// let a runtime that mutates it write back into the request record.
-		const headers = { accept: "application/json" };
-		const seen: RequestInit[] = [];
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, init) => {
-				seen.push(init as RequestInit);
-				return respond("{}");
-			},
-		});
+		const headers = { ...REQUEST.headers };
+		const { fetchImpl, seen } = recordingInit(pactWorld());
+		const transport = createFetchTransport({ fetchImpl });
 		await transport.request({ ...REQUEST, headers });
 		expect(seen[0]?.headers).not.toBe(headers);
 		expect(seen[0]?.headers).toEqual(headers);
+	});
+
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(API_TRANSPORT_PACT);
+		const transport = createFetchTransport({ fetchImpl: world.fetchImpl });
+		await transport.request({
+			...REQUEST,
+			headers: { ...REQUEST.headers, authorization: "Bearer unrecorded-token" },
+		});
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "header-mismatch", method: "GET" }),
+		]);
 	});
 });
 

@@ -5,6 +5,7 @@ import {
 	type PositionedEvent,
 	parseEventPosition,
 } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import type { AuditEntry } from "../_generated/fleet_pb.js";
 import { AUDIT_CHECKPOINT_CONTEXT } from "../contexts.js";
 import { signEnvelope } from "../keys/index.js";
@@ -228,7 +229,10 @@ export function auditChain(deps: AuditChainDeps): AuditChain {
 		for await (const positioned of deps.store.readAll(options))
 			await append(state, positioned);
 		if (
-			state.sequence > state.checkpointSequence &&
+			compareSequences(
+				sequence(state.sequence),
+				sequence(state.checkpointSequence),
+			) > 0 &&
 			deps.now() - state.checkpointAtMs >= CHECKPOINT_INTERVAL_MS
 		)
 			await checkpoint(state, state.position);

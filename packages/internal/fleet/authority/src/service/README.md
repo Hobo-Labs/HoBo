@@ -77,6 +77,12 @@ Tokens are RS256 JWTs through `JwtSvidIssuer`, signed with the ring's
 that still signs; the JWKS lists every key the ring holds. They carry the
 incarnation; a token from before a restore is `incarnation-stale`.
 
+The package entry point exports `createAuthorityHandler` with its
+`AuthorityHttpOptions` and the `AuthorityRuntime`, `SignInPart` and
+`StatusFeed` types, so a consumer's tests answer its fleet requests with this
+handler over an `EnrollmentAuthority` they compose, rather than with a copy of
+its routes.
+
 ## Configuration
 
 One JSON file, the protobuf JSON of `FleetAuthorityConfig`

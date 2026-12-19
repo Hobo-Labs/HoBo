@@ -211,7 +211,7 @@ export function checkpointScope(
 
 async function plannerQueueSeconds(): Promise<number | undefined> {
 	const {
-		GH_TOKEN: token,
+		GITHUB_TOKEN: token,
 		GITHUB_API_URL: api,
 		GITHUB_REPOSITORY: repository,
 		GITHUB_RUN_ID: run,
@@ -254,7 +254,7 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 
 export async function activeMergeGroups(): Promise<number | undefined> {
 	const {
-		GH_TOKEN: token,
+		GITHUB_TOKEN: token,
 		GITHUB_API_URL: api,
 		GITHUB_REPOSITORY: repository,
 	} = process.env;

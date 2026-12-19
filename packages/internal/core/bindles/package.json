@@ -33,6 +33,7 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29"
 	},
 	"scripts": {

@@ -115,8 +115,7 @@ export function publishRunnerImageReleaseTag(
 }
 
 export function pushCiRunnerImageGhcr(): number {
-	const token =
-		process.env.GITHUB_TOKEN?.trim() ?? process.env.GHCR_TOKEN?.trim() ?? "";
+	const token = process.env.GITHUB_TOKEN?.trim() ?? "";
 	if (!token) {
 		console.log("GHCR token unavailable; skipping runner image push");
 		return 0;
