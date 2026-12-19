@@ -1285,6 +1285,8 @@ const { report, yards } = registerLocalSubstrateYards({
   only host access. Discovery itself is **pure over the injected probes**: no
   `process.env`, no `execSync`, no network, no clock, no randomness. Tests
   describe a whole machine as data.
+  The parsed `env` keeps only string values and is built from entries, so
+  a variable named `__proto__` stays data.
 - `discoverLocalSubstrates(probes, { now? })` — frozen report, one finding per
   kind, sorted by kind. Two calls with the same probes are deep-equal.
 - `localSubstrateYards(report, { observations? })` / `registerLocalSubstrateYards`
