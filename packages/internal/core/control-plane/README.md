@@ -132,7 +132,8 @@ and eligible classes; an empty class list covers primary usage only. Itemized
 component credits require explicit class eligibility. A component without a credit
 remains payable even when usage is promotional. The planning corpus under
 `contracts/hosting-budget-fixtures` is executed through both the generated runtime
-parser and real CUE (`hosting-budget-schema.test.ts`).
+parser and real CUE (`hosting-budget-schema.test.ts`). The schema tests run the cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves, and fail when it is missing.
 
 Quotes require source, currency, account identity, freshness, and a liability end
 inside the funded period. Calendar-month rates require their exact billing duration.
@@ -480,3 +481,7 @@ Use `deliver(service, activate)` to write the service's activation request in th
 This in-process controller reuses the CUE owner-name rule from the release plan. Configuration history and pending work are adapter-local SQLite state. `test/release-settings.test.ts` checks activation, stale review, scoped inheritance, rotation, undo and canary redaction. `node model/check-settings-approval.mts` checks revision exclusion, scope isolation and override precedence against four mutants. Digest collision resistance and the authority's metadata are assumptions.
 
 The release consumer test exercises the complete in-process flow from a reviewed settings change to dispatch, a worker commit, web read, retry and stop. It verifies one route, a revoked reader, retained records and no pending jobs.
+
+## Ordering
+
+Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

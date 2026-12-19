@@ -12,6 +12,7 @@ import {
 	HostingTransitionPlanSchema,
 } from "@hobo/control-plane";
 import { canonicalJson, createBoundedFetchTransport } from "@hobo/core";
+import { cueBinary } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -362,7 +363,7 @@ describe("independently signed durable financial evidence", () => {
 			dir = mkdtempSync(join(tmpdir(), "financial-cue-"));
 		dispose.push(() => rmSync(dir, { recursive: true, force: true }));
 		const jsonPath = join(dir, "evidence.json"),
-			binary = process.env.HOBO_CUE_BIN || "cue",
+			binary = cueBinary(),
 			schema = fileURLToPath(
 				new URL(
 					"../data-models/hosting_financial_evidence.cue",

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../../artifacts/digest.js";
 import type { CdContext, Digest } from "../../ports.js";
 import type { ReleaseActionIntent } from "../../service/release-actions.js";
@@ -276,15 +277,18 @@ export function createReleaseCutover(
 				ctx.signal?.aborted ||
 				state.version !== grant.version ||
 				grant.generation !== review.generation ||
-				grant.expiresAt <= now ||
-				grant.approvedAt > now ||
-				grant.approvedAt < state.changedAt
+				compareInstants(instant(grant.expiresAt), instant(now)) <= 0 ||
+				compareInstants(instant(grant.approvedAt), instant(now)) > 0 ||
+				compareInstants(instant(grant.approvedAt), instant(state.changedAt)) < 0
 			)
 				return false;
 			if (request.verb === "pause")
 				return state.mode === "enabled" || state.mode === "stopped";
 			if (request.verb === "recover" && state.mode === "stopped")
-				return grant.approvedAt > state.changedAt && review.canEnable;
+				return (
+					compareInstants(instant(grant.approvedAt), instant(state.changedAt)) >
+						0 && review.canEnable
+				);
 			return (
 				state.mode === "enabled" &&
 				review.canEnable &&
