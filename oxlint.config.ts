@@ -80,6 +80,32 @@ export default defineConfig({
 			},
 		},
 		{
+			files: ["packages/**", "apps/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-loopback-guard": "error",
+			},
+		},
+		{
+			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/contracts/**",
+				"**/e2e/**",
+				"**/model/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+			],
+			rules: {
+				"anti-slop-hobo/require-loopback-guard": "off",
+			},
+		},
+		{
 			files: [
 				"**/test/**",
 				"**/tests/**",
