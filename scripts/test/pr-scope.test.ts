@@ -154,6 +154,28 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("keeps a folded layer isolated after the parent below it is squash-merged", () => {
+		const { cwd, git, write } = fixture();
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "parent");
+		git("branch", "parent");
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "layer");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		git("merge", "--squash", "parent");
+		git("commit", "-qm", "squash");
+		git("switch", "-q", "layer");
+		git("merge", "--no-commit", "main");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "update base");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
 	it("skips a bottom layer already squash-merged into the base under a folded stack", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
@@ -213,6 +235,29 @@ describe("lint:pr-scope", () => {
 		git("merge", "-q", "--no-edit", "layer");
 		git("switch", "-q", "layer");
 		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("accepts a lower layer merged up into a layer that already holds a fold", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-qc", "top");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "surface");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		git("switch", "-q", "layer");
+		write("packages/core/src/other.ts");
+		git("add", ".");
+		git("commit", "-qm", "contract fix");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-edit", "layer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
