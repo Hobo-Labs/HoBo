@@ -6,7 +6,8 @@ import { isObject, type Json } from "../lib/pins-json.ts";
 export function buildsCliWorkspace(file: string): boolean {
 	return (
 		file === "test/mcp-cold-start.test.ts" ||
-		file === "test/evals/owner-ceremony-smoke.eval.test.ts"
+		file === "test/evals/owner-ceremony-smoke.eval.test.ts" ||
+		file === "test/evals/agent-sdk-elicitation.eval.test.ts"
 	);
 }
 

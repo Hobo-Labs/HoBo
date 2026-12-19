@@ -231,17 +231,21 @@ function select(
 	target: number,
 ): Outcome<{ selected: Set<string>; blocked: Map<string, string> }> {
 	const selected = new Set<string>();
-	const groups = new Map<string, Set<string>>(
-		spreads.map((spread) => [spread.topologyKey, new Set<string>()]),
-	);
+	const groups = new Map<string, Set<string>>();
+	const groupOf = (topologyKey: string): Set<string> => {
+		const existing = groups.get(topologyKey);
+		if (existing !== undefined) return existing;
+		const created = new Set<string>();
+		groups.set(topologyKey, created);
+		return created;
+	};
 	const blockingKey = (entry: Ranked): string | undefined => {
 		for (const spread of spreads) {
 			if (spread.maxGroups === 0) continue;
 			const value = spreadValue(spread.topologyKey, entry.view.topology);
-			const seen = groups.get(spread.topologyKey);
+			const seen = groupOf(spread.topologyKey);
 			if (
 				value !== undefined &&
-				seen !== undefined &&
 				!seen.has(value) &&
 				seen.size >= spread.maxGroups
 			)
@@ -253,7 +257,7 @@ function select(
 		selected.add(entry.view.topology.campId);
 		for (const spread of spreads) {
 			const value = spreadValue(spread.topologyKey, entry.view.topology);
-			if (value !== undefined) groups.get(spread.topologyKey)?.add(value);
+			if (value !== undefined) groupOf(spread.topologyKey).add(value);
 		}
 	};
 	for (const spread of spreads) {
@@ -272,7 +276,7 @@ function select(
 				),
 			);
 		}
-		const seen = groups.get(key) ?? new Set<string>();
+		const seen = groupOf(key);
 		while (seen.size < spread.minGroups) {
 			const next = eligible.find((entry) => {
 				if (selected.has(entry.view.topology.campId)) return false;

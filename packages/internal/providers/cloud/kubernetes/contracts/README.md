@@ -1,7 +1,7 @@
 # Contracts
 
-One boundary crosses out of this package: the Kubernetes apiserver. Two pact
-files describe the two surfaces this package calls on it.
+One boundary crosses out of this package: the Kubernetes apiserver. Three pact
+files describe the surfaces this package calls on it.
 
 ## `provider-kubernetes-apiserver.pact.json`
 
@@ -38,6 +38,28 @@ the review.
 | 403 Forbidden | Maps to `PROVIDER_AUTH_FAILED`, carrying the `Status.reason` |
 | namespace DELETE | Answers `Terminating`, so the outcome is `deleting`, not `deleted` |
 | namespace NotFound | The only evidence that turns `deleting` into `deleted` |
+
+## `provider-kubernetes-resolvers.pact.json`
+
+The calls the resource resolvers make on one Deployment, in the order a
+reconcile, an update and a delete make them. `test/resolvers.test.ts` drives
+the Deployment resolver through `pactBackedTransport` with a lifecycle
+(absent, then present after the create, absent again after the delete). Each
+test asserts that every request matched a recorded interaction, with its
+recorded headers and body, and counts creates, so reconciling twice is shown to
+create once. The responses were written by hand from the Kubernetes API
+reference for `apps/v1` Deployment and `Status` failures. The Secret, Service,
+Job, CronJob and PersistentVolumeClaim resolvers still run against the
+in-test collection fake, which no pact records yet.
+
+| Interaction | What it pins |
+|---|---|
+| read a Deployment that is not there | A 404 `Status` reads as absent, so the resolver creates |
+| create the Deployment the request authored | `POST` of the manifest built from the request: `apps/v1`, the name and namespace the request owns, its spec |
+| read the Deployment it created | A second reconcile adopts it and sends no second create |
+| merge-patch a changed Deployment spec | `PATCH` with `application/merge-patch+json` carrying only the spec |
+| delete the Deployment | A 200 `Status` of `Success` |
+| delete a Deployment that is already gone | A 404 is success for a delete |
 
 ## `provider-kubernetes-arc-runner-sets.pact.json`
 

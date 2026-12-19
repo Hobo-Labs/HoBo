@@ -56,11 +56,11 @@ type PactFile = {
 
 function jsonStringMap(value: JsonValue | undefined) {
 	if (!isJsonObject(value)) return {};
-	const mapped: { [key: string]: string } = {};
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) mapped[key] = entry;
-	}
-	return mapped;
+	return Object.fromEntries(
+		Object.entries(value).filter((pair): pair is [string, string] =>
+			isJsonString(pair[1]),
+		),
+	);
 }
 
 function parseInteraction(entry: JsonObject): PactInteraction | undefined {

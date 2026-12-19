@@ -14,6 +14,7 @@ const relay = {
 	environment: "prod",
 	secretPath: "/hobo-ci-relay",
 };
+const ownerSetup = { ...relay, secretPath: "/owner-setup" };
 
 /**
  * The fake every unit test runs against must answer the pact's recorded
@@ -74,19 +75,30 @@ describe("the local Infisical stand-in (provider verification)", () => {
 			},
 			Number.POSITIVE_INFINITY,
 		);
-		// The list interactions run before HOBO_CI_GITHUB_APP_ID is written, so
-		// it is seeded at version 1 after the reads, by the first PATCH's state.
-		let seeded = false;
+		const writtenAtVersionOne = new Map([
+			[
+				"/api/v4/secrets/HOBO_CI_GITHUB_APP_ID",
+				{ scope: relay, value: "100000" },
+			],
+			[
+				"/api/v4/secrets/HOBO_CI_CONFIG_JSON",
+				{ scope: ownerSetup, value: "relay-config-earlier" },
+			],
+		]);
 		const report = await verifyPact(pact, {
 			name: "InfisicalApi",
 			handle(request) {
-				if (
-					!seeded &&
-					request.method === "PATCH" &&
-					request.path.endsWith("/HOBO_CI_GITHUB_APP_ID")
-				) {
-					fake.seed(relay, "HOBO_CI_GITHUB_APP_ID", "100000");
-					seeded = true;
+				const earlier =
+					request.method === "PATCH"
+						? writtenAtVersionOne.get(request.path)
+						: undefined;
+				if (earlier !== undefined) {
+					fake.seed(
+						earlier.scope,
+						request.path.slice("/api/v4/secrets/".length),
+						earlier.value,
+					);
+					writtenAtVersionOne.delete(request.path);
 				}
 				// The pact holds JSON; a round trip types it as such.
 				const body: JsonValue | undefined =

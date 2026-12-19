@@ -192,7 +192,7 @@ function parseLabels<T>(raw: T): StringBag {
 	if (!isJsonObject(raw) || raw === null || Array.isArray(raw)) {
 		throw rejected("labels must be a string map");
 	}
-	const labels: StringBag = {};
+	const labels: [string, string][] = [];
 	for (const [key, value] of Object.entries(raw as JsonObject)) {
 		if (!LABEL_KEY.test(key)) {
 			throw rejected(
@@ -207,9 +207,9 @@ function parseLabels<T>(raw: T): StringBag {
 				`label ${key} is owned by this provider and cannot be set`,
 			);
 		}
-		labels[key] = value;
+		labels.push([key, value]);
 	}
-	return Object.freeze(labels);
+	return Object.freeze(Object.fromEntries(labels));
 }
 
 export function parseWorkloadPlacement<T>(input: T): WorkloadPlacement {

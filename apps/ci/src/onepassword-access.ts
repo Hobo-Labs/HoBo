@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Client } from "@1password/sdk";
+import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { z } from "zod";
 
-import { egressFrom } from "./egress.js";
+import { egressFetch, egressFrom } from "./egress.js";
 import {
 	captureAll,
 	type OwnerChannel,
@@ -20,6 +22,15 @@ import { loadOnePasswordSdk } from "./store-sdk-plugins.js";
 
 // public-contract: the 1Password CLI release HoBo installs.
 export const ONE_PASSWORD_CLI_VERSION = "2.30.3";
+
+export const ONE_PASSWORD_CLI_SHA256 = {
+	"linux-amd64":
+		"a16307ebcecb40fd091d7a6ff4f0c380c3c0897c4f4616de2c5d285e57d5ee28",
+	"linux-arm64":
+		"39bd361b2cd4819ea757583624eeda33f6062ba5ccfc2b90ad0764aed94cd1c4",
+	"windows-amd64":
+		"3191456f345aab7435252284a5196fc94ecaf7f7ca3715338f01b17e50af1386",
+} as const satisfies Readonly<Record<string, string>>;
 
 export interface Platform {
 	readonly os: "linux" | "darwin" | "windows";
@@ -39,7 +50,11 @@ export function currentPlatform(): Platform {
 }
 
 /** The 1Password CLI for a platform: its official zip, or Homebrew on macOS. */
-export function onePasswordCli(platform: Platform): StoreCli {
+export function onePasswordCli(
+	platform: Platform,
+	download: typeof fetch = egressFetch(egressFrom(process.env)),
+	pins: Readonly<Record<string, string>> = ONE_PASSWORD_CLI_SHA256,
+): StoreCli {
 	const v = ONE_PASSWORD_CLI_VERSION;
 	return {
 		bin: "op",
@@ -48,14 +63,30 @@ export function onePasswordCli(platform: Platform): StoreCli {
 			if (platform.os === "darwin")
 				return run("brew", ["install", "--cask", "1password-cli"]);
 			const zip = path.join(toolsDir, `op_${v}.zip`);
-			const fetched = await run("curl", [
-				"-fsSL",
-				"--create-dirs",
-				"-o",
-				zip,
-				`https://cache.agilebits.com/dist/1P/op2/pkg/v${v}/op_${platform.os}_${platform.arch}_v${v}.zip`,
-			]);
-			if (fetched.code !== 0) return fetched;
+			const url = `https://cache.agilebits.com/dist/1P/op2/pkg/v${v}/op_${platform.os}_${platform.arch}_v${v}.zip`;
+			const key = `${platform.os}-${platform.arch}`;
+			const pin = Object.hasOwn(pins, key) ? pins[key] : undefined;
+			if (pin === undefined)
+				return {
+					code: 1,
+					stdout: "",
+					stderr: `no pinned 1Password CLI ${v} digest for ${platform.os} ${platform.arch}; install op yourself and put it on PATH`,
+				};
+			try {
+				await mkdir(toolsDir, { recursive: true });
+				await writeFile(
+					zip,
+					await fetchPinned(url, pin, {
+						fetch: download,
+					}),
+				);
+			} catch (error) {
+				return {
+					code: 1,
+					stdout: "",
+					stderr: `failed to download the pinned 1Password CLI ${v}: ${error instanceof Error ? error.message : String(error)}`,
+				};
+			}
 			return run("unzip", ["-o", zip, "op", "-d", path.join(toolsDir, "bin")]);
 		},
 	};
@@ -135,6 +166,8 @@ export interface OnePasswordAccessOptions {
 	/** The owner is at this machine: their 1Password app can approve a sign-in. */
 	readonly interactive: boolean;
 	readonly platform?: Platform;
+	readonly download?: typeof fetch;
+	readonly cliSha256?: Readonly<Record<string, string>>;
 	readonly exists?: (file: string) => boolean;
 	readonly now?: () => number;
 	/** How to reach an owner who is not at this machine (a remote dev box). */
@@ -274,7 +307,11 @@ export async function provisionOnePasswordAccess(
 			).toISOString(),
 		};
 	};
-	const cli = onePasswordCli(options.platform ?? currentPlatform());
+	const cli = onePasswordCli(
+		options.platform ?? currentPlatform(),
+		options.download,
+		options.cliSha256,
+	);
 	const exists = options.exists ?? existsSync;
 	const remote = !options.interactive;
 	if (remote) {

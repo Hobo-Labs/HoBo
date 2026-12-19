@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { RoutingTopology } from "./synthesize.js";
 
 export type RoutingBackendObservation = Readonly<{
@@ -21,9 +23,13 @@ export function applyRoutingObservations(
 	if (!observations || observations.backends.length === 0) {
 		return topology;
 	}
-	const byId = new Map(
-		observations.backends.map((entry) => [entry.backendId, entry] as const),
+	const observed = collectUnique(
+		observations.backends,
+		(entry) => entry.backendId,
+		isDeepStrictEqual,
 	);
+	if (observed.kind === "conflict") throw observed.error;
+	const byId = observed.entries;
 	const backends = topology.backends.map((backend) => {
 		const observed = byId.get(backend.id);
 		if (!observed) return backend;
