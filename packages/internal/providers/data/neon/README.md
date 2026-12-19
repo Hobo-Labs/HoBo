@@ -324,6 +324,8 @@ The anonymous create API provides no server-side idempotency key. A production
 `IdempotencyStore` must implement atomic `claim(record)` and persist the claim before
 network I/O. Concurrent losers observe or refuse; they do not issue a second POST.
 The included in-memory store provides local CAS for tests and single-process use.
+A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
+instead of keeping the last.
 Ambiguous creates retain their intent. Reads honor `Retry-After` using the injected
 clock, and the fetch adapter uses core's streaming byte cap and total deadline.
 
