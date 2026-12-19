@@ -1,5 +1,12 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { ControlCredential } from "@hobo/ci-core";
+import {
+	accessEnded,
+	providerIssuedId,
+	type RevocationOutcome,
+	revocationFromStatus,
+	revocationUnknown,
+} from "@hobo/core/revocation";
 import { parseGithubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import { z } from "zod";
 import {
@@ -79,7 +86,8 @@ export type RelayOwnerIdentity = Readonly<{
 export type RelayOwnerSignIn =
 	| RelayOwnerIdentity
 	| "not_configured"
-	| "not_owner";
+	| "not_owner"
+	| "token_not_revoked";
 
 export type RelayOwnerLogin = Readonly<{
 	handle(request: Request): Promise<Response | undefined>;
@@ -302,25 +310,37 @@ export function createRelayOwnerLogin(options: {
 		};
 	}
 
-	async function dropUserToken(token: string) {
-		if (options.clientSecret === undefined) return;
+	async function dropUserToken(token: string): Promise<RevocationOutcome> {
+		if (options.clientSecret === undefined)
+			return revocationUnknown(
+				"the relay has no GitHub App client secret to revoke the sign-in token with",
+			);
 		const basic = Buffer.from(
 			`${options.clientId}:${options.clientSecret}`,
 		).toString("base64");
-		await send(
-			`https://api.github.com/applications/${encodeURIComponent(options.clientId)}/token`,
-			{
-				method: "DELETE",
-				headers: {
-					accept: "application/vnd.github+json",
-					authorization: `Basic ${basic}`,
-					"content-type": "application/json",
+		try {
+			const application = providerIssuedId(options.clientId);
+			const response = await send(
+				`https://api.github.com/applications/${encodeURIComponent(options.clientId)}/token`,
+				{
+					method: "DELETE",
+					headers: {
+						accept: "application/vnd.github+json",
+						authorization: `Basic ${basic}`,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({ access_token: token }),
+					redirect: "error",
+					signal: AbortSignal.timeout(15000),
 				},
-				body: JSON.stringify({ access_token: token }),
-				redirect: "error",
-				signal: AbortSignal.timeout(15000),
-			},
-		).catch(() => undefined);
+			);
+			await response.body?.cancel();
+			return revocationFromStatus(application, response.status, [204]);
+		} catch (error) {
+			return revocationUnknown(
+				`revoking the sign-in token failed: ${error instanceof Error ? error.name : "error"}`,
+			);
+		}
 	}
 
 	async function isOwner(account: RelayOwnerAccount, userToken: string) {
@@ -346,17 +366,26 @@ export function createRelayOwnerLogin(options: {
 		fetch: send,
 	});
 
+	async function identify(userToken: string): Promise<RelayOwnerSignIn> {
+		const account = await options.account();
+		if (account === undefined) return "not_configured";
+		const user = await fetchGithubUserIdentity(userToken, send);
+		if (user === undefined || !(await isOwner(account, userToken)))
+			return "not_owner";
+		return { accountId: account.accountId, github: user };
+	}
+
 	async function signIn(userToken: string): Promise<RelayOwnerSignIn> {
+		let identified: RelayOwnerSignIn;
 		try {
-			const account = await options.account();
-			if (account === undefined) return "not_configured";
-			const user = await fetchGithubUserIdentity(userToken, send);
-			if (user === undefined || !(await isOwner(account, userToken)))
-				return "not_owner";
-			return { accountId: account.accountId, github: user };
-		} finally {
+			identified = await identify(userToken);
+		} catch (error) {
 			await dropUserToken(userToken);
+			throw error;
 		}
+		return accessEnded(await dropUserToken(userToken))
+			? identified
+			: "token_not_revoked";
 	}
 
 	async function recheck(
@@ -448,6 +477,8 @@ export function createRelayOwnerLogin(options: {
 			const signedIn = await signIn(userToken);
 			if (signedIn === "not_configured") return refuse(409, "not_configured");
 			if (signedIn === "not_owner") return refuse(403, "not_owner");
+			if (signedIn === "token_not_revoked")
+				return refuse(502, "github_refused");
 			return reply(
 				200,
 				toJson(
