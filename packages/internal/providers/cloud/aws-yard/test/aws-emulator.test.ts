@@ -41,6 +41,7 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { repoPath } from "@hobo/repo-root";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createAtomicDurableTopicJournalStore } from "@hobo/runtime-core/atomic-topic-journal";
 import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
@@ -2023,12 +2024,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../../../scripts/lib/ts-loader.mts",
-							import.meta.url,
-						),
-					),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					fileURLToPath(
 						new URL("./aws-notification-component-live.mts", import.meta.url),
 					),
@@ -3045,12 +3041,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../../../scripts/lib/ts-loader.mts",
-							import.meta.url,
-						),
-					),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3108,12 +3099,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../../../scripts/lib/ts-loader.mts",
-							import.meta.url,
-						),
-					),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3150,12 +3136,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../../../scripts/lib/ts-loader.mts",
-							import.meta.url,
-						),
-					),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3191,12 +3172,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../../../scripts/lib/ts-loader.mts",
-							import.meta.url,
-						),
-					),
+					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 					fileURLToPath(
 						new URL("./aws-queue-component-live.mts", import.meta.url),
 					),

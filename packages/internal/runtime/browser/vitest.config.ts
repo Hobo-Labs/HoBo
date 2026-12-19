@@ -1,16 +1,11 @@
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
 		isolate: false,
 		setupFiles: [
-			fileURLToPath(
-				new URL(
-					"../../../../test/setup/install-sqlite-provider.ts",
-					import.meta.url,
-				),
-			),
+			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],
 		include: ["test/**/*.test.ts", "contracts/**/*.test.ts"],
 		environment: "node",

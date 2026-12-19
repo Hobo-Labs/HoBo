@@ -301,14 +301,9 @@ export async function ensureWasmtimeBinary(
 
 function packageRoot(): string {
 	const here = dirname(fileURLToPath(import.meta.url));
-	if (existsSync(join(here, "wit", "wasi-http", "proxy.wit"))) return here;
-	if (existsSync(join(here, "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..");
-	}
-	if (existsSync(join(here, "..", "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..", "..");
-	}
-	return join(here, "..");
+	return existsSync(join(here, "wit", "wasi-http", "proxy.wit"))
+		? here
+		: join(here, "..");
 }
 
 function wasiHttpWitDir(): string {
@@ -672,17 +667,15 @@ export async function componentizePrivateGuest(options: {
 		`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 	);
 	const args = [
+		"--",
 		jco,
 		"componentize",
+		`--wit=${witDir}`,
+		"--world-name=proxy",
+		`--out=${wasmPath}`,
+		"--disable=stdio",
+		"--",
 		guestSourcePath,
-		"-w",
-		witDir,
-		"-n",
-		"proxy",
-		"-o",
-		wasmPath,
-		"--disable",
-		"stdio",
 	];
 	const result = spawnSync(process.execPath, args, {
 		encoding: "utf8",
@@ -845,6 +838,7 @@ export async function bootWasmtimeSandbox(options: {
 		"-Sallow-ip-name-lookup=n",
 		"-Stcp=n",
 		"-Sudp=n",
+		"--",
 		options.wasmPath,
 	];
 

@@ -1,0 +1,507 @@
+{
+	"consumer": {"name": "HoboCloudflareWorkerVersionAdapter"},
+	"provider": {"name": "CloudflareWorkersVersionsAndDeploymentsApi"},
+	"interactions": [
+		{
+			"description": "versions: get the predecessor",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000001"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000001",
+						"number": 1,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "old", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the predecessor while its Durable Object expects a transfer",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000001"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000001",
+						"number": 1,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "old", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite", "state": "expecting-transfer"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the predecessor after it was deleted",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000001"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker version does not exist."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "versions: get the candidate",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "next", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate without bindings",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {"bindings": [], "script": {"etag": "next", "handlers": ["fetch"], "named_handlers": []}, "script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate with a new migration tag",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "next", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v2", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate with a renamed class",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "next", "handlers": ["fetch"], "named_handlers": [{"name": "ChangedClass"}]},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate with KV-backed Durable Object storage",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "next", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "kv"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate while its Durable Object expects a transfer",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "next", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite", "state": "expecting-transfer"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate with another etag",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000002",
+						"number": 2,
+						"metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z", "source": "api", "author_email": "owner@example.test"},
+						"resources": {
+							"bindings": [{"type": "kv_namespace", "name": "DATA", "namespace_id": "north"}],
+							"script": {"etag": "other", "handlers": ["fetch"], "named_handlers": []},
+							"script_runtime": {"exports": {"Counter": {"type": "durable-object", "storage": "sqlite"}}, "migration_tag": "v1", "compatibility_date": "2026-01-01", "compatibility_flags": [], "usage_model": "standard"}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "versions: get the candidate after it was deleted",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000002"},
+			"response": {"status": 404, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10007, "message": "This Worker version does not exist."}], "messages": [], "result": null}}
+		},
+		{
+			"description": "versions: upload the candidate module",
+			"request": {"method": "POST", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions", "headers": {"content-type": "multipart/form-data; boundary=----hobo-cloudflare-worker-boundary"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "00000000-1111-2222-3333-000000000002", "number": 2, "metadata": {"created_on": "2026-01-01T00:00:00.000000Z", "source": "api"}, "resources": {"script": {"etag": "next"}}}}}
+		},
+		{
+			"description": "deployments: list the predecessor serving all traffic",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": {"deployments": [{"id": "00000000-1111-2222-3333-000000000030", "created_on": "2026-01-01T00:00:30Z", "source": "api", "strategy": "percentage", "author_email": "owner@example.test", "versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 100}]}]}}
+			}
+		},
+		{
+			"description": "deployments: list a deployment another writer made",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {"success": true, "errors": [], "messages": [], "result": {"deployments": [{"id": "00000000-1111-2222-3333-000000000093", "created_on": "2026-01-01T00:01:33Z", "source": "api", "strategy": "percentage", "author_email": "owner@example.test", "versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 100}]}]}}
+			}
+		},
+		{
+			"description": "deployments: list after the step to send 5% to the candidate",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"deployments": [
+							{
+								"id": "00000000-1111-2222-3333-000000000031",
+								"created_on": "2026-01-01T00:00:31Z",
+								"source": "api",
+								"strategy": "percentage",
+								"author_email": "owner@example.test",
+								"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 95}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 5}],
+								"annotations": {"workers/message": "hobo-worker-sha256:3d711427aa014bb75675ae31daa87074b4f527d57a064a6ae17a5dca4ad26f8a"}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: list after the step to send 25% to the candidate",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"deployments": [
+							{
+								"id": "00000000-1111-2222-3333-000000000032",
+								"created_on": "2026-01-01T00:00:32Z",
+								"source": "api",
+								"strategy": "percentage",
+								"author_email": "owner@example.test",
+								"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 75}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 25}],
+								"annotations": {"workers/message": "hobo-worker-sha256:087b155a9bcdcc4e0563e82138ba9e14ee7ba8252f07c41926b35a7da9689e4b"}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: list after the step to send all traffic to the candidate",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"deployments": [
+							{
+								"id": "00000000-1111-2222-3333-000000000033",
+								"created_on": "2026-01-01T00:00:33Z",
+								"source": "api",
+								"strategy": "percentage",
+								"author_email": "owner@example.test",
+								"versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}],
+								"annotations": {"workers/message": "hobo-worker-sha256:59048af8d8da638cd857350d6a6354ff9b3ce2fa1bb2c29366e7507adb277142"}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: list after the step to restore all traffic to the predecessor",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"deployments": [
+							{
+								"id": "00000000-1111-2222-3333-000000000034",
+								"created_on": "2026-01-01T00:00:34Z",
+								"source": "api",
+								"strategy": "percentage",
+								"author_email": "owner@example.test",
+								"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 100}],
+								"annotations": {"workers/message": "hobo-worker-sha256:fac11bea0a6d1ca87b0d5d0c1659b57dbf7acd1f88eb115c62e02c708c5f1214"}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: list after the step to send all traffic to the candidate in one step",
+			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"deployments": [
+							{
+								"id": "00000000-1111-2222-3333-000000000035",
+								"created_on": "2026-01-01T00:00:35Z",
+								"source": "api",
+								"strategy": "percentage",
+								"author_email": "owner@example.test",
+								"versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}],
+								"annotations": {"workers/message": "hobo-worker-sha256:2e303eca4f93cd2a45c7fefd322efccdd86c3eb14747eb3ef827696261e6dddc"}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: send 5% to the candidate",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments",
+				"body": {"strategy": "percentage", "versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 95}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 5}], "annotations": {"workers/message": "hobo-worker-sha256:3d711427aa014bb75675ae31daa87074b4f527d57a064a6ae17a5dca4ad26f8a"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000031",
+						"created_on": "2026-01-01T00:00:31Z",
+						"source": "api",
+						"strategy": "percentage",
+						"author_email": "owner@example.test",
+						"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 95}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 5}],
+						"annotations": {"workers/message": "hobo-worker-sha256:3d711427aa014bb75675ae31daa87074b4f527d57a064a6ae17a5dca4ad26f8a"}
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: send 25% to the candidate",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments",
+				"body": {"strategy": "percentage", "versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 75}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 25}], "annotations": {"workers/message": "hobo-worker-sha256:087b155a9bcdcc4e0563e82138ba9e14ee7ba8252f07c41926b35a7da9689e4b"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000032",
+						"created_on": "2026-01-01T00:00:32Z",
+						"source": "api",
+						"strategy": "percentage",
+						"author_email": "owner@example.test",
+						"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 75}, {"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 25}],
+						"annotations": {"workers/message": "hobo-worker-sha256:087b155a9bcdcc4e0563e82138ba9e14ee7ba8252f07c41926b35a7da9689e4b"}
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: send all traffic to the candidate",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments",
+				"body": {"strategy": "percentage", "versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}], "annotations": {"workers/message": "hobo-worker-sha256:59048af8d8da638cd857350d6a6354ff9b3ce2fa1bb2c29366e7507adb277142"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000033",
+						"created_on": "2026-01-01T00:00:33Z",
+						"source": "api",
+						"strategy": "percentage",
+						"author_email": "owner@example.test",
+						"versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}],
+						"annotations": {"workers/message": "hobo-worker-sha256:59048af8d8da638cd857350d6a6354ff9b3ce2fa1bb2c29366e7507adb277142"}
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: restore all traffic to the predecessor",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments",
+				"body": {"strategy": "percentage", "versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 100}], "annotations": {"workers/message": "hobo-worker-sha256:fac11bea0a6d1ca87b0d5d0c1659b57dbf7acd1f88eb115c62e02c708c5f1214"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000034",
+						"created_on": "2026-01-01T00:00:34Z",
+						"source": "api",
+						"strategy": "percentage",
+						"author_email": "owner@example.test",
+						"versions": [{"version_id": "00000000-1111-2222-3333-000000000001", "percentage": 100}],
+						"annotations": {"workers/message": "hobo-worker-sha256:fac11bea0a6d1ca87b0d5d0c1659b57dbf7acd1f88eb115c62e02c708c5f1214"}
+					}
+				}
+			}
+		},
+		{
+			"description": "deployments: send all traffic to the candidate in one step",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/deployments",
+				"body": {"strategy": "percentage", "versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}], "annotations": {"workers/message": "hobo-worker-sha256:2e303eca4f93cd2a45c7fefd322efccdd86c3eb14747eb3ef827696261e6dddc"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "00000000-1111-2222-3333-000000000035",
+						"created_on": "2026-01-01T00:00:35Z",
+						"source": "api",
+						"strategy": "percentage",
+						"author_email": "owner@example.test",
+						"versions": [{"version_id": "00000000-1111-2222-3333-000000000002", "percentage": 100}],
+						"annotations": {"workers/message": "hobo-worker-sha256:2e303eca4f93cd2a45c7fefd322efccdd86c3eb14747eb3ef827696261e6dddc"}
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {"version": "3.0.0"},
+		"note": "Hand-authored from Cloudflare's documented Workers versions and deployments API. No provider has verified this pact.",
+		"sources": ["https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/versions/", "https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/deployments/", "https://developers.cloudflare.com/workers/configuration/versions-and-deployments/gradual-deployments/"]
+	}
+}

@@ -24,7 +24,6 @@
  * its source while a read one can.
  */
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
 import {
 	canonicalPlanJson,
@@ -45,11 +44,11 @@ import {
 	fromSelectionCandidateRecord,
 	toSelectionCandidateRecord,
 } from "@hobo/manifest-request";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (relative: string): string =>
-	readFileSync(`${REPO_ROOT}${relative}`, "utf8");
+	readFileSync(repoPath(import.meta.url, relative), "utf8");
 const readJson = (relative: string): JsonValue => JSON.parse(read(relative));
 
 // ─── 1. The plan digest, read from every file that pins it ──────────────────
