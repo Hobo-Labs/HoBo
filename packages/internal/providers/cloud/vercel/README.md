@@ -426,6 +426,13 @@ setting is a deployment that does not match what was asked for.
   drives the real Blob resolver through `pactBackedTransport` across those
   states and requires every request to match a recorded interaction. No
   provider has verified this pact; the edge-case tests keep the local emulator.
+- `contracts/provider-vercel-static-deployments.pact.json` — hand-authored
+  consumer expectations for the static deployment calls: the scoped project
+  read, the deployment list before and after the operation, the inline-file
+  preview create, the deployment read and delete, and the credential-free read
+  of the served bytes. `test/deployment-resolver.test.ts` drives the real
+  resolver through `pactBackedTransport` from create to adopt to delete. No
+  provider has verified this pact.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript
