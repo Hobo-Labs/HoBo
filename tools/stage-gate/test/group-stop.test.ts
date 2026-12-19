@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	groupTarget,
@@ -26,8 +26,9 @@ import {
 	REPO_ROOT,
 } from "./helpers/release-gate.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const tables = procTables();

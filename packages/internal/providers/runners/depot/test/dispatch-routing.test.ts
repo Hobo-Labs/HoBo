@@ -38,12 +38,9 @@ function depotClient() {
 	return createDepotClient({
 		projectId: "hobo-builds",
 		token: async () => "unused-in-selection",
-		fetch: async () => ({
-			ok: true,
-			status: 200,
-			text: async () => "",
-			json: async () => ({}),
-		}),
+		fetch: async () => {
+			throw new Error("runner selection must not call the Depot API");
+		},
 	});
 }
 

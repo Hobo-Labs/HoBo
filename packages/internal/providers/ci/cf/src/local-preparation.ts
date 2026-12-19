@@ -154,13 +154,14 @@ async function archiveSource(
 			"git",
 			[
 				`--git-dir=${gitDir}`,
+				`--work-tree=${directory}`,
 				"grep",
+				"--cached",
 				"-Il",
 				"-e",
 				"^version https://git-lfs.github.com/spec/v1$",
-				tree,
 			],
-			{ encoding: "utf8", env: sourceEnvironment(env) },
+			{ cwd: directory, encoding: "utf8", env: sourceEnvironment(env) },
 		);
 		if (lfs.status === 0)
 			throw new Error(
@@ -231,6 +232,13 @@ async function bundleDigest(directory: string): Promise<string> {
 	return sha256(parts.join("\n"));
 }
 
+export function workerBundleArguments(
+	outdir: string,
+	config: string,
+): string[] {
+	return ["deploy", "--dry-run", `--outdir=${outdir}`, `--config=${config}`];
+}
+
 async function freezeWorker(directory: string): Promise<void> {
 	const config = join(directory, "bundle-config.jsonc");
 	await writeFile(
@@ -250,12 +258,7 @@ async function freezeWorker(directory: string): Promise<void> {
 			fileURLToPath(
 				new URL("../bin/wrangler.js", import.meta.resolve("wrangler")),
 			),
-			"deploy",
-			"--dry-run",
-			"--outdir",
-			join(directory, "worker"),
-			"--config",
-			config,
+			...workerBundleArguments(join(directory, "worker"), config),
 		],
 		{
 			cwd: directory,

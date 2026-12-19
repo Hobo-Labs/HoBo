@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { planTurboCi, runTurboCi } from "../src/turbo-ci.js";
@@ -342,3 +343,23 @@ it("refuses virtual deployment prerequisites before launching commands", async (
 	await expect(planTurboCi(options)).rejects.toThrow();
 	expect(existsSync(join(options.cwd, "packages/app/ran.txt"))).toBe(false);
 });
+
+it("starts a Turbo script whose relative path looks like a flag as that script", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "hobo-turbo-path-"));
+	roots.push(cwd);
+	await fc.assert(
+		fc.asyncProperty(
+			fc.stringMatching(/^-{1,2}[A-Za-z0-9_.=-]{1,16}$/),
+			async (name) => {
+				const turboPath = `${name}.mjs`;
+				await writeFile(
+					join(cwd, turboPath),
+					'process.stdout.write(process.argv[2] === "--version" ? "2.11.10" : JSON.stringify({ data: { packages: { items: [] } } }));',
+				);
+				const plan = await planTurboCi({ cwd, turboPath });
+				expect(plan.taskIds).toEqual([]);
+			},
+		),
+		{ numRuns: 15 },
+	);
+}, 60_000);

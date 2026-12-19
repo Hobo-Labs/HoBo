@@ -1508,8 +1508,11 @@ same table as the fleet board (`deploy/runner-fleet/README.md`).
 (`deploy/runner-fleet/agent.runner-host.json.example`); `hobo` imports it from
 the light `@hobo/ci-gh-actions/runner-host` entry, which also carries the
 fleet's Rail (`runnerFleetRail`) and `createCliDockerDriver`, whose `pull`
-(`docker pull <ref>`, option-shaped references refused) completes the
-container port.
+(`docker pull -- <ref>`, option-shaped references refused) completes the
+container port. Every container id, name and image the driver passes to
+`docker` follows `--`, and `--name`, `--user` and `--env` values are bound
+with `=`, so a value that starts with `-` is never read as a flag. The
+controller supervisor starts a release as `node -- <entry> ...args`.
 
 **Job ports from the worker's data directory.** The agent and the box worker
 are separate processes; they meet in the directory of the worker's journal
@@ -1981,7 +1984,8 @@ gauntlet case M10).
 The only writes are the two labels calls. Nothing is installed on the
 machine and no registration token is asked for. The calls are pinned by
 [`contracts/github-runner-labels.pact.json`](contracts/github-runner-labels.pact.json),
-hand-authored from GitHub's REST reference and executed by its consumer test;
+hand-authored from GitHub's REST reference and executed by its consumer test
+and, over `pactBackedTransport`, by `test/runner-adoption.test.ts`;
 no provider verification or live run has been recorded, so the channel is
 built, not proven. A CLI for these operations is not yet included.
 
@@ -2205,8 +2209,10 @@ and day each was read.
   whose reading is over three hours old, falls back to the ledger.
 
 `contracts/depot-usage.pact.json`, `namespace-usage.pact.json` and
-`warpbuild-usage.pact.json` hold one reading and one refused token each;
-`contracts/provider-usage.consumer.test.ts` drives each reader through them.
+`warpbuild-usage.pact.json` hold one reading and one refused token each,
+and Depot's also an empty month and an internal error. They are hand-authored;
+no provider has verified these pacts. `contracts/provider-usage.consumer.test.ts`
+drives each reader through them over `pactBackedTransport`.
 No reader has called a vendor and the relay does not construct the spend
 reader yet: built, not proven.
 

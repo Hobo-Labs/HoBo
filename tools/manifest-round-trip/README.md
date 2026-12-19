@@ -221,6 +221,10 @@ The four manifest packages, and `@hobo/manifest-profiles` as a
 **devDependency** — the selection gates are what the codec has to keep
 agreeing with, and they are only needed in `test/`.
 
+[`@hobo/repo-root`](../repo-root) is a devDependency too: the tests read the
+manifest packages' source and protobuf files through `repoPath`, so they find
+them wherever this package lives.
+
 Registered in `KNOWN_PACKAGE_PATHS` and deliberately not depended on by
 anything. Classifying a verification package as something others may import
 invites exactly the inward edge it exists to check.
