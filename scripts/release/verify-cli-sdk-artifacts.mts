@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { z } from "zod";
+import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
 import { distributionNames } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
@@ -539,20 +540,22 @@ export async function registry(
 			JSON.stringify({ name, versions: Object.fromEntries(versionEntries) }),
 		);
 	};
-	const server = createServer((request, response) => {
-		const work = serve(request, response).catch(() => {
-			if (response.headersSent) response.destroy();
-			else {
-				response.writeHead(500);
-				response.end();
-			}
-		});
-		pending.add(work);
-		void work.then(
-			() => pending.delete(work),
-			() => pending.delete(work),
-		);
-	});
+	const server = createServer(
+		guardLoopbackRequests((request, response) => {
+			const work = serve(request, response).catch(() => {
+				if (response.headersSent) response.destroy();
+				else {
+					response.writeHead(500);
+					response.end();
+				}
+			});
+			pending.add(work);
+			void work.then(
+				() => pending.delete(work),
+				() => pending.delete(work),
+			);
+		}),
+	);
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	const address = z
 		.object({ port: z.number().int().positive() })

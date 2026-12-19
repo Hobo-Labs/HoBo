@@ -1,74 +1,95 @@
 import { inspect } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	BitwardenError,
 	bitwardenBinding,
 	createBitwardenSecretsPort,
 } from "../src/index.js";
-import { createFakeBitwarden } from "./support/fake-bitwarden.js";
+import {
+	bitwardenReplays,
+	callLine,
+	ORGANIZATION_ID,
+	PROJECT_ID,
+	STATES,
+} from "./support/pact-world.js";
 
 const binding = bitwardenBinding({
-	organizationId: "11111111-1111-4111-8111-111111111111",
-	projectId: "22222222-2222-4222-8222-222222222222",
+	organizationId: ORGANIZATION_ID,
+	projectId: PROJECT_ID,
 });
+
+const LIST = "POST /sdk/secrets.list";
+const GET = "POST /sdk/secrets.get";
+const CREATE = "POST /sdk/secrets.create";
+const UPDATE = "POST /sdk/secrets.update";
+const DELETE = "POST /sdk/secrets.delete";
+const EMPTY_LIST =
+	"secrets.list of an organization without secrets returns no identifiers";
+
+const replays = bitwardenReplays();
+afterEach(() => replays.assertHonoured());
 
 describe("the bitwarden SecretsPort", () => {
 	it("creates, reads and updates one secret per key in the bound project", async () => {
-		const fake = createFakeBitwarden();
-		const port = createBitwardenSecretsPort({ client: fake.client, binding });
+		const { world, client } = replays.open(
+			[STATES.empty, STATES.holds, STATES.updated],
+			{
+				lifecycle: {
+					initial: "empty",
+					created: "created",
+					creates: [CREATE],
+					answers: {
+						empty: { [LIST]: EMPTY_LIST },
+						updated: {
+							[GET]: "secrets.get returns HOBO_CI_VALKEY_URL after its update",
+						},
+					},
+					transitions: { [CREATE]: "created", [UPDATE]: "updated" },
+				},
+			},
+		);
+		const port = createBitwardenSecretsPort({ client, binding });
 		expect(port.kind).toBe("bitwarden");
-		await port.put("HOBO_CI_VALKEY_URL", "synthetic-1");
-		await port.put("HOBO_CI_VALKEY_URL", "synthetic-2");
-		expect(fake.secrets.size).toBe(1);
+		await port.put("HOBO_CI_VALKEY_URL", "fixture-value-1");
+		await port.put("HOBO_CI_VALKEY_URL", "fixture-value-3");
+		expect(world.countCreates()).toBe(1);
+		expect(world.calls.map(callLine)).toEqual([
+			LIST,
+			CREATE,
+			LIST,
+			GET,
+			UPDATE,
+		]);
 		const read = await port.access("HOBO_CI_VALKEY_URL");
-		expect(read).toMatchObject({ status: "ok", material: "synthetic-2" });
+		expect(read).toMatchObject({ status: "ok", material: "fixture-value-3" });
 		expect(binding.apiUrl).toBe("https://api.bitwarden.com");
 	});
 
 	it("ignores the same key in another project", async () => {
-		const fake = createFakeBitwarden();
-		fake.seed({
-			id: "99999999-9999-4999-8999-999999999999",
-			key: "HOBO_CI_VALKEY_URL",
-			value: "other-project",
-			note: "",
-			organizationId: "11111111-1111-4111-8111-111111111111",
-			projectId: "99999999-9999-4999-8999-999999999990",
-			revisionDate: "2026-11-12T00:00:00.000Z",
-		});
-		const port = createBitwardenSecretsPort({ client: fake.client, binding });
+		const { world, client } = replays.open([STATES.otherProject]);
+		const port = createBitwardenSecretsPort({ client, binding });
 		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
 			status: "denied",
 			code: "secret-not-found",
 		});
+		expect(world.calls.map(callLine)).toEqual([LIST, GET]);
 	});
 
 	it("never carries the SDK's error text, which may quote a value", async () => {
-		const port = createBitwardenSecretsPort({
-			binding,
-			client: {
-				secrets: () => ({
-					list: async () => {
-						throw new Error("boom synthetic-secret-value");
-					},
-					get: async () => {
-						throw new Error("unused");
-					},
-					create: async () => {
-						throw new Error("unused");
-					},
-					update: async () => {
-						throw new Error("unused");
-					},
-				}),
+		const { world, client } = replays.open([STATES.holds], {
+			wrap: (transport) => async (request) => {
+				await transport(request);
+				throw new Error("boom synthetic-secret-value");
 			},
 		});
+		const port = createBitwardenSecretsPort({ binding, client });
 		const result = await port.access("HOBO_CI_VALKEY_URL");
 		expect(result).toMatchObject({
 			status: "denied",
 			code: "bitwarden-unavailable",
 		});
 		expect(inspect(result)).not.toContain("synthetic-secret-value");
+		expect(world.calls.map(callLine)).toEqual([LIST]);
 	});
 
 	it("refuses a binding that is not one", () => {
@@ -88,61 +109,103 @@ describe("the bitwarden SecretsPort", () => {
 	});
 
 	it("creates a key only once: a second create-only sees the first", async () => {
-		const fake = createFakeBitwarden();
-		const port = createBitwardenSecretsPort({ client: fake.client, binding });
-		const first = await port.createOnly?.("HOBO_CD_CLAIM_1", "first");
-		const second = await port.createOnly?.("HOBO_CD_CLAIM_1", "second");
+		const { world, client } = replays.open([STATES.empty, STATES.claimed], {
+			lifecycle: {
+				initial: "empty",
+				created: "claimed",
+				creates: [CREATE],
+				answers: {
+					empty: { [LIST]: EMPTY_LIST },
+					claimed: {
+						[LIST]: "secrets.list returns the one claim HOBO_CD_CLAIM_1",
+					},
+				},
+				transitions: { [CREATE]: "claimed" },
+			},
+		});
+		const port = createBitwardenSecretsPort({ client, binding });
+		const first = await port.createOnly?.("HOBO_CD_CLAIM_1", "fixture-claim-1");
+		const second = await port.createOnly?.(
+			"HOBO_CD_CLAIM_1",
+			"fixture-claim-2",
+		);
 		expect(first).toMatchObject({ created: true });
 		expect(second).toEqual({ created: false });
 		expect(await port.access("HOBO_CD_CLAIM_1")).toMatchObject({
-			material: "first",
+			material: "fixture-claim-1",
 		});
+		expect(world.countCreates()).toBe(1);
+		expect(world.calls.map(callLine)).toEqual([
+			LIST,
+			CREATE,
+			LIST,
+			GET,
+			LIST,
+			GET,
+			LIST,
+			GET,
+		]);
 	});
 
 	it("lets exactly one of two racing create-only calls win, and keeps one secret", async () => {
-		const fake = createFakeBitwarden();
-		const one = createBitwardenSecretsPort({ client: fake.client, binding });
-		const two = createBitwardenSecretsPort({ client: fake.client, binding });
+		const { world, client } = replays.open(
+			[STATES.empty, STATES.raced, STATES.settled],
+			{
+				lifecycle: {
+					initial: "empty",
+					created: "raced",
+					creates: [CREATE],
+					answers: {
+						empty: { [LIST]: EMPTY_LIST },
+						raced: {
+							[LIST]: "secrets.list returns both racing claims HOBO_CD_CLAIM_1",
+						},
+						settled: {
+							[LIST]: "secrets.list returns the racing claim that was kept",
+						},
+					},
+					transitions: { [CREATE]: "raced", [DELETE]: "settled" },
+				},
+			},
+		);
+		const one = createBitwardenSecretsPort({ client, binding });
+		const two = createBitwardenSecretsPort({ client, binding });
 		const results = await Promise.all([
-			one.createOnly?.("HOBO_CD_CLAIM_1", "one"),
-			two.createOnly?.("HOBO_CD_CLAIM_1", "two"),
+			one.createOnly?.("HOBO_CD_CLAIM_1", "fixture-claim-one"),
+			two.createOnly?.("HOBO_CD_CLAIM_1", "fixture-claim-two"),
 		]);
 		expect(results.filter((result) => result?.created)).toHaveLength(1);
+		expect(world.calls.map(callLine)).toEqual([
+			LIST,
+			LIST,
+			CREATE,
+			CREATE,
+			LIST,
+			LIST,
+			GET,
+			GET,
+			GET,
+			GET,
+			DELETE,
+		]);
 		expect(
-			[...fake.secrets.values()].filter(
-				(secret) => secret.key === "HOBO_CD_CLAIM_1",
-			),
-		).toHaveLength(1);
+			world.calls
+				.filter((call) => callLine(call) === DELETE)
+				.map((call) => call.body),
+		).toEqual([{ ids: ["88888888-8888-4888-8888-888888888888"] }]);
+		expect(world.state()).toBe("settled");
 		const winner = results[0]?.created ? "one" : "two";
 		expect(await one.access("HOBO_CD_CLAIM_1")).toMatchObject({
-			material: winner,
+			material: `fixture-claim-${winner}`,
 		});
 	});
 
 	it("reads the earliest created secret when a key repeats in the project", async () => {
-		const fake = createFakeBitwarden();
-		const seeded = {
-			key: "HOBO_CI_VALKEY_URL",
-			note: "",
-			organizationId: "11111111-1111-4111-8111-111111111111",
-			projectId: "22222222-2222-4222-8222-222222222222",
-			revisionDate: "2026-11-12T00:00:09.000Z",
-		};
-		fake.seed({
-			...seeded,
-			id: "88888888-8888-4888-8888-888888888888",
-			value: "later",
-			creationDate: "2026-11-12T00:00:05.000Z",
-		});
-		fake.seed({
-			...seeded,
-			id: "99999999-9999-4999-8999-999999999999",
-			value: "earlier",
-			creationDate: "2026-11-12T00:00:01.000Z",
-		});
-		const port = createBitwardenSecretsPort({ client: fake.client, binding });
+		const { world, client } = replays.open([STATES.repeated]);
+		const port = createBitwardenSecretsPort({ client, binding });
 		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
-			material: "earlier",
+			material: "fixture-value-earlier",
 		});
+		expect(world.calls.map(callLine)).toEqual([LIST, GET, GET]);
 	});
 });
