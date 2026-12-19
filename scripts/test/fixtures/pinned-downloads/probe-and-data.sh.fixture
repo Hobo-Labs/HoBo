@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+curl -fsS -o /dev/null "http://127.0.0.1:8080/health"
+curl -fsSL "https://example.invalid/api" > /tmp/response.json
+jq . /tmp/response.json
