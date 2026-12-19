@@ -23,3 +23,7 @@ export function stopInjected(
 ): void {
 	kill(-group, "SIGTERM");
 }
+
+export function stopEach(groups: readonly number[]): void {
+	for (let group of groups) process.kill(-group, "SIGTERM");
+}

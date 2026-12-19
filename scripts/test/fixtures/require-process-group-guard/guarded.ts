@@ -7,6 +7,9 @@ export function stopChild(): void {
 	if (pid !== undefined) process.kill(-pid, "SIGKILL");
 	child.kill("SIGKILL");
 	child.kill(0);
+	let started: number | undefined;
+	started = child.pid;
+	if (started !== undefined) process.kill(-started, "SIGTERM");
 }
 
 export function stopGroup(group: number): void {

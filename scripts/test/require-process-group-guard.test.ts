@@ -44,13 +44,14 @@ function findings(fixture: string): readonly string[] {
 }
 
 describe("require-process-group-guard", () => {
-	it("flags group kills by a parsed, defaulted or unchecked pid and kill(0)", () => {
+	it("flags group kills by a parsed, defaulted, iterated or unchecked pid and kill(0)", () => {
 		assert.deepEqual(findings("unguarded.ts"), [
 			`${FIXTURES}/unguarded.ts:5:2`,
 			`${FIXTURES}/unguarded.ts:9:2`,
 			`${FIXTURES}/unguarded.ts:13:2`,
 			`${FIXTURES}/unguarded.ts:17:2`,
 			`${FIXTURES}/unguarded.ts:24:2`,
+			`${FIXTURES}/unguarded.ts:28:28`,
 		]);
 	});
 

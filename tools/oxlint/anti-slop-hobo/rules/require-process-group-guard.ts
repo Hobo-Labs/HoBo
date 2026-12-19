@@ -59,11 +59,11 @@ function assignedValues(variable: Variable): Expression[] | null {
 	for (const definition of variable.defs) {
 		if (
 			definition.type !== "Variable" ||
-			definition.node.type !== "VariableDeclarator" ||
-			!definition.node.init
+			definition.node.type !== "VariableDeclarator"
 		)
 			return null;
-		values.push(definition.node.init);
+		if (definition.node.init) values.push(definition.node.init);
+		else if (definition.parent?.kind !== "let") return null;
 	}
 	for (const reference of variable.references)
 		if (reference.isWrite() && !reference.init) {
