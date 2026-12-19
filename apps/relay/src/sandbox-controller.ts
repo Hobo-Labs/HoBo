@@ -14,6 +14,11 @@ import type {
 	HostedRelayStore,
 	IsolatedRunnerHost,
 } from "@hobo/ci-gh-actions";
+import {
+	providerIssuedId,
+	requireAccessEnded,
+	revocationFromStatus,
+} from "@hobo/core/revocation";
 import { z } from "zod";
 import type {
 	IsolatedSandboxConfiguration,
@@ -842,8 +847,13 @@ export function createSandboxController(options: {
 					`/repos/${lease.repository}/actions/runners/${lease.runnerId}`,
 					"DELETE",
 				);
-				if (![204, 404].includes(removal.status))
-					throw new Error("runner cleanup unconfirmed");
+				requireAccessEnded(
+					revocationFromStatus(
+						providerIssuedId(String(lease.runnerId)),
+						removal.status,
+						[204],
+					),
+				);
 				const deleted = await options.store.transition(
 					id,
 					[lease.state],

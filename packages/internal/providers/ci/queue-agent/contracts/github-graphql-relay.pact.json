@@ -1,0 +1,385 @@
+{
+	"consumer": {
+		"name": "HoboCiAgentRelay"
+	},
+	"provider": {
+		"name": "GithubGraphqlApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored consumer expectations from GitHub's GraphQL API documentation (https://docs.github.com/en/graphql/guides/forming-calls-with-graphql, https://docs.github.com/en/graphql/reference/objects#repository, https://docs.github.com/en/graphql/reference/mutations#addcomment) and its published schema (contracts/github-schema.graphql.gz). No provider has verified this pact; it is not captured traffic.",
+		"commits": "Object ids are the commits test/relay.test.ts and test/daemon.test.ts write with a fixed identity and GIT_AUTHOR_DATE/GIT_COMMITTER_DATE of 1794312000 +0000."
+	},
+	"interactions": [
+		{
+			"description": "read the default branch while main is the default",
+			"providerStates": [
+				{
+					"name": "hobo-labs/hobo defaults to main and has no labelled pull request"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentDefaultBranch($owner: String!, $name: String!) {\n  repository(owner: $owner, name: $name) { defaultBranchRef { name } }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"defaultBranchRef": {
+								"name": "main"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read main with nothing labelled and no merge queue",
+			"providerStates": [
+				{
+					"name": "hobo-labs/hobo defaults to main and has no labelled pull request"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentQueue($owner: String!, $name: String!, $branch: String!, $ref: String!, $label: String!) {\n  repository(owner: $owner, name: $name) {\n    ref(qualifiedName: $ref) { target { oid } }\n    mergeQueue(branch: $branch) {\n      entries(first: 50) { nodes { position enqueuedAt pullRequest { ...queued } } }\n    }\n    pullRequests(states: OPEN, labels: [$label], first: 50, orderBy: { field: CREATED_AT, direction: ASC }) {\n      nodes { ...queued }\n    }\n  }\n}\nfragment queued on PullRequest {\n  id number headRefOid headRefName baseRefName isCrossRepository isDraft createdAt\n  labels(first: 20) { nodes { name } }\n  files(first: 100) { nodes { path } pageInfo { hasNextPage } }\n  timelineItems(itemTypes: [LABELED_EVENT], last: 20) {\n    nodes { ... on LabeledEvent { createdAt label { name } } }\n  }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo",
+						"branch": "main",
+						"ref": "refs/heads/main",
+						"label": "hobo-queue"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"ref": {
+								"target": {
+									"oid": "df2b99257d69f04b635a9fe07bc9bc491462fbaa"
+								}
+							},
+							"mergeQueue": null,
+							"pullRequests": {
+								"nodes": []
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read the default branch while pull request 1 waits",
+			"providerStates": [
+				{
+					"name": "pull request 1 waits behind a main that moved on"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentDefaultBranch($owner: String!, $name: String!) {\n  repository(owner: $owner, name: $name) { defaultBranchRef { name } }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"defaultBranchRef": {
+								"name": "main"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read main with labelled pull request 1 waiting and no merge queue",
+			"providerStates": [
+				{
+					"name": "pull request 1 waits behind a main that moved on"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentQueue($owner: String!, $name: String!, $branch: String!, $ref: String!, $label: String!) {\n  repository(owner: $owner, name: $name) {\n    ref(qualifiedName: $ref) { target { oid } }\n    mergeQueue(branch: $branch) {\n      entries(first: 50) { nodes { position enqueuedAt pullRequest { ...queued } } }\n    }\n    pullRequests(states: OPEN, labels: [$label], first: 50, orderBy: { field: CREATED_AT, direction: ASC }) {\n      nodes { ...queued }\n    }\n  }\n}\nfragment queued on PullRequest {\n  id number headRefOid headRefName baseRefName isCrossRepository isDraft createdAt\n  labels(first: 20) { nodes { name } }\n  files(first: 100) { nodes { path } pageInfo { hasNextPage } }\n  timelineItems(itemTypes: [LABELED_EVENT], last: 20) {\n    nodes { ... on LabeledEvent { createdAt label { name } } }\n  }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo",
+						"branch": "main",
+						"ref": "refs/heads/main",
+						"label": "hobo-queue"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"ref": {
+								"target": {
+									"oid": "d37f7b0286decfb18052c28522788942f9fbbee3"
+								}
+							},
+							"mergeQueue": null,
+							"pullRequests": {
+								"nodes": [
+									{
+										"id": "PR_1",
+										"number": 1,
+										"headRefOid": "71a74f07f1bc20a9753ab5983a57de4f1a09610d",
+										"headRefName": "pr-1",
+										"baseRefName": "main",
+										"isCrossRepository": false,
+										"isDraft": false,
+										"createdAt": "2026-11-10T11:00:00Z",
+										"labels": {
+											"nodes": [
+												{
+													"name": "hobo-queue"
+												}
+											]
+										},
+										"files": {
+											"nodes": [
+												{
+													"path": "a.txt"
+												}
+											],
+											"pageInfo": {
+												"hasNextPage": false
+											}
+										},
+										"timelineItems": {
+											"nodes": []
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "comment on pull request 1",
+			"providerStates": [
+				{
+					"name": "pull request 1 waits behind a main that moved on"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nmutation HoboAgentComment($subject: ID!, $body: String!) {\n  addComment(input: { subjectId: $subject, body: $body }) { clientMutationId }\n}",
+					"variables": {
+						"subject": "PR_1"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"addComment": {
+							"clientMutationId": null
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read the checks of the proposed merge commit before any has reported",
+			"providerStates": [
+				{
+					"name": "pull request 1 waits behind a main that moved on"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentCommitChecks($owner: String!, $name: String!, $oid: GitObjectID!) {\n  repository(owner: $owner, name: $name) {\n    object(oid: $oid) {\n      ... on Commit {\n        statusCheckRollup {\n          state\n          contexts(first: 50) {\n            pageInfo { hasNextPage }\n            nodes {\n              __typename\n              ... on CheckRun {\n                name conclusion title summary\n                annotations(first: 10) { nodes { path message location { start { line } } } }\n              }\n              ... on StatusContext { context state description }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo",
+						"oid": "8057d2e407d68efb8f64fd64b89a5f65a079fce4"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"object": {
+								"statusCheckRollup": null
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read the default branch after the rename to trunk",
+			"providerStates": [
+				{
+					"name": "hobo-labs/hobo renamed its default branch to trunk"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentDefaultBranch($owner: String!, $name: String!) {\n  repository(owner: $owner, name: $name) { defaultBranchRef { name } }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"defaultBranchRef": {
+								"name": "trunk"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read trunk with nothing labelled and no merge queue",
+			"providerStates": [
+				{
+					"name": "hobo-labs/hobo renamed its default branch to trunk"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/graphql",
+				"headers": {
+					"Accept": "application/vnd.github+json",
+					"Content-Type": "application/json",
+					"Authorization": "Bearer token-for-42"
+				},
+				"body": {
+					"query": "\nquery HoboAgentQueue($owner: String!, $name: String!, $branch: String!, $ref: String!, $label: String!) {\n  repository(owner: $owner, name: $name) {\n    ref(qualifiedName: $ref) { target { oid } }\n    mergeQueue(branch: $branch) {\n      entries(first: 50) { nodes { position enqueuedAt pullRequest { ...queued } } }\n    }\n    pullRequests(states: OPEN, labels: [$label], first: 50, orderBy: { field: CREATED_AT, direction: ASC }) {\n      nodes { ...queued }\n    }\n  }\n}\nfragment queued on PullRequest {\n  id number headRefOid headRefName baseRefName isCrossRepository isDraft createdAt\n  labels(first: 20) { nodes { name } }\n  files(first: 100) { nodes { path } pageInfo { hasNextPage } }\n  timelineItems(itemTypes: [LABELED_EVENT], last: 20) {\n    nodes { ... on LabeledEvent { createdAt label { name } } }\n  }\n}",
+					"variables": {
+						"owner": "hobo-labs",
+						"name": "hobo",
+						"branch": "trunk",
+						"ref": "refs/heads/trunk",
+						"label": "hobo-queue"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"repository": {
+							"ref": {
+								"target": {
+									"oid": "df2b99257d69f04b635a9fe07bc9bc491462fbaa"
+								}
+							},
+							"mergeQueue": null,
+							"pullRequests": {
+								"nodes": []
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

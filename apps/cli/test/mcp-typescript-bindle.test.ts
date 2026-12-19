@@ -3,13 +3,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 const packageDir = fileURLToPath(new URL("..", import.meta.url));
-const helloBindle = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindle = repoPath(import.meta.url, "examples/hello-bindle");
 
 const Reply = z.object({
 	id: z.number(),
