@@ -56,13 +56,16 @@ export type ReplayEngine = {
 export function createFixtureReplayEngine(): ReplayEngine {
 	return {
 		reconstruct(events) {
-			const timestamps = events.map((e) => e.timestamp);
-			const min = timestamps.length ? Math.min(...timestamps) : 0;
-			const max = timestamps.length ? Math.max(...timestamps) : 0;
+			let min = Number.POSITIVE_INFINITY;
+			let max = Number.NEGATIVE_INFINITY;
+			for (const event of events) {
+				min = Math.min(min, event.timestamp);
+				max = Math.max(max, event.timestamp);
+			}
 			return Object.freeze({
 				ok: events.length > 0,
 				eventCount: events.length,
-				durationMs: Math.max(0, max - min),
+				durationMs: events.length > 0 ? Math.max(0, max - min) : 0,
 			});
 		},
 	};
@@ -97,11 +100,12 @@ export async function loadPlayerPayload(input: {
 	const events: RrwebEvent[] = [];
 	// If explicit blob refs not provided, player consumers typically pass refs
 	// collected during ingest. Dual-fixture tests pass them explicitly.
+	const sessionBlobRefs = (await input.index.listChunks(input.sessionId)).map(
+		(chunk) => chunk.blobRef,
+	);
 	const blobRefs =
-		input.blobRefs ??
-		(await input.index.listChunks(input.sessionId)).map(
-			(chunk) => chunk.blobRef,
-		);
+		input.blobRefs?.filter((ref) => sessionBlobRefs.includes(ref)) ??
+		sessionBlobRefs;
 	for (const ref of blobRefs) {
 		const chunk = await input.blobs.get(ref);
 		if (chunk) events.push(...chunk);

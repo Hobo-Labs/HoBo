@@ -11,36 +11,45 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
 export const PINNED_WASMTIME_VERSION = "46.0.1";
 
+export type WasmtimeArchive = Readonly<{ name: string; sha256: string }>;
+export type WasmtimeArchives = Readonly<Record<string, WasmtimeArchive>>;
+
+export const WASMTIME_ARCHIVES = {
+	"x86_64-linux": {
+		name: `wasmtime-v${PINNED_WASMTIME_VERSION}-x86_64-linux.tar.xz`,
+		sha256: "9ae0b17ea298bcc52277a8208d6ab7fae8e1a89579672f9d82f9d86c116edb62",
+	},
+	"aarch64-linux": {
+		name: `wasmtime-v${PINNED_WASMTIME_VERSION}-aarch64-linux.tar.xz`,
+		sha256: "071c4def2a08f0ebc95c52dfd4f2886eb697ba495804217cf76e13b09d70a1be",
+	},
+	"x86_64-macos": {
+		name: `wasmtime-v${PINNED_WASMTIME_VERSION}-x86_64-macos.tar.xz`,
+		sha256: "0513db67e7089c7e5f743a01427782bc4def83854222f4bc9b1d75f0b925240b",
+	},
+	"aarch64-macos": {
+		name: `wasmtime-v${PINNED_WASMTIME_VERSION}-aarch64-macos.tar.xz`,
+		sha256: "acee50be70dbe90b0ab2ac7db1321fc44715153a1b1cc58291c97b6d7cffc558",
+	},
+} as const satisfies WasmtimeArchives;
+
 // public-contract: wire prefix for per-key bindle env injected over mesh hops.
 export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
 // public-contract: wire header carrying the whole bindle env as one JSON map.
 export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
 
-export function applyHoboMeshEnvHeaders(
-	headers: Headers,
-	bindleEnv: Readonly<Record<string, string>>,
-): Headers {
-	const next = new Headers(headers);
-	for (const [key, value] of Object.entries(bindleEnv)) {
-		next.set(`${HOBO_ENV_HEADER_PREFIX}${key.toLowerCase()}`, value);
-	}
-	next.set(HOBO_BINDLE_ENV_HEADER, JSON.stringify(bindleEnv));
-	return next;
-}
-
 export function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
-	const fromEnv = env.HOBO_HOME;
-	if (isJsonString(fromEnv) && fromEnv.length > 0) return fromEnv;
-	return join(homedir(), ".hobo");
+	return resolveHoboHome(env);
 }
 
 export interface WasmtimeBinary {
@@ -143,14 +152,14 @@ function meetsFloor(version: string, floor = PINNED_WASMTIME_VERSION): boolean {
 	return true;
 }
 
-async function downloadToFile(url: string, path: string): Promise<void> {
+async function downloadBytes(url: string): Promise<Buffer> {
 	const response = await fetch(url, {
 		redirect: "follow",
 		signal: AbortSignal.timeout(120_000),
 	});
 	if (!response.ok)
 		throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
-	writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+	return Buffer.from(await response.arrayBuffer());
 }
 
 export async function ensureWasmtimeBinary(
@@ -159,11 +168,11 @@ export async function ensureWasmtimeBinary(
 		readonly env?: NodeJS.ProcessEnv;
 		readonly binPath?: string;
 		readonly download?: boolean;
+		readonly archives?: WasmtimeArchives;
 		readonly emitProgress?: (message: string) => void;
 	} = {},
 ): Promise<WasmtimeBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -189,6 +198,7 @@ export async function ensureWasmtimeBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome ?? defaultHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "wasmtime");
 	const toolsProbe = tryWasmtime(toolsPath);
 	if (toolsProbe && meetsFloor(toolsProbe.version)) {
@@ -215,14 +225,18 @@ export async function ensureWasmtimeBinary(
 	}
 
 	const triple = platformTriple();
-	if (!triple.endsWith("-linux") && !triple.endsWith("-macos")) {
+	const archives: WasmtimeArchives = options.archives ?? WASMTIME_ARCHIVES;
+	const archive = Object.hasOwn(archives, triple)
+		? archives[triple]
+		: undefined;
+	if (archive === undefined) {
 		throw new Error(
 			`automatic wasmtime download unsupported for ${triple}. Install wasmtime ${PINNED_WASMTIME_VERSION} and set HOBO_WASMTIME_BIN to the executable.`,
 		);
 	}
 
 	const version = PINNED_WASMTIME_VERSION;
-	const archiveName = `wasmtime-v${version}-${triple}.tar.xz`;
+	const archiveName = archive.name;
 	const url = `https://github.com/bytecodealliance/wasmtime/releases/download/v${version}/${archiveName}`;
 	const staging = join(
 		tmpdir(),
@@ -235,13 +249,23 @@ export async function ensureWasmtimeBinary(
 		emit(
 			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
+		let archiveBytes: Buffer;
 		try {
-			await downloadToFile(url, archivePath);
+			archiveBytes = await downloadBytes(url);
 		} catch (error) {
 			throw new Error(
 				`failed to download wasmtime ${version} from ${url}: ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
+		const actualSha256 = createHash("sha256")
+			.update(archiveBytes)
+			.digest("hex");
+		if (actualSha256 !== archive.sha256) {
+			throw new Error(
+				`wasmtime ${version} archive sha256 digest mismatch for ${url}: expected ${archive.sha256}, got ${actualSha256}`,
+			);
+		}
+		writeFileSync(archivePath, archiveBytes);
 
 		const tar = spawnSync("tar", ["-xJf", archivePath, "-C", staging], {
 			encoding: "utf8",
@@ -260,7 +284,7 @@ export async function ensureWasmtimeBinary(
 			throw new Error(`wasmtime binary missing after extract: ${extracted}`);
 		}
 
-		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
 		tmpTarget = join(
 			toolsDir(hoboHome),
 			`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
@@ -798,8 +822,8 @@ async function waitForListen(
 	child: ChildProcess,
 	timeoutMs = 30_000,
 ): Promise<void> {
-	const started = Date.now();
-	while (Date.now() - started < timeoutMs) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
 		if (child.exitCode !== null) {
 			throw new Error(`wasmtime exited before listen (code ${child.exitCode})`);
 		}

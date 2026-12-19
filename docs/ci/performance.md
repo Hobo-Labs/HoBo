@@ -40,6 +40,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   the test removes its uniquely named image after use. An uncached package is fetched as eight
   concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
   The emulator suite uses up to four Vitest workers within the runner's memory budget.
+- **Hosted disk headroom.** Release jobs on GitHub-hosted machines run `.github/actions/hosted-disk-headroom`, which removes the preinstalled Android, .NET, GHC, CodeQL, Boost and PowerShell trees, in parallel, only when `/` has less free space than the job needs: `HOBO_CI_RUNNER_DISK_HEADROOM_GB` (12 GiB by default), plus the deps rebuild reserve and its inodes for jobs that may rebuild deps (`scripts/ci/hosted-disk-headroom.mts`). Removing them unconditionally cost 64 to 217 seconds per job on machines that already had enough room.
+- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_KEY` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box
@@ -250,9 +252,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `packages/internal/providers/<name>` (the groups are read from `pnpm-workspace.yaml`; before that, any change
   under a group read as a removed package and ran the whole workspace). Root build inputs (workspace, behavior-changing turbo config, tsconfig, biome, toolchain pins,
   vendored sources) run the whole workspace. A `mise.toml` or `mise.lock` diff that only touches a tool no
-  Main-gate full-history gitleaks uses `scripts/ci/gitleaks-main-scan.mts` with a committed baseline
-  (`docs/ci/gitleaks-main-baseline.sha`) so `workflow_dispatch` scans `baseline..HEAD` without
-  `--refetch`, and raises full-scan timeouts when no baseline applies. Package task runs (`gitleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not. Scripts-only root manifest edits and root `//#` task edits
+  package task runs (`betterleaks`, `shellcheck`, `syft`; the list is explicit in the script) does not.
+  The main-gate secret scan (`scripts/ci/betterleaks-main-scan.mts`) scans a push's landed range, and
+  other events scan `baseline..HEAD` from the committed `.github/betterleaks-main-baseline.sha`; with no
+  usable baseline it refetches every blob and scans full history under longer timeouts. Scripts-only root manifest edits and root `//#` task edits
   stay scoped by comparing root files with the diff base; `globalDependencies` additions and removals
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
@@ -878,6 +881,11 @@ lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-26.04` for that one job
 (`ci-deps-publish.yml`'s `publish`) and no other job in the workflow; it asks
 for `ubuntu-26.04` rather than `ubuntu-24.04` because the box's Docker-less local
 pool registers runners for `ubuntu-24.04` (see the [release pipelines](../release/pipelines.md)).
+Both publish relays run only for a `workflow_run` whose triggering event is `push`
+and whose head repository is this repository. The `branches: [main]` filter matches
+the head branch name alone, so a fork pull request from a branch named `main` would
+otherwise check out the fork's commit and run its scripts with a `packages: write`
+token. Both checkouts set `persist-credentials: false`.
 The main-train release jobs that consume that image left `hobo-trunk` for the same reason: those pods pulled it for 15 minutes and failed every image leg at the 900-second materialize budget, so they run on GitHub-hosted `ubuntu-26.04` too (see the [release pipelines](../release/pipelines.md)).
 Before tagging, `build-deps.sh` runs `scripts/ci/deps-layer.mts link` in the new
 image with only the deps context and the files it stages. It stages that script and
@@ -899,6 +907,10 @@ without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
 builds, with a 15-minute pull budget (`HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS`) inside
 a 30-minute job; the 7-minute default timed out on fleet runners.
+The pulled layer is untrusted input: `scripts/ci/materialize-ghcr-deps-layer.mts`
+resolves every member, whiteout target and symlink or hardlink target with
+`resolveInside` from `@hobo/core/contained-path`, and refuses the layer when one
+would leave the payload or a whiteout names its own directory.
 **CI deps layer (pnpm)** builds the deps image in the runner's own Docker
 context. It runs on the fleet box, or on the runner the route picks when the
 fleet is not taking jobs; on a GitHub-hosted machine it first installs the
@@ -917,6 +929,9 @@ deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 Release OCI image inputs (`scripts/release/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
+Each turbo input glob compiles to a regular expression once per run and is
+reused for every tracked file, as are the lane globs in `scripts/ci/ci-lanes.mts`.
+`scripts/ci/route-runner.mts` reads the GitHub event payload once per decision.
 
 On the fleet, the deps layer is linked only into package directories the
 checkout still has. A layer built before a package was removed from the tree
@@ -1090,6 +1105,9 @@ Two script tests were wrong about the tree they guard:
   did not recognise while still listing that config as required, so it failed behind the first
   failure. The test now loads the configs with `CI` set and accepts both forms, written with
   `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
+  The test imports the configs through `scripts/lib/ts-loader.mts`, because the core configs
+  re-export `scripts/ci/vitest-core.js`, which exists only as `vitest-core.ts`: Vitest resolves that
+  specifier and plain Node did not, so the test failed with `ERR_MODULE_NOT_FOUND` before checking a pin.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
@@ -1299,3 +1317,7 @@ Both downloads now retry five times, on any error, three seconds apart; the pinn
 after each download is unchanged, so a retry can only produce the same verified file.
 
 The optimizexp visual-discovery fixture now creates scripts/checks before writing the token contract, and the verify-dev-bootstrap mutation scratch creates scripts/dev before copying bootstrap.sh, so both harnesses run after the scripts move.
+
+`codegen-drift.mts` reads the shared codegen inputs once per run, `ci-lanes.mts` reads the workspace inventory once per plan, `route-runner.mts` parses `.hobo/ci.json` once per decision, and `dependent-tests.mts` reads each working-tree and base file once per run; the digests and plans are unchanged.
+
+A package's CLEAN stamp in `codegen-drift.mts` also covers its `package.json` and `@hobo/core`'s `src/cue.ts`. Codegen reads the manifest to choose between importing `@hobo/core/cue` and writing a vendored copy of that runtime, so adding or removing the dependency changes the generated parsers; before, a stamp from the old manifest let that drift pass until a full `codegen:check` ran.

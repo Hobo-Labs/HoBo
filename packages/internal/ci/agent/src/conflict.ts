@@ -210,20 +210,42 @@ export function regionTexts(
 	segments: readonly MergeSegment[],
 	file: string,
 ): ReadonlyMap<number, string> | undefined {
-	const texts = new Map<number, string>();
-	let position = 0;
-	for (const [index, segment] of segments.entries()) {
-		if (segment.kind === "text") {
-			if (!file.startsWith(segment.text, position)) return undefined;
-			position += segment.text.length;
-			continue;
+	const memo = new Map<string, readonly (readonly [number, string])[][]>();
+	const splits = (
+		index: number,
+		position: number,
+	): readonly (readonly [number, string])[][] => {
+		const key = `${index}:${position}`;
+		const known = memo.get(key);
+		if (known) return known;
+		const found: (readonly [number, string])[][] = [];
+		const segment = segments[index];
+		if (segment === undefined) {
+			if (position === file.length) found.push([]);
+		} else if (segment.kind === "text") {
+			if (file.startsWith(segment.text, position))
+				found.push(...splits(index + 1, position + segment.text.length));
+		} else {
+			const next = segments[index + 1];
+			if (next === undefined) {
+				found.push([[segment.id, file.slice(position)]]);
+			} else if (next.kind === "text") {
+				for (
+					let end = file.indexOf(next.text, position);
+					end >= 0 && found.length < 2;
+					end = file.indexOf(next.text, end + 1)
+				) {
+					for (const rest of splits(index + 1, end)) {
+						found.push([[segment.id, file.slice(position, end)], ...rest]);
+						if (found.length >= 2) break;
+					}
+				}
+			}
 		}
-		const next = segments[index + 1];
-		if (next?.kind === "conflict") return undefined;
-		const end = next ? file.indexOf(next.text, position) : file.length;
-		if (end < 0) return undefined;
-		texts.set(segment.id, file.slice(position, end));
-		position = end;
-	}
-	return position === file.length ? texts : undefined;
+		const bounded = found.slice(0, 2);
+		memo.set(key, bounded);
+		return bounded;
+	};
+	const [only, other] = splits(0, 0);
+	return only !== undefined && other === undefined ? new Map(only) : undefined;
 }
