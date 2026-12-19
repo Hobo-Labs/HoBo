@@ -5275,6 +5275,12 @@ importers:
       '@hobo/runners-blacksmith':
         specifier: workspace:*
         version: link:../blacksmith
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/runners/github:
     dependencies:
