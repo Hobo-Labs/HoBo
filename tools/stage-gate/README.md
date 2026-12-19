@@ -155,7 +155,8 @@ whole number from 1 to 24 hours is a usage error, exit 2). One that outlives it 
 stopped and the check is `not_run`, with a reason naming the command and the
 bound. Stopping a group (`src/process-group.ts`) sends it SIGTERM, probes it
 every 100 ms, and sends SIGKILL to what is left after a grace period of 10 s
-(`AI_BDD_GRACE_MS`). What ai-bdd leaves running in its group when it exits is
+(`AI_BDD_GRACE_MS`). It refuses a group id below 2, because kill(2) reads 0
+as the check's own process group and -1 as every process it may signal. What ai-bdd leaves running in its group when it exits is
 stopped the same way, and SIGINT or SIGTERM to the check is passed on to the
 group (which, being a group of its own, does not see the terminal's Ctrl-C)
 before the check exits. The signal goes first because Playwright launches each
