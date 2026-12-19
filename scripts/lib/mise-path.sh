@@ -13,10 +13,36 @@ mise_ensure_installed() {
 	elif command -v mise >/dev/null 2>&1; then
 		return 0
 	fi
-	local installer="${MISE_INSTALL_URL:-https://mise.run}"
-	local attempt=1 attempts="${MISE_INSTALL_ATTEMPTS:-4}" delay="${MISE_INSTALL_RETRY_DELAY:-2}"
-	until curl -fsSL --retry 3 --retry-all-errors "$installer" | sh; do
+	local installer checksum
+	if [[ -n "${MISE_INSTALL_URL:-}" ]]; then
+		installer="$MISE_INSTALL_URL"
+		checksum="${MISE_INSTALL_SHA256:-}"
+		if [[ ! "$checksum" =~ ^[0-9a-f]{64}$ ]]; then
+			echo "mise: MISE_INSTALL_URL needs MISE_INSTALL_SHA256, the installer's sha256 digest" >&2
+			return 1
+		fi
+	else
+		local root version
+		root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+		version="$(tr -d '[:space:]' <"$root/packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt")"
+		if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+			echo "mise: invalid pinned mise version" >&2
+			return 1
+		fi
+		installer="https://mise.jdx.dev/v${version}/install.sh"
+		if ! checksum="$(awk -v name="mise-v${version}-install.sh" '$2 == name && $1 ~ /^[0-9a-f]+$/ && length($1) == 64 { value=$1; count++ } END { if (count != 1) exit 1; print value }' "$root/.github/actions/ci-runner-preflight/mise-installer.sha256")"; then
+			echo "mise: no unique pinned digest for the mise ${version} installer" >&2
+			return 1
+		fi
+		export MISE_VERSION="v${version}"
+	fi
+	local attempt=1 attempts="${MISE_INSTALL_ATTEMPTS:-4}" delay="${MISE_INSTALL_RETRY_DELAY:-2}" script
+	script="$(mktemp "${TMPDIR:-/tmp}/hobo-mise-install.XXXXXXXX")"
+	until curl -fsSL --retry 3 --retry-all-errors -o "$script" "$installer" &&
+		printf '%s  %s\n' "$checksum" "$script" | sha256sum --check --status &&
+		sh "$script"; do
 		if ((attempt >= attempts)); then
+			rm -f "$script"
 			echo "mise: install failed after ${attempts} attempts" >&2
 			return 1
 		fi
@@ -25,6 +51,7 @@ mise_ensure_installed() {
 		attempt=$((attempt + 1))
 		delay=$((delay * 2))
 	done
+	rm -f "$script"
 }
 
 mise_ensure_on_path() {
@@ -84,6 +111,6 @@ mise_install_project_tools() {
 	(
 		cd "$root"
 		mise_trust_hobo_root "$root"
-		mise_install_tools_with_retry "${@:2}"
+		MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml mise_install_tools_with_retry --locked "${@:2}"
 	)
 }

@@ -406,7 +406,7 @@ export function createMongoDriverExecutor(
 					true,
 					async (first, more): Promise<MongoChangeBatch> => {
 						const events: Document[] = [];
-						let token = resumeTokenOf(first);
+						let resumeToken = resumeTokenOf(first);
 						let emptyRounds = 0;
 						let drained = isClosed(first);
 						let round = 0;
@@ -421,10 +421,10 @@ export function createMongoDriverExecutor(
 								events.push(...next.nextBatch);
 								emptyRounds = 0;
 							} else {
-								emptyRounds = nextToken === token ? emptyRounds + 1 : 1;
+								emptyRounds = nextToken === resumeToken ? emptyRounds + 1 : 1;
 								round += 1;
 							}
-							token = nextToken;
+							resumeToken = nextToken;
 							drained =
 								isClosed(next) || emptyRounds >= DRAINED_AFTER_EMPTY_ROUNDS;
 						}
@@ -436,7 +436,11 @@ export function createMongoDriverExecutor(
 								drained: false,
 							};
 						}
-						return { events: events.map(changeEvent), token, drained };
+						return {
+							events: events.map(changeEvent),
+							token: resumeToken,
+							drained,
+						};
 					},
 				),
 			),

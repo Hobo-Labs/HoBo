@@ -1,4 +1,5 @@
 import type { DurableEventStore, EventInput } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import type { CdContext } from "../ports.js";
 import {
 	canonicalJson,
@@ -216,7 +217,7 @@ function project(
 			verified = true;
 		}
 	}
-	const fresh = latest !== null && now - latest <= period;
+	const fresh = latest !== null && isFresh(latest, now, period, 0);
 	const residual =
 		reference === null
 			? "baseline-missing"
@@ -372,8 +373,7 @@ export function createIncidentRecovery(
 		async function append(fact: Fact) {
 			if (
 				fact.atMs < last ||
-				fact.atMs > now ||
-				now - fact.atMs > 30000 ||
+				!isFresh(fact.atMs, now, 30000, 0) ||
 				seen.has(fact.evidence)
 			)
 				throw new RangeError("Stale recovery evidence");
