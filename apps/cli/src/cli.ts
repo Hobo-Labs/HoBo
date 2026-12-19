@@ -85,6 +85,8 @@ import {
 } from "./compose.js";
 import { createConnectionCommand } from "./connection-command.js";
 import { createDeployCommand } from "./deploy-command.js";
+import type { DeploymentRecords } from "./deployment-records.js";
+import { openDeploymentRecords } from "./deployment-records-adapter.js";
 import { createDerivativeCommand } from "./derivative-command.js";
 import { createDoctorCommand } from "./doctor-command.js";
 import { createDriftCommand } from "./drift-command.js";
@@ -265,7 +267,11 @@ export function ownerPreparation(
 
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
-): HoboCli & Readonly<{ delegatedCd?: ReturnType<typeof createCdAgentHost> }> {
+): HoboCli &
+	Readonly<{
+		delegatedCd?: ReturnType<typeof createCdAgentHost>;
+		deploymentRecords: DeploymentRecords;
+	}> {
 	const baseRuntime = options.yardRuntime ?? createDefaultYardRuntime();
 	const runtime: YardRuntime = options.hosting
 		? {
@@ -276,6 +282,7 @@ export function createComposedHoboCli(
 				hostingExecution: options.hosting.supervisor.execution,
 			}
 		: baseRuntime;
+	const deploymentRecords = openDeploymentRecords({ store: runtime.store });
 	const explicitFixture =
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
 	const deployEnv = deployEnvironment();
@@ -646,8 +653,8 @@ export function createComposedHoboCli(
 					? { controlMounts: options.controlMounts }
 					: undefined,
 			),
-			inspect: createInspectCommand({ runtime }),
-			drift: createDriftCommand({ runtime }),
+			inspect: createInspectCommand({ records: deploymentRecords }),
+			drift: createDriftCommand({ runtime, records: deploymentRecords }),
 			attest: createAttestCommand({ runtime }),
 			claim: createClaimCommand({
 				runtime,
@@ -678,6 +685,7 @@ export function createComposedHoboCli(
 		...options.regionJurisdictions,
 	});
 	return {
+		deploymentRecords,
 		...(options.delegatedCd
 			? { delegatedCd: createCdAgentHost(options.delegatedCd) }
 			: undefined),
