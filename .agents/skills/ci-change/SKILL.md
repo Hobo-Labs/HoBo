@@ -89,7 +89,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   the `reported` output. `required-checks` then skips
   (`needs.validate.outputs.reported != 'true'`), so a passing focused run
   needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. Both jobs share the `&report-gate` script. Only `validate`
+  job still runs. It also skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`). Both jobs share the `&report-gate` script. Only `validate`
   has `checks: write`; the other validation jobs use `&validation-permissions`.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
@@ -149,6 +150,9 @@ for real ones. Known pins:
   `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
   `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
   `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `scripts/test/sparse-checkout-closure.test.ts` fails when a job's sparse
+  checkout leaves out a file its `run:` steps import or read; add the path to
+  the job's list rather than pinning the list in a test.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.

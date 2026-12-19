@@ -31,3 +31,7 @@ entries differ, rather than reporting the last.
 pnpm --filter @hobo/policy test
 pnpm --filter @hobo/policy test:contract:consumer
 ```
+
+## Ordering
+
+`semver-gte` posture clauses parse versions into the core SemVer type and compare them with `@hobo/core/order`, so large numeric prerelease identifiers compare exactly.

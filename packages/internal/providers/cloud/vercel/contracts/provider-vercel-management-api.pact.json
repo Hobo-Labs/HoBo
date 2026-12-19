@@ -114,7 +114,7 @@
 			}
 		},
 		{
-			"description": "delete a sponsoring token that no longer exists",
+			"description": "delete a sponsoring token that Vercel answers 404 for",
 			"request": {
 				"method": "DELETE",
 				"path": "/v3/user/tokens/FAKEtokenidgone00000000",
