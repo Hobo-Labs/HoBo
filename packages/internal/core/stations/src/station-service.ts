@@ -52,7 +52,7 @@ export function foldStationEvents(
 	events: readonly StationEvent[],
 ): StationState | null {
 	let occupancy: MutableOccupancy | null = null;
-	const rails: Record<string, Rail> = {};
+	const rails = new Map<string, Rail>();
 	const retiredHashes = new Set<string>();
 
 	for (const event of events) {
@@ -83,7 +83,7 @@ export function foldStationEvents(
 				};
 				if (data.bootstrapRail !== undefined) {
 					const rail = parseRail(data.bootstrapRail);
-					rails[rail.contentHash] = rail;
+					rails.set(rail.contentHash, rail);
 				}
 				break;
 			}
@@ -113,16 +113,22 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailApproved: {
 				const rail = data.rail as Rail | undefined;
 				if (rail?.contentHash) {
-					const existing = rails[rail.contentHash];
+					const existing = rails.get(rail.contentHash);
 					if (existing === undefined) {
-						rails[rail.contentHash] = retiredHashes.has(rail.contentHash)
-							? Object.freeze({ ...rail, activationStatus: "retired" as const })
-							: rail;
+						rails.set(
+							rail.contentHash,
+							retiredHashes.has(rail.contentHash)
+								? Object.freeze({
+										...rail,
+										activationStatus: "retired" as const,
+									})
+								: rail,
+						);
 					} else if (
 						event.type === STATION_EVENTS.RailApproved &&
 						existing.activationStatus === "draft"
 					) {
-						rails[rail.contentHash] = rail;
+						rails.set(rail.contentHash, rail);
 					}
 				}
 				if (occupancy) {
@@ -141,18 +147,22 @@ export function foldStationEvents(
 					occupancy.updatedAt = event.time;
 					occupancy.seq = event.seq;
 				}
-				if (hash && rails[hash]) {
-					rails[hash] = Object.freeze({
-						...rails[hash],
-						activationStatus: "active" as const,
-					});
+				const activated = hash === undefined ? undefined : rails.get(hash);
+				if (hash && activated) {
+					rails.set(
+						hash,
+						Object.freeze({
+							...activated,
+							activationStatus: "active" as const,
+						}),
+					);
 				}
-				for (const [h, r] of Object.entries(rails)) {
+				for (const [h, r] of rails) {
 					if (h !== hash && r.activationStatus === "active") {
-						rails[h] = Object.freeze({
-							...r,
-							activationStatus: "approved" as const,
-						});
+						rails.set(
+							h,
+							Object.freeze({ ...r, activationStatus: "approved" as const }),
+						);
 					}
 				}
 				break;
@@ -163,15 +173,19 @@ export function foldStationEvents(
 				if (hash && event.type === STATION_EVENTS.RailRetired) {
 					retiredHashes.add(hash);
 				}
-				if (hash && rails[hash]) {
-					rails[hash] = Object.freeze({
-						...rails[hash],
-						activationStatus:
-							event.type === STATION_EVENTS.RailRetired ||
-							retiredHashes.has(hash)
-								? ("retired" as const)
-								: ("approved" as const),
-					});
+				const target = hash === undefined ? undefined : rails.get(hash);
+				if (hash && target) {
+					rails.set(
+						hash,
+						Object.freeze({
+							...target,
+							activationStatus:
+								event.type === STATION_EVENTS.RailRetired ||
+								retiredHashes.has(hash)
+									? ("retired" as const)
+									: ("approved" as const),
+						}),
+					);
 				}
 				if (occupancy) {
 					occupancy.updatedAt = event.time;
@@ -193,7 +207,7 @@ export function foldStationEvents(
 	if (!occupancy) return null;
 	return Object.freeze({
 		occupancy: freezeOccupancy(occupancy),
-		rails: Object.freeze({ ...rails }),
+		rails: Object.freeze(Object.fromEntries(rails)),
 		events: Object.freeze([...events]),
 	});
 }

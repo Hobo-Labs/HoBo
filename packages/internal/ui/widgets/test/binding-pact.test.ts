@@ -5,10 +5,15 @@ import { bindDashboard, parseDashboard } from "../src/index.js";
 describe("Claude app dashboard binding Pact", () => {
 	for (const interaction of pact.interactions)
 		it(interaction.description, () => {
-			const { dashboard, servedTools } = interaction.request.contents.content;
+			const content = interaction.request.contents.content;
+			const { dashboard, servedTools } = content;
 			const [answer] = interaction.response;
 			if (!answer) throw new Error("The interaction needs a response");
-			const binding = bindDashboard(parseDashboard(dashboard), servedTools);
+			const binding = bindDashboard(
+				parseDashboard(dashboard),
+				servedTools,
+				"actionTools" in content ? content.actionTools : undefined,
+			);
 			expect(
 				binding.ok
 					? { ok: true }
