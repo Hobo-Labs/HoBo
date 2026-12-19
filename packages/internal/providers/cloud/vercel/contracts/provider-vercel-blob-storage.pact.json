@@ -1,0 +1,440 @@
+{
+	"consumer": {
+		"name": "HoboVercelBlobResolver"
+	},
+	"provider": {
+		"name": "VercelStorageApi"
+	},
+	"interactions": [
+		{
+			"description": "read the pinned project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_hobo?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_hobo",
+					"name": "hobo-ci",
+					"accountId": "team_hobo",
+					"framework": null,
+					"createdAt": 1794000000000,
+					"updatedAt": 1794000000000
+				}
+			}
+		},
+		{
+			"description": "list the team's stores before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"stores": []
+				}
+			}
+		},
+		{
+			"description": "list the team's stores holding an unconnected Blob store",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"stores": [
+						{
+							"id": "store_1",
+							"name": "hobo-ci-cache",
+							"type": "blob",
+							"status": "available",
+							"region": "iad1",
+							"access": "private",
+							"ownerId": "team_hobo",
+							"count": 0,
+							"size": 0,
+							"createdAt": 1795000000000,
+							"updatedAt": 1795000000000,
+							"projectsMetadata": []
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list the team's stores holding the connected Blob store",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"stores": [
+						{
+							"id": "store_1",
+							"name": "hobo-ci-cache",
+							"type": "blob",
+							"status": "available",
+							"region": "iad1",
+							"access": "private",
+							"ownerId": "team_hobo",
+							"count": 0,
+							"size": 0,
+							"createdAt": 1795000000000,
+							"updatedAt": 1795000000000,
+							"projectsMetadata": [
+								{
+									"id": "conn_1",
+									"projectId": "prj_hobo",
+									"name": "hobo-ci",
+									"environments": [
+										"production"
+									],
+									"environmentVariables": [
+										"BLOB_STORE_ID"
+									],
+									"createdAt": 1795000000000,
+									"updatedAt": 1795000000000
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "create a private Blob store",
+			"request": {
+				"method": "POST",
+				"path": "/v1/storage/stores/blob?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-ci-cache",
+					"region": "iad1",
+					"access": "private"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"store": {
+						"id": "store_1",
+						"name": "hobo-ci-cache",
+						"type": "blob",
+						"status": "available",
+						"region": "iad1",
+						"access": "private",
+						"ownerId": "team_hobo",
+						"count": 0,
+						"size": 0,
+						"createdAt": 1795000000000,
+						"updatedAt": 1795000000000,
+						"projectsMetadata": []
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Blob store before it is connected",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores/store_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"store": {
+						"id": "store_1",
+						"name": "hobo-ci-cache",
+						"type": "blob",
+						"status": "available",
+						"region": "iad1",
+						"access": "private",
+						"ownerId": "team_hobo",
+						"count": 0,
+						"size": 0,
+						"createdAt": 1795000000000,
+						"updatedAt": 1795000000000,
+						"projectsMetadata": []
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Blob store connected for production",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores/store_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"store": {
+						"id": "store_1",
+						"name": "hobo-ci-cache",
+						"type": "blob",
+						"status": "available",
+						"region": "iad1",
+						"access": "private",
+						"ownerId": "team_hobo",
+						"count": 0,
+						"size": 0,
+						"createdAt": 1795000000000,
+						"updatedAt": 1795000000000,
+						"projectsMetadata": [
+							{
+								"id": "conn_1",
+								"projectId": "prj_hobo",
+								"name": "hobo-ci",
+								"environments": [
+									"production"
+								],
+								"environmentVariables": [
+									"BLOB_STORE_ID"
+								],
+								"createdAt": 1795000000000,
+								"updatedAt": 1795000000000
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Blob store connected for preview and production",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores/store_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"store": {
+						"id": "store_1",
+						"name": "hobo-ci-cache",
+						"type": "blob",
+						"status": "available",
+						"region": "iad1",
+						"access": "private",
+						"ownerId": "team_hobo",
+						"count": 0,
+						"size": 0,
+						"createdAt": 1795000000000,
+						"updatedAt": 1795000000000,
+						"projectsMetadata": [
+							{
+								"id": "conn_1",
+								"projectId": "prj_hobo",
+								"name": "hobo-ci",
+								"environments": [
+									"preview",
+									"production"
+								],
+								"environmentVariables": [
+									"BLOB_STORE_ID"
+								],
+								"createdAt": 1795000000000,
+								"updatedAt": 1795000000000
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "read a Blob store that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/v1/storage/stores/store_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Store not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "connect the Blob store to the project through OIDC",
+			"request": {
+				"method": "POST",
+				"path": "/v1/storage/stores/store_1/connections?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json",
+					"content-type": "application/json",
+					"x-vercel-use-oidc": "1"
+				},
+				"body": {
+					"projectId": "prj_hobo",
+					"envVarEnvironments": [
+						"production"
+					],
+					"skipReadWriteToken": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "widen the connection to preview and production",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/storage/stores/store_1/connections/conn_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"envVarEnvironments": [
+						"preview",
+						"production"
+					],
+					"skipReadWriteToken": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "narrow the connection to production",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/storage/stores/store_1/connections/conn_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"envVarEnvironments": [
+						"production"
+					],
+					"skipReadWriteToken": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "disconnect the Blob store from the project",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/storage/stores/store_1/connections/conn_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "delete the empty Blob store",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/storage/stores/blob/store_1?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer test-provider-credential",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

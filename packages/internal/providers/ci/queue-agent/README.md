@@ -238,6 +238,10 @@ The callback must check the same account, role, model and billing grant on
 each invocation. Supply an owner-store broker scoped to that grant. Each
 turn uses bare print mode, private temporary home and working directories,
 no tools, and a single-use API key helper over a private Unix socket.
+The model, instructions and settings reach the CLI as `--name=value`
+arguments, so instructions that start with `-` stay one option value.
+The relay names the clone directory by its absolute path and sets
+`remote.origin.url` after `--end-of-options`.
 The runner supplies the key through the helper's output and sends the
 prompt over stdin. It supports no subscription login, continuation, model
 fallback or endpoint override. The host must isolate the executable,
@@ -702,7 +706,9 @@ pnpm --filter @hobo/ci-agent-core --filter @hobo/ci-agent test
 ```
 
 The suites need `git` 2.38 or newer. `test` uses no network; `test:live`
-calls the model:
+calls the model. `test/config.test.ts` reads the configuration fixtures in
+`@hobo/ci-agent-core`'s `data-models/`, and the Vitest config its SQLite setup
+file, through `@hobo/repo-root`:
 
 ```sh
 AI_GATEWAY_API_KEY=... pnpm --filter @hobo/ci-agent test:live

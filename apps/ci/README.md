@@ -58,6 +58,9 @@ to recover a sign-in.
 secret-shaped values, but that heuristic cannot identify every possible secret.
 The browser opener receives only an allowlist of desktop and process-location
 variables; loader hooks and arbitrary application variables are excluded.
+It opens only `http:` and `https:` addresses, passed as one argument that
+always starts with the scheme, and refuses any other URL. The isolated owner
+fetch starts its child script after `node --`.
 Filtered environments are built from entries and keep keys such as `__proto__` as data.
 Other CI paths still read credentials from the environment. The store is found through
 a locator in the owner's HoBo settings
@@ -79,7 +82,10 @@ locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
-even if another credential is available. Owner-selection currency is checked
+even if another credential is available. Its loopback redirect listener answers
+through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
+a non-loopback `Host`, another port or a foreign `Origin` cannot complete the
+sign-in. Owner-selection currency is checked
 again after reading the locator. A selection change immediately after a store
 mutation marks that write uncertain instead of hiding its committed outcome.
 A failed write is marked uncertain only when the provider may have taken it

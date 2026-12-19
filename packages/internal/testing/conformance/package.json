@@ -49,11 +49,12 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/cloud-kafka": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3"
 	},
 	"scripts": {

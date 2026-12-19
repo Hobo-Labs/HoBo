@@ -5,12 +5,14 @@ import type { HttpTransport, JsonObject } from "@hobo/core";
 import {
 	type PactDocument,
 	type PactInteraction,
+	type PactRequest,
 	parsePactDocument,
 } from "@hobo/testing-contract-harness";
 import {
 	type ChaosInjection,
 	type ChaosTransport,
 	chaosTransport,
+	type PactLifecycle,
 	type PactWorld,
 	pactBackedTransport,
 } from "@hobo/testing-core";
@@ -33,14 +35,31 @@ export type KubeFleetPact =
 	| "cd_kube_fleet_karmada"
 	| "cd_kube_fleet_cluster_profiles";
 
+type PactFile = Readonly<{ file: string; document: JsonObject }>;
+
+const pactFiles = new Map<KubeFleetPact, PactFile>();
+
+function readPact(name: KubeFleetPact): PactFile {
+	const cached = pactFiles.get(name);
+	if (cached !== undefined) return cached;
+	const file = path.join(pactsDir, `${name}.pact.json`);
+	const raw = parseJsonText(readFileSync(file, "utf8"));
+	if (!isJsonObject(raw)) throw new Error(`${file} is not a pact document`);
+	const read = { file, document: raw };
+	pactFiles.set(name, read);
+	return read;
+}
+
+function emptyPact(name: KubeFleetPact): PactDocument {
+	const { file, document } = readPact(name);
+	return { ...parsePactDocument(document, file), interactions: [] };
+}
+
 export function loadKubeFleetPact(
 	name: KubeFleetPact,
 	states: readonly string[],
 ): PactDocument {
-	const file = path.join(pactsDir, `${name}.pact.json`);
-	const raw = parseJsonText(readFileSync(file, "utf8"));
-	if (!isJsonObject(raw)) throw new Error(`${file} is not a pact document`);
-	const document: JsonObject = raw;
+	const { file, document } = readPact(name);
 	const interactions = objectsOf(arrayAt(document, "interactions")).filter(
 		(interaction) =>
 			objectsOf(arrayAt(interaction, "providerStates")).some((state) =>
@@ -62,6 +81,51 @@ export function recordedOrder(pact: PactDocument): string[] {
 	);
 }
 
+const readsHubState = (interaction: PactInteraction): boolean =>
+	interaction.request.method === "GET";
+
+export function recordedLifecycle(
+	pact: PactDocument,
+): PactLifecycle | undefined {
+	const initial = "as recorded";
+	const answers: Record<string, Record<string, string>> = {};
+	const transitions: Record<string, string> = {};
+	const answered = new Set<string>();
+	let lastWrite: PactInteraction | undefined;
+	let lastState = initial;
+	for (const interaction of pact.interactions) {
+		const selector = requestLine(interaction.request);
+		if (!readsHubState(interaction)) {
+			lastWrite = interaction;
+			continue;
+		}
+		if (!answered.has(selector)) {
+			answered.add(selector);
+			continue;
+		}
+		if (lastWrite === undefined)
+			throw new Error(
+				`${interaction.description} answers ${selector} again with no write recorded before it`,
+			);
+		const trigger = requestLine(lastWrite.request);
+		const state = `after ${lastWrite.description}`;
+		const declared = transitions[trigger];
+		if (declared !== undefined && declared !== state)
+			throw new Error(
+				`${trigger} would move the hub to both ${declared} and ${state}`,
+			);
+		transitions[trigger] = state;
+		answers[state] = {
+			...(answers[lastState] ?? {}),
+			...(answers[state] ?? {}),
+			[selector]: interaction.description,
+		};
+		lastState = state;
+	}
+	if (Object.keys(transitions).length === 0) return undefined;
+	return { initial, created: initial, creates: [], answers, transitions };
+}
+
 export type PactReplay = Readonly<{
 	world: PactWorld;
 	chaos: ChaosTransport;
@@ -71,7 +135,10 @@ export type PactReplay = Readonly<{
 export type PactReplays = Readonly<{
 	open(
 		pact: PactDocument,
-		options?: Readonly<{ faults?: readonly ChaosInjection[] }>,
+		options?: Readonly<{
+			faults?: readonly ChaosInjection[];
+			lifecycle?: PactLifecycle;
+		}>,
 	): PactReplay;
 	assertHonoured(): void;
 }>;
@@ -80,7 +147,10 @@ export function pactReplays(): PactReplays {
 	const opened: Array<Readonly<{ replay: PactReplay; faults: number }>> = [];
 	return {
 		open(pact, options = {}) {
-			const world = pactBackedTransport(pact);
+			const world = pactBackedTransport(
+				pact,
+				options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle },
+			);
 			const chaos = chaosTransport(world.transport, options.faults ?? []);
 			const replay = { world, chaos, http: chaos.transport };
 			opened.push({ replay, faults: options.faults?.length ?? 0 });
@@ -93,5 +163,33 @@ export function pactReplays(): PactReplays {
 				expect(replay.chaos.fired).toHaveLength(faults);
 			}
 		},
+	};
+}
+
+export type PactHub = Readonly<{
+	http: HttpTransport;
+	enter(state: string): void;
+	calls(): readonly PactRequest[];
+	mutatingCalls(): readonly PactRequest[];
+}>;
+
+export function pactHub(name: KubeFleetPact, replays: PactReplays): PactHub {
+	let current = replays.open(emptyPact(name));
+	const opened = [current];
+	const calls = (): readonly PactRequest[] =>
+		opened.flatMap((replay) => replay.world.calls);
+	return {
+		http: (request) => current.http(request),
+		enter(state) {
+			const pact = loadKubeFleetPact(name, [state]);
+			const lifecycle = recordedLifecycle(pact);
+			current = replays.open(
+				pact,
+				lifecycle === undefined ? {} : { lifecycle },
+			);
+			opened.push(current);
+		},
+		calls,
+		mutatingCalls: () => calls().filter((call) => call.method !== "GET"),
 	};
 }

@@ -53,6 +53,8 @@ For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencie
 and the repository's Turbo version must already be installed. The SDK exposes
 `planTurboCi({cwd})` and `runTurboCi({cwd, signal})`; after building the package,
 `pnpm --filter @hobo/relay ci:local --cwd /path/to/repository` uses its CLI.
+A relative `turboPath` resolves against `cwd` and Node starts it as an absolute
+script path, so a name that begins with `-` is never read as a Node option.
 
 `--affected` requires an explicit `--base` and sufficient Git history; `--head`
 defaults to `HEAD`. The planner intersects CI entrypoints with Turbo's
@@ -560,7 +562,7 @@ hobo ci deploy --managed \
 
 It reads the selected commit from the local Git object database, uploads the
 relay's pinned pnpm workspace inputs, and records the source as Freight in the
-CD journal. Dirty and untracked files are excluded. `--dry-run` shows the
+CD journal. Its `git ls-tree` reads name the commit after `--end-of-options`. Dirty and untracked files are excluded. `--dry-run` shows the
 selected project and source without reading a credential or contacting Vercel.
 A live run reads the Vercel connection through HoBo's owner-selected secret
 store and keeps the credential in the run's trusted vault. The agent hand-off
@@ -1148,9 +1150,12 @@ The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-rea
 lets a deployment read its configuration through Vercel workload identity.
 It requires an online, authorized owner host. The relay cannot change the
 vault through this read-only connection.
-The host uses the Vercel SDK to validate the signature, team issuer,
-project and environment. HoBo also checks the approved deployment ID
-and rejects reuse of a workload token.
+The host verifies the token against Vercel's published JWKS through
+`verifyJwt` from `@hobo/fleet-core/keys`: RS256 only, each key bound to its
+`kid`, `alg` and `use`, with the team issuer, audience, `exp` and `nbf`
+checked on the host clock. HoBo also checks the subject, project, environment,
+approved deployment ID and token age, refuses an `iat` in the future, and
+rejects reuse of a workload token.
 
 ### Setup mode
 

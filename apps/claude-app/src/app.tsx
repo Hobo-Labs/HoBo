@@ -3,11 +3,10 @@ import {
 	createWidgetLibrary,
 	type ParsedAction,
 	type ParsedWidgetView,
+	WidgetDataProvider,
 } from "@hobo/ui-widgets";
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
-import { ActionConfirm } from "./action-confirm.js";
-import type { ActionCaller } from "./actions.js";
 import {
 	MONITOR_SERVER,
 	type ObservationWatcher,
@@ -19,6 +18,8 @@ import type { DesktopBridge } from "./desktop.js";
 import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
 
+export const widgetLibrary = createWidgetLibrary();
+
 type Tracked = Readonly<{
 	status: SourceUpdate["status"];
 	page: SourceUpdate["page"] | undefined;
@@ -26,6 +27,8 @@ type Tracked = Readonly<{
 }>;
 
 type Updates = ReadonlyMap<string, Tracked>;
+
+const NO_ACTIONS: readonly string[] = [];
 
 const MONITOR_CONFIG = `{
   "mcpServers": {
@@ -121,7 +124,8 @@ export function HoboApp({
 	server = MONITOR_SERVER,
 	desktop = null,
 	trayIcon,
-	caller = null,
+	actionTools = NO_ACTIONS,
+	onAction,
 	onOffline,
 }: Readonly<{
 	mcp: ObservationWatcher;
@@ -130,21 +134,16 @@ export function HoboApp({
 	server?: string;
 	desktop?: DesktopBridge | null;
 	trayIcon?: string;
-	caller?: ActionCaller | null;
+	actionTools?: readonly string[];
+	onAction?: (action: ParsedAction) => void;
 	onOffline?: (offline: boolean) => void;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
-	const [pending, setPending] = useState<ParsedAction | null>(null);
 	const [attempt, setAttempt] = useState(0);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
-		() =>
-			composeDashboard(
-				createWidgetLibrary(() => new Map()),
-				program,
-				tools,
-			),
-		[program, tools],
+		() => composeDashboard(widgetLibrary, program, tools, actionTools),
+		[program, tools, actionTools],
 	);
 	useEffect(() => {
 		if (!composition.ok) return;
@@ -183,10 +182,6 @@ export function HoboApp({
 				);
 		return map;
 	}, [updates]);
-	const library = useMemo(
-		() => createWidgetLibrary(() => views, caller ? setPending : undefined),
-		[views, caller],
-	);
 	const statuses = [...updates.values()].map((update) => update.status);
 	const offline =
 		statuses.length > 0 &&
@@ -196,11 +191,18 @@ export function HoboApp({
 		return (
 			<section data-slot="problems">
 				<h2>This dashboard cannot be shown</h2>
-				<ul>
-					{composition.problems.map((problem) => (
-						<li key={problem}>{problem}</li>
-					))}
-				</ul>
+				<p>
+					It reads or acts through tools that this HoBo does not serve now.
+					Unpin it and ask for the dashboard again.
+				</p>
+				<details>
+					<summary>What HoBo refused</summary>
+					<ul>
+						{composition.problems.map((problem) => (
+							<li key={problem}>{problem}</li>
+						))}
+					</ul>
+				</details>
 			</section>
 		);
 	if (offline)
@@ -221,16 +223,12 @@ export function HoboApp({
 					{notice}
 				</p>
 			) : null}
-			<Renderer library={library} response={program} />
-			{pending && caller ? (
-				<ActionConfirm
-					key={pending.id}
-					action={pending}
-					caller={caller}
-					server={server}
-					onClose={() => setPending(null)}
-				/>
-			) : null}
+			<WidgetDataProvider
+				views={views}
+				{...(onAction === undefined ? {} : { onAction })}
+			>
+				<Renderer library={widgetLibrary} response={program} />
+			</WidgetDataProvider>
 			{desktop ? (
 				<DesktopAlerts
 					desktop={desktop}

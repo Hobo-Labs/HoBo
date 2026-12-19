@@ -538,11 +538,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
-	],
-	[
-		"hobo-ci.yml:stack-top",
-		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
+		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -996,16 +992,9 @@ const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
 	["ci-health.yml:merge-flow", []],
 	["merge-queue-reaper.yml:recovery", []],
-	["hobo-ci.yml:stack-top", []],
 	[
 		"hobo-ci.yml:required-checks",
-		[
-			"validate",
-			"validate-direct",
-			"validate-retry",
-			"validate-parts",
-			"stack-top",
-		],
+		["validate", "validate-direct", "validate-retry", "validate-parts"],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
@@ -1021,7 +1010,6 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
-			"stack-top",
 		],
 	],
 ]);

@@ -11,6 +11,7 @@ const root = resolve(import.meta.dirname, "../..");
 const fixtures = "scripts/test/fixtures/anti-slop-hobo";
 const RULES = [
 	"anti-slop-hobo/no-lifo-global-restore",
+	"anti-slop-hobo/no-recency-correlated-result",
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
 ];
@@ -55,16 +56,21 @@ describe("anti-slop-hobo rules", () => {
 	});
 	after(() => rmSync(scratch, { recursive: true, force: true }));
 
-	it("rejects unbounded module caches and Date.now() stamp windows", () => {
+	it("rejects unbounded module caches, Date.now() stamp windows and newest-item lookups after a dispatch", () => {
 		assert.deepEqual(findings("rejected.ts"), [
 			"1 no-unbounded-module-cache",
 			"19 no-unguarded-freshness",
 			"2 no-unbounded-module-cache",
 			"23 no-unguarded-freshness",
+			"37 no-recency-correlated-result",
+			"39 no-recency-correlated-result",
+			"52 no-recency-correlated-result",
+			"53 no-recency-correlated-result",
+			"53 no-recency-correlated-result",
 		]);
 	});
 
-	it("accepts bounded caches, registries, deadlines and isFresh itself", () => {
+	it("accepts bounded caches, registries, deadlines, isFresh itself and lookups bound to the dispatched id", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
 	});
 
@@ -81,7 +87,7 @@ describe("anti-slop-hobo rules", () => {
 		assert.deepEqual(findings("lifo-restore-accepted.ts"), []);
 	});
 
-	it("enables the freshness and cache rules for production sources in the repository config", () => {
+	it("enables every rule for production sources in the repository config", () => {
 		const production = oxlintConfig.overrides?.find(
 			(override) =>
 				override.files.includes("packages/**/src/**") &&

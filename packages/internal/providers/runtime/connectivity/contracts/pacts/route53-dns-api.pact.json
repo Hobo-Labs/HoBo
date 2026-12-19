@@ -27,6 +27,42 @@
 			}
 		},
 		{
+			"description": "list the first page of a truncated listing",
+			"request": {
+				"method": "GET",
+				"path": "/2013-04-01/hostedzone/ZPAGED/rrset?maxitems=100"
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "text/xml" },
+				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>api.example.com.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>funnel.ts.net.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>true</IsTruncated><NextRecordName>web.example.com.</NextRecordName><NextRecordType>CNAME</NextRecordType><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+			}
+		},
+		{
+			"description": "list the page named by NextRecordName and NextRecordType",
+			"request": {
+				"method": "GET",
+				"path": "/2013-04-01/hostedzone/ZPAGED/rrset?maxitems=100&name=web.example.com.&type=CNAME"
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "text/xml" },
+				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>web.example.com.</Name><Type>CNAME</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>edge.ts.net.</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+			}
+		},
+		{
+			"description": "list a zone holding quoted TXT record sets",
+			"request": {
+				"method": "GET",
+				"path": "/2013-04-01/hostedzone/ZTXT/rrset?maxitems=100"
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "text/xml" },
+				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets><ResourceRecordSet><Name>spf.example.com.</Name><Type>TXT</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>\"v=spf1 include:example.net ~all\"</Value></ResourceRecord></ResourceRecords></ResourceRecordSet><ResourceRecordSet><Name>dkim.example.com.</Name><Type>TXT</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" \"tail\"</Value></ResourceRecord></ResourceRecords></ResourceRecordSet><ResourceRecordSet><Name>quoted.example.com.</Name><Type>TXT</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>\"say \\\"hi\\\" \\\\ there\"</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
+			}
+		},
+		{
 			"description": "list forbidden",
 			"request": {
 				"method": "GET",
@@ -48,6 +84,20 @@
 				"status": 403,
 				"headers": { "content-type": "text/xml" },
 				"body": "<?xml version=\"1.0\"?>\n<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User: arn:aws:iam::000000000000:user/fixture is not authorized to perform: route53:ChangeResourceRecordSets on resource: arn:aws:route53:::hostedzone/ZFORBIDDEN</Message></Error><RequestId>00000000-0000-0000-0000-000000000000</RequestId></ErrorResponse>"
+			}
+		},
+		{
+			"description": "list resource record sets of an empty hosted zone",
+			"request": {
+				"method": "GET",
+				"path": "/2013-04-01/hostedzone/ZEMPTY/rrset?maxitems=100"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/xml"
+				},
+				"body": "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets></ResourceRecordSets><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListResourceRecordSetsResponse>"
 			}
 		}
 	],

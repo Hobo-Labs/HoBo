@@ -32,5 +32,8 @@
     "@hobo/ci-core": "workspace:*",
     "@dagger.io/dagger": "0.21.11",
     "@hobo/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@hobo/repo-root": "workspace:*"
   }
 }

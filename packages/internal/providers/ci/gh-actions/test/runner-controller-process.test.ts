@@ -13,6 +13,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
 import { type HttpTransport, ResolverError } from "@hobo/core";
 import { Health, ObservationSchema } from "@hobo/fleet-core";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type ControllerChild,
@@ -344,6 +345,21 @@ describe("controller supervisor (daemon side)", () => {
 		expect(() =>
 			controllerStopPolicy({ HOBO_CI_WORKER_STOP_MODE: "kill" }),
 		).toThrow(/HOBO_CI_WORKER_STOP_MODE/u);
+		expect(() =>
+			controllerStopPolicy({ HOBO_CI_WORKER_STOP_MODE: "   " }),
+		).toThrow(/HOBO_CI_WORKER_STOP_MODE is invalid/u);
+		expect(() =>
+			controllerStopPolicy({ HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "999" }),
+		).toThrow(/HOBO_CI_WORKER_DRAIN_TIMEOUT_MS is invalid/u);
+		expect(
+			controllerStopPolicy({
+				HOBO_CI_WORKER_STOP_MODE: "",
+				HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "",
+			}).childEnv,
+		).toEqual({
+			HOBO_CI_WORKER_STOP_MODE: "drain",
+			HOBO_CI_WORKER_DRAIN_TIMEOUT_MS: "7200000",
+		});
 	});
 
 	it("starts a real release with node, no shell, and the digest in its env", async () => {
@@ -367,6 +383,40 @@ setInterval(() => {}, 1000);
 		await supervisor.shutdown();
 		expect(supervisor.childPid()).toBeUndefined();
 		expect((await port.status())?.state).toBe("stopped");
+	});
+
+	it("runs a release entry and its arguments as the script and its operands", async () => {
+		const dir = await freshDir();
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.tuple(
+						fc.constantFrom("", "-", "--"),
+						fc.stringMatching(/^[A-Za-z0-9_]{1,12}$/u),
+					)
+					.map(([prefix, stem]) => `${prefix}${stem}.mjs`),
+				fc.string().filter((value) => !value.includes("\0")),
+				async (entry, argument) => {
+					await writeFile(
+						join(dir, entry),
+						`import { writeFileSync } from "node:fs";
+writeFileSync(new URL("./argv.json", import.meta.url), JSON.stringify([process.env.HOBO_CI_CONTROLLER_DIGEST, ...process.argv.slice(2)]));
+`,
+					);
+					await rm(join(dir, "argv.json"), { force: true });
+					const child = nodeControllerLauncher({
+						args: [argument],
+						env: {},
+						cwd: dir,
+					})({ entry, digest: "sha256:release" });
+					expect(await child.exited).toBe(0);
+					expect(
+						JSON.parse(await readFile(join(dir, "argv.json"), "utf8")),
+					).toEqual(["sha256:release", argument]);
+				},
+			),
+			{ numRuns: 10 },
+		);
 	});
 });
 

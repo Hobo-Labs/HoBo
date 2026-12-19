@@ -151,3 +151,33 @@ describe("credit basis and currency", () => {
 		},
 	);
 });
+
+describe("credit basis across several draws", () => {
+	it("fully consumes a credit bought for 2 with face 3 in three draws", () => {
+		const scenario = makeScenario({
+			charges: ["a", "b", "c"].map((id) => perUnitCharge(id, "minute", "1")),
+			candidate: [workload("agreement-a", [usage("minute", "1", "minute")])],
+			credits: [creditState("paid-credit", "acquisition", 0)],
+		});
+		const credit = scenario.state?.credits[0];
+		const grant = credit?.grant;
+		const face = grant?.faceValue?.value;
+		const acquisition = grant?.economicBasis?.acquisitionAmount;
+		const remaining = credit?.remaining?.value;
+		if (
+			!credit?.remainingBasis ||
+			face?.case !== "money" ||
+			remaining?.case !== "money" ||
+			!acquisition
+		)
+			throw new Error("missing credit fixture");
+		face.value.decimal = "3";
+		remaining.value.decimal = "3";
+		acquisition.decimal = "2";
+		credit.remainingBasis.decimal = "2";
+		rehashScenario(scenario);
+		expect(quoteScenario(scenario)).toMatchObject({
+			incremental: { effective: { decimal: "2", currency: "USD" } },
+		});
+	});
+});

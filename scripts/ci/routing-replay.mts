@@ -1341,7 +1341,7 @@ export function ghGet(path: string, cacheDir?: string): JsonValue {
 		return parseJson(readFileSync(cached, "utf8")) ?? null;
 	for (let attempt = 1; ; attempt += 1) {
 		try {
-			const out = execFileSync("gh", ["api", path], {
+			const out = execFileSync("gh", ["api", "--", path], {
 				encoding: "utf8",
 				maxBuffer: 64 * 1024 * 1024,
 				stdio: ["ignore", "pipe", "pipe"],
@@ -1350,7 +1350,7 @@ export function ghGet(path: string, cacheDir?: string): JsonValue {
 			return parseJson(out) ?? null;
 		} catch (error) {
 			if (attempt >= 5) throw error;
-			execFileSync("sleep", [String(2 ** attempt)]);
+			execFileSync("sleep", ["--", String(2 ** attempt)]);
 		}
 	}
 }
@@ -1460,7 +1460,7 @@ export function capture(input: {
 	}
 	const config = execFileSync(
 		"git",
-		["show", `${input.configCommit}:.hobo/ci.json`],
+		["show", "--end-of-options", `${input.configCommit}:.hobo/ci.json`],
 		{
 			encoding: "utf8",
 		},
@@ -1496,10 +1496,14 @@ export async function baselineEngines(
 	]) {
 		let text: string;
 		try {
-			text = execFileSync("git", ["show", `${ref}:scripts/ci/${file}`], {
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-			});
+			text = execFileSync(
+				"git",
+				["show", "--end-of-options", `${ref}:scripts/ci/${file}`],
+				{
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "ignore"],
+				},
+			);
 		} catch (error) {
 			if (file === "pool-routing.mts") continue;
 			throw error;

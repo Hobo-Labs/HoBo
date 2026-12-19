@@ -1423,3 +1423,27 @@ perform budget admission.
 `test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
 each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
 and removes the profile when the file ends.
+
+## Actor HTTP contracts
+
+The key-value and queue clients reach their actors through RivetKit's
+[low-level HTTP request handler](https://www.rivet.dev/docs/actors/request-handler):
+the client sends `POST /<operation>` and the actor's `onRequest` handler
+answers. Two hand-authored pacts record that boundary from the actors' own
+route handlers:
+
+- `contracts/pacts/rivet-async-kv-actor-http.pact.json`: the routes of
+  `createRivetAsyncKvActor`, with request ids pinned to one synthetic UUID so
+  each fingerprint is fixed.
+- `contracts/pacts/rivet-queue-actor-http.pact.json`: the routes of
+  `createRivetQueueActor` for a queue named `jobs`, with synthetic message and
+  lease ids.
+
+No provider has verified these pacts. `contracts/provider/*.provider.test.ts`
+replays each recorded request against the in-repo actor and requires the
+recorded status, headers and body. Client tests replay the pacts through
+`pactBackedTransport` (`test/support/pact-actor-world.ts`) and require every
+call to match a recorded interaction. Inline transport doubles remain only for
+replies an actor cannot produce: hanging or late responses, poisoned streams,
+forged `Response` objects, redirects, uncommitted statuses and malformed
+receipts.

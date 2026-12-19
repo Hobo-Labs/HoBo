@@ -270,10 +270,43 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
 
 - `data-models/` — protobuf records + CUE constraints for the capability
   manifest and provider ports
+- `contracts/provider-cloudflare-resolvers.pact.json` — hand-authored consumer
+  expectations for the direct resolvers (R2, D1, KV, Queues, Pages, Workers,
+  Cron Triggers), written from Cloudflare's documented v4 account API.
+  `test/resolvers.test.ts` and `test/production-boundary.test.ts` drive the
+  resolvers through `pactBackedTransport`, with a `PactLifecycle` per product
+  for absent, created, updated and deleted states. No provider has verified
+  this pact.
+- `contracts/provider-cloudflare-worker-versions.pact.json` — hand-authored
+  consumer expectations for Worker versions and percentage deployments,
+  written from Cloudflare's documented Workers versions and deployments API and
+  replayed by the immutable Worker version tests in `test/resolvers.test.ts`.
+  No provider has verified this pact.
+- `contracts/provider-cloudflare-dns.pact.json` — hand-authored consumer
+  expectations for zone lookup, paged DNS inventory and DNS record writes,
+  written from Cloudflare's documented DNS API and replayed by
+  `test/dns.test.ts`. No provider has verified this pact.
+- `contracts/provider-cloudflare-convex-backend.pact.json` — hand-authored
+  consumer expectations for the Convex provisioner's Workers subdomain calls
+  (Cloudflare's documented API) and the backend Worker's `/version` and
+  `/.hobo/admin-key` routes (the Worker module `src/convex-backend-container.ts`
+  generates), replayed by `test/convex-backend-container.test.ts`. No provider
+  has verified this pact.
+- The tests that replay these pacts keep inline doubles only for replies the
+  documented API cannot produce: truncated or non-JSON bodies, envelopes
+  missing required fields, inconsistent pagination, a lookup answering a
+  record its filter excludes, a token echoed in an error, a redirect, an
+  oversized body, a backend that never becomes ready and a thrown transport.
 - `contracts/provider-cloudflare-boundary.pact.json` — ProviderCloudflareBoundary
   pact (manifest publish + hello-bindle realize)
 - `contracts/provider-cloudflare-realize-emission.pact.json` —
   RealizeEmissionBoundary pact (ResourcePlan → IacProgram)
+- `contracts/provider-cloudflare-temporary-account.pact.json` — hand-authored
+  consumer expectations for the Temporary Accounts and Workers Scripts calls
+  (challenge, preview account, script upload, workers.dev enable, subdomain
+  read, retirement). `test/temporary-account-transport.test.ts` drives the real
+  transport through `pactBackedTransport` and requires every request to match a
+  recorded interaction. No provider has verified this pact.
 
 ## Validation
 

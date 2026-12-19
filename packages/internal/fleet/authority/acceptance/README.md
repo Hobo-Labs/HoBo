@@ -54,6 +54,8 @@ three agents and a probe member, submits `oci-command` work every 5 s for
 `authority-1` at 360 s, and writes `fleet-soak.json`. It needs Docker Compose
 with a running daemon and the `:candidate` images (or `HOBO_FLEET_VERSION`);
 without Docker it fails.
+It names both Compose files bound to the option (`--file=<path>`), so a
+path is never read as another flag.
 
 How each figure is measured:
 
