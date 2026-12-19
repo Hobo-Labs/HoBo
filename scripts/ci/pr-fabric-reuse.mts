@@ -312,11 +312,40 @@ export type ProvenTreeDecision = Readonly<{
 	laneCheckpoint?: string;
 }>;
 
-function changedTestSettings(from: string, to: string) {
+function gitOutput(args: readonly string[]): string | undefined {
+	try {
+		return execFileSync("git", args, { stdio: "pipe", encoding: "utf8" });
+	} catch {
+		return;
+	}
+}
+
+export function localObjectsOnlyGit(): readonly string[] | undefined {
+	if (gitOutput(["--no-lazy-fetch", "--version"]) !== undefined)
+		return ["--no-lazy-fetch"];
+	if (gitOutput(["rev-parse", "--git-dir"]) === undefined) return;
+	if (gitOutput(["config", "--get", "extensions.partialClone"]) !== undefined)
+		return;
+	const promisors =
+		gitOutput([
+			"config",
+			"--type=bool",
+			"--get-regexp",
+			"^remote\\..*\\.promisor$",
+		]) ?? "";
+	if (promisors.split("\n").some((line) => line.endsWith(" true"))) return;
+	return [];
+}
+
+function changedTestSettings(
+	localGit: readonly string[],
+	from: string,
+	to: string,
+) {
 	const raw = execFileSync(
 		"git",
 		[
-			"--no-lazy-fetch",
+			...localGit,
 			"diff",
 			"--raw",
 			"--no-renames",
@@ -359,24 +388,20 @@ export function independentSettingsBase(
 		headTree === testedTree
 	)
 		return;
+	const localGit = localObjectsOnlyGit();
+	if (!localGit) return;
 	try {
 		const parent = execFileSync(
 			"git",
-			[
-				"--no-lazy-fetch",
-				"rev-parse",
-				"--verify",
-				"--end-of-options",
-				`${base}^1`,
-			],
+			[...localGit, "rev-parse", "--verify", "--end-of-options", `${base}^1`],
 			{
 				stdio: "pipe",
 				encoding: "utf8",
 			},
 		).trim();
 		if (!SHA.test(parent)) return;
-		const advanced = changedTestSettings(parent, base);
-		const queued = changedTestSettings(base, headTree);
+		const advanced = changedTestSettings(localGit, parent, base);
+		const queued = changedTestSettings(localGit, base, headTree);
 		if (
 			!advanced ||
 			!queued ||
@@ -386,7 +411,7 @@ export function independentSettingsBase(
 		const scratch = mkdtempSync(join(tmpdir(), "hobo-receipt-"));
 		try {
 			const git = (...args: string[]) =>
-				execFileSync("git", ["--no-lazy-fetch", ...args], {
+				execFileSync("git", [...localGit, ...args], {
 					stdio: "pipe",
 					encoding: "utf8",
 					env: { ...process.env, GIT_INDEX_FILE: join(scratch, "index") },
@@ -537,10 +562,15 @@ export async function decideProvenTreeDelta(
 		verifiedTree ??= verified;
 	}
 	if (verifiedTree) return verifiedTree;
-	if (differentTrees || differentBases)
+	if (differentTrees || differentBases) {
+		const unverifiable =
+			differentTrees && input.allowIndependentSettings && !localObjectsOnlyGit()
+				? ", independent settings unverifiable: a partial clone needs Git 2.44 or newer to refuse lazy fetches"
+				: "";
 		return refuse(
-			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}`,
+			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}${unverifiable}`,
 		);
+	}
 	return refuse("no green PR Fabric run recorded the tree it tested");
 }
 

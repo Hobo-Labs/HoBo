@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -20,6 +20,7 @@ import {
 	decideProvenTreeDelta,
 	type FetchJson,
 	independentSettingsBase,
+	localObjectsOnlyGit,
 	PR_FABRIC_REUSE_SETTING,
 	type ProvenTreeReads,
 	type PullRequestRun,
@@ -520,6 +521,47 @@ it("credits only impact when a separate provider setting advanced main and recon
 	assert.equal(
 		independentSettingsBase(overlap, git("rev-parse", "HEAD^{tree}"), recorded),
 		undefined,
+	);
+});
+
+it("verifies independent settings on Git without --no-lazy-fetch only outside a partial clone", (context) => {
+	const before = process.cwd();
+	const path = process.env.PATH;
+	const directory = mkdtempSync(join(tmpdir(), "hobo-old-git-"));
+	context.after(() => {
+		process.chdir(before);
+		process.env.PATH = path;
+		rmSync(directory, { recursive: true, force: true });
+	});
+	const realGit = execFileSync("sh", ["-c", "command -v git"], {
+		encoding: "utf8",
+	}).trim();
+	const bin = join(directory, "bin");
+	const repository = join(directory, "repo");
+	mkdirSync(bin);
+	mkdirSync(repository);
+	writeFileSync(
+		join(bin, "git"),
+		`#!/bin/sh\nif [ "$1" = --no-lazy-fetch ]; then exit 129; fi\nexec '${realGit}' "$@"\n`,
+		{ mode: 0o755 },
+	);
+	process.chdir(repository);
+	const git = (...args: string[]) =>
+		execFileSync(realGit, args, { encoding: "utf8", env: gitEnvironment() });
+	git("init", "-qb", "main");
+	process.env.PATH = `${bin}:${path ?? ""}`;
+	assert.deepEqual(localObjectsOnlyGit(), []);
+	git("config", "remote.origin.promisor", "true");
+	assert.equal(localObjectsOnlyGit(), undefined);
+	git("config", "--unset", "remote.origin.promisor");
+	git("config", "extensions.partialClone", "origin");
+	assert.equal(localObjectsOnlyGit(), undefined);
+	process.env.PATH = path;
+	assert.deepEqual(
+		localObjectsOnlyGit(),
+		spawnSync(realGit, ["--no-lazy-fetch", "--version"]).status === 0
+			? ["--no-lazy-fetch"]
+			: undefined,
 	);
 });
 

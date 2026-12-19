@@ -384,7 +384,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   for an affected check: a repo-wide check builds the agent plugin, which requires the checked-out
   commit to be the group head. Anything missing or doubtful
   keeps `merge_group.base_sha`; a later job that cannot repeat the proof widens to `check:all` or
-  every suite of its shard. The same `reusePrFabric` policy gates it.
+  every suite of its shard. The same `reusePrFabric` policy gates it. When main advanced only a
+  separate provider test setting, the tree is still credited once the queued tree with that setting
+  restored to its old bytes reproduces the recorded tree; this reads local objects only, so it needs
+  Git 2.44 or newer (`--no-lazy-fetch`) in a partial clone, accepts older Git in a clone with no
+  promisor remote, and otherwise names the missing Git in the refusal.
 - **Merge groups take a fast path when the group changes nothing the pull request run could not see.**
   When a proven tree exists but the group's tree differs from it, the route job's `pr-fabric` step
   reads two diffs through the compare API from the trusted base checkout — the group (`base...head`)
