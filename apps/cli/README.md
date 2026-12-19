@@ -979,6 +979,13 @@ build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
 
+A `--build prebuilt` stage identifies its build by the deployment URL that
+`vercel deploy` prints, then checks that the build carries this Freight and
+commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
+Freight, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another Freight or commit, fails with
+`HOBO_CI_DEPLOY_STAGE_FAILED`.
+
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
 protected-environment subject. Any other nonempty subject is malformed and makes the
 workflow gate fatal rather than a credential-free skip.

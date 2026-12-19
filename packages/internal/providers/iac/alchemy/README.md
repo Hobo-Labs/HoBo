@@ -905,6 +905,11 @@ and the Better Auth host harness open `ALCHEMY_HOME` (and
 `test/bounded-operation-poison.mjs` poisons `globalThis` and `Math` with
 `propertyOverlay`, so overlapping scopes can close in any order.
 
+The boundary tests that read other packages (`test/core-isolation.test.ts`,
+`test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
+`test/hosted-primitive.test.ts`) find them through `repoRoot()` and
+`repoPath()` from `@hobo/repo-root`, never by counting `..` levels.
+
 ### Network routing signals
 
 Use the backend-routing export's RoutingSignals model with Domain.InMemory

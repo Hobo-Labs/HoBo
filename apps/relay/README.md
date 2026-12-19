@@ -1392,6 +1392,9 @@ bootstrap from `@hobo/ci-gh-actions`. Its build regenerates
 source changes. `test/relay-assets.test.ts` checks byte equality with the source,
 and the package `test` script runs `scripts/generate-assets.mts --check` to fail on
 a stale snapshot.
+The generator, that test and the other tests reading files outside this app
+find them through `repoPath` and `repoRoot` from
+[`@hobo/repo-root`](../../tools/repo-root), so they hold wherever the app lives.
 The sandbox proxy bundle also lives in `src/_generated-assets/`: this directory
 keeps non-protobuf generators out of the protobuf-owned `src/_generated/` tree.
 The local persistent listener can wait without an age-based deadline; the
