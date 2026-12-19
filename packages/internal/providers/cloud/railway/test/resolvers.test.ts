@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
@@ -5,8 +7,14 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
-import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { isJsonObject, isJsonString } from "@hobo/core/json-value";
+import {
+	type PactDocument,
+	type PactRequest,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createRailwayDeploymentClient,
 	RAILWAY_GRAPHQL_ENDPOINT,
@@ -15,162 +23,149 @@ import {
 } from "../src/index.js";
 
 const TOKEN = "private-test-project-token";
+const FOREIGN_TOKEN = "private-test-foreign-project-token";
 const options = {
 	projectId: "project-one",
 	environmentId: "environment-one",
 	resolveCredential: async () => TOKEN,
 };
-function request(overrides: Partial<ResolveRequest> = {}): ResolveRequest {
+const PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-railway-hosting.pact.json", import.meta.url),
+);
+const PACT = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
+const RUNNING = "read a running deployment of the pinned commit";
+const AFTER_STOP: PactDocument = {
+	...PACT,
+	interactions: PACT.interactions.filter(
+		(interaction) => interaction.description !== RUNNING,
+	),
+};
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function railway(pact: PactDocument = PACT): PactWorld {
+	const world = pactBackedTransport(pact);
+	worlds.push(world);
+	return world;
+}
+
+function request(
+	deploymentId = "deployment-one",
+	overrides: Partial<ResolveRequest> = {},
+): ResolveRequest {
 	return {
 		ref: {
 			slot: "service",
 			productId: RAILWAY_SERVICE_PRODUCT_ID,
 			logicalId: "app",
-			physicalId: "deployment-one",
+			physicalId: deploymentId,
 		},
 		desired: {
 			projectId: options.projectId,
 			environmentId: options.environmentId,
 			serviceId: "service-one",
-			deploymentId: "deployment-one",
+			deploymentId,
 			commitSha: "a".repeat(40),
 		},
 		credentialRef: "vault://railway/project",
 		...overrides,
 	};
 }
-function response(data: JsonObject): TransportResponse {
-	return { status: 200, headers: {}, body: JSON.stringify({ data }) };
+
+function graphqlDocument(call: TransportRequest): string {
+	const document = parseJsonObject(call.body ?? "").query;
+	if (!isJsonString(document)) throw new Error("missing GraphQL query");
+	return document;
 }
-function world(
-	settings: {
-		status?: string;
-		endpoint?: string;
-		foreignScope?: boolean;
-		foreignService?: boolean;
-		otherDeployment?: boolean;
-		missingDeployment?: boolean;
-		stopped?: boolean;
-		stopConfirmed?: boolean;
-		omitMetadata?: boolean;
-		metadata?: JsonObject | null;
-	} = {},
-) {
-	const calls: TransportRequest[] = [];
-	let status = settings.status ?? "SUCCESS";
-	const transport: HttpTransport = async (call) => {
-		calls.push(call);
-		const body = parseJsonObject(call.body ?? ""),
-			document = body.query;
-		if (!isJsonString(document)) throw new Error("missing GraphQL query");
-		if (document.includes("hoboProjectToken"))
-			return response({
-				projectToken: {
-					projectId: settings.foreignScope ? "foreign" : options.projectId,
-					environmentId: options.environmentId,
-				},
-			});
-		if (document.includes("hoboServiceInstance"))
-			return response({
-				serviceInstance: {
-					id: "instance-one",
-					serviceId: "service-one",
-					environmentId: options.environmentId,
-					latestDeployment: null,
-				},
-			});
-		if (document.includes("hoboService("))
-			return response({
-				service: {
-					id: "service-one",
-					projectId: settings.foreignService ? "foreign" : options.projectId,
-					name: "app",
-				},
-			});
-		if (document.includes("hoboDeployment("))
-			return response({
-				deployment: settings.missingDeployment
-					? null
-					: {
-							id: settings.otherDeployment
-								? "another-deployment"
-								: "deployment-one",
-							projectId: options.projectId,
-							environmentId: options.environmentId,
-							serviceId: "service-one",
-							status,
-							deploymentStopped: settings.stopped ?? status === "REMOVED",
-							url: settings.endpoint ?? "https://app.up.railway.app/",
-							...(settings.omitMetadata
-								? undefined
-								: {
-										meta:
-											settings.metadata === undefined
-												? { commitHash: "a".repeat(40) }
-												: settings.metadata,
-									}),
-						},
-			});
-		if (document.includes("hoboDeploy("))
-			return response({ serviceInstanceDeployV2: "deployment-new" });
-		if (document.includes("hoboStop")) {
-			if (settings.stopConfirmed !== false) status = "REMOVED";
-			return response({ deploymentStop: true });
-		}
-		throw new Error("unmatched Railway request");
+
+function answeringDeployment(
+	world: PactWorld,
+	deployment: JsonObject,
+): HttpTransport {
+	return async (call) =>
+		graphqlDocument(call).includes("hoboDeployment(")
+			? {
+					status: 200,
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ data: { deployment } }),
+				}
+			: world.transport(call);
+}
+
+function afterStopMutation(before: PactWorld, after: PactWorld): HttpTransport {
+	let stopped = false;
+	return async (call) => {
+		const answering = stopped ? after : before;
+		const response = await answering.transport(call);
+		if (graphqlDocument(call).includes("hoboStop")) stopped = true;
+		return response;
 	};
+}
+
+function mutations(calls: readonly PactRequest[]): readonly PactRequest[] {
+	return calls.filter((call) => {
+		const query = isJsonObject(call.body) ? call.body.query : undefined;
+		return isJsonString(query) && query.startsWith("mutation");
+	});
+}
+
+function runningDeployment(overrides: JsonObject): JsonObject {
 	return {
-		calls,
-		transport,
-		status(value: string) {
-			status = value;
-		},
+		id: "deployment-one",
+		projectId: options.projectId,
+		environmentId: options.environmentId,
+		serviceId: "service-one",
+		status: "SUCCESS",
+		deploymentStopped: false,
+		url: "https://app.up.railway.app/",
+		meta: { commitHash: "a".repeat(40) },
+		...overrides,
 	};
 }
-function mutations(calls: readonly TransportRequest[]) {
-	return calls.filter((call) =>
-		parseJsonObject(call.body ?? "")
-			.query?.toString()
-			.startsWith("mutation"),
-	);
-}
+
+const RESPONSE_OUTSIDE_THE_CONTRACT = (status: number): TransportResponse => ({
+	status,
+	headers: { location: "https://evil.example/" },
+	body: JSON.stringify({
+		data: { serviceInstanceDeployV2: "deployment" },
+		errors: [{ message: TOKEN }],
+	}),
+});
 
 describe("Railway authenticated lifecycle", () => {
 	it("emits only HTTP request documents declared by the hosting consumer pact", async () => {
-		const pact = parseJsonObject(
-			readFileSync(
-				new URL(
-					"../contracts/provider-railway-hosting.pact.json",
-					import.meta.url,
-				),
-				"utf8",
+		const declaredDocuments = new Set(
+			PACT.interactions.map((interaction) =>
+				isJsonObject(interaction.request.body)
+					? interaction.request.body.query
+					: undefined,
 			),
 		);
-		if (!isJsonArray(pact.interactions) || pact.interactions.length !== 6)
-			throw new Error("Railway hosting pact must declare six API operations");
-		const declared = pact.interactions.map((entry) => {
-			if (!isJsonObject(entry) || !isJsonObject(entry.request))
-				throw new Error("malformed Railway pact request");
-			return entry.request;
-		});
-		const api = world();
+		expect(declaredDocuments.size).toBe(6);
+		const reading = railway();
+		const stopping = railway(AFTER_STOP);
 		const client = createRailwayDeploymentClient(options);
-		await client.read(request(), api.transport);
-		await client.deployOnce(request(), api.transport);
-		await client.stop(request(), api.transport);
-		for (const call of api.calls)
-			expect(declared).toContainEqual({
-				method: call.method,
-				path: new URL(call.url).pathname,
-				body: parseJsonObject(call.body ?? ""),
-			});
+		await client.read(request(), reading.transport);
+		await client.deployOnce(request(), reading.transport);
+		await client.stop(request(), afterStopMutation(reading, stopping));
 		const emitted = new Set(
-			api.calls.map((call) => JSON.stringify(parseJsonObject(call.body ?? ""))),
+			[...reading.calls, ...stopping.calls].map((call) =>
+				JSON.stringify(call.body),
+			),
 		);
 		expect(emitted.size).toBe(6);
 	});
 	it("uses the project-token header at the pinned endpoint and observes scoped readiness", async () => {
-		const api = world();
+		const api = railway();
 		const result = await createRailwayDeploymentClient(options).read(
 			request(),
 			api.transport,
@@ -187,8 +182,8 @@ describe("Railway authenticated lifecycle", () => {
 		expect(
 			api.calls.every(
 				(call) =>
-					call.url === RAILWAY_GRAPHQL_ENDPOINT &&
-					call.headers["project-access-token"] === TOKEN &&
+					call.path === new URL(RAILWAY_GRAPHQL_ENDPOINT).pathname &&
+					call.headers?.["project-access-token"] === TOKEN &&
 					call.headers.authorization === undefined,
 			),
 		).toBe(true);
@@ -196,17 +191,15 @@ describe("Railway authenticated lifecycle", () => {
 		expect(mutations(api.calls)).toHaveLength(0);
 	});
 	it.each([
-		{ omitMetadata: true },
-		{ metadata: null },
-		{ metadata: {} },
-		{ metadata: { commitHash: "main" } },
-		{ metadata: { commitHash: "b".repeat(40) } },
+		"deployment-null-meta",
+		"deployment-empty-meta",
+		"deployment-other-commit",
 	])(
-		"requires observed pinned commit evidence for readiness: %j",
-		async (settings) => {
-			const api = world(settings);
+		"requires observed pinned commit evidence for readiness: %s",
+		async (deploymentId) => {
+			const api = railway();
 			const result = await createRailwayDeploymentClient(options).read(
-				request(),
+				request(deploymentId),
 				api.transport,
 			);
 			expect(result.outputs).toMatchObject({
@@ -218,8 +211,34 @@ describe("Railway authenticated lifecycle", () => {
 			expect(mutations(api.calls)).toHaveLength(0);
 		},
 	);
+	it.each([
+		{
+			label: "no meta field",
+			deployment: runningDeployment({ meta: undefined }),
+		},
+		{
+			label: "a branch name",
+			deployment: runningDeployment({ meta: { commitHash: "main" } }),
+		},
+	])(
+		"requires observed pinned commit evidence for readiness when the payload carries $label",
+		async ({ deployment }) => {
+			const api = railway();
+			const result = await createRailwayDeploymentClient(options).read(
+				request(),
+				answeringDeployment(api, deployment),
+			);
+			expect(result.outputs).toMatchObject({
+				ready: false,
+				commitMatches: false,
+				lifecycleStatus: "pending",
+			});
+			expect(result.outputs.servingEndpoint).toBeUndefined();
+			expect(mutations(api.calls)).toHaveLength(0);
+		},
+	);
 	it("deploys one pinned commit once and does not equate acknowledgement with readiness", async () => {
-		const api = world();
+		const api = railway();
 		const result = await createRailwayDeploymentClient(options).deployOnce(
 			request(),
 			api.transport,
@@ -231,8 +250,9 @@ describe("Railway authenticated lifecycle", () => {
 			operationConfirmed: false,
 		});
 		expect(mutations(api.calls)).toHaveLength(1);
+		const [deploy] = mutations(api.calls);
 		expect(
-			parseJsonObject(mutations(api.calls)[0]?.body ?? "").variables,
+			isJsonObject(deploy?.body) ? deploy.body.variables : undefined,
 		).toEqual({
 			serviceId: "service-one",
 			environmentId: options.environmentId,
@@ -249,15 +269,16 @@ describe("Railway authenticated lifecycle", () => {
 		"NEEDS_APPROVAL",
 		"REMOVING",
 	])("keeps %s deployments unready", async (status) => {
-		const api = world({ status });
+		const api = railway();
 		expect(
 			(
 				await createRailwayDeploymentClient(options).read(
-					request(),
+					request(`deployment-${status.toLowerCase().replace("_", "-")}`),
 					api.transport,
 				)
 			).outputs,
 		).toMatchObject({
+			status,
 			ready: false,
 			operationConfirmed: false,
 			retirementConfirmed: false,
@@ -266,12 +287,13 @@ describe("Railway authenticated lifecycle", () => {
 	it.each(["BUILDING", "QUEUED", "REMOVING", "INITIALIZING", "NEEDS_APPROVAL"])(
 		"does not turn zero currently running instances during %s into terminal absence",
 		async (status) => {
-			const api = world({ status, stopped: true });
+			const api = railway();
 			const result = await createRailwayDeploymentClient(options).read(
-				request(),
+				request(`deployment-${status.toLowerCase().replace("_", "-")}-stopped`),
 				api.transport,
 			);
 			expect(result.outputs).toMatchObject({
+				status,
 				ready: false,
 				retirementConfirmed: false,
 				absenceConfirmed: false,
@@ -280,15 +302,21 @@ describe("Railway authenticated lifecycle", () => {
 		},
 	);
 	it("rejects a deployment response for another identity", async () => {
-		const api = world({ otherDeployment: true });
+		const api = railway();
 		await expect(
-			createRailwayDeploymentClient(options).read(request(), api.transport),
+			createRailwayDeploymentClient(options).read(
+				request(),
+				answeringDeployment(
+					api,
+					runningDeployment({ id: "another-deployment" }),
+				),
+			),
 		).rejects.toThrow("foreign deployment");
 	});
 	it("keeps missing deployment history uncertain", async () => {
-		const api = world({ missingDeployment: true });
+		const api = railway();
 		const result = await createRailwayDeploymentClient(options).read(
-			request(),
+			request("deployment-pruned"),
 			api.transport,
 		);
 		expect(result.outputs).toMatchObject({
@@ -302,44 +330,73 @@ describe("Railway authenticated lifecycle", () => {
 		"https://user:pass@app.up.railway.app/",
 		"http://app.up.railway.app/",
 		"https://app.up.railway.app/?token=sensitive",
-	])("rejects unsafe endpoint evidence %s", async (endpoint) => {
-		const api = world({ endpoint });
+	])("rejects unsafe endpoint evidence %s", async (url) => {
+		const api = railway();
 		await expect(
-			createRailwayDeploymentClient(options).read(request(), api.transport),
+			createRailwayDeploymentClient(options).read(
+				request(),
+				answeringDeployment(api, runningDeployment({ url })),
+			),
 		).rejects.toThrow("credential-free HTTPS");
 	});
 	it("refuses a successful deployment without an endpoint as routing readiness", async () => {
-		const api = world({ endpoint: "" });
+		const api = railway();
 		expect(
 			(
 				await createRailwayDeploymentClient(options).read(
-					request(),
+					request("deployment-no-url"),
 					api.transport,
 				)
 			).outputs.ready,
 		).toBe(false);
 	});
-	it.each([{ foreignScope: true }, { foreignService: true }])(
-		"refuses foreign scope before any mutation: %j",
-		async (settings) => {
-			const api = world(settings);
-			await expect(
-				createRailwayDeploymentClient(options).deployOnce(
-					request(),
-					api.transport,
-				),
-			).rejects.toThrow(/another|foreign/);
-			expect(mutations(api.calls)).toHaveLength(0);
-		},
-	);
+	it("refuses a token scoped to another project before any mutation", async () => {
+		const api = railway();
+		await expect(
+			createRailwayDeploymentClient({
+				...options,
+				resolveCredential: async () => FOREIGN_TOKEN,
+			}).deployOnce(request(), api.transport),
+		).rejects.toThrow(/another|foreign/);
+		expect(mutations(api.calls)).toHaveLength(0);
+	});
+	it("refuses a service of another project before any mutation", async () => {
+		const api = railway();
+		const transport: HttpTransport = async (call) =>
+			graphqlDocument(call).includes("hoboService(")
+				? {
+						status: 200,
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							data: {
+								service: {
+									id: "service-one",
+									projectId: "foreign",
+									name: "app",
+								},
+							},
+						}),
+					}
+				: api.transport(call);
+		await expect(
+			createRailwayDeploymentClient(options).deployOnce(request(), transport),
+		).rejects.toThrow(/another|foreign/);
+		expect(mutations(api.calls)).toHaveLength(0);
+	});
 	it("parses scope, identity, credential locators and pinned commits before network I/O", async () => {
 		for (const raw of [
-			request({ credentialRef: TOKEN }),
-			request({ desired: { ...request().desired, serviceId: undefined } }),
-			request({ desired: { ...request().desired, projectId: "foreign" } }),
-			request({ desired: { ...request().desired, commitSha: "main" } }),
+			request("deployment-one", { credentialRef: TOKEN }),
+			request("deployment-one", {
+				desired: { ...request().desired, serviceId: undefined },
+			}),
+			request("deployment-one", {
+				desired: { ...request().desired, projectId: "foreign" },
+			}),
+			request("deployment-one", {
+				desired: { ...request().desired, commitSha: "main" },
+			}),
 		]) {
-			const api = world();
+			const api = railway();
 			await expect(
 				createRailwayDeploymentClient(options).deployOnce(raw, api.transport),
 			).rejects.toThrow();
@@ -347,14 +404,11 @@ describe("Railway authenticated lifecycle", () => {
 		}
 	});
 	it("never retries an ambiguous deployment mutation and never echoes provider secrets", async () => {
-		const api = world();
+		const api = railway();
+		const lost: TransportRequest[] = [];
 		const transport: HttpTransport = async (call) => {
-			if (
-				parseJsonObject(call.body ?? "")
-					.query?.toString()
-					.startsWith("mutation")
-			) {
-				api.calls.push(call);
+			if (graphqlDocument(call).startsWith("mutation")) {
+				lost.push(call);
 				throw new Error(`lost reply includes ${TOKEN}`);
 			}
 			return api.transport(call);
@@ -370,7 +424,8 @@ describe("Railway authenticated lifecycle", () => {
 		}
 		expect(message).toContain("uncertain");
 		expect(message).not.toContain(TOKEN);
-		expect(mutations(api.calls)).toHaveLength(1);
+		expect(lost).toHaveLength(1);
+		expect(mutations(api.calls)).toHaveLength(0);
 	});
 	it.each([200, 429, 500, 302])(
 		"does not accept partial GraphQL data or HTTP failure %i",
@@ -378,14 +433,7 @@ describe("Railway authenticated lifecycle", () => {
 			const calls: TransportRequest[] = [];
 			const transport: HttpTransport = async (call) => {
 				calls.push(call);
-				return {
-					status,
-					headers: { location: "https://evil.example/" },
-					body: JSON.stringify({
-						data: { serviceInstanceDeployV2: "deployment" },
-						errors: [{ message: TOKEN }],
-					}),
-				};
+				return RESPONSE_OUTSIDE_THE_CONTRACT(status);
 			};
 			await expect(
 				createRailwayDeploymentClient(options).deployOnce(request(), transport),
@@ -394,25 +442,28 @@ describe("Railway authenticated lifecycle", () => {
 		},
 	);
 	it("stops only the scoped deployment and verifies retirement independently", async () => {
-		const api = world();
+		const running = railway();
+		const stopped = railway(AFTER_STOP);
 		const result = await createRailwayDeploymentClient(options).stop(
 			request(),
-			api.transport,
+			afterStopMutation(running, stopped),
 		);
 		expect(result.outputs).toMatchObject({
 			ready: false,
 			retirementConfirmed: true,
 		});
-		expect(mutations(api.calls)).toHaveLength(1);
-		expect(
-			parseJsonObject(mutations(api.calls)[0]?.body ?? "").variables,
-		).toEqual({ id: "deployment-one" });
-		expect(JSON.stringify(api.calls)).not.toContain("serviceDelete");
+		const calls = [...running.calls, ...stopped.calls];
+		expect(mutations(calls)).toHaveLength(1);
+		const [stop] = mutations(calls);
+		expect(isJsonObject(stop?.body) ? stop.body.variables : undefined).toEqual({
+			id: "deployment-one",
+		});
+		expect(JSON.stringify(calls)).not.toContain("serviceDelete");
 	});
 	it("does not mistake REMOVED history for stopped instances", async () => {
-		const api = world({ status: "REMOVED", stopped: false });
+		const api = railway();
 		const result = await createRailwayDeploymentClient(options).read(
-			request(),
+			request("deployment-removed-history"),
 			api.transport,
 		);
 		expect(result.outputs).toMatchObject({
@@ -422,9 +473,9 @@ describe("Railway authenticated lifecycle", () => {
 		});
 	});
 	it("does not route a successful historical deployment whose instances have stopped", async () => {
-		const api = world({ status: "SUCCESS", stopped: true });
+		const api = railway();
 		const result = await createRailwayDeploymentClient(options).read(
-			request(),
+			request("deployment-stopped-instances"),
 			api.transport,
 		);
 		expect(result.outputs).toMatchObject({
@@ -435,26 +486,48 @@ describe("Railway authenticated lifecycle", () => {
 		});
 	});
 	it("keeps retirement pending after a stop ACK and converges after observed removal", async () => {
-		const api = world({ stopConfirmed: false });
+		const acknowledged = railway();
+		const removed = railway(AFTER_STOP);
 		const resolver = railwayResolverRegistry(options).get(
 			RAILWAY_SERVICE_PRODUCT_ID,
 		);
 		if (!resolver) throw new Error("Railway resolver was not registered");
-		await expect(resolver.delete(request(), api.transport)).rejects.toThrow(
-			"retirement is pending",
-		);
-		expect(mutations(api.calls)).toHaveLength(1);
-		api.status("REMOVED");
-		await resolver.delete(request(), api.transport);
-		expect(mutations(api.calls)).toHaveLength(1);
+		await expect(
+			resolver.delete(request(), acknowledged.transport),
+		).rejects.toThrow("retirement is pending");
+		expect(mutations(acknowledged.calls)).toHaveLength(1);
+		await resolver.delete(request(), removed.transport);
+		expect(mutations(removed.calls)).toHaveLength(0);
 	});
 	it("does not stop an unobserved deployment", async () => {
-		const api = world({ missingDeployment: true });
+		const api = railway();
 		await expect(
-			createRailwayDeploymentClient(options).stop(request(), api.transport),
+			createRailwayDeploymentClient(options).stop(
+				request("deployment-pruned"),
+				api.transport,
+			),
 		).rejects.toThrow("unobserved deployment");
 		expect(mutations(api.calls)).toHaveLength(0);
 	});
+	it("reports a token the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(PACT);
+		await createRailwayDeploymentClient({
+			...options,
+			resolveCredential: async () => "private-test-unrecorded-token",
+		})
+			.read(request(), world.transport)
+			.catch(() => undefined);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toContain("header-mismatch");
+	});
+	it("reports a deployment the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(PACT);
+		await createRailwayDeploymentClient(options)
+			.read(request("deployment-unrecorded"), world.transport)
+			.catch(() => undefined);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["body-mismatch"]);
+	});
 });
-
-import { readFileSync } from "node:fs";
