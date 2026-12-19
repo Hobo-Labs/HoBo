@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
 import {
 	createImmutableJournal,
 	type ImmutableJournalMember,
 	type ImmutableJournalOptions,
 } from "@hobo/economics-backend-routing";
-import { describe, expect, it } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	assertUpstashBlobImmutableJournalWiring,
 	createUpstashBlobImmutableJournalReplica,
@@ -13,6 +17,25 @@ import {
 	upstashBlobImmutableJournalIdentity,
 } from "../src/blob-immutable-journal.js";
 import { createUpstashBlobJournalTransport } from "../src/blob-journal-transport.js";
+
+const BLOB_CREDENTIALS_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-upstash-blob-credentials.pact.json",
+		import.meta.url,
+	),
+);
+const BLOB_CREDENTIALS_PACT = parsePactDocument(
+	JSON.parse(readFileSync(BLOB_CREDENTIALS_PACT_PATH, "utf8")),
+	BLOB_CREDENTIALS_PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
 
 const hash = (value: string) =>
 	createHash("sha256").update(value).digest("hex");
@@ -51,29 +74,15 @@ function fixture() {
 		invalidateAfterMint = false,
 		lostPath: string | undefined;
 	let intercept: ((request: TransportRequest) => Promise<void>) | undefined;
+	const credentialService = pactBackedTransport(BLOB_CREDENTIALS_PACT);
+	worlds.push(credentialService);
 	const transport: HttpTransport = async (request) => {
 		calls.push(request);
 		await intercept?.(request);
 		const url = new URL(request.url);
 		if (url.hostname === "blob.upstash.io") {
-			const id = request.headers.authorization?.slice(-1),
-				member = members.find((entry) => entry.id === id);
-			if (!member) throw new Error("foreign token");
 			if (invalidateAfterMint) denyMint = true;
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					endpoint: `https://${id?.repeat(32)}.r2.cloudflarestorage.com`,
-					bucket: member.resourceId,
-					region: "auto",
-					visibility: "private",
-					accessKeyId: `access-${id}`,
-					secretAccessKey: `secret-${id}`,
-					sessionToken: `session-${id}`,
-					expiresAt: now / 1000 + 3600,
-				}),
-			};
+			return credentialService.transport(request);
 		}
 		if (
 			!url.hostname.endsWith(".r2.cloudflarestorage.com") ||

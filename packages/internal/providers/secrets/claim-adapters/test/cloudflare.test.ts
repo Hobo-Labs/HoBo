@@ -1,5 +1,4 @@
 import { Buffer } from "node:buffer";
-import { createOneTimeActionStore } from "@hobo/claims";
 import {
 	CLOUDFLARE_PRIVACY_URL,
 	CLOUDFLARE_TERMS_URL,
@@ -9,9 +8,9 @@ import {
 import { describe, expect, it } from "vitest";
 import {
 	CLOUDFLARE_PROVIDER_ID,
-	claimScopeFor,
 	provisionCloudflareTemporaryStore,
 } from "../src/index.js";
+import { ownedCustody } from "./support/owned-custody.js";
 
 // Obviously fake material; nothing here reaches Cloudflare.
 const FAKE_TOKEN = "FAKE-cf-temporary-api-token-DO-NOT-USE-0000000000";
@@ -89,24 +88,39 @@ describe("a Cloudflare temporary account as the secret store", () => {
 				transport,
 				consent: undefined,
 				deploymentRef: "ci-vercel",
-				store: createOneTimeActionStore(passthrough),
-				scope: claimScopeFor("ci-vercel", {}),
+				...ownedCustody(passthrough),
 				now: NOW,
 			}),
 		).rejects.toMatchObject({ code: "SECRET_STORE_CONSENT_REQUIRED" });
 		expect(transport.requests).toHaveLength(0);
 	});
 
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+		"creates nothing on a clock reading of %s",
+		async (reading) => {
+			const transport = stubCloudflare();
+			await expect(
+				provisionCloudflareTemporaryStore({
+					transport,
+					consent,
+					deploymentRef: "ci-vercel",
+					...ownedCustody(passthrough),
+					now: new Date(reading),
+				}),
+			).rejects.toMatchObject({ code: "SECRET_STORE_INVALID" });
+			expect(transport.requests).toHaveLength(0);
+		},
+	);
+
 	it("seals Cloudflare's claim URL into the HoBo claim, with Cloudflare's deadline", async () => {
 		const transport = stubCloudflare();
-		const store = createOneTimeActionStore(passthrough);
-		const scope = claimScopeFor("ci-vercel", {});
+		const { store, owner } = ownedCustody(passthrough);
 		const { receipt, bundle } = await provisionCloudflareTemporaryStore({
 			transport,
 			consent,
 			deploymentRef: "ci-vercel",
 			store,
-			scope,
+			owner,
 			now: NOW,
 		});
 		expect(transport.requests.map((r) => r.url)).toEqual([
@@ -135,25 +149,25 @@ describe("a Cloudflare temporary account as the secret store", () => {
 
 		const opened = await store.redeem({
 			id: item?.oneTimeActionRef ?? "",
-			...scope,
+			principal: owner,
 			audience: CLOUDFLARE_PROVIDER_ID,
 			now: NOW.getTime() + 1000,
 		});
 		expect(opened.value).toBe(FAKE_CLAIM_URL);
 		// After Cloudflare's deadline the claim cannot be opened.
-		const late = createOneTimeActionStore(passthrough);
+		const { store: late, owner: lateOwner } = ownedCustody(passthrough);
 		const again = await provisionCloudflareTemporaryStore({
 			transport: stubCloudflare(),
 			consent,
 			deploymentRef: "ci-vercel",
 			store: late,
-			scope,
+			owner: lateOwner,
 			now: NOW,
 		});
 		await expect(
 			late.redeem({
 				id: again.bundle.items[0]?.oneTimeActionRef ?? "",
-				...scope,
+				principal: lateOwner,
 				audience: CLOUDFLARE_PROVIDER_ID,
 				now: CLAIM_BY + 1,
 			}),
@@ -174,8 +188,7 @@ describe("a Cloudflare temporary account as the secret store", () => {
 			transport,
 			consent,
 			deploymentRef: "ci-vercel",
-			store: createOneTimeActionStore(passthrough),
-			scope: claimScopeFor("ci-vercel", {}),
+			...ownedCustody(passthrough),
 			now: NOW,
 		}).catch((caught: Error) => caught);
 		expect(error).toMatchObject({ code: "SECRET_STORE_PROVIDER_FAILED" });

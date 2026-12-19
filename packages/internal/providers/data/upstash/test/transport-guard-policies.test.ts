@@ -25,7 +25,11 @@
  * larger body cap. Sharing one policy would either block legitimate reads or
  * widen control-plane egress.
  */
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { UpstashProviderError } from "../src/errors.js";
 import {
@@ -43,6 +47,17 @@ import {
 
 const CONTROL = "https://upstash.com/start-redis";
 const DATA = "https://db-1.upstash.io/get/key";
+
+const START_REDIS_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-upstash-start-redis.pact.json",
+		import.meta.url,
+	),
+);
+const START_REDIS_PACT = parsePactDocument(
+	JSON.parse(readFileSync(START_REDIS_PACT_PATH, "utf8")),
+	START_REDIS_PACT_PATH,
+);
 
 /** A transport that records what it was handed and replies from a fixture. */
 function fakeInner(response: Partial<TransportResponse> = {}) {
@@ -371,50 +386,62 @@ describe("createGuardedTransport — response side", () => {
 
 describe("createFetchTransport", () => {
 	const request = {
-		method: "GET" as const,
+		method: "POST" as const,
 		url: CONTROL,
-		headers: { "x-test": "1" },
+		headers: {
+			"idempotency-key": "fa1cefa1-ce00-4000-8000-000000000001",
+			accept: "text/markdown",
+		},
 		timeoutMs: 1_000,
 		maxResponseBytes: 1_000,
 	};
+	const underCap = { ...request, maxResponseBytes: 64 };
+
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+
+	function startRedis() {
+		const world = pactBackedTransport(START_REDIS_PACT);
+		worlds.push(world);
+		let init: RequestInit | undefined;
+		const fetchImpl: typeof fetch = async (url, options) => {
+			init = options;
+			return world.fetchImpl(url, options);
+		};
+		return { world, fetchImpl, init: () => init };
+	}
 
 	it("never follows redirects at the fetch layer either", async () => {
 		// Belt and braces: the guard refuses a 3xx, but only if fetch hands one
 		// back rather than transparently following it.
-		let init: RequestInit | undefined;
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, options) => {
-				init = options;
-				return new Response("ok", { status: 200 });
-			},
-		});
+		const upstash = startRedis();
+		const transport = createFetchTransport({ fetchImpl: upstash.fetchImpl });
 		await transport.request(request);
-		expect(init?.redirect).toBe("manual");
-		expect(init?.signal).toBeDefined();
+		expect(upstash.init()?.redirect).toBe("manual");
+		expect(upstash.init()?.signal).toBeDefined();
 	});
 
 	it("lowercases response header names", async () => {
 		// The guard reads `content-length` and `location`; a transport that
 		// preserved the server's casing would make those lookups miss.
-		const transport = createFetchTransport({
-			fetchImpl: async () =>
-				new Response("ok", {
-					status: 200,
-					headers: { "Content-Type": "text/plain" },
-				}),
-		});
+		const upstash = startRedis();
+		const transport = createFetchTransport({ fetchImpl: upstash.fetchImpl });
 		const response = await transport.request(request);
-		expect(response.headers["content-type"]).toBe("text/plain");
+		expect(response.headers["content-type"]).toBe("text/markdown");
+		expect(Object.keys(response.headers)).toEqual(
+			Object.keys(response.headers).map((name) => name.toLowerCase()),
+		);
 	});
 
 	it("refuses a body over the caller's cap", async () => {
-		const transport = createFetchTransport({
-			fetchImpl: async () =>
-				new Response("x".repeat(2_000), {
-					status: 200,
-				}),
-		});
-		const error = await errorOf(() => transport.request(request));
+		const upstash = startRedis();
+		const transport = createFetchTransport({ fetchImpl: upstash.fetchImpl });
+		const error = await errorOf(() => transport.request(underCap));
 		expect(error?.code).toBe("PROVIDER_CONTRACT_CHANGED");
 	});
 
@@ -429,20 +456,16 @@ describe("createFetchTransport", () => {
 		});
 		const error = await errorOf(() => transport.request(request));
 		expect(error?.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
-		expect(error?.detail.method).toBe("GET");
+		expect(error?.detail.method).toBe("POST");
 		expect(error?.cause).toBeInstanceOf(Error);
 	});
 
 	it("lets its own cap refusal through rather than relabelling it ambiguous", async () => {
 		// An oversized body is a definite contract change, not an unknown
 		// outcome — the request completed.
-		const transport = createFetchTransport({
-			fetchImpl: async () =>
-				new Response("x".repeat(2_000), {
-					status: 200,
-				}),
-		});
-		expect((await errorOf(() => transport.request(request)))?.code).toBe(
+		const upstash = startRedis();
+		const transport = createFetchTransport({ fetchImpl: upstash.fetchImpl });
+		expect((await errorOf(() => transport.request(underCap)))?.code).toBe(
 			"PROVIDER_CONTRACT_CHANGED",
 		);
 	});
@@ -450,17 +473,27 @@ describe("createFetchTransport", () => {
 	it("sends a body only when the caller supplied one", async () => {
 		// A `body: undefined` on a GET is rejected by some fetch implementations
 		// outright.
-		let init: RequestInit | undefined;
-		const transport = createFetchTransport({
-			fetchImpl: async (_url, options) => {
-				init = options;
-				return new Response("ok", { status: 200 });
-			},
-		});
+		const upstash = startRedis();
+		const transport = createFetchTransport({ fetchImpl: upstash.fetchImpl });
 		await transport.request(request);
-		expect("body" in (init ?? {})).toBe(false);
+		expect("body" in (upstash.init() ?? {})).toBe(false);
 
-		await transport.request({ ...request, method: "POST", body: "{}" });
-		expect(init?.body).toBe("{}");
+		await transport.request({ ...request, body: "{}" });
+		expect(upstash.init()?.body).toBe("{}");
+		expect(upstash.world.calls).toHaveLength(2);
+	});
+
+	it("reports a request the start-redis pact does not record as unmatched", async () => {
+		const world = pactBackedTransport(START_REDIS_PACT);
+		const transport = createFetchTransport({ fetchImpl: world.fetchImpl });
+		const response = await transport.request({
+			...request,
+			url: `${CONTROL}/v2`,
+		});
+		expect(response.status).toBe(404);
+		expect(world.countUnmatched()).toBe(1);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["unmatched-path"]);
 	});
 });

@@ -1,7 +1,6 @@
 import type {
 	DispatchedWorkflowRun,
 	GithubActionsClient,
-	WorkflowRun,
 } from "./github-actions-client.js";
 import {
 	executionHostManifest,
@@ -41,63 +40,34 @@ interface TrackedRun {
 	readonly htmlUrl: string;
 }
 
-export async function trackDispatchedRun(
-	client: GithubActionsClient,
-	workflow: string,
-	tracking: RunTrackingOptions = {},
-): Promise<TrackedRun> {
-	const attempts = tracking.attempts ?? 60;
-	const wait = tracking.wait ?? defaultWait;
-
-	let run = await client.findDispatchedRun(workflow);
-	for (let attempt = 0; run === undefined && attempt < attempts; attempt += 1) {
-		await wait(tracking.intervalMs ?? 5000);
-		run = await client.findDispatchedRun(workflow);
-	}
-	if (run === undefined) {
-		throw new Error(
-			`runner-github: no workflow_dispatch run appeared for ${workflow}`,
-		);
-	}
-	return pollUntilCompleted(client, run, tracking);
-}
-
 export async function trackWorkflowRun(
 	client: GithubActionsClient,
 	dispatched: DispatchedWorkflowRun,
 	tracking: RunTrackingOptions = {},
 ): Promise<TrackedRun> {
-	return pollUntilCompleted(
-		client,
-		await client.getRun(dispatched.id),
-		tracking,
-	);
-}
-
-async function pollUntilCompleted(
-	client: GithubActionsClient,
-	observed: WorkflowRun,
-	tracking: RunTrackingOptions,
-): Promise<TrackedRun> {
 	const attempts = tracking.attempts ?? 60;
 	const intervalMs = tracking.intervalMs ?? 5000;
 	const wait = tracking.wait ?? defaultWait;
 
-	let run = observed;
+	let run = await client.getRun(dispatched);
 	for (
 		let attempt = 0;
 		run.status !== "completed" && attempt < attempts;
 		attempt += 1
 	) {
 		await wait(intervalMs);
-		run = await client.getRun(run.id);
+		run = await client.getRun(dispatched);
 	}
 	if (run.status !== "completed") {
 		throw new Error(
-			`runner-github: run ${run.id} did not complete within ${attempts} polls`,
+			`runner-github: run ${dispatched.id} did not complete within ${attempts} polls`,
 		);
 	}
-	return { id: run.id, conclusion: run.conclusion, htmlUrl: run.htmlUrl };
+	return {
+		id: dispatched.id,
+		conclusion: run.conclusion,
+		htmlUrl: run.htmlUrl || dispatched.htmlUrl,
+	};
 }
 
 export function createGithubRunnerProvider(
