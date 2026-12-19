@@ -1,0 +1,1678 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "GitHubRestApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer expectations of the Argo CD and Flux pull-flow adapters (src/flow-adapter.ts) driving a pull-request promotion, a direct commit, convergence and rollback. Not provider-verified and not captured traffic. Commit, tree and pull request identifiers are synthetic. test/support/pull-flow-world.ts serves this pact through pactBackedTransport."
+	},
+	"interactions": [
+		{
+			"description": "direct PR flow: read main at sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: read env/prod/kustomization.yaml at sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/kustomization.yaml",
+				"query": "ref=sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2MC45LjAK",
+					"sha": "blob-env/prod/kustomization.yaml"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: create branch hobo/promote/stage-prod/run-run-pr-direct-1 at sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/refs",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod/run-run-pr-direct-1",
+					"sha": "sha-init-0"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod/run-run-pr-direct-1"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: read the tree of sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: write tree tree-new-1 on tree-sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-init-0",
+					"tree": [
+						{
+							"path": "env/prod/kustomization.yaml",
+							"mode": "100644",
+							"type": "blob",
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-1"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: create commit sha-commit-1 on sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-pr-direct-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-freight: sha256:freight-checkout-v240\n",
+					"tree": "tree-new-1",
+					"parents": [
+						"sha-init-0"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: move hobo/promote/stage-prod/run-run-pr-direct-1 to sha-commit-1",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/hobo/promote/stage-prod/run-run-pr-direct-1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: open pull request 1 from hobo/promote/stage-prod/run-run-pr-direct-1",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/pulls",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"title": "Promote sha256:freight-checkout-v240 to prod",
+					"head": "hobo/promote/stage-prod/run-run-pr-direct-1",
+					"base": "main",
+					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-pr-direct-1`\n- Freight digest: `sha256:freight-checkout-v240`\n- Previous revision: `sha-init-0`"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "open",
+					"merged": false,
+					"head": {
+						"ref": "hobo/promote/stage-prod/run-run-pr-direct-1"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: observe pull request 1 from hobo/promote/stage-prod/run-run-pr-direct-1 open",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/pulls/1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "open",
+					"merged": false,
+					"head": {
+						"ref": "hobo/promote/stage-prod/run-run-pr-direct-1"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: observe pull request 1 from hobo/promote/stage-prod/run-run-pr-direct-1 merged as sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/pulls/1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "closed",
+					"merged": true,
+					"head": {
+						"ref": "hobo/promote/stage-prod/run-run-pr-direct-1"
+					},
+					"base": {
+						"ref": "main"
+					},
+					"merge_commit_sha": "sha-merge-2"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: read main at sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-merge-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: read env/prod/kustomization.yaml at sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/kustomization.yaml",
+				"query": "ref=sha-merge-2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2Mi40LjAKICAgIGRpZ2VzdDogInNoYTI1NjpmcmVpZ2h0LWNoZWNrb3V0LXYyNDAiCg==",
+					"sha": "blob-env/prod/kustomization.yaml"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: create branch hobo/rollback/stage-prod/run-run-pr-direct-1 at sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/refs",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/rollback/stage-prod/run-run-pr-direct-1",
+					"sha": "sha-merge-2"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/rollback/stage-prod/run-run-pr-direct-1"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: read the tree of sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-merge-2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-merge-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: write tree tree-new-3 on tree-sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-merge-2",
+					"tree": [
+						{
+							"path": "env/prod/kustomization.yaml",
+							"mode": "100644",
+							"type": "blob",
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v0.9.0\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-3"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: create commit sha-commit-3 on sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: rollback stage prod (camp-prod) to sha-init-0\n\nReason: post-release canary error budget burn\nReverted revision: sha-merge-2\nRestored revision: sha-init-0\n",
+					"tree": "tree-new-3",
+					"parents": [
+						"sha-merge-2"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-3"
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: move hobo/rollback/stage-prod/run-run-pr-direct-1 to sha-commit-3",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/hobo/rollback/stage-prod/run-run-pr-direct-1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-3",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-3"
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: open pull request 2 from hobo/rollback/stage-prod/run-run-pr-direct-1",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/pulls",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"title": "Rollback prod to sha-init-0",
+					"head": "hobo/rollback/stage-prod/run-run-pr-direct-1",
+					"base": "main",
+					"body": "hobo: rollback stage prod (camp-prod) to sha-init-0\n\nReason: post-release canary error budget burn\nReverted revision: sha-merge-2\nRestored revision: sha-init-0\n"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 2,
+					"html_url": "https://github.com/acme/gitops/pull/2",
+					"state": "open",
+					"merged": false,
+					"head": {
+						"ref": "hobo/rollback/stage-prod/run-run-pr-direct-1"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read main at sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read env/dev/kustomization.yaml at sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/dev/kustomization.yaml",
+				"query": "ref=sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2MC45LjAK",
+					"sha": "blob-env/dev/kustomization.yaml"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read the tree of sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: write tree tree-new-1 on tree-sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-init-0",
+					"tree": [
+						{
+							"path": "env/dev/kustomization.yaml",
+							"mode": "100644",
+							"type": "blob",
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-1"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: create commit sha-commit-1 on sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-checkout-v240 to stage dev (camp-dev)\n\nhobo-delivery-run: run-dev-1\nhobo-stage: dev\nhobo-camp: camp-dev\nhobo-freight: sha256:freight-checkout-v240\n",
+					"tree": "tree-new-1",
+					"parents": [
+						"sha-init-0"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: move main to sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read main at sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read env/prod/kustomization.yaml at sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/kustomization.yaml",
+				"query": "ref=sha-commit-1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2MC45LjAK",
+					"sha": "blob-env/prod/kustomization.yaml"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: create branch hobo/promote/stage-prod/run-run-prod-1 at sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/refs",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod/run-run-prod-1",
+					"sha": "sha-commit-1"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod/run-run-prod-1"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: read the tree of sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-commit-1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-commit-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: write tree tree-new-2 on tree-sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-commit-1",
+					"tree": [
+						{
+							"path": "env/prod/kustomization.yaml",
+							"mode": "100644",
+							"type": "blob",
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-2"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: create commit sha-commit-2 on sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-prod-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-freight: sha256:freight-checkout-v240\n",
+					"tree": "tree-new-2",
+					"parents": [
+						"sha-commit-1"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-2"
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: move hobo/promote/stage-prod/run-run-prod-1 to sha-commit-2",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/hobo/promote/stage-prod/run-run-prod-1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-2",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: open pull request 1 from hobo/promote/stage-prod/run-run-prod-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/pulls",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"title": "Promote sha256:freight-checkout-v240 to prod",
+					"head": "hobo/promote/stage-prod/run-run-prod-1",
+					"base": "main",
+					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-prod-1`\n- Freight digest: `sha256:freight-checkout-v240`"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "open",
+					"merged": false,
+					"head": {
+						"ref": "hobo/promote/stage-prod/run-run-prod-1"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: observe pull request 1 from hobo/promote/stage-prod/run-run-prod-1 merged as sha-merge-3",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/pulls/1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "closed",
+					"merged": true,
+					"head": {
+						"ref": "hobo/promote/stage-prod/run-run-prod-1"
+					},
+					"base": {
+						"ref": "main"
+					},
+					"merge_commit_sha": "sha-merge-3"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read main at sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: env/prod/release.json is absent at sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/release.json",
+				"query": "ref=sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: create branch hobo/promote/stage-prod-pr/run-run-closed-pr at sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/refs",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod-pr/run-run-closed-pr",
+					"sha": "sha-init-0"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ref": "refs/heads/hobo/promote/stage-prod-pr/run-run-closed-pr"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read the tree of sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-init-0",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-init-0"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: write tree tree-new-1 on tree-sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-init-0",
+					"tree": [
+						{
+							"path": "env/prod/release.json",
+							"mode": "100644",
+							"type": "blob",
+							"content": "{\"run\":\"run-closed-pr\",\"freight\":\"sha256:freight-bad-2\"}\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-1"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: create commit sha-commit-1 on sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-bad-2 to stage prod-pr (camp-prod-pr)\n\nhobo-delivery-run: run-closed-pr\nhobo-stage: prod-pr\nhobo-camp: camp-prod-pr\nhobo-freight: sha256:freight-bad-2\n",
+					"tree": "tree-new-1",
+					"parents": [
+						"sha-init-0"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: move hobo/promote/stage-prod-pr/run-run-closed-pr to sha-commit-1",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/hobo/promote/stage-prod-pr/run-run-closed-pr",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-1",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-1"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: open pull request 1 from hobo/promote/stage-prod-pr/run-run-closed-pr",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/pulls",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"title": "Promote sha256:freight-bad-2 to prod-pr",
+					"head": "hobo/promote/stage-prod-pr/run-run-closed-pr",
+					"base": "main",
+					"body": "HoBo CD promotion for stage `prod-pr` (camp `camp-prod-pr`).\n\n- Delivery run: `run-closed-pr`\n- Freight digest: `sha256:freight-bad-2`"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "open",
+					"merged": false,
+					"head": {
+						"ref": "hobo/promote/stage-prod-pr/run-run-closed-pr"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: observe pull request 1 from hobo/promote/stage-prod-pr/run-run-closed-pr closed",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/pulls/1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"number": 1,
+					"html_url": "https://github.com/acme/gitops/pull/1",
+					"state": "closed",
+					"merged": false,
+					"head": {
+						"ref": "hobo/promote/stage-prod-pr/run-run-closed-pr"
+					},
+					"base": {
+						"ref": "main"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: write tree tree-new-2 on tree-sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-init-0",
+					"tree": [
+						{
+							"path": "env/prod/release.json",
+							"mode": "100644",
+							"type": "blob",
+							"content": "{\"run\":\"run-good-base\",\"freight\":\"sha256:freight-good-1\"}\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-2"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: create commit sha-commit-2 on sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-good-1 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-good-base\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-freight: sha256:freight-good-1\n",
+					"tree": "tree-new-2",
+					"parents": [
+						"sha-init-0"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-2"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: move main to sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-2",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read main at sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read env/prod/release.json at sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/release.json",
+				"query": "ref=sha-commit-2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "eyJydW4iOiJydW4tZ29vZC1iYXNlIiwiZnJlaWdodCI6InNoYTI1NjpmcmVpZ2h0LWdvb2QtMSJ9Cg==",
+					"sha": "blob-env/prod/release.json"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read the tree of sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-commit-2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-commit-2"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: write tree tree-new-3 on tree-sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-commit-2",
+					"tree": [
+						{
+							"path": "env/prod/release.json",
+							"mode": "100644",
+							"type": "blob",
+							"content": "{\"run\":\"run-degraded-rollback\",\"freight\":\"sha256:freight-bad-2\"}\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-3"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: create commit sha-commit-3 on sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: promote sha256:freight-bad-2 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-degraded-rollback\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-freight: sha256:freight-bad-2\n",
+					"tree": "tree-new-3",
+					"parents": [
+						"sha-commit-2"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-3"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: move main to sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-3",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-3"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read main at sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-3"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read env/prod/release.json at sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/contents/env/prod/release.json",
+				"query": "ref=sha-commit-3",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"encoding": "base64",
+					"content": "eyJydW4iOiJydW4tZGVncmFkZWQtcm9sbGJhY2siLCJmcmVpZ2h0Ijoic2hhMjU2OmZyZWlnaHQtYmFkLTIifQo=",
+					"sha": "blob-env/prod/release.json"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: read the tree of sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/repos/acme/gitops/git/commits/sha-commit-3",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": {
+						"sha": "tree-sha-commit-3"
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: write tree tree-new-4 on tree-sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"base_tree": "tree-sha-commit-3",
+					"tree": [
+						{
+							"path": "env/prod/release.json",
+							"mode": "100644",
+							"type": "blob",
+							"content": "{\"run\":\"run-good-base\",\"freight\":\"sha256:freight-good-1\"}\n"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "tree-new-4"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: create commit sha-commit-4 on sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/repos/acme/gitops/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "hobo: rollback stage prod-direct (camp-prod-direct) to sha-commit-2\n\nReason: pull-convergence-degraded:Argo CD reports the revision Degraded\nReverted revision: sha-commit-3\nRestored revision: sha-commit-2\n",
+					"tree": "tree-new-4",
+					"parents": [
+						"sha-commit-3"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-4"
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: move main to sha-commit-4",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/acme/gitops/git/refs/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer git-tok-test",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "sha-commit-4",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"object": {
+						"sha": "sha-commit-4"
+					}
+				}
+			}
+		}
+	]
+}
