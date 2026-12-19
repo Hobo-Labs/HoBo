@@ -503,6 +503,9 @@ Local deployment operations use an OS-released SQLite lock, so an interrupted
 or killed CLI cannot leave a permanent lock that blocks subsequent launches.
 An application probe returning a server error rejects deployment and closes
 the worker before a receipt or control token is persisted.
+`up` hands the worker its control token on an inherited pipe (file descriptor
+3), written once and closed by both sides; the token is never in the worker's
+environment, so nothing the worker starts inherits it.
 Auth.md credential lifecycle operations serialize local reads, remote key
 changes, and persistence under the same kind of lock; simultaneous rotations or
 deployment associations cannot overwrite newer credential state.
