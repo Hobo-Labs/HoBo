@@ -19,6 +19,7 @@ import {
 	PipelineResultSchema,
 	parsePipeline,
 } from "@hobo/ci-core/execution";
+import { repoPath } from "@hobo/repo-root";
 import {
 	LocalHealthSchema,
 	LocalNativeStatusSchema,
@@ -37,8 +38,9 @@ import {
 } from "./local-preparation.js";
 import { initialLocalState, transitionLocalRun } from "./local-state.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 const WRANGLER = fileURLToPath(
