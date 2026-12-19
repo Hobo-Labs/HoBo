@@ -3429,6 +3429,9 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
