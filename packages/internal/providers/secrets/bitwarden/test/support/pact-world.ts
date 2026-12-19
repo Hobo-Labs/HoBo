@@ -38,12 +38,13 @@ export function loadBitwardenPact(states: readonly string[]): PactDocument {
 	const raw: { interactions: { providerState?: string }[] } = JSON.parse(
 		readFileSync(pactFile, "utf8"),
 	);
-	const interactions = raw.interactions.filter((interaction) =>
-		states.includes(interaction.providerState ?? ""),
+	const document = parsePactDocument(raw, pactFile);
+	const interactions = document.interactions.filter((_, index) =>
+		states.includes(raw.interactions[index]?.providerState ?? ""),
 	);
 	if (interactions.length === 0)
 		throw new Error(`the pact records nothing in ${states.join(", ")}`);
-	return parsePactDocument({ ...raw, interactions }, pactFile);
+	return { ...document, interactions };
 }
 
 class SdkNotFound extends Error {}
