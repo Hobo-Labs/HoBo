@@ -28,8 +28,10 @@
 	"dependencies": {
 		"@hobo/core": "workspace:*"
 	},
-	"description": "HoBo generic OCI distribution registry realizer (oci-registry.image/v1): converges an image or index at a repository by digest plus declared tags on GHCR, Docker Hub, ECR, Artifact Registry, Harbor or Zot over the core ResourceResolver port, with cross-repository mount or verified blob upload, manifest PUT by digest, declared-tag PUT, referrers copy, the WWW-Authenticate bearer token flow and observation-confirmed, digest-preserving convergence (D22).",
 	"devDependencies": {
-		"@hobo/repo-root": "workspace:*"
-	}
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	},
+	"description": "HoBo generic OCI distribution registry realizer (oci-registry.image/v1): converges an image or index at a repository by digest plus declared tags on GHCR, Docker Hub, ECR, Artifact Registry, Harbor or Zot over the core ResourceResolver port, with cross-repository mount or verified blob upload, manifest PUT by digest, declared-tag PUT, referrers copy, the WWW-Authenticate bearer token flow and observation-confirmed, digest-preserving convergence (D22)."
 }

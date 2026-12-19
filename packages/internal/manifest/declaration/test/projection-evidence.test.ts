@@ -1,25 +1,46 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { declaredFields, fieldNames } from "./fixtures/declared-fields.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-
-function read(relativePath: string): string {
-	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
+function read(path: string): string {
+	return readFileSync(path, "utf8");
 }
 
 const REQUIREMENT = read(
-	"packages/internal/manifest/capability/src/requirement.ts",
+	repoPath(
+		import.meta.url,
+		"packages/internal/manifest/capability/src/requirement.ts",
+	),
 );
-const CANDIDATE = read("packages/internal/manifest/request/src/candidate.ts");
-const SELECTION = read("packages/internal/manifest/profiles/src/selection.ts");
-const PLAN_TYPES = read("packages/internal/manifest/plan/src/index.ts");
+const CANDIDATE = read(
+	repoPath(
+		import.meta.url,
+		"packages/internal/manifest/request/src/candidate.ts",
+	),
+);
+const SELECTION = read(
+	repoPath(
+		import.meta.url,
+		"packages/internal/manifest/profiles/src/selection.ts",
+	),
+);
+const PLAN_TYPES = read(
+	repoPath(import.meta.url, "packages/internal/manifest/plan/src/index.ts"),
+);
 const PLACEMENT = read(
-	"packages/internal/core/control-plane/src/planner/placement.ts",
+	repoPath(
+		import.meta.url,
+		"packages/internal/core/control-plane/src/planner/placement.ts",
+	),
 );
-const OWN_SOURCE = read("packages/internal/manifest/declaration/src/index.ts");
+const OWN_SOURCE = read(
+	repoPath(
+		import.meta.url,
+		"packages/internal/manifest/declaration/src/index.ts",
+	),
+);
 
 describe("ResourceIntent against the capability requirement", () => {
 	it("shares not one field name with CapabilityRequirement", () => {
@@ -103,7 +124,10 @@ describe("what a projection would still have to carry", () => {
 		// SAFETY: this is the repository-owned hello-bindle manifest fixture.
 		const manifest = JSON.parse(
 			read(
-				"packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+				repoPath(
+					import.meta.url,
+					"packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+				),
 			),
 			// SAFETY: this fixture is the repository-owned manifest shape under test.
 		) as { resources: Record<string, { bind?: string[] }> };

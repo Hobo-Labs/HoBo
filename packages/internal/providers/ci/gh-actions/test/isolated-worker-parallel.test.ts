@@ -261,7 +261,7 @@ describe("cli docker driver parallel helpers", () => {
 			),
 		).resolves.toEqual({ exitCode: 0 });
 		expect(readFileSync(log, "utf8").trim()).toBe(
-			"run --rm --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit=4096 --read-only --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --mount=type=volume,target=/opt/actions-runner --mount=type=volume,target=/home/runner --network none --user 1000:1000 hobo-ci-deps:local sh -c test -w /opt/actions-runner/_hobo_work",
+			"run --rm --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit=4096 --read-only --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --mount=type=volume,target=/opt/actions-runner --mount=type=volume,target=/home/runner --network none --user=1000:1000 -- hobo-ci-deps:local sh -c test -w /opt/actions-runner/_hobo_work",
 		);
 	});
 
@@ -283,8 +283,8 @@ describe("cli docker driver parallel helpers", () => {
 		await driver.rename?.("c1", "hobo-y");
 		const lines = readFileSync(log, "utf8").trim().split("\n");
 		expect(lines[0]).toContain("-v /srv/pnpm-store:/pnpm-store");
-		expect(lines[1]).toBe("exec -d c1 sh -c true");
-		expect(lines[2]).toBe("rename c1 hobo-y");
+		expect(lines[1]).toBe("exec -d -- c1 sh -c true");
+		expect(lines[2]).toBe("rename -- c1 hobo-y");
 	});
 
 	it("gives job containers an init so docker stop does not wait out its timeout", async () => {
@@ -323,7 +323,7 @@ describe("cli docker driver parallel helpers", () => {
 		});
 		const argv = readFileSync(log, "utf8").trim();
 		expect(argv).toContain("--memory 3072m --memory-swap 3072m");
-		expect(argv).toContain("-e HOBO_CI_JOB_MEMORY_MB=3072");
+		expect(argv).toContain("--env=HOBO_CI_JOB_MEMORY_MB=3072");
 	});
 
 	it("passes ranked CPU and IO weights to create and warm-container updates", async () => {
@@ -347,7 +347,7 @@ describe("cli docker driver parallel helpers", () => {
 		});
 		const lines = readFileSync(log, "utf8").trim().split("\n");
 		expect(lines[0]).toContain("--cpu-shares 8192 --blkio-weight 800");
-		expect(lines[1]).toBe("update --cpu-shares 512 --blkio-weight 200 c1");
+		expect(lines[1]).toBe("update --cpu-shares 512 --blkio-weight 200 -- c1");
 	});
 
 	it("falls back to CPU-only weights once the engine rejects block IO weights", async () => {
@@ -386,7 +386,7 @@ describe("cli docker driver parallel helpers", () => {
 			expect(lines[0]).toContain("--blkio-weight 800");
 			expect(lines.slice(1).join("\n")).not.toContain("--blkio-weight");
 			expect(lines[1]).toContain("--cpu-shares 8192");
-			expect(lines[3]).toBe("update --cpu-shares 512 c1");
+			expect(lines[3]).toBe("update --cpu-shares 512 -- c1");
 			expect(logEvent).toHaveBeenCalledOnce();
 			expect(logEvent).toHaveBeenCalledWith(
 				"hobo_ci_blkio_weight_unsupported",
@@ -548,10 +548,9 @@ describe("cli docker driver parallel helpers", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-docker-"));
 		try {
 			const bin = join(dir, "docker");
-			// Fake docker: `exec <id> test -e <path>`; container "gone" fails like docker (125).
 			writeFileSync(
 				bin,
-				`#!/bin/sh\n[ "$2" = gone ] && exit 125\nshift 2\n[ "$1" = test ] && [ "$2" = -e ] && [ "$#" -eq 3 ] || exit 2\n[ -e "$3" ]\n`,
+				`#!/bin/sh\n[ "$2" = -- ] || exit 2\n[ "$3" = gone ] && exit 125\nshift 3\n[ "$1" = test ] && [ "$2" = -e ] && [ "$#" -eq 3 ] || exit 2\n[ -e "$3" ]\n`,
 			);
 			chmodSync(bin, 0o755);
 			const driver = createCliDockerDriver({ binary: bin, env: {} });

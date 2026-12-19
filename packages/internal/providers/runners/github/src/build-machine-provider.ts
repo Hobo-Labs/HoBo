@@ -91,7 +91,10 @@ export function createGithubBuildMachineProvider(
 					`runner-github: build run ${run.id} concluded ${run.conclusion ?? "unknown"} — no image published`,
 				);
 			}
-			const digest = await options.client.latestContainerDigest(imageName);
+			const digest = await options.client.containerDigestForRun(
+				imageName,
+				dispatched,
+			);
 			creditBudget.remainingUnits -= estimatedUnits;
 			return {
 				mediaType: OCI_IMAGE_MANIFEST_MEDIA_TYPE,

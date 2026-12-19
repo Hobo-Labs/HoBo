@@ -1,5 +1,6 @@
 import type { DurableEventStore, JsonValue, PrincipalRef } from "@hobo/core";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -406,7 +407,7 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			if (
 				!current ||
 				digestOf(current) !== digestOf(subject) ||
-				ctx.now() >= subject.expiresAt
+				compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
 			)
 				return refuseProposal("STALE_PLAN");
 			if (ctx.signal?.aborted) return refuseProposal("REVOKED");
@@ -589,7 +590,10 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		if (reason) return denied(reason);
 		const issueBeforeClaim = await checkProposal(request, subject, ctx);
 		if (issueBeforeClaim) return denied(issueBeforeClaim);
-		if (ctx.signal?.aborted || ctx.now() >= subject.expiresAt)
+		if (
+			ctx.signal?.aborted ||
+			compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
+		)
 			return denied("REVOKED");
 		const operationId = releaseOperationId({
 			plan: subject,

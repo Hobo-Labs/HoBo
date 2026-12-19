@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import { sha256Digest } from "../../artifacts/digest.js";
 import { canonicalJson } from "../../freight/canonical.js";
 import { stringAt } from "../../freight/json.js";
@@ -139,7 +140,7 @@ export async function hostedRecovery(
 			!sample ||
 			sample.originDrift ||
 			sample.startedAt <= 0 ||
-			sample.startedAt > ctx.now() ||
+			compareInstants(instant(sample.startedAt), instant(ctx.now())) > 0 ||
 			(sample.status !== "READY" &&
 				(prior || sample.status !== "HEALTH_BREACH"))
 		)

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,8 @@ import {
 	resolveTrafficRouting,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { cueBinary } from "@hobo/repo-root";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	compareIntegrity,
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
@@ -27,7 +28,10 @@ import {
 	registryWorld,
 	request,
 	TARBALL,
+	verifyRegistryWorldsHonouredPact,
 } from "./support/world.js";
+
+afterEach(verifyRegistryWorldsHonouredPact);
 
 function tarOf(entries: [string, string][], pax = false): Uint8Array {
 	const blocks: Buffer[] = [];
@@ -136,19 +140,13 @@ describe("npm traffic routing profile", () => {
 	});
 });
 
-const CUE_BIN =
-	process.env.HOBO_CUE_BIN ??
-	fileURLToPath(
-		new URL("../../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
-	);
-
 function cueVet(definition: string, value: JsonValue | undefined): void {
 	const directory = mkdtempSync(join(tmpdir(), "provider-npm-cue-"));
 	try {
 		const file = join(directory, "document.json");
 		writeFileSync(file, JSON.stringify(value));
 		execFileSync(
-			CUE_BIN,
+			cueBinary(),
 			[
 				"vet",
 				fileURLToPath(
@@ -165,32 +163,29 @@ function cueVet(definition: string, value: JsonValue | undefined): void {
 	}
 }
 
-describe.skipIf(!existsSync(CUE_BIN))(
-	"npm data models vet real records (skipped: no cue binary; set HOBO_CUE_BIN)",
-	() => {
-		it("vets the desired state and the observed outputs of a real reconcile", async () => {
-			const world = registryWorld();
-			const outcome = await npmResolverRegistry(options(memoryStore(TARBALL)))
-				.get(NPM_PACKAGE_VERSION_PRODUCT_ID)
-				?.reconcile(request(), world.transport);
-			cueVet("#NpmPackageVersionDesired", request().desired);
-			cueVet("#NpmPackageVersionOutputs", outcome?.outputs);
-			expect(() =>
-				cueVet("#NpmPackageVersionDesired", {
-					...request().desired,
-					distTag: "v2",
-				}),
-			).toThrow();
-			expect(() =>
-				cueVet("#NpmPackageVersionOutputs", {
-					...outcome?.outputs,
-					ready: true,
-					lifecycleStatus: "pending",
-				}),
-			).toThrow();
-		});
-	},
-);
+describe("npm data models vet real records", () => {
+	it("vets the desired state and the observed outputs of a real reconcile", async () => {
+		const world = registryWorld();
+		const outcome = await npmResolverRegistry(options(memoryStore(TARBALL)))
+			.get(NPM_PACKAGE_VERSION_PRODUCT_ID)
+			?.reconcile(request(), world.transport);
+		cueVet("#NpmPackageVersionDesired", request().desired);
+		cueVet("#NpmPackageVersionOutputs", outcome?.outputs);
+		expect(() =>
+			cueVet("#NpmPackageVersionDesired", {
+				...request().desired,
+				distTag: "v2",
+			}),
+		).toThrow();
+		expect(() =>
+			cueVet("#NpmPackageVersionOutputs", {
+				...outcome?.outputs,
+				ready: true,
+				lifecycleStatus: "pending",
+			}),
+		).toThrow();
+	});
+});
 
 const live = {
 	registry: process.env.HOBO_NPM_LIVE_REGISTRY,
