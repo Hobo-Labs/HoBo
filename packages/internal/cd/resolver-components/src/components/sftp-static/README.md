@@ -11,7 +11,8 @@ shell-script escape hatch.
 - **Bridge API:** `GET|PUT|DELETE /v1/files/<path>` (`x-hobo-sha256`,
   `x-hobo-file-mode`), `GET /v1/files?prefix=/` (JSON list), `GET /v1/health`.
 - **Desired:** `remotePath` (absolute, no `..`), `content`, `digest`, optional
-  `mode` (octal, default `0644`).
+  `mode` (octal, default `0644`). Reconcile refuses when `digest` is not the
+  sha256 of `content`.
 - **Observe:** `mode`, `sha256`; retained: `mtime`.
 - **Manifest:** `sftpStaticManifest({ host, port, localAddresses })`.
 

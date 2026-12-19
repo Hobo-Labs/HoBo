@@ -72,7 +72,14 @@ describe("Privileged Access Gateway (full secretless)", () => {
 			expect(verified.claims.env).toBe("production");
 		}
 
-		const renewed = await gw.renewSession(session.sessionId, 600);
+		const renewed = await gw.renewSession(session.sessionId, {
+			subject: "user:alice",
+			elevatedToken: elevated.token,
+			ttlSeconds: 600,
+		});
+		expect(Date.parse(renewed.expiresAt) - Date.now()).toBeLessThanOrEqual(
+			300_000,
+		);
 		expect(renewed.sessionId).toBe(session.sessionId);
 		expect(gw.listSessions()).toHaveLength(1);
 
@@ -172,6 +179,14 @@ describe("Privileged Access Gateway (full secretless)", () => {
 		});
 		expect(session.credentialRef).toContain("remote=");
 		expect(calls.some((c) => c.method === "POST")).toBe(true);
+		const renewed = await gw.renewSession(session.sessionId, {
+			subject: "user:alice",
+			elevatedToken: elevated.token,
+		});
+		expect(renewed.sessionToken.split("~").slice(1)).toEqual(
+			session.sessionToken.split("~").slice(1),
+		);
+		expect(renewed.sessionToken).toContain("~remote:");
 		await gw.endSession(session.sessionId);
 		expect(calls.some((c) => c.method === "DELETE")).toBe(true);
 		await gw.stop();
