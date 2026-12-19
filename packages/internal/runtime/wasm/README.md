@@ -59,6 +59,11 @@ plugin is installed and otherwise `@hobo/cli`'s own `@bytecodealliance/jco`
 dependency, and reports which (`source: "plugin" | "package"`). Release images
 that leave the toolchain out read it from the plugin directory.
 
+The vendored `wit/wasi-http` interface is read from this package's own
+`wit/` directory, next to `dist/` or `src/`. Tests that need repository files
+outside the package, such as `examples/hello-bindle`, reach them through
+`repoPath` from `@hobo/repo-root`.
+
 ## Architecture rules
 
 Parse, don't validate: WIT/component inputs cross one parser boundary at the
