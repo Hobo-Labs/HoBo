@@ -569,7 +569,8 @@ function maskSpans(
 	const units = text.split("");
 	const mask = (spans: readonly Span[]): void => {
 		for (const [from, to] of spans)
-			for (let at = from; at < to; at++) units[at] = "x";
+			for (let position = from; position < to; position++)
+				units[position] = "x";
 	};
 	mask(others);
 	mask(keys);
@@ -579,7 +580,8 @@ function maskSpans(
 			for (const found of text.matchAll(token)) {
 				const end = found.index + found[0].length;
 				if (inLine(end, found.index)) continue;
-				for (let at = found.index; at < end; at++) units[at] = text.charAt(at);
+				for (let position = found.index; position < end; position++)
+					units[position] = text.charAt(position);
 			}
 	}
 	return units.join("");

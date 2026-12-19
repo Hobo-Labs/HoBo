@@ -8,7 +8,9 @@ a command parser or a deployment provider.
 
 Use `runCodegen({ projectRoot, check: false })` to write generated artifacts.
 With `check: true`, the same engine compares the current tree with its expected
-output and raises `HOBO_CODEGEN_DRIFT` on a mismatch. The build freshness gate
+output and raises `HOBO_CODEGEN_DRIFT` on a mismatch. Contract examples merged
+from schema variants keep only own keys, so an inherited name such as
+`constructor` is never read into an example. The build freshness gate
 and stub command can also select the engine directly. Writes and checks both
 refuse two artifacts with one normalized path (`HOBO_CODEGEN_UNSAFE_PATH`), and
 declaration emit refuses two program sources with different text at one

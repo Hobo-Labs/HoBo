@@ -16,12 +16,7 @@ import {
 	TrajectorySchema,
 } from "../_generated/training_engine_pb.js";
 import { CoreParseError } from "../errors.js";
-import {
-	cloneAsJson,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-} from "../json.js";
+import { cloneAsJson, isJsonObject, isJsonString } from "../json.js";
 import { deepFreeze } from "../parse-utils.js";
 
 // The hobo:training-engine port (ADR-0025 / ADR-0125). Record shapes are the
@@ -480,10 +475,8 @@ function sortKeys(value: JsonValue | undefined): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (!isJsonObject(value)) return value;
 	return Object.fromEntries(
-		// SAFETY: assertion required at this I/O or test boundary.
-		Object.keys(value as JsonObject)
-			.sort()
-			// SAFETY: assertion required at this I/O or test boundary.
-			.map((key) => [key, sortKeys((value as JsonObject)[key])]),
+		Object.entries(value)
+			.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+			.map(([key, entry]) => [key, sortKeys(entry)]),
 	);
 }
