@@ -423,6 +423,24 @@ describe("reply data", () => {
 		expect(kept?.kind === "fields" && kept.entries.length).toBe(1);
 	});
 
+	it("lists a record's own values before its nested records", () => {
+		const node = replyData({
+			identity: { trailId: "platform.identity.continuous" },
+			fidelity: "simulated",
+			app: { id: "app.checkout.migrate" },
+			headers: [],
+			observeOnly: true,
+		});
+		if (node?.kind !== "fields") throw new Error("expected fields");
+		expect(node.entries.map((entry) => entry.key)).toEqual([
+			"fidelity",
+			"headers",
+			"observeOnly",
+			"identity",
+			"app",
+		]);
+	});
+
 	it("shows nothing when only the echoed command remains", () => {
 		expect(replyData({ command: "doctor" })).toBeUndefined();
 		expect(replyData(undefined)).toBeUndefined();
