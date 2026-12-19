@@ -291,16 +291,14 @@ describe("containing the resolved root", () => {
 		);
 	});
 
-	it("accepts a sibling whose name starts with the repo root", () => {
-		// Pinning behaviour that surprised me, and that is worth knowing: the
-		// check is a string prefix, so `/repo-evil` passes it because it starts
-		// with `/repo`. A traversal to a genuine sibling directory is therefore
-		// not caught.
-		//
-		// Comparing against `resolve(repoRoot) + sep` would close it. That is a
-		// one-line change, but it tightens a security boundary rather than fixing
-		// an obvious defect, so it is recorded here instead of made silently.
-		expect(resolveConvexRoot("/repo", "../repo-evil")).toBe("/repo-evil");
+	it("refuses a sibling whose name starts with the repo root", () => {
+		expect(() => resolveConvexRoot("/repo", "../repo-evil")).toThrow(
+			/escapes repo/u,
+		);
+	});
+
+	it("accepts the repo root itself", () => {
+		expect(resolveConvexRoot("/repo", ".")).toBe("/repo");
 	});
 });
 

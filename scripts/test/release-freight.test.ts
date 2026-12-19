@@ -1206,6 +1206,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	// others restore that build, bound to its digest and revision.
 	const consumers = {
 		"release-publish": "push-release-ghcr-images.mts",
+		"release-publish-cli": "push-release-ghcr-images.mts",
 		"release-npm": "publish-npm-sdk.mts",
 		"release-tag": "promote-stable",
 		"release-github": "promote-stable",
@@ -1267,21 +1268,24 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 				.images.map(({ id }) => id)
 				.sort(),
 		);
-		for (const [producer, inspect, id] of [
+		for (const [producer, inspect, id, publisher] of [
 			[
 				"release-oci-build-tag",
 				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
 				"${{ matrix.image_id }}",
+				"release-publish",
 			],
 			[
 				"release-oci-build-cli",
 				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
 				"hobo-cli",
+				"release-publish-cli",
 			],
 			[
-				"release-oci-build-mcp",
+				"release-oci-build-cli",
 				"verify-release-oci-image.mts hobo-mcp",
 				"hobo-mcp",
+				"release-publish-cli",
 			],
 		] as const) {
 			const block = job(producer);
@@ -1303,7 +1307,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 				`release-oci-handoff.mts ${id}`,
 				"Upload verified OCI layout",
 			);
-			expect(relayed("release-publish")).toContain(
+			expect(relayed(publisher)).toContain(
 				`needs.${producer}.result == 'success'`,
 			);
 		}
@@ -1392,7 +1396,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		for (const name of [
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
+			"release-qualify",
 		] as const) {
 			expect(job(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 			expect(relayed(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
@@ -1400,7 +1404,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		for (const name of [
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
+			"release-qualify",
 			"release-github",
 		] as const) {
 			expect(relayed(name)).toMatch(dashboardLinux);
@@ -1408,7 +1412,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		}
 		for (const name of [
 			"release-publish",
-			"release-attest",
+			"release-publish-cli",
 			"release-service-images",
 			"release-tag",
 		] as const) {

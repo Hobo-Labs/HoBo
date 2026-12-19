@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 The repository-wide rules at the start of [AGENTS.md](AGENTS.md) apply to Claude
 and every plugin or skill. Preserve training input comments.
 Track outstanding work in HoBo Linear. Keep planning and design documents
@@ -19,12 +21,11 @@ See the Bindles and Yards section of `AGENTS.md`.
 The repo-local **sdlc** skill coordinates implementation and review under the repository-wide rules; **`/sdlc --finish`** lands the session (commit, merge `origin/main` in, one PR per workstream, squash-merge bottom up; see the skill's `--finish` section). Each workstream is one small, independently testable change to at most one workspace package. Use the **gh-stack** skill for every cross-package feature. Give each package layer its own PR against the layer below it. Follow [One package per PR](CONTRIBUTING.md#one-package-per-pr).
 This repo is wired with the agent tools listed in the docs/development/agent-tooling.md table for Claude Code, Cursor, and Codex (Superpowers also targets GitHub Copilot CLI) — see **[`AGENTS.md`](AGENTS.md)** for the full table and **[`docs/development/agent-tooling.md`](docs/development/agent-tooling.md)** for setup/keys/risks. Quick map:
 - **superpowers** (`obra/Superpowers`) — plugin: code-review, TDD, and debugging workflows; store planning and design documents externally; enabled repo-wide via `.claude/settings.json`; loads at session start.
-- **mattpocock/skills** — engineering disciplines incl. **`grill-with-docs`** (design interviews without creating ADRs), `domain-modeling`, `codebase-design`, `tdd`; one-time `/setup-matt-pocock-skills` to configure.
-- **caveman** — terse-output compression (active by default; `/caveman` to adjust).
+- **mattpocock/skills** — engineering disciplines incl. **`grilling`** (design interviews without creating ADRs), `domain-modeling`, `codebase-design`, `tdd`; checked in, no setup.
 - **impeccable** (`pbakaus/impeccable`) — design skill (23 commands: `/impeccable shape|critique|audit|polish`, dials like `bolder`/`quieter`). **Always-on for UI/TUI/dashboard work** — do not wait to be asked (see **AGENTS.md “Visual quality”**). `PRODUCT.md` holds product truth; visual tokens and components live in source. Do not run commands that write design documents into the repository. Its daily phone-home (from `scripts/context.mjs` run as a command — the hook does **not** fetch) is disabled by `IMPECCABLE_NO_UPDATE_CHECK=1` in `.claude/settings.json`, which covers Claude Code sessions; the config-file opt-out is cwd-relative and misses subdirectories; it installs a per-edit hook for Codex/Cursor/Copilot only.
 - **Higgsfield MCP** — official hosted image/video generation (`mcp__higgsfield__*`); account OAuth, no key in-repo, needs human approval before use.
 - **ponytail** — minimalist-solution skill (YAGNI/stdlib-first); `/ponytail`, `/ponytail-review`, `/ponytail-audit` (invocation-based, no keys).
-- **headroom** — MCP server compressing context fed to the model (`mcp__headroom__*`).
+- **headroom** and **Serena** — opt-in MCP servers, not in the committed configs (see AGENTS.md “MCP wiring”).
 - **gbrain** — MCP server for knowledge-graph memory (needs `gbrain init` + an embedding key; **sends content to that provider**).
 
 Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
@@ -32,7 +33,7 @@ Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/se
 **Dev environment:** provision pinned Node, pnpm, cue, and turbo with [`mise.toml`](mise.toml) (`bash scripts/dev/bootstrap.sh --project-only` or `mise install`). Cloud agents without a custom image should run `bash scripts/dev/bootstrap.sh` first so dotfiles + mise stay current; see [`docs/development/mise.md`](docs/development/mise.md).
 
 ## Working norms
-- **Boy Scout every file you touch.** Fix every problem you find while working (failing tests, guard false positives, stale docs, environment mismatches the code can handle) in the same branch, with a test and validation; never just report it to the owner or weaken a check. See the rule at the start of `AGENTS.md`.
+- **Boy Scout every file you touch.** Fix every problem you find while working (failing tests, guard false positives, stale docs, environment mismatches the code can handle) with a test and validation: in the same branch when it lies in the package you're already changing, otherwise in its own PR, so each PR stays one package; never just report it to the owner or weaken a check. See the rule at the start of `AGENTS.md`.
 - **Agents never store secrets.** No secret or store-configuration env vars, Actions secrets or variables, `.env` or key files, or own credential stores; credentials are `owner://<NAME>` entries in the owner's HoBo store session. See the rule at the start of `AGENTS.md`; `secrets:guard` and the pre-tool hooks enforce it.
 - **Keep plans, roadmaps, and design documents outside the repository.** Preserve them in HoBo Linear or another authorized external tool. See the rules at the start of `AGENTS.md`.
 - Keep user and operator documentation aligned with behavior in `packages/`; `docs:freshness` checks code changes alongside documentation changes.

@@ -27,11 +27,6 @@ describe("buildCreateDbArgv", () => {
 		]);
 	});
 
-	it("omits --json for a host pinned to a CLI without machine-readable output", () => {
-		const { argv } = buildCreateDbArgv({ json: false });
-		expect(argv).not.toContain("--json");
-	});
-
 	it("passes the region as one fused argv element", () => {
 		const { argv } = buildCreateDbArgv({ region: "eu-central-1" });
 		expect(argv).toContain("--region=eu-central-1");

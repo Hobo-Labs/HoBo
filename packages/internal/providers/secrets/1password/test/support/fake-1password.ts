@@ -23,7 +23,9 @@ class NotFound extends Error {}
 
 export function createFake1Password(vaultId: string) {
 	const items = new Map<string, OnePasswordItem>();
+	const created = new Map<string, string>();
 	const calls: string[] = [];
+	let clock = Date.parse("2026-11-12T00:00:00.000Z");
 	let next = 0;
 	const id = (): string => {
 		let candidate = "";
@@ -41,6 +43,7 @@ export function createFake1Password(vaultId: string) {
 						id: itemId,
 						title,
 						vaultId: vault,
+						createdAt: created.get(itemId),
 					}));
 			},
 			async get(vault, itemId) {
@@ -61,7 +64,17 @@ export function createFake1Password(vaultId: string) {
 					version: 1,
 				};
 				items.set(item.id, item);
+				clock += 1000;
+				created.set(item.id, new Date(clock).toISOString());
 				return structuredClone(item);
+			},
+			async delete(vault, itemId) {
+				calls.push("items.delete");
+				const item = items.get(itemId);
+				if (!item || item.vaultId !== vault)
+					throw new NotFound("item not found");
+				items.delete(itemId);
+				created.delete(itemId);
 			},
 			async put(item) {
 				calls.push("items.put");
@@ -81,8 +94,9 @@ export function createFake1Password(vaultId: string) {
 		client,
 		calls,
 		items,
-		seed(item: OnePasswordItem) {
+		seed(item: OnePasswordItem, createdAt?: string) {
 			items.set(item.id, structuredClone(item));
+			if (createdAt !== undefined) created.set(item.id, createdAt);
 		},
 		async handle(request: FakeRequest): Promise<FakeResponse> {
 			// The pact's request bodies are the SDK calls' arguments, as JSON.
