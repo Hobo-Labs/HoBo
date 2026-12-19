@@ -297,16 +297,3 @@ export function optionalMember<TValue, T extends string>(
 		? undefined
 		: requireMember(value, caseId, field, allowed);
 }
-
-export function requireTextArray<T>(
-	value: T,
-	caseId: string,
-	field: string,
-): readonly string[] {
-	if (!Array.isArray(value)) {
-		throw new AnonymousConformanceError(caseId, `${field} must be an array`);
-	}
-	return value.map((entry, index) =>
-		requireText(entry, caseId, `${field}[${index}]`),
-	);
-}

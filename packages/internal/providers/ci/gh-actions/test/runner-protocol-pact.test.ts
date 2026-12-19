@@ -1,8 +1,9 @@
 import { Buffer } from "node:buffer";
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { RelayJobAnswerSchema } from "@hobo/ci-core";
+import { verifyJws } from "@hobo/fleet-core/keys";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { GithubRunnerServiceClient } from "../src/runner-protocol/client.js";
@@ -93,16 +94,13 @@ it("executes every interaction of the GitHub runner service pact in order", asyn
 			expect(form.get("client_assertion_type")).toBe(
 				pactForm.get("client_assertion_type"),
 			);
-			const [header, payload, signature] = (
-				form.get("client_assertion") ?? ""
-			).split(".");
+			const [header, payload] = (form.get("client_assertion") ?? "").split(".");
 			expect(
-				verify(
-					"sha256",
-					Buffer.from(`${header}.${payload}`),
-					signer,
-					Buffer.from(signature ?? "", "base64url"),
-				),
+				verifyJws(
+					form.get("client_assertion") ?? "",
+					{ keys: [{ ...signer.export({ format: "jwk" }) }] },
+					{ algorithms: ["RS256"] },
+				).ok,
 			).toBe(true);
 			expect(
 				JSON.parse(Buffer.from(header ?? "", "base64url").toString()),
