@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	PathEscapeError,
 	resolveInside,
@@ -142,41 +143,48 @@ const mime = new Map(
 	}),
 );
 
-createServer(async (req, res) => {
-	res.setHeader("Referrer-Policy", "no-referrer");
-	res.setHeader("X-Content-Type-Options", "nosniff");
-	res.setHeader("X-Frame-Options", "DENY");
-	try {
-		if (req.headers.host !== trusted.host) return stop(res, 403);
-		const url = new URL(req.url ?? "/", origin);
-		if (url.origin !== origin) return stop(res, 403);
-		if (url.pathname.startsWith("/api/live/")) return await api(req, res, url);
-		if (req.method !== "GET" && req.method !== "HEAD") return stop(res, 405);
-		if (url.pathname === "/") {
-			res.writeHead(302, { location: "/HoBo/examples/" });
-			res.end();
-			return;
-		}
-		if (!url.pathname.startsWith("/HoBo/")) return stop(res, 404);
-		let file = servedFile(decodeURIComponent(url.pathname.slice(6)));
-		if (file === undefined || !existsSync(file)) return stop(res, 404);
-		if (statSync(file).isDirectory()) file = resolve(file, "index.html");
-		if (!existsSync(file)) return stop(res, 404);
-		res.writeHead(200, {
-			"Content-Type": mime.get(extname(file)) ?? "application/octet-stream",
-		});
-		if (file === resolve(root, "examples/index.html")) {
-			res.end(
-				readFileSync(file, "utf8").replace(
-					"data-guide ",
-					"data-guide data-companion ",
-				),
-			);
-		} else res.end(readFileSync(file));
-	} catch {
-		if (!res.headersSent) stop(res, 500);
-		else res.end();
-	}
-}).listen(port, "127.0.0.1", () =>
+createServer(
+	guardLoopbackRequests(
+		async (req, res) => {
+			res.setHeader("Referrer-Policy", "no-referrer");
+			res.setHeader("X-Content-Type-Options", "nosniff");
+			res.setHeader("X-Frame-Options", "DENY");
+			try {
+				if (req.headers.host !== trusted.host) return stop(res, 403);
+				const url = new URL(req.url ?? "/", origin);
+				if (url.origin !== origin) return stop(res, 403);
+				if (url.pathname.startsWith("/api/live/"))
+					return await api(req, res, url);
+				if (req.method !== "GET" && req.method !== "HEAD")
+					return stop(res, 405);
+				if (url.pathname === "/") {
+					res.writeHead(302, { location: "/HoBo/examples/" });
+					res.end();
+					return;
+				}
+				if (!url.pathname.startsWith("/HoBo/")) return stop(res, 404);
+				let file = servedFile(decodeURIComponent(url.pathname.slice(6)));
+				if (file === undefined || !existsSync(file)) return stop(res, 404);
+				if (statSync(file).isDirectory()) file = resolve(file, "index.html");
+				if (!existsSync(file)) return stop(res, 404);
+				res.writeHead(200, {
+					"Content-Type": mime.get(extname(file)) ?? "application/octet-stream",
+				});
+				if (file === resolve(root, "examples/index.html")) {
+					res.end(
+						readFileSync(file, "utf8").replace(
+							"data-guide ",
+							"data-guide data-companion ",
+						),
+					);
+				} else res.end(readFileSync(file));
+			} catch {
+				if (!res.headersSent) stop(res, 500);
+				else res.end();
+			}
+		},
+		trusted.protocol === "https:" ? () => origin : undefined,
+	),
+).listen(port, "127.0.0.1", () =>
 	console.log("HoBo live examples at " + origin + "/HoBo/examples/"),
 );
