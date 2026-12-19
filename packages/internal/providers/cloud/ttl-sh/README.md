@@ -258,6 +258,9 @@ on a 5xx or a reset socket may or may not have landed, and calling that
 "failed" would let a caller mint a second lease for content that is already
 there. It is reported as ambiguous and resolved by re-pushing the same digest —
 which, because the ledger is keyed on the digest, adopts rather than duplicates.
+`createInMemoryPushLedger(seed)` refuses a seed with two records for one pull
+reference by throwing `DuplicateKeyConflict` (`@hobo/core`) instead of keeping
+the last.
 
 ## Usage
 

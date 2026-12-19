@@ -151,6 +151,107 @@
 					}
 				}
 			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Check action tools against their own list, not the widget sources",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"dashboard": {
+							"title": "Release control",
+							"widgets": [
+								{
+									"id": "releases",
+									"kind": "table",
+									"title": "Deployments",
+									"source": "monitoring-releases"
+								}
+							],
+							"actions": [
+								{
+									"id": "check-drift",
+									"tool": "drift",
+									"title": "Check drift",
+									"summary": "Compare the deployed Bindle with its declared state."
+								}
+							]
+						},
+						"servedTools": [
+							"monitoring-releases"
+						],
+						"actionTools": [
+							"drift",
+							"doctor"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"ok": true
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Refuse a widget source that is only an action tool",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"dashboard": {
+							"title": "Release control",
+							"widgets": [
+								{
+									"id": "releases",
+									"kind": "table",
+									"title": "Deployments",
+									"source": "monitoring-releases"
+								}
+							],
+							"actions": [
+								{
+									"id": "check-drift",
+									"tool": "drift",
+									"title": "Check drift",
+									"summary": "Compare the deployed Bindle with its declared state."
+								}
+							]
+						},
+						"servedTools": [
+							"monitoring-health"
+						],
+						"actionTools": [
+							"drift",
+							"monitoring-releases"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"ok": false,
+							"unavailable": [
+								"monitoring-releases"
+							]
+						}
+					}
+				}
+			]
 		}
 	]
 }

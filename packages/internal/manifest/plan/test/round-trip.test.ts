@@ -75,9 +75,9 @@ function independentCanonicalJson(value: JsonValue): string {
 	const sort = (v: JsonValue): JsonValue => {
 		if (Array.isArray(v)) return v.map(sort);
 		if (v !== null && objectTag.call(v) === "[object Object]") {
-			const out: MutableJsonObject = {};
+			const out: MutableJsonObject = Object.create(null);
 			for (const key of Object.keys(v).sort()) {
-				const entry = v[key];
+				const entry = Object.hasOwn(v, key) ? v[key] : undefined;
 				if (entry === undefined) continue;
 				out[key] = sort(entry);
 			}

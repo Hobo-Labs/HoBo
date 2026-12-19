@@ -4,13 +4,15 @@ import type { ProviderAnnotation } from "./types.js";
 function envAnnotation(
 	config: Readonly<Record<string, string | number | boolean>>,
 ): ProviderAnnotation {
-	const frozen: Record<string, string | number | boolean> = {};
+	const entries: [string, string | number | boolean][] = [];
 	for (const [key, value] of Object.entries(config)) {
 		if (key.length === 0) {
 			throw new TypeError("env() keys must be non-empty strings");
 		}
-		frozen[key] = value;
+		entries.push([key, value]);
 	}
+	const frozen: Record<string, string | number | boolean> =
+		Object.fromEntries(entries);
 	return Object.freeze({
 		provider: "hobo",
 		option: "env",

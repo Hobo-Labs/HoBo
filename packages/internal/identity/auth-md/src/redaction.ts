@@ -178,13 +178,12 @@ export function redactDeep(
 		return redactDeep({ name: value.name, message: value.message }, seen);
 	}
 
-	const output: Record<string, unknown> = {};
-	for (const [key, entry] of Object.entries(value)) {
-		output[key] = SECRET_KEY_PATTERN.test(key)
-			? REDACTED
-			: redactDeep(entry, seen);
-	}
-	return output;
+	return Object.fromEntries(
+		Object.entries(value).map(([key, entry]) => [
+			key,
+			SECRET_KEY_PATTERN.test(key) ? REDACTED : redactDeep(entry, seen),
+		]),
+	);
 }
 
 /** The formatter every logging/serialization path in this package must use. */
