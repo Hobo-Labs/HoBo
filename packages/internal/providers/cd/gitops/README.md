@@ -123,3 +123,10 @@ In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alch
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
 - **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+
+## Testing
+
+`pnpm --filter @hobo/cd-gitops test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.
