@@ -71,6 +71,14 @@ none).
   429 (anonymous pull limit), a request whose bytes are checked against a
   digest (every layer, and a manifest fetched by digest) is retried from
   `mirror.gcr.io` (`RATE_LIMIT_MIRRORS`); an unpinned tag never is.
+  Before it clears an opaque directory or extracts a layer, `prepareLayer`
+  passes every member through `resolveInside` from `@hobo/core/contained-path`
+  and refuses the whole pull when one is absolute, has a `..` segment, a
+  backslash or NUL, or sits under an earlier layer's symlink that leaves the
+  root file system, or is a hardlink whose target does. Whiteouts
+  (`.wh.<name>`) resolve the same way, so `.wh.`, `.wh..` and `.wh...` are
+  refused. The runsc tarball extractor resolves its members the same way. An image is untrusted input, so it must not delete or write host
+  files.
 - **Configuration** (`oci-config.ts`, `seccomp.ts`): no capabilities in any
   set, `noNewPrivileges`, a seccomp profile refusing mount, namespace,
   module, keyring, tracing, BPF/perf, clock, reboot and swap calls (and

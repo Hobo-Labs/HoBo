@@ -4,7 +4,7 @@ import {
 	parseJsonTree,
 } from "../../../json-inspect.js";
 import type { Deployment } from "../actions.js";
-import { type Copy, isApp, trustedURL } from "../types.js";
+import { type Copy, isApp, isProvider, trustedURL } from "../types.js";
 
 const encode = new TextEncoder();
 const binary = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -62,7 +62,7 @@ export async function custody(secret: string, scope: string) {
 				} = result.copy;
 				if (
 					!isJsonString(id) ||
-					(provider !== "cloudflare" && provider !== "netlify") ||
+					!isProvider(provider) ||
 					(!isApp(kind) && kind !== "gateway" && kind !== "sandbox") ||
 					!isJsonString(expiresAt) ||
 					!(Date.parse(expiresAt) > Date.now())

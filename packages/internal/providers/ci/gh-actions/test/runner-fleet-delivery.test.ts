@@ -83,7 +83,7 @@ function readProto(): Readonly<{
 		}
 		const fields = new Map<string, ProtoField>();
 		for (const m of body.matchAll(
-			/^\s*(repeated )?(map<[^>]+>|[\w.]+) (\w+) = \d+;/gmu,
+			/^\s*(?:(repeated) |optional )?(map<[^>]+>|[\w.]+) (\w+) = \d+;/gmu,
 		)) {
 			const snake = m[3] ?? "";
 			const camel = snake.replace(/_([a-z])/gu, (_, c: string) =>

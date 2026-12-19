@@ -2002,7 +2002,7 @@ export function sharedWorkspaceCommands(
 					),
 				);
 				return planCommands(single, [], "1", () => [task]).map((command) => {
-					const exclusive = buildsWorkspace(
+					const exclusive = exclusiveWorkspaceAccess(
 						dir,
 						files,
 						command.find((arg) => arg.startsWith("--shard=")),
@@ -2076,15 +2076,16 @@ export function queueWorkspaceTests(
 		.sort((a, b) => b.seconds - a.seconds);
 }
 
-function buildsWorkspace(
+function exclusiveWorkspaceAccess(
 	dir: string,
 	files: readonly string[] | undefined,
 	shard: string | undefined,
 ) {
 	return (
-		dir === "apps/cli" &&
-		(!files || files.some(buildsCliWorkspace)) &&
-		(!shard || shard.startsWith("--shard=1/"))
+		dir === "tools/rivet-composition" ||
+		(dir === "apps/cli" &&
+			(!files || files.some(buildsCliWorkspace)) &&
+			(!shard || shard.startsWith("--shard=1/")))
 	);
 }
 
@@ -2349,21 +2350,30 @@ export function readRepo(base?: string): Repo {
 	});
 	if (listed.status !== 0)
 		throw new Error("dependent-tests: git ls-files failed");
+	const reads = new Map<string, string | undefined>();
+	const baseReads = new Map<string, string | undefined>();
 	return {
 		files: new Set(listed.stdout.split("\0").filter((path) => path !== "")),
 		read: (path) => {
+			if (reads.has(path)) return reads.get(path);
+			let content: string | undefined;
 			try {
-				return readFileSync(path, "utf8");
+				content = readFileSync(path, "utf8");
 			} catch {
-				return undefined;
+				content = undefined;
 			}
+			reads.set(path, content);
+			return content;
 		},
 		readBase: (path: string) => {
 			if (!base) return undefined;
+			if (baseReads.has(path)) return baseReads.get(path);
 			const result = spawnSync("git", ["show", `${base}:${path}`], {
 				encoding: "utf8",
 			});
-			return result.status === 0 ? result.stdout : undefined;
+			const content = result.status === 0 ? result.stdout : undefined;
+			baseReads.set(path, content);
+			return content;
 		},
 		workspaces: readWorkspaces(),
 	};

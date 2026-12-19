@@ -91,6 +91,7 @@ import {
 	type RunnerRouting,
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
 const NOW = Date.parse("2026-11-10T18:00:00Z");
@@ -2019,9 +2020,24 @@ describe("the script reading the slip", () => {
 					archived: false,
 				})
 			: undefined;
+	const untieredPolicy = (() => {
+		const committed = JSON.parse(COMMITTED);
+		return JSON.stringify(
+			withFields(committed, {
+				runnerRouting: {
+					...committed.runnerRouting,
+					mergeGroup: {
+						...committed.runnerRouting.mergeGroup,
+						minPoolHealth: "unproven",
+					},
+				},
+			}),
+		);
+	})();
 	const mergeGroupRoute = (
 		answer: (path: string) => JsonValue,
 		verifyPrBatchCapacity: PrBatchCapacityVerifier = async () => true,
+		routingConfig = COMMITTED,
 	) =>
 		printedBy(() =>
 			main(
@@ -2033,7 +2049,7 @@ describe("the script reading the slip", () => {
 					GITHUB_API_URL: "https://api.github.com",
 				},
 				{
-					routingConfig: COMMITTED,
+					routingConfig,
 					eventPayload: SAME_REPOSITORY_PULL,
 					fetch: async (url) =>
 						publicRepoRead(url) ??
@@ -2186,18 +2202,27 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("offers a pool with mostly slow pickups only a sampled share of a merge group, however old the cold start", async () => {
+	it("offers a pool with mostly slow pickups only a sampled share of a merge group, however old the cold start, when the tier admits degraded pools", async () => {
 		for (const ago of [20 * 60, 5 * 60]) {
-			const { decision } = await mergeGroupRoute(
-				observed([
-					recentPickup("hobo-trunk", 175, ago),
-					recentPickup("hobo-trunk"),
-				]),
+			const jobs = observed([
+				recentPickup("hobo-trunk", 175, ago),
+				recentPickup("hobo-trunk"),
+			]);
+			const untiered = await mergeGroupRoute(
+				jobs,
+				async () => true,
+				untieredPolicy,
 			);
 			assert.deepEqual(
-				[decision.tier, decision.runner],
+				[untiered.decision.tier, untiered.decision.runner],
 				["fleet", "hobo-trunk"],
 			);
+			const { decision } = await mergeGroupRoute(jobs);
+			assert.deepEqual(
+				[decision.tier, decision.runner],
+				["github", "ubuntu-24.04"],
+			);
+			assert.match(decision.reason, /no healthy fleet capacity/u);
 		}
 	});
 
@@ -2546,18 +2571,34 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("routes a saturated merge-group batch to a registered idle hobo-trunk runner that has no pickup record yet", async () => {
-		const { decision } = await mergeGroupRoute(
-			observedWithRunners(
-				[...saturatedHostedQueue(), ...refusingOnDemand()],
-				runnersPage("hobo-trunk", 4, 0),
-			),
+	it("keeps a saturated merge-group batch off a registered idle hobo-trunk runner with no pickup record unless the tier admits unproven pools", async () => {
+		const jobs = observedWithRunners(
+			[...saturatedHostedQueue(), ...refusingOnDemand()],
+			runnersPage("hobo-trunk", 4, 0),
+		);
+		const untiered = await mergeGroupRoute(
+			jobs,
+			async () => true,
+			untieredPolicy,
 		);
 		assert.deepEqual(
-			[decision.tier, decision.runner, decision.refusedBy],
+			[
+				untiered.decision.tier,
+				untiered.decision.runner,
+				untiered.decision.refusedBy,
+			],
 			["fleet", "hobo-trunk", "none"],
 		);
-		assert.match(decision.reason, /capacity chose hobo-trunk/u);
+		assert.match(untiered.decision.reason, /capacity chose hobo-trunk/u);
+		const { decision } = await mergeGroupRoute(jobs);
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy fleet capacity|no fleet pool has free slots/u,
+		);
 	});
 
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
