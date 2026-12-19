@@ -760,6 +760,7 @@ removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), an
 --frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
 importer at the snapshot the workspace resolves, or run
 `pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
+A text merge can also leave entries out of pnpm's sorted order. A frozen install accepts that file as it is but writes `node_modules/.pnpm/lock.yaml` sorted, and `hobo-mcp`'s source-workspace check, which compares the two files byte for byte, then reinstalls on every start; in CI that install aborts with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`. Run `pnpm install --lockfile-only` and check that `cmp pnpm-lock.yaml node_modules/.pnpm/lock.yaml` reports no difference after a frozen install.
 After dependency bumps, run `pnpm dedupe` so transitive packages that several
 ranges can share collapse onto one version; a plain install keeps whatever
 older versions the lockfile already holds.
