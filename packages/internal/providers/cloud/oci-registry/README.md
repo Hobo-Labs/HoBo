@@ -162,7 +162,8 @@ and every request the realizer emits is declared by the distribution pact
 The suites cover:
 
 - the shared resolver conformance kit;
-- CUE vetting with the pinned `cue` v0.18.0;
+- CUE vetting with the pinned `cue` v0.18.0 from `cueBinary()` in
+  `@hobo/repo-root`, which fails when it is missing;
 - the I14 coverage document and the traffic profile.
 
 The live lane observes a real registry image by digest. It runs only when
