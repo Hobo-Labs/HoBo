@@ -402,6 +402,9 @@ HoBo revokes the session, stops the proxy and deletes its data directory.
 The close fails with `RevocationUnconfirmedError` (`revocation-unconfirmed`)
 when Infisical did not answer a session revoke with success, including a
 `404`, so a session that may still be live is never reported as ended.
+HoBo revokes the session even when closing its route fails, and keeps each
+session whose revoke was not confirmed: every later close sends its revoke
+again until Infisical confirms it.
 
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and

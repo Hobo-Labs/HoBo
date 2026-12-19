@@ -42,6 +42,7 @@ type Fixture = {
 	failWith?: InfisicalError;
 	launchFails?: boolean;
 	revokeFails?: InfisicalError;
+	closeFetchFails?: boolean;
 };
 
 const hostingerService: AgentVaultService = {
@@ -170,6 +171,7 @@ function world(overrides: Partial<Fixture> = {}) {
 				},
 				close: async () => {
 					log.push("closeFetch");
+					if (fixture.closeFetchFails) throw new Error("close fetch failed");
 				},
 			};
 		},
@@ -398,6 +400,40 @@ describe("the Agent Vault broker", () => {
 			code: "revocation-unconfirmed",
 		});
 		expect(run.log.slice(-2)).toEqual(["revokeSession 01", "stop 40001"]);
+	});
+
+	it("keeps an unconfirmed session and revokes it again on the next close", async () => {
+		const run = world({
+			revokeFails: new InfisicalError(
+				"revoke agent vault session",
+				"unavailable",
+				{ status: 503 },
+			),
+		});
+		expect((await run.broker.route(HOST)).ok).toBe(true);
+		await expect(run.broker.close()).rejects.toMatchObject({
+			code: "revocation-unconfirmed",
+		});
+		run.fixture.revokeFails = undefined;
+		await run.broker.close();
+		expect(
+			run.log.filter((entry) => entry === "revokeSession 01"),
+		).toHaveLength(2);
+		await run.broker.close();
+		expect(
+			run.log.filter((entry) => entry === "revokeSession 01"),
+		).toHaveLength(2);
+	});
+
+	it("revokes the session even when closing its fetch fails", async () => {
+		const run = world({ closeFetchFails: true });
+		expect((await run.broker.route(HOST)).ok).toBe(true);
+		await expect(run.broker.close()).rejects.toThrow("close fetch failed");
+		expect(run.log.slice(-3)).toEqual([
+			"closeFetch",
+			"revokeSession 01",
+			"stop 40001",
+		]);
 	});
 
 	it("keeps the proxy failure and fails its close when the revoke of the unused session is refused", async () => {

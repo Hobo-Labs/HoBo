@@ -345,7 +345,7 @@ export function createOwnerStoreSessions(options: {
 }): OwnerStoreSessions {
 	const held = new Map<string, Held>();
 	const closing = new Set<Promise<void>>();
-	const closeFailures: Error[] = [];
+	const unconfirmedBrokers = new Set<AgentVaultBroker>();
 	const revisions = new Map<string, number>();
 	let closed = false;
 	const projectOf = (cwd: string) => {
@@ -366,8 +366,9 @@ export function createOwnerStoreSessions(options: {
 		const current = held.get(key);
 		current?.vault.clear();
 		held.delete(key);
-		const ending = current?.broker?.close().catch((error: Error) => {
-			closeFailures.push(error);
+		const broker = current?.broker;
+		const ending = broker?.close().catch(() => {
+			unconfirmedBrokers.add(broker);
 		});
 		if (ending !== undefined) {
 			closing.add(ending);
@@ -756,7 +757,14 @@ export function createOwnerStoreSessions(options: {
 			closed = true;
 			for (const key of held.keys()) drop(key);
 			await Promise.all(closing);
-			const failures = closeFailures.splice(0);
+			const failures: unknown[] = [];
+			for (const broker of [...unconfirmedBrokers])
+				try {
+					await broker.close();
+					unconfirmedBrokers.delete(broker);
+				} catch (error) {
+					failures.push(error);
+				}
 			if (failures.length === 1) throw failures[0];
 			if (failures.length > 1)
 				throw new AggregateError(

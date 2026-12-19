@@ -223,8 +223,9 @@ describe("hobo ci fleet through Infisical Agent Vault", () => {
 		await run.sessions.close();
 	});
 
-	it("rejects its close when Infisical answers the Agent Vault revoke with not-found", async () => {
-		const run = await setup({ revokeFails: true });
+	it("rejects its close while Infisical answers the Agent Vault revoke with not-found, and revokes again on the next close", async () => {
+		const options = { revokeFails: true };
+		const run = await setup(options);
 		const result = await run.hoboCli.run(["ci", "fleet", "status", "--json"], {
 			cwd: CWD,
 		});
@@ -232,7 +233,19 @@ describe("hobo ci fleet through Infisical Agent Vault", () => {
 		await expect(run.sessions.close()).rejects.toMatchObject({
 			code: "revocation-unconfirmed",
 		});
-		expect(run.log.slice(-2)).toEqual(["revokeSession", "stop"]);
+		expect(run.log.slice(-3)).toEqual([
+			"revokeSession",
+			"stop",
+			"revokeSession",
+		]);
+		options.revokeFails = false;
+		await run.sessions.close();
+		expect(run.log.at(-1)).toBe("revokeSession");
+		const revokes = run.log.filter((entry) => entry === "revokeSession").length;
+		await run.sessions.close();
+		expect(run.log.filter((entry) => entry === "revokeSession")).toHaveLength(
+			revokes,
+		);
 	});
 
 	it("keeps using the owner store entry when it exists", async () => {

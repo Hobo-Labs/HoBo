@@ -195,17 +195,18 @@ export function createAgentVaultBroker(
 	let opened: Opened | undefined;
 	let queue: Promise<unknown> = Promise.resolve();
 	let closed = false;
-	const unconfirmed: string[] = [];
+	const unconfirmed = new Map<ProviderIssuedId, string>();
 
 	async function revokeSession(
 		sessionId: ProviderIssuedId,
 	): Promise<RevocationOutcome> {
 		try {
 			await api.revokeSession(sessionId);
+			unconfirmed.delete(sessionId);
 			return revoked(sessionId);
 		} catch (error) {
 			const reason = `Infisical did not confirm the revoke of Agent Vault session ${sessionId} (${error instanceof InfisicalError ? error.code : "request failed"})`;
-			unconfirmed.push(reason);
+			unconfirmed.set(sessionId, reason);
 			return revocationUnknown(reason);
 		}
 	}
@@ -241,9 +242,12 @@ export function createAgentVaultBroker(
 
 	async function shut(current: Opened | undefined): Promise<void> {
 		if (current === undefined) return;
-		await current.closeFetch();
-		await revokeSession(current.sessionId);
-		await current.proxy.stop().catch(() => undefined);
+		try {
+			await current.closeFetch();
+		} finally {
+			await revokeSession(current.sessionId);
+			await current.proxy.stop().catch(() => undefined);
+		}
 	}
 
 	async function open(
@@ -430,9 +434,13 @@ export function createAgentVaultBroker(
 			await queue;
 			const current = opened;
 			opened = undefined;
+			for (const sessionId of [...unconfirmed.keys()])
+				await revokeSession(sessionId);
 			await shut(current);
-			if (unconfirmed.length > 0)
-				throw new RevocationUnconfirmedError(unconfirmed.join("; "));
+			if (unconfirmed.size > 0)
+				throw new RevocationUnconfirmedError(
+					[...unconfirmed.values()].join("; "),
+				);
 		},
 	};
 	return Object.freeze(broker);
