@@ -26,6 +26,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSecretSource } from "@hobo/cli-shell";
 import type { YardRuntime } from "@hobo/commands";
 import { deploymentIdFor, parseArgv } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -102,6 +103,10 @@ const NO_PRESENTER: NonNullable<ClaimCommandDeps["presenter"]> = {
 	},
 };
 
+function source(raw: string) {
+	return parseSecretSource("--token-file", raw);
+}
+
 async function run(
 	args: readonly string[],
 	options: {
@@ -148,8 +153,8 @@ describe("account argument", () => {
 	it("accepts the account positionally or via --to", async () => {
 		const { client, calls } = fakeRemote();
 		for (const [args, flags] of [
-			[["acme"], { broker: BROKER, tokenFile: "tok" }],
-			[[], { to: "acme", broker: BROKER, tokenFile: "tok" }],
+			[["acme"], { broker: BROKER, tokenFile: source("tok") }],
+			[[], { to: "acme", broker: BROKER, tokenFile: source("tok") }],
 		] as const) {
 			await run(args, {
 				flags: { ...flags },
@@ -178,7 +183,7 @@ describe("remote lane selection", () => {
 		// A half-copied command is not a local claim. Running the local path
 		// would report "no deployment" for one that exists on a broker — a
 		// message that sends the user looking in the wrong place entirely.
-		const result = await run(["acme"], { flags: { tokenFile: "tok" } });
+		const result = await run(["acme"], { flags: { tokenFile: source("tok") } });
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_CLAIM_NO_BROKER");
 		expect((result.remediation ?? []).join(" ")).toContain("--token-file");
@@ -200,8 +205,8 @@ describe("remote lane selection", () => {
 		// `--broker` and `--brokerUri` both appear in the docs and in existing
 		// scripts; honouring one would make the other silently select local.
 		for (const flags of [
-			{ broker: BROKER, tokenFile: "tok" },
-			{ brokerUri: BROKER, tokenFile: "tok" },
+			{ broker: BROKER, tokenFile: source("tok") },
+			{ brokerUri: BROKER, tokenFile: source("tok") },
 		]) {
 			const { client } = fakeRemote();
 			const result = await run(["acme"], {
@@ -215,12 +220,9 @@ describe("remote lane selection", () => {
 
 	it("treats an empty token as absent", async () => {
 		expect(
-			(await run(["acme"], { flags: { broker: BROKER, tokenFile: "" } })).code,
-		).toBe("HOBO_CLAIM_NO_TOKEN");
-		expect(
 			(
 				await run(["acme"], {
-					flags: { broker: BROKER, tokenFile: "claim.token" },
+					flags: { broker: BROKER, tokenFile: source("claim.token") },
 					deps: { readTokenFile: async () => "" },
 				})
 			).code,
@@ -234,7 +236,7 @@ describe("remote lane selection", () => {
 		writeFileSync(join(cwd, "claim.token"), "tok-from-file\n", { mode: 0o600 });
 		const result = await run(["acme"], {
 			cwd,
-			flags: { broker: BROKER, tokenFile: "claim.token", cwd },
+			flags: { broker: BROKER, tokenFile: source("claim.token"), cwd },
 			deps: {
 				createRemoteClient: () => client,
 				readTokenFile: readClaimTokenFile,
@@ -246,7 +248,7 @@ describe("remote lane selection", () => {
 
 	it("refuses an unreadable token file without echoing a token", async () => {
 		const result = await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "missing.token" },
+			flags: { broker: BROKER, tokenFile: source("missing.token") },
 			deps: {
 				readTokenFile: async () => {
 					throw new Error("ENOENT");
@@ -266,7 +268,7 @@ describe("remote claim", () => {
 		// URL happening to look the same.
 		const { client, calls } = fakeRemote();
 		const result = await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "tok-1" },
+			flags: { broker: BROKER, tokenFile: source("tok-1") },
 			deps: { createRemoteClient: () => client },
 		});
 		expect(result.ok).toBe(true);
@@ -285,7 +287,7 @@ describe("remote claim", () => {
 		// The count is the cheapest confirmation that nothing was dropped.
 		const { client } = fakeRemote();
 		const result = await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "tok" },
+			flags: { broker: BROKER, tokenFile: source("tok") },
 			deps: { createRemoteClient: () => client },
 		});
 		expect(result.message).toContain("2 resource(s) preserved");
@@ -297,7 +299,7 @@ describe("remote claim", () => {
 		// broken and invite a destructive retry.
 		const { client } = fakeRemote({ alreadyClaimed: true });
 		const result = await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "tok" },
+			flags: { broker: BROKER, tokenFile: source("tok") },
 			deps: { createRemoteClient: () => client },
 		});
 		expect(result.ok).toBe(true);
@@ -310,14 +312,14 @@ describe("remote claim", () => {
 		// passkey. Requiring a principal would make claiming impossible from CI.
 		const withNone = fakeRemote();
 		await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "tok" },
+			flags: { broker: BROKER, tokenFile: source("tok") },
 			deps: { createRemoteClient: () => withNone.client },
 		});
 		expect(withNone.calls[0]).not.toHaveProperty("credential");
 
 		const withSome = fakeRemote();
 		await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "tok" },
+			flags: { broker: BROKER, tokenFile: source("tok") },
 			deps: {
 				createRemoteClient: () => withSome.client,
 				presenter: {
@@ -343,7 +345,7 @@ describe("remote claim", () => {
 		// problems. The broker's code separates them; the remediation covers the
 		// most common one without hiding the others.
 		const result = await run(["acme"], {
-			flags: { broker: BROKER, tokenFile: "stale" },
+			flags: { broker: BROKER, tokenFile: source("stale") },
 			deps: {
 				createRemoteClient: () => ({
 					...fakeRemote().client,
@@ -371,7 +373,7 @@ describe("remote claim", () => {
 		// Catching everything would report a local bug as "your token is bad".
 		await expect(
 			run(["acme"], {
-				flags: { broker: BROKER, tokenFile: "tok" },
+				flags: { broker: BROKER, tokenFile: source("tok") },
 				deps: {
 					createRemoteClient: () => ({
 						...fakeRemote().client,

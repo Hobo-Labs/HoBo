@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -194,7 +195,7 @@ describe("PAM gateway complete secretless broker", () => {
 		).toMatchObject({ ok: false, code: "bad-signature" });
 		expect(
 			verifySessionToken({ token, keys: createSessionBrokerKeys() }),
-		).toMatchObject({ ok: false, code: "unsupported-alg" });
+		).toMatchObject({ ok: false, code: "bad-signature" });
 	});
 
 	it("rejects an HS256 signature of a different length", () => {
@@ -290,7 +291,7 @@ describe("HS256 PAM session signatures", () => {
 				sub: "user:dev",
 				tgt: "ssh:box",
 				env: "development",
-				kind: "ssh",
+				kind: "native",
 				station: "s1",
 				ttlSeconds: 60,
 				now: 1_000,
@@ -308,5 +309,55 @@ describe("HS256 PAM session signatures", () => {
 					now: 1_010,
 				}),
 			).toMatchObject({ ok: false, code: "bad-signature" });
+	});
+});
+
+describe("PAM session tokens through the fleet-core token port (HOBO-1210)", () => {
+	const claims = {
+		sid: "session-2",
+		sub: "user:dev",
+		tgt: "ssh:box",
+		env: "development",
+		kind: "native",
+		station: "s1",
+		ttlSeconds: 60,
+		now: 1_000,
+	} as const;
+	const segment = (value: Readonly<Record<string, string>>) =>
+		Buffer.from(JSON.stringify(value)).toString("base64url");
+
+	it("verifies the ES256 session tokens it mints", () => {
+		const keys = createSessionBrokerKeys({ useEs256: true });
+		const { token } = mintSessionToken({ claims, keys });
+		expect(verifySessionToken({ token, keys, now: 1_010 })).toMatchObject({
+			ok: true,
+			claims: { sid: "session-2", kind: "native" },
+		});
+	});
+
+	it("refuses alg none and an HS256 token keyed with the ES256 public key", () => {
+		const keys = createSessionBrokerKeys({ useEs256: true });
+		const { token } = mintSessionToken({ claims, keys });
+		const [, payload = ""] = token.split(".");
+		const none = `${segment({ alg: "none", kid: "pam-es256" })}.${payload}.AAAA`;
+		expect(verifySessionToken({ token: none, keys, now: 1_010 })).toMatchObject(
+			{ ok: false, code: "unsupported-alg" },
+		);
+		const confused = `${segment({ alg: "HS256", kid: "pam-es256" })}.${payload}`;
+		const forged = `${confused}.${createHmac("sha256", JSON.stringify(keys)).update(confused).digest("base64url")}`;
+		expect(
+			verifySessionToken({ token: forged, keys, now: 1_010 }),
+		).toMatchObject({ ok: false, code: "bad-signature" });
+	});
+
+	it("refuses a token whose claims are not a PAM session", () => {
+		const keys = createSessionBrokerKeys({ hmacSecret: "s".repeat(64) });
+		const body = segment({ sid: "x", kind: "ssh" });
+		const input = `${segment({ alg: "HS256", kid: "pam-hs256" })}.${body}`;
+		const token = `${input}.${createHmac("sha256", "s".repeat(64)).update(input).digest("base64url")}`;
+		expect(verifySessionToken({ token, keys, now: 1_010 })).toMatchObject({
+			ok: false,
+			code: "malformed",
+		});
 	});
 });

@@ -33,6 +33,7 @@ import {
 	T0,
 	TENANT,
 } from "../../../../cd/core/test/verification/fakes.js";
+import { createCloudWatchSource } from "../src/cloudwatch.js";
 import { healthSourceIds } from "../src/health-ids.js";
 import {
 	createPrometheusSource,
@@ -494,5 +495,38 @@ describe("registered monitoring reads", () => {
 		revoke();
 		expect((await result).ok).toBe(false);
 		expect(http.requests).toHaveLength(0);
+	});
+});
+
+describe("CloudWatch dimensions", () => {
+	it("sends a dimension named __proto__", async () => {
+		const http = new ScriptedTransport(() =>
+			json(200, { MetricDataResults: [{ Id: "q0", Values: [] }] }),
+		);
+		const source = createCloudWatchSource({
+			http: http.transport,
+			credentials: new MapCredentials({
+				aws: { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "example" },
+			}),
+		});
+		await source.query(
+			{
+				...window(),
+				query: create(HealthQueryRecordSchema, {
+					name: "5xx",
+					sourceRef: healthSourceIds.CLOUDWATCH,
+					endpointRef: "https://monitoring.eu-west-1.amazonaws.com",
+					query:
+						'{"namespace":"AWS/ELB","metricName":"Count","stat":"Sum","period":60,"dimensions":{"__proto__":"x"}}',
+					credentialRef: "aws",
+				}),
+				cohort: Cohort.ALL,
+			},
+			context(() => T0 + 10 * MINUTE),
+		);
+		expect(
+			JSON.parse(http.requests[0]?.body ?? "{}").MetricDataQueries[0].MetricStat
+				.Metric.Dimensions,
+		).toEqual([{ Name: "__proto__", Value: "x" }]);
 	});
 });
