@@ -42,9 +42,10 @@ the review.
 ## `provider-kubernetes-resolvers.pact.json`
 
 The calls the resource resolvers make: a Deployment in the order a reconcile,
-an update and a delete make them, and the first reconcile of a Service, a Job, a
-CronJob and a PersistentVolumeClaim. `test/resolvers.test.ts` drives
-the Deployment resolver through `pactBackedTransport` with a lifecycle
+an update and a delete make them, the first reconcile of a Service, a Job, a
+CronJob and a PersistentVolumeClaim, and a Secret through create, adoption,
+rotation, a type the request did not ask for, and delete. `test/resolvers.test.ts` drives
+the Deployment and Secret resolvers through `pactBackedTransport` with a lifecycle
 (absent, then present after the create, absent again after the delete). Each
 test asserts that every request matched a recorded interaction, with its
 recorded headers and body, and counts creates, so reconciling twice is shown to
@@ -52,8 +53,10 @@ create once. The responses were written by hand from the Kubernetes API
 reference for `v1`, `apps/v1` and `batch/v1` objects and `Status` failures,
 with manifests the apiserver would accept (a Job with a pod template, a CronJob
 with a schedule, a PersistentVolumeClaim with an access mode and a storage
-request). The Secret resolver and the immutable-spec and refusal cases still
-run against the in-test collection fake, which no pact records yet.
+request). The Secret interactions carry synthetic fixture material, base64 of
+the UTF-8 bytes, so a latin1 encoding fails the body match. The immutable-spec
+and refusal cases still run against the in-test collection fake, which no pact
+records yet.
 
 | Interaction | What it pins |
 |---|---|
@@ -63,6 +66,11 @@ run against the in-test collection fake, which no pact records yet.
 | merge-patch a changed Deployment spec | `PATCH` with `application/merge-patch+json` carrying only the spec |
 | delete the Deployment | A 200 `Status` of `Success` |
 | delete a Deployment that is already gone | A 404 is success for a delete |
+| read a Secret that is not there, then create it from the host's custody | `POST` of `v1` `Secret`, type `Opaque`, `data` holding exactly the encoded keys the custody returned |
+| read the Secret it created | Matching `data` adopts it with no patch; outputs name the keys and never a value |
+| merge-patch a rotated Secret's data | `PATCH` with `application/merge-patch+json` carrying the whole `data` map, so a dropped key is removed |
+| read a Secret whose type is not the one requested | The resolver reports the immutable `type` as drift and sends nothing |
+| delete the Secret, and delete one that is already gone | A 200 `Status` of `Success`, and a 404 that is success for a delete |
 | read, then create, a Service, a Job, a CronJob and a PersistentVolumeClaim | Each kind goes to its own API root (`/api/v1` or `/apis/batch/v1`), and a Service publishes its in-cluster DNS name |
 
 ## `provider-kubernetes-arc-runner-sets.pact.json`

@@ -1,13 +1,3 @@
-/**
- * Kubernetes resolver tests, driven entirely through an injected fake
- * `HttpTransport`.
- *
- * The fake is the whole apiserver: that is what lets a test assert "reconcile
- * twice made exactly one create call" at all, which is the property the
- * resolvers exist to have. Nothing here touches a network, a credential, or a
- * cluster — see the HONEST SCOPE section of `src/resolvers.ts`.
- */
-
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -360,21 +350,6 @@ function base64Utf8(value: string): string {
 	return btoa(binary);
 }
 
-function secretRecord(data: Rec, overrides: Rec = {}): Rec {
-	return {
-		apiVersion: "v1",
-		kind: "Secret",
-		metadata: {
-			name: "api-credentials",
-			namespace: SECRET_NAMESPACE,
-			uid: "11111111-2222-3333-4444-555555555555",
-		},
-		type: "Opaque",
-		data,
-		...overrides,
-	};
-}
-
 function secretRequest(desired: Rec = {}): ResolveRequest {
 	return request({
 		slot: "secretRef",
@@ -384,35 +359,52 @@ function secretRequest(desired: Rec = {}): ResolveRequest {
 	});
 }
 
-/** A cluster that starts without the Secret and remembers what was written. */
-function secretWorld(): Fake {
-	let existing: Rec | undefined;
-	return fakeTransport((call) => {
-		if (call.method === "GET" && call.path === SECRET_OBJECT_PATH) {
-			return existing === undefined ? notFound() : json(200, existing);
-		}
-		if (call.method === "POST" && call.path === SECRET_PATH) {
-			existing = bodyOf(call);
-			return json(201, existing);
-		}
-		if (call.method === "PATCH" && call.path === SECRET_OBJECT_PATH) {
-			existing = { ...existing, ...bodyOf(call) };
-			return json(200, existing);
-		}
-		if (call.method === "DELETE" && call.path === SECRET_OBJECT_PATH) {
-			existing = undefined;
-			return json(200, { kind: "Status", status: "Success" });
-		}
-		return json(500, { message: `unexpected ${call.method} ${call.path}` });
+const SECRET_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [`POST ${SECRET_PATH}`],
+	answers: {
+		absent: {
+			[`GET ${SECRET_OBJECT_PATH}`]: "read a Secret that is not there",
+			[`DELETE ${SECRET_OBJECT_PATH}`]: "delete a Secret that is already gone",
+		},
+		present: {
+			[`GET ${SECRET_OBJECT_PATH}`]: "read the Secret it created",
+			[`DELETE ${SECRET_OBJECT_PATH}`]: "delete the Secret",
+		},
+		retyped: {
+			[`GET ${SECRET_OBJECT_PATH}`]:
+				"read a Secret whose type is not the one requested",
+		},
+	},
+	transitions: {
+		[`POST ${SECRET_PATH}`]: "present",
+		[`DELETE ${SECRET_OBJECT_PATH}`]: "absent",
+	},
+};
+
+function secretWorld(
+	initial: "absent" | "present" | "retyped" = "absent",
+): PactWorld {
+	return pactBackedTransport(resolverPact, {
+		lifecycle: { ...SECRET_LIFECYCLE, initial },
 	});
 }
 
+function countOf(world: PactWorld, method: string): number {
+	return world.calls.filter((call) => call.method === method).length;
+}
+
+function firstCall(world: PactWorld, method: string) {
+	return world.calls.find((call) => call.method === method);
+}
+
 /** Every place a value could escape: outputs, diagnostics, and the URL. */
-function leaks(outcome: ResolveOutcome, fake: Fake): boolean {
+function leaks(outcome: ResolveOutcome, world: PactWorld): boolean {
 	const surfaces = [
 		JSON.stringify(outcome.outputs),
 		JSON.stringify(outcome.diagnostics),
-		...fake.calls.map((call) => call.path),
+		...world.calls.map((call) => call.path),
 	];
 	return Object.values(SECRET_MATERIAL).some((value) =>
 		surfaces.some((surface) => surface.includes(value)),
@@ -421,66 +413,71 @@ function leaks(outcome: ResolveOutcome, fake: Fake): boolean {
 
 describe("the Secret resolver converges material that never reaches the log", () => {
 	it("creates a Secret from the host's custody", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
 		const outcome = parseResolveOutcome(
-			await resolver.reconcile(secretRequest(), fake.transport),
+			await resolver.reconcile(secretRequest(), world.transport),
 		);
 		expect(outcome.action).toBe("create");
 		expect(outcome.physicalId).toBe(`${SECRET_NAMESPACE}/api-credentials`);
-		const create = fake.calls.find((call) => call.method === "POST");
-		// SAFETY: assertion to ` as RecordedCall).data` is required at this boundary.
-		const data = bodyOf(create as RecordedCall).data as Rec;
-		expect(data.password).toBe(base64Utf8(SECRET_MATERIAL.password));
+		expect(firstCall(world, "POST")?.body).toMatchObject({
+			data: { password: base64Utf8(SECRET_MATERIAL.password) },
+		});
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			`GET ${SECRET_OBJECT_PATH}`,
+			`POST ${SECRET_PATH}`,
+		]);
+		expectContract(world);
 	});
 
 	/** `btoa` alone is latin1 and would corrupt this. */
 	it("base64-encodes UTF-8, not latin1", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
-		await resolver.reconcile(secretRequest(), fake.transport);
-		const create = fake.calls.find((call) => call.method === "POST");
-		// SAFETY: assertion to ` as RecordedCall).data` is required at this boundary.
-		const data = bodyOf(create as RecordedCall).data as Rec;
-		expect(data.note).toBe(base64Utf8(SECRET_MATERIAL.note));
+		await resolver.reconcile(secretRequest(), world.transport);
+		expect(firstCall(world, "POST")?.body).toMatchObject({
+			data: { note: base64Utf8(SECRET_MATERIAL.note) },
+		});
+		expectContract(world);
 	});
 
 	/** The property the whole design exists to have. */
 	it("reconciles twice into one Secret and one create", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
-		const first = await resolver.reconcile(secretRequest(), fake.transport);
+		const first = await resolver.reconcile(secretRequest(), world.transport);
 		const second = parseResolveOutcome(
-			await resolver.reconcile(secretRequest(), fake.transport),
+			await resolver.reconcile(secretRequest(), world.transport),
 		);
 		expect(first.action).toBe("create");
 		expect(second.action).toBe("adopt");
-		expect(fake.countOf("POST")).toBe(1);
-		expect(fake.countOf("PATCH")).toBe(0);
+		expect(world.countCreates()).toBe(1);
+		expect(countOf(world, "PATCH")).toBe(0);
+		expectContract(world);
 	});
 
 	/** The load-bearing test: material goes in the body and nowhere else. */
 	it("publishes key names and never a value", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
 		const created = parseResolveOutcome(
-			await resolver.reconcile(secretRequest(), fake.transport),
+			await resolver.reconcile(secretRequest(), world.transport),
 		);
 		expect(created.outputs.keys).toEqual(["note", "password"]);
 		expect(created.outputs.locator).toBe(
 			`k8s://${SECRET_NAMESPACE}/api-credentials`,
 		);
-		expect(leaks(created, fake)).toBe(false);
-		const rotated = parseResolveOutcome(
-			await resolver.reconcile(secretRequest(), fake.transport),
+		expect(leaks(created, world)).toBe(false);
+		const adopted = parseResolveOutcome(
+			await resolver.reconcile(secretRequest(), world.transport),
 		);
-		expect(leaks(rotated, fake)).toBe(false);
+		expect(adopted.outputs.keys).toEqual(["note", "password"]);
+		expect(leaks(adopted, world)).toBe(false);
+		expectContract(world);
 	});
 
 	it("converges a rotation without naming what changed", async () => {
-		const fake = secretWorld();
-		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
-		await resolver.reconcile(secretRequest(), fake.transport);
+		const world = secretWorld("present");
 		const rotated = "a-completely-different-secret";
 		const withNewMaterial = resolverFor(KUBERNETES_SECRET_PRODUCT_ID, {
 			resolveSecretData: async () => ({
@@ -489,74 +486,71 @@ describe("the Secret resolver converges material that never reaches the log", ()
 			}),
 		});
 		const outcome = parseResolveOutcome(
-			await withNewMaterial.reconcile(secretRequest(), fake.transport),
+			await withNewMaterial.reconcile(secretRequest(), world.transport),
 		);
 		expect(outcome.action).toBe("update");
-		const patch = fake.calls.find((call) => call.method === "PATCH");
-		// SAFETY: assertion to `as RecordedCall).data` is required at this boundary.
-		expect((bodyOf(patch as RecordedCall).data as Rec).password).toBe(
-			base64Utf8(rotated),
+		const patch = world.calls.find((call) => call.method === "PATCH");
+		expect(patch?.headers?.["content-type"]).toBe(
+			"application/merge-patch+json",
 		);
-		// Neither the old nor the new value is named anywhere readable.
+		expect(firstCall(world, "PATCH")?.body).toMatchObject({
+			data: { password: base64Utf8(rotated) },
+		});
 		expect(JSON.stringify(outcome.diagnostics)).not.toContain(rotated);
 		expect(JSON.stringify(outcome.outputs)).not.toContain(rotated);
+		expectContract(world);
 	});
 
 	it("reports drift rather than attempting an immutable type change", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET"
-				? json(
-						200,
-						secretRecord(
-							{ password: base64Utf8(SECRET_MATERIAL.password) },
-							{ type: "kubernetes.io/dockerconfigjson" },
-						),
-					)
-				: json(500, { message: "the resolver should not have written" }),
-		);
+		const world = secretWorld("retyped");
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
 		const outcome = parseResolveOutcome(
-			await resolver.reconcile(secretRequest(), fake.transport),
+			await resolver.reconcile(secretRequest(), world.transport),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("immutable");
-		expect(fake.countOf("PATCH")).toBe(0);
+		expect(outcome.outputs.objectType).toBe("kubernetes.io/dockerconfigjson");
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
+		expectContract(world);
 	});
 
 	it("refuses to create when the host wired no Secret custody", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID, {
 			resolveSecretData: undefined,
 		});
 		expect(
-			await codeOf(() => resolver.reconcile(secretRequest(), fake.transport)),
+			await codeOf(() => resolver.reconcile(secretRequest(), world.transport)),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
-		expect(fake.countOf("POST")).toBe(0);
+		expect(world.countCreates()).toBe(0);
+		expectContract(world);
 	});
 
 	it("refuses an empty Secret rather than failing at mount time", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID, {
 			resolveSecretData: async () => ({}),
 		});
 		expect(
-			await codeOf(() => resolver.reconcile(secretRequest(), fake.transport)),
+			await codeOf(() => resolver.reconcile(secretRequest(), world.transport)),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
-		expect(fake.countOf("POST")).toBe(0);
+		expect(world.countCreates()).toBe(0);
+		expectContract(world);
 	});
 
 	/** A read needs no material, so the host's custody is never touched. */
 	it("never asks for material on a read", async () => {
 		let asked = 0;
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID, {
 			resolveSecretData: async () => {
 				asked += 1;
 				return SECRET_MATERIAL;
 			},
 		});
-		await resolver.reconcile(secretRequest(), fake.transport);
-		await resolver.read(secretRequest(), fake.transport);
+		await resolver.reconcile(secretRequest(), world.transport);
+		await resolver.read(secretRequest(), world.transport);
 		expect(asked).toBe(1);
+		expectContract(world);
 	});
 
 	it("cannot express material in desired at all", () => {
@@ -569,21 +563,24 @@ describe("the Secret resolver converges material that never reaches the log", ()
 	});
 
 	it("treats an already-absent Secret as a successful delete", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
 		await expect(
-			resolver.delete(secretRequest(), fake.transport),
+			resolver.delete(secretRequest(), world.transport),
 		).resolves.toBeUndefined();
+		expectContract(world);
 	});
 
 	it("deletes a Secret it created, and reads back absent afterwards", async () => {
-		const fake = secretWorld();
+		const world = secretWorld();
 		const resolver = resolverFor(KUBERNETES_SECRET_PRODUCT_ID);
-		await resolver.reconcile(secretRequest(), fake.transport);
-		await resolver.delete(secretRequest(), fake.transport);
+		await resolver.reconcile(secretRequest(), world.transport);
+		await resolver.delete(secretRequest(), world.transport);
 		expect(
-			await resolver.read(secretRequest(), fake.transport),
+			await resolver.read(secretRequest(), world.transport),
 		).toBeUndefined();
+		expect(world.state()).toBe("absent");
+		expectContract(world);
 	});
 });
 
