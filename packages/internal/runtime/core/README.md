@@ -1593,3 +1593,6 @@ parameter descriptions are built from entries, so a parameter named
 The component and packaging tests reach the WIT package, the kernel build and
 the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
 they find the same files wherever this package sits in the workspace.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

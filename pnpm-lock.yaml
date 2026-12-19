@@ -5914,6 +5914,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
