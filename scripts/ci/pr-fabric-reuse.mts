@@ -322,6 +322,7 @@ function changedTestSettings(from: string, to: string) {
 			"--no-renames",
 			"--no-abbrev",
 			"-z",
+			"--end-of-options",
 			from,
 			to,
 		],
@@ -361,7 +362,13 @@ export function independentSettingsBase(
 	try {
 		const parent = execFileSync(
 			"git",
-			["--no-lazy-fetch", "rev-parse", `${base}^1`],
+			[
+				"--no-lazy-fetch",
+				"rev-parse",
+				"--verify",
+				"--end-of-options",
+				`${base}^1`,
+			],
 			{
 				stdio: "pipe",
 				encoding: "utf8",

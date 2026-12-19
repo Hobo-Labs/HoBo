@@ -1,0 +1,260 @@
+{
+	"consumer": {
+		"name": "HoboVercelStaticDeploymentResolver"
+	},
+	"provider": {
+		"name": "VercelDeploymentsApi"
+	},
+	"interactions": [
+		{
+			"description": "read the already-scoped static project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "site",
+					"accountId": "team_owned",
+					"framework": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1794000000000,
+					"updatedAt": 1794000000000
+				}
+			}
+		},
+		{
+			"description": "list the project's deployments before any carries the operation",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "list the project's deployments holding the operation's deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_owned",
+							"name": "site",
+							"url": "immutable.vercel.app",
+							"state": "READY",
+							"readyState": "READY",
+							"type": "LAMBDAS",
+							"target": null,
+							"source": "api",
+							"meta": {
+								"hoboOperation": "sha256:701738295a89abf082e28455c613fd3e5ad7c7f6bb78be07f3abe013871b16c5"
+							},
+							"created": 1795000000000,
+							"createdAt": 1795000000000
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "create a preview deployment from inline files",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "site",
+					"project": "prj_owned",
+					"files": [
+						{
+							"file": "index.html",
+							"data": "approved bytes",
+							"encoding": "utf-8"
+						}
+					],
+					"meta": {
+						"hoboOperation": "sha256:701738295a89abf082e28455c613fd3e5ad7c7f6bb78be07f3abe013871b16c5"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "site",
+					"projectId": "prj_owned",
+					"ownerId": "team_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "Owned team",
+						"slug": "owned"
+					},
+					"url": "immutable.vercel.app",
+					"readyState": "QUEUED",
+					"target": null,
+					"source": "api",
+					"meta": {
+						"hoboOperation": "sha256:701738295a89abf082e28455c613fd3e5ad7c7f6bb78be07f3abe013871b16c5"
+					},
+					"createdAt": 1795000000000,
+					"alias": []
+				}
+			}
+		},
+		{
+			"description": "read the ready deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "site",
+					"projectId": "prj_owned",
+					"ownerId": "team_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "Owned team",
+						"slug": "owned"
+					},
+					"url": "immutable.vercel.app",
+					"readyState": "READY",
+					"readySubstate": "STAGED",
+					"target": null,
+					"source": "api",
+					"meta": {
+						"hoboOperation": "sha256:701738295a89abf082e28455c613fd3e5ad7c7f6bb78be07f3abe013871b16c5"
+					},
+					"createdAt": 1795000000000,
+					"buildingAt": 1795000001000,
+					"ready": 1795000009000,
+					"alias": []
+				}
+			}
+		},
+		{
+			"description": "read a deployment that has been deleted",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "The deployment could not be found."
+					}
+				}
+			}
+		},
+		{
+			"description": "delete the deployment",
+			"request": {
+				"method": "DELETE",
+				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer test-material",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"uid": "dpl_owned",
+					"state": "DELETED"
+				}
+			}
+		},
+		{
+			"description": "fetch the deployment's served bytes without credentials",
+			"request": {
+				"method": "GET",
+				"path": "/index.html",
+				"headers": {
+					"accept": "*/*"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=utf-8"
+				},
+				"body": "approved bytes"
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}
