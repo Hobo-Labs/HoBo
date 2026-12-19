@@ -12,7 +12,7 @@ import {
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { cueBinary } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	compareIntegrity,
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
@@ -28,7 +28,10 @@ import {
 	registryWorld,
 	request,
 	TARBALL,
+	verifyRegistryWorldsHonouredPact,
 } from "./support/world.js";
+
+afterEach(verifyRegistryWorldsHonouredPact);
 
 function tarOf(entries: [string, string][], pax = false): Uint8Array {
 	const blocks: Buffer[] = [];
