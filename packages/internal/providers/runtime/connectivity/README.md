@@ -276,6 +276,13 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
 | Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
 
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
+
 ## Next-step surfaces (landed)
 
 | Surface | How |
