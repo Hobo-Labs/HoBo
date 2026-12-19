@@ -17,6 +17,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
 import { buildWorkspace } from "../dev/build-workspace.mts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	isManualVerificationTest,
 	isManualVerificationWorkspace,
@@ -394,7 +395,10 @@ function balanceCliSlices(
 ) {
 	const cli = "apps/cli";
 	const weights = new Map(
-		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
+		[...new Set(units)].map((unit) => [
+			unit,
+			shardUnitSeconds(plan, unit, repo, durations),
+		]),
 	);
 	const weight = (unit: string) =>
 		weights.get(unit) ?? durations.defaultSeconds;
@@ -948,7 +952,11 @@ function boundaryIdentifier(
 }
 
 export function createWalker(repo: Repo, changes: readonly string[] = []) {
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const dirs = new Set<string>(["."]);
 	for (const file of repo.files)
 		for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir))
@@ -956,7 +964,11 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 	const manifests = new Map<string, JsonObject | undefined>();
 	const edgeCache = new Map<string, Edges>();
 
-	const byDir = new Map(repo.workspaces.map((ws) => [ws.dir, ws]));
+	const byDir = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.dir,
+		(first, second) => first.name === second.name,
+	);
 	const owners = new Map<string, Workspace | undefined>();
 	const ownerOf = (path: string): Workspace | undefined => {
 		if (owners.has(path)) return owners.get(path);
@@ -1394,7 +1406,11 @@ export function planDependentTests(
 		)
 			changedPackages.add(owner.dir);
 	}
-	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		repo.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const dependents = new Set<string>(
 		[...supportOwners].filter((dir) => !changedPackages.has(dir)),
 	);

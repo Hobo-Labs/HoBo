@@ -3461,3 +3461,28 @@ it("uses CLI file durations when a small selection carries most of the cost", ()
 	assert.ok(weight(other.slice(0, 50)) >= 80);
 	assert.ok(weight(other.slice(0, 4)) < 45);
 });
+
+describe("createWalker workspace inventory", () => {
+	const repo = (workspaces: Repo["workspaces"]): Repo => ({
+		files: new Set(["packages/a/package.json"]),
+		read: () => undefined,
+		workspaces,
+	});
+	const a = { dir: "packages/a", name: "@hobo/a", dependencies: [] };
+
+	it("accepts one workspace listed twice", () => {
+		assert.ok(createWalker(repo([a, { ...a }])));
+	});
+
+	it("refuses two directories that claim one package name", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, dir: "packages/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
+
+	it("refuses two package names in one directory", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, name: "@hobo/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
+});
