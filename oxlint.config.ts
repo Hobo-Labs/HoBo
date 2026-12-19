@@ -98,5 +98,18 @@ export default defineConfig({
 				"anti-slop-effect/no-service-constructor-imports": "error",
 			},
 		},
+		{
+			files: ["packages/**/src/**", "apps/*/src/**", "tools/*/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-unbounded-module-cache": "error",
+				"anti-slop-hobo/no-unguarded-freshness": "error",
+			},
+		},
 	],
 });
