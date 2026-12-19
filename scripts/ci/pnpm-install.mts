@@ -121,6 +121,8 @@ function defaultSchedule(callback: () => void, delayMs: number): () => void {
 }
 
 function defaultKillProcessGroup(pid: number, signal: NodeJS.Signals): void {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, signal);
 	} catch (error) {
