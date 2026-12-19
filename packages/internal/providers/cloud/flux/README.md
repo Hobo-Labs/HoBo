@@ -24,7 +24,8 @@ Live public probes fail closed: unsigned `GET /apps/appregister` must be HTTP â‰
 Reads are public: the resolver resolves no credential and sends no auth
 header. Registered `environmentParameters` are never copied into outputs. A
 single-component app reports `artifactDigest`; a multi-component app reports
-`componentDigests` only, so an artifact-gated transition fails closed. Outputs
+`componentDigests` only (sorted by component and built with `Object.fromEntries`),
+so an artifact-gated transition fails closed. Outputs
 are constrained by `#FluxAppOutputs` (`data-models/app_resolver.cue`). The PACT
 is `contracts/provider-flux-apps.pact.json`; the fixtures replay it.
 
