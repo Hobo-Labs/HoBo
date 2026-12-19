@@ -90,11 +90,38 @@ it("composes a dashboard on request, pins it and replays it", async () => {
 	await vi.waitFor(() => expect(docs.size).toBe(0));
 });
 
-it("shows why a composed layout was refused and keeps the dashboard", async () => {
-	const sample: Sampler = async () => ({
+it("corrects a refused layout once with the problems it had", async () => {
+	const sample = vi
+		.fn<Sampler>()
+		.mockResolvedValueOnce({
+			text: 'root = Dashboard("Secrets", [v])\nv = Widget("v", "table", "monitoring-secrets", "Secrets", 2)',
+			truncated: false,
+		})
+		.mockResolvedValueOnce({ text: composed, truncated: false });
+	render(
+		<Workspace
+			mcp={quiet}
+			servedTools={["monitoring-releases"]}
+			sample={sample}
+		/>,
+	);
+	openComposer();
+	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
+		target: { value: "Show deployments" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Compose" }));
+	expect(await screen.findByRole("heading", { name: "Deploys" })).toBeTruthy();
+	expect(sample).toHaveBeenCalledTimes(2);
+	expect(sample.mock.calls[1]?.[0]).toContain(
+		"- unavailable: monitoring-secrets",
+	);
+});
+
+it("says plainly when a layout still does not fit and keeps the dashboard", async () => {
+	const sample = vi.fn<Sampler>(async () => ({
 		text: 'root = Dashboard("Secrets", [v])\nv = Widget("v", "table", "monitoring-secrets", "Secrets", 2)',
 		truncated: false,
-	});
+	}));
 	render(
 		<Workspace
 			mcp={quiet}
@@ -108,8 +135,13 @@ it("shows why a composed layout was refused and keeps the dashboard", async () =
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Compose" }));
 	expect(
-		await screen.findByText("unavailable: monitoring-secrets"),
+		await screen.findByText(
+			"Claude's layout still did not fit HoBo's widgets after one correction. Ask for it in other words.",
+		),
 	).toBeTruthy();
+	expect(sample).toHaveBeenCalledTimes(2);
+	expect(screen.getByText("What HoBo refused").tagName).toBe("SUMMARY");
+	expect(screen.getByText("unavailable: monitoring-secrets")).toBeTruthy();
 	expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
 });
 

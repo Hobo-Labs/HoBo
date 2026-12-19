@@ -88,7 +88,9 @@ before counting them, which can allocate before these limits apply. The host
 must impose independent process memory and time limits for untrusted input.
 
 `executeRankedIacTargets` accepts a tenant, shared route authority, ranking,
-and an execution callback for each ranked target. It supplies a one-use permit
+and an execution callback for each ranked target. A target named by two
+execution candidates, even the same candidate twice, returns
+`ROUTING_INPUT_INVALID` before any callback runs. It supplies a one-use permit
 and the target's inventory, model and quote hashes to each callback. The
 adapter consumes that permit before admission and verifies the active attempt
 again before a provider effect. The next target is tried only after an explicit

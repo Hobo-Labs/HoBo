@@ -139,3 +139,5 @@ live hubs, so `pnpm --filter @hobo/cd-kube-fleet test` leaves it out, and
    `HOBO_KIND_KARMADA_MEMBER`, plus `NODE_EXTRA_CA_CERTS` pointing at the
    clusters' CA bundle.
 4. `pnpm --filter @hobo/cd-kube-fleet test:integration`.
+
+Resource labels are copied from entries, so a label named `__proto__` reaches the rendered object as data.

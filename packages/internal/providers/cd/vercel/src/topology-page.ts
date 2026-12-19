@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import type { CdHost } from "@hobo/cli/cd-platform";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
 
 import { CD_TOPOLOGY_PATH, escapeHtml } from "./dashboard-html.js";
@@ -55,9 +56,15 @@ ${releaseCss}
 const scriptHash = createHash("sha256").update(releaseScript).digest("base64");
 const styleHash = createHash("sha256").update(dashboardCss).digest("base64");
 
-function pipelineHtml(data: Pipeline): string {
+function pipelineHtml(data: Pipeline): string | undefined {
+	const nodes = collectUnique(
+		data.nodes.map((node, index) => ({ name: node.name, index })),
+		(node) => node.name,
+		() => false,
+	);
+	if (nodes.kind !== "ok") return undefined;
 	const stageIds = new Map(
-		data.nodes.map((node, index) => [node.name, `stage-${index}`]),
+		[...nodes.entries].map(([name, node]) => [name, `stage-${node.index}`]),
 	);
 	const stages = data.nodes
 		.map((node, index) => {
@@ -186,9 +193,10 @@ export async function cdTopologyPage(
 		const data = pipeline.safeParse(
 			JSON.parse(new TextDecoder().decode(result.body)),
 		);
-		return data.success
-			? page(query, 200, pipelineHtml(data.data.value))
-			: page(query, 503, unavailable);
+		const html = data.success ? pipelineHtml(data.data.value) : undefined;
+		return html === undefined
+			? page(query, 503, unavailable)
+			: page(query, 200, html);
 	} catch {
 		return page(query, 503, unavailable);
 	}
