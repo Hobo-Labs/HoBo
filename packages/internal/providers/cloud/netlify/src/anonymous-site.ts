@@ -22,8 +22,9 @@ import type {
 	ClaimCommand,
 	ClaimCoordinatorState,
 	Instant,
+	OwnerPrincipal,
 } from "@hobo/claims";
-import { ClaimError, type OneTimeActionStore } from "@hobo/claims";
+import { ClaimError, type OwnedOneTimeActionStore } from "@hobo/claims";
 import type { SecretRef } from "@hobo/manifest-bindings";
 
 import {
@@ -116,18 +117,14 @@ export interface AnonymousAuthorityProbe {
 export type AnonymousSiteDriverOptions = {
 	readonly runner: ProcessRunner;
 	readonly custody: SecretCustodyPort;
-	readonly oneTimeActions: OneTimeActionStore;
+	readonly oneTimeActions: OwnedOneTimeActionStore;
 	readonly idempotency: IdempotencyStore;
 	readonly clock: () => number;
 	/** Only needed after a claim: the anonymous path itself has no client. */
 	readonly client?: NetlifyClient;
 	readonly authorityProbe?: AnonymousAuthorityProbe;
-	readonly actionScope: {
-		readonly tenantId: string;
-		readonly projectId: string;
-		readonly sessionId: string;
-		readonly audience: string;
-	};
+	readonly actionOwner: OwnerPrincipal;
+	readonly actionAudience: string;
 	readonly env?: Readonly<Record<string, string | undefined>>;
 	readonly timeoutMs?: number;
 	readonly maxOutputBytes?: number;
@@ -259,15 +256,14 @@ export function createNetlifyAnonymousSiteDriver(
 			await options.oneTimeActions.put({
 				id: claimActionId,
 				value: observation.claimUrlPlaintext,
-				tenantId: options.actionScope.tenantId,
-				projectId: options.actionScope.projectId,
-				sessionId: options.actionScope.sessionId,
-				audience: options.actionScope.audience,
+				owner: options.actionOwner,
+				audience: options.actionAudience,
 				expiresAt: plan.claimDeadlineMs,
 				// The dashboard ceremony can legitimately be reopened after a
 				// mis-click, so the URL is reusable inside its window; the
 				// window is what bounds the exposure, and it is one hour.
 				singleUse: false,
+				now: options.clock(),
 			});
 			await options.idempotency.complete(
 				input.idempotencyKey,

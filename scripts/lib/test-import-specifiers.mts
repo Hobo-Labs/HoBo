@@ -262,7 +262,7 @@ const COMPUTED_LOADERS = new Set([
 	"cp",
 	"cpSync",
 ]);
-const PATH_BUILDERS = new Set(["join", "resolve"]);
+const PATH_BUILDERS = new Set(["join", "resolve", "repoPath"]);
 
 function calleeName(node: TS.Expression): string | undefined {
 	if (ts.isIdentifier(node)) return node.text;
