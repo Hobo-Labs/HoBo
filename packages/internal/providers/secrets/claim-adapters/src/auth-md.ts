@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { ClaimBundle } from "@hobo/claims";
+import { type EpochMs, epochMsFromUtc } from "@hobo/core/measure";
 import {
 	type AgentRegistration,
 	type AuthMdDiscovery,
@@ -22,6 +23,7 @@ import {
 	secretStoreClaimItem,
 } from "@hobo/identity-secret-store-claim";
 import { type ClaimActionCustody, sealCustodyAction } from "./claim-custody.js";
+import { claimClock } from "./claim-time.js";
 
 // public-contract: the claim item's provider id; `hobo claim open` redeems with it.
 export const AUTH_MD_PROVIDER_ID = "auth-md";
@@ -88,10 +90,10 @@ export async function provisionAuthMdStore(
 		readonly now: Date;
 	} & ClaimActionCustody,
 ): Promise<Readonly<{ registration: AgentRegistration; bundle: ClaimBundle }>> {
-	const nowMs = input.now.getTime();
+	const nowMs = claimClock(input.now);
 	let registration: AgentRegistration;
 	let claimUrl: string;
-	let deadlineMs: number;
+	let deadlineMs: EpochMs;
 	try {
 		registration = await registerAnonymousAgent({
 			port: input.port,
@@ -108,7 +110,7 @@ export async function provisionAuthMdStore(
 			now: () => input.now,
 		});
 		claimUrl = initiation.claimUrl;
-		deadlineMs = Date.parse(initiation.expiresAt);
+		deadlineMs = epochMsFromUtc(initiation.expiresAt);
 	} catch (error) {
 		throw new SecretStoreError(
 			"SECRET_STORE_PROVIDER_FAILED",

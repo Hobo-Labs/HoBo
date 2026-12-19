@@ -84,6 +84,9 @@ pnpm --filter @hobo/runtime-wit run roundtrip            # forward↔reverse sur
 pnpm --filter @hobo/runtime-wit test
 ```
 
+The named-bindings integrity test runs generated drivers through the repository
+TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
+
 ## Lock ceremony
 
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.

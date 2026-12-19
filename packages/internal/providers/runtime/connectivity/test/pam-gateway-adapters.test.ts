@@ -1,7 +1,13 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadPactDirectory } from "@hobo/testing-contract-harness";
+import { pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
+import { requirePact } from "../contracts/helpers/pact-fetch.js";
 import {
 	createBoundaryPamGateway,
 	createJumpServerPamGateway,
+	createNativePamGateway,
 	createTeleportPamGateway,
 	mintElevatedAccessCapability,
 	PAM_RAIL_CAPABILITY,
@@ -9,6 +15,10 @@ import {
 } from "../src/index.js";
 import { createTestElevatedIssuer } from "./support/elevated-issuer.js";
 
+const PAM_PACTS = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../contracts/pam",
+);
 const ISSUER = createTestElevatedIssuer();
 const TRUST = { issuer: ISSUER.issuerUrl, verify: ISSUER.verify };
 
@@ -127,8 +137,10 @@ describe("Privileged Access Gateway (full secretless)", () => {
 		await gw.stop();
 	});
 
-	it("remote transport issues HTTP authorize when endpoint configured", async () => {
-		const calls: Array<{ url: string; method: string }> = [];
+	it("remote transport authorizes and cancels a Boundary session from its pact", async () => {
+		const world = pactBackedTransport(
+			requirePact(await loadPactDirectory(PAM_PACTS), "BoundaryControllerApi"),
+		);
 		const elevated = await mintElevatedAccessCapability({
 			subject: "user:alice",
 			isolationClass: "staging",
@@ -141,28 +153,8 @@ describe("Privileged Access Gateway (full secretless)", () => {
 			elevatedTrust: TRUST,
 			transport: {
 				endpoint: "https://boundary.example.test",
-				authToken: "test-token",
-				fetchImpl: async (url, init) => {
-					const method = (init as RequestInit | undefined)?.method ?? "GET";
-					calls.push({ url: String(url), method });
-					if (method === "POST") {
-						return new Response(
-							JSON.stringify({
-								item: {
-									id: "sess-1",
-									authorization_token: "at_test",
-									authorization_token_id: "sess-1",
-									expiration_time: new Date(Date.now() + 600_000).toISOString(),
-								},
-							}),
-							{
-								status: 200,
-								headers: { "content-type": "application/json" },
-							},
-						);
-					}
-					return new Response(null, { status: 204 });
-				},
+				authToken: "at_1234567890_pam",
+				fetchImpl: world.fetchImpl,
 			},
 		});
 		await gw.start({
@@ -173,12 +165,14 @@ describe("Privileged Access Gateway (full secretless)", () => {
 		});
 		const session = await gw.brokerSession({
 			subject: "user:alice",
-			target: "db:analytics",
+			target: "ttcp_1234567890",
 			preferSecretless: true,
 			elevatedToken: elevated.token,
 		});
-		expect(session.credentialRef).toContain("remote=");
-		expect(calls.some((c) => c.method === "POST")).toBe(true);
+		expect(session.credentialRef).toContain("remote=s_1234567890");
+		expect(session.sessionToken).toContain(
+			"~remote:boundary-authorization-token",
+		);
 		const renewed = await gw.renewSession(session.sessionId, {
 			subject: "user:alice",
 			elevatedToken: elevated.token,
@@ -186,10 +180,29 @@ describe("Privileged Access Gateway (full secretless)", () => {
 		expect(renewed.sessionToken.split("~").slice(1)).toEqual(
 			session.sessionToken.split("~").slice(1),
 		);
-		expect(renewed.sessionToken).toContain("~remote:");
 		await gw.endSession(session.sessionId);
-		expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+		expect(world.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+			"POST /v1/targets/ttcp_1234567890:authorize-session",
+			"GET /v1/sessions/s_1234567890",
+			"POST /v1/sessions/s_1234567890:cancel",
+		]);
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
 		await gw.stop();
+	});
+
+	it("refuses a remote transport for kinds with no HTTP control plane", () => {
+		const transport = {
+			endpoint: "https://pam.example.test",
+			authToken: "unused",
+			fetchImpl: () => Promise.reject(new Error("never called")),
+		};
+		expect(() =>
+			createTeleportPamGateway({ isolationClass: "staging", transport }),
+		).toThrow(expect.objectContaining({ code: "pam-transport-unsupported" }));
+		expect(() =>
+			createNativePamGateway({ isolationClass: "staging", transport }),
+		).toThrow(expect.objectContaining({ code: "pam-transport-unsupported" }));
 	});
 
 	it("railEnablesPam detects capability packs", () => {

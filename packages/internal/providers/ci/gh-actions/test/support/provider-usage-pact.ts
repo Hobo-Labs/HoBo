@@ -1,23 +1,6 @@
-import { readFileSync } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-
-export type UsagePactInteraction = Readonly<{
-	description: string;
-	providerState: string;
-	request: Readonly<{
-		method: string;
-		path: string;
-		query?: Readonly<Record<string, readonly string[]>>;
-		headers: Readonly<Record<string, string>>;
-		body?: object;
-	}>;
-	response: Readonly<{ status: number; body: object }>;
-}>;
-
-export type UsagePact = Readonly<{
-	provider: Readonly<{ name: string }>;
-	interactions: readonly UsagePactInteraction[];
-}>;
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { loadPackagePact, requestLine } from "./pact-world.js";
 
 export const USAGE_PACT_FILES = {
 	depot: "depot-usage.pact.json",
@@ -33,13 +16,8 @@ export const USAGE_PACT_PROVIDERS: readonly UsagePactProvider[] = [
 	"warpbuild",
 ];
 
-export function loadUsagePact(provider: UsagePactProvider): UsagePact {
-	return JSON.parse(
-		readFileSync(
-			new URL(`../../contracts/${USAGE_PACT_FILES[provider]}`, import.meta.url),
-			"utf8",
-		),
-	);
+export function loadUsagePact(provider: UsagePactProvider): PactDocument {
+	return loadPackagePact(USAGE_PACT_FILES[provider]);
 }
 
 export const USAGE_PACT_ORIGINS = {
@@ -48,69 +26,88 @@ export const USAGE_PACT_ORIGINS = {
 	warpbuild: "https://warpbuild.pact.test/api/v1",
 } as const;
 
-export type UsagePactFake = Readonly<{
+export type UsagePactWorlds = Readonly<{
 	fetch: typeof fetch;
-	matched: string[];
-	unmatched: string[];
-	authorizations: string[];
+	worlds: ReadonlyMap<UsagePactProvider, PactWorld>;
+	strays: readonly string[];
 }>;
 
-function providerOfUrl(url: URL): UsagePactProvider | undefined {
-	for (const provider of USAGE_PACT_PROVIDERS)
-		if (new URL(USAGE_PACT_ORIGINS[provider]).host === url.host)
-			return provider;
-	return undefined;
+function hostOf(input: Parameters<typeof fetch>[0]): string {
+	return new URL(input instanceof Request ? input.url : String(input)).host;
 }
 
-function queryOf(url: URL) {
-	const query = new Map<string, string[]>();
-	for (const [name, value] of url.searchParams)
-		query.set(name, [...(query.get(name) ?? []), value]);
-	return query;
+export function usagePactWorlds(
+	providers: readonly UsagePactProvider[] = USAGE_PACT_PROVIDERS,
+): UsagePactWorlds {
+	const worlds = new Map(
+		providers.map((provider): [UsagePactProvider, PactWorld] => [
+			provider,
+			pactBackedTransport(loadUsagePact(provider)),
+		]),
+	);
+	const byHost = new Map(
+		[...worlds].map(([provider, world]): [string, PactWorld] => [
+			new URL(USAGE_PACT_ORIGINS[provider]).host,
+			world,
+		]),
+	);
+	const strays: string[] = [];
+	return {
+		worlds,
+		strays,
+		fetch: async (input, init) => {
+			const host = hostOf(input);
+			const world = byHost.get(host);
+			if (world === undefined) {
+				strays.push(host);
+				throw new TypeError(`no usage pact answers ${host}`);
+			}
+			return world.fetchImpl(input, init);
+		},
+	};
 }
+
+export type UsagePactFake = Readonly<{
+	fetch: typeof fetch;
+	matched: readonly string[];
+	unmatched: readonly string[];
+	authorizations: readonly string[];
+}>;
 
 export function usagePactFake(
-	pacts: ReadonlyMap<UsagePactProvider, UsagePact> = new Map(
-		USAGE_PACT_PROVIDERS.map((provider): [UsagePactProvider, UsagePact] => [
-			provider,
-			loadUsagePact(provider),
-		]),
-	),
+	providers: readonly UsagePactProvider[] = USAGE_PACT_PROVIDERS,
 ): UsagePactFake {
-	const matched: string[] = [];
-	const unmatched: string[] = [];
-	const authorizations: string[] = [];
-	const fetchFake: typeof fetch = async (input, init) => {
-		const url = new URL(String(input));
-		const provider = providerOfUrl(url);
-		const pact = provider ? pacts.get(provider) : undefined;
-		const headers = new Headers(init?.headers);
-		authorizations.push(headers.get("authorization") ?? "");
-		const method = init?.method ?? "GET";
-		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-		const entry = pact?.interactions.find((candidate) => {
-			const request = candidate.request;
-			return (
-				request.method === method &&
-				request.path === url.pathname &&
-				isDeepStrictEqual(
-					new Map(Object.entries(request.query ?? {})),
-					queryOf(url),
-				) &&
-				Object.entries(request.headers).every(
-					([name, value]) => headers.get(name) === value,
-				) &&
-				isDeepStrictEqual(request.body, body)
+	const pacts = usagePactWorlds(providers);
+	const entries = () => [...pacts.worlds];
+	return {
+		fetch: pacts.fetch,
+		get matched() {
+			return entries().flatMap(([provider, world]) => {
+				const broken = new Set(
+					world.fidelityViolations().map((violation) => violation.callIndex),
+				);
+				return world.calls
+					.filter((_call, index) => !broken.has(index))
+					.map((call) => `${provider}: ${requestLine(call)}`);
+			});
+		},
+		get unmatched() {
+			return [
+				...pacts.strays,
+				...entries().flatMap(([provider, world]) =>
+					world
+						.fidelityViolations()
+						.map(
+							(violation) =>
+								`${provider}: ${violation.kind} ${violation.method} ${violation.path}`,
+						),
+				),
+			];
+		},
+		get authorizations() {
+			return entries().flatMap(([, world]) =>
+				world.calls.map((call) => call.headers?.authorization ?? ""),
 			);
-		});
-		if (!provider || !entry) {
-			unmatched.push(`${method} ${url.href} ${JSON.stringify(body ?? null)}`);
-			return Response.json({ message: "unmatched" }, { status: 500 });
-		}
-		matched.push(`${provider}: ${entry.description}`);
-		return Response.json(entry.response.body, {
-			status: entry.response.status,
-		});
+		},
 	};
-	return { fetch: fetchFake, matched, unmatched, authorizations };
 }
