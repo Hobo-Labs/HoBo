@@ -17,7 +17,7 @@ import {
 } from "@hobo/stations";
 import { test } from "vitest";
 
-import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
+import { observation } from "../../../../core/stations/test/fixtures/cutover-health.js";
 
 const tenantId = parseTenantId("tenant-a");
 

@@ -1,4 +1,9 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
+import {
+	type BindingEndpoint,
+	compareBindingEndpoints,
+} from "../src/binding.js";
 
 import {
 	type CapabilityBindingInput,
@@ -155,6 +160,50 @@ describe("capability binding", () => {
 		);
 		const b = parseCapabilityBinding(
 			{ ...base, endpoints: [pooled, primary] },
+			parseSecretRef,
+		);
+		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+	});
+});
+
+describe("compareBindingEndpoints", () => {
+	it("is a total order on endpoints", () => {
+		const addressRef = fc.record(
+			{
+				host: fc.constantFrom("a.example", "B.example"),
+				port: fc.constantFrom(443, 5432),
+				path: fc.constantFrom("", "/v1"),
+				tls: fc.boolean(),
+			},
+			{ requiredKeys: ["host", "tls"], noNullPrototype: true },
+		);
+		const endpoint: fc.Arbitrary<BindingEndpoint> = fc.record(
+			{
+				protocol: fc.constantFrom("postgresql" as const, "https" as const),
+				addressRef,
+				role: fc.constantFrom("", "pooled", "Primary"),
+			},
+			{ requiredKeys: ["protocol", "addressRef"], noNullPrototype: true },
+		);
+		assertTotalOrder(compareBindingEndpoints, endpoint);
+	});
+
+	it("orders endpoints that share protocol, role and host independently of input order", () => {
+		const direct = {
+			protocol: "postgresql" as const,
+			addressRef: { host: "ep-cool.neon.tech", port: 5432, tls: true },
+			role: "primary",
+		};
+		const alternate = {
+			...direct,
+			addressRef: { ...direct.addressRef, port: 6543 },
+		};
+		const a = parseCapabilityBinding(
+			{ ...base, endpoints: [direct, alternate] },
+			parseSecretRef,
+		);
+		const b = parseCapabilityBinding(
+			{ ...base, endpoints: [alternate, direct] },
 			parseSecretRef,
 		);
 		expect(JSON.stringify(a)).toBe(JSON.stringify(b));

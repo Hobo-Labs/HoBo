@@ -17,3 +17,12 @@ correction.
 The in-process metering suite checks failed attempts, concurrent retries, and
 late usage. Live provider settlement and a durable hosted billing workflow
 across restarts remain tracked in [HOBO-858](https://linear.app/quickdeploy-ai/issue/HOBO-858/meter-usage-and-bill-customers-for-the-hosted-product).
+
+## Secretless leases
+
+A secretless lease belongs to the tenant and workload it was opened for.
+`mediate`, `renewLease` and `closeLease` require the lease ID and the caller as a
+`LeaseHolder`. A caller with a different tenant or workload is refused, even
+when it knows the lease ID. Renewal never extends a lease past
+`maxLeaseLifetimeSeconds` from when it was opened (four lease TTLs unless
+set), so a lease cannot be kept alive forever.

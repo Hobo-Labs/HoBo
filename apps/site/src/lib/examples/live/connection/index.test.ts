@@ -97,7 +97,7 @@ function fixture() {
 		if (host === "https://api.anthropic.com") {
 			expect(req.headers.get("x-api-key")).toBe(value);
 			return Response.json({
-				model: "claude-haiku-4-5",
+				model: "claude-haiku-5-5",
 				content: [{ type: "text", text: "Pear" }],
 				usage: { input_tokens: 5, output_tokens: 2 },
 			});
@@ -302,7 +302,7 @@ it.each(["openai", "anthropic"])(
 			"test." +
 			Buffer.from(JSON.stringify(claims)).toString("base64url") +
 			".signature";
-		const model = open ? "gpt-4.1-mini" : "claude-haiku-4-5";
+		const model = open ? "gpt-4.1-mini" : "claude-haiku-5-5";
 		const job = {
 			scope,
 			kind: "gateway",
@@ -329,7 +329,7 @@ it.each(["openai", "anthropic"])(
 			expect(req.redirect).toBe("error");
 			if (req.url.endsWith("/oauth/token")) {
 				const body = await req.json();
-				expect(body[open ? "subject_token" : "assertion"]).toBe(assertion);
+				expect(open ? body.subject_token : body.assertion).toBe(assertion);
 				expect(body).toMatchObject(open ? job.oidc.openai : job.oidc.anthropic);
 				return Response.json({
 					token_type: "Bearer",

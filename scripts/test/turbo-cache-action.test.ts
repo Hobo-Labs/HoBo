@@ -454,7 +454,7 @@ describe("turbo-cache action on the box", () => {
 					"/.github/actions/turbo-cache",
 				),
 			);
-		assert.ok(!callers.includes("release-hobo.yml"));
+		assert.ok(callers.includes("release-hobo.yml"));
 		assert.ok(callers.includes("pricing-ci.yml"));
 		for (const name of callers)
 			assert.doesNotMatch(

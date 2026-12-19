@@ -9,7 +9,13 @@ dependency points provider->contracts only (no cycle).
 
 - **Authorization request**: POST `/v1/is_authorized` on a cedar-agent with
   `principal` / `action` / `resource` entity literals derived from the Policy
-  IR request plus a `context` carrying phase + costQuota.
+  IR request plus a `context` carrying phase + costQuota. `cedarEntityUid`
+  from `@hobo/core/source-literals` writes every entity literal: ids and
+  actions are escaped Cedar strings, so an id such as `adm\u{69}n` stays that
+  literal id and never becomes `admin`, and a quote cannot end the literal.
+  A kind becomes a PascalCase entity type (`iac-target-execution` is
+  `IacTargetExecution`); a kind that cannot name a Cedar type denies with
+  `policy-request-invalid` without calling the engine.
 - **Fail-closed**: only an explicit `"Allow"` decision allows; transport
   errors and non-200s DENY with `policy-engine-unavailable` — an unreachable
   policy engine never allows.

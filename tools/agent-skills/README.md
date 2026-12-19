@@ -17,7 +17,10 @@ a listing serves (boundary fixtured in
   escapes.
 - `loadSkillsManifest(root)` — scans a skills tree (one directory per
   skill, each with a `SKILL.md`) into a `SkillsManifest`, deterministically
-  sorted by name.
+  sorted by name. A directory with a `VERIFY.md` and no `SKILL.md` is a
+  formal verification check that the `formal-verification` skill indexes,
+  not a skill, so both the manifest and the conformance gate skip it; any
+  other directory without a `SKILL.md` is still a `missing-skill-md` issue.
 - `checkSkillsConformance(root, options?)` — the bundle gate: every skill
   directory parses, no duplicate names, entry paths exist. Every skill is held
   to the repository's own frontmatter rules by default: only Agent Skills
