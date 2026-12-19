@@ -129,8 +129,11 @@ verification:
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
 
 The claim URL is a bearer token. `buildClaimAction` returns it as a
-`SecretValue` and `storeClaimAction` deposits it in the `@hobo/claims` one-time
-action store; callers get a redacted handle.
+`SecretValue` and `storeClaimAction` deposits it in a `@hobo/claims` owned
+one-time action store, bound to the `owner` principal that stored it, so only
+that owner's current principal can redeem it; callers get a redacted handle.
+The package names `OwnerPrincipal` from `@hobo/claims` and has no runtime
+edge to `@hobo/identity-core`.
 
 ### Verified provider facts
 
