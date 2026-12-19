@@ -38,7 +38,6 @@ export function pickRunnerAsset(
 
 export interface RunnerConfig {
 	repoUrl: string;
-	token: string;
 	name: string;
 	labels: readonly string[];
 }
@@ -51,13 +50,21 @@ export function runnerConfigArgs(config: RunnerConfig): string[] {
 		"--disableupdate",
 		"--url",
 		config.repoUrl,
-		"--token",
-		config.token,
 		"--name",
 		config.name,
 		"--labels",
 		config.labels.join(","),
 	];
+}
+
+export interface RunnerConfigEnvironment {
+	readonly ACTIONS_RUNNER_INPUT_TOKEN: string;
+}
+
+export function runnerConfigEnvironment(
+	registrationToken: string,
+): RunnerConfigEnvironment {
+	return { ACTIONS_RUNNER_INPUT_TOKEN: registrationToken };
 }
 
 export interface DrainState {
