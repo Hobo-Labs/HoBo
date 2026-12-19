@@ -24,6 +24,7 @@
 		"ts-autocode-grounding": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^24.13.2",
 		"vitest": "^5.1.2"
 	},

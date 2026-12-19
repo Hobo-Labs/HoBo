@@ -6,7 +6,7 @@
  * realizer exactly as served.
  */
 import { readFileSync } from "node:fs";
-import type { HttpTransport, TransportRequest } from "@hobo/core";
+import type { TransportRequest } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +22,7 @@ import {
 	memoryStore,
 	NPM_SCENARIOS,
 	options,
+	type RegistryWorld,
 	registryWorld,
 	request,
 	TARBALL,
@@ -89,23 +90,20 @@ function recorded(description: string): Interaction {
 	return found;
 }
 
-/**
- * A transport that serves the named interactions in order, each exactly as
- * recorded (status, headers, body), and refuses any request the next one does
- * not declare.
- */
-function replay(...descriptions: string[]): HttpTransport {
-	const queue = descriptions.map(recorded);
-	return async (entry) => {
-		const next = queue.shift();
-		if (!next || !matches(next, entry))
-			throw new Error(`replay: ${entry.method} ${entry.url} is not next`);
-		return {
-			status: next.response.status,
-			headers: next.response.headers,
-			body: JSON.stringify(next.response.body),
-		};
-	};
+function expectServedInOrder(
+	world: RegistryWorld,
+	...descriptions: string[]
+): void {
+	expect(world.pact.countUnmatched()).toBe(0);
+	expect(world.pact.fidelityViolations()).toEqual([]);
+	expect(world.requests).toHaveLength(descriptions.length);
+	world.requests.forEach((entry, index) => {
+		const description = descriptions[index] ?? "";
+		expect(
+			matches(recorded(description), entry),
+			`${entry.method} ${entry.url} is not "${description}"`,
+		).toBe(true);
+	});
 }
 
 function resolver() {
@@ -196,9 +194,11 @@ describe("npm registry consumer pact", () => {
 	});
 
 	it("parses the recorded packument as the converged fixture version", async () => {
-		const outcome = await resolver()?.read?.(
-			request(),
-			replay("observe the published version and its dist-tags"),
+		const world = registryWorld("published");
+		const outcome = await resolver()?.read?.(request(), world.transport);
+		expectServedInOrder(
+			world,
+			"observe the published version and its dist-tags",
 		);
 		expect(outcome?.outputs).toMatchObject({
 			ready: true,
@@ -226,52 +226,54 @@ describe("npm registry consumer pact", () => {
 	});
 
 	it("maps the recorded 401 Basic, Bearer challenge to a credential refusal", async () => {
+		const world = registryWorld("revoked");
 		const error = await refused(
-			resolver()?.reconcile(
-				request(),
-				replay(
-					NEVER_PUBLISHED,
-					"publish refused: the token is invalid or lacks publish rights (401 Basic, Bearer challenge)",
-				),
-			),
+			resolver()?.reconcile(request(), world.transport),
+		);
+		expectServedInOrder(
+			world,
+			NEVER_PUBLISHED,
+			"publish refused: the token is invalid or lacks publish rights (401 Basic, Bearer challenge)",
 		);
 		expect(error).toMatchObject({ code: "RESOLVER_CREDENTIAL_MISSING" });
 		expect(error).not.toBeInstanceOf(NpmOtpRequiredError);
 	});
 
 	it("maps the recorded 401 OTP challenge to the 2FA refusal", async () => {
+		const world = registryWorld("otp");
 		const error = await refused(
-			resolver()?.reconcile(
-				request(),
-				replay(
-					NEVER_PUBLISHED,
-					"publish refused: the account enforces 2FA on writes (401 OTP challenge)",
-				),
-			),
+			resolver()?.reconcile(request(), world.transport),
+		);
+		expectServedInOrder(
+			world,
+			NEVER_PUBLISHED,
+			"publish refused: the account enforces 2FA on writes (401 OTP challenge)",
 		);
 		expect(error).toBeInstanceOf(NpmOtpRequiredError);
 	});
 
 	it("resolves the recorded 403 'cannot publish over' by the uncached read that shows our bytes", async () => {
+		const world = registryWorld("latestBehindCdn");
 		const outcome = await resolver()?.reconcile(
 			request({ distTag: "latest" }),
-			replay(
-				NEVER_PUBLISHED,
-				"publish refused: the version already exists (403 cannot publish over)",
-				UNCACHED,
-			),
+			world.transport,
+		);
+		expectServedInOrder(
+			world,
+			NEVER_PUBLISHED,
+			"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
+			UNCACHED,
 		);
 		expect(outcome?.outputs).toMatchObject({ ready: true, distTag: "latest" });
 		expect(outcome?.physicalId).toBe("@hobo-fixtures/widget@1.2.3");
 	});
 
 	it("refuses a version listed by the recorded wholly-unpublished packument as previously unpublished", async () => {
+		const world = registryWorld("whollyUnpublished");
 		const error = await refused(
-			resolver()?.reconcile(
-				request(),
-				replay("observe a package unpublished in its entirety"),
-			),
+			resolver()?.reconcile(request(), world.transport),
 		);
+		expectServedInOrder(world, "observe a package unpublished in its entirety");
 		expect(error).toBeInstanceOf(NpmVersionConflictError);
 		expect(error).toMatchObject({
 			reason: "npm-version-previously-unpublished",

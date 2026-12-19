@@ -6,10 +6,11 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { CampId, CdContext, FreightId } from "@hobo/cd-core";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import { cdPrincipal } from "../src/cd-runtime.js";
@@ -36,7 +37,7 @@ import {
 } from "../src/ci-relay-verify.js";
 import { isJsonObject, type JsonValue } from "../src/json.js";
 
-const RELAY_DIR = resolve(import.meta.dirname, "../../../apps/relay");
+const RELAY_DIR = repoPath(import.meta.url, "apps/relay");
 const SHA = "c".repeat(40);
 const OTHER = "d".repeat(40);
 const TOKEN = "ghs_adopt-test-token";
