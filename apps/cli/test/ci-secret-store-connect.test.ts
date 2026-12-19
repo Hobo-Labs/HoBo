@@ -650,6 +650,7 @@ describe("hobo ci secret-store verify", () => {
 		writerIsolationStatus?: number,
 		relayIsolationStatus?: number,
 		probeAnswers: Readonly<Partial<Record<Probe, number | "network">>> = {},
+		revokeStatus = 200,
 	) {
 		const seen: string[] = [];
 		const logins: string[] = [];
@@ -715,7 +716,9 @@ describe("hobo ci secret-store verify", () => {
 				revocations.push(
 					JSON.parse(String(init?.body ?? "{}")).accessToken ?? "",
 				);
-				return Response.json({ message: "revoked" });
+				return revokeStatus === 200
+					? Response.json({ message: "revoked" })
+					: Response.json({ reqId: "req-revoke" }, { status: revokeStatus });
 			}
 			if (
 				method !== "GET" &&
@@ -1010,6 +1013,43 @@ describe("hobo ci secret-store verify", () => {
 			),
 		).toEqual([]);
 		const serialized = JSON.stringify(result);
+		for (const token of [...fake.revocations, "synthetic-deploy-token-0123"])
+			expect(serialized).not.toContain(token);
+	});
+
+	it("fails a passing identity when Infisical answers its token revoke with 404", async () => {
+		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
+		const fake = infisical(
+			200,
+			["VERCEL_TOKEN"],
+			undefined,
+			true,
+			403,
+			"viewer",
+			false,
+			false,
+			200,
+			undefined,
+			undefined,
+			{},
+			404,
+		);
+		const result = await runCiSecretStore(
+			input("verify", {}, { ...actions, VERCEL_OIDC_TOKEN: JWT }, fake.fetch),
+		);
+		expect(result.ok).toBe(false);
+		expect(result.data).toMatchObject({
+			checks: [
+				{ identity: "hobo-ci-deploy-reader", result: "fail" },
+				{ identity: "hobo-ci-writer", result: "fail" },
+				{ identity: "hobo-ci-relay", result: "fail" },
+			],
+		});
+		const serialized = JSON.stringify(result);
+		expect(serialized).toContain("was refused the relay folder /hobo-ci-relay");
+		expect(serialized).toContain(
+			"Infisical did not confirm the revoke of the access token this check signed in with (infisical not-found (HTTP 404))",
+		);
 		for (const token of [...fake.revocations, "synthetic-deploy-token-0123"])
 			expect(serialized).not.toContain(token);
 	});
