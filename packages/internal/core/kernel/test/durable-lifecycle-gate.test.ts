@@ -66,22 +66,22 @@ function fixture() {
 	const actorHost = {
 		async acquire(key: string, input: { holderId: string }) {
 			if (leases.has(key)) throw new Error("busy");
-			const token = ++fence;
-			leases.set(key, token);
+			const fenceToken = ++fence;
+			leases.set(key, fenceToken);
 			return {
 				key,
 				holderId: input.holderId,
-				fenceToken: token,
+				fenceToken,
 				expiresAt: new Date(5000).toISOString(),
 				async revalidate() {
-					if (leases.get(key) !== token) throw new Error("stale lease");
+					if (leases.get(key) !== fenceToken) throw new Error("stale lease");
 				},
 				async release() {
 					if (releaseFailures > 0) {
 						releaseFailures--;
 						throw new Error("release lost");
 					}
-					if (leases.get(key) === token) leases.delete(key);
+					if (leases.get(key) === fenceToken) leases.delete(key);
 				},
 			};
 		},
@@ -169,11 +169,11 @@ function fixture() {
 		},
 		holdLease(key: string, ms: number) {
 			if (leases.has(key)) throw new Error("busy");
-			const token = ++fence;
-			leases.set(key, token);
+			const fenceToken = ++fence;
+			leases.set(key, fenceToken);
 			return new Promise<void>((resolve) =>
 				setTimeout(() => {
-					if (leases.get(key) === token) leases.delete(key);
+					if (leases.get(key) === fenceToken) leases.delete(key);
 					resolve();
 				}, ms),
 			);

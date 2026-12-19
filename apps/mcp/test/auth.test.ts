@@ -252,7 +252,13 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 		expect(grant.permits(restricted, "deploy")).toBe(false);
 		expect(await verify(request)).toBeUndefined();
 		clock = Date.parse(now);
-		identity.activeSvids.delete(binding.identityId);
+		expect(
+			identity.revokeSvid({
+				identityId: binding.identityId,
+				reason: "monitoring-unenrolled",
+				now,
+			}).status,
+		).toBe("revoked");
 		expect(grant.permits(restricted, "deploy")).toBe(false);
 		expect(await verify(request)).toBeUndefined();
 	});

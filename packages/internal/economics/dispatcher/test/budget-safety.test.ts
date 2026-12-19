@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
 	type CreditAccount,
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideAndReserveDispatch,
 	decideDispatch,
 	decidePlacement,
 	replayDispatchDecision,
 } from "../src/dispatcher.js";
+import { ownedLedger, ownerUse } from "./fixtures/reservation-principals.js";
 
 const NOW = "2026-07-01T00:00:00.000Z";
 const providers = createDispatcherRegistry([
@@ -38,7 +38,7 @@ function dispatch(ledgerView = snapshot(), overrides = {}) {
 	});
 }
 function reserve(
-	ledger: ReturnType<typeof createReservationLedger>,
+	ledger: ReturnType<typeof ownedLedger>,
 	reservationId: string,
 	overrides = {},
 ) {
@@ -132,7 +132,7 @@ describe("hard budget admission", () => {
 
 describe("reservation financial and occupancy invariants", () => {
 	it("requires a matching account even when the quote is free", () => {
-		const ledger = createReservationLedger(snapshot([]));
+		const ledger = ownedLedger(snapshot([]));
 		expect(reserve(ledger, "unfunded", { unitCost: 0 })).toMatchObject({
 			ok: false,
 			status: "ineligible",
@@ -143,7 +143,7 @@ describe("reservation financial and occupancy invariants", () => {
 	});
 
 	it("reserves the cheapest provider for which the ledger has an account", () => {
-		const ledger = createReservationLedger(snapshot());
+		const ledger = ownedLedger(snapshot());
 		const decision = decideAndReserveDispatch({
 			registry: createDispatcherRegistry([
 				{
@@ -155,6 +155,7 @@ describe("reservation financial and occupancy invariants", () => {
 			]),
 			category: "traffic-backend",
 			dispatchId: "funded",
+			...ownerUse,
 			reservationLedger: ledger,
 		});
 		expect(decision.selectedProvider).toBe("cloud");
@@ -164,7 +165,7 @@ describe("reservation financial and occupancy invariants", () => {
 	it("keeps the reservation and its holds unchanged when confirmed spend overflows", () => {
 		for (const budgetCap of [Number.MAX_VALUE, undefined]) {
 			for (const running of [false, true]) {
-				const ledger = createReservationLedger(
+				const ledger = ownedLedger(
 					snapshot([
 						account({
 							budgetCap,
@@ -211,7 +212,7 @@ describe("reservation financial and occupancy invariants", () => {
 		}
 	});
 	it("serializes paid exposure and capacity, settles actual spend and frees concurrency", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			snapshot([
 				account({ budgetCap: 1, concurrencyHeadroom: 1, rateHeadroom: 2 }),
 			]),
@@ -235,9 +236,7 @@ describe("reservation financial and occupancy invariants", () => {
 		expect(reserve(ledger, "three").ok).toBe(false);
 	});
 	it("retries the same reservation once and rejects ID reuse with different work", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ freeHeadroom: 5 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ freeHeadroom: 5 })]));
 		const first = reserve(ledger, "same", { units: 2 });
 		const replay = reserve(ledger, "same", { units: 2, expectedSeq: 0 });
 		expect(replay).toMatchObject({
@@ -255,13 +254,12 @@ describe("reservation financial and occupancy invariants", () => {
 		expect(ledger.snapshot().accounts[0].freeHeadroom).toBe(5);
 	});
 	it("replays the original dispatch choice after its own reservation depleted the free balance", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ freeHeadroom: 1 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ freeHeadroom: 1 })]));
 		const request = {
 			registry: providers,
 			category: "traffic-backend",
 			dispatchId: "retry",
+			...ownerUse,
 			reservationLedger: ledger,
 		};
 		const first = decideAndReserveDispatch(request);
@@ -271,12 +269,11 @@ describe("reservation financial and occupancy invariants", () => {
 		expect(ledger.snapshot().seq).toBe(1);
 	});
 	it("bounds nested replay inputs without releasing outstanding budget exposure", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ budgetCap: 2 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ budgetCap: 2 })]));
 		const request = {
 			registry: providers,
 			category: "traffic-backend",
+			...ownerUse,
 			reservationLedger: ledger,
 		};
 		const first = decideAndReserveDispatch({ ...request, dispatchId: "one" });
@@ -296,9 +293,7 @@ describe("reservation financial and occupancy invariants", () => {
 		).toBe(false);
 	});
 	it("reserves all-in exposure and records overruns truthfully on settlement", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ budgetCap: 5 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ budgetCap: 5 })]));
 		expect(reserve(ledger, "too-large", { estimatedCost: 6 }).ok).toBe(false);
 		expect(reserve(ledger, "allowed", { estimatedCost: 4 }).ok).toBe(true);
 		expect(ledger.snapshot().accounts[0].reservedCost).toBe(4);
@@ -308,19 +303,20 @@ describe("reservation financial and occupancy invariants", () => {
 		expect(reserve(ledger, "blocked").ok).toBe(false);
 	});
 	it("cannot drop an all-in estimate on the dispatch-and-reserve convenience path", () => {
-		const ledger = createReservationLedger(snapshot());
+		const ledger = ownedLedger(snapshot());
 		const decision = decideAndReserveDispatch({
 			registry: providers,
 			category: "traffic-backend",
 			dispatchId: "all-in",
 			estimatedCost: 11,
+			...ownerUse,
 			reservationLedger: ledger,
 		});
 		expect(decision.ok).toBe(false);
 		expect(ledger.snapshot().seq).toBe(0);
 	});
 	it("restores cancellation exposure and occupancy exactly once", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			snapshot([account({ concurrencyHeadroom: 1, rateHeadroom: 1 })]),
 		);
 		reserve(ledger, "cancel");
@@ -333,32 +329,28 @@ describe("reservation financial and occupancy invariants", () => {
 		});
 	});
 	it("retains monetary holds and replay identity when restored from a snapshot", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ budgetCap: 1 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ budgetCap: 1 })]));
 		reserve(ledger, "persisted");
-		const restored = createReservationLedger(ledger.snapshot());
+		const restored = ownedLedger(ledger.snapshot());
 		expect(reserve(restored, "later").ok).toBe(false);
 		expect(reserve(restored, "persisted").replayed).toBe(true);
 		expect(() =>
-			createReservationLedger({
+			ownedLedger({
 				...ledger.snapshot(),
 				accounts: [account({ reservedCost: 0 })],
 			}),
 		).toThrow(/outstanding reservation exposure/);
 	});
 	it("refuses already-expired starts and never treats a missing hard-budget price as free", () => {
-		const ledger = createReservationLedger(snapshot());
+		const ledger = ownedLedger(snapshot());
 		expect(reserve(ledger, "expired", { expiresAt: NOW }).ok).toBe(false);
-		const unpriced = createReservationLedger(
+		const unpriced = ownedLedger(
 			snapshot([account({ listUnitCost: undefined })]),
 		);
 		expect(reserve(unpriced, "unpriced").ok).toBe(false);
 	});
 	it("retains running exposure across timeouts until actual usage is settled", () => {
-		const ledger = createReservationLedger(
-			snapshot([account({ budgetCap: 1 })]),
-		);
+		const ledger = ownedLedger(snapshot([account({ budgetCap: 1 })]));
 		const held = reserve(ledger, "running", {
 			expiresAt: "2026-07-02T00:00:00Z",
 		});
@@ -398,7 +390,7 @@ describe("reservation financial and occupancy invariants", () => {
 
 describe("credit identity, expiry and dwell", () => {
 	it("counts aggregate headroom and grant breakdown once and consumes expiring grants first", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			snapshot([
 				account({
 					freeHeadroom: 5,
@@ -428,7 +420,7 @@ describe("credit identity, expiry and dwell", () => {
 		);
 	});
 	it("excludes expired grants and never revives them on reservation release", () => {
-		const ledger = createReservationLedger(
+		const ledger = ownedLedger(
 			snapshot([
 				account({
 					freeHeadroom: 2,
