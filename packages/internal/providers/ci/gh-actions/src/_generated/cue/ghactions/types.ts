@@ -9,6 +9,10 @@ export type MachineTime = number
 export type WorkerRepository = string
 export type WorkerJobId = number
 export type WorkerDetail = string
+export type WorkerStopModeSetting = ("drain" | "handoff")
+export type WorkerDrainTimeoutMs = number
+export type WorkerStoreKind = "sqlite"
+export type WorkerJobPollMs = number
 export type MeshRepository = string
 export type MeshNodeId = string
 export type MeshPublicKey = string
@@ -56,6 +60,10 @@ StoredMachine?: StoredMachine
 WorkerRepository?: WorkerRepository
 WorkerJobId?: WorkerJobId
 WorkerDetail?: WorkerDetail
+WorkerStopModeSetting?: WorkerStopModeSetting
+WorkerDrainTimeoutMs?: WorkerDrainTimeoutMs
+WorkerStoreKind?: WorkerStoreKind
+WorkerJobPollMs?: WorkerJobPollMs
 JitBootstrapResponse?: JitBootstrapResponse
 OnboardingPrincipal?: OnboardingPrincipal
 OnboardingFile?: OnboardingFile

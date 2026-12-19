@@ -1,0 +1,7 @@
+import { chmodSync, writeFileSync } from "node:fs";
+
+export async function install(url: string, target: string): Promise<void> {
+	const response = await fetch(url);
+	writeFileSync(target, new Uint8Array(await response.arrayBuffer()));
+	chmodSync(target, 0o755);
+}

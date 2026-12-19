@@ -1,4 +1,5 @@
 import {
+	checkObservationSource,
 	type ParsedObservationPage,
 	parseObservationPage,
 } from "@hobo/mcp/observations";
@@ -14,6 +15,10 @@ export const MONITOR_TOOLS = [
 	"monitoring-incidents",
 	"monitoring-releases",
 ] as const;
+
+export function observationSources(tools: Iterable<string>): string[] {
+	return [...tools].filter((tool) => checkObservationSource(tool).ok);
+}
 
 export type ToolResult = Readonly<{
 	payload?: unknown;
