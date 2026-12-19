@@ -10,6 +10,7 @@ import {
 
 const writer = "test/mcp-cold-start.test.ts";
 const ceremony = "test/evals/owner-ceremony-smoke.eval.test.ts";
+const sourceLaunch = "test/evals/agent-sdk-elicitation.eval.test.ts";
 const reader = "test/broker-runtime.test.ts";
 
 it("fences only the CLI slice that rebuilds the source workspace", () => {
@@ -40,6 +41,7 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 			selected([reader], [0, 1]),
 			selected([ceremony, reader], [0, 1]),
 			selected([ceremony]),
+			selected([sourceLaunch, reader], [0, 1]),
 		],
 		graph,
 		"1",
@@ -55,6 +57,7 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 			[false, false],
 			[true, false],
 			[true],
+			[true, false],
 		],
 	);
 	for (const command of shared.tests.flat()) {

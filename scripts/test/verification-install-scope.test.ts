@@ -530,6 +530,7 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	for (const file of [
 		"test/mcp-cold-start.test.ts",
 		"test/evals/owner-ceremony-smoke.eval.test.ts",
+		"test/evals/agent-sdk-elicitation.eval.test.ts",
 	]) {
 		plan.subsets.set(cli, [file]);
 		assert.ok(needsWorkspaceLockfile(plan));
