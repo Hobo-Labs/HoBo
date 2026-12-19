@@ -1,3 +1,5 @@
+import { collectUnique } from "@hobo/core/collect-unique";
+
 export type YardDeploySource = {
 	readonly targetId: string;
 	readonly sourcePath: string;
@@ -8,7 +10,19 @@ export type YardDeploySource = {
 export function yardDeployByTarget(
 	sources: readonly YardDeploySource[],
 ): ReadonlyMap<string, YardDeploySource> {
-	return new Map(sources.map((entry) => [entry.targetId, entry]));
+	const collected = collectUnique(
+		sources,
+		(entry) => entry.targetId,
+		(first, second) =>
+			first.sourcePath === second.sourcePath &&
+			first.source === second.source &&
+			first.moduleSpecifier === second.moduleSpecifier,
+	);
+	if (collected.kind === "conflict")
+		throw new Error(
+			`Two different deploy sources are registered for Yard ${collected.error.key}`,
+		);
+	return collected.entries;
 }
 
 export type PoolDeploySourceText = {
@@ -31,8 +45,17 @@ export function composePoolDeploySource(input: {
 			source: "Select a Yard to see its Station declaration.",
 		};
 	}
+	const registered = collectUnique(
+		input.yards,
+		(yard) => yard.targetId,
+		(first, second) => first.moduleSpecifier === second.moduleSpecifier,
+	);
+	if (registered.kind === "conflict")
+		throw new Error(
+			`Two different Yard modules are registered for ${registered.error.key}`,
+		);
 	const modules = new Map(
-		input.yards.map((yard) => [yard.targetId, yard.moduleSpecifier]),
+		[...registered.entries].map(([id, yard]) => [id, yard.moduleSpecifier]),
 	);
 	const imports: string[] = [];
 	const names: string[] = [];

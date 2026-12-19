@@ -106,6 +106,7 @@ bad case:
 - `parseRailwayBindings` refuses a deploy output that is a document rather than
   a locator: keys must be identifiers, values a single printable line of at most
   2048 characters. A multi-line value is how a credential arrives by accident.
+  An identifier key such as `__proto__` stays an own binding.
 - Rejections are one type, `RailwayInputRejectedError`, carrying the code
   `HOBO_RAILWAY_INPUT_REJECTED` and the offending field.
 

@@ -106,11 +106,11 @@ function jsonString(value: JsonObject[string] | undefined): string {
 
 function jsonStringMap(value: JsonObject[string] | undefined) {
 	if (!isJsonObject(value)) return {};
-	const mapped: { [key: string]: string } = {};
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) mapped[key] = entry;
-	}
-	return mapped;
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 function expectRejection(fragment: string, run: () => void): void {

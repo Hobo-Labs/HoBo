@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 /**
  * The REST client: idempotency, adoption, and bounded retry.
  *
@@ -46,9 +47,13 @@ export interface IdempotencyStore {
 export function createInMemoryIdempotencyStore(
 	seed: readonly IdempotencyRecord[] = [],
 ): IdempotencyStore {
-	const records = new Map<string, IdempotencyRecord>(
-		seed.map((record) => [record.key, record]),
+	const seeded = collectUnique(
+		seed,
+		(record) => record.key,
+		() => false,
 	);
+	if (seeded.kind === "conflict") throw seeded.error;
+	const records = new Map<string, IdempotencyRecord>(seeded.entries);
 	return {
 		visibility: "private-custody",
 		async claim(record) {

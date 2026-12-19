@@ -28,3 +28,13 @@ it("preserves the network pact through the Protobuf and CUE boundary", () => {
 		).toEqual(body);
 	}
 });
+
+it("refuses a network that names one resource twice, identical or not", () => {
+	const body = parseNetwork(pact.interactions[0].request.body);
+	const [resource] = body.resources;
+	const conflicting = { ...resource, capacity: resource.capacity + 1 };
+	for (const duplicate of [resource, conflicting])
+		expect(() =>
+			route({ ...body, resources: [...body.resources, duplicate] }),
+		).toThrow("duplicate routing identifier");
+});

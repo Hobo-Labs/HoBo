@@ -107,10 +107,10 @@ export function withConnectorDeclarations<T extends object>(
 export function connectorRecordsForBuilder(
 	builder: BindleBuilder,
 ): Readonly<Record<string, BindleConnectorRecord>> {
-	const records: Record<string, BindleConnectorRecord> = {};
+	const entries: [string, BindleConnectorRecord][] = [];
 	for (const [name, binding] of builderBindings.get(builder) ?? []) {
 		const definition = binding.definition;
-		records[name] = Object.freeze({
+		const record: BindleConnectorRecord = Object.freeze({
 			kind: "connector",
 			name,
 			target: definition.id,
@@ -119,6 +119,9 @@ export function connectorRecordsForBuilder(
 			...(definition.audience ? { audience: definition.audience } : undefined),
 			allow: Object.freeze([...binding.declaredAllow]),
 		});
+		entries.push([name, record]);
 	}
+	const records: Record<string, BindleConnectorRecord> =
+		Object.fromEntries(entries);
 	return Object.freeze(records);
 }
