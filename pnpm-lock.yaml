@@ -2775,6 +2775,9 @@ importers:
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../agent
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
