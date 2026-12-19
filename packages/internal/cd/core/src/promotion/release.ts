@@ -1,5 +1,6 @@
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { DurableEventStore } from "@hobo/core";
+import { isFresh } from "@hobo/core/freshness";
 import {
 	type DeltaRecord,
 	FreightSubject,
@@ -127,8 +128,7 @@ async function verified(
 		seen.digest !== artifact.digest ||
 		seen.healthy !== true ||
 		seen.consecutive < p.minHealthy ||
-		seen.observedAtMs > now ||
-		now - seen.observedAtMs > p.maxAgeMs
+		!isFresh(seen.observedAtMs, now, p.maxAgeMs, 0)
 	)
 		return;
 	return {

@@ -1,3 +1,4 @@
+import { isFresh } from "@hobo/core/freshness";
 import type { JsonObject } from "../../../json-inspect.js";
 
 export const providers = [
@@ -116,6 +117,9 @@ export const nativeModels: Offer[] = [
 		output: "0.6",
 	},
 ];
+export const offerLifetime = 60_000;
+export const offersFresh = (fetchedAt: number, nowMs = Date.now()) =>
+	isFresh(fetchedAt, nowMs, offerLifetime, 0);
 export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
 export function customEndpoint(tag: string, value: string) {
 	if (tag !== "anthropic" && tag !== "openai")
