@@ -713,9 +713,8 @@
         "pipelineId": 7,
         "refName": "refs/heads/main",
         "sourceVersion": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "tokenEnv": "ADO_TEST_PAT",
-        "authentication": "pat",
-        "timeoutSeconds": 5
+        "timeoutSeconds": 5,
+        "credentialRef": "owner://ADO_TEST_PAT"
       }
     }
   }
