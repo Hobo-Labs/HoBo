@@ -6,6 +6,10 @@ in-memory reference adapter for every suite. Each reference passes. Each one
 also has *mutants*, copies broken in exactly one way, and the suite catches
 every one of them.
 
+The reference placement engine refuses a scenario that declares one Camp id
+with two different topologies (`placement-unsatisfiable`) and treats a
+repeated identical Camp as one.
+
 | Suite (`@hobo/testing-conformance`) | Port or invariant | What it proves |
 |---|---|---|
 | `runRealizerConformance` | `Realizer` | Converges only by observation (I5), idempotent (I12), fenced, aborts cleanly, typed failures, secret-free (I9) |

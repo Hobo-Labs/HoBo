@@ -68,8 +68,10 @@ describe("anti-slop-hobo rules", () => {
 	});
 
 	it("enables both rules for production sources in the repository config", () => {
-		const production = oxlintConfig.overrides?.find((override) =>
-			override.files.includes("packages/**/src/**"),
+		const production = oxlintConfig.overrides?.find(
+			(override) =>
+				override.files.includes("packages/**/src/**") &&
+				RULES.some((rule) => rule in (override.rules ?? {})),
 		);
 		assert.ok(production, "no override covers packages/**/src/**");
 		const enabled = new Map(Object.entries(production.rules ?? {}));

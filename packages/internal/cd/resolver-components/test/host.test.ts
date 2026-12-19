@@ -26,6 +26,7 @@ import {
 	CREDENTIAL_REF,
 	hosted,
 	ManualTimers,
+	publicDns,
 	request,
 	respond,
 	SECRET,
@@ -446,6 +447,52 @@ describe("limits trip deterministically", () => {
 			new Upstream().transport,
 		);
 		expect(next.outputs).toEqual({ fresh: "yes" });
+	});
+});
+
+describe("a guest cut off by the backstop", () => {
+	it("never sends a request that was still resolving its host when the call timed out", async () => {
+		const timers = new ManualTimers();
+		let resolveDns: (addresses: readonly string[]) => void = () => undefined;
+		let dnsAsked = false;
+		const upstream = new Upstream().route("GET https://api.acme.test/v1/", () =>
+			respond(200, "{}"),
+		);
+		const guest = guestWith(async (host, req) => {
+			await host.authorizedFetch(
+				{
+					method: "GET",
+					url: "https://api.acme.test/v1/site",
+					headers: [],
+					body: null,
+				},
+				req.credentialRef,
+			);
+			return {};
+		});
+		const { resolver } = await resolverFor(guest, manifestJson(), {
+			timers,
+			resolveHost: (host) => {
+				if (host !== "api.acme.test") return publicDns(host);
+				dnsAsked = true;
+				return new Promise((resolve) => {
+					resolveDns = resolve;
+				});
+			},
+		});
+		const pending = resolver.reconcile(
+			request(PRODUCT, {}),
+			upstream.transport,
+		);
+		for (let tick = 0; tick < 20 && !dnsAsked; tick += 1)
+			await new Promise((resolve) => setImmediate(resolve));
+		expect(dnsAsked).toBe(true);
+		timers.fireAll();
+		expect((await refusalOf(pending)).componentCode).toBe("component.timeout");
+		resolveDns(await publicDns("api.acme.test"));
+		for (let tick = 0; tick < 20; tick += 1)
+			await new Promise((resolve) => setImmediate(resolve));
+		expect(upstream.requests).toHaveLength(0);
 	});
 });
 

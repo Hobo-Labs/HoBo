@@ -49,6 +49,7 @@ export default defineConfig({
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
+		"anti-slop/no-variable-time-secret-comparison": "error",
 		"anti-slop/no-widen-then-assert": "error",
 		"no-restricted-imports": [
 			"error",
@@ -136,6 +137,18 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-effect/no-service-constructor-imports": "error",
+			},
+		},
+		{
+			files: ["packages/**/src/**", "apps/**/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-codegen",
+					specifier: "./tools/oxlint/anti-slop/codegen/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-codegen/no-unsafe-source-interpolation": "error",
 			},
 		},
 		{

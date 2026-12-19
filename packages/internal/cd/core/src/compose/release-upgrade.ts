@@ -1,4 +1,5 @@
 import type { DurableEventStore, EventPosition } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type FreightManifestRecord,
 	type FreightRecord,
@@ -152,6 +153,7 @@ type FoldRules<M> = Readonly<{
 function startFold<M extends Withdrawable>(
 	resume: UpgradeCheckpoint | undefined,
 	freight: Map<string, M>,
+	camps: ReadonlyMap<string, CampHead> = new Map(),
 ): Fold<M> {
 	return {
 		historyDigest: resume?.historyDigest ?? hash("hobo.release-upgrade.v1"),
@@ -159,7 +161,7 @@ function startFold<M extends Withdrawable>(
 			? undefined
 			: { position: resume.position, seen: resume.position }),
 		freight,
-		camps: new Map(resume?.camps.map((c) => [c.campId, c])),
+		camps: new Map(camps),
 		holds: [...(resume?.holds ?? [])],
 	};
 }
@@ -280,10 +282,19 @@ export async function projectReleaseUpgrade(
 			compare(resume) !== resume.digest)
 	)
 		return incompatible("Checkpoint does not belong to the active projection");
-	const state = startFold(
-		resume,
-		new Map(resume?.freight.map((m) => [m.id, m])),
+	const freight = collectUnique(
+		resume?.freight ?? [],
+		(m) => m.id,
+		() => false,
 	);
+	const camps = collectUnique(
+		resume?.camps ?? [],
+		(c) => c.campId,
+		() => false,
+	);
+	if (freight.kind !== "ok" || camps.kind !== "ok")
+		return incompatible("Checkpoint repeats a Freight or Camp");
+	const state = startFold(resume, new Map(freight.entries), camps.entries);
 	const current = () => snapshot(tenant, state, [...state.freight.values()]);
 	const { checkpoint } = input;
 	const failed = await fold(tenant, input.store, state, {

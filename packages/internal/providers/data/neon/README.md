@@ -180,7 +180,8 @@ the bad case:
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
-  `SecretRef` and has no way to ask for the material.
+  `SecretRef` and has no way to ask for the material. Query parameters are
+  returned through `Object.fromEntries`, so a `__proto__` parameter stays data.
 - `endpointsFor` / `toDirectHost` produce `NeonEndpoints`, whose hosts are bare
   hostnames by construction, so no later code path has to remember to strip a
   scheme or userinfo.
@@ -301,9 +302,23 @@ claimed) or a create (created, ambiguous 500). Timeouts, dropped connections,
 each test fails if a request matched no interaction or broke its recorded
 path, headers or body. Only hostile bodies (a foreign database id, a moved
 project, an unknown status) and transport-guard cases (redirects, oversized
-bodies) use the hand-written stub. The managed Postgres tests
-(`test/managed-postgres.test.ts`) cover the Neon management API, which this
-pact does not describe, and still use an in-test transport.
+bodies) use the hand-written stub.
+
+The managed Postgres tests (`test/managed-postgres.test.ts`) answer every
+`console.neon.tech/api/v2` request from
+`contracts/provider-neon-management.pact.json` through `pactBackedTransport`.
+That pact is hand-authored from the Neon API reference
+(<https://neon.com/docs/reference/api/projects>), not captured from or verified
+by Neon. It records the organization read, an empty and a one-project
+inventory (a final page carries no `pagination.cursor`), the project create
+with its documented `201` body, and the project, branch, endpoint, database
+and direct connection URI reads. A second deployment creates a second project
+with its own provider-minted ids. A `PactLifecycle` moves the inventory from
+empty to one project when the create answers, and each test fails if a
+request matched no interaction or broke its recorded path, headers or body.
+Hostile answers (a changed quota, a foreign owner, a missing organization
+field, another host or an extra connection parameter in the URI, a dropped
+create response) are edits of the recorded responses made in the test.
 
 ```bash
 pnpm --filter @hobo/data-neon run build
@@ -324,6 +339,8 @@ The anonymous create API provides no server-side idempotency key. A production
 `IdempotencyStore` must implement atomic `claim(record)` and persist the claim before
 network I/O. Concurrent losers observe or refuse; they do not issue a second POST.
 The included in-memory store provides local CAS for tests and single-process use.
+A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
+instead of keeping the last.
 Ambiguous creates retain their intent. Reads honor `Retry-After` using the injected
 clock, and the fetch adapter uses core's streaming byte cap and total deadline.
 

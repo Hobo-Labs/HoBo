@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	type AffectedLanes,
 	affectedLanes,
@@ -101,10 +102,23 @@ export function affectedInstallSeeds(
 	workspaces: ReturnType<typeof readWorkspace>,
 	tasksFor: (dir: string) => TurboTasks = packageTurboTasks,
 	rootTasks: TurboTasks = packageTurboTasks("."),
+	scriptsFor: (dir: string) => Record<string, string> = packageScripts,
 ): string[] | undefined {
 	if (lanes.mode === "all") return undefined;
-	const byDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
-	const byName = new Map(workspaces.map((pkg) => [pkg.name, pkg]));
+	const byDir = new Map(
+		[
+			...uniqueEntries(
+				workspaces,
+				(workspace) => workspace.dir,
+				(first, second) => first.name === second.name,
+			),
+		].map(([dir, { name }]) => [dir, name]),
+	);
+	const byName = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const roots = ["@hobo/ci-dagger"];
 	if (lanes.mode === "filtered")
 		for (const filter of lanes.filters) {
@@ -137,6 +151,8 @@ export function affectedInstallSeeds(
 		const found = prerequisites(name, AFFECTED_TASKS);
 		if (!found) return undefined;
 		for (const workspace of found) selected.add(workspace);
+		if (runsSchemaTools(scriptsFor(byName.get(name)?.dir ?? "")))
+			selected.add(SCHEMA_TOOLS);
 	}
 	for (let size = 0; size !== selected.size; ) {
 		size = selected.size;
@@ -147,6 +163,21 @@ export function affectedInstallSeeds(
 		}
 	}
 	return [...selected];
+}
+
+const SCHEMA_TOOLS = "@hobo/schema-tools";
+
+function runsSchemaTools(scripts: Record<string, string>): boolean {
+	return AFFECTED_TASKS.some((task) =>
+		scripts[task]?.includes("tools/schema-tools/"),
+	);
+}
+
+function packageScripts(dir: string): Record<string, string> {
+	const file = `${dir}/package.json`;
+	return existsSync(file)
+		? (JSON.parse(readFileSync(file, "utf8")).scripts ?? {})
+		: {};
 }
 
 function packageTurboTasks(dir: string): TurboTasks {
@@ -349,7 +380,11 @@ export function workspaceInstallDirs(
 	builds: Iterable<string>,
 	testsByDir: Iterable<string>,
 ): string[] | undefined {
-	const namesByDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
+	const workspacesByDir = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.dir,
+		(first, second) => first.name === second.name,
+	);
 	const root: {
 		dependencies?: Record<string, string>;
 		devDependencies?: Record<string, string>;
@@ -372,7 +407,7 @@ export function workspaceInstallDirs(
 		seeds.add(build);
 	}
 	for (const dir of testsByDir) {
-		const name = namesByDir.get(dir);
+		const name = workspacesByDir.get(dir)?.name;
 		if (!name) return undefined;
 		seeds.add(name);
 		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");

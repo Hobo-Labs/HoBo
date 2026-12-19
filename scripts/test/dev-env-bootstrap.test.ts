@@ -117,10 +117,10 @@ describe("dev-env bootstrap", () => {
 				assert.equal(readFileSync(installs, "utf8"), "installed\n");
 				assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
 					`trust ${join(REPO_ROOT, "mise.toml")}`,
-					"install",
+					"install --locked",
 					"activate bash",
 					`trust ${join(REPO_ROOT, "mise.toml")}`,
-					"install",
+					"install --locked",
 					"activate bash",
 				]);
 			}

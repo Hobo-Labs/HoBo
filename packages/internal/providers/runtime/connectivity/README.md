@@ -296,6 +296,10 @@ contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
 response the provider reads is a recorded interaction; network errors and
 truncated bodies come from `chaosTransport` faults over that pact. Each test
 fails if a request matched no interaction or broke the recorded contract.
+The pact also records a truncated listing for hosted zone `ZPAGED`: its first
+page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
+consumer contract reads the second page by that cursor and reports the records
+of both pages.
 
 ## Next-step surfaces (landed)
 
@@ -472,3 +476,5 @@ Only the subject that brokered a session can renew it. A production or
 capability-required renewal presents a valid elevated token again. A renewal
 never grants a longer lifetime than the session was brokered with, and a
 remotely authorized session keeps its remote binding in the renewed token.
+
+The Tailscale client builds the split-DNS map from entries, so a domain named `__proto__` stays a map entry.

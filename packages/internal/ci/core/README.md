@@ -815,6 +815,10 @@ credential and records nothing in CD. Deliverables the workflow does not build
 GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
 source reads the `@hobo/ci-core` store.
 
+When `HOBO_CI_OUTPUT` names an output file, the CLI appends `ci-result` and
+`freight-bindles` lines to it. An `--out` holding a line break exits 2 before
+anything is written, since it would add an output line of its own.
+
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 
 Production workflows live under [`.github/workflows/hobo-ci.yml`](../../../../.github/workflows/hobo-ci.yml)
