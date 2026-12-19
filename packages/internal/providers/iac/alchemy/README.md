@@ -848,10 +848,12 @@ admission predicates and does not prove the implementations or providers.
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:
 
-- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
+- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart|stop)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state. A power call answers with Hostinger's action resource; the runner's `actionId` is that action's `id` and its `state` is the action state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
 - `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
+
+`test/runners.test.ts` drives the Hostinger runner through `pactBackedTransport` over the hand-authored `contracts/pacts/hostinger-vps-runner.pact.json` (consumer `HoboIacAlchemyRunners`, provider `HostingerVpsApi`), written from Hostinger's VPS API reference for the start and stop routes, their `ActionResource` answer and the documented error body. No provider has verified this pact. Every world ends with no unmatched call and no fidelity violation, and a start sent with a bearer the pact does not record is reported as a header mismatch. The Agent37 tests inject an in-process sandbox client rather than an HTTP transport.
 
 ## Environments, Integrations & Test Harness
 
