@@ -1243,7 +1243,6 @@ export async function runCiRelayDeploy(
 			emit: input.emitProgress,
 			...(bitwarden
 				? {
-						verifyUpload: true,
 						bundle: {
 							file: path.join(input.cwd, BUNDLED_SECRET_STORE_BINDING_FILE),
 							text: JSON.stringify(bitwarden),

@@ -1,11 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
-import type {
-	HttpTransport,
-	JsonValue,
-	TransportRequest,
-	TransportResponse,
-} from "@hobo/core";
 import {
 	CampTargetId,
 	CdCampRealizer,
@@ -29,6 +23,11 @@ import {
 	createCdDeliveryFlowRouterLayer,
 	createCdReleaseInMemoryLayer,
 } from "@hobo/iac-alchemy/host/cd";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,7 +52,6 @@ import {
 	createGitHubClient,
 	createGitLabClient,
 } from "../src/hosts/index.js";
-import { isJsonString } from "../src/json.js";
 import {
 	applyJsonPathUpdate,
 	applyKustomizeImageUpdate,
@@ -62,22 +60,11 @@ import {
 } from "../src/updaters.js";
 import {
 	idlePullFlowTransport,
+	loadGitopsPact,
 	pullFlowWorld,
 	sentBodies,
 	verifyPullFlowWorldsHonouredPacts,
 } from "./support/pull-flow-world.js";
-
-function jsonResponse(
-	status: number,
-	body: JsonValue,
-	headers?: Readonly<Record<string, string>>,
-): TransportResponse {
-	return {
-		status,
-		headers: { "content-type": "application/json", ...headers },
-		body: isJsonString(body) ? body : JSON.stringify(body),
-	};
-}
 
 function makeConfig(
 	engine: GitopsEngine,
@@ -124,41 +111,27 @@ const staticCredentials: CredentialResolver = {
 	}),
 };
 
+const hostWorlds: PactWorld[] = [];
+
+function hostWorld(name: string, lifecycle?: PactLifecycle): PactWorld {
+	const world = pactBackedTransport(
+		loadGitopsPact(name),
+		lifecycle === undefined ? {} : { lifecycle },
+	);
+	hostWorlds.push(world);
+	return world;
+}
+
+afterEach(() => {
+	for (const world of hostWorlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
 describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitbucket", () => {
 	it("creates branches, opens, inspects, and merges PRs on GitHub", async () => {
-		const calls: TransportRequest[] = [];
-		const http: HttpTransport = async (req) => {
-			calls.push(req);
-			if (req.method === "POST" && req.url.endsWith("/git/refs")) {
-				return jsonResponse(201, { ref: "refs/heads/hobo/promote/prod/run-1" });
-			}
-			if (req.method === "POST" && req.url.endsWith("/pulls")) {
-				return jsonResponse(201, {
-					number: 42,
-					html_url: "https://github.com/acme/gitops/pull/42",
-					state: "open",
-					merged: false,
-					head: { ref: "hobo/promote/prod/run-1" },
-					base: { ref: "main" },
-				});
-			}
-			if (req.method === "GET" && req.url.endsWith("/pulls/42")) {
-				return jsonResponse(200, {
-					number: 42,
-					html_url: "https://github.com/acme/gitops/pull/42",
-					state: "closed",
-					merged: true,
-					merge_commit_sha: "sha-merged-gh-42",
-					head: { ref: "hobo/promote/prod/run-1" },
-					base: { ref: "main" },
-				});
-			}
-			if (req.method === "PUT" && req.url.endsWith("/pulls/42/merge")) {
-				return jsonResponse(200, { merged: true, sha: "sha-merged-gh-42" });
-			}
-			return jsonResponse(404, { message: "not found" });
-		};
-
+		const world = hostWorld("cd_gitops_pr_github");
 		const cfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITHUB,
@@ -166,7 +139,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		);
 		const client = createGitHubClient(
 			cfg.repository,
-			http,
+			world.transport,
 			async () => "gh-tok",
 		);
 		await client.createBranch({
@@ -196,46 +169,33 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		const observed = await client.getPullRequest("42");
 		expect(observed.state).toBe("merged");
 		expect(observed.mergeCommitSha).toBe("sha-merged-gh-42");
-		expect(calls).toHaveLength(4);
+		expect(world.calls).toHaveLength(4);
+	});
+
+	it("reports a GitHub call that carries another token as a fidelity violation", async () => {
+		const world = pactBackedTransport(loadGitopsPact("cd_gitops_pr_github"));
+		const cfg = makeConfig(
+			GitopsEngine.ARGO_CD,
+			GitHost.GITHUB,
+			"https://api.github.com",
+		);
+		const client = createGitHubClient(
+			cfg.repository,
+			world.transport,
+			async () => "other-tok",
+		);
+		await client.getPullRequest("42");
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				kind: "header-mismatch",
+				method: "GET",
+				path: "/repos/acme/gitops/pulls/42",
+			}),
+		]);
 	});
 
 	it("supports branch creation and merge requests on GitLab", async () => {
-		const http: HttpTransport = async (req) => {
-			if (req.method === "POST" && req.url.endsWith("/repository/branches")) {
-				return jsonResponse(201, { name: "hobo/promote/prod/run-2" });
-			}
-			if (req.method === "POST" && req.url.endsWith("/merge_requests")) {
-				return jsonResponse(201, {
-					iid: 17,
-					web_url:
-						"https://gitlab.example.test/acme/gitops/-/merge_requests/17",
-					state: "opened",
-					source_branch: "hobo/promote/prod/run-2",
-					target_branch: "main",
-				});
-			}
-			if (req.method === "GET" && req.url.endsWith("/merge_requests/17")) {
-				return jsonResponse(200, {
-					iid: 17,
-					web_url:
-						"https://gitlab.example.test/acme/gitops/-/merge_requests/17",
-					state: "merged",
-					merge_commit_sha: "sha-merged-gl-17",
-					source_branch: "hobo/promote/prod/run-2",
-					target_branch: "main",
-				});
-			}
-			if (
-				req.method === "PUT" &&
-				req.url.endsWith("/merge_requests/17/merge")
-			) {
-				return jsonResponse(200, {
-					state: "merged",
-					merge_commit_sha: "sha-merged-gl-17",
-				});
-			}
-			return jsonResponse(404, {});
-		};
+		const world = hostWorld("cd_gitops_pr_gitlab");
 		const cfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITLAB,
@@ -243,7 +203,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		);
 		const client = createGitLabClient(
 			cfg.repository,
-			http,
+			world.transport,
 			async () => "gl-tok",
 		);
 		await client.createBranch({
@@ -268,36 +228,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 	});
 
 	it("supports branch creation and pull requests on Gitea/Forgejo", async () => {
-		const http: HttpTransport = async (req) => {
-			if (req.method === "POST" && req.url.endsWith("/branches")) {
-				return jsonResponse(201, { name: "hobo/promote/prod/run-3" });
-			}
-			if (req.method === "POST" && req.url.endsWith("/pulls")) {
-				return jsonResponse(201, {
-					number: 9,
-					html_url: "https://gitea.example.test/acme/gitops/pulls/9",
-					state: "open",
-					merged: false,
-					head: { ref: "hobo/promote/prod/run-3" },
-					base: { ref: "main" },
-				});
-			}
-			if (req.method === "POST" && req.url.endsWith("/pulls/9/merge")) {
-				return jsonResponse(200, {});
-			}
-			if (req.method === "GET" && req.url.endsWith("/pulls/9")) {
-				return jsonResponse(200, {
-					number: 9,
-					html_url: "https://gitea.example.test/acme/gitops/pulls/9",
-					state: "closed",
-					merged: true,
-					merged_commit_sha: "sha-merged-gt-9",
-					head: { ref: "hobo/promote/prod/run-3" },
-					base: { ref: "main" },
-				});
-			}
-			return jsonResponse(404, {});
-		};
+		const world = hostWorld("cd_gitops_pr_gitea");
 		const cfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.GITEA,
@@ -305,7 +236,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		);
 		const client = createGiteaClient(
 			cfg.repository,
-			http,
+			world.transport,
 			async () => "gt-tok",
 		);
 		await client.createBranch({
@@ -326,44 +257,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 	});
 
 	it("supports branch creation and pull requests on Bitbucket Cloud", async () => {
-		const http: HttpTransport = async (req) => {
-			if (req.method === "POST" && req.url.endsWith("/refs/branches")) {
-				return jsonResponse(201, { name: "hobo/promote/prod/run-4" });
-			}
-			if (req.method === "POST" && req.url.endsWith("/pullrequests")) {
-				return jsonResponse(201, {
-					id: 88,
-					state: "OPEN",
-					links: {
-						html: {
-							href: "https://bitbucket.org/acme/gitops/pull-requests/88",
-						},
-					},
-					source: { branch: { name: "hobo/promote/prod/run-4" } },
-					destination: { branch: { name: "main" } },
-				});
-			}
-			if (req.method === "POST" && req.url.endsWith("/pullrequests/88/merge")) {
-				return jsonResponse(200, {
-					state: "MERGED",
-					merge_commit: { hash: "sha-merged-bb-88" },
-				});
-			}
-			if (req.method === "GET" && req.url.endsWith("/pullrequests/88")) {
-				return jsonResponse(200, {
-					id: 88,
-					state: "DECLINED",
-					links: {
-						html: {
-							href: "https://bitbucket.org/acme/gitops/pull-requests/88",
-						},
-					},
-					source: { branch: { name: "hobo/promote/prod/run-4" } },
-					destination: { branch: { name: "main" } },
-				});
-			}
-			return jsonResponse(404, {});
-		};
+		const world = hostWorld("cd_gitops_pr_bitbucket");
 		const cfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.BITBUCKET,
@@ -371,7 +265,7 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		);
 		const client = createBitbucketClient(
 			cfg.repository,
-			http,
+			world.transport,
 			async () => "bb-tok",
 		);
 		await client.createBranch({
@@ -390,26 +284,12 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 			merged: true,
 			mergeCommitSha: "sha-merged-bb-88",
 		});
-		const declined = await client.getPullRequest("88");
+		const declined = await client.getPullRequest("89");
 		expect(declined.state).toBe("closed");
 	});
 
 	it("sends Bitbucket commit file paths with a leading slash so they cannot clash with metadata fields", async () => {
-		const bodies: string[] = [];
-		const http: HttpTransport = async (req) => {
-			if (req.method === "POST" && req.url.endsWith("/src")) {
-				bodies.push(String(req.body));
-				return {
-					status: 201,
-					headers: {
-						location:
-							"https://api.bitbucket.org/2.0/repositories/acme/gitops/commit/abc1234",
-					},
-					body: "",
-				};
-			}
-			return jsonResponse(404, {});
-		};
+		const world = hostWorld("cd_gitops_pr_bitbucket");
 		const cfg = makeConfig(
 			GitopsEngine.ARGO_CD,
 			GitHost.BITBUCKET,
@@ -417,19 +297,20 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		);
 		const client = createBitbucketClient(
 			cfg.repository,
-			http,
+			world.transport,
 			async () => "bb-tok",
 		);
-		await client.commit({
+		const commit = await client.commit({
 			parent: "sha-parent",
 			message: "Promote",
 			branch: "hobo/promote/prod/run-5",
 			changes: [
-				{ path: "branch", content: "file-a" },
-				{ path: "/apps/values.yaml", content: "file-b" },
+				{ path: "branch", content: "file-a", exists: false },
+				{ path: "/apps/values.yaml", content: "file-b", exists: false },
 			],
 		});
-		const form = new URLSearchParams(bodies[0]);
+		expect(commit).toBe("abc1234");
+		const form = new URLSearchParams(String(world.calls[0]?.body ?? ""));
 		expect(form.get("branch")).toBe("hobo/promote/prod/run-5");
 		expect(form.get("/branch")).toBe("file-a");
 		expect(form.get("/apps/values.yaml")).toBe("file-b");
@@ -591,148 +472,70 @@ describe("Argo CD OutOfSync diff, label selector multi-app observation, and sync
 			GitHost.GITHUB,
 			"https://api.github.com",
 		);
-		const syncedApps: string[] = [];
-		let mode: "empty" | "converging" | "converged" | "degraded" = "empty";
-
-		const http: HttpTransport = async (req) => {
-			if (req.method === "POST" && req.url.endsWith("/sync")) {
-				const match = req.url.match(/\/applications\/([^/]+)\/sync$/u);
-				if (match?.[1] !== undefined) syncedApps.push(match[1]);
-				return jsonResponse(200, { status: "ok" });
-			}
-			if (req.method === "GET" && req.url.includes("selector=")) {
-				if (mode === "empty") return jsonResponse(200, { items: [] });
-				if (mode === "converging") {
-					return jsonResponse(200, {
-						items: [
-							{
-								metadata: { name: "checkout-us", namespace: "argocd" },
-								status: {
-									sync: { status: "Synced", revision: "sha-rev-9" },
-									health: { status: "Healthy" },
-									resources: [
-										{
-											kind: "Deployment",
-											namespace: "prod",
-											name: "checkout-us",
-											status: "Synced",
-										},
-									],
-								},
-							},
-							{
-								metadata: { name: "checkout-eu", namespace: "argocd" },
-								status: {
-									sync: { status: "OutOfSync", revision: "sha-rev-8" },
-									health: { status: "Progressing" },
-									resources: [
-										{
-											kind: "Deployment",
-											namespace: "prod",
-											name: "checkout-eu",
-											status: "OutOfSync",
-										},
-									],
-								},
-							},
-						],
-					});
-				}
-				if (mode === "degraded") {
-					return jsonResponse(200, {
-						items: [
-							{
-								metadata: { name: "checkout-us", namespace: "argocd" },
-								status: {
-									sync: { status: "Synced", revision: "sha-rev-9" },
-									health: { status: "Degraded" },
-								},
-							},
-						],
-					});
-				}
-				return jsonResponse(200, {
-					items: [
-						{
-							metadata: { name: "checkout-us", namespace: "argocd" },
-							status: {
-								sync: { status: "Synced", revision: "sha-rev-9" },
-								health: { status: "Healthy" },
-								resources: [
-									{
-										kind: "Deployment",
-										namespace: "prod",
-										name: "checkout-us",
-										status: "Synced",
-									},
-								],
-							},
-						},
-						{
-							metadata: { name: "checkout-eu", namespace: "argocd" },
-							status: {
-								sync: { status: "Synced", revision: "sha-rev-9" },
-								health: { status: "Healthy" },
-								resources: [
-									{
-										kind: "Deployment",
-										namespace: "prod",
-										name: "checkout-eu",
-										status: "Synced",
-									},
-								],
-							},
-						},
-					],
-				});
-			}
-			return jsonResponse(404, {});
-		};
+		const selector = "app.kubernetes.io/part-of=checkout,env=prod";
+		const listing = `GET /api/v1/applications?selector=${encodeURIComponent(selector)}&appNamespace=argocd`;
+		const argoAt = (answer: string): PactWorld =>
+			hostWorld("cd_gitops_argocd_selector", {
+				initial: "listed",
+				created: "listed",
+				creates: [],
+				answers: {
+					listed: {
+						[listing]: `list the checkout prod applications by selector: ${answer}`,
+					},
+				},
+				transitions: {},
+			});
 
 		const empty = await observeArgoApplicationsBySelector(
 			cfg,
-			"app.kubernetes.io/part-of=checkout,env=prod",
+			selector,
 			"sha-rev-9",
-			http,
+			argoAt("none match").transport,
 			async () => "argo-tok",
 		);
 		expect(empty.state).toBe("converging");
 		expect(empty.reason?.code).toBe("gitops-engine-not-found");
 
-		mode = "converging";
+		const convergingWorld = argoAt(
+			"checkout-us converged, checkout-eu OutOfSync and Progressing",
+		);
 		const converging = await observeArgoApplicationsBySelector(
 			cfg,
-			"app.kubernetes.io/part-of=checkout,env=prod",
+			selector,
 			"sha-rev-9",
-			http,
+			convergingWorld.transport,
 			async () => "argo-tok",
 			{ triggerSync: true },
 		);
-		expect(syncedApps).toEqual(["checkout-eu"]);
+		expect(
+			convergingWorld.calls
+				.filter((call) => call.method === "POST")
+				.map((call) => call.path),
+		).toEqual(["/api/v1/applications/checkout-eu/sync"]);
 		expect(converging.state).toBe("converging");
 		expect(converging.outOfSyncCount).toBe(1);
 		expect(converging.outOfSyncResources).toEqual([
 			"checkout-eu:Deployment/prod/checkout-eu",
 		]);
 
-		mode = "converged";
 		const converged = await observeArgoApplicationsBySelector(
 			cfg,
-			"app.kubernetes.io/part-of=checkout,env=prod",
+			selector,
 			"sha-rev-9",
-			http,
+			argoAt("both Synced and Healthy at sha-rev-9").transport,
 			async () => "argo-tok",
 		);
 		expect(converged.state).toBe("converged");
 		expect(converged.healthy).toBe(true);
 		expect(converged.outOfSyncCount).toBe(0);
 
-		mode = "degraded";
+		const degradedWorld = argoAt("checkout-us Degraded");
 		const degraded = await observeArgoApplicationsBySelector(
 			cfg,
-			"app.kubernetes.io/part-of=checkout,env=prod",
+			selector,
 			"sha-rev-9",
-			http,
+			degradedWorld.transport,
 			async () => "argo-tok",
 		);
 		expect(degraded.state).toBe("blocked");
@@ -744,7 +547,13 @@ describe("Argo CD OutOfSync diff, label selector multi-app observation, and sync
 			"https://k8s.example.test",
 		);
 		await expect(
-			triggerArgoSync(fluxCfg, "app", "sha-1", http, async () => "tok"),
+			triggerArgoSync(
+				fluxCfg,
+				"app",
+				"sha-1",
+				degradedWorld.transport,
+				async () => "tok",
+			),
 		).rejects.toThrow(/requires an Argo CD publisher config/);
 	});
 });
