@@ -100,7 +100,10 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		);
 		started.push(child);
 		child.stdin.on("error", () => {});
-		child.stderr.resume();
+		let launcherStderr = "";
+		child.stderr.on("data", (chunk: Buffer) => {
+			launcherStderr += chunk.toString();
+		});
 		const seen: z.infer<typeof Message>[] = [];
 		const waiters: (() => void)[] = [];
 		createInterface({ input: child.stdout }).on("line", (line) => {
@@ -121,7 +124,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 					new Promise<void>((resolve) => waiters.push(resolve)),
 					closed.then((code) => {
 						throw new Error(
-							`The registered MCP server exited with status ${code}.`,
+							`The registered MCP server exited with status ${code}: ${launcherStderr.trim() || "it wrote nothing to stderr"}`,
 						);
 					}),
 				]);
