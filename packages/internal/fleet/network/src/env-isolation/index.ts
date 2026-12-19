@@ -10,6 +10,7 @@ export {
 	type ElevatedCapabilityVerifier,
 	type ElevatedSvidClaims,
 	elevatedDeniedEvent,
+	elevatedSubjectSpiffeId,
 	type MintElevatedInput,
 	mintElevatedAccessCapability,
 	type VerifiedElevatedAccess,

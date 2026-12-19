@@ -65,15 +65,29 @@ describe("committed runner routing", () => {
 		expect(parseCiRunnerRouting("[]")).toBeUndefined();
 	});
 
-	it("requires an explicit mergeGroup.reusePrFabric setting", () => {
+	it("requires explicit mergeGroup reuse and pool-health tier settings", () => {
 		const policy = parseCiRunnerRouting(committed);
-		expect(policy?.mergeGroup).toEqual({ reusePrFabric: true });
+		expect(policy?.mergeGroup).toEqual({
+			reusePrFabric: true,
+			minPoolHealth: "healthy",
+		});
 		const fixturePolicy = JSON.parse(fixture("valid/runner-routing.json"));
 		const { mergeGroup: _dropped, ...absent } = fixturePolicy;
 		expect(parseRunnerRouting(absent)).toBeUndefined();
 		expect(
-			parseRunnerRouting({ ...absent, mergeGroup: { reusePrFabric: false } })
-				?.mergeGroup,
-		).toEqual({ reusePrFabric: false });
+			parseRunnerRouting({ ...absent, mergeGroup: { reusePrFabric: false } }),
+		).toBeUndefined();
+		expect(
+			parseRunnerRouting({
+				...absent,
+				mergeGroup: { reusePrFabric: false, minPoolHealth: "down" },
+			}),
+		).toBeUndefined();
+		expect(
+			parseRunnerRouting({
+				...absent,
+				mergeGroup: { reusePrFabric: false, minPoolHealth: "unproven" },
+			})?.mergeGroup,
+		).toEqual({ reusePrFabric: false, minPoolHealth: "unproven" });
 	});
 });

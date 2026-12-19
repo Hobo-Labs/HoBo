@@ -453,6 +453,7 @@ export function createReplayHttpSurface(input?: {
 			const result = await applyRetention({
 				index: sharedStore.index,
 				stationId,
+				eraseBlob: sharedStore.eraseRecording,
 				policy: { maxAgeDays: 30, eraseOnRequest: true },
 				now: new Date("2026-01-01T00:00:00.000Z"),
 			});
