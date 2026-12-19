@@ -198,11 +198,18 @@ export function HoboApp({
 		return (
 			<section data-slot="problems">
 				<h2>This dashboard cannot be shown</h2>
-				<ul>
-					{composition.problems.map((problem) => (
-						<li key={problem}>{problem}</li>
-					))}
-				</ul>
+				<p>
+					It reads or acts through tools that this HoBo does not serve now.
+					Unpin it and ask for the dashboard again.
+				</p>
+				<details>
+					<summary>What HoBo refused</summary>
+					<ul>
+						{composition.problems.map((problem) => (
+							<li key={problem}>{problem}</li>
+						))}
+					</ul>
+				</details>
 			</section>
 		);
 	if (offline)

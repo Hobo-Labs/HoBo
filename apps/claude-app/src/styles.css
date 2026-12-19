@@ -277,7 +277,8 @@ body {
 	box-shadow: 6px 6px 0 var(--ui-border);
 }
 
-[data-slot="setup"] h2 {
+[data-slot="setup"] h2,
+[data-slot="problems"] h2 {
 	margin: 0 0 0.5rem;
 }
 
@@ -359,12 +360,14 @@ body {
 	margin: 0;
 }
 
-[data-slot="composer-problems"] summary {
+[data-slot="composer-problems"] summary,
+[data-slot="problems"] summary {
 	cursor: pointer;
 	color: var(--ui-muted-foreground);
 }
 
-[data-slot="composer-problems"] ul {
+[data-slot="composer-problems"] ul,
+[data-slot="problems"] ul {
 	margin: 0.5rem 0 0;
 	overflow-wrap: anywhere;
 	color: var(--ui-muted-foreground);

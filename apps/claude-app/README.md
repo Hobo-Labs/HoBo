@@ -130,7 +130,9 @@ With `db` and the viewer's `user.id()`, Pin this dashboard saves a
 viewer. A `db` collection path needs an odd number of segments, so the list
 sits under `lists/`. Pins are read back with `checkPinnedDashboard`, newest
 first, and anything malformed is skipped. Opening a pin composes its program
-again against the tools served now.
+again against the tools served now. If a tool it needs is no longer served,
+the page says the dashboard cannot be shown, asks the person to unpin it and
+ask again, and folds the problems under "What HoBo refused".
 
 ## Desktop app
 
