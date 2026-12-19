@@ -1,6 +1,6 @@
 {
-  "supported": 112,
-  "total": 139,
+  "supported": 114,
+  "total": 141,
   "definitions": [
     {
       "name": "InstalledOffer",
@@ -1417,21 +1417,33 @@
       "supported": true
     },
     {
-      "name": "RelayOwnerLoginError",
+      "name": "RelayOwnerSignOutRequest",
       "file": "relay_owner_login.cue",
       "line": 30,
+      "supported": true
+    },
+    {
+      "name": "RelayOwnerSignOut",
+      "file": "relay_owner_login.cue",
+      "line": 35,
+      "supported": true
+    },
+    {
+      "name": "RelayOwnerLoginError",
+      "file": "relay_owner_login.cue",
+      "line": 37,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "relay_owner_login.cue:30:1"
+          "at": "relay_owner_login.cue:37:1"
         }
       ]
     },
     {
       "name": "RelayOwnerLogin",
       "file": "relay_owner_login.cue",
-      "line": 37,
+      "line": 44,
       "supported": false,
       "unsupported": [
         {
@@ -1494,12 +1506,12 @@
     {
       "name": "RelayOwnerLoginMessage",
       "file": "relay_owner_login.cue",
-      "line": 39,
+      "line": 46,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "relay_owner_login.cue:39:1"
+          "at": "relay_owner_login.cue:46:1"
         }
       ]
     }

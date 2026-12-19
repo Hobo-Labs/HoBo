@@ -145,12 +145,13 @@ const CONTACT_FIELDS = [
 ] as const;
 
 function contactMeta(contact: ContactState): JsonObject {
-	const out: JsonObject = {};
+	const out: [string, string][] = [];
 	for (const field of CONTACT_FIELDS) {
 		const value = contact[field];
-		if (value !== undefined) out[field.replace(/Ms$/u, "At")] = iso(value);
+		if (value !== undefined)
+			out.push([field.replace(/Ms$/u, "At"), iso(value)]);
 	}
-	return out;
+	return Object.fromEntries(out);
 }
 
 function contactFromMeta<M>(meta: M): ContactState {

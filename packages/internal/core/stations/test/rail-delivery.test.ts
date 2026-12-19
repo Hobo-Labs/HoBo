@@ -35,6 +35,17 @@ describe("Rail delivery object (D20)", () => {
 		expect(reordered.contentHash).toBe(ordered.contentHash);
 	});
 
+	it("parseRail keeps a __proto__ metadata key as data", () => {
+		const parsed = parseRail({
+			...base,
+			metadata: JSON.parse('{"__proto__":"x","owner":"ops"}'),
+		});
+		expect(Object.entries(parsed.metadata ?? {})).toEqual([
+			["__proto__", "x"],
+			["owner", "ops"],
+		]);
+	});
+
 	it("parseRail passes delivery through unchanged", () => {
 		const delivery = {
 			rail_digest: "sha256:abc",
