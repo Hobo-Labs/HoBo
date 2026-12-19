@@ -38,6 +38,7 @@
 		"@hobo/economics-calculator": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.9.0",

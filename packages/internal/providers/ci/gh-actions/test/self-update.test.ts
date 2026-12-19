@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -240,7 +241,7 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 	});
 
 	it("watches every workspace package the daemon runs", () => {
-		const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
+		const root = repoRoot(import.meta.url);
 		const Manifest = z.object({
 			name: z.string(),
 			dependencies: z.record(z.string(), z.string()).optional(),

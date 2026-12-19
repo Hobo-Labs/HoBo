@@ -28,6 +28,13 @@ import {
 	testStateOwnership,
 } from "./route-fixture.js";
 import {
+	actorFetch,
+	actorWorld,
+	KV_ACTOR_PACT,
+	pinKvRequestIds,
+	recordedBody,
+} from "./support/pact-actor-world.js";
+import {
 	actorTarget,
 	fixtureProviders,
 	previewFinancial,
@@ -48,8 +55,7 @@ function fixture() {
 	let poolAllowed = true;
 	let requests = 0;
 	let onFetch = () => {};
-	let respond = (_path: string, _init: RequestInit) =>
-		new Response("unavailable", { status: 503 });
+	const respond = actorFetch(actorWorld(KV_ACTOR_PACT));
 	let receiptAllowed = true;
 	const dispatches: RequestInit[] = [];
 	const attestations: RivetAsyncKvTransportClaim[] = [];
@@ -173,9 +179,6 @@ function fixture() {
 		requests: () => requests,
 		attestations,
 		dispatches,
-		reply: (callback: typeof respond) => {
-			respond = callback;
-		},
 		rejectReceipt: () => {
 			receiptAllowed = false;
 		},
@@ -254,12 +257,16 @@ describe("Rivet HTTP application and async key-value actor", () => {
 				sha256: `sha256:${createHash("sha256").update(body).digest("hex")}`,
 			},
 		});
+		const saturated = recordedBody(
+			KV_ACTOR_PACT,
+			"get greeting while the actor is at capacity",
+		);
 		expect(f.attestations[1]).toMatchObject({
 			phase: "receipt",
 			response: {
 				status: 503,
-				byteLength: Buffer.byteLength("unavailable"),
-				sha256: `sha256:${createHash("sha256").update("unavailable").digest("hex")}`,
+				byteLength: Buffer.byteLength(saturated),
+				sha256: `sha256:${createHash("sha256").update(saturated).digest("hex")}`,
 			},
 		});
 	});
@@ -465,16 +472,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 
 	it("does not expose a reply that the independently trusted receipt verifier refuses", async () => {
 		const f = fixture();
-		f.reply((_path, init) => {
-			const headers = new Headers(init.headers);
-			return Response.json({
-				requestId: headers.get("x-hobo-kv-request-id"),
-				fingerprint: headers.get("x-hobo-kv-fingerprint"),
-				semanticDigest: environmentDigest,
-				operation: "get",
-				value: Buffer.from("secret").toString("base64"),
-			});
-		});
+		pinKvRequestIds();
 		f.rejectReceipt();
 		const response = await f.application.http.handle(
 			{ name: "web", key: ["tenant-a"], vars: {} },
@@ -490,6 +488,13 @@ describe("Rivet HTTP application and async key-value actor", () => {
 			"dispatch",
 			"receipt",
 		]);
+		const secret = recordedBody(KV_ACTOR_PACT, "get greeting holds secret");
+		expect(f.attestations[1]).toMatchObject({
+			response: {
+				status: 200,
+				sha256: `sha256:${createHash("sha256").update(secret).digest("hex")}`,
+			},
+		});
 		expect(f.requests()).toBe(1);
 	});
 

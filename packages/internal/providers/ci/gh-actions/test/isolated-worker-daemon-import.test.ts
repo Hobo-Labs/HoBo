@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it, onTestFinished } from "vitest";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = join(packageRoot, "../../../../ci/..");
 const daemon = join(packageRoot, "scripts/isolated-worker-daemon.mts");
 
 describe("isolated-worker-daemon.mts startup imports", {
@@ -22,7 +22,7 @@ describe("isolated-worker-daemon.mts startup imports", {
 			process.execPath,
 			["--experimental-strip-types", daemon],
 			{
-				cwd: repoRoot,
+				cwd: repoRoot(import.meta.url),
 				encoding: "utf8",
 				env: {
 					...inherited,
@@ -54,7 +54,7 @@ describe("isolated-worker-daemon.mts startup imports", {
 			process.execPath,
 			["--experimental-strip-types", daemon],
 			{
-				cwd: repoRoot,
+				cwd: repoRoot(import.meta.url),
 				encoding: "utf8",
 				env: { PATH: empty, HOME: empty, NODE_OPTIONS: "" },
 			},
