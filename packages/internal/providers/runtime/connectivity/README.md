@@ -305,6 +305,17 @@ page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
 consumer contract reads the second page by that cursor and reports the records
 of both pages.
 
+The Tailscale and NetBird API client tests (`test/pure/tailscale-api.test.ts`,
+`test/pure/netbird-api.test.ts`) replay
+`contracts/pacts/tailscale-control-api.pact.json` and
+`contracts/pacts/netbird-management-api.pact.json` through
+`pactBackedTransport`, and each test fails if a request matched no interaction
+or broke its recorded path or body. Tailnets in different states are recorded
+as separate tailnets (`fresh`, `shared`, `legacy`, `clamped`). Refusals,
+malformed bodies and older response shapes the contracts do not hold are
+substituted only after the pact world has checked the request; NetBird `500`s
+and unreadable group bodies come from `chaosTransport` faults.
+
 ## Next-step surfaces (landed)
 
 | Surface | How |
