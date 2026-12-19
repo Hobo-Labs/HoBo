@@ -4146,6 +4146,9 @@ importers:
       '@hobo/testing-core':
         specifier: workspace:*
         version: link:../../../testing/core
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/providers/cloud/cloudflare-yard:
     dependencies:
