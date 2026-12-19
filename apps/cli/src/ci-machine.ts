@@ -52,7 +52,7 @@ export function localMachineRegistryPath(env: NodeJS.ProcessEnv): string {
 	);
 }
 
-async function openLocalRegistry(
+export async function openLocalRegistry(
 	context: CiCommandContext,
 ): Promise<OpenedMachineRegistry> {
 	const path = localMachineRegistryPath(context.env);

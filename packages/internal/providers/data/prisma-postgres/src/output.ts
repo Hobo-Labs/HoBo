@@ -5,13 +5,9 @@ import {
 	isJsonString,
 } from "@hobo/core/json-value";
 import { PrismaProviderError, redactProviderText } from "./errors.js";
-import {
-	assertAllowedProviderUrl,
-	DEFAULT_CLAIM_URL_POLICY,
-	PRISMA_CLAIM_HOSTS,
-} from "./urls.js";
+import { assertAllowedProviderUrl, DEFAULT_CLAIM_URL_POLICY } from "./urls.js";
 
-export const CREATE_DB_OUTPUT_MODES = ["json", "human-v1"] as const;
+export const CREATE_DB_OUTPUT_MODES = ["json"] as const;
 
 export type CreateDbOutputMode = (typeof CREATE_DB_OUTPUT_MODES)[number];
 
@@ -151,7 +147,7 @@ function finishResult(
 }
 
 function requireRecordString(record: JsonObject, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		contractError(`create-db JSON mode is missing the string field \`${key}\``);
 	}
@@ -225,107 +221,5 @@ export function parseCreateDbJson(stdout: string): PrismaCreateResult {
 			projectId,
 		},
 		"json",
-	);
-}
-
-const HUMAN_CONNECTION_LABEL = "Connection String:";
-const HUMAN_CLAIM_HOST = PRISMA_CLAIM_HOSTS[0];
-const HUMAN_DELETION_LABEL = "will be deleted on";
-
-export function parseCreateDbHumanV1(
-	stdout: string,
-	options: { readonly region: string },
-): PrismaCreateResult {
-	const ansi = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
-	const text = stdout.replace(ansi, "");
-	if (text.length > 64 * 1024) {
-		contractError("create-db human output exceeded the 64 KiB cap");
-	}
-	const lines = text
-		.split("\n")
-		.map((line) => line.replace(/^[\s│┌◇●◆└|]*\s*/u, "").trimEnd());
-
-	const labelIndexes = lines
-		.map((line, index) => (line.includes(HUMAN_CONNECTION_LABEL) ? index : -1))
-		.filter((index) => index >= 0);
-	if (labelIndexes.length !== 1) {
-		contractError(
-			`create-db human output must contain exactly one "${HUMAN_CONNECTION_LABEL}" label, found ${labelIndexes.length}`,
-		);
-	}
-	const labelIndex = labelIndexes[0] as number;
-	const connectionLine = lines
-		.slice(labelIndex + 1, labelIndex + 3)
-		.map((line) => line.trim())
-		.find((line) => line.length > 0);
-	if (
-		connectionLine === undefined ||
-		!/^postgres(?:ql)?:\/\//u.test(connectionLine)
-	) {
-		contractError(
-			`create-db human output has no postgres URI on the line after "${HUMAN_CONNECTION_LABEL}"`,
-		);
-	}
-
-	const claimLines = lines
-		.map((line) => line.trim())
-		.filter((line) => {
-			if (!line.startsWith("https://")) return false;
-			try {
-				assertAllowedProviderUrl(line, DEFAULT_CLAIM_URL_POLICY);
-				return true;
-			} catch {
-				return false;
-			}
-		});
-	if (claimLines.length !== 1) {
-		contractError(
-			`create-db human output must contain exactly one ${HUMAN_CLAIM_HOST} claim URL, found ${claimLines.length}`,
-		);
-	}
-	const claimUrl = claimLines[0] as string;
-	const projectMatch = /[?&]projectID=(proj_[A-Za-z0-9_-]{1,120})/u.exec(
-		claimUrl,
-	);
-	if (projectMatch === null) {
-		contractError("create-db human output claim URL carries no projectID");
-	}
-
-	const deletionLine = lines.find((line) =>
-		line.includes(HUMAN_DELETION_LABEL),
-	);
-	if (deletionLine === undefined) {
-		contractError(
-			`create-db human output has no "${HUMAN_DELETION_LABEL}" sentence`,
-		);
-	}
-	const deletionMatch = new RegExp(
-		`${HUMAN_DELETION_LABEL}\\s+(.+?)\\s+if not claimed`,
-		"u",
-	).exec(deletionLine);
-	if (deletionMatch === null) {
-		contractError(
-			"create-db human output deletion sentence does not match the documented shape",
-		);
-	}
-	const deletionMs = Date.parse(
-		(deletionMatch[1] as string).replace(/,\s+/u, " "),
-	);
-	if (!Number.isFinite(deletionMs)) {
-		contractError(
-			"create-db human output prints a locale-formatted deletion date this parser cannot read; use --json",
-		);
-	}
-
-	return finishResult(
-		{
-			connectionString: connectionLine,
-			claimUrl,
-			deletionDate: new Date(deletionMs).toISOString(),
-			region: options.region,
-			name: "unnamed-human-output",
-			projectId: projectMatch[1] as string,
-		},
-		"human-v1",
 	);
 }
