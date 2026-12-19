@@ -106,6 +106,9 @@ versions are read as own properties of the lock, so an inherited name never
 counts as a pinned version. `extractWitContract` and `buildComponentManifest` build the
 normalized interface map with `Object.fromEntries`, so an interface name stays data.
 
+`surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
+are not orderings, so they no longer carry a `compare` name.
+
 ## Position in the event architecture
 
 `@hobo/runtime-wit` is build-time tooling: it defines the WIT membrane that runtime actors' commands and

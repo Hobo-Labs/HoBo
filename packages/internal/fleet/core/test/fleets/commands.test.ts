@@ -1,5 +1,6 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 import {
 	CoordinationMode,
@@ -97,7 +98,12 @@ describe("defineFleet", () => {
 			updatedBy: "user:admin",
 			coordination: CoordinationMode.MANY_ACTIVE,
 		});
-		expect(record.notAfter > record.issuedAt).toBe(true);
+		expect(
+			compareInstants(
+				parseInstant(record.notAfter),
+				parseInstant(record.issuedAt),
+			),
+		).toBe(1);
 		const published = await h.bus.registry.fleet(parseFleetId("build"));
 		expect(published?.revision).toBe(1);
 		const journal = await events(h.store, "fleet-fleet-");
