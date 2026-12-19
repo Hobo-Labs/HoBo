@@ -99,7 +99,8 @@ roundtrip parity check likewise parses generated binding surfaces into derived c
 records rather than validating raw text. Wire forms for the lock, pins, surfaces, and parity
 reports live in `data-models/` as protobuf with CUE constraints. Compat-floor
 versions are read as own properties of the lock, so an inherited name never
-counts as a pinned version.
+counts as a pinned version. `extractWitContract` and `buildComponentManifest` build the
+normalized interface map with `Object.fromEntries`, so an interface name stays data.
 
 ## Position in the event architecture
 
