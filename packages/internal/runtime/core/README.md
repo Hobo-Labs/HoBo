@@ -1580,4 +1580,6 @@ After failure, reconcile durable receipts and resume with a fresh epoch.
 only the call's own members, so an example key such as `__proto__` or
 `constructor` never matches an `Object.prototype` member. For the same
 reason, training metadata is sorted from its own entries and declared
-grounding inputs are collected into a null-prototype record.
+grounding inputs are collected into a null-prototype record. Grounded
+parameter descriptions are built from entries, so a parameter named
+`__proto__` keeps its description.
