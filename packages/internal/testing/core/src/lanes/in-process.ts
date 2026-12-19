@@ -29,6 +29,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { BindingResolverPort, Messaging } from "@hobo/core";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { EngineBinding } from "@hobo/data-core";
 import type {
 	DeliveryPort,
@@ -168,22 +169,26 @@ async function listen(handler: FetchLikeHandler): Promise<{
 	readonly server: Server;
 	readonly endpoint: string;
 }> {
-	const server = createServer((incoming, outgoing) => {
-		void (async () => {
-			try {
-				// SAFETY: this listener is opened on a TCP host and port below.
-				const address = server.address() as AddressInfo | null;
-				const origin = `http://127.0.0.1:${address?.port ?? 0}`;
-				const body = await readRequestBody(incoming);
-				const response = await handler(toWebRequest(incoming, origin, body));
-				await writeWebResponse(response, outgoing);
-			} catch (cause) {
-				const detail = cause instanceof Error ? cause.message : String(cause);
-				outgoing.writeHead(500, { "content-type": "application/json" });
-				outgoing.end(JSON.stringify({ code: "HARNESS_HANDLER_THREW", detail }));
-			}
-		})();
-	});
+	const server = createServer(
+		guardLoopbackRequests((incoming, outgoing) => {
+			void (async () => {
+				try {
+					// SAFETY: this listener is opened on a TCP host and port below.
+					const address = server.address() as AddressInfo | null;
+					const origin = `http://127.0.0.1:${address?.port ?? 0}`;
+					const body = await readRequestBody(incoming);
+					const response = await handler(toWebRequest(incoming, origin, body));
+					await writeWebResponse(response, outgoing);
+				} catch (cause) {
+					const detail = cause instanceof Error ? cause.message : String(cause);
+					outgoing.writeHead(500, { "content-type": "application/json" });
+					outgoing.end(
+						JSON.stringify({ code: "HARNESS_HANDLER_THREW", detail }),
+					);
+				}
+			})();
+		}),
+	);
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(0, "127.0.0.1", () => {

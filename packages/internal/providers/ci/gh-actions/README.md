@@ -757,7 +757,13 @@ and becomes unavailable during drain. A dispatch or runner claim that a crash
 interrupted is marked uncertain by the worker tick once it is two minutes old,
 never retried.
 External provider execution is verified by the separate runner acceptance path.
-A failed or hanging readiness probe cannot keep admissions open indefinitely.
+A failed or hanging readiness probe cannot keep admissions open indefinitely:
+readiness lasts until a deadline the last probe set, one probe interval after it.
+Stamps read back from disk follow `isFresh` from `@hobo/core/freshness`: the
+pnpm store prune stamp and a job's recorded OOM count only while they are
+younger than their window and not dated after the worker's clock, so a
+future-dated stamp neither blocks pruning nor pins a job's memory reservation
+to its full class forever, and a stamp exactly one window old has expired.
 Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
