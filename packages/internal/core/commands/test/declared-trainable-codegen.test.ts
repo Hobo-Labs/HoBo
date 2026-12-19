@@ -213,7 +213,12 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 
 	afterEach(async () => {
 		resetTrainables();
-		await rm(projectRoot, { recursive: true, force: true });
+		await rm(projectRoot, {
+			recursive: true,
+			force: true,
+			maxRetries: 10,
+			retryDelay: 200,
+		});
 	});
 
 	it("writes defineGrounding registrations from @hobo/runtime-core and re-exports them", async () => {

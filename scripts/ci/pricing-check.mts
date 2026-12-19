@@ -143,7 +143,9 @@ if (
 		const base = process.env.PUSH_BASE ?? "";
 		if (!process.env.GITHUB_OUTPUT) throw new Error("Missing scope output");
 		const required = pricingPushRequired(changedFiles(base), (file) =>
-			execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8" }),
+			execFileSync("git", ["show", "--end-of-options", `${base}:${file}`], {
+				encoding: "utf8",
+			}),
 		);
 		appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
 		process.exit(0);

@@ -21,7 +21,9 @@ tool, and returns nothing when none is served; the page then shows how to
 connect instead of empty cards. Each widget watches its tool with `watchTool`
 and parses every answer with `parseObservationPage` from
 `@hobo/mcp/observations`, so the page accepts only what the observation CUE
-allows.
+allows. The app builds one widget library and hands each new page to the
+widgets through `WidgetDataProvider`, so a widget redraws in place and open
+details, focus and scroll survive the next answer.
 
 Each widget reports a `SourceStatus`, defined in
 `data-models/source_status.cue`:
