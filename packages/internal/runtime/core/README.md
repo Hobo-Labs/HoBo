@@ -424,6 +424,10 @@ Event sequence numbers and target limits must be non-negative safe integers;
 replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
+Canonical event order compares stream IDs and types by UTF-16 code units and
+sequences as numbers, so it is a total order that ignores the process locale.
+Agent deadlines, leases and durable topic sequences are compared as instants
+and sequences from `@hobo/core/order`, never as text.
 
 Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
@@ -1587,3 +1591,9 @@ reason, training metadata is sorted from its own entries and declared
 grounding inputs are collected into a null-prototype record. Grounded
 parameter descriptions are built from entries, so a parameter named
 `__proto__` keeps its description.
+
+## Test fixtures outside the package
+
+The component and packaging tests reach the WIT package, the kernel build and
+the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
+they find the same files wherever this package sits in the workspace.

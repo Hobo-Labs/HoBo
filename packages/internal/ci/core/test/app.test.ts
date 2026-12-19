@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assertNoBindleProviderSelection } from "@hobo/bindles";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	CI_RELAY_REPAIR_SCHEDULE,
@@ -15,10 +16,7 @@ import {
 describe("the CI SDK application", () => {
 	it("describes the repair schedule that the relay actually deploys", () => {
 		const vercel: unknown = JSON.parse(
-			readFileSync(
-				new URL("../../../../../apps/relay/vercel.json", import.meta.url),
-				"utf8",
-			),
+			readFileSync(repoPath(import.meta.url, "apps/relay/vercel.json"), "utf8"),
 		);
 		expect(CI_RELAY_REPAIR_SCHEDULE).toEqual({
 			name: "hobo-ci-repair",

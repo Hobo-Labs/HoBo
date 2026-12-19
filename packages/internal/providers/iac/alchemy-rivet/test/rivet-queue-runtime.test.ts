@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types } from "node:util";
+import { pactBackedTransport } from "@hobo/testing-core";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +18,13 @@ import {
 } from "../src/rivet-queue-runtime.js";
 import { readRivetQueueStream } from "../src/rivet-queue-stream.js";
 import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
+import {
+	actorFetch,
+	actorWorld,
+	QUEUE_ACTOR_PACT,
+	QUEUE_ENQUEUED_LIFECYCLE,
+	recordedBody,
+} from "./support/pact-actor-world.js";
 
 const queueAuthority = {
 	scope: {
@@ -558,6 +566,7 @@ it("exposes the separate async client with explicit lost-ack handling", async ()
 });
 
 it("captures the original queue transport callbacks without their mutable bind or call properties", async () => {
+	const fetchFromPact = actorFetch(actorWorld(QUEUE_ACTOR_PACT));
 	let traps = 0;
 	const calls: string[] = [];
 	const transport = {
@@ -567,12 +576,11 @@ it("captures the original queue transport callbacks without their mutable bind o
 			calls.push("dispatch");
 			return true;
 		},
-		async fetch() {
+		async fetch(path: string, init: RequestInit) {
 			expect(this).toBe(transport);
 			calls.push("fetch");
-			const bytes = new TextEncoder().encode(
-				'{"messageId":"m","idempotencyKey":"key","deduped":false}',
-			);
+			const recorded = await fetchFromPact(path, init);
+			const bytes = new Uint8Array(await recorded.arrayBuffer());
 			return new Response(
 				new ReadableStream<Uint8Array>({
 					start(controller) {
@@ -580,6 +588,7 @@ it("captures the original queue transport callbacks without their mutable bind o
 						controller.close();
 					},
 				}),
+				{ status: recorded.status, headers: recorded.headers },
 			);
 		},
 		verifyResponseBounds() {
@@ -645,7 +654,9 @@ it("rejects proxied and accessor-backed queue transports before invoking traps",
 			let traps = 0;
 			const transport = {
 				...queueAuthority,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("a refused request must not reach the queue actor");
+				},
 				verifyResponseBounds: () => true,
 			};
 			if (mode === "callback")
@@ -694,7 +705,7 @@ it("rejects polluted descriptor values and replaced proxy predicates without tra
 		...queueAuthority,
 		async fetch() {
 			sends++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	};
 	const client = createRivetAsyncQueueClient(transport);
@@ -761,6 +772,7 @@ it("binds each single-dispatch proof to the immutable destination and exact requ
 	};
 	const claims: Parameters<RivetAsyncQueueTransport["verifyDispatch"]>[0][] =
 		[];
+	const fetchFromPact = actorFetch(actorWorld(QUEUE_ACTOR_PACT));
 	let sent = "";
 	const transport = {
 		scope,
@@ -776,15 +788,11 @@ it("binds each single-dispatch proof to the immutable destination and exact requ
 			);
 		},
 		verifyResponseBounds: () => true,
-		async fetch(_path, init) {
+		async fetch(path: string, init: RequestInit) {
 			if (typeof init.body !== "string") throw new Error("unexpected body");
 			expect(init.redirect).toBe("error");
 			sent = init.body;
-			return Response.json({
-				messageId: "message",
-				idempotencyKey: "key",
-				deduped: false,
-			});
+			return await fetchFromPact(path, init);
 		},
 	};
 	const originalFetch = transport.fetch;
@@ -807,11 +815,10 @@ it("binds each single-dispatch proof to the immutable destination and exact requ
 			fetch: originalFetch,
 			receiver: transport,
 		});
-	const responseBody = JSON.stringify({
-		messageId: "message",
-		idempotencyKey: "key",
-		deduped: false,
-	});
+	const responseBody = recordedBody(
+		QUEUE_ACTOR_PACT,
+		"enqueue a new message under key",
+	);
 	expect(claims[1]).toMatchObject({
 		responseStatus: 200,
 		responseDigest: `sha256:${createHash("sha256").update(responseBody).digest("hex")}`,
@@ -1031,7 +1038,7 @@ it("uses the host-fenced receiver state when an asynchronous verifier resumes", 
 		},
 		async fetch() {
 			calls++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	};
 	const client = createRivetAsyncQueueClient(transport);
@@ -1060,7 +1067,7 @@ it("quarantines unobservable verifier promises without reading proxy traps", asy
 		},
 		fetch: async () => {
 			dispatches++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	});
 	for (let index = 0; index < 32; index++)
@@ -1086,7 +1093,7 @@ it("observes ordinary rejected verifier promises and releases settled work", asy
 		},
 		fetch: async () => {
 			dispatches++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	});
 	for (let index = 0; index < 33; index++)
@@ -1239,7 +1246,7 @@ it.each(["unavailable", "early"] as const)(
 			},
 			fetch: async () => {
 				dispatches++;
-				return new Response();
+				throw new Error("a refused request must not reach the queue actor");
 			},
 		});
 		try {
@@ -1268,8 +1275,7 @@ it("uses captured timer cleanup after a queue transport replaces it", async () =
 			};
 			return true;
 		},
-		fetch: async () =>
-			Response.json({ messageId: "m", idempotencyKey: "key", deduped: false }),
+		fetch: actorFetch(actorWorld(QUEUE_ACTOR_PACT)),
 	});
 	let result: unknown;
 	try {
@@ -1277,7 +1283,11 @@ it("uses captured timer cleanup after a queue transport replaces it", async () =
 	} finally {
 		globalThis.clearTimeout = original;
 	}
-	expect(result).toMatchObject({ messageId: "m" });
+	expect(result).toEqual(
+		JSON.parse(
+			recordedBody(QUEUE_ACTOR_PACT, "enqueue a new message under key"),
+		),
+	);
 	expect(substitutions).toBe(0);
 });
 
@@ -1563,7 +1573,7 @@ it("checks monotonic elapsed time after a blocking dispatch verifier before send
 		},
 		fetch: async () => {
 			calls++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	});
 	await expect(client.enqueue("key", 1)).rejects.toMatchObject({
@@ -1668,7 +1678,7 @@ it("rejects accessor-bearing client payloads before sending", async () => {
 		...queueAuthority,
 		fetch: async () => {
 			calls++;
-			return Response.json({});
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	});
 	const body = {
@@ -1717,7 +1727,7 @@ it("rejects proxied, nested-proxy and oversized request bodies before any transp
 		...queueAuthority,
 		async fetch() {
 			sends++;
-			return new Response();
+			throw new Error("a refused request must not reach the queue actor");
 		},
 	});
 	for (const body of [
@@ -1776,22 +1786,19 @@ it("sends the detached data even if the caller mutates it or installs an inherit
 
 it("preserves every value in a bounded nested JSON matrix", async () => {
 	const values = [null, false, true, 0, 7, "", "x", "雪"] as const;
-	let sent = "";
-	const client = createRivetAsyncQueueClient({
-		...queueAuthority,
-		async fetch(_path, init) {
-			if (typeof init.body !== "string") throw new Error("missing body");
-			sent = init.body;
-			return Response.json({
-				messageId: "m",
-				idempotencyKey: "key",
-				deduped: false,
-			});
-		},
-		verifyResponseBounds: () => true,
-	});
 	for (const first of values)
 		for (const second of values) {
+			const fetchFromPact = actorFetch(actorWorld(QUEUE_ACTOR_PACT));
+			let sent = "";
+			const client = createRivetAsyncQueueClient({
+				...queueAuthority,
+				async fetch(path, init) {
+					if (typeof init.body !== "string") throw new Error("missing body");
+					sent = init.body;
+					return await fetchFromPact(path, init);
+				},
+				verifyResponseBounds: () => true,
+			});
 			const body = [first, { nested: second }];
 			await client.enqueue("key", body);
 			expect(JSON.parse(sent)).toEqual({ idempotencyKey: "key", body });
@@ -2109,4 +2116,73 @@ it("reports failed ingress verification as unavailable and never opens a transac
 	expect(
 		f.sql.prepare("SELECT count(*) AS n FROM hobo_queue_messages").get()?.n,
 	).toBe(0);
+});
+
+describe("Rivet async queue client against the actor HTTP pact", () => {
+	it("enqueues, retries, leases, extends, releases and completes through the recorded actor routes", async () => {
+		const world = actorWorld(QUEUE_ACTOR_PACT, QUEUE_ENQUEUED_LIFECYCLE);
+		const client = createRivetAsyncQueueClient({
+			...queueAuthority,
+			fetch: actorFetch(world),
+		});
+		const first = await client.enqueue("key", 1);
+		expect(first.deduped).toBe(false);
+		expect(world.state()).toBe("enqueued");
+		const retry = await client.enqueue("key", 1);
+		expect(retry).toEqual({ ...first, deduped: true });
+		const [leased] = await client.dequeue(1, 100);
+		if (!leased) throw new Error("lease missing");
+		expect(leased).toMatchObject({
+			messageId: first.messageId,
+			queueName: "jobs",
+			idempotencyKey: "key",
+			body: 1,
+			deliveryAttempt: 1,
+		});
+		await expect(
+			client.complete(leased.messageId, "wrong"),
+		).rejects.toMatchObject({ code: "lease-lost" });
+		const extended = await client.extend(leased.messageId, leased.leaseId, 200);
+		expect(Date.parse(extended.leaseExpiresAt)).toBeGreaterThan(
+			Date.parse(leased.leaseExpiresAt),
+		);
+		expect(await client.release(leased.messageId, leased.leaseId)).toEqual({
+			messageId: leased.messageId,
+		});
+		expect(await client.complete(leased.messageId, leased.leaseId)).toEqual({
+			messageId: leased.messageId,
+			deduped: false,
+		});
+		expect(world.calls.map((call) => call.path)).toEqual([
+			"/enqueue",
+			"/enqueue",
+			"/dequeue",
+			"/complete",
+			"/extend",
+			"/release",
+			"/complete",
+		]);
+	});
+
+	it("reports the recorded idempotency conflict for a changed body", async () => {
+		const client = createRivetAsyncQueueClient({
+			...queueAuthority,
+			fetch: actorFetch(actorWorld(QUEUE_ACTOR_PACT)),
+		});
+		await expect(client.enqueue("key", 2)).rejects.toMatchObject({
+			code: "idempotency-conflict",
+		});
+	});
+
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(QUEUE_ACTOR_PACT);
+		const client = createRivetAsyncQueueClient({
+			...queueAuthority,
+			fetch: actorFetch(world),
+		});
+		await client.dequeue(2, 100);
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "body-mismatch", path: "/dequeue" }),
+		]);
+	});
 });

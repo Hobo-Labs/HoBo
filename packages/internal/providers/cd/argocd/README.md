@@ -38,3 +38,9 @@ check convergence and health.
   store) carry reconcile status; reconciler **snapshots** checkpoint progress.
 - **ClusterSyncPort** is the neutral `@hobo/cd-core` boundary; Argo CD vocabulary
   stays in this package (I11).
+## Testing
+
+`pnpm --filter @hobo/cd-argocd test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

@@ -25,8 +25,9 @@
 		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.23.1",
 		"pg": "8.22.0",
