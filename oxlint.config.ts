@@ -167,5 +167,17 @@ export default defineConfig({
 				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},
 		},
+		{
+			files: ["**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-process-group-guard": "error",
+			},
+		},
 	],
 });
