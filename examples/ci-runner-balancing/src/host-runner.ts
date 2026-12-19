@@ -18,6 +18,7 @@ export interface RunnerAsset {
 	architecture: string;
 	download_url: string;
 	filename: string;
+	sha256_checksum: string;
 }
 
 /** Map a Node platform/arch pair onto GitHub's runner download matrix. */

@@ -23,6 +23,11 @@ import {
 	type TransportResponse,
 } from "@hobo/core";
 import { isJsonString, type JsonObject, type JsonValue } from "@hobo/core/json";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import {
 	guardedKubernetesTransport,
@@ -45,6 +50,13 @@ const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
 	readFileSync(
 		join(packageRoot, "../contracts/provider-kubernetes-boundary.pact.json"),
+		"utf8",
+	),
+);
+
+const resolverPact = JSON.parse(
+	readFileSync(
+		join(packageRoot, "../contracts/provider-kubernetes-resolvers.pact.json"),
 		"utf8",
 	),
 );
@@ -277,6 +289,39 @@ const SERVICES = "/api/v1/namespaces/shop/services";
 const JOBS = "/apis/batch/v1/namespaces/shop/jobs";
 const CRONJOBS = "/apis/batch/v1/namespaces/shop/cronjobs";
 const PVCS = "/api/v1/namespaces/shop/persistentvolumeclaims";
+
+const DEPLOYMENT = `${DEPLOYMENTS}/api`;
+
+const DEPLOYMENT_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [`POST ${DEPLOYMENTS}`],
+	answers: {
+		absent: {
+			[`GET ${DEPLOYMENT}`]: "read a Deployment that is not there",
+			[`DELETE ${DEPLOYMENT}`]: "delete a Deployment that is already gone",
+		},
+		present: {
+			[`GET ${DEPLOYMENT}`]: "read the Deployment it created",
+			[`DELETE ${DEPLOYMENT}`]: "delete the Deployment",
+		},
+	},
+	transitions: {
+		[`POST ${DEPLOYMENTS}`]: "present",
+		[`DELETE ${DEPLOYMENT}`]: "absent",
+	},
+};
+
+function apiserver(initial: "absent" | "present" = "absent"): PactWorld {
+	return pactBackedTransport(resolverPact, {
+		lifecycle: { ...DEPLOYMENT_LIFECYCLE, initial },
+	});
+}
+
+function expectContract(world: PactWorld) {
+	expect(world.countUnmatched()).toBe(0);
+	expect(world.fidelityViolations()).toEqual([]);
+}
 
 const DEPLOYMENT_REQUEST = {
 	slot: "web",
@@ -584,18 +629,19 @@ describe("the registry covers the built-in objects and only those", () => {
 
 describe("built-in objects converge", () => {
 	it("creates an object that is absent, then makes no second create", async () => {
-		const fake = fakeTransport(collection(DEPLOYMENTS));
+		const world = apiserver();
 		const resolver = resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID);
 		const first = checked(
-			await resolver.reconcile(request(DEPLOYMENT_REQUEST), fake.transport),
+			await resolver.reconcile(request(DEPLOYMENT_REQUEST), world.transport),
 		);
 		const second = checked(
-			await resolver.reconcile(request(DEPLOYMENT_REQUEST), fake.transport),
+			await resolver.reconcile(request(DEPLOYMENT_REQUEST), world.transport),
 		);
 		expect(first.action).toBe("create");
 		expect(second.action).toBe("adopt");
 		expect(second.physicalId).toBe(first.physicalId);
-		expect(fake.countOf("POST")).toBe(1);
+		expect(world.countCreates()).toBe(1);
+		expectContract(world);
 	});
 
 	it("matches the reconcile-twice interaction the pact records", async () => {
@@ -604,7 +650,7 @@ describe("built-in objects converge", () => {
 				entry.description ===
 				"reconcile a Deployment twice: one create call, one stable physicalId",
 		);
-		const fake = fakeTransport(collection(DEPLOYMENTS));
+		const world = apiserver();
 		const resolver = resolverFor(interaction.request.body.productId);
 		const first = checked(
 			await resolver.reconcile(
@@ -614,7 +660,7 @@ describe("built-in objects converge", () => {
 					logicalId: interaction.request.body.logicalId,
 					desired: interaction.request.body.desired,
 				}),
-				fake.transport,
+				world.transport,
 			),
 		);
 		const second = checked(
@@ -626,14 +672,15 @@ describe("built-in objects converge", () => {
 					physicalId: first.physicalId,
 					desired: interaction.request.body.desired,
 				}),
-				fake.transport,
+				world.transport,
 			),
 		);
 		expect(first.contract).toBe(interaction.response.body.contract);
 		expect(first.action).toBe(interaction.response.body.action);
 		expect(first.physicalId).toBe(interaction.response.body.physicalId);
-		expect(fake.countOf("POST")).toBe(interaction.response.body.createCalls);
+		expect(world.countCreates()).toBe(interaction.response.body.createCalls);
 		expect(second.action).toBe(interaction.response.body.reconcileTwiceAction);
+		expectContract(world);
 	});
 
 	it("sends the object the request authored, with name and namespace it owns", async () => {
@@ -663,25 +710,23 @@ describe("built-in objects converge", () => {
 	});
 
 	it("patches a mutable spec with a merge patch, not a strategic one", async () => {
-		const fake = fakeTransport(
-			collection(DEPLOYMENTS, {
-				apiVersion: "apps/v1",
-				kind: "Deployment",
-				metadata: { name: "api", namespace: "shop", uid: "abc" },
-				spec: { replicas: 1 },
-			}),
-		);
+		const world = apiserver("present");
 		const outcome = checked(
 			await resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID).reconcile(
-				request(DEPLOYMENT_REQUEST),
-				fake.transport,
+				request({
+					...DEPLOYMENT_REQUEST,
+					desired: { namespace: "shop", spec: { replicas: 3 } },
+				}),
+				world.transport,
 			),
 		);
 		expect(outcome.action).toBe("update");
-		const patch = fake.calls.find((call) => call.method === "PATCH");
-		expect(patch?.headers["content-type"]).toBe("application/merge-patch+json");
-		// SAFETY: assertion to `as RecordedCall)).toE` is required at this boundary.
-		expect(bodyOf(patch as RecordedCall)).toEqual({ spec: { replicas: 2 } });
+		const patch = world.calls.find((call) => call.method === "PATCH");
+		expect(patch?.headers?.["content-type"]).toBe(
+			"application/merge-patch+json",
+		);
+		expect(patch?.body).toEqual({ spec: { replicas: 3 } });
+		expectContract(world);
 	});
 
 	it("publishes the in-cluster DNS name for a Service and no external URL", async () => {
@@ -722,29 +767,25 @@ describe("built-in objects converge", () => {
 	});
 
 	it("deletes what exists and treats already-gone as success", async () => {
-		const fake = fakeTransport(
-			collection(DEPLOYMENTS, {
-				apiVersion: "apps/v1",
-				kind: "Deployment",
-				metadata: { name: "api", namespace: "shop" },
-				spec: { replicas: 2 },
-			}),
-		);
+		const world = apiserver("present");
 		const resolver = resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID);
-		await resolver.delete(request(DEPLOYMENT_REQUEST), fake.transport);
+		await resolver.delete(request(DEPLOYMENT_REQUEST), world.transport);
+		expect(world.state()).toBe("absent");
 		await expect(
-			resolver.delete(request(DEPLOYMENT_REQUEST), fake.transport),
+			resolver.delete(request(DEPLOYMENT_REQUEST), world.transport),
 		).resolves.toBeUndefined();
+		expectContract(world);
 	});
 
 	it("read answers undefined for an object that is not there", async () => {
-		const fake = fakeTransport(collection(DEPLOYMENTS));
+		const world = apiserver();
 		await expect(
 			resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID).read(
 				request(DEPLOYMENT_REQUEST),
-				fake.transport,
+				world.transport,
 			),
 		).resolves.toBeUndefined();
+		expectContract(world);
 	});
 });
 
