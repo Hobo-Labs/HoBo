@@ -3756,6 +3756,9 @@ importers:
       emulate:
         specifier: 0.14.0
         version: 0.14.0
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       graphql:
         specifier: 16.14.2
         version: 16.14.2
