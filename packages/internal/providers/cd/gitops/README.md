@@ -99,6 +99,16 @@ with Node loading the installed Alchemy modules directly.
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
   These are hand-authored consumer pacts, not provider-verified traffic.
+- Pull flow (`test/pull-flow.test.ts`, consumer `HoboCdGitopsPullFlow`):
+  the end-to-end Kargo + Argo CD flows (direct PR lifecycle, CdRelease
+  promotion, closed PR with degraded rollback) are served from
+  `contracts/pacts/cd_gitops_pull_flow_github.pact.json` and
+  `cd_gitops_pull_flow_argocd.pact.json` through `pactBackedTransport`.
+  `test/support/pull-flow-world.ts` names the recorded interaction that
+  answers each read in each `PactLifecycle` state. A move made outside the
+  publisher, such as a human merging or closing the PR or Argo CD reporting
+  `Degraded`, enters a new phase with a fresh pact world. After each test,
+  every world must report no unmatched calls and no fidelity violations.
 
 ## Runbook
 

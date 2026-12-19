@@ -201,8 +201,7 @@ export function headsContaining(): (
 					"git",
 					[
 						"for-each-ref",
-						"--contains",
-						ancestor,
+						`--contains=${ancestor}`,
 						"--format=%(objectname)",
 						PULL_REFS,
 					],
@@ -219,9 +218,13 @@ export function headsContaining(): (
 
 function gitContains(ancestor: string, descendant: string): boolean {
 	try {
-		execFileSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], {
-			stdio: "ignore",
-		});
+		execFileSync(
+			"git",
+			["merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant],
+			{
+				stdio: "ignore",
+			},
+		);
 		return true;
 	} catch {
 		return false;
@@ -238,6 +241,7 @@ function changedPaths(from: string, to: string, cwd: string): Set<string> {
 			"--name-only",
 			"-z",
 			"--ignore-submodules=none",
+			"--end-of-options",
 			from,
 			to,
 			"--",
@@ -263,7 +267,7 @@ export function changesPreserved(
 	try {
 		const fork = execFileSync(
 			"git",
-			["merge-base", pull.baseSha, pull.headSha],
+			["merge-base", "--end-of-options", pull.baseSha, pull.headSha],
 			{
 				cwd,
 				encoding: "utf8",

@@ -37,7 +37,9 @@ All cluster I/O goes through `KubectlTransport` — an HTTP-shaped port matching
   The read probes (`version`, `cluster-info`) are bounded by `probeTimeoutMs`
   (default 4 s; `cluster-info` also passes `--request-timeout`), so an
   unreachable cluster answers 503 instead of waiting out kubectl's discovery
-  retries; write paths keep a 120 s limit
+  retries; write paths keep a 120 s limit. Namespaces, deployment and
+  service names from a request go to kubectl as `--namespace=<value>` or
+  after `--`, so a value starting with `-` is never read as a flag
 - **Tests:** `createMockProviderFromPact(pact)` from the kubectl-cluster contract
 
 There is **no shell kubectl shim** and **no in-memory fake client class**.

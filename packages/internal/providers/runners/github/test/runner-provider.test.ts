@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonValue } from "@hobo/core/json";
+import fc from "fast-check";
 import { describe, it } from "vitest";
 
 import {
@@ -30,8 +31,6 @@ interface RecordedRequest {
 	body?: string;
 }
 
-// A mocked transport replaying the recorded GitHub responses: dispatch 204,
-// newest run listing, then run polling queued -> completed.
 function mockTransport(overrides: { conclusion?: string } = {}) {
 	const requests: RecordedRequest[] = [];
 	const runBody = {
@@ -113,59 +112,72 @@ describe("GitHub Actions RunnerProvider (hobo:runner, replay lane)", () => {
 		);
 	});
 
-	it("tracks the run GitHub created for this dispatch, never an earlier completed run", async () => {
-		const previousRun = {
-			id: 100,
-			status: "completed",
-			conclusion: "success",
-			html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/100",
-		};
-		const dispatchedRunPolls = [
-			{ id: 4243, status: "queued", conclusion: null, html_url: "" },
-			{
-				id: 4243,
-				status: "completed",
-				conclusion: "failure",
-				html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/4243",
-			},
-		];
-		const requested: string[] = [];
-		const transport: GithubFetch = async (url) => {
-			requested.push(url);
-			const respond = (body: JsonValue) => ({
-				ok: true,
-				status: 200,
-				text: async () => "",
-				json: async () => body,
-			});
-			if (url.includes("/dispatches")) {
-				return respond({
-					workflow_run_id: 4243,
-					run_url:
-						"https://api.github.com/repos/hobo-dev/hobo-jobs/actions/runs/4243",
-					html_url: "https://github.com/hobo-dev/hobo-jobs/actions/runs/4243",
-				});
-			}
-			if (url.includes("/runs?event=workflow_dispatch")) {
-				return respond({ workflow_runs: [previousRun] });
-			}
-			if (url.endsWith("/actions/runs/4243")) {
-				return respond(dispatchedRunPolls.shift() ?? previousRun);
-			}
-			return respond(previousRun);
-		};
-		const provider = createGithubRunnerProvider({
-			client: client(transport),
-			tracking: { wait: async () => {}, intervalMs: 0 },
+	it("reports only the run this dispatch created, whatever earlier runs exist and however long it stays queued", async () => {
+		const earlierRun = fc.record({
+			status: fc.constantFrom("queued", "in_progress", "completed"),
+			conclusion: fc.constantFrom(null, "success", "failure", "cancelled"),
 		});
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(earlierRun, { maxLength: 6 }),
+				fc.nat({ max: 4 }),
+				fc.constantFrom("success", "failure", "cancelled", "timed_out"),
+				async (earlier, pendingPolls, conclusion) => {
+					const dispatchedId = 1000 + earlier.length;
+					const runs = new Map<number, JsonValue>(
+						earlier.map((run, index) => [
+							1000 + index,
+							{ id: 1000 + index, ...run, html_url: "" },
+						]),
+					);
+					const listing = { workflow_runs: [...runs.values()].reverse() };
+					let polls = 0;
+					const requested: string[] = [];
+					const transport: GithubFetch = async (url) => {
+						requested.push(url);
+						const respond = (body: JsonValue) => ({
+							ok: true,
+							status: 200,
+							text: async () => "",
+							json: async () => body,
+						});
+						if (url.includes("/dispatches")) {
+							return respond({ workflow_run_id: dispatchedId });
+						}
+						const run = /\/actions\/runs\/(\d+)$/u.exec(url);
+						if (run !== null && Number(run[1]) === dispatchedId) {
+							polls += 1;
+							return respond(
+								polls > pendingPolls
+									? { id: dispatchedId, status: "completed", conclusion }
+									: { id: dispatchedId, status: "queued", conclusion: null },
+							);
+						}
+						if (run !== null) return respond(runs.get(Number(run[1])) ?? {});
+						return respond(listing);
+					};
+					const provider = createGithubRunnerProvider({
+						client: client(transport),
+						tracking: { wait: async () => {}, intervalMs: 0 },
+					});
 
-		const result = await provider.run({ jobId: "job-5" });
+					const result = await provider.run({ jobId: "job-5" });
 
-		assert.equal(result.runId, 4243);
-		assert.equal(result.status, "failed");
-		assert.equal(
-			requested.some((url) => url.endsWith("/actions/runs/100")),
-			false,
+					assert.equal(result.runId, dispatchedId);
+					assert.equal(
+						result.status,
+						conclusion === "success" ? "succeeded" : "failed",
+					);
+					assert.deepEqual(
+						requested.filter((url) => !url.includes("/dispatches")),
+						Array.from(
+							{ length: pendingPolls + 1 },
+							() =>
+								`https://api.github.com/repos/hobo-dev/hobo-jobs/actions/runs/${dispatchedId}`,
+						),
+					);
+				},
+			),
 		);
 	});
 
