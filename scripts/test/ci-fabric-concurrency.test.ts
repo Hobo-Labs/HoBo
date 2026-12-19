@@ -316,7 +316,7 @@ describe("Broad verification", () => {
 		};
 		try {
 			Object.assign(process.env, {
-				GH_TOKEN: "token",
+				GITHUB_TOKEN: "token",
 				GITHUB_API_URL: "https://api.example",
 				GITHUB_REPOSITORY: "owner/repo",
 			});

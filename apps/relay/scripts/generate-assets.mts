@@ -1,17 +1,18 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { repoPath } from "@hobo/repo-root";
 import { formatGenerated } from "./format-generated.mjs";
 
 const workflow = await readFile(
-	new URL(
-		"../../../packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml",
+	repoPath(
 		import.meta.url,
+		"packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml",
 	),
 	"utf8",
 );
 const bootstrap = await readFile(
-	new URL(
-		"../../../packages/internal/providers/ci/gh-actions/src/bootstrap.ts",
+	repoPath(
 		import.meta.url,
+		"packages/internal/providers/ci/gh-actions/src/bootstrap.ts",
 	),
 	"utf8",
 );

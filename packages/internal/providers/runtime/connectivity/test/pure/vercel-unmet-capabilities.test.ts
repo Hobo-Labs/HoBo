@@ -32,12 +32,18 @@ import {
 	createVercelTrafficRouting,
 	type VercelTrafficRoutingOptions,
 } from "../../src/traffic-routing/vercel.js";
+import { checkedReplays, loadPact } from "../support/pact-world.js";
 
-/** A Vercel API that accepts everything and returns a stageable version. */
-function stubFetch(
-	body: JsonValue = { version: { id: "ver_1" } },
-): typeof fetch {
-	return async () => Response.json(body);
+const vercelApi = checkedReplays(loadPact("traffic-routing-vercel.pact.json"));
+
+function stageAnsweredWithoutVersion(): typeof fetch {
+	const replayed = vercelApi().fetchImpl;
+	return async (input, init) => {
+		const answer = await replayed(input, init);
+		return init?.method === "PUT"
+			? Response.json({}, { status: answer.status, headers: answer.headers })
+			: answer;
+	};
 }
 
 /**
@@ -47,9 +53,9 @@ function stubFetch(
  */
 const routing = (options: Partial<VercelTrafficRoutingOptions> = {}) =>
 	createVercelTrafficRouting({
-		token: "vt-token",
-		projectIdOrName: "proj",
-		fetchImpl: stubFetch(),
+		token: "test-token",
+		projectIdOrName: "prj_checkout",
+		fetchImpl: vercelApi().fetchImpl,
 		deploymentIdsByBackend: {
 			stable: "dpl_stable",
 			canary: "dpl_canary",
@@ -64,8 +70,8 @@ const routing = (options: Partial<VercelTrafficRoutingOptions> = {}) =>
 const canaryRule = (overrides: JsonObject = {}) => ({
 	weightStrategy: "static",
 	backends: [
-		{ id: "stable", service: "web", weight: 90 },
-		{ id: "canary", service: "web", weight: 10 },
+		{ id: "stable", service: "web", weight: 75 },
+		{ id: "canary", service: "web", weight: 25 },
 	],
 	...overrides,
 });
@@ -75,17 +81,14 @@ const rewriteRule = (overrides: JsonObject = {}) => ({
 	weightStrategy: "static",
 	match: { pathPrefix: "/api" },
 	backends: [
-		{ id: "api", service: "api", endpoint: "https://api.example.com" },
+		{ id: "api", service: "api", endpoint: "https://api.example.test" },
 	],
 	...overrides,
 });
 
-let planCounter = 0;
-
 const plan = (rules: JsonValue[], intent: JsonObject = {}) => {
-	planCounter += 1;
 	return {
-		planId: `plan-${planCounter}`,
+		planId: "plan:checkout:rewrites",
 		intent: { service: "web", tenantId: "t1", rules, ...intent },
 		backends: [],
 		createdAt: "2026-01-01T00:00:00Z",
@@ -291,7 +294,7 @@ describe("a forced mode names the specific constraint", () => {
 			{
 				weightStrategy: "static",
 				backends: [
-					{ id: "api", service: "api", endpoint: "https://api.example.com" },
+					{ id: "api", service: "api", endpoint: "https://api.example.test" },
 				],
 			},
 		]);
@@ -365,7 +368,7 @@ describe("a provider that does not answer as expected", () => {
 		// Without it there is nothing to promote, so the route was staged and
 		// never went live. Reporting success would claim traffic moved.
 		const result = await applyWith(
-			{ mode: "rewrites", fetchImpl: stubFetch({}) },
+			{ mode: "rewrites", fetchImpl: stageAnsweredWithoutVersion() },
 			[rewriteRule()],
 		);
 		expect(result.realized).toBe("none");
@@ -374,7 +377,7 @@ describe("a provider that does not answer as expected", () => {
 
 	it("says what the provider failed to return", async () => {
 		const result = await applyWith(
-			{ mode: "rewrites", fetchImpl: stubFetch({}) },
+			{ mode: "rewrites", fetchImpl: stageAnsweredWithoutVersion() },
 			[rewriteRule()],
 		);
 		expect(result.notes.join(" ")).toMatch(/did not return a version id/u);
@@ -384,7 +387,7 @@ describe("a provider that does not answer as expected", () => {
 		// They need different fixes — one is a retry, the other is a plan edit —
 		// so they must not share a code.
 		const providerFailure = await applyWith(
-			{ mode: "rewrites", fetchImpl: stubFetch({}) },
+			{ mode: "rewrites", fetchImpl: stageAnsweredWithoutVersion() },
 			[rewriteRule()],
 		);
 		const planProblem = await forced("rewrites", [
