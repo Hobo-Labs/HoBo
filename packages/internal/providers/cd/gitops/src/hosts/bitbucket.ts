@@ -77,7 +77,8 @@ export function createBitbucketClient(
 			form.set("branch", branch);
 			form.set("message", message);
 			form.set("parents", parent);
-			for (const change of changes) form.set(change.path, change.content);
+			for (const change of changes)
+				form.set(bitbucketFileField(change.path), change.content);
 			const response = await send(http, {
 				method: "POST",
 				url: `${base}/src`,
@@ -179,4 +180,8 @@ export function createBitbucketClient(
 			};
 		},
 	};
+}
+
+function bitbucketFileField(filePath: string): string {
+	return `/${filePath.replace(/^\/+/u, "")}`;
 }

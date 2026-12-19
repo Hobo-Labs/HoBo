@@ -158,6 +158,7 @@ export function createReplayService(input: {
 			return applyRetention({
 				index: store.index,
 				stationId,
+				eraseBlob: store.eraseRecording,
 				...(policy !== undefined && { policy }),
 			});
 		},
@@ -166,6 +167,7 @@ export function createReplayService(input: {
 				index: store.index,
 				sessionId,
 				stationId,
+				eraseBlob: store.eraseRecording,
 			});
 		},
 		doctor() {

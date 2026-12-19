@@ -628,18 +628,6 @@ const LOOKUPS = {
 	>
 >;
 
-export function isRegistryEcosystem(value: string): value is RegistryEcosystem {
-	return REGISTRY_ECOSYSTEMS.some((ecosystem) => ecosystem === value);
-}
-
-export function lookupRegistryDigest(
-	http: HttpTransport,
-	ecosystem: RegistryEcosystem,
-	artifact: ArtifactRef,
-): Promise<LookupResult> {
-	return LOOKUPS[ecosystem](http, artifact);
-}
-
 export const artifactRegistryVerifiers: ReadonlyMap<
 	string,
 	ArtifactRegistryVerifier

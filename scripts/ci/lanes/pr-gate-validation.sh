@@ -5,7 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
-	DCO_BASE="origin/${GITHUB_BASE_REF:-main}"
+	DCO_BASE="${PR_STACK_BASE:-origin/${GITHUB_BASE_REF:-main}}"
 	dco_status=0
 	(
 		set -euo pipefail

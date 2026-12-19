@@ -35,6 +35,21 @@ import { memoryKeyStore } from "./memory-key-store.js";
 import { deriveSessionKeys, openSealedBox, sealTo } from "./seal.js";
 import { freshDpopKey } from "./signers.js";
 
+export {
+	type JsonWebKeySet,
+	JWS_ALGORITHMS,
+	type JwsAlgorithm,
+	type JwsAlgorithms,
+	type JwsPolicy,
+	type JwtPolicy,
+	TOKEN_REFUSAL_REASONS,
+	type TokenRefusalReason,
+	type VerifiedJws,
+	type VerifiedJwt,
+	verifyJws,
+	verifyJwt,
+} from "./token-verifier.js";
+
 export function parsePublicJwk(json: string): Outcome<PublicJwk> {
 	return parsePublicJwkText(json);
 }

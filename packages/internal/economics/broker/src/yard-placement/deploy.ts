@@ -425,11 +425,8 @@ export async function resolveBindleDeployment(
 					["providerId", providerId],
 					["runtimeId", expected.runtimeId],
 				] as const) {
-					if (
-						data[key] !== undefined &&
-						data[key] !== "" &&
-						data[key] !== value
-					)
+					const observed = Object.hasOwn(data, key) ? data[key] : undefined;
+					if (observed !== undefined && observed !== "" && observed !== value)
 						throw new Error(`normalized provider signal has mismatched ${key}`);
 				}
 				if (

@@ -2,7 +2,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { createHoboCli } from "@hobo/commands";
 import { expect, it, vi } from "vitest";
 import { parseObservationPage } from "../src/_generated/cue/mcp_observations/parse.js";
-import { ObservationSchema } from "../src/_generated/observation_page_pb.js";
+import { ObservationRowSchema } from "../src/_generated/observation_page_pb.js";
 import { createAgentProjections } from "../src/agent-journal.js";
 import { restrictMonitoring } from "../src/monitoring.js";
 import { createHoboMcpServer } from "../src/server.js";
@@ -223,8 +223,11 @@ it.each(["cancelled", "superseded"])(
 		]);
 		const row = page.rows?.at(-2);
 		expect(row?.state).toBe("unknown");
-		const bytes = toBinary(ObservationSchema, create(ObservationSchema, row));
-		expect(fromBinary(ObservationSchema, bytes).agentPhase).toBe(terminal);
+		const bytes = toBinary(
+			ObservationRowSchema,
+			create(ObservationRowSchema, row),
+		);
+		expect(fromBinary(ObservationRowSchema, bytes).agentPhase).toBe(terminal);
 	},
 );
 

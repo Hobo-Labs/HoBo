@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
 
 const args = new Map<string, string>();
@@ -32,27 +34,29 @@ const TYPES: MimeByExt = {
 };
 
 function serve(dist: string, port: number): Promise<http.Server> {
-	const server = http.createServer((req, res) => {
-		const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
-		let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
-		if (path === "" || path.endsWith("/")) path += "index.html";
-		let file = join(dist, path);
-		if (!existsSync(file) && existsSync(join(dist, path, "index.html")))
-			file = join(dist, path, "index.html");
-		if (!existsSync(file)) {
-			res.writeHead(404, { "content-type": "text/html" });
-			res.end(
-				existsSync(join(dist, "404.html"))
-					? readFileSync(join(dist, "404.html"))
-					: "not found",
-			);
-			return;
-		}
-		res.writeHead(200, {
-			"content-type": TYPES[extname(file)] ?? "application/octet-stream",
-		});
-		res.end(readFileSync(file));
-	});
+	const server = http.createServer(
+		guardLoopbackRequests((req, res) => {
+			const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
+			let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
+			if (path === "" || path.endsWith("/")) path += "index.html";
+			let file = join(dist, path);
+			if (!existsSync(file) && existsSync(join(dist, path, "index.html")))
+				file = join(dist, path, "index.html");
+			if (!existsSync(file)) {
+				res.writeHead(404, { "content-type": "text/html" });
+				res.end(
+					existsSync(join(dist, "404.html"))
+						? readFileSync(join(dist, "404.html"))
+						: "not found",
+				);
+				return;
+			}
+			res.writeHead(200, {
+				"content-type": TYPES[extname(file)] ?? "application/octet-stream",
+			});
+			res.end(readFileSync(file));
+		}),
+	);
 	return new Promise((ok) =>
 		server.listen(port, "127.0.0.1", () => ok(server)),
 	);
@@ -697,7 +701,7 @@ if (STRIPPED) {
 		const examples = [
 			[
 				"anthropic",
-				"claude-sonnet-4-6",
+				"claude-sonnet-5-5",
 				"https://api.anthropic.com/v1/messages",
 			],
 			["openai", "gpt-4.1-nano", "https://api.openai.com/v1/chat/completions"],
@@ -721,10 +725,16 @@ if (STRIPPED) {
 					request.method() === "POST" &&
 					request.postDataJSON().model === model &&
 					(native
-						? request.headers()["x-api-key"] === tag + "-example" &&
+						? constantTimeEqual(
+								request.headers()["x-api-key"],
+								tag + "-example",
+							) &&
 							request.headers()["anthropic-dangerous-direct-browser-access"] ===
 								"true"
-						: request.headers().authorization === "Bearer " + tag + "-example");
+						: constantTimeEqual(
+								request.headers().authorization,
+								"Bearer " + tag + "-example",
+							));
 				await route.fulfill({
 					json: native
 						? {

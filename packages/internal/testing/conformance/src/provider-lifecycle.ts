@@ -6,6 +6,7 @@ import {
 	type JsonBag,
 	type JsonObject,
 	type JsonValue,
+	messageOf,
 } from "./json.js";
 import type { ConformanceSuiteDescriptor } from "./types.js";
 
@@ -189,7 +190,7 @@ function canonicalize(value: JsonValue | undefined): JsonValue {
 	}
 	if (value !== null && isJsonObject(value)) {
 		const source = value;
-		const canonical: JsonBag = {};
+		const canonical: JsonBag = Object.create(null);
 		for (const key of Object.keys(source).sort(compareText)) {
 			canonical[key] = canonicalize(source[key]);
 		}
@@ -200,10 +201,6 @@ function canonicalize(value: JsonValue | undefined): JsonValue {
 
 function canonicalJson<T>(value: T): string {
 	return JSON.stringify(canonicalize(cloneAsJson(value)));
-}
-
-function messageOf<T>(error: T): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 function requireRecord<T>(
@@ -312,11 +309,7 @@ export function parseScratchSeed<T>(value: T): readonly ScratchResource[] {
 }
 
 export function parseScratchProvider<T>(value: T): ScratchProvider {
-	const record = requireRecord(
-		value,
-		"SCRATCH_PROVIDER_INVALID",
-		"provider",
-	) as JsonObject;
+	const record = requireRecord(value, "SCRATCH_PROVIDER_INVALID", "provider");
 	for (const verb of ["create", "update", "delete"] as const) {
 		if (!(record[verb] instanceof Function)) {
 			throw new ProviderLifecycleError(

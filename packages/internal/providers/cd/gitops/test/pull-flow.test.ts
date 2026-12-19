@@ -80,7 +80,7 @@ function parseBodyObject(raw: string | undefined): JsonObject {
 }
 
 function readStr(obj: JsonObject, key: string): string {
-	const val = obj[key];
+	const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
 	return isJsonString(val) ? val : "";
 }
 
@@ -398,6 +398,48 @@ describe("Git host pull-request lifecycle across GitHub, GitLab, Gitea, and Bitb
 		const declined = await client.getPullRequest("88");
 		expect(declined.state).toBe("closed");
 	});
+
+	it("sends Bitbucket commit file paths with a leading slash so they cannot clash with metadata fields", async () => {
+		const bodies: string[] = [];
+		const http: HttpTransport = async (req) => {
+			if (req.method === "POST" && req.url.endsWith("/src")) {
+				bodies.push(String(req.body));
+				return {
+					status: 201,
+					headers: {
+						location:
+							"https://api.bitbucket.org/2.0/repositories/acme/gitops/commit/abc1234",
+					},
+					body: "",
+				};
+			}
+			return jsonResponse(404, {});
+		};
+		const cfg = makeConfig(
+			GitopsEngine.ARGO_CD,
+			GitHost.BITBUCKET,
+			"https://api.bitbucket.org/2.0",
+		);
+		const client = createBitbucketClient(
+			cfg.repository,
+			http,
+			async () => "bb-tok",
+		);
+		await client.commit({
+			parent: "sha-parent",
+			message: "Promote",
+			branch: "hobo/promote/prod/run-5",
+			changes: [
+				{ path: "branch", content: "file-a" },
+				{ path: "/apps/values.yaml", content: "file-b" },
+			],
+		});
+		const form = new URLSearchParams(bodies[0]);
+		expect(form.get("branch")).toBe("hobo/promote/prod/run-5");
+		expect(form.get("/branch")).toBe("file-a");
+		expect(form.get("/apps/values.yaml")).toBe("file-b");
+		expect(form.has("//apps/values.yaml")).toBe(false);
+	});
 });
 
 describe("deterministic typed manifest updaters", () => {
@@ -435,6 +477,38 @@ describe("deterministic typed manifest updaters", () => {
 		expect(() =>
 			applyYamlScalarUpdate(initial, ["image", "tag"], "v2\ninjected: true"),
 		).toThrow(/must not contain newlines/);
+	});
+
+	it.each([
+		"5e12345",
+		"1e10",
+		"1E10",
+		".5",
+		"1.",
+		"0x1F",
+		"0o17",
+		"017",
+		".inf",
+		"-.Inf",
+		".NaN",
+		"1_000",
+		"1:20",
+		"Yes",
+		"OFF",
+		"y",
+		"N",
+		"NULL",
+		"~",
+		"<<",
+		"=",
+		"-",
+	])("quotes the YAML scalar %s so it stays a string", (value) => {
+		const updated = applyYamlScalarUpdate(
+			"image:\n  tag: old\n",
+			["image", "tag"],
+			value,
+		);
+		expect(updated).toContain(`  tag: ${JSON.stringify(value)}\n`);
 	});
 
 	it("updates existing and missing Kustomize images in YAML and JSON", () => {
