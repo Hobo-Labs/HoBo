@@ -206,18 +206,6 @@ if have npx; then
   echo "  Repository engineering skills are already checked in."
 else echo "  SKIP: npx missing"; fi
 
-say "caveman (JuliusBrussee/caveman) -> selected repo rule files"
-if have npx; then
-  CAVEMAN_ARGS=()
-  want_agent claude-code && CAVEMAN_ARGS+=(--only claude)
-  want_agent codex && CAVEMAN_ARGS+=(--only codex)
-  want_agent cursor && CAVEMAN_ARGS+=(--only cursor)
-  if [ "${#CAVEMAN_ARGS[@]}" -gt 0 ]; then
-    NPX -y "github:JuliusBrussee/caveman" "${CAVEMAN_ARGS[@]}" --with-init --no-hooks \
-      && echo "  installed" || echo "  FAILED"
-  else echo "  SKIP: no selected caveman-capable agent"; fi
-else echo "  SKIP: npx missing"; fi
-
 say "Register MCP servers in selected CLIs when present"
 if want_agent claude-code && have claude; then
   claude mcp add serena -- bash scripts/agent/mcp-serena.sh 2>/dev/null && echo "  claude: added serena" || echo "  claude: serena already present / skipped"

@@ -67,15 +67,18 @@ The full workspace install provides the pinned Effect diagnostic binary in
 
 OptimizeXP native captures persist the replay command's exit code, mark nonzero runs degraded, and promote only media created or changed by that command; a stale or generated image/video alone is not successful evidence.
 
-The mirrored subsystem verification skills pair implementation tests with TLA+
+The `verify-*` checks under `.agents/skills/` pair implementation tests with TLA+
 models and, where applicable, mathematical proofs of abstractions. See the
 [state-machine verification index](../reference/state-machines.md) for covered behavior,
-the audit queue, assumptions, and `pnpm run verify:state-machines`. These checks
+the audit queue, assumptions, and `pnpm run verify:state-machines`. Agents find
+them through one `formal-verification` skill, whose index maps covered code to
+each check; one listed skill found the right check in 85% of eval runs against
+75% for 86 separately listed skills. These checks
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
 its inductive cap, aligned with truthful overrun recording at confirmation.
 
-The mirrored `verify-broker-budget-authority` skill's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
+The `verify-broker-budget-authority` check's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
 
 Generated command tests use the caller's environment. For pnpm scripts, select the checkout's pinned pnpm version and a writable package store.
 
@@ -93,7 +96,7 @@ CLI output is bounded to 8 MiB per stream; truncated or interrupted captures are
 
 > **Note:** this is *tooling* config, not part of the HoBo product. It was added on request to make the agents productive in this repo.
 
-The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, gitleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
+The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, betterleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
 [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile)), plus GitHub CLI, Docker in Docker, native Actions runner dependencies and pinned act. Personal dotfiles install via [`../../scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) (see [`dev-env/mise.md`](mise.md)).
 
 The local CI runner controller and its `HOBO_CI_LOCAL_*` settings are gone. To
@@ -283,10 +286,6 @@ A **plugin** (skills library + methodology), v6.0.3, from the `obra/superpowers-
 ### mattpocock/skills — `mattpocock/skills` (MIT)
 A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They require no API keys. Keep planning and design documents in HoBo Linear or another authorized external tool. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
 
-### caveman — `JuliusBrussee/caveman` (MIT)
-A **skill + always-on rule** that compresses the agent's **output** (~65–87% fewer tokens) while preserving technical accuracy. Commands: `/caveman [lite|full|ultra|wenyan]`, `/caveman-commit`, `/caveman-review`, `/caveman-compress <file>`, `/caveman-stats`. No API keys. Installed to `.agents/skills/caveman*` (+ `cavecrew`), `.cursor/rules/caveman.mdc` (`alwaysApply: true`), a `## Caveman mode (active)` block in `AGENTS.md`, and (for Claude Code) a global `claude` plugin. Optional env `CAVEMAN_STATUSLINE_SAVINGS=0`.
-- **It is ON by default.** To disable: delete `.cursor/rules/caveman.mdc`, remove the `<!-- caveman:begin … end -->` block from `AGENTS.md`, and run `npx -y github:JuliusBrussee/caveman -- --uninstall`.
-
 ### impeccable — `pbakaus/impeccable` (Apache-2.0)
 A **design skill** for AI harnesses (npm `impeccable`, homepage
 [impeccable.style](https://impeccable.style)). The checked-in skill supports
@@ -417,7 +416,7 @@ node .claude/skills/higgsfield-auth/scripts/hf-auth.mjs login    # device flow, 
 
 ### ponytail — `DietrichGebert/ponytail` (MIT)
 A **minimalist-coding skill**: channels a senior dev who pushes the laziest solution that works — YAGNI (does this need to exist?), standard library before custom code, native platform features before dependencies, one line before fifty. Commands: `/ponytail [lite|full|ultra]`, `/ponytail-review` (review a diff for over-engineering), `/ponytail-audit` (whole-repo bloat scan), `/ponytail-debt` (harvest `ponytail:` shortcut comments into a ledger), `/ponytail-gain`, `/ponytail-help`. **No API keys; no third-party data transmission.** Installed (6 skills) to `.claude/skills/ponytail*` (Claude Code) and `.agents/skills/ponytail*` (Cursor + Codex).
-- **Invocation-based here, not always-on.** Run `/ponytail` to activate it for a session. (Upstream also supports an always-on plugin install via `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail` in Claude Code; we use the skills route to keep it opt-in and committable, and to avoid stacking a second always-on directive on top of caveman.) Optional global config: `~/.config/ponytail/config.json` or `PONYTAIL_DEFAULT_MODE`.
+- **Invocation-based here, not always-on.** Run `/ponytail` to activate it for a session. (Upstream also supports an always-on plugin install via `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail` in Claude Code; we use the skills route to keep it opt-in and committable.) Optional global config: `~/.config/ponytail/config.json` or `PONYTAIL_DEFAULT_MODE`.
 
 
 ### tgrep — `microsoft/tgrep` (MIT)
@@ -617,10 +616,10 @@ The setup command stops if it cannot enter the checkout before making changes.
 The common layer installs agent-agnostic runtimes (`tgrep`, repo-pinned `ast-grep`, `rtk`, `serena`, `headroom`, `skillopt-train`, `skillopt-sleep`, and the **`github/gh-stack`** GitHub CLI extension for stacked PRs) and leaves per-agent plugin/skill registration alone. Agent-specific layers only install shims for the selected supported client. Devcontainers run the common layer by default through [`.devcontainer/post-create.sh`](../../.devcontainer/post-create.sh), avoiding prompts, global CLI mutations, and optional gbrain setup during container creation.
 
 ## Per-agent wiring
-| | MCP servers (hobo, hobo-relay, gbrain, Higgsfield; Serena and headroom opt-in) | Skills (mattpocock, caveman, ponytail, impeccable) | Plugin / optimizer |
+| | MCP servers (hobo, hobo-relay, gbrain, Higgsfield; Serena and headroom opt-in) | Skills (mattpocock, ponytail, impeccable) | Plugin / optimizer |
 |---|---|---|---|
 | **Claude Code** | `.mcp.json` (auto-discovered) | `.claude/skills/` (incl. mattpocock) | `.claude/settings.json` for Superpowers; SkillOpt can run offline |
-| **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` (caveman) | — (no plugin support) |
+| **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` | — (no plugin support) |
 | **Codex** | trusted-project `.codex/config.toml`; copy to `~/.codex/config.toml` or use `codex mcp add …` for a global fallback | `.agents/skills/` + `AGENTS.md` | `codex plugin marketplace add/install` (per-machine); SkillOpt can run offline |
 | **GitHub Copilot CLI** | `.vscode/mcp.json` (`hobo-relay`) | — | `copilot plugin marketplace add/install` (per-machine) |
 
@@ -637,7 +636,7 @@ bash scripts/agent/setup-tools.sh --no-skillopt # skip microsoft/SkillOpt instal
 Requires: Node ≥18 (`npx`/`pnpm`) for ast-grep and skills, Python ≥3.10 (`pip`) for headroom/SkillOpt, `uv` (or Python to install `uv`) for Serena, GitHub CLI or Cargo for tgrep, Homebrew or Cargo for RTK, and Bun for gbrain. Put `$HOME/.local/bin` (RTK, headroom, Serena fallback, SkillOpt CLIs) and `$HOME/.bun/bin` (gbrain) on your `PATH`.
 
 ## Trust / provenance
-- `mattpocock/skills`, `ponytail`, `superpowers`, `Serena`, `headroom`, `RTK`, and `anti-slop` are local with no egress (superpowers has optional, disable-able telemetry). `caveman` installs via a `curl|bash` shim that forwards to `npx github:JuliusBrussee/caveman`. `gbrain` is the only always-configured MCP tool with third-party data egress + cost; SkillOpt may call whatever model/backend you configure for offline training or sleep runs; its default sleep `mock` backend is no-spend and deterministic.
+- `mattpocock/skills`, `ponytail`, `superpowers`, `Serena`, `headroom`, `RTK`, and `anti-slop` are local with no egress (superpowers has optional, disable-able telemetry). `gbrain` is the only always-configured MCP tool with third-party data egress + cost; SkillOpt may call whatever model/backend you configure for offline training or sleep runs; its default sleep `mock` backend is no-spend and deterministic.
 - `npx skills add … --copy` writes real files (not symlinks) so they're committable and reviewable. `skills-lock.json` pins versions.
 - Review skill files before trusting them — they run with full agent permissions.
 
@@ -676,16 +675,19 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | `cold` wall / CPU after Oxlint 1.79 → 1.96 | 14,004 ms / 51,456 ms | 13,064 ms / 50,914 ms |
 | Files handed to Biome / Oxlint (lint scope audit) | 12,011 / 10,062 | 7,925 / 7,913 |
 | `cold` wall / CPU after the scope audit | 13,064 ms / 50,914 ms | 11,315 ms / 43,853 ms |
+| Anti-slop engine cold on 9,194 files after Oxlint 1.96 → 1.98 (four processes, interleaved runs on one machine) | 8,805 ms | 7,775 ms |
 | One-file Biome check through the platform binary instead of the Node launcher (mean of ten runs) | 89 ms | 47 ms |
 | `lint:all`, nothing changed, after the lint scope became one compiled pattern (17,093 tracked paths: 23 ms → 2 ms) | 237–242 ms | 199–225 ms |
+| One-file Oxlint run started with the running Node binary instead of the `node_modules/.bin` shell launcher (ten runs) / `lint:all` after one edited file (interleaved, median) | 182 ms / 440 ms | 160 ms / 432 ms |
 | `lint:test-deps`, nothing changed | 11,645 ms | 287 ms (653 ms through `pnpm run`) |
 | `lint:boundaries` (runs in every `build:packages`), nothing changed | 5,010 ms | 257 ms (454 ms through `pnpm run`) |
 | `lint:oracles` (ESLint), nothing changed | 4,456 ms | 240–305 ms (519–614 ms through `pnpm run`) |
 | `lint:domain-boundaries`, nothing changed | 748 ms | 260–300 ms |
 | `lint:shell:changed`, nothing changed (Node type stripping instead of `tsx`) | 243 ms | 108–127 ms |
 | `pnpm run lint:lanes`: all seven lint lanes, nothing changed | 23 s (seven `pnpm run` calls) | 266–293 ms |
+| `lint:all` with the compile cache set before Node starts and passed to Oxlint, nothing changed / one edited file (interleaved runs) | 231 ms / 495 ms | 190 ms / 436 ms |
 
-The other lint lanes replay the same way. `lint:test-deps` and `lint:boundaries` parse every source file with the TypeScript compiler to read its imports; [`scripts/lib/module-facts-cache.mts`](../../scripts/lib/module-facts-cache.mts) keeps each file's parsed imports in `.git/hobo-lint/module-facts.json`, keyed by path and content under a fingerprint of the parser and the TypeScript version, so only new or edited files are parsed again, and `lint:test-deps` finds each file's package by walking up its directories instead of scanning every package, loading TypeScript with `require` so Node does not scan the compiler for ES module exports; `lint:boundaries` and `lint:domain-boundaries` read the same parse cache and load TypeScript only when a file needs parsing. [`scripts/lib/check-verdict.mts`](../../scripts/lib/check-verdict.mts) then keys each lane's whole result by a digest of every tracked and untracked file's blob id, checked-out submodule state, the Node version, the lane's own inputs outside git and its arguments, and replays the last 16 results without loading the checker or TypeScript; a run whose digest matches none of them computes and stores a new one, so reverting an edit replays at once. `lint:boundaries` still prints the current commit as `workspace_rev`, and the PR off-path lane reruns `build:packages` when the package-boundary checker in `scripts/checks/` or `scripts/lib/` changes. `lint:domain-boundaries`, `lint:oracles` and `lint:docs --all` (run from the repository root) replay the same way; on a miss `lint:oracles` runs ESLint with its own content cache under `node_modules/.cache/hobo-lint/`, and stores only a finished verdict, never a crash. [`scripts/checks/lint-lanes.mts`](../../scripts/checks/lint-lanes.mts) (`pnpm run lint:lanes`) digests the tree once and looks up the stored verdicts of `lint:test-deps`, `lint:boundaries`, `lint:oracles`, `lint:domain-boundaries` and `lint:docs` in its own process while the other lanes start, using the lane keys in [`scripts/lib/lane-verdicts.mts`](../../scripts/lib/lane-verdicts.mts) that the lanes themselves use; it starts only the lanes without a passing stored verdict, all at once from their `package.json` commands, without a `pnpm run` per lane, prints each lane's time and shows the output only of lanes that fail. `lint:all` turns on Node's compile cache before it loads the runner. [`scripts/test/check-verdict.test.ts`](../../scripts/test/check-verdict.test.ts) covers replay, the in-process verdict lookup, edits, new files, inputs outside git, reverts, arguments and the parse cache.
+The other lint lanes replay the same way. `lint:test-deps` and `lint:boundaries` parse every source file with the TypeScript compiler to read its imports; [`scripts/lib/module-facts-cache.mts`](../../scripts/lib/module-facts-cache.mts) keeps each file's parsed imports in `.git/hobo-lint/module-facts.json`, keyed by path and content under a fingerprint of the parser and the TypeScript version, so only new or edited files are parsed again, and `lint:test-deps` finds each file's package by walking up its directories instead of scanning every package, loading TypeScript with `require` so Node does not scan the compiler for ES module exports; `lint:boundaries` and `lint:domain-boundaries` read the same parse cache and load TypeScript only when a file needs parsing. [`scripts/lib/check-verdict.mts`](../../scripts/lib/check-verdict.mts) then keys each lane's whole result by a digest of every tracked and untracked file's blob id, checked-out submodule state, the Node version, the lane's own inputs outside git and its arguments, and replays the last 16 results without loading the checker or TypeScript; a run whose digest matches none of them computes and stores a new one, so reverting an edit replays at once. `lint:boundaries` still prints the current commit as `workspace_rev`, and the PR off-path lane reruns `build:packages` when the package-boundary checker in `scripts/checks/` or `scripts/lib/` changes. `lint:domain-boundaries`, `lint:oracles` and `lint:docs --all` (run from the repository root) replay the same way; on a miss `lint:oracles` runs ESLint with its own content cache under `node_modules/.cache/hobo-lint/`, and stores only a finished verdict, never a crash. [`scripts/checks/lint-lanes.mts`](../../scripts/checks/lint-lanes.mts) (`pnpm run lint:lanes`) digests the tree once and looks up the stored verdicts of `lint:test-deps`, `lint:boundaries`, `lint:oracles`, `lint:domain-boundaries` and `lint:docs` in its own process while the other lanes start, using the lane keys in [`scripts/lib/lane-verdicts.mts`](../../scripts/lib/lane-verdicts.mts) that the lanes themselves use; it starts only the lanes without a passing stored verdict, all at once from their `package.json` commands, without a `pnpm run` per lane, prints each lane's time and shows the output only of lanes that fail. `lint:all`, `lint:code` and `lint:slop` set `NODE_COMPILE_CACHE` (under `node_modules/.cache/`) before Node starts, so a warm run reuses the compiled runner instead of starting the TypeScript stripper, and the runner passes the cache directory on to the Oxlint processes it starts. [`scripts/test/check-verdict.test.ts`](../../scripts/test/check-verdict.test.ts) covers replay, the in-process verdict lookup, edits, new files, inputs outside git, reverts, arguments and the parse cache.
 
 The cold run is bounded by the engines themselves (Biome 2.6 parses, formats and lints about 8,000 files, in half the CPU time 2.5 took, and the anti-slop JS plugin costs about 3 s a process to receive each file's AST), and a warm run by process start, TypeScript stripping and `git status`, about 50 ms each. On a GitHub-hosted runner with no restored cache, the first `lint:all` gate took 35 s and still caught an import-order finding that a merge from `main` had brought in. Biome runs with `--error-on-warnings`, so a warning fails the gate and a notice does not. A file whose bytes match `main` is still rewritten when this branch's `biome.json` would reformat it. The cache is what moves the everyday cases: a commit or PR pays only for the files whose content no earlier run has seen.
 
@@ -748,6 +750,17 @@ output across minor versions. For example, zod 4.6 emits the provider union unde
 A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
 entries such as `vercel>esbuild` move those pins onto a version already in the
 tree, reducing the number of native esbuild binaries in an install.
+The `miniflare>workerd`, `wrangler>workerd` and
+`@alchemy.run/cloudflare-runtime>workerd` overrides name the same workerd
+version; bump all three together, since each extra version adds a workerd
+binary of over 100 MB to every install.
+`@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
+pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
+so protoplugin does not transpile through it.
+When adding an override re-resolves unrelated peer contexts (for example,
+Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
+only the overridden edges in `pnpm-lock.yaml` and confirm with
+`pnpm install --frozen-lockfile`, so the change carries no incidental upgrades.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
