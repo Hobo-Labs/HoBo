@@ -6317,6 +6317,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
