@@ -777,6 +777,10 @@ Workspace shard batches share one prerequisite build even with a single test wor
 Each remaining shard runs against those build outputs with isolated scratch space
 and with Turbo test-result replay disabled. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
+The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
+and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
+while the other runs, and takes the next unrelated command instead. Two engines on one runner
+saturated its storage and stalled every other suite on the box (HOBO-1240).
 The workspace checkpoint model and the
 native Turbo shard fixture cover the build barrier and the worker limit.
 
