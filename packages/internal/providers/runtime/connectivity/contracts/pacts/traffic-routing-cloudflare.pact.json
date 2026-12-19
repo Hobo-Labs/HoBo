@@ -39,6 +39,16 @@
 						}
 					}
 				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.random_steering.pool_weights.*": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+						}
+					}
+				}
 			}
 		},
 		{
@@ -93,7 +103,7 @@
 							"name": "backend-primary",
 							"address": "checkout.example.test",
 							"enabled": true,
-							"weight": 100
+							"weight": 1
 						}
 					],
 					"enabled": true,
@@ -105,6 +115,16 @@
 				"body": {
 					"success": true,
 					"result": { "id": "pool-created-primary" }
+				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.origins[*].weight": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+						}
+					}
 				}
 			}
 		},
@@ -142,6 +162,16 @@
 						"steering_policy": "random",
 						"random_steering": {
 							"pool_weights": { "pool-created-primary": 1 }
+						}
+					}
+				}
+			},
+			"matchingRules": {
+				"request": {
+					"body": {
+						"$.random_steering.pool_weights.*": {
+							"combine": "AND",
+							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
 						}
 					}
 				}
