@@ -1635,6 +1635,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1850,6 +1853,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../runtime/componentize
@@ -3858,6 +3864,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../../data/kv
+      '@hobo/fleet-authority':
+        specifier: workspace:*
+        version: link:../../../fleet/authority
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
@@ -4375,6 +4384,12 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/flux:
     dependencies:
@@ -4438,6 +4453,12 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/hetzner:
     dependencies:
@@ -5160,6 +5181,12 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

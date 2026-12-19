@@ -895,17 +895,22 @@ Its publish job has 40 minutes: after a lockfile change it waits up to five
 minutes for other isolated jobs and then builds the new deps image from scratch,
 which ran past the former 20-minute limit and left main's release jobs without
 the image.
-The publish job runs on GitHub-hosted `ubuntu-26.04`, not `hobo-trunk`. From
+The publish job runs on a GitHub-hosted runner, not `hobo-trunk`. From
 2026-12-03 the trunk label was served by ARC pods with no shared pnpm store, where
 the cold build downloaded every package from the registry, ran into the 40-minute
 limit or was cancelled by the next main run, and never pushed. Release OCI builds
 on `hobo-trunk` then failed as `hobo-ci-deps-layer-unavailable` because main's
 deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
-hosted build publishes the tag that trunk consumers look up. The Actions runner
-lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-26.04` for that one job
-(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow; it asks
-for `ubuntu-26.04` rather than `ubuntu-24.04` because the box's Docker-less local
-pool registers runners for `ubuntu-24.04` (see the [release pipelines](../release/pipelines.md)).
+hosted build publishes the tag that trunk consumers look up.
+Every job that needs a Docker daemon, the deps and runner image publishers
+included, gets its runner from a relay that asks for `github: ubuntu-latest`
+alone (`GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`). A relay
+with no inputs or with `os: linux` can answer `ubuntu-24.04`, and GitHub hands
+any job queued on that label to a just-in-time runner the box's Docker-less
+local pool registered: run 50508525035 lost its deps publish to
+`hobo-local-1797696429`, where `docker ps` found no daemon.
+`scripts/test/local-pool-docker-jobs.test.ts` fails on any Docker job whose
+relay can name a label a box pool registers.
 Both publish relays run only for a `workflow_run` whose triggering event is `push`
 and whose head repository is this repository. The `branches: [main]` filter matches
 the head branch name alone, so a fork pull request from a branch named `main` would
