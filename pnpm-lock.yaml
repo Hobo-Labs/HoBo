@@ -3525,6 +3525,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../../core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
