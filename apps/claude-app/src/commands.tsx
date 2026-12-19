@@ -39,7 +39,12 @@ type Run = Readonly<{
 function OutcomeView({
 	run,
 	sample,
-}: Readonly<{ run: Run; sample: Sampler | null }>) {
+	onUse,
+}: Readonly<{
+	run: Run;
+	sample: Sampler | null;
+	onUse: (args: string) => void;
+}>) {
 	const [explained, setExplained] = useState<string | null>(null);
 	const [explaining, setExplaining] = useState(false);
 	const { outcome } = run;
@@ -62,7 +67,9 @@ function OutcomeView({
 			<p data-slot="run-command">
 				<code>{command}</code>
 			</p>
-			{outcome.state === "done" ? <ReplyView reply={outcome.reply} /> : null}
+			{outcome.state === "done" ? (
+				<ReplyView reply={outcome.reply} onUse={onUse} />
+			) : null}
 			{outcome.state === "text" ? (
 				<pre data-slot="run-text" data-ok={outcome.ok}>
 					{outcome.text}
@@ -198,7 +205,7 @@ function VerbDetail({
 						value={argsText}
 						placeholder={
 							verb.examples[0] === undefined
-								? "Leave empty to use the defaults"
+								? "Optional"
 								: `For example: ${quoteArgs(verb.examples[0])}`
 						}
 						onChange={(event) => {
@@ -269,6 +276,10 @@ function VerbDetail({
 					key={`${run.verb} ${quoteArgs(run.args)} ${run.outcome === null}`}
 					run={run}
 					sample={sample}
+					onUse={(text) => {
+						setArgsText(text);
+						setConfirming(false);
+					}}
 				/>
 			) : null}
 		</section>

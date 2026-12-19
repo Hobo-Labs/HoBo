@@ -37,11 +37,11 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(layer >= 0 && layer < install);
 	assert.equal(
 		steps[layer]?.if,
-		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'",
+		"steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'",
 	);
 	assert.equal(
 		steps[install]?.if,
-		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'",
+		"steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'",
 	);
 	assert.match(
 		asText(steps[install]?.run) ?? "",
@@ -99,7 +99,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(steps.indexOf(scope) < steps.indexOf(distribute));
 	assert.equal(
 		distribute.if,
-		"github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
+		"steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
 	);
 	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
 	assert.ok(steps.indexOf(scope) < steps.indexOf(store));

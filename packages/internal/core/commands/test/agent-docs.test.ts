@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -14,10 +14,7 @@ import {
 	writeAgentDocs,
 } from "../src/index.js";
 
-const checkedInDir = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"../../../../../docs/agent-docs",
-);
+const checkedInDir = repoPath(import.meta.url, "docs/agent-docs");
 
 describe("agent-docs generation covers the canonical verb surface", () => {
 	it("emits one manifest entry per canonical verb — none missing, none invented", () => {
