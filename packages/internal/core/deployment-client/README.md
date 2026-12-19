@@ -26,7 +26,8 @@ The fixture session request is modelled in
 
 - `build` compiles with `tsrs`; `typecheck` uses `tsconfig.oracles.json`.
 - `test` runs Vitest; `pretest` ensures workspace dependencies are built.
-- `test:oracles` runs the oracle check for `src/hosting-custody.ts` with `vitest.oracle.config.ts`.
+- `test:oracles` runs the oracle check for `src/hosting-custody.ts` with `vitest.oracle.config.ts`,
+  which resolves `@hobo/policy` from that package's manifest found with `repoPath` from `@hobo/repo-root`.
 - `lint` runs the repository Biome lint on this package.
 
 ## Related

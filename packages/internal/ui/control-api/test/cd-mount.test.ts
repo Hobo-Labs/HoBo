@@ -13,13 +13,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest, type OutgoingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	createReleaseActionEndpoint,
 	createReleaseActionService,
 	type ReleaseActionPorts,
-} from "../../../cd/core/src/service/release-actions.js";
+} from "@hobo/cd-core/service";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 import actions from "../contracts/pacts/control-api-cd-actions.pact.json" with {
 	type: "json",
 };
