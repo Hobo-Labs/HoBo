@@ -1,0 +1,29 @@
+{
+  "id": "pins-status",
+  "name": "Sibling pins status",
+  "from": ".github/workflows/lane-bucket.yml#lane",
+  "events": [
+    "pull_request",
+    "merge_group"
+  ],
+  "paths": [
+    "tools/pins/siblings.json",
+    ".gitmodules",
+    "external/ts-autocode",
+    "scripts/dev/bootstrap-siblings.mts",
+    "scripts/lib/pins*.ts",
+    "scripts/ci/lanes/pins-status.*"
+  ],
+  "turbo": false,
+  "seconds": 5,
+  "needs": {
+    "install": false,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 5,
+  "notes": "Offline sibling-pin drift check (gitlink against the checkout, .gitmodules against tools/pins/siblings.json). The validation jobs check out pull requests and merge groups with submodules: recursive, so the gitlink is present. Formerly a step of lane-bucket.yml's lane job, which no workflow calls since lanes moved into hobo-ci.yml. seconds is a local measurement (0.12 s wall); the old step had no separate job timing to read."
+}
