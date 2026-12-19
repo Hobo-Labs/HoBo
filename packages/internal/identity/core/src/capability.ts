@@ -19,7 +19,7 @@ export type Capability<Kind extends string> = Readonly<{
 	readonly [capabilityKind]: Kind;
 }>;
 
-export type Principal = Capability<"svid">;
+export type Principal = Capability<"svid"> | Capability<"owner">;
 
 export type CapabilityDenial =
 	| "subject-mismatch"

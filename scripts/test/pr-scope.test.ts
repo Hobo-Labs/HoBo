@@ -172,6 +172,51 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("accepts a staged fold merge of a one-package layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+	});
+
+	it("rejects a staged fold merge of a layer that changes two packages", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("counts a staged fold merge's own resolution against the lower layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		write("apps/site/src/file.ts");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
 	it("accepts three layers that stack:land merges top down with merge commits", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

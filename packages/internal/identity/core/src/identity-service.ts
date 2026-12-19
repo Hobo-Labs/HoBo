@@ -104,7 +104,6 @@ export class IdentityService {
 		{ record: ActiveSvidRecord; standing: SvidStanding }
 	>();
 	private readonly byToken = new Map<string, string>();
-	readonly activeSvids = new Map<string, ActiveSvidRecord>();
 	private seq = 0;
 
 	constructor(options: {
@@ -135,11 +134,7 @@ export class IdentityService {
 
 	currentSvid(identityId: string): ActiveSvidRecord | undefined {
 		const entry = this.standing.get(identityId);
-		return entry &&
-			entry.standing !== "retired" &&
-			this.activeSvids.get(identityId) === entry.record
-			? entry.record
-			: undefined;
+		return entry && entry.standing !== "retired" ? entry.record : undefined;
 	}
 
 	isCurrent(principal: ActiveSvidRecord, now: string): boolean {
@@ -229,7 +224,6 @@ export class IdentityService {
 			{ identityId, token, signerKid: this.issuer.activeKeyId },
 		);
 		this.standing.set(identityId, { record, standing: "live" });
-		this.activeSvids.set(identityId, record);
 		this.byToken.set(token, identityId);
 
 		const event = createIdentityIssuedEvent({
@@ -275,7 +269,6 @@ export class IdentityService {
 			return { status: "denied", reason: "invalid-time", events: [] };
 		}
 		entry.standing = "retired";
-		this.activeSvids.delete(input.identityId);
 		const event = createIdentityRevokedEvent({
 			identityId: input.identityId,
 			subject: entry.record.subject,
@@ -297,10 +290,7 @@ export class IdentityService {
 		if (entry.standing === "renewed") {
 			return { ok: false, reason: "identity-already-rotated" };
 		}
-		if (
-			entry.standing === "retired" ||
-			this.activeSvids.get(identityId) !== entry.record
-		) {
+		if (entry.standing === "retired") {
 			return { ok: false, reason: "identity-retired" };
 		}
 		return { ok: true, record: entry.record };
@@ -391,12 +381,8 @@ export class IdentityService {
 			predecessor.standing = scopeCovers(scope, current.scope)
 				? "renewed"
 				: "retired";
-			if (predecessor.standing === "retired") {
-				this.activeSvids.delete(current.identityId);
-			}
 		}
 		this.standing.set(newIdentityId, { record, standing: "live" });
-		this.activeSvids.set(newIdentityId, record);
 		this.byToken.set(token, newIdentityId);
 
 		const event = createIdentityRotatedEvent({
