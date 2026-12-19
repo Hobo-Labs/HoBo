@@ -2,9 +2,20 @@
 import { expect, it } from "vitest";
 import { createCloudflareR2Store } from "../src/cloudflare-r2-client.js";
 import { cloudflareR2Digest } from "../src/cloudflare-r2-protocol.js";
-import { cloudflareR2Proxy } from "../src/cloudflare-r2-proxy.js";
+import {
+	type CloudflareR2ProxyEnvironment,
+	cloudflareR2Proxy,
+} from "../src/cloudflare-r2-proxy.js";
 
 const thenProperty = "then";
+
+function emptyBucket(): CloudflareR2ProxyEnvironment["HOBO_R2_BUCKET"] {
+	return {
+		get: async () => null,
+		put: async () => null,
+		delete: async () => {},
+	};
+}
 
 it("rejects a mismatched read receipt when Array.includes changes", async () => {
 	const bytes = new Uint8Array([1]);
@@ -59,9 +70,12 @@ it("does not grant a denied client operation when Set.has changes", async () => 
 	let calls = 0;
 	const store = createCloudflareR2Store(
 		{
-			fetch: async () => {
+			fetch: (request: Request) => {
 				calls++;
-				return new Response(null, { status: 204 });
+				return cloudflareR2Proxy.fetch(request, {
+					HOBO_R2_ALLOW: "read",
+					HOBO_R2_BUCKET: emptyBucket(),
+				});
 			},
 		},
 		["read"],
@@ -110,8 +124,7 @@ it("does not grant a denied proxy operation when Array.includes changes", async 
 			{
 				HOBO_R2_ALLOW: "read",
 				HOBO_R2_BUCKET: {
-					get: async () => null,
-					put: async () => null,
+					...emptyBucket(),
 					delete: async () => {
 						deletes++;
 					},
@@ -130,14 +143,20 @@ it("keeps the native R2 response readers when a callback changes their prototype
 	const header = Object.getOwnPropertyDescriptor(Headers.prototype, "get");
 	if (status === undefined || header === undefined)
 		throw new Error("missing native readers");
-	const response = new Response(null, {
-		status: 204,
-		headers: { "x-hobo-r2-key": "key" },
-	});
+	let deletes = 0;
 	let traps = 0;
 	const store = createCloudflareR2Store(
 		{
-			fetch() {
+			fetch(request: Request) {
+				const answer = cloudflareR2Proxy.fetch(request, {
+					HOBO_R2_ALLOW: "delete",
+					HOBO_R2_BUCKET: {
+						...emptyBucket(),
+						delete: async () => {
+							deletes++;
+						},
+					},
+				});
 				Object.defineProperty(Response.prototype, "status", {
 					configurable: true,
 					get() {
@@ -152,7 +171,7 @@ it("keeps the native R2 response readers when a callback changes their prototype
 						return null;
 					},
 				});
-				return Promise.resolve(response);
+				return answer;
 			},
 		},
 		["delete"],
@@ -168,6 +187,7 @@ it("keeps the native R2 response readers when a callback changes their prototype
 	}
 	expect(error).toBeUndefined();
 	expect(traps).toBe(0);
+	expect(deletes).toBe(1);
 });
 
 it("keeps unsupported thenables unavailable or outcome-unknown", async () => {

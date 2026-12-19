@@ -109,6 +109,16 @@ with Node loading the installed Alchemy modules directly.
   publisher, such as a human merging or closing the PR or Argo CD reporting
   `Degraded`, enters a new phase with a fresh pact world. After each test,
   every world must report no unmatched calls and no fidelity violations.
+- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
+  observation on each host, and Argo CD label-selector observation with sync,
+  are served through `pactBackedTransport` from the hand-authored pacts
+  `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
+  `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
+  `cd_gitops_argocd_selector.pact.json`. Each pact's `metadata.provenance`
+  cites the provider documentation it was written from. No provider has
+  verified these pacts. A call that carries a token the pact does not record
+  is reported as a header-mismatch fidelity violation.
 
 ## Runbook
 

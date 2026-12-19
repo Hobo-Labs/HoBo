@@ -1,3 +1,4 @@
+import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	adoExpectedPlan,
@@ -22,7 +23,7 @@ async function fixture(sequence: readonly string[] = adoSuccess) {
 	const broker = createAdoPactBroker(sequence);
 	brokers.push(broker);
 	const { project, pipeline } = await loadAdoProject(
-		new URL("../../../../../..", import.meta.url).pathname,
+		repoRoot(import.meta.url),
 		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	return {
