@@ -43,11 +43,13 @@ export default defineConfig({
 		"anti-slop/no-reflect-apply": "error",
 		"anti-slop/no-reflect-get": "error",
 		"anti-slop/no-runtime-typeof": "error",
+		"anti-slop/no-secret-argv": "error",
 		"anti-slop/no-shape-in-symbol-names": "error",
 		"anti-slop/no-unknown-parameters": "error",
 		"anti-slop/no-unknown-returns": "error",
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
+		"anti-slop/no-variable-time-secret-comparison": "error",
 		"anti-slop/no-widen-then-assert": "error",
 		"no-restricted-imports": [
 			"error",
@@ -79,6 +81,19 @@ export default defineConfig({
 		},
 		{
 			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test-d.ts",
+				"**/*.type-tests.ts",
+			],
+			rules: {
+				"anti-slop/no-secret-argv": "off",
+			},
+		},
+		{
+			files: [
 				"packages/internal/*/*/src/domain/**/*.ts",
 				"packages/internal/*/*/src/host/**/*.ts",
 				"packages/internal/providers/*/*/src/domain/**/*.ts",
@@ -96,6 +111,31 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-effect/no-service-constructor-imports": "error",
+			},
+		},
+		{
+			files: ["packages/**/src/**", "apps/**/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-codegen",
+					specifier: "./tools/oxlint/anti-slop/codegen/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-codegen/no-unsafe-source-interpolation": "error",
+			},
+		},
+		{
+			files: ["packages/**/src/**", "apps/*/src/**", "tools/*/src/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-unbounded-module-cache": "error",
+				"anti-slop-hobo/no-unguarded-freshness": "error",
 			},
 		},
 	],

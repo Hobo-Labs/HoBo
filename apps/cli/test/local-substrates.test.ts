@@ -221,6 +221,14 @@ describe("probe parse boundary", () => {
 		});
 		expect(parsed.env).toEqual({ WSL_DISTRO_NAME: "Ubuntu" });
 	});
+
+	it("keeps an env key named __proto__ as data", () => {
+		const parsed = parseLocalSubstrateProbes({
+			...fakeProbes(BARE_LINUX),
+			env: JSON.parse('{"__proto__":"x","WSL_DISTRO_NAME":"Ubuntu"}'),
+		});
+		expect(Object.keys(parsed.env)).toEqual(["WSL_DISTRO_NAME", "__proto__"]);
+	});
 });
 
 describe("report shape and invariants", () => {

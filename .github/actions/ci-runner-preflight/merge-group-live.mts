@@ -78,10 +78,10 @@ export function member(
 	value: JsonValue | undefined,
 	key: string,
 ): JsonValue | undefined {
+	if (tagOf.call(value) !== "[object Object]") return undefined;
 	// SAFETY: the tag check proves a plain object, which JSON.parse only produces as a JsonObject.
-	return tagOf.call(value) === "[object Object]"
-		? (value as JsonObject)[key]
-		: undefined;
+	const record = value as JsonObject;
+	return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 export function text(value: JsonValue | undefined): string | undefined {

@@ -30,7 +30,8 @@
 		"yaml": "2.9.0"
 	},
 	"devDependencies": {
-		"@hobo/redaction-test-harness": "workspace:*"
+		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	},
 	"description": "HoBo Kubernetes (local simulation) CloudProvider — equivalence + temporary/agent Environment Station contract."
 }

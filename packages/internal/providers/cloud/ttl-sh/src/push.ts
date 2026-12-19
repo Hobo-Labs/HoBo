@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 /**
  * The push path, expressed as a port.
  *
@@ -343,9 +344,13 @@ export interface PushLedger {
 export function createInMemoryPushLedger(
 	seed: readonly PushLedgerRecord[] = [],
 ): PushLedger {
-	const records = new Map<string, PushLedgerRecord>(
-		seed.map((record) => [record.pullReference, record]),
+	const seeded = collectUnique(
+		seed,
+		(record) => record.pullReference,
+		() => false,
 	);
+	if (seeded.kind === "conflict") throw seeded.error;
+	const records = new Map<string, PushLedgerRecord>(seeded.entries);
 	return {
 		async get(pullReference) {
 			return records.get(pullReference);

@@ -1,4 +1,5 @@
 import type { ClaimAtomicity, Instant } from "@hobo/claims";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { compareCodeUnits } from "@hobo/core/order";
 import type { ConnectivityRegistry } from "@hobo/manifest-bindings";
 import type {
@@ -16,8 +17,10 @@ import type {
 	TrustRequirement,
 } from "@hobo/manifest-trust";
 import {
+	canonicalize,
 	DIGEST_PATTERN,
 	evaluateTrustBundle,
+	evidenceDigestBody,
 	sha256Of,
 } from "@hobo/manifest-trust";
 
@@ -131,6 +134,30 @@ function sortRejections(
 			compareCodeUnits(a.code, b.code) ||
 			compareCodeUnits(a.detail, b.detail),
 	);
+}
+
+function evidenceContent(record: TrustEvidence): string {
+	return canonicalize({
+		body: evidenceDigestBody(record),
+		evidenceDigest: record.evidenceDigest,
+		signature: record.signature,
+	});
+}
+
+function evidenceByProductOf(
+	evidence: readonly TrustEvidence[],
+): ReadonlyMap<string, TrustEvidence> {
+	const collected = collectUnique(
+		evidence,
+		(record) => record.productDefinitionId,
+		(first, second) => evidenceContent(first) === evidenceContent(second),
+	);
+	if (collected.kind === "conflict") {
+		throw new RecipeCompileError(
+			`evidence holds two different records for product ${collected.error.key}`,
+		);
+	}
+	return collected.entries;
 }
 
 function implementationFor(
@@ -341,9 +368,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 			recipe.placements.map((placement) => placement.productDefinitionId),
 		),
 	].sort(compareCodeUnits);
-	const evidenceByProduct = new Map(
-		input.evidence.map((record) => [record.productDefinitionId, record]),
-	);
+	const evidenceByProduct = evidenceByProductOf(input.evidence);
 	const trustBundle = evaluateTrustBundle({
 		subjects: requiredProducts.map((productDefinitionId) => {
 			const record = evidenceByProduct.get(productDefinitionId);

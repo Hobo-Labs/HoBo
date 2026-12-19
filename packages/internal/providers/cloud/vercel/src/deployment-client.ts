@@ -1306,10 +1306,11 @@ export function createVercelClient(options: VercelClientOptions): VercelClient {
 				if (!isJsonObject(entry)) continue;
 				const id = isJsonString(entry.uid) ? entry.uid : entry.id;
 				if (!isJsonString(id) || id === "") continue;
-				const meta: Record<string, string> = {};
-				if (isJsonObject(entry.meta))
-					for (const [key, value] of Object.entries(entry.meta))
-						if (isJsonString(value)) meta[key] = value;
+				const meta: Record<string, string> = Object.fromEntries(
+					Object.entries(isJsonObject(entry.meta) ? entry.meta : {}).filter(
+						(pair): pair is [string, string] => isJsonString(pair[1]),
+					),
+				);
 				const state = isJsonString(entry.readyState)
 					? entry.readyState
 					: isJsonString(entry.state)
