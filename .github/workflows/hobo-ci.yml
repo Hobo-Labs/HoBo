@@ -526,6 +526,7 @@ jobs:
             .github/actions
             .mise/locks
             scripts
+            packages/internal/core/kernel/src
             packages/internal/providers/ci/gh-actions
           persist-credentials: false
       - uses: ./.github/actions/ci-runner-preflight
