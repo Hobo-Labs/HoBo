@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	Agent37Runner,
 	Agent37RunnerProvider,
@@ -12,11 +16,50 @@ import {
 	guardedHostingerRunnerTransport,
 	HostingerRunner,
 	HostingerRunnerProvider,
+	type HostingerRunnerTransport,
 	isAllowedHostingerFleetRoute,
 	LocalRunner,
 	LocalRunnerProvider,
 	parseOwnerCredentialLocator,
 } from "../src/runners/index.js";
+
+const HOSTINGER_PACT_PATH = fileURLToPath(
+	new URL("../contracts/pacts/hostinger-vps-runner.pact.json", import.meta.url),
+);
+const HOSTINGER_PACT = parsePactDocument(
+	JSON.parse(readFileSync(HOSTINGER_PACT_PATH, "utf8")),
+	HOSTINGER_PACT_PATH,
+);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function hostingerWorld(world = pactBackedTransport(HOSTINGER_PACT)) {
+	const urls: string[] = [];
+	const authorizations: string[] = [];
+	const transport: HostingerRunnerTransport = async (request) => {
+		urls.push(request.url);
+		authorizations.push(request.headers.authorization ?? "");
+		const answer = await world.transport({
+			...request,
+			timeoutMs: 5_000,
+			maxResponseBytes: 64 * 1024,
+		});
+		return { status: answer.status, body: JSON.parse(answer.body) };
+	};
+	return { world, transport, urls, authorizations };
+}
+
+function recordedHostinger() {
+	const hostinger = hostingerWorld();
+	worlds.push(hostinger.world);
+	return hostinger;
+}
 
 function runStack<Output, Req, LayerError>(
 	stack: Alchemist.ConfiguredStack<Output, Req>,
@@ -52,8 +95,7 @@ describe("Alchemy v2 runner providers", () => {
 	});
 
 	it("reconciles HostingerRunner through allowed fleet routes with zero secret persistence", async () => {
-		const observedHeaders: string[] = [];
-		const observedUrls: string[] = [];
+		const hostinger = recordedHostinger();
 		const secretMaterial = "ephemeral-hostinger-credential-value";
 		const stateRecords: NonNullable<Parameters<typeof inMemoryState>[0]> = {};
 		const state = inMemoryState(stateRecords);
@@ -63,19 +105,7 @@ describe("Alchemy v2 runner providers", () => {
 				expect(locator).toBe("owner://HOSTINGER_FLEET");
 				return secretMaterial;
 			},
-			transport: async (request) => {
-				observedUrls.push(request.url);
-				observedHeaders.push(request.headers.authorization ?? "");
-				return {
-					status: 200,
-					body: {
-						id: "42001",
-						hostname: "runner-hv-1.hostinger",
-						state: "running",
-						actionId: "act-42001",
-					},
-				};
-			},
+			transport: hostinger.transport,
 		});
 		const stack = Stack(
 			"hostinger-fleet-test",
@@ -92,6 +122,8 @@ describe("Alchemy v2 runner providers", () => {
 				return {
 					runnerId: runner.runnerId,
 					actionId: runner.actionId,
+					hostname: runner.hostname,
+					state: runner.state,
 					credentialLocator: runner.credentialLocator,
 				};
 			}),
@@ -100,13 +132,15 @@ describe("Alchemy v2 runner providers", () => {
 		const outputs = await runStack(stack, runtimeLayer, "deploy");
 		expect(outputs).toEqual({
 			runnerId: "hostinger:job-hv-1:42001",
-			actionId: "act-42001",
+			actionId: "8123712",
+			hostname: "runner-hv-1.hostinger",
+			state: "sent",
 			credentialLocator: "owner://HOSTINGER_FLEET",
 		});
-		expect(observedUrls).toEqual([
+		expect(hostinger.urls).toEqual([
 			"https://developers.hostinger.com/api/vps/v1/virtual-machines/42001/start",
 		]);
-		expect(observedHeaders).toEqual([`Bearer ${secretMaterial}`]);
+		expect(hostinger.authorizations).toEqual([`Bearer ${secretMaterial}`]);
 		expect(JSON.stringify(stateRecords)).not.toContain(secretMaterial);
 	});
 
@@ -265,20 +299,14 @@ describe("Alchemy v2 runner providers", () => {
 	it("bridges runner tiers through createAlchemyRunnerBackend with jobId-keyed ids and refuses unconfigured github", async () => {
 		const localRegistry = createInMemoryLocalRunnerRegistry();
 		const deletedSandboxes: string[] = [];
-		const hostingerUrls: string[] = [];
+		const hostinger = recordedHostinger();
 		const backend = createAlchemyRunnerBackend({
 			local: { registry: localRegistry, maxConcurrency: 2 },
 			hostinger: {
 				maxConcurrency: 4,
 				credentialLocator: "owner://HOSTINGER_FLEET",
 				resolveCredential: () => "hostinger-key",
-				transport: async (request) => {
-					hostingerUrls.push(request.url);
-					return {
-						status: 200,
-						body: { id: "77001", state: "running", actionId: "act-77" },
-					};
-				},
+				transport: hostinger.transport,
 			},
 			agent37: {
 				template: "ci-runner",
@@ -321,6 +349,9 @@ describe("Alchemy v2 runner providers", () => {
 		});
 		expect(localRunner.runnerId).toBe("local:job-1");
 		expect(hostingerRunner.runnerId).toBe("hostinger:job-2:77001");
+		expect(hostinger.urls).toEqual([
+			"https://developers.hostinger.com/api/vps/v1/virtual-machines/77001/start",
+		]);
 		expect(agent37Runner.runnerId).toBe("agent37:sbx-77");
 		await expect(
 			backend.provisionRunner({
@@ -361,7 +392,8 @@ describe("Alchemy v2 runner providers", () => {
 	});
 
 	it("shares one Hostinger machine across concurrent jobs and stops only after the last release", async () => {
-		const hostingerUrls: string[] = [];
+		const hostinger = recordedHostinger();
+		const hostingerUrls = hostinger.urls;
 		const hostingerRegistry = createInMemoryHostingerRunnerRegistry();
 		const backend = createAlchemyRunnerBackend({
 			hostinger: {
@@ -369,13 +401,7 @@ describe("Alchemy v2 runner providers", () => {
 				maxConcurrency: 2,
 				credentialLocator: "owner://HOSTINGER_FLEET",
 				resolveCredential: () => "hostinger-key",
-				transport: async (request) => {
-					hostingerUrls.push(request.url);
-					return {
-						status: request.url.endsWith("/stop") ? 503 : 200,
-						body: { id: "88001", state: "running", actionId: "act-88" },
-					};
-				},
+				transport: hostinger.transport,
 			},
 		});
 		const first = await backend.provisionRunner({
@@ -410,6 +436,28 @@ describe("Alchemy v2 runner providers", () => {
 		});
 		expect(hostingerUrls.filter((url) => url.endsWith("/stop")).length).toBe(1);
 		expect(hostingerRegistry.activeRunnerIds()).toEqual([]);
+	});
+
+	it("reports a Hostinger start sent with a bearer the pact does not record as a fidelity violation", async () => {
+		const hostinger = hostingerWorld();
+		const backend = createAlchemyRunnerBackend({
+			hostinger: {
+				maxConcurrency: 1,
+				credentialLocator: "owner://HOSTINGER_FLEET",
+				resolveCredential: () => "hostinger-key-rotated",
+				transport: hostinger.transport,
+			},
+		});
+		await backend.provisionRunner({
+			jobId: "job-x",
+			poolId: "77001",
+			tier: "hostinger",
+			label: "hobo-fleet",
+		});
+		expect(hostinger.world.countUnmatched()).toBe(0);
+		expect(
+			hostinger.world.fidelityViolations().map((v) => `${v.kind} ${v.path}`),
+		).toEqual(["header-mismatch /api/vps/v1/virtual-machines/77001/start"]);
 	});
 
 	it("reconciles Agent37 orphan sandboxes with the same name before and after provision", async () => {

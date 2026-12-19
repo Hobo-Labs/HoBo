@@ -23,7 +23,11 @@ that has it builds `new BitwardenClient(settings)`, signs it in with
 `client.auth().loginAccessToken(token)`, and passes it; `client.secrets()`
 (`list`, `get`, `create`, `update`, `delete`) satisfies `BitwardenSdkClient`
 (`src/sdk-port.ts`). Values stay in-process: no `bws` command line carries
-them.
+them. Tests pass a client whose every call is answered by the pact
+(`test/support/pact-world.ts`): each call is sent to a `pactBackedTransport`
+world as `POST /sdk/secrets.<call>`, a `PactLifecycle` orders the recorded
+answers for create, update and racing claims, and each test checks that every
+call matched a recorded interaction.
 
 ## Create-only claims
 
@@ -48,5 +52,5 @@ Secrets Manager store and checks that one database is made.
 - **Parse, don't validate**: `parseBitwardenBinding` makes the only
   `ParsedBitwardenBinding`.
 - **PACT**: [`contracts/`](contracts/README.md), the SDK boundary as recorded
-  calls; provider-verified against the stand-in.
+  calls. Consumer-only: no stand-in or SDK verifies it.
 - **Redaction**: `BitwardenError` names an operation and a code only.

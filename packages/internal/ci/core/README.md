@@ -462,10 +462,6 @@ completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
 Tests that alter a parsed policy or relay message change a typed protobuf
 clone or a null-prototype copy, never a spread of `JSON.parse` output.
-Tests, the Vitest configs and `scripts/runner-routing-docs.ts` reach files
-outside this package (the GitHub Actions provider rules fixtures, the site's
-reference pages, the relay's `vercel.json`, the shared Vitest setup) through
-`@hobo/repo-root`, by their path from the repository root.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test
@@ -621,9 +617,6 @@ when their required timestamps are missing and are clamped at zero when clocks
 are out of order. A completed billed job is charged in whole minutes with a
 one-minute minimum. Runner labels are trimmed and sorted without regard to case
 before reports group them.
-Report rows and keys are ordered by UTF-16 code units, never by locale. Usage
-instants, fleet delivery expiries and observation sequences compare by value,
-not by text.
 
 ## Persistent platform policy
 
@@ -745,7 +738,9 @@ not count as runnable processes. The Linux check reads at most 32 kernel process
 records before yielding to the event loop. A process disappearing during the
 scan is harmless. Other read failures prevent shutdown confirmation. The check
 refuses a group id below 2, because kill(2) reads 0 as the caller's own process
-group and -1 as every process it may signal.
+group and -1 as every process it may signal. The group id is a branded
+`GroupLeaderPid` that only `parseGroupLeaderPid` produces from the spawned
+command's pid.
 
 ## Runner routing
 
