@@ -319,6 +319,53 @@ describe("GithubRunnerServiceClient", () => {
 		await session.close();
 	});
 
+	it("completes as failed a job whose run id or attempt is missing or not a positive whole number, never reading it as 0", async () => {
+		const { service, client, jit, events } = setup();
+		const runEntry =
+			(name: string, value: string | undefined) => (json: string) => {
+				const job = JSON.parse(json);
+				const github = job.contextData.github as {
+					d: { k: string; v: unknown }[];
+				};
+				github.d = github.d.flatMap((entry) =>
+					entry.k !== name
+						? [entry]
+						: value === undefined
+							? []
+							: [{ k: name, v: value }],
+				);
+				return JSON.stringify(job);
+			};
+		service.queue(testCheckJob({ jobId: "job-run-id-text" }), {
+			rewriteJob: runEntry("run_id", "latest"),
+		});
+		service.queue(testCheckJob({ jobId: "job-attempt-zero" }), {
+			rewriteJob: runEntry("run_attempt", "0"),
+		});
+		service.queue(testCheckJob({ jobId: "job-run-id-missing" }), {
+			rewriteJob: runEntry("run_id", undefined),
+		});
+		service.queue(
+			testCheckJob({ jobId: "job-good-run", runId: 42, runAttempt: 2 }),
+		);
+		const session = await client.open(jit);
+		const job = await session.nextJob(5_000);
+		expect(job).toMatchObject({
+			jobId: "job-good-run",
+			runId: 42,
+			runAttempt: 2,
+		});
+		expect(service.completions).toMatchObject([
+			{ jobId: "job-run-id-text", conclusion: "failed" },
+			{ jobId: "job-attempt-zero", conclusion: "failed" },
+			{ jobId: "job-run-id-missing", conclusion: "failed" },
+		]);
+		expect(
+			events.filter((event) => event.kind === "job-unreadable"),
+		).toHaveLength(3);
+		await session.close();
+	});
+
 	it("reads a job message whose dictionaries hold keys that differ only by case", async () => {
 		const { service, client, jit } = setup();
 		service.queue(testCheckJob({ jobId: "job-variables" }), {

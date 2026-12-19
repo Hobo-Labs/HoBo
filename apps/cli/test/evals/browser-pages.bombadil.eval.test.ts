@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { renderSecretCaptureHtml } from "@hobo/mcp";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -206,6 +207,19 @@ async function explore(url: string, spec: string) {
 	return run;
 }
 
+function sitePage(pathname: string): string | undefined {
+	const directory = pathname.replace(/^\/+|\/+$/gu, "");
+	try {
+		return resolveInside(
+			site,
+			directory === "" ? "index.html" : `${directory}/index.html`,
+		);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
+}
+
 /** A static server for `site/public`, with one route that may be overridden. */
 async function serve(routes: Map<string, string>) {
 	const server: Server = createServer((request, response) => {
@@ -213,8 +227,8 @@ async function serve(routes: Map<string, string>) {
 		const body =
 			routes.get(url.pathname) ??
 			(() => {
-				const file = path.join(site, url.pathname, "index.html");
-				return file.startsWith(site) && existsSync(file)
+				const file = sitePage(url.pathname);
+				return file !== undefined && existsSync(file)
 					? readFileSync(file, "utf8")
 					: undefined;
 			})();
