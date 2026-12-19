@@ -291,10 +291,14 @@ export function checkPrScope(
 					layers.push({ tip: incoming, from: "HEAD", paths: shared });
 				for (const path of rest) layers[0]?.paths.add(path);
 			} else for (const path of unresolved) layers[0]?.paths.add(path);
+			const changedByPr = new Set(diff.paths);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,
-					packages: packagesOf(from, [...layer.paths]),
+					packages: packagesOf(
+						from,
+						[...layer.paths].filter((path) => changedByPr.has(path)),
+					),
 				}))
 				.find((layer) => layer.packages.size > 1);
 			if (layers.length > 1 && !mixed) continue;
