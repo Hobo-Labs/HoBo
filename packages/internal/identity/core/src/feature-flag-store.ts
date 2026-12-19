@@ -5,6 +5,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
+import { checkNonNegativeInteger } from "@hobo/core/input-schemas";
 import { must } from "@hobo/core/total-access";
 import {
 	bucket,
@@ -287,6 +288,10 @@ export class FeatureFlagStore implements FeatureFlagPort {
 			throw new TypeError(
 				"an attached experiment sticky key cannot be changed",
 			);
+		for (const row of input.targeting?.fractional?.variants ?? []) {
+			for (const [name, weight] of Object.entries(row))
+				fractionalWeight(name, weight);
+		}
 		const t = this.now();
 		const nextSeq = this.nextSeq();
 		const killed = input.killSwitch ?? existing?.killSwitch ?? false;
@@ -757,6 +762,15 @@ export function experimentSubjectKey(
 		: JSON.stringify([context.tenant, subject]);
 }
 
+function fractionalWeight(name: string, weight: number): number {
+	const checked = checkNonNegativeInteger(weight);
+	if (!checked.ok)
+		throw new TypeError(
+			`fractional variant ${name} weight must be a non-negative integer, got ${String(weight)}`,
+		);
+	return checked.value;
+}
+
 /**
  * Pick variant from fractional weights (sum to 100 recommended).
  * Deterministic given sticky key.
@@ -769,7 +783,7 @@ export function pickFractionalVariant(
 	let acc = 0;
 	for (const row of variants) {
 		const [[name, weight] = ["control", 0]] = Object.entries(row);
-		acc += Number(weight) || 0;
+		acc += fractionalWeight(name, weight);
 		if (b < acc) return name;
 	}
 	const last = variants[variants.length - 1];

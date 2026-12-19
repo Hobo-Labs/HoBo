@@ -16,6 +16,7 @@ import {
 	DF_SAMPLE_TIMEOUT_MS,
 	DOCKER_COMMAND_TIMEOUT_MS,
 	dockerCapturesOutput,
+	dockerReachable,
 	runDocker,
 	sampleAvailBytes,
 } from "../ci/runner-job-disk-prune.mts";
@@ -747,5 +748,19 @@ process.exit(result.status === 0 ? 0 : 1);
 			});
 			rmSync(bin, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("dockerReachable", () => {
+	it("checks the default socket only when no socket is named", (t) => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-docker-sock-"));
+		t.after(() => rmSync(dir, { recursive: true, force: true }));
+		const file = join(dir, "not-a-socket");
+		writeFileSync(file, "");
+		assert.equal(dockerReachable({ HOBO_CI_DOCKER_SOCK: file }), false);
+		assert.throws(
+			() => dockerReachable({ HOBO_CI_DOCKER_SOCK: "  " }),
+			/HOBO_CI_DOCKER_SOCK is invalid/,
+		);
 	});
 });

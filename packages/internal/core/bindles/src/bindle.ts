@@ -298,7 +298,7 @@ export function bindle(
 		InternalBindleResource<ResourceKind>,
 		string
 	>();
-	const resources: Record<string, BindleResourceRecord> = {};
+	const resourceEntries: [string, BindleResourceRecord][] = [];
 	const edges: BindleEdge[] = [];
 	const stableIds = new Set<string>();
 	const handlers = new Map<string, EntrypointFactory>();
@@ -321,9 +321,14 @@ export function bindle(
 		}
 		stableIds.add(stableId);
 		resourceByName.set(internal, resourceName);
-		resources[resourceName] = toResourceRecord(resourceName, internal);
+		resourceEntries.push([
+			resourceName,
+			toResourceRecord(resourceName, internal),
+		]);
 		if (internal.handler) handlers.set(resourceName, internal.handler);
 	}
+	const resources: Record<string, BindleResourceRecord> =
+		Object.fromEntries(resourceEntries);
 
 	for (const [resourceName, resource] of Object.entries(built)) {
 		// SAFETY: assertion required at this I/O or test boundary.

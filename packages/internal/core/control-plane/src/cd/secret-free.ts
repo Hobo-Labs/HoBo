@@ -58,7 +58,7 @@ export function toSecretFreeOutputs(outputs: Readonly<JsonObject>): {
 	readonly outputs: Readonly<Record<string, string | SecretRef>>;
 	readonly secretRefs: readonly string[];
 } {
-	const out: Record<string, string | SecretRef> = {};
+	const out: [string, string | SecretRef][] = [];
 	const refs: string[] = [];
 	for (const [key, raw] of Object.entries(outputs)) {
 		const asString =
@@ -72,22 +72,25 @@ export function toSecretFreeOutputs(outputs: Readonly<JsonObject>): {
 			PLAINTEXT_SECRET_PATTERN.test(asString)
 		) {
 			const ref = makeSecretRef(key, asString);
-			out[key] = Object.freeze({ ref, kind: "secretRef" as const });
+			out.push([key, Object.freeze({ ref, kind: "secretRef" as const })]);
 			refs.push(ref);
 		} else if (isJsonObject(raw) && raw !== null) {
 			// Nested objects: only surface a content hash, never nested secrets.
 			const hash = contentHash(asString);
-			out[key] = Object.freeze({
-				ref: `valueRef:${key}:${hash}`,
-				kind: "valueRef" as const,
-			});
+			out.push([
+				key,
+				Object.freeze({
+					ref: `valueRef:${key}:${hash}`,
+					kind: "valueRef" as const,
+				}),
+			]);
 			refs.push(`valueRef:${key}:${hash}`);
 		} else {
-			out[key] = asString;
+			out.push([key, asString]);
 		}
 	}
 	return Object.freeze({
-		outputs: Object.freeze(out),
+		outputs: Object.freeze(Object.fromEntries(out)),
 		secretRefs: Object.freeze(refs),
 	});
 }

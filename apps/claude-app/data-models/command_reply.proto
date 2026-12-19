@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package hobo.claude_app;
+
+import "google/protobuf/struct.proto";
+
+message CommandReply {
+  bool ok = 1;
+  string status = 2;
+  string code = 3;
+  string message = 4;
+  repeated string remediation = 5;
+  optional google.protobuf.Struct data = 6;
+}
+
+message CommandSettings {
+  string project = 1;
+  string camp = 2;
+}
