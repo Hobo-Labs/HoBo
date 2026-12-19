@@ -1,5 +1,6 @@
 import { inspect } from "node:util";
 import type { JsonValue } from "@hobo/core/json";
+import { isJsonObject } from "@hobo-labs/core/json-value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CAPTURE_SECRET_TOOL,
@@ -10,6 +11,7 @@ import {
 	negotiateSecretCaptureSupport,
 	SECRET_CAPTURE_RESOURCE_URI,
 	SECRET_CAPTURE_STATUS_TOOL,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
 	SUBMIT_SECRET_VALUE_TOOL,
@@ -221,11 +223,19 @@ type TicketView = {
 	channel: string;
 	url?: string;
 	key: { kty: "EC"; crv: "P-256"; x: string; y: string };
+	formToken?: string;
 };
 
 function ticketOf(outcome: SecretCaptureOutcome): TicketView {
-	// The view is JSON: a round trip reads it as the recorded shape.
-	return JSON.parse(JSON.stringify(result(outcome).structuredContent));
+	const shown = result(outcome);
+	const viewOnly = shown._meta?.[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY];
+	return JSON.parse(
+		JSON.stringify(
+			isJsonObject(viewOnly) && isJsonObject(shown.structuredContent)
+				? Object.assign({}, shown.structuredContent, viewOnly)
+				: shown.structuredContent,
+		),
+	);
 }
 
 describe("host negotiation (MCP Apps 2026-01-26, MCP 2025-11-25 elicitation)", () => {
@@ -358,7 +368,7 @@ describe("the MCP App channel", () => {
 		const submitted = watch.outcome(
 			await app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: ticket.ticketId, sealed },
+				{ ticketId: ticket.ticketId, formToken: ticket.formToken, sealed },
 				APPS,
 			),
 		);
@@ -413,6 +423,7 @@ describe("the MCP App channel", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: ticket.ticketId,
+					formToken: ticket.formToken,
 					sealed: await sealAsTheFormDoes(ticket, pem),
 				},
 				APPS,
@@ -442,7 +453,7 @@ describe("the MCP App channel", () => {
 		const replayed = watch.outcome(
 			await app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: second.ticketId, sealed },
+				{ ticketId: second.ticketId, formToken: second.formToken, sealed },
 				APPS,
 			),
 		);
@@ -458,6 +469,7 @@ describe("the MCP App channel", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: first.ticketId,
+					formToken: first.formToken,
 					sealed: { ...copy, ciphertext: bytes.toString("base64url") },
 				},
 				APPS,
@@ -495,6 +507,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, raw),
 					},
 					APPS,
@@ -525,6 +538,7 @@ describe("size and charset checks", () => {
 			SUBMIT_SECRET_VALUE_TOOL,
 			{
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await sealAsTheFormDoes(ticket, "x".repeat(200)),
 			},
 			APPS,
@@ -547,6 +561,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, value),
 					},
 					APPS,
@@ -566,6 +581,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: other.ticketId,
+						formToken: other.formToken,
 						sealed: await sealAsTheFormDoes(other, " "),
 					},
 					APPS,
@@ -657,6 +673,7 @@ describe("refusals before anything is opened", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, value),
 					},
 					APPS,
@@ -738,6 +755,7 @@ describe("the writer session", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: writer.ticketId,
+					formToken: writer.formToken,
 					sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
 				},
 				APPS,
@@ -764,6 +782,7 @@ describe("the writer session", () => {
 			SUBMIT_SECRET_VALUE_TOOL,
 			{
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await sealAsTheFormDoes(ticket, token),
 			},
 			APPS,
@@ -823,7 +842,7 @@ describe("the writer session", () => {
 		const submit = () =>
 			app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: writer.ticketId, sealed },
+				{ ticketId: writer.ticketId, formToken: writer.formToken, sealed },
 				APPS,
 			);
 		const first = submit();
@@ -871,6 +890,7 @@ describe("the writer session", () => {
 			SUBMIT_SECRET_VALUE_TOOL,
 			{
 				ticketId: writer.ticketId,
+				formToken: writer.formToken,
 				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
 			},
 			APPS,
@@ -908,6 +928,7 @@ describe("the writer session", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: writer.ticketId,
+						formToken: writer.formToken,
 						sealed: await sealAsTheFormDoes(writer, wrong),
 					},
 					APPS,
@@ -1128,7 +1149,7 @@ describe("expiry and closing", () => {
 			result(
 				await app.callTool(
 					SUBMIT_SECRET_VALUE_TOOL,
-					{ ticketId: ticket.ticketId, sealed },
+					{ ticketId: ticket.ticketId, formToken: ticket.formToken, sealed },
 					APPS,
 				),
 			).structuredContent,
