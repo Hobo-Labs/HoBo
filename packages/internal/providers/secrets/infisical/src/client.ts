@@ -22,6 +22,7 @@ import {
 	type JsonValue,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	InfisicalOidcLoginRequestSchema,
 	InfisicalProjectIdentityListResponseSchema,
@@ -52,6 +53,8 @@ import {
 	parseWrittenVersion,
 } from "./wire.js";
 
+const PROJECT_IDENTITY_PAGE_SIZE = 100;
+const PROJECT_IDENTITY_MEMBERSHIP_LIMIT = 10_000;
 export type InfisicalRetryPolicy = Readonly<{
 	/** Attempts per request, the first included. Default 4. */
 	attempts: number;
@@ -392,7 +395,7 @@ function createInfisicalClientInternal(
 				method === "GET" &&
 				auth.method !== "access-token"
 			) {
-				if (cached?.token === token) cached = undefined;
+				if (constantTimeEqual(cached?.token, token)) cached = undefined;
 				continue;
 			}
 			return answer;
@@ -544,30 +547,40 @@ function createInfisicalClientInternal(
 			async readProjectIdentity(identityId) {
 				const parsedIdentityId = parseInfisicalIdentityId(identityId);
 				const operation = "read project identity";
-				const answer = await request(
-					operation,
-					"GET",
-					`/api/v1/projects/${encodeURIComponent(bound.projectId)}/identities`,
-				);
-				const body = ok(operation, answer);
-				let parsed: ReturnType<
+				const identityMemberships: ReturnType<
 					typeof fromJson<typeof InfisicalProjectIdentityListResponseSchema>
-				>;
-				try {
-					const record = jsonRecord(body);
-					if (!Array.isArray(record.identityMemberships))
-						throw new Error("membership list missing");
-					parsed = fromJson(
-						InfisicalProjectIdentityListResponseSchema,
-						record,
-						{
-							ignoreUnknownFields: true,
-						},
+				>["identityMemberships"] = [];
+				for (let offset = 0; ; offset += PROJECT_IDENTITY_PAGE_SIZE) {
+					if (offset >= PROJECT_IDENTITY_MEMBERSHIP_LIMIT)
+						throw new InfisicalError(operation, "invalid-response");
+					const answer = await request(
+						operation,
+						"GET",
+						`/api/v1/projects/${encodeURIComponent(bound.projectId)}/identities?limit=${PROJECT_IDENTITY_PAGE_SIZE}&offset=${offset}`,
 					);
-				} catch {
-					throw new InfisicalError(operation, "invalid-response");
+					const body = ok(operation, answer);
+					let page: ReturnType<
+						typeof fromJson<typeof InfisicalProjectIdentityListResponseSchema>
+					>;
+					try {
+						const record = jsonRecord(body);
+						if (!Array.isArray(record.identityMemberships))
+							throw new Error("membership list missing");
+						page = fromJson(
+							InfisicalProjectIdentityListResponseSchema,
+							record,
+							{
+								ignoreUnknownFields: true,
+							},
+						);
+					} catch {
+						throw new InfisicalError(operation, "invalid-response");
+					}
+					identityMemberships.push(...page.identityMemberships);
+					if (page.identityMemberships.length < PROJECT_IDENTITY_PAGE_SIZE)
+						break;
 				}
-				const matches = parsed.identityMemberships.filter(
+				const matches = identityMemberships.filter(
 					(membership) => membership.identityId === parsedIdentityId,
 				);
 				if (matches.length === 0)

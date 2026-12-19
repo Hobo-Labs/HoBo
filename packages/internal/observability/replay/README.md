@@ -90,6 +90,7 @@ Client-side before send/persist:
 - Mask debug-payload strings that look like secrets; the pattern is linear in
   the string, so a long one cannot stall a persistence path
 - Continuous-identity `principalRef` only (no free-text PII)
+- Masked events and redacted payloads keep keys such as `__proto__` as data
 
 ## Production gating
 

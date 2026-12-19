@@ -53,7 +53,7 @@ export type QueueResult = Extract<
 >;
 export interface AtomicQueueMessage {
 	readonly messageId: string;
-	readonly signature: string;
+	readonly contentKey: string;
 	readonly idempotencyKey: string;
 	readonly body: Uint8Array;
 	readonly attributes: DurableQueueDelivery["attributes"];
@@ -110,7 +110,7 @@ function copyAttributes(
 	}
 	return copy;
 }
-export function messageSignature(
+export function messageContentKey(
 	input: Parameters<DurableQueue["enqueue"]>[0]["message"],
 ): string {
 	const encoded = nativeApply(
@@ -118,15 +118,15 @@ export function messageSignature(
 		nativeApply(nativeBufferFrom, Buffer, [input.body]),
 		["base64"],
 	);
-	let signature = `${field(nativeString(encoded))}${input.attributes.length};`;
+	let contentKey = `${field(nativeString(encoded))}${input.attributes.length};`;
 	for (let index = 0; index < input.attributes.length; index++) {
 		const attr = input.attributes[index];
 		if (attr === undefined)
 			throw new TypeError("atomic_queue.invalid_attributes");
-		signature += field(attr.key) + field(attr.value);
+		contentKey += field(attr.key) + field(attr.value);
 	}
 	return (
-		signature +
+		contentKey +
 		(input.availableAtMs === undefined ? "-" : `+${input.availableAtMs}`)
 	);
 }
@@ -141,7 +141,7 @@ export function fingerprint(request: AtomicQueueRequest): string {
 	if (request.kind === "redrive" && "messageId" in input)
 		return `z${field(input.messageId)}`;
 	if (request.kind === "enqueue" && "message" in input)
-		return `e${field(input.message.idempotencyKey)}${messageSignature(input.message)}`;
+		return `e${field(input.message.idempotencyKey)}${messageContentKey(input.message)}`;
 	if (request.kind === "dequeue" && "maxMessages" in input)
 		return `d${input.maxMessages};${input.visibilityTimeoutMs}`;
 	if (
@@ -254,7 +254,7 @@ export function transitionAtomicQueue(
 			outcome: { status: "expired", operation: op },
 			changed: false,
 		};
-	const signature = fingerprint(request);
+	const requestFingerprint = fingerprint(request);
 	let prior: AtomicQueueReceipt | undefined;
 	for (let index = 0; index < state.receipts.length; index++) {
 		const receipt = state.receipts[index];
@@ -264,7 +264,7 @@ export function transitionAtomicQueue(
 		}
 	}
 	if (prior !== undefined) {
-		if (prior.fingerprint !== signature)
+		if (prior.fingerprint !== requestFingerprint)
 			return {
 				state,
 				outcome: { status: "rejected", code: "operation-conflict" },
@@ -348,7 +348,7 @@ export function transitionAtomicQueue(
 		}
 	} else if (request.kind === "enqueue") {
 		const input = request.input.message;
-		const sig = messageSignature(input);
+		const contentKey = messageContentKey(input);
 		let existing: AtomicQueueMessage | undefined;
 		for (let index = 0; index < messages.length; index++) {
 			const candidate = messages[index];
@@ -359,7 +359,7 @@ export function transitionAtomicQueue(
 		}
 		if (existing !== undefined)
 			result =
-				existing.signature === sig
+				existing.contentKey === contentKey
 					? {
 							status: "committed",
 							value: {
@@ -382,7 +382,7 @@ export function transitionAtomicQueue(
 		else {
 			const message: AtomicQueueMessage = {
 				messageId: `m${nextMessage++}`,
-				signature: sig,
+				contentKey,
 				idempotencyKey: input.idempotencyKey,
 				body: new NativeBytes(input.body),
 				attributes: copyAttributes(input.attributes),
@@ -491,7 +491,7 @@ export function transitionAtomicQueue(
 	retained[retained.length] = {
 		id: op.id,
 		expiresAtMs: op.expiresAtMs,
-		fingerprint: signature,
+		fingerprint: requestFingerprint,
 		request: copyRequest(request),
 		result,
 	};

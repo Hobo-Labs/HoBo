@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
 	type CampConditionRecord,
@@ -11,39 +8,42 @@ import {
 	ReconcileStatus,
 	SignalSource,
 } from "@hobo/cd-core";
-import {
-	type JsonObject,
-	parseTenantId,
-	type TransportRequest,
-} from "@hobo/core";
+import { type HttpTransport, type JsonObject, parseTenantId } from "@hobo/core";
 import {
 	type DeclareRequest,
 	DeclareRequestSchema,
 	EnrollmentResponseSchema,
 	MemberKind,
 } from "@hobo/fleet-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	clusterProfileInventory,
 	parseClusterProfileImport,
 } from "../src/index.js";
-import { FakeHub } from "./fake-hub.js";
 import {
 	credentials,
 	ctx,
 	HUB_TOKEN,
 	hub,
-	metaOf,
 	now,
 	recordingSink,
 } from "./fixtures.js";
+import {
+	loadKubeFleetPact,
+	type PactReplay,
+	pactReplays,
+	recordedOrder,
+	requestLine,
+} from "./support/pact-world.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-// SAFETY: test fixture file is a ClusterProfileList JSON object.
-const LIST = JSON.parse(
-	readFileSync(join(here, "fixtures/cluster-profiles.list.json"), "utf8"),
-) as { items: JsonObject[] };
-const GROUP = "multicluster.x-k8s.io";
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+function replayed(...states: string[]): PactReplay {
+	return replays.open(
+		loadKubeFleetPact("cd_kube_fleet_cluster_profiles", states),
+	);
+}
 
 const importConfig = (extra: JsonObject = {}) =>
 	parseClusterProfileImport({
@@ -59,24 +59,20 @@ const importConfig = (extra: JsonObject = {}) =>
 		...extra,
 	});
 
-function seeded(): FakeHub {
-	const h = new FakeHub();
-	for (const item of LIST.items) h.put(GROUP, "clusterprofiles", item);
-	return h;
-}
+const seeded = (): HttpTransport => replayed("two-valid-one-invalid").http;
 
-function setup(h = seeded(), extra: JsonObject = {}, token = HUB_TOKEN) {
+function setup(http = seeded(), extra: JsonObject = {}, token = HUB_TOKEN) {
 	const sink = recordingSink();
 	const creds = credentials(token);
 	const inventory = clusterProfileInventory({
 		config: importConfig(extra),
-		http: h.transport,
+		http,
 		credentials: creds,
 		now,
 		telemetry: sink,
 		delay: async () => {},
 	});
-	return { h, inventory, sink, creds };
+	return { inventory, sink, creds };
 }
 
 describe("clusterProfileInventory", () => {
@@ -187,7 +183,7 @@ describe("clusterProfileInventory", () => {
 		const sink = recordingSink();
 		const inventory = clusterProfileInventory({
 			config: importConfig(),
-			http: seeded().transport,
+			http: seeded(),
 			credentials: credentials(HUB_TOKEN),
 			now,
 			telemetry: sink,
@@ -245,7 +241,7 @@ describe("clusterProfileInventory", () => {
 		const sink = recordingSink();
 		const inventory = clusterProfileInventory({
 			config: importConfig(),
-			http: seeded().transport,
+			http: seeded(),
 			credentials: credentials(HUB_TOKEN),
 			now,
 			telemetry: sink,
@@ -349,10 +345,10 @@ describe("clusterProfileInventory", () => {
 	});
 
 	it("refuses an expired exec credential before sending it", async () => {
-		const h = seeded();
+		const { world, http } = replayed("two-valid-one-invalid");
 		const inventory = clusterProfileInventory({
 			config: importConfig(),
-			http: h.transport,
+			http,
 			credentials: {
 				resolve: async () => ({
 					token: HUB_TOKEN,
@@ -364,20 +360,13 @@ describe("clusterProfileInventory", () => {
 		await expect(inventory.list()).rejects.toMatchObject({
 			code: "kube-credential-expired",
 		});
-		expect(h.log).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
 	it("skips two profiles that map to one Camp id, with a collision reason", async () => {
-		const h = new FakeHub();
-		h.put(GROUP, "clusterprofiles", {
-			kind: "ClusterProfile",
-			metadata: { name: "b-c", namespace: "fleet-system" },
+		const { inventory } = setup(replayed("two-namespaces-one-camp-id").http, {
+			namespace: "",
 		});
-		h.put(GROUP, "clusterprofiles", {
-			kind: "ClusterProfile",
-			metadata: { name: "c", namespace: "fleet-system-b" },
-		});
-		const { inventory } = setup(h, { namespace: "" });
 		const snapshot = await inventory.list();
 		expect(snapshot.camps).toHaveLength(1);
 		expect(snapshot.skipped.map((r) => r.code)).toEqual([
@@ -386,24 +375,10 @@ describe("clusterProfileInventory", () => {
 	});
 
 	it("pages with continue tokens and sends the label selector", async () => {
-		const requests: string[] = [];
-		const items = LIST.items.slice(0, 2);
-		const http = async (request: TransportRequest) => {
-			const url = new URL(request.url);
-			requests.push(url.search);
-			const page = url.searchParams.get("continue") === null ? 0 : 1;
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					metadata: {
-						resourceVersion: "9",
-						...(page === 0 ? { continue: "tok-1" } : undefined),
-					},
-					items: [items[page]],
-				}),
-			};
-		};
+		const pact = loadKubeFleetPact("cd_kube_fleet_cluster_profiles", [
+			"two-pages",
+		]);
+		const { world, http } = replays.open(pact);
 		const inventory = clusterProfileInventory({
 			config: importConfig({ labelSelector: { env: "prod" } }),
 			http,
@@ -411,52 +386,21 @@ describe("clusterProfileInventory", () => {
 			now,
 		});
 		const snapshot = await inventory.list();
-		expect(snapshot.camps).toHaveLength(2);
-		expect(snapshot.resourceVersion).toBe("9");
-		expect(requests).toEqual([
-			"?labelSelector=env%3Dprod&limit=500",
-			"?continue=tok-1&labelSelector=env%3Dprod&limit=500",
+		expect(snapshot.camps.map((c) => c.topology.campId)).toEqual([
+			"k8s-fleet-system-edge-marseille-04",
+			"k8s-fleet-system-edge-paris-01",
 		]);
+		expect(snapshot.resourceVersion).toBe("48211");
+		expect(world.calls.map(requestLine)).toEqual(recordedOrder(pact));
 	});
 
 	it("watches from the list resourceVersion, follows bookmarks and re-lists after 410 Gone", async () => {
-		const h = seeded();
-		const { inventory, sink } = setup(h);
+		const { world, http } = replayed(
+			"two-valid-one-invalid",
+			"watch-then-expire",
+		);
+		const { inventory, sink } = setup(http);
 		const snapshot = await inventory.list();
-		const paris = LIST.items[0] ?? {};
-		const added = {
-			kind: "ClusterProfile",
-			metadata: {
-				name: "edge-nice-03",
-				namespace: "fleet-system",
-				resourceVersion: "50001",
-			},
-			status: {},
-		};
-		h.watchQueue.push({
-			status: 200,
-			events: [
-				{ type: "ADDED", object: added },
-				{
-					type: "BOOKMARK",
-					object: {
-						kind: "ClusterProfile",
-						metadata: { resourceVersion: "50002" },
-					},
-				},
-				{
-					type: "DELETED",
-					object: {
-						...paris,
-						metadata: {
-							...metaOf(paris),
-							resourceVersion: "50003",
-						},
-					},
-				},
-			],
-		});
-		h.watchQueue.push({ status: 410 });
 		const controller = new AbortController();
 		const changes: string[] = [];
 		for await (const change of inventory.watch({
@@ -475,12 +419,19 @@ describe("clusterProfileInventory", () => {
 			"ADDED:k8s-fleet-system-edge-paris-01:true",
 			"DELETED:k8s-fleet-system-edge-nice-03:true",
 		]);
-		const watches = h.log.filter((l) => l.query.includes("watch=1"));
-		expect(watches[0]?.query).toContain(
-			`resourceVersion=${snapshot.resourceVersion}`,
-		);
-		expect(watches[0]?.query).toContain("allowWatchBookmarks=true");
-		expect(watches[1]?.query).toContain("resourceVersion=50003");
+		const watches = world.calls
+			.map((call) => new URL(call.path, "https://hub.example"))
+			.filter((url) => url.searchParams.get("watch") === "1");
+		expect(
+			watches.map((url) => [
+				url.searchParams.get("resourceVersion"),
+				url.searchParams.get("allowWatchBookmarks"),
+			]),
+		).toEqual([
+			[snapshot.resourceVersion, "true"],
+			["50003", "true"],
+		]);
+		expect(world.calls).toHaveLength(4);
 		expect(
 			sink.points.some((p) => p.name === "hobo.cd.kube_fleet.watch.relists"),
 		).toBe(true);
