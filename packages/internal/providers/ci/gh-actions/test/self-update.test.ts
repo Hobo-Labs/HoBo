@@ -165,7 +165,12 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 		const runs = b.calls.filter((call) => call.kind === "run");
 		expect(runs.map((call) => call.args)).toEqual([
 			["git", "submodule", "update", "--init", "--recursive"],
-			["pnpm", "install", "--frozen-lockfile"],
+			[
+				"pnpm",
+				"install",
+				"--frozen-lockfile",
+				"--config.confirmModulesPurge=false",
+			],
 			[
 				"pnpm",
 				"exec",
