@@ -2,7 +2,8 @@
 
 This private workspace owns application code generation, TypeScript project
 discovery, trainable discovery, generated declarations and safe output updates.
-It also owns the project_codegen Protobuf and CUE contracts. Its inputs are
+It also owns the project_codegen Protobuf and CUE contracts, which its tests vet
+with the pinned cue from `cueBinary()` in `@hobo/repo-root`. Its inputs are
 project files and an optional engine. It has no dependency on a CLI process,
 a command parser or a deployment provider.
 
