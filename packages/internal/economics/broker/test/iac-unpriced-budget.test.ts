@@ -9,6 +9,7 @@ import {
 	toJson,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonString } from "@hobo/core/json";
 import { stableHash } from "@hobo/economics-pricing";
 import { afterEach, describe, expect, it } from "vitest";
@@ -76,8 +77,10 @@ function fixture() {
 				};
 			}) =>
 				evidence.sourceStoppedEvidenceRef === "stop:1" &&
-				evidence.financeSignature ===
+				constantTimeEqual(
+					evidence.financeSignature,
 					`${reservation.reservationId}:${reservation.executionDigest}:${reservation.financialPlanHash}:${actualMicros}:${evidence.usageEvidenceRef}:${evidence.sourceStoppedEvidenceRef}:${JSON.stringify(evidence.providerAccounts.map(({ providerAccountId, liabilityMicros }) => ({ providerAccountId, liabilityMicros })))}`,
+				),
 		},
 		snapshot: create(BudgetLedgerSnapshotSchema, {
 			identity,

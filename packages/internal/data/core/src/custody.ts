@@ -22,7 +22,6 @@ import type { MigrationRealization } from "./facts.js";
 import {
 	digestOf,
 	isJsonArray,
-	isJsonBoolean,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -530,13 +529,4 @@ export function policyVerdictToJson(verdict: PolicyVerdict): JsonObject {
 		custodyDigest: verdict.custodyDigest,
 		evaluatedAt: verdict.evaluatedAt,
 	};
-}
-
-/** Guard used by parsers of verdicts that arrived as JSON evidence. */
-export function isPolicyVerdictJson(value: JsonValue | undefined): boolean {
-	return (
-		isJsonObject(value) &&
-		value.contract === POLICY_VERDICT_CONTRACT &&
-		isJsonBoolean(value.ok)
-	);
 }

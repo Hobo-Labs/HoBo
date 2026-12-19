@@ -2,9 +2,9 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import {
 	createDispatcherRegistry,
-	createReservationLedger,
 	decideAndReserveDispatch,
 } from "../src/dispatcher.js";
+import { ownedLedger, ownerUse } from "./fixtures/reservation-principals.js";
 
 const categories = [
 	{ category: "runner", dimension: "runner.minutes" },
@@ -17,7 +17,7 @@ it("holds the selected runner budget when the same provider has a build registra
 		{ providerId: "p", category: "build-machine", listUnitCost: 0 },
 		{ providerId: "p", category: "runner", listUnitCost: 1 },
 	]);
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		accounts: [
@@ -34,6 +34,7 @@ it("holds the selected runner budget when the same provider has a build registra
 	const dispatch = (dispatchId: string) =>
 		decideAndReserveDispatch({
 			registry,
+			...ownerUse,
 			reservationLedger: ledger,
 			category: "runner",
 			dispatchId,
@@ -68,7 +69,7 @@ it.each([
 			},
 			{ providerId: "p", category: "runner", listUnitCost: 1 },
 		]);
-		const ledger = createReservationLedger({
+		const ledger = ownedLedger({
 			view: "CreditLedgerView",
 			seq: 0,
 			accounts: [
@@ -83,6 +84,7 @@ it.each([
 		});
 		const request = {
 			registry,
+			...ownerUse,
 			reservationLedger: ledger,
 			category: "runner",
 			dispatchId: "old",
@@ -100,21 +102,21 @@ it.each([
 		snapshot.accounts[0].reservedCost = 0;
 		snapshot.accounts[0].reservedUnits = 0;
 		if (problem === "wrong-dimension" && status !== "confirmed") {
-			expect(() => createReservationLedger(snapshot)).toThrow(
-				/matching provider account/u,
-			);
+			expect(() => ownedLedger(snapshot)).toThrow(/matching provider account/u);
 			return;
 		}
-		const imported = createReservationLedger(snapshot);
+		const imported = ownedLedger(snapshot);
 		const before = imported.snapshot();
 		const retry = decideAndReserveDispatch({
 			...request,
+			...ownerUse,
 			reservationLedger: imported,
 		});
 		expect(retry.ok).toBe(false);
 		expect(retry.reason).toBe("ledger-reconciliation-required");
 		const next = decideAndReserveDispatch({
 			...request,
+			...ownerUse,
 			reservationLedger: imported,
 			dispatchId: "new",
 		});
@@ -128,7 +130,7 @@ it("rejects a retry when its recorded quote no longer covers the request estimat
 	const registry = createDispatcherRegistry([
 		{ providerId: "p", category: "runner", listUnitCost: 0 },
 	]);
-	const ledger = createReservationLedger({
+	const ledger = ownedLedger({
 		view: "CreditLedgerView",
 		seq: 0,
 		accounts: [
@@ -143,6 +145,7 @@ it("rejects a retry when its recorded quote no longer covers the request estimat
 	});
 	const request = {
 		registry,
+		...ownerUse,
 		reservationLedger: ledger,
 		category: "runner",
 		dispatchId: "estimated",
@@ -156,9 +159,10 @@ it("rejects a retry when its recorded quote no longer covers the request estimat
 	reservation.reservedCost = 0;
 	reservation.estimatedCost = 0;
 	snapshot.accounts[0].reservedCost = 0;
-	const imported = createReservationLedger(snapshot);
+	const imported = ownedLedger(snapshot);
 	const result = decideAndReserveDispatch({
 		...request,
+		...ownerUse,
 		reservationLedger: imported,
 	});
 	expect(result.ok).toBe(false);
@@ -200,7 +204,7 @@ it("binds the hold to the selected category for every category pair and registry
 					budgetCap: 1000,
 					spendToDate: 0,
 				};
-				const ledger = createReservationLedger({
+				const ledger = ownedLedger({
 					view: "CreditLedgerView",
 					seq: 0,
 					accounts: includeOtherAccount
@@ -210,6 +214,7 @@ it("binds the hold to the selected category for every category pair and registry
 				const dispatch = (dispatchId: string) =>
 					decideAndReserveDispatch({
 						registry,
+						...ownerUse,
 						reservationLedger: ledger,
 						category: target.category,
 						dispatchId,

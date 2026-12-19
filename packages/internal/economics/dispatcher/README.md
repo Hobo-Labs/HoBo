@@ -263,9 +263,28 @@ accessors cannot redirect a checked write. Provider and billing
 authorities remain responsible for their own effects and financial holds. Reconciliation requires independent evidence that the old
 source cannot act again before authorizing a new request.
 
+Each reservation belongs to the principal that made it. `reserve` takes the
+caller's current `principal` (an `@hobo/identity-core` SVID) and `now`, records
+the principal's subject, tenant and namespace as the reservation's `owner`, and
+returns a `capability` that only this ledger can mint. `start`, `confirm` and
+`release` take `{ reservation: capability, principal, now }` instead of a
+reservation id, and refuse with `not-authorized` and no ledger change unless
+the capability came from this ledger and `authorizeUse` accepts the principal.
+`createReservationLedger(view, { identity })` takes the `SvidAuthority` that
+issued the principals; a principal it no longer holds as current (revoked or
+rotated away) is refused with `principal-not-current`, and the owner's rotated
+successor keeps access. A copied capability, another agent, another tenant or
+another namespace is refused. After a restart the owner gets a fresh capability with
+`reclaim({ reservationId, principal, now })`; `decideAndReserveDispatch` takes
+`principal` and `now` and reclaims on replay. A restored ledger view must carry
+an `owner` on every reservation. `expire` remains a ledger-time action.
+`test/reservation-authority.property.test.ts` drives reserve, start, confirm,
+release and forged uses through `fc.commands` over four issued principals, and
+checks revocation and rotation.
+
 `CreditAccount.reservedCost` holds pending monetary exposure in the account's
 declared currency, using the existing `budgetCap`/`listUnitCost` number units.
-`reserve({ expectedSeq, reservationId, providerId, dimension, units, unitCost?,
+`reserve({ principal, now, expectedSeq, reservationId, providerId, dimension, units, unitCost?,
 switchingCost?, estimatedCost?, expiresAt? })` checks budget and capacity in the
 same CAS operation. `estimatedCost` may raise the reservation to a quoted
 all-in total; it cannot lower the modelled exposure. A caller must supply the
@@ -349,7 +368,7 @@ See [`contracts/`](./contracts) for the credit-ranked and quoted PACT boundaries
 
 ## Budget verification
 
-The [budget-policy routing skill](../../../../.agents/skills/verify-budget-policy-routing/SKILL.md) describes generated reservation histories, the bounded TLA+ model, and an exact-arithmetic proof of an abstract budget invariant. The legacy number contract is interpreted as decimal values; liabilities round upward and available balances downward when conversion back to numbers requires it. This protects the budget conservatively but can leave tiny residual holds or reject an edge-case request that is exactly affordable in decimal arithmetic. Provider overruns are recorded, and callers remain responsible for authoritative quotes and fencing.
+The [budget-policy routing skill](../../../../.agents/skills/verify-budget-policy-routing/) describes generated reservation histories, the bounded TLA+ model, and an exact-arithmetic proof of an abstract budget invariant. The legacy number contract is interpreted as decimal values; liabilities round upward and available balances downward when conversion back to numbers requires it. This protects the budget conservatively but can leave tiny residual holds or reject an edge-case request that is exactly affordable in decimal arithmetic. Provider overruns are recorded, and callers remain responsible for authoritative quotes and fencing.
 
 Run `bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `packages/internal/providers/iac/alchemy/test/dispatch-routing-domain.test.ts` (`await Effect.runPromise(story())`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
 
