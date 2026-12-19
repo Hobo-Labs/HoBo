@@ -135,7 +135,9 @@ Every untrusted value crosses a parse boundary that returns a derived parsed
 type or a typed refusal: `parsePublishedManifest` for the published well-known
 documents, `parseJsonRecord` for an API response body, `resolveToken` for a
 `credentialRef`, and `slotBinding()` in `@hobo/core` for every catalog row.
-Downstream code never re-checks a DTO.
+Downstream code never re-checks a DTO. Fields of a parsed response record
+and app spec components are read as own properties only, so a key such as
+`constructor` is never answered by an inherited member.
 
 ## Event architecture
 
@@ -176,3 +178,10 @@ product and does not change the published Capability Manifest; it is read by
 `assessSelfHostedDataStore` in `@hobo/core`. Cited documentation only — nothing
 has been deployed onto these products from this repository. See
 [`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
+
+## Tests
+
+`pnpm --filter @hobo/cloud-digitalocean test` runs against the built `dist/`. Under turbo the `build`
+dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
+The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
+once never reads half-written declarations.

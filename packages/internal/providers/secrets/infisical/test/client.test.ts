@@ -1,8 +1,23 @@
 import type { JsonValue } from "@bufbuild/protobuf";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import {
+	type ChaosFault,
+	fetchFromTransport,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	createInfisicalClient,
 	type InfisicalAuth,
+	type InfisicalClient,
 	InfisicalError,
 	type InfisicalErrorCode,
 	oidcAuth,
@@ -13,6 +28,7 @@ import {
 	type FakeInfisical,
 	fakeJwt,
 } from "./support/fake-infisical.js";
+import { loadInfisicalPact, pactReplays } from "./support/pact-world.js";
 
 const IDENTITY = "11111111-2222-4333-8444-555555555555";
 const scope = {
@@ -288,6 +304,59 @@ describe("OIDC login and reads", () => {
 		});
 	});
 
+	it("finds the identity's membership past the first page of project identities", async () => {
+		const others = Array.from({ length: 100 }, (_, index) => ({
+			identityId: `other-${index}`,
+			roles: [{ role: "viewer" }],
+			identity: { id: `other-${index}`, projectId: "proj-1" },
+		}));
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities") &&
+				!request.path.includes("offset=100"),
+			{ status: 200, body: { identityMemberships: others } },
+		);
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities") &&
+				request.path.includes("offset=100"),
+			{
+				status: 200,
+				body: {
+					identityMemberships: [
+						{
+							identityId: IDENTITY,
+							roles: [{ role: "viewer" }],
+							identity: { id: IDENTITY, projectId: "proj-1" },
+						},
+					],
+				},
+			},
+		);
+		expect(await client().readProjectIdentity(IDENTITY)).toEqual({
+			identityId: IDENTITY,
+			projectId: "proj-1",
+			roles: ["viewer"],
+		});
+	});
+
+	it("refuses to answer when the project identity list never ends", async () => {
+		const full = Array.from({ length: 100 }, (_, index) => ({
+			identityId: `other-${index}`,
+			roles: [{ role: "viewer" }],
+			identity: { id: `other-${index}`, projectId: "proj-1" },
+		}));
+		fake.fail(
+			(request) =>
+				request.path.startsWith("/api/v1/projects/proj-1/identities"),
+			{ status: 200, body: { identityMemberships: full } },
+			1000,
+		);
+		expect((await caught(client().readProjectIdentity(IDENTITY))).code).toBe(
+			"invalid-response",
+		);
+	});
+
 	it("refuses to expose another identity's membership to a valid caller", async () => {
 		fake.identities.push({
 			kind: "oidc",
@@ -302,7 +371,8 @@ describe("OIDC login and reads", () => {
 	});
 
 	it("rejects mismatched, duplicate, missing, and empty membership records", async () => {
-		const membershipPath = "/api/v1/projects/proj-1/identities";
+		const membershipPath =
+			"/api/v1/projects/proj-1/identities?limit=100&offset=0";
 		for (const [body, code] of [
 			[{}, "invalid-response"],
 			[
@@ -603,6 +673,83 @@ describe("redaction", () => {
 });
 
 describe("secret write uncertainty", () => {
+	let apiPact: PactDocument;
+	const replays = pactReplays(() => apiPact);
+
+	beforeAll(async () => {
+		apiPact = await loadInfisicalPact("InfisicalApi");
+	});
+
+	afterEach(() => replays.assertHonoured());
+
+	function contractedClient(options: Parameters<typeof replays.open>[0] = {}) {
+		const replay = replays.open(options);
+		return {
+			...replay,
+			client: createInfisicalClient({
+				binding: parseInfisicalBinding({
+					siteUrl: "https://infisical.example.test",
+					...scope,
+				}),
+				auth: { method: "access-token", accessToken: "fixture-access-token" },
+				fetch: replay.fetch,
+				sleep: async () => {},
+			}),
+		};
+	}
+
+	const contractedWrites = [
+		{
+			method: "PATCH",
+			key: "HOBO_CI_GITHUB_APP_ID",
+			value: "123456",
+			write: (c: InfisicalClient) =>
+				c.putSecret("HOBO_CI_GITHUB_APP_ID", "123456"),
+		},
+		{
+			method: "POST",
+			key: "HOBO_CI_WEBHOOK_SECRET",
+			value: "fixture-webhook-value",
+			write: (c: InfisicalClient) =>
+				c.createSecret("HOBO_CI_WEBHOOK_SECRET", "fixture-webhook-value"),
+		},
+	] as const;
+
+	it("reports a write whose token or body the contract does not record", async () => {
+		const world = pactBackedTransport(apiPact);
+		const write = (accessToken: string, value: string) =>
+			createInfisicalClient({
+				binding: parseInfisicalBinding({
+					siteUrl: "https://infisical.example.test",
+					...scope,
+				}),
+				auth: { method: "access-token", accessToken },
+				fetch: fetchFromTransport(world.transport),
+			})
+				.putSecret("HOBO_CI_GITHUB_APP_ID", value)
+				.catch(() => undefined);
+		await write("fixture-other-token", "123456");
+		await write("fixture-access-token", "654321");
+		expect(
+			world.fidelityViolations().map(({ kind, method, path }) => ({
+				kind,
+				method,
+				path,
+			})),
+		).toEqual([
+			{
+				kind: "header-mismatch",
+				method: "PATCH",
+				path: "/api/v4/secrets/HOBO_CI_GITHUB_APP_ID",
+			},
+			{
+				kind: "body-mismatch",
+				method: "PATCH",
+				path: "/api/v4/secrets/HOBO_CI_GITHUB_APP_ID",
+			},
+		]);
+	});
+
 	it.each([400, 401, 403])(
 		"does not expose a provider field echoing the written value on HTTP %i",
 		async (status) => {
@@ -624,46 +771,57 @@ describe("secret write uncertainty", () => {
 		},
 	);
 
-	it.each([
-		{ method: "PATCH", failure: "response" },
-		{ method: "PATCH", failure: "transport" },
-		{ method: "POST", failure: "response" },
-		{ method: "POST", failure: "transport" },
-	] as const)(
-		"does not replay an applied $method after a $failure failure",
-		async ({ method, failure }) => {
-			const secret = "fixture-private-value";
-			let stored = "initial";
-			const send = vi.fn<typeof fetch>(async (_url, init) => {
-				expect(init?.method).toBe(method);
-				stored = secret;
-				if (send.mock.calls.length === 1) {
-					stored = "newer-independent-value";
-					if (failure === "transport") throw new Error(secret);
-					return new Response("{}", { status: 503 });
-				}
-				return Response.json({ secret: { version: 1 } });
+	it.each(
+		contractedWrites.flatMap((write) =>
+			(
+				[
+					"server-error",
+					"rate-limited",
+					"network-error",
+					"timeout",
+					"truncated-body",
+					"malformed-body",
+				] as const satisfies readonly ChaosFault[]
+			).map((fault) => ({ ...write, fault })),
+		),
+	)(
+		"does not replay a $method after a $fault",
+		async ({ method, value, write, fault }) => {
+			const { client: c, chaos } = contractedClient({
+				faults: [{ at: 0, fault }],
 			});
-			const c = createInfisicalClient({
-				binding: parseInfisicalBinding({ siteUrl: server.url, ...scope }),
-				auth: { method: "access-token", accessToken: "fixture-token" },
-				fetch: send,
-				sleep: async () => {},
-			});
-			const error = await caught(
-				method === "PATCH"
-					? c.putSecret("KEY", secret)
-					: c.createSecret("KEY", secret),
-			);
+			const error = await caught(write(c));
 			expect(error).toMatchObject({
 				code: "write-uncertain",
 				retryable: false,
 			});
-			expect(send).toHaveBeenCalledTimes(1);
-			expect(stored).toBe("newer-independent-value");
+			expect(chaos.calls.map((call) => call.method)).toEqual([method]);
 			expect(
 				`${error.message} ${error.stack} ${JSON.stringify(error)}`,
-			).not.toContain(secret);
+			).not.toContain(value);
+		},
+	);
+
+	it.each(contractedWrites)(
+		"does not replay an applied $method whose transport error quotes the request",
+		async ({ method, key, value, write }) => {
+			const { client: c, world } = contractedClient({
+				wrap: (inner) => async (request) => {
+					await inner(request);
+					throw new Error(`${request.body}`);
+				},
+			});
+			const error = await caught(write(c));
+			expect(error).toMatchObject({
+				code: "write-uncertain",
+				retryable: false,
+			});
+			expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+				`${method} /api/v4/secrets/${key}`,
+			]);
+			expect(
+				`${error.message} ${error.stack} ${JSON.stringify(error)}`,
+			).not.toContain(value);
 		},
 	);
 
@@ -683,10 +841,27 @@ describe("secret write uncertainty", () => {
 	});
 
 	it("does not replay the create fallback after an uncertain POST", async () => {
-		const send = vi.fn<typeof fetch>(async (_url, init) =>
-			init?.method === "PATCH"
-				? new Response("{}", { status: 404 })
-				: new Response("{}", { status: 503 }),
+		const {
+			client: c,
+			chaos,
+			world,
+		} = contractedClient({
+			faults: [{ at: 1, fault: "server-error" }],
+		});
+		expect(
+			(
+				await caught(
+					c.putSecret("HOBO_CI_WEBHOOK_SECRET", "fixture-webhook-value"),
+				)
+			).code,
+		).toBe("write-uncertain");
+		expect(chaos.calls.map((call) => call.method)).toEqual(["PATCH", "POST"]);
+		expect(world.calls.map((call) => call.method)).toEqual(["PATCH"]);
+	});
+
+	it("does not replay a write after HTTP 408, which the contract does not record", async () => {
+		const send = vi.fn<typeof fetch>(
+			async () => new Response("{}", { status: 408 }),
 		);
 		const c = createInfisicalClient({
 			binding: parseInfisicalBinding({ siteUrl: server.url, ...scope }),
@@ -696,31 +871,10 @@ describe("secret write uncertainty", () => {
 		expect((await caught(c.putSecret("KEY", "fixture"))).code).toBe(
 			"write-uncertain",
 		);
-		expect(send.mock.calls.map(([, init]) => init?.method)).toEqual([
-			"PATCH",
-			"POST",
-		]);
+		expect(send).toHaveBeenCalledTimes(1);
 	});
 
-	it.each([408, 429])(
-		"does not replay a write after HTTP %i",
-		async (status) => {
-			const send = vi.fn<typeof fetch>(
-				async () => new Response("{}", { status }),
-			);
-			const c = createInfisicalClient({
-				binding: parseInfisicalBinding({ siteUrl: server.url, ...scope }),
-				auth: { method: "access-token", accessToken: "fixture-token" },
-				fetch: send,
-			});
-			expect((await caught(c.putSecret("KEY", "fixture"))).code).toBe(
-				"write-uncertain",
-			);
-			expect(send).toHaveBeenCalledTimes(1);
-		},
-	);
-
-	it("reports an invalid successful write receipt as uncertain", async () => {
+	it("reports a successful write receipt the contract does not allow as uncertain", async () => {
 		const send = vi.fn<typeof fetch>(async () => Response.json({}));
 		const c = createInfisicalClient({
 			binding: parseInfisicalBinding({ siteUrl: server.url, ...scope }),
