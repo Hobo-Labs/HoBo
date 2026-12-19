@@ -1226,6 +1226,27 @@ describe("composed CD server", () => {
 		}
 	});
 
+	it("refuses a blank or space-padded HOBO_TENANT instead of serving the local tenant", async () => {
+		const { serveProductionCd } = await import("../src/cd-production-host.js");
+		const home = mkdtempSync(join(tmpdir(), "hobo-cd-tenant-"));
+		try {
+			for (const tenant of ["   ", " acme "])
+				await expect(
+					serveProductionCd({
+						env: { HOBO_TENANT: tenant },
+						hoboHome: home,
+						cwd: home,
+						simulate: false,
+						host: "127.0.0.1",
+						port: 0,
+						log: () => {},
+					}),
+				).rejects.toThrow("HOBO_TENANT is invalid");
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	it("rejects public origins that are not bare HTTPS origins", async () => {
 		const { openCdRuntime } = await import("../src/cd-runtime.js");
 		for (const publicOrigin of [

@@ -207,6 +207,23 @@ describe("define", () => {
 		expect(fractional && Object.isFrozen(fractional.variants[0])).toBe(true);
 	});
 
+	test.each([Number.NaN, -10, 12.5, Number.POSITIVE_INFINITY])(
+		"refuses a fractional weight of %s instead of treating it as zero",
+		(weight) => {
+			expect(() =>
+				store().define({
+					key: "f",
+					targeting: {
+						fractional: {
+							key: ["userId"],
+							variants: [{ a: weight }, { b: 50 }],
+						},
+					},
+				}),
+			).toThrow(TypeError);
+		},
+	);
+
 	test("loadDefinitions defines each entry and returns them in order", () => {
 		const s = store();
 		const defs = s.loadDefinitions([
@@ -646,6 +663,12 @@ describe("pickFractionalVariant", () => {
 		// undefined would crash the caller; the last row is at least a real arm.
 		const sticky = highBucketKey();
 		expect(pickFractionalVariant(sticky, [{ a: 1 }, { b: 1 }])).toBe("b");
+	});
+
+	test("refuses a non-numeric weight instead of skipping its row", () => {
+		expect(() =>
+			pickFractionalVariant("k", [{ a: Number.NaN }, { b: 100 }]),
+		).toThrow("fractional variant a weight must be a non-negative integer");
 	});
 
 	test("an empty variant list yields 'control' rather than undefined", () => {

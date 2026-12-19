@@ -213,6 +213,22 @@ describe("selectBuild", () => {
 		);
 	});
 
+	it("accepts a package listed twice and refuses two directories for one name", () => {
+		const leaf = pkg("leaf");
+		assert.deepEqual(
+			selectBuild([leaf, pkg("leaf")], ["leaf"]).map((p) => p.name),
+			["leaf"],
+		);
+		assert.throws(
+			() =>
+				selectBuild(
+					[leaf, pkg("leaf", [], undefined, "packages/other")],
+					["leaf"],
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
+	});
+
 	it("includes packages without build steps when selecting install dependencies", () => {
 		const runtimeOnly = pkg("runtime-only", [], parseBuildScript(""));
 		const application = pkg("application", ["runtime-only"]);

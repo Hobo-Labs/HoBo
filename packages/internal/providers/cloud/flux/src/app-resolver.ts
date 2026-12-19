@@ -253,11 +253,9 @@ async function observe(
 	}
 	const required = Math.max(spec.instances, parsed.minInstances ?? 0);
 	const ready = nodes.size >= required;
-	const componentDigests: Record<string, string> = {};
-	for (const [component, digest] of [...parsed.digests].sort(([a], [b]) =>
-		a < b ? -1 : a > b ? 1 : 0,
-	))
-		componentDigests[component] = digest;
+	const componentDigests: Record<string, string> = Object.fromEntries(
+		[...parsed.digests].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+	);
 	const single =
 		parsed.digests.size === 1 ? [...parsed.digests.values()][0] : undefined;
 	const observedOutputs = {

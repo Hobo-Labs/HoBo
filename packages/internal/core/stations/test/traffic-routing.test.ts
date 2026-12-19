@@ -6,7 +6,12 @@ import {
 	parseMinAvailabilitySpec,
 	parseTenantId,
 } from "@hobo/core";
+import { DuplicateKeyConflict } from "@hobo/core/collect-unique";
 import { test } from "vitest";
+import {
+	createRoutingControlLoop,
+	type RoutingControlLoopOptions,
+} from "../src/traffic-routing/control-loop.js";
 
 import {
 	applyRoutingObservations,
@@ -364,4 +369,97 @@ test("derives creation time from the parsed policy decision without reading a cl
 	assert.equal(result.kind, "plan");
 	if (result.kind !== "plan") return;
 	assert.equal(result.plan.createdAt, decidedAt);
+});
+
+const LOOP_TOPOLOGY = {
+	service: "checkout",
+	tenantId,
+	stationId: "station:prod",
+	backends: [
+		{ id: "backend:primary", service: "checkout", healthy: true },
+		{ id: "backend:canary", service: "checkout", healthy: true },
+	],
+};
+
+function loopOptions(
+	costModel: RoutingControlLoopOptions["costModel"],
+): RoutingControlLoopOptions {
+	return {
+		topology: LOOP_TOPOLOGY,
+		policyDecision: policyDecision("allow"),
+		costModel,
+		dispatch: () => ({ ok: false, reason: "no candidate in this test" }),
+		port: {
+			provider: "test",
+			apply: () => Promise.reject(new Error("apply is not expected")),
+			status: async () => null,
+		},
+		stability: { cooldownSeconds: 60 },
+		incumbentBackendId: "backend:primary",
+		clock: () => "2026-08-03T15:00:00.000Z",
+	};
+}
+
+test("routing observations refuse two different readings of one backend", () => {
+	const reading = {
+		backendId: "backend:primary",
+		healthy: true,
+		locationHints: ["region:us-central1"],
+	};
+	const topology = {
+		service: "checkout",
+		tenantId,
+		stationId: "station:prod",
+		backends: [{ id: "backend:primary", service: "checkout" }],
+	};
+	assert.deepEqual(
+		applyRoutingObservations(topology, {
+			backends: [
+				reading,
+				{ ...reading, locationHints: ["region:us-central1"] },
+			],
+		}),
+		applyRoutingObservations(topology, { backends: [reading] }),
+	);
+	assert.throws(
+		() =>
+			applyRoutingObservations(topology, {
+				backends: [reading, { ...reading, healthy: false }],
+			}),
+		DuplicateKeyConflict,
+	);
+});
+
+test("the routing control loop refuses two different cost models for one backend", () => {
+	const model = { backendId: "backend:primary", listUnitCost: 0.05 };
+	assert.doesNotThrow(() =>
+		createRoutingControlLoop(loopOptions([model, { ...model }])),
+	);
+	assert.throws(
+		() =>
+			createRoutingControlLoop(
+				loopOptions([model, { ...model, listUnitCost: 0.01 }]),
+			),
+		/conflicting routing cost models for backend backend:primary/u,
+	);
+});
+
+test("the routing control loop denies a health signal with conflicting readings", async () => {
+	const loop = createRoutingControlLoop(
+		loopOptions([{ backendId: "backend:primary", listUnitCost: 0.05 }]),
+	);
+	const outcome = await loop.handleSignal({
+		kind: "health",
+		observations: {
+			backends: [
+				{ backendId: "backend:canary", healthy: true },
+				{ backendId: "backend:canary", healthy: false },
+			],
+		},
+	});
+	assert.equal(outcome.action, "denied");
+	assert.equal(
+		outcome.action === "denied" ? outcome.reasons[0]?.code : undefined,
+		"health-observations-invalid",
+	);
 });

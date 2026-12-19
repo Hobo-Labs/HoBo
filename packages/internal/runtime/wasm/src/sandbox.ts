@@ -656,8 +656,6 @@ export async function componentizePrivateGuest(options: {
 	const hash = createHash("sha256")
 		.update(options.resourceName)
 		.update("\0")
-		.update(options.guestSourcePath)
-		.update("\0")
 		.update(guestBytes)
 		.digest("hex")
 		.slice(0, 16);

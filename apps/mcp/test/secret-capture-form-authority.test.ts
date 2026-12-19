@@ -52,7 +52,12 @@ function openedForm(outcome: SecretCaptureOutcome): OpenedForm {
 	const parsed = JSON.parse(
 		JSON.stringify({ ...shown.structuredContent, ...form }),
 	);
-	return { ...parsed, formTokens: [parsed.formToken] };
+	return {
+		ticketId: parsed.ticketId,
+		name: parsed.name,
+		key: parsed.key,
+		formTokens: [parsed.formToken],
+	};
 }
 
 function newWorld(): World {
