@@ -2802,6 +2802,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/redaction
     devDependencies:
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../../fleet/core
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
