@@ -26,8 +26,9 @@
 		"pg": "8.22.0"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.23.1",
 		"typescript": "^6.0.3",

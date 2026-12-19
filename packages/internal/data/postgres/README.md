@@ -989,6 +989,10 @@ executor request and response, and the rows it keeps in its metadata tables —
 an ephemeral binding must name a namespace other than `public`, a slot name
 must be one a server accepts, and a schema snapshot must cover at least one
 table.
+`test/engine-native.test.ts` vets what the binding produces against
+`postgres_engine.cue` with the pinned cue v0.18.0 that `cueBinary()` from
+`@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the `.tools` cache, then
+`PATH`). Those cases fail when cue is missing; they are no longer skipped.
 
 ## Event architecture
 

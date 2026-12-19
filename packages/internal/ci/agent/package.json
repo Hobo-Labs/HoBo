@@ -78,5 +78,8 @@
     "typescript": "^6.0.3",
     "yaml": "2.9.0",
     "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@hobo/repo-root": "workspace:*"
   }
 }

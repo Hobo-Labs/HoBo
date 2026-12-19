@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 import { defineReleaseGate } from "../../src/definition.js";
 import { isJsonObject, isJsonString, parseJsonText } from "../../src/json.js";
@@ -27,7 +28,7 @@ import {
 } from "./ai-bdd-report.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const REPO_ROOT = join(HERE, "..", "..", "..", "..");
+export const REPO_ROOT = repoRoot(import.meta.url);
 const FAKE = join(HERE, "fake-ai-bdd.mts");
 export const FAKE_COMMAND: readonly string[] = [
 	process.execPath,

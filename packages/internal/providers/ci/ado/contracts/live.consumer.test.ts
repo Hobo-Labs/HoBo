@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { repoRoot } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	loadAdoProject,
@@ -57,7 +58,7 @@ async function loopback(sequence: readonly string[]) {
 		throw new Error("local Pact broker has no address");
 	const port = Object.getOwnPropertyDescriptor(address, "port")?.value;
 	const { project, pipeline } = await loadAdoProject(
-		new URL("../../../../../..", import.meta.url).pathname,
+		repoRoot(import.meta.url),
 		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	let connections = 0;

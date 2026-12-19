@@ -1,0 +1,369 @@
+{
+	"consumer": {"name": "HoboCloudflareDnsProvider"},
+	"provider": {"name": "CloudflareDnsRecordsApi"},
+	"interactions": [
+		{
+			"description": "look up an active zone by name",
+			"request": {"method": "GET", "path": "/client/v4/zones?name=example.test&status=active"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "zone-1", "name": "example.test", "status": "active", "paused": false, "type": "full", "name_servers": ["ns1.example.net", "ns2.example.net"], "account": {"id": "acct-dns", "name": "Synthetic account"}}],
+					"result_info": {"page": 1, "per_page": 20, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up a zone name held by two accounts",
+			"request": {"method": "GET", "path": "/client/v4/zones?name=example.test&status=active"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{"id": "zone-1", "name": "example.test", "status": "active", "paused": false, "type": "full", "name_servers": ["ns1.example.net", "ns2.example.net"], "account": {"id": "acct-dns", "name": "Synthetic account"}},
+						{"id": "zone-2", "name": "example.test", "status": "active", "paused": false, "type": "full", "name_servers": ["ns1.example.net", "ns2.example.net"], "account": {"id": "acct-dns", "name": "Synthetic account"}}
+					],
+					"result_info": {"page": 1, "per_page": 20, "count": 2, "total_count": 2, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the zone the remaining account holds",
+			"request": {"method": "GET", "path": "/client/v4/zones?name=example.test&status=active"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "zone-2", "name": "example.test", "status": "active", "paused": false, "type": "full", "name_servers": ["ns1.example.net", "ns2.example.net"], "account": {"id": "acct-dns", "name": "Synthetic account"}}],
+					"result_info": {"page": 1, "per_page": 20, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "list zone records page 1 of 2",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?per_page=100"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{"id": "web-0", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-0.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-1", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-1.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-2", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-2.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-3", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-3.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-4", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-4.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-5", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-5.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-6", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-6.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-7", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-7.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-8", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-8.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-9", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-9.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-10", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-10.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-11", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-11.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-12", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-12.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-13", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-13.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-14", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-14.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-15", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-15.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-16", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-16.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-17", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-17.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-18", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-18.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-19", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-19.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-20", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-20.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-21", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-21.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-22", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-22.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-23", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-23.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-24", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-24.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-25", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-25.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-26", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-26.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-27", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-27.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-28", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-28.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-29", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-29.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-30", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-30.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-31", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-31.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-32", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-32.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-33", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-33.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-34", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-34.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-35", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-35.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-36", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-36.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-37", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-37.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-38", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-38.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-39", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-39.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-40", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-40.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-41", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-41.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-42", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-42.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-43", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-43.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-44", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-44.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-45", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-45.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-46", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-46.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-47", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-47.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-48", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-48.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-49", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-49.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-50", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-50.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-51", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-51.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-52", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-52.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-53", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-53.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-54", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-54.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-55", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-55.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-56", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-56.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-57", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-57.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-58", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-58.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-59", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-59.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-60", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-60.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-61", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-61.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-62", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-62.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-63", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-63.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-64", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-64.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-65", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-65.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-66", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-66.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-67", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-67.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-68", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-68.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-69", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-69.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-70", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-70.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-71", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-71.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-72", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-72.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-73", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-73.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-74", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-74.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-75", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-75.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-76", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-76.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-77", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-77.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-78", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-78.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-79", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-79.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-80", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-80.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-81", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-81.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-82", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-82.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-83", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-83.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-84", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-84.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-85", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-85.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-86", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-86.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-87", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-87.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-88", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-88.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-89", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-89.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-90", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-90.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-91", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-91.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-92", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-92.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-93", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-93.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-94", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-94.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-95", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-95.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-96", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-96.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-97", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-97.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-98", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-98.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"},
+						{"id": "web-99", "zone_id": "zone-1", "zone_name": "example.test", "name": "web-99.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}
+					],
+					"result_info": {"page": 1, "per_page": 100, "count": 100, "total_count": 101, "total_pages": 2}
+				}
+			}
+		},
+		{
+			"description": "list zone records page 2 of 2",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?per_page=100&page=2"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec2", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "TXT", "content": "proof", "proxiable": false, "proxied": false, "ttl": 60, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 2, "per_page": 100, "count": 1, "total_count": 101, "total_pages": 2}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME before it exists",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": [], "result_info": {"page": 1, "per_page": 100, "count": 0, "total_count": 0, "total_pages": 1}}}
+		},
+		{
+			"description": "look up the gateway CNAME once it exists",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME after its target moved",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "new.example.test", "proxiable": true, "proxied": false, "ttl": 60, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME after another record replaced it",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec3", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME pointing at another target",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "other.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME with a one-minute TTL",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 60, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME once proxied",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": true, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "look up the gateway CNAME owned by another tool",
+			"request": {"method": "GET", "path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=app.example.test"},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [{"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "managed elsewhere", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}],
+					"result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}
+				}
+			}
+		},
+		{
+			"description": "create the gateway CNAME with a read-only token",
+			"request": {"method": "POST", "path": "/client/v4/zones/zone-1/dns_records", "headers": {"authorization": "Bearer dns-token-readonly"}, "body": {"type": "CNAME", "name": "app.example.test", "content": "gateway.example.test", "ttl": 300, "proxied": false, "comment": "hobo-managed"}},
+			"response": {"status": 403, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10000, "message": "Authentication error"}], "messages": [], "result": null}}
+		},
+		{
+			"description": "overwrite the gateway CNAME with a read-only token",
+			"request": {"method": "PUT", "path": "/client/v4/zones/zone-1/dns_records/rec1", "headers": {"authorization": "Bearer dns-token-readonly"}, "body": {"type": "CNAME", "name": "app.example.test", "content": "gateway.example.test", "ttl": 300, "proxied": false, "comment": "hobo-managed"}},
+			"response": {"status": 403, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10000, "message": "Authentication error"}], "messages": [], "result": null}}
+		},
+		{
+			"description": "delete the gateway CNAME with a read-only token",
+			"request": {"method": "DELETE", "path": "/client/v4/zones/zone-1/dns_records/rec1", "headers": {"authorization": "Bearer dns-token-readonly"}},
+			"response": {"status": 403, "headers": {"content-type": "application/json"}, "body": {"success": false, "errors": [{"code": 10000, "message": "Authentication error"}], "messages": [], "result": null}}
+		},
+		{
+			"description": "create the gateway CNAME",
+			"request": {"method": "POST", "path": "/client/v4/zones/zone-1/dns_records", "headers": {"authorization": "Bearer dns-token-0001"}, "body": {"type": "CNAME", "name": "app.example.test", "content": "gateway.example.test", "ttl": 300, "proxied": false, "comment": "hobo-managed"}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}
+				}
+			}
+		},
+		{
+			"description": "overwrite the gateway CNAME with its own target",
+			"request": {"method": "PUT", "path": "/client/v4/zones/zone-1/dns_records/rec1", "headers": {"authorization": "Bearer dns-token-0001"}, "body": {"type": "CNAME", "name": "app.example.test", "content": "gateway.example.test", "ttl": 300, "proxied": false, "comment": "hobo-managed"}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "gateway.example.test", "proxiable": true, "proxied": false, "ttl": 300, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}
+				}
+			}
+		},
+		{
+			"description": "point the gateway CNAME at a new target",
+			"request": {"method": "PUT", "path": "/client/v4/zones/zone-1/dns_records/rec1", "headers": {"authorization": "Bearer dns-token-0001"}, "body": {"type": "CNAME", "name": "app.example.test", "content": "new.example.test", "ttl": 60, "proxied": false, "comment": "hobo-managed"}},
+			"response": {
+				"status": 200,
+				"headers": {"content-type": "application/json"},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {"id": "rec1", "zone_id": "zone-1", "zone_name": "example.test", "name": "app.example.test", "type": "CNAME", "content": "new.example.test", "proxiable": true, "proxied": false, "ttl": 60, "comment": "hobo-managed", "tags": [], "meta": {}, "created_on": "2026-01-01T00:00:00.000000Z", "modified_on": "2026-01-01T00:00:00.000000Z"}
+				}
+			}
+		},
+		{
+			"description": "delete the gateway CNAME",
+			"request": {"method": "DELETE", "path": "/client/v4/zones/zone-1/dns_records/rec1", "headers": {"authorization": "Bearer dns-token-0001"}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"id": "rec1"}}}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {"version": "3.0.0"},
+		"note": "Hand-authored from Cloudflare's documented v4 DNS API. No provider has verified this pact.",
+		"sources": [
+			"https://developers.cloudflare.com/api/resources/zones/methods/list/",
+			"https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/",
+			"https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/create/",
+			"https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/update/",
+			"https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/delete/",
+			"https://developers.cloudflare.com/fundamentals/api/how-to/make-api-calls/"
+		]
+	}
+}

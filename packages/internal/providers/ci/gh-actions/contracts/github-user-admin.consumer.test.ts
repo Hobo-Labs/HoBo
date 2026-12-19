@@ -1,23 +1,15 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createGithubInstallationAdminVerifier } from "../src/app-registration-http.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "../test/support/pact-world.js";
 
-it("verifies an installation owner using both declared GitHub user API interactions", async () => {
-	// SAFETY: test-only hand-authored Pact; response bodies are parsed by the verifier.
-	const pact = JSON.parse(
-		readFileSync(
-			new URL("./github-user-admin.pact.json", import.meta.url),
-			"utf8",
-		),
-	) as {
-		interactions: {
-			request: { method: string; path: string };
-			response: { status: number; body: object };
-		}[];
-	};
-	expect(pact.interactions).toHaveLength(2);
-	const matched: string[] = [];
-	const verifier = createGithubInstallationAdminVerifier({
+const pact = loadPackagePact("github-user-admin.pact.json");
+
+function verifierFor(fetchImpl: typeof fetch, token: string) {
+	return createGithubInstallationAdminVerifier({
 		github: {
 			async appRequest(path) {
 				expect(path).toBe("/app/installations/88");
@@ -30,25 +22,37 @@ it("verifies an installation owner using both declared GitHub user API interacti
 			},
 		},
 		async getUserToken() {
-			return "test-user-token";
+			return token;
 		},
-		fetch: async (url, init) => {
-			const entry = pact.interactions[matched.length];
-			if (!entry) throw new Error("unmatched user request");
-			expect(new URL(String(url)).pathname).toBe(entry.request.path);
-			expect(init?.method ?? "GET").toBe(entry.request.method);
-			expect(new Headers(init?.headers).get("authorization")).toBe(
-				"Bearer test-user-token",
-			);
-			expect(init?.redirect).toBe("error");
-			matched.push(entry.request.path);
-			return Response.json(entry.response.body, {
-				status: entry.response.status,
-			});
-		},
+		fetch: fetchImpl,
 	});
-	expect(
-		await verifier({ accountId: "account", subject: "github-user" }, 88),
-	).toBe(true);
-	expect(matched).toEqual(pact.interactions.map((entry) => entry.request.path));
+}
+
+const actor = { accountId: "account", subject: "github-user" };
+
+it("verifies an installation owner through the declared GitHub user API interactions", async () => {
+	expect(pact.interactions).toHaveLength(5);
+	const worlds = pactWorlds();
+	const world = worlds.open(pact);
+	expect(await verifierFor(world.fetchImpl, "test-user-token")(actor, 88)).toBe(
+		true,
+	);
+	expect(await verifierFor(world.fetchImpl, "member-token")(actor, 88)).toBe(
+		false,
+	);
+	expect(world.calls.map(requestLine)).toEqual([
+		"GET /user",
+		"GET /user/memberships/orgs/test-org",
+		"GET /user",
+		"GET /user/memberships/orgs/test-org",
+	]);
+	worlds.assertHonoured();
+});
+
+it("reports a user token the pact does not record", async () => {
+	const world = pactWorlds().open(pact);
+	await verifierFor(world.fetchImpl, "unrecorded-token")(actor, 88);
+	expect(world.fidelityViolations().map((violation) => violation.kind)).toEqual(
+		["header-mismatch", "header-mismatch"],
+	);
 });

@@ -7,7 +7,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import setup, {
@@ -59,7 +60,7 @@ describe("the wasmtime global setup", () => {
 	});
 
 	it("defaults outside the worktree and outside any HoBo home", () => {
-		const repo = resolve(import.meta.dirname, "..", "..", "..", "..", "..");
+		const repo = repoRoot(import.meta.url);
 		const cache = testToolsHome({ HOME: join(scratch, "replaced") });
 		expect(isAbsolute(cache)).toBe(true);
 		expect(relative(repo, cache).startsWith("..")).toBe(true);

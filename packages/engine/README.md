@@ -74,6 +74,9 @@ Build the package, then run `node model/check-routing.mts` for the finite
 trace check over optimizer results, clock changes, journal refusals and
 provider outcomes. This check covers representative observations and does
 not certify external provider behavior.
+`node model/invoice-dispatch.mts` proves invoices through dispatch; it reads the
+routing quote keys from `@hobo/economics-routing`'s model through `repoPath` from
+`@hobo/repo-root`, so it runs from a checkout.
 
 ### Auditing a signal
 
