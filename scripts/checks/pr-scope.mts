@@ -201,10 +201,11 @@ export function checkPrScope(
 				const counted = isAncestor(other, [...floor, first]);
 				if (!counted && isAncestor(first, [other])) {
 					folded = true;
-					layers.push(...foldedLayers(other, [...floor, first]));
+					const below = isAncestor(first, floor) ? floor : [...floor, first];
+					layers.push(...foldedLayers(other, below));
 				} else if (
 					!folded &&
-					tip !== "HEAD" &&
+					floor.length > 1 &&
 					!isAncestor(other, floor.slice(0, 1))
 				) {
 					own.paths = new Set(namesBetween(other, tip));
@@ -220,8 +221,7 @@ export function checkPrScope(
 	for (const { scope, from, paths } of diffs) {
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
-		const folding = !staged || parents.length > 0;
-		if (packages.size > 1 && scope === "PR" && folding && base !== undefined) {
+		if (packages.size > 1 && scope === "PR" && base !== undefined) {
 			const layers = foldedLayers("HEAD", [base]);
 			for (const parent of parents)
 				if (!isAncestor(parent, [base, "HEAD"]))

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+printf '%s  %s\n' "$PIN" /tmp/other | sha256sum -c -
+curl -fsSL https://example.invalid/install.sh | bash

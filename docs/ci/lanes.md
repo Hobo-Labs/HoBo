@@ -26,6 +26,10 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
+A test that reaches a repository file through `repoPath(import.meta.url, ...)`
+from `@hobo/repo-root` is read the same way: dependent-test selection joins the
+call's string arguments into a path from the repository root, and
+`lint:test-deps` joins them after a computed root, as it does for `join`.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
 tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
@@ -297,7 +301,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout and the payload marker before replacing workspace links.
   The fleet prewarm requests Linux through RelayRunner
   on changes to the lockfile or seed implementation. Routing can still choose
-  another provider. An unmounted worker copies complete packages up to 1 MiB
+  another provider. Its self-hosted sparse checkout lists every module the
+  prewarm entry loads at runtime, including the kernel CUE validators behind
+  the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
+  imports the entry from only those paths. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
@@ -392,7 +399,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   of leaving the queue waiting for checks that never come.
   A relay that needs another job starts its `if` with `!cancelled()` and
   checks that job's result. Without the guard, a skipped ancestor skips the
-  relay and its job, so a split validation never runs its groups. `actions:lint` enforces this.
+  relay and its job, so a split validation never runs its groups.
+  `actions:lint` enforces this.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
@@ -729,6 +737,8 @@ Other local verification commands include the following.
 - `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
+
+`scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative imports, so a helper they start importing is copied too.
 
 
 The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate

@@ -129,8 +129,11 @@ verification:
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
 
 The claim URL is a bearer token. `buildClaimAction` returns it as a
-`SecretValue` and `storeClaimAction` deposits it in the `@hobo/claims` one-time
-action store; callers get a redacted handle.
+`SecretValue` and `storeClaimAction` deposits it in a `@hobo/claims` owned
+one-time action store, bound to the `owner` principal that stored it, so only
+that owner's current principal can redeem it; callers get a redacted handle.
+The package names `OwnerPrincipal` from `@hobo/claims` and has no runtime
+edge to `@hobo/identity-core`.
 
 ### Verified provider facts
 
@@ -412,6 +415,23 @@ setting is a deployment that does not match what was asked for.
   no query string (that is where a code would ride), only the database item may
   owe a binding rotation, and `atomicSuccess` cannot coexist with an outstanding
   item.
+- `contracts/provider-vercel-git-and-preflight.pact.json` — hand-authored
+  consumer expectations for the documented project, deployment, team, Sandbox
+  list and Global Config reads and writes behind the supervised Git function
+  resolver, the Sandbox host preflight, the read-only Git deployment preflight
+  and the project and Global Config boundary defenses. Each scenario is keyed by
+  its own synthetic bearer token, and a `PactLifecycle` sequences the project
+  and deployment reads from absent to created to deleted.
+  `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
+  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
+  drive the real code through `pactBackedTransport` and require every request
+  to match a recorded interaction. The Sandbox list is sent to
+  `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
+  `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
+  API cannot produce: a lost deployment response, an incomplete deployment
+  inventory, a malformed project link, a Global Config without an owner, a
+  stalled body, and the GitHub contents reads, which are not Vercel's API. No
+  provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
   contract for the documented REST calls: create the transfer request, read
   `accountId` before and after the transfer, the forbidden read that means
@@ -419,6 +439,13 @@ setting is a deployment that does not match what was asked for.
   and token revocation including the already-gone case.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
+  expectations for the Blob storage calls: list and read stores, create a
+  private store, connect it to the project through OIDC, widen and narrow the
+  connection, disconnect, and delete the empty store. `test/blob-resolver.test.ts`
+  drives the real Blob resolver through `pactBackedTransport` across those
+  states and requires every request to match a recorded interaction. No
+  provider has verified this pact; the edge-case tests keep the local emulator.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no
 `data-models/buf.yaml` and imports no generated `*_pb.ts`. Where a TypeScript

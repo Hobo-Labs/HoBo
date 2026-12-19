@@ -1267,7 +1267,7 @@ describe("PR batch routing", () => {
 			writeFileSync(
 				join(directory, "timeout"),
 				`#!/usr/bin/env bash
-[[ "$1" == 10s && "$5" == verify ]] || exit 2
+[[ "$1" == 10s && "$4" == -- && "$6" == verify ]] || exit 2
 printf '%s\\n' pr-gate-validation
 exit "$VERIFY_STATUS"
 `,

@@ -331,6 +331,27 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("checks the bottom layer of a fold the same way under CI's merge into main", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-qc", "side", "main");
+		write(`${first}/src/side.ts`);
+		git("add", ".");
+		git("commit", "-qm", "side");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "side");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "--detach", "main");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
 	it("still rejects a two-package layer folded in one merge", () => {
 		const { cwd, git, write } = fixture();
 		write(`${first}/src/file.ts`);
