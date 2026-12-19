@@ -1,14 +1,13 @@
 import { Providers } from "@alchemy.run/aws/Providers";
 import { Schedule } from "@alchemy.run/aws/Scheduler";
 import { Queue } from "@alchemy.run/aws/SQS";
+import { bindle, cadence } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { cadence } from "../../../../core/bindles/src/cadence.js";
 import {
 	expectPricingCoverage,
 	previewMappedResources,
