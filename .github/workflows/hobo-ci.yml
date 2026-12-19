@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           above=0
           if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
-            above="$(curl -fsS --retry 2 --max-time 15 -G -H "Authorization: Bearer $GH_TOKEN" \
+            above="$(curl -fsS --retry 2 --max-time 15 -G -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") \
               --data-urlencode state=open --data-urlencode "base=$HEAD_REF" --data-urlencode per_page=1 \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls" | jq length)"
           fi
@@ -342,7 +342,7 @@ jobs:
               fi
               printf '{"name":"%s","head_sha":"%s","status":"completed","conclusion":"%s","output":{"title":"%s","summary":"%s"}}' \
                 "$name" "$HEAD_SHA" "$result" "$name" "$summary" \
-                | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+                | curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") -H "Content-Type: application/json" \
                     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
             ) &
             pids+=("$!")
@@ -447,7 +447,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: &classify-interruption |
           set -euo pipefail
-          jobs="$(curl -fsS --retry 2 --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
+          jobs="$(curl -fsS --retry 2 --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")"
           retry="$(jq -c '
             def relevant:
