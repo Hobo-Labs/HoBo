@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 // The component host for resolver components. One `ComponentRuntime` owns
 // one verified component and instantiates it through the @hobo/core
 // `ComponentHostPort` (runtime-local / runtime-wasm): the component's
@@ -67,11 +68,7 @@ import {
 	LimitTrap,
 	systemTimers,
 } from "./limits.js";
-import {
-	type ComponentResourceClass,
-	compare,
-	type ReconcilerMode,
-} from "./manifest.js";
+import type { ComponentResourceClass, ReconcilerMode } from "./manifest.js";
 import { createSecretScanner, type SecretScanner } from "./secrets.js";
 import { invocationMetrics } from "./telemetry.js";
 import {
@@ -604,7 +601,7 @@ class ComponentRuntime implements LoadedResolverComponent {
 		response: TransportResponse,
 	): WitHttpResponse {
 		const headerPairs = Object.keys(response.headers)
-			.sort(compare)
+			.sort(compareCodeUnits)
 			.map((name): readonly [string, string] => [
 				name,
 				response.headers[name] ?? "",
@@ -779,11 +776,13 @@ function canonicalClasses(classes: readonly ComponentClassLike[]): string {
 			.map((entry) => ({
 				productId: entry.productId,
 				slot: entry.slot,
-				retainedFields: [...new Set(entry.retainedFields)].sort(compare),
-				observeFields: [...new Set(entry.observeFields)].sort(compare),
-				directives: [...new Set(entry.directives)].sort(compare),
+				retainedFields: [...new Set(entry.retainedFields)].sort(
+					compareCodeUnits,
+				),
+				observeFields: [...new Set(entry.observeFields)].sort(compareCodeUnits),
+				directives: [...new Set(entry.directives)].sort(compareCodeUnits),
 			}))
-			.sort((left, right) => compare(left.productId, right.productId)),
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId)),
 	);
 }
 
