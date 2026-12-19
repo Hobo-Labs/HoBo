@@ -1,5 +1,7 @@
-import { scopedBudgetSignalUpdate } from "../../../broker/src/budget-signal-admission.js";
-import { foldBudgetSignals } from "../../../broker/src/budget-signals.js";
+import {
+	foldBudgetSignals,
+	scopedBudgetSignalUpdate,
+} from "@hobo/economics-broker";
 export function routingBudget(tenantId: string) {
 	const identity = {
 		tenantId,
