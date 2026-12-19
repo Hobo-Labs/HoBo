@@ -194,6 +194,43 @@ describe("owner hand-offs", () => {
 		).toBe(false);
 	});
 
+	it("offers a failed reply's available choices once, as choices", () => {
+		const picked: string[] = [];
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: false,
+					status: "usage",
+					code: "HOBO_ADD_NO_PROVIDER",
+					message: "hobo add needs a provider",
+					data: { command: "add", available: ["aws", "gcp"] },
+				})}
+				onUse={(args) => picked.push(args)}
+			/>,
+		);
+		expect(screen.getByRole("heading", { name: "Available" })).toBeTruthy();
+		expect(document.querySelector('[data-slot="reply-data"]')).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "gcp" }));
+		expect(picked).toEqual(["gcp"]);
+		cleanup();
+		render(
+			<ReplyView
+				reply={replyOf({
+					ok: true,
+					status: "ok",
+					code: "HOBO_OK",
+					message: "listed",
+					data: { available: ["aws", "gcp"] },
+				})}
+				onUse={(args) => picked.push(args)}
+			/>,
+		);
+		expect(screen.queryByRole("button", { name: "gcp" })).toBeNull();
+		expect(
+			document.querySelector('[data-slot="reply-data"]')?.textContent,
+		).toContain("gcp");
+	});
+
 	it("reads no hand-off into help text that names an owner tool", () => {
 		render(
 			<ReplyView

@@ -3,9 +3,9 @@ import { ownerHandoff } from "./owner-handoff.js";
 import {
 	type DataNode,
 	MAX_ROWS,
+	optionsOf,
 	replyData,
 	stepsOf,
-	subcommandsOf,
 } from "./reply-data.js";
 
 type DataViewProps = Readonly<{ node: DataNode; depth?: number }>;
@@ -146,10 +146,10 @@ export function ReplyView({
 	reply: ParsedCommandReply;
 	onUse?: (args: string) => void;
 }>) {
-	const data = replyData(reply.data);
 	const handoff = ownerHandoff(reply);
 	const steps = handoff?.steps ?? reply.remediation ?? [];
-	const subcommands = subcommandsOf(reply.data);
+	const options = optionsOf(reply);
+	const data = replyData(reply.data, options?.kind);
 	return (
 		<article data-slot="reply" data-ok={reply.ok}>
 			<header data-slot="reply-head">
@@ -194,11 +194,13 @@ export function ReplyView({
 					</ol>
 				</section>
 			) : null}
-			{subcommands.length > 0 ? (
+			{options ? (
 				<section data-slot="reply-subcommands">
-					<h3>Subcommands</h3>
+					<h3>
+						{options.kind === "subcommands" ? "Subcommands" : "Available"}
+					</h3>
 					<ul>
-						{subcommands.map((name) => (
+						{options.values.map((name) => (
 							<li key={name}>
 								{onUse ? (
 									<button type="button" onClick={() => onUse(name)}>
