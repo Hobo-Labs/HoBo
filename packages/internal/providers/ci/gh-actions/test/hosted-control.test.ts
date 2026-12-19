@@ -19,7 +19,6 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
-import type { LeaseStore } from "@hobo/ci-core/store";
 import { foldBudgetSignals } from "@hobo/economics-broker";
 import {
 	FLEET_VIEW_CONTEXT,
@@ -31,12 +30,11 @@ import {
 	parseFleetId,
 	SignedEnvelopeSchema,
 } from "@hobo/fleet-core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ControlError } from "../src/account-operations.js";
 import { CiRelayClientError, createCiRelayClient } from "../src/client.js";
 import {
-	createHostedControlPlane,
 	isConfigWriteRoute,
 	RELAY_FLEET_MEMBERS_PATH,
 	RELAY_READS_NO_FLEET,
@@ -45,209 +43,20 @@ import {
 	relayFleetVerdict,
 	relayFleetView,
 } from "../src/hosted-control.js";
-import { HostedRelay } from "../src/hosted-relay.js";
 import {
-	type OnboardingGithubPort,
 	OnboardingOperationSchema,
 	OnboardingPlanSchema,
 	parseOnboardingPlan,
 } from "../src/onboarding.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
 import { commonBudget, commonCiIntent } from "./fixtures/common-budget.js";
-import { harness, job, NOW } from "./fixtures.js";
+import { job, NOW } from "./fixtures.js";
+import {
+	hostedControl,
+	orNotFound,
+	requireRoute,
+} from "./support/hosted-control-world.js";
 
-const stores: LeaseStore[] = [];
-afterEach(() => {
-	for (const store of stores.splice(0)) store.close();
-});
-function setup(
-	runtimeDiagnostic?: () => {
-		sandboxEnabled: boolean;
-		allowedDomains: readonly string[];
-		deploymentId: string | null;
-	},
-	fleet?: RelayFleet,
-) {
-	const h = harness();
-	stores.push(h.store);
-	h.store.configure(h.configuration, 0, NOW);
-	const sync = h.store;
-	const store = {
-		configuration: async () => sync.configuration(),
-		reattestRate: async (
-			input: Parameters<typeof sync.reattestRate>[0],
-			rev: number,
-			at: string,
-		) => sync.reattestRate(input, rev, at),
-		configure: async (
-			config: Parameters<typeof sync.configure>[0],
-			rev: number,
-			at: string,
-		) => sync.configure(config, rev, at),
-		configureWithRecord: async (
-			config: Parameters<typeof sync.configure>[0],
-			rev: number,
-			at: string,
-			key: string,
-			accountId: string,
-			json: string,
-		) => {
-			const saved = sync.configure(config, rev, at);
-			sync.putControlRecord(key, accountId, json, at);
-			return saved;
-		},
-		controlRecord: async (key: string) => sync.controlRecord(key),
-		putControlRecordMonotonic: async (
-			key: string,
-			accountId: string,
-			json: string,
-			at: string,
-			terminal: string,
-		) => {
-			const old = sync.controlRecord(key);
-			if (
-				old &&
-				JSON.parse(old.bodyJson).status === terminal &&
-				JSON.parse(json).status !== terminal
-			)
-				return old;
-			sync.putControlRecord(key, accountId, json, at);
-			return sync.controlRecord(key);
-		},
-		all: async () => sync.all(),
-		get: async (id: string) => sync.get(id),
-		events: async () => sync.events(),
-		quarantinedWebhooks: async (
-			_accountId: string,
-			_revision: number,
-		): Promise<
-			Array<{
-				deliveryId: string;
-				event: string;
-				installationId: number;
-				repositoryId: number;
-				receivedAt: string;
-				attempts: number;
-			}>
-		> => [],
-		retryQuarantinedWebhook: async (
-			_accountId: string,
-			_revision: number,
-			_deliveryId: string,
-		) => false,
-		pendingJobs: async () => sync.pendingJobs(),
-		observe: async (...args: Parameters<typeof sync.observe>) =>
-			sync.observe(...args),
-		queue: async (...args: Parameters<typeof sync.queue>) =>
-			sync.queue(...args),
-		reserve: async (...args: Parameters<typeof sync.reserve>) =>
-			sync.reserve(...args),
-		transition: async (...args: Parameters<typeof sync.transition>) =>
-			sync.transition(...args),
-		cancelAndRequeue: async (
-			...args: Parameters<typeof sync.cancelAndRequeue>
-		) => sync.cancelAndRequeue(...args),
-		abortIsolatedAndRequeue: async (
-			...args: Parameters<typeof sync.abortIsolatedAndRequeue>
-		) => sync.abortIsolatedAndRequeue(...args),
-		settle: async (...args: Parameters<typeof sync.settle>) =>
-			sync.settle(...args),
-	};
-	const relay = new HostedRelay({
-		config: h.configuration,
-		store,
-		github: h.api,
-		identity: h.relay.options.identity,
-		webhookSecret: "test-webhook-secret-at-least-32-chars",
-		now: () => NOW,
-	});
-	const github: OnboardingGithubPort = {
-		request: h.api.request.bind(h.api),
-		appRequest: async () => {
-			throw new Error("unexpected app request");
-		},
-	};
-	let revoked = false;
-	const controlOptions: Parameters<typeof createHostedControlPlane>[0] = {
-		relay,
-		store,
-		github,
-		authenticate: (auth) =>
-			!revoked && auth === "Bearer admin"
-				? {
-						accountId: "account-a",
-						installationIds: [10],
-						scopes: [
-							"policy:read",
-							"policy:write",
-							"repositories:write",
-							"operations:write",
-						],
-					}
-				: auth === "Bearer observer"
-					? {
-							accountId: "account-a",
-							installationIds: [10],
-							scopes: ["observations:write"],
-						}
-					: auth === "Bearer ops-b"
-						? {
-								accountId: "account-b",
-								installationIds: [11],
-								scopes: ["operations:write"],
-							}
-						: auth === "Bearer neighbor"
-							? {
-									accountId: "account-b",
-									installationIds: [11],
-									scopes: ["policy:read", "policy:write", "repositories:write"],
-								}
-							: auth === "Bearer missing-account"
-								? {
-										accountId: "missing-account",
-										installationIds: [],
-										scopes: ["policy:read"],
-									}
-								: undefined,
-		publicOrigin: "https://relay.example",
-		assets: { workflow: "fixture", bootstrap: "fixture" },
-	};
-	if (runtimeDiagnostic) controlOptions.runtimeDiagnostic = runtimeDiagnostic;
-	if (fleet) controlOptions.fleet = fleet;
-	const handler = createHostedControlPlane(controlOptions);
-	async function request<T>(
-		path: string,
-		method = "GET",
-		token = "admin",
-		payload?: T,
-		version = 1,
-	) {
-		const init: RequestInit = {
-			method,
-			headers: {
-				authorization: `Bearer ${token}`,
-				"if-match": `"${version}"`,
-				"content-type": "application/json",
-			},
-		};
-		if (payload !== undefined) init.body = JSON.stringify(payload);
-		const req = new Request(`https://relay.example${path}`, init);
-		const result = await handler(req);
-		if (!result) throw new Error("route missing");
-		return result;
-	}
-	return {
-		h,
-		store,
-		relay,
-		request,
-		handler,
-		github,
-		revoke: () => {
-			revoked = true;
-		},
-	};
-}
 function desired() {
 	return {
 		accountId: "account-a",
@@ -279,7 +88,7 @@ function desired() {
 }
 
 function mockIsolatedGithub(
-	t: ReturnType<typeof setup>,
+	t: ReturnType<typeof hostedControl>,
 	beforeRepository?: () => void,
 ) {
 	const appRequest = vi.fn(async (path: string) => {
@@ -325,7 +134,7 @@ describe("bridge-free isolated onboarding", () => {
 		acceptAllMatchingRepositoryJobs: true,
 	};
 	it("connects through the SDK after verifying the installation, without mutating GitHub", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.denyUnisolated = true;
 		t.relay.options.isolatedHost = {
 			launch: async () => {},
@@ -335,11 +144,8 @@ describe("bridge-free isolated onboarding", () => {
 		const client = createCiRelayClient({
 			origin: "https://relay.example",
 			accountToken: () => "admin",
-			fetch: async (url, init) => {
-				const response = await t.handler(new Request(url, init));
-				if (!response) throw new Error("route missing");
-				return response;
-			},
+			fetch: (url, init) =>
+				t.handler(new Request(url, init)).then(requireRoute),
 		});
 		const result = await client.connectIsolatedRepository(input, {
 			revision: 1,
@@ -362,7 +168,7 @@ describe("bridge-free isolated onboarding", () => {
 		expect(github.request.mock.calls[0]?.[2]).toBeUndefined();
 	});
 	it("revalidates an isolated connection live without changing custom settings or revision", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.isolatedHost = {
 			launch: async () => {},
 			reconcile: async () => {},
@@ -400,7 +206,7 @@ describe("bridge-free isolated onboarding", () => {
 		expect(await t.store.configuration()).toEqual(before);
 	});
 	it("rejects configuration before contacting GitHub when no isolated host is enabled", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const github = mockIsolatedGithub(t);
 		const response = await t.request(
 			"/ci/accounts/self/repositories/isolated-connect",
@@ -413,7 +219,7 @@ describe("bridge-free isolated onboarding", () => {
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
 	it("rejects an authority revoked while GitHub identity is being verified", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.isolatedHost = {
 			launch: async () => {},
 			reconcile: async () => {},
@@ -429,7 +235,7 @@ describe("bridge-free isolated onboarding", () => {
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
 	it("does not change runner authority while an existing lease is active", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.isolatedHost = {
 			launch: async () => {},
 			reconcile: async () => {},
@@ -452,7 +258,7 @@ describe("bridge-free isolated onboarding", () => {
 		).toBe(false);
 	});
 	it("does not overwrite policy changes made during GitHub verification", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.isolatedHost = {
 			launch: async () => {},
 			reconcile: async () => {},
@@ -477,7 +283,7 @@ describe("bridge-free isolated onboarding", () => {
 
 describe("hosted asynchronous account control", () => {
 	it("limits rate re-attestation to a scoped trusted publisher and existing zero-credit offer", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const state = await t.store.configuration();
 		const config = state?.configuration;
 		const account = config?.accounts[0];
@@ -554,9 +360,7 @@ describe("hosted asynchronous account control", () => {
 		const observer = createCiRelayClient({
 			origin: "https://relay.example",
 			accountToken: () => "observer",
-			fetch: async (url, init) =>
-				(await t.handler(new Request(url, init))) ??
-				new Response(null, { status: 404 }),
+			fetch: (url, init) => t.handler(new Request(url, init)).then(orNotFound),
 		});
 		expect((await observer.reattestRate(input, { revision: 2 })).revision).toBe(
 			3,
@@ -575,7 +379,7 @@ describe("hosted asynchronous account control", () => {
 			allowedDomains: ["github.com", "*.actions.githubusercontent.com"],
 			deploymentId: "dpl_ABC123",
 		}));
-		const t = setup(diagnostic);
+		const t = hostedControl(diagnostic);
 		expect(
 			(await t.request("/ci/accounts/self/runtime", "GET", "invalid")).status,
 		).toBe(401);
@@ -599,14 +403,14 @@ describe("hosted asynchronous account control", () => {
 			deploymentId: "dpl_ABC123",
 		});
 		expect(diagnostic).toHaveBeenCalledTimes(1);
-		expect((await setup().request("/ci/accounts/self/runtime")).status).toBe(
-			404,
-		);
+		expect(
+			(await hostedControl().request("/ci/accounts/self/runtime")).status,
+		).toBe(404);
 	});
 	it.each(["refs", "events", "public acknowledgment", "PR policy"])(
 		"does not treat a ready plan as connected when %s differs, and drains active leases",
 		async (difference) => {
-			const t = setup();
+			const t = hostedControl();
 			const fixture = z
 				.object({
 					metadata: z.object({
@@ -685,7 +489,7 @@ describe("hosted asynchronous account control", () => {
 		},
 	);
 	it("refuses to prepare an all-PR plan without an isolated host", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const response = await t.request(
 			"/ci/accounts/self/repositories/prepare",
 			"POST",
@@ -703,7 +507,7 @@ describe("hosted asynchronous account control", () => {
 		expect(t.h.api.violations).toEqual([]);
 	});
 	it("does not prepare a bridge that the hosted relay cannot execute", async () => {
-		const t = setup();
+		const t = hostedControl();
 		t.relay.options.denyUnisolated = true;
 		const githubRequest = vi.spyOn(t.github, "request");
 		const record = vi.spyOn(t.store, "putControlRecordMonotonic");
@@ -727,7 +531,7 @@ describe("hosted asynchronous account control", () => {
 	it.each(["apply", "connect"])(
 		"refuses to %s an existing bridge plan after bridge execution is disabled",
 		async (action) => {
-			const t = setup();
+			const t = hostedControl();
 			const fixture = z
 				.object({
 					metadata: z.object({
@@ -796,7 +600,7 @@ describe("hosted asynchronous account control", () => {
 	it.each(["apply", "connect"])(
 		"refuses %s of an all-PR plan after isolated host removal",
 		async (action) => {
-			const t = setup();
+			const t = hostedControl();
 			const fixture = z
 				.object({
 					metadata: z.object({
@@ -871,7 +675,7 @@ describe("hosted asynchronous account control", () => {
 			}>;
 		};
 		expect(pact.interactions).toHaveLength(2);
-		const t = setup();
+		const t = hostedControl();
 		for (const interaction of pact.interactions) {
 			const actual = await t.request(
 				interaction.request.path,
@@ -883,7 +687,7 @@ describe("hosted asynchronous account control", () => {
 		}
 	});
 	it("refuses writes to the policy read endpoint and enforces tenant scope", async () => {
-		const t = setup();
+		const t = hostedControl();
 		expect(
 			(
 				await t.request("/ci/accounts/self/account", "PUT", "admin", {
@@ -908,7 +712,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
 	it("atomically applies desired budget and operator gate while preserving observed usage", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const before = (await t.store.configuration())?.configuration?.accounts[0];
 		const result = await t.request(
 			"/ci/accounts/self/policy",
@@ -941,7 +745,7 @@ describe("hosted asynchronous account control", () => {
 		).toBe(409);
 	});
 	it("rejects injected balance and unauthorized provider binding", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const d = desired();
 		const invalid = { ...d, spentMicros: 1 };
 		expect(
@@ -957,7 +761,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
 	it("publishes an SDK policy containing the provisioned isolated Sandbox", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const state = await t.store.configuration();
 		const config = state?.configuration;
 		const account = config?.accounts[0];
@@ -1038,7 +842,7 @@ describe("hosted asynchronous account control", () => {
 		expect(effectiveCiAccount(saved, compiled).offers[1]?.enabled).toBe(true);
 	});
 	it("configures an existing provider without changing usage evidence or an active reservation", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const state = await t.store.configuration();
 		const configuration = state?.configuration;
 		const account = configuration?.accounts[0];
@@ -1202,7 +1006,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(4);
 	});
 	it("rejects cross-tenant, stale, unauthorized, invented or forged provider updates", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const offer = (await t.store.configuration())?.configuration?.accounts[0]
 			?.offers[0];
 		if (!offer) throw new Error("missing offer");
@@ -1265,7 +1069,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(1);
 	});
 	it("accepts current Sandbox prices and verified free snapshots without letting observations alter resource limits", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const state = await t.store.configuration();
 		const config = state?.configuration;
 		const account = config?.accounts[0];
@@ -1388,7 +1192,7 @@ describe("hosted asynchronous account control", () => {
 		expect(saved?.sandboxAllowance?.cpuVcpuMs).toBe(3600000);
 	});
 	it("separates observation authority from policy authority and freezes policy fields", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("fixture");
 		const wire = JSON.parse(toJsonString(AccountSchema, account));
@@ -1427,7 +1231,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(2);
 	});
 	it("accepts a genuinely newer hosted observation within one millisecond", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("fixture");
 		const observation = JSON.parse(toJsonString(AccountSchema, account));
@@ -1446,7 +1250,7 @@ describe("hosted asynchronous account control", () => {
 	});
 
 	it("rejects a sub-millisecond future hosted usage observation", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("fixture");
 		const observation = JSON.parse(toJsonString(AccountSchema, account));
@@ -1466,7 +1270,7 @@ describe("hosted asynchronous account control", () => {
 	});
 
 	it("rejects stale, conflicting and future snapshots and implicit manual-period billing resets", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("fixture");
 		const original = JSON.parse(toJsonString(AccountSchema, account));
@@ -1540,7 +1344,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(2);
 	});
 	it("refuses unbound repository discovery before any GitHub network request", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const result = await t.request(
 			"/ci/accounts/self/repositories/prepare",
 			"POST",
@@ -1555,7 +1359,7 @@ describe("hosted asynchronous account control", () => {
 		expect(t.h.api.violations).toEqual([]);
 	});
 	it("applies actual ordered Broker signals without changing operator intent or balances", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const policy = {
 			...desired(),
 			budgetPolicy: {
@@ -1710,7 +1514,7 @@ describe("hosted asynchronous account control", () => {
 		expect((await t.store.configuration())?.revision).toBe(4);
 	});
 	it("connects the scoped SDK and Station bridge to hosted policy and Broker signals", async () => {
-		const t = setup();
+		const t = hostedControl();
 		let conflict = true;
 		const transport: typeof fetch = async (input, init) => {
 			const req = new Request(input, init);
@@ -1722,7 +1526,7 @@ describe("hosted asynchronous account control", () => {
 				conflict = false;
 				return new Response("{}", { status: 409 });
 			}
-			return (await t.handler(req)) ?? new Response(null, { status: 404 });
+			return t.handler(req).then(orNotFound);
 		};
 		const admin = createCiRelayClient({
 			origin: "https://relay.example",
@@ -1820,7 +1624,7 @@ describe("hosted asynchronous account control", () => {
 });
 
 it("allows only account operators to inspect and replay their quarantined deliveries", async () => {
-	const t = setup();
+	const t = hostedControl();
 	const listing = [
 		{
 			deliveryId: "delivery-a",
@@ -1868,7 +1672,7 @@ it("allows only account operators to inspect and replay their quarantined delive
 });
 
 it("preserves common budget policy and refuses omission from desired updates and observations", async () => {
-	const t = setup();
+	const t = hostedControl();
 	const account = t.h.configuration.accounts[0];
 	if (!account) throw new Error("fixture account missing");
 	const intent = commonCiIntent(account);
@@ -1906,7 +1710,7 @@ it("preserves common budget policy and refuses omission from desired updates and
 });
 
 it("accepts real scoped Broker reset and crossing and never replays reset over the crossing", async () => {
-	const t = setup();
+	const t = hostedControl();
 	const account = t.h.configuration.accounts[0];
 	if (!account) throw new Error("fixture account missing");
 	const budget = commonBudget();
@@ -1986,7 +1790,7 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 });
 
 it("rejects old-period observations and unscoped recovery after an explicit scoped rollover", async () => {
-	const t = setup();
+	const t = hostedControl();
 	const account = t.h.configuration.accounts[0];
 	if (!account) throw new Error("fixture account missing");
 	const old = commonCiIntent(account);
@@ -2042,7 +1846,7 @@ it("rejects old-period observations and unscoped recovery after an explicit scop
 });
 
 it("refuses generic native backend inventory that this GitHub runner control cannot execute", async () => {
-	const t = setup();
+	const t = hostedControl();
 	const account = t.h.configuration.accounts[0];
 	if (!account?.offers[0]) throw new Error("fixture account missing");
 	const native = create(OfferSchema, {
@@ -2101,7 +1905,7 @@ describe("the relay's fleet route", () => {
 
 	it("answers the signed member list of the relay's fleet to a reader", async () => {
 		const fake = recording();
-		const t = setup(undefined, fake.fleet);
+		const t = hostedControl(undefined, fake.fleet);
 		const answer = await t.request(RELAY_FLEET_MEMBERS_PATH);
 		expect(answer.status).toBe(200);
 		expect(toJsonString(MemberListSchema, members)).toBe(await answer.text());
@@ -2110,7 +1914,7 @@ describe("the relay's fleet route", () => {
 
 	it("needs the read scope, takes no write and reaches the authority for neither", async () => {
 		const fake = recording();
-		const t = setup(undefined, fake.fleet);
+		const t = hostedControl(undefined, fake.fleet);
 		expect(
 			(await t.request(RELAY_FLEET_MEMBERS_PATH, "GET", "observer")).status,
 		).toBe(403);
@@ -2125,7 +1929,7 @@ describe("the relay's fleet route", () => {
 	});
 
 	it("answers 503 on a relay that reads no fleet, and the authority's code when it refuses", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const none = await t.request(RELAY_FLEET_MEMBERS_PATH);
 		expect(none.status).toBe(503);
 		expect(await none.json()).toEqual({ error: "this relay reads no fleet" });
@@ -2133,7 +1937,7 @@ describe("the relay's fleet route", () => {
 			code: "fleet-unknown",
 			message: "no such fleet hobo",
 		});
-		const r = setup(undefined, refused.fleet);
+		const r = hostedControl(undefined, refused.fleet);
 		const answer = await r.request(RELAY_FLEET_MEMBERS_PATH);
 		expect(answer.status).toBe(404);
 		expect(await answer.json()).toEqual({
@@ -2142,7 +1946,7 @@ describe("the relay's fleet route", () => {
 	});
 
 	it("serves no mesh route and no hosted verdict or reporter route", async () => {
-		const t = setup(undefined, recording().fleet);
+		const t = hostedControl(undefined, recording().fleet);
 		for (const path of [
 			"/v1/mesh/nodes",
 			"/v1/fleet/verdicts/org/repo",
@@ -2298,7 +2102,7 @@ describe("the control routes a read-only config relay refuses", () => {
 
 describe("the control plane's request preconditions", () => {
 	function put(
-		t: ReturnType<typeof setup>,
+		t: ReturnType<typeof hostedControl>,
 		headers: Record<string, string>,
 		body = "{}",
 	) {
@@ -2312,7 +2116,7 @@ describe("the control plane's request preconditions", () => {
 	}
 
 	it("needs a configuration revision, a sane one, and a bounded body", async () => {
-		const t = setup();
+		const t = hostedControl();
 		expect((await put(t, {}))?.status).toBe(428);
 		expect((await put(t, { "if-match": "latest" }))?.status).toBe(428);
 		expect(
@@ -2326,7 +2130,7 @@ describe("the control plane's request preconditions", () => {
 	});
 
 	it("answers the caller's account and installations", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const answer = await t.request("/ci/accounts/self/installations");
 		expect(answer.status).toBe(200);
 		expect(await answer.json()).toEqual({
@@ -2374,12 +2178,10 @@ describe("the relay client", () => {
 		}
 		throw new Error("the client did not refuse");
 	}
-	function routed(t: ReturnType<typeof setup>): typeof globalThis.fetch {
-		return async (url, init) => {
-			const response = await t.handler(new Request(url, init));
-			if (!response) throw new Error("route missing");
-			return response;
-		};
+	function routed(
+		t: ReturnType<typeof hostedControl>,
+	): typeof globalThis.fetch {
+		return (url, init) => t.handler(new Request(url, init)).then(requireRoute);
 	}
 
 	it("accepts only an HTTPS origin, or loopback HTTP when asked", () => {
@@ -2591,7 +2393,7 @@ describe("the relay client", () => {
 	});
 
 	it("reads the hosted control plane's account routes", async () => {
-		const t = setup();
+		const t = hostedControl();
 		const c = client(routed(t));
 		expect(await c.getInstallations()).toMatchObject({
 			accountId: "account-a",

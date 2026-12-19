@@ -10,13 +10,18 @@ import { describe, expect, it } from "vitest";
 
 import { createCloudflareTrafficRouting } from "../../src/index.js";
 import {
-	createFetchFromProvider,
-	createPactFetch,
-} from "../helpers/pact-fetch.js";
+	bodyRuleViolations,
+	loadPactBodyRules,
+} from "../helpers/pact-body-rules.js";
+import { createFetchFromProvider } from "../helpers/pact-fetch.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
+);
+
+const bodyRules = loadPactBodyRules(
+	path.join(contractsDir, "pacts", "traffic-routing-cloudflare.pact.json"),
 );
 
 describe("CloudflareLoadBalancingApi consumer contract", () => {
@@ -130,11 +135,19 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 			],
 			createdAt: "2026-08-03T15:00:00.000Z",
 		});
+		const mock = createMockProviderFromPact(pact);
+		const received: PactRequest[] = [];
 		const routing = createCloudflareTrafficRouting({
 			apiToken: "test-token",
 			zoneId: "zone-a",
 			accountId: "account-a",
-			fetchImpl: createPactFetch(pact),
+			fetchImpl: createFetchFromProvider({
+				name: mock.name,
+				handle: (request) => {
+					received.push(request);
+					return mock.handle(request);
+				},
+			}),
 		});
 
 		await expect(routing.apply(plan)).resolves.toMatchObject({
@@ -154,5 +167,56 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 			ok: true,
 			notes: [],
 		});
+
+		const sentWithRules = received.flatMap((request) =>
+			bodyRules
+				.filter(
+					({ method, path }) =>
+						method === request.method && path === request.path,
+				)
+				.map(({ rules }) => bodyRuleViolations(rules, request.body)),
+		);
+		expect(sentWithRules).toEqual([[], []]);
+	});
+
+	it("records Cloudflare's 0 to 1 range on every origin and pool weight", () => {
+		expect(
+			bodyRules.map(({ description, rules }) => [
+				description,
+				rules.map(({ path }) => path),
+			]),
+		).toEqual([
+			[
+				"apply one weighted traffic routing rule",
+				["$.random_steering.pool_weights.*"],
+			],
+			["create a pool for lifecycle apply", ["$.origins[*].weight"]],
+			[
+				"create a load balancer for lifecycle apply",
+				["$.random_steering.pool_weights.*"],
+			],
+		]);
+		expect(
+			bodyRules.map(({ rules, body }) => bodyRuleViolations(rules, body)),
+		).toEqual([[], [], []]);
+	});
+
+	it("reports a route weight sent where Cloudflare expects a fraction", () => {
+		const poolCreate = bodyRules.find(
+			({ description }) => description === "create a pool for lifecycle apply",
+		);
+		if (!poolCreate) throw new Error("pool create interaction is missing");
+
+		expect(
+			bodyRuleViolations(poolCreate.rules, {
+				origins: [{ weight: 80 }, { weight: 0.5 }, { weight: "1" }],
+			}),
+		).toEqual([
+			expect.stringContaining("80 fails regex"),
+			'$.origins[*].weight: "1" fails number',
+		]);
+		expect(bodyRuleViolations(poolCreate.rules, { origins: [] })).toEqual([
+			"$.origins[*].weight: no value",
+		]);
 	});
 });

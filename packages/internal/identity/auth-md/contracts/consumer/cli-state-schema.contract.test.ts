@@ -11,8 +11,7 @@ import {
 } from "../../src/_generated/auth_md_pb.js";
 
 const contracts = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const root = resolve(contracts, "../../../../..");
-const cue = cueBinary(process.env, root);
+const cue = cueBinary();
 
 for (const [boundary, definition] of [
 	["public", "#CliAuthMdStateRecord"],

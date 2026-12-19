@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { temporaryStationMiddleware } from "../../../scripts/vite-temporary-station-api.mts";
 import {
 	PROVIDER_TEMP_API_HEADER,
@@ -23,13 +23,8 @@ const keys = [
 	"HOBO_LAKEBED_TEMP_MOCK",
 	"HOBO_NETLIFY_TEMP_MOCK",
 ];
-const saved = new Map(keys.map((key) => [key, process.env[key]]));
 afterEach(() => {
-	for (const key of keys) {
-		const value = saved.get(key);
-		if (value === undefined) delete process.env[key];
-		else process.env[key] = value;
-	}
+	vi.unstubAllEnvs();
 });
 async function withApi(run: (base: string) => Promise<void>) {
 	const middleware = temporaryStationMiddleware();
@@ -59,7 +54,7 @@ async function withApi(run: (base: string) => Promise<void>) {
 describe("temporary API request isolation", () => {
 	it("concurrent anonymous and refused requests preserve every ambient account credential", async () => {
 		for (const key of keys)
-			process.env[key] = key.startsWith("HOBO_") ? "1" : `sentinel-${key}`;
+			vi.stubEnv(key, key.startsWith("HOBO_") ? "1" : `sentinel-${key}`);
 		await withApi(async (base) => {
 			const results = await Promise.all(
 				[
@@ -96,7 +91,7 @@ describe("temporary API request isolation", () => {
 		});
 	});
 	it("does not serve a Vercel temporary station route", async () => {
-		process.env.VERCEL_TOKEN = "sentinel-account-token";
+		vi.stubEnv("VERCEL_TOKEN", "sentinel-account-token");
 		await withApi(async (base) => {
 			const health = await fetch(`${base}/api/vercel-temp`);
 			expect(health.status).toBe(404);
@@ -110,7 +105,7 @@ describe("temporary API request isolation", () => {
 		});
 	});
 	it("refuses malformed JSON and credential-bearing anonymous requests before provisioning", async () => {
-		process.env.HOBO_NETLIFY_TEMP_MOCK = "1";
+		vi.stubEnv("HOBO_NETLIFY_TEMP_MOCK", "1");
 		await withApi(async (base) => {
 			for (const body of [
 				"{invalid",

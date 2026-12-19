@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * The trust gate.
  *
@@ -348,7 +349,8 @@ export function evaluateTrust(
 	}
 
 	const sorted = [...reasons].sort(
-		(a, b) => a.code.localeCompare(b.code) || a.detail.localeCompare(b.detail),
+		(a, b) =>
+			compareCodeUnits(a.code, b.code) || compareCodeUnits(a.detail, b.detail),
 	);
 	const body = {
 		selectable: sorted.length === 0,
