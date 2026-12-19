@@ -13,6 +13,8 @@ const RULES = [
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
 ];
+const PROVIDER_FAKE_RULE = "anti-slop-hobo/no-handmade-provider-fake";
+const PROVIDER_FAKE = "provider-fake/test";
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
 let scratch = "";
@@ -48,7 +50,9 @@ describe("anti-slop-hobo rules", () => {
 						specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
 					},
 				],
-				rules: Object.fromEntries(RULES.map((rule) => [rule, "error"])),
+				rules: Object.fromEntries(
+					[...RULES, PROVIDER_FAKE_RULE].map((rule) => [rule, "error"]),
+				),
 			}),
 		);
 	});
@@ -65,6 +69,21 @@ describe("anti-slop-hobo rules", () => {
 
 	it("accepts bounded caches, registries, deadlines and isFresh itself", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
+	});
+
+	it("rejects fetch and transport fakes that answer a path the package's pact records", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/rejected.test.ts`), [
+			"10 no-handmade-provider-fake",
+			"15 no-handmade-provider-fake",
+			"20 no-handmade-provider-fake",
+			"27 no-handmade-provider-fake",
+			"34 no-handmade-provider-fake",
+		]);
+	});
+
+	it("accepts fakes of unrecorded paths, hostile stubs, provider verification and pact-backed suites", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/accepted.test.ts`), []);
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/pact-backed.test.ts`), []);
 	});
 
 	it("enables both rules for production sources in the repository config", () => {

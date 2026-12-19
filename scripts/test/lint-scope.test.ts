@@ -169,4 +169,14 @@ describe("lint scope", () => {
 			),
 		);
 	});
+
+	it("keys the slop cache on every pact file the provider fake rule reads", () => {
+		const pacts = tracked.filter((file) => file.endsWith(".pact.json"));
+		assert.ok(pacts.length > 0);
+		const keyed = new Set(slopEngine(["oxlint"], tracked).fingerprintFiles);
+		assert.deepEqual(
+			pacts.filter((file) => !keyed.has(file)),
+			[],
+		);
+	});
 });

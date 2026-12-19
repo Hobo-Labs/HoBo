@@ -5,6 +5,7 @@ import path from "node:path";
 import { defaultShards, type LintEngine } from "./lint-cache.mts";
 import { isLinted } from "./lint-scope.mts";
 
+const PACT_FILE = /\.pact\.json$/u;
 const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
 const BIOME_PROJECT_SCOPE =
 	/"domains"|noPrivateImports|noImportCycles|noUnresolvedImports|noFloatingPromises|noMisusedPromises|noUndeclaredDependencies|noDeprecatedImports/u;
@@ -56,7 +57,9 @@ export function slopEngine(
 			".gitignore",
 			"node_modules/oxlint/package.json",
 			"node_modules/@oxlint/plugins/package.json",
-			...files.filter((file) => file.startsWith("tools/oxlint/")),
+			...files.filter(
+				(file) => file.startsWith("tools/oxlint/") || PACT_FILE.test(file),
+			),
 		],
 		selects: (file) => OXLINT_SOURCE.test(file) && isLinted(file),
 		crossFile: false,
