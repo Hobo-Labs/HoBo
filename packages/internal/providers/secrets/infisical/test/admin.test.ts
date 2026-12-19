@@ -1,33 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { createInfisicalAdmin, InfisicalError } from "../src/index.js";
 
 const PAGE = 100;
+const MEMBERSHIPS = "/api/v1/projects/proj-paged/memberships/identities";
 
-function membership(index: number, name = `other-${index}`) {
-	const identityId = `identity-${index}`;
-	return {
-		identityId,
-		roles: [{ role: "member" }],
-		identity: { id: identityId, name, projectId: "proj-1" },
-	};
-}
+const adminPact = parsePactDocument(
+	JSON.parse(
+		readFileSync(
+			new URL("../contracts/pacts/infisical-admin.pact.json", import.meta.url),
+			"utf8",
+		),
+	),
+);
 
-function membershipServer(memberships: readonly unknown[]) {
-	const requested: URL[] = [];
-	const send: typeof fetch = async (target) => {
-		const url = new URL(String(target));
-		requested.push(url);
-		const offset = Number(url.searchParams.get("offset") ?? "0");
-		const limit = Number(url.searchParams.get("limit") ?? "20");
-		return new Response(
-			JSON.stringify({
-				identityMemberships: memberships.slice(offset, offset + limit),
-			}),
-			{ status: 200, headers: { "content-type": "application/json" } },
-		);
-	};
-	return { send, requested };
-}
+const worlds: PactWorld[] = [];
+
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
 
 function admin(send: typeof fetch) {
 	return createInfisicalAdmin({
@@ -37,46 +33,64 @@ function admin(send: typeof fetch) {
 	});
 }
 
+function replayed() {
+	const world = pactBackedTransport(adminPact);
+	worlds.push(world);
+	return { world, admin: admin(world.fetchImpl) };
+}
+
 describe("findProjectIdentity", () => {
 	it("finds a named identity past the first page of memberships", async () => {
-		const memberships = [
-			...Array.from({ length: PAGE + 5 }, (_, index) => membership(index)),
-			membership(PAGE + 5, "hobo-cd"),
-		];
-		const { send, requested } = membershipServer(memberships);
+		const { world, admin: replay } = replayed();
 		expect(
-			await admin(send).findProjectIdentity({
-				projectId: "proj-1",
+			await replay.findProjectIdentity({
+				projectId: "proj-paged",
 				name: "hobo-cd",
 			}),
 		).toBe(`identity-${PAGE + 5}`);
-		expect(requested.map((url) => url.searchParams.get("offset"))).toEqual([
-			"0",
-			String(PAGE),
+		expect(world.calls.map((call) => call.path)).toEqual([
+			`${MEMBERSHIPS}?limit=${PAGE}&offset=0`,
+			`${MEMBERSHIPS}?limit=${PAGE}&offset=${PAGE}`,
 		]);
 	});
 
 	it("reports no identity only after reading every page", async () => {
-		const memberships = Array.from({ length: PAGE }, (_, index) =>
-			membership(index),
-		);
-		const { send, requested } = membershipServer(memberships);
+		const { world, admin: replay } = replayed();
 		expect(
-			await admin(send).findProjectIdentity({
-				projectId: "proj-1",
-				name: "hobo-cd",
+			await replay.findProjectIdentity({
+				projectId: "proj-paged",
+				name: "hobo-absent",
 			}),
 		).toBeUndefined();
-		expect(requested).toHaveLength(2);
+		expect(world.calls).toHaveLength(2);
 	});
 
-	it("refuses to answer when the membership list never ends", async () => {
-		const page = Array.from({ length: PAGE }, (_, index) => membership(index));
+	it("reports a membership read the admin pact does not record", async () => {
+		const world = pactBackedTransport(adminPact);
+		await createInfisicalAdmin({
+			siteUrl: "https://infisical.example.com",
+			accessToken: "fixture-other-admin-token",
+			fetch: world.fetchImpl,
+		})
+			.findProjectIdentity({ projectId: "proj-paged", name: "hobo-cd" })
+			.catch(() => undefined);
+		expect(world.fidelityViolations()).toContainEqual(
+			expect.objectContaining({
+				kind: "header-mismatch",
+				method: "GET",
+				path: `${MEMBERSHIPS}?limit=${PAGE}&offset=0`,
+			}),
+		);
+	});
+
+	it("refuses to answer when the membership list never ends, which its totalCount excludes", async () => {
+		const page = Array.from({ length: PAGE }, (_, index) => ({
+			identityId: `identity-${index}`,
+			roles: [{ role: "member" }],
+			identity: { id: `identity-${index}`, name: `other-${index}` },
+		}));
 		const send: typeof fetch = async () =>
-			new Response(JSON.stringify({ identityMemberships: page }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+			Response.json({ identityMemberships: page, totalCount: PAGE });
 		const lookup = admin(send).findProjectIdentity({
 			projectId: "proj-1",
 			name: "hobo-cd",
