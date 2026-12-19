@@ -1,6 +1,9 @@
+import { equals } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	Availability,
 	type FleetMemberView,
+	FleetMemberViewSchema,
 	Health,
 	MemberKind,
 	MemberState,
@@ -621,11 +624,13 @@ export function runnerFleetCampObservations(
 	members: readonly FleetMemberView[],
 	nowMs: number,
 ): readonly RunnerCampObservation[] {
-	const byName = new Map(
-		members
-			.filter((member) => member.kind === MemberKind.DEVICE)
-			.map((member) => [member.name, member]),
+	const devices = collectUnique(
+		members.filter((member) => member.kind === MemberKind.DEVICE),
+		(member) => member.name,
+		(first, second) => equals(FleetMemberViewSchema, first, second),
 	);
+	if (devices.kind === "conflict") throw devices.error;
+	const byName = devices.entries;
 	const observedAt = new Date(nowMs).toISOString();
 	return hosts.map((host) => {
 		const member = byName.get(host.id);

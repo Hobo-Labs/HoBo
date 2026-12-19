@@ -176,10 +176,8 @@ function compose(
 		"docker",
 		[
 			"compose",
-			"-f",
-			join(dir, "compose.ha.yml"),
-			"-f",
-			join(dir, "soak.override.yml"),
+			`--file=${join(dir, "compose.ha.yml")}`,
+			`--file=${join(dir, "soak.override.yml")}`,
 			...args,
 		],
 		{ cwd: dir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
