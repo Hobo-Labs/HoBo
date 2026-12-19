@@ -18,7 +18,8 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/claims": "workspace:*",
-		"@hobo/core": "workspace:*"
+		"@hobo/core": "workspace:*",
+		"@hobo/identity-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

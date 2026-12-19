@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 interface OracleReport {
 	readonly provisional: boolean;
@@ -11,8 +11,9 @@ interface OracleReport {
 	}[];
 }
 
-const pnpm = process.env.npm_execpath;
-if (!pnpm) throw new Error("Run this check with pnpm test:oracles.");
+const npmExecPath = process.env.npm_execpath;
+if (!npmExecPath) throw new Error("Run this check with pnpm test:oracles.");
+const pnpm = resolve(npmExecPath);
 
 const args = process.argv.slice(2);
 const partitionIndex = args.indexOf("--partition-sources");
@@ -32,13 +33,14 @@ if (outIndex === -1) {
 	args.splice(outIndex, option === "--out" ? 2 : 1);
 }
 
-function check(runArgs: string[], output: string): number {
+function check(runArgs: string[], reportOutput: string): number {
+	const output = resolve(reportOutput);
 	const scratch = mkdtempSync(join(process.cwd(), ".oracle-tmp-"));
 	let run: ReturnType<typeof spawnSync>;
 	try {
 		run = spawnSync(
 			process.execPath,
-			[pnpm as string, "exec", "oracle-gaps", ...runArgs, "--out", output],
+			[pnpm, "exec", "oracle-gaps", ...runArgs, "--out", output],
 			{
 				stdio: "inherit",
 				env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },

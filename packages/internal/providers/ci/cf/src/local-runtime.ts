@@ -459,8 +459,8 @@ export async function runLocal(
 		const server = spawn(
 			process.execPath,
 			[
-				"--import",
-				TYPESCRIPT_LOADER,
+				`--import=${TYPESCRIPT_LOADER}`,
+				"--",
 				join(CI_CF_ROOT, "src/local-server.ts"),
 				directory,
 			],

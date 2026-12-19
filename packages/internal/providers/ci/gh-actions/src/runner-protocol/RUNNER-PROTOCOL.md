@@ -33,7 +33,9 @@ else. Each field in the code names the file it came from, and so does each
 interaction in
 [`contracts/github-runner-service.pact.json`](../../contracts/github-runner-service.pact.json).
 That pact is hand-authored consumer expectations, not captured traffic;
-`test/runner-protocol-pact.test.ts` executes every interaction in order.
+`test/runner-protocol-pact.test.ts` executes every interaction in order
+over `pactBackedTransport`, so each request is matched against the pact's
+path, query, headers and body.
 
 | Step | Call | Read from (under `src/`) |
 | --- | --- | --- |
