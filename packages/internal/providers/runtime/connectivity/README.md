@@ -458,3 +458,5 @@ Only the subject that brokered a session can renew it. A production or
 capability-required renewal presents a valid elevated token again. A renewal
 never grants a longer lifetime than the session was brokered with, and a
 remotely authorized session keeps its remote binding in the renewed token.
+
+The Tailscale client builds the split-DNS map from entries, so a domain named `__proto__` stays a map entry.
