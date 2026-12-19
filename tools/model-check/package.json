@@ -16,7 +16,7 @@
 	"scripts": {
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
-		"test": "vitest run"
+		"test": "vitest run && node --experimental-strip-types --test test/model-check.test.ts"
 	},
 	"dependencies": {
 		"tla": "0.0.12",

@@ -32,4 +32,5 @@ Run as a script, `node src/model-check.mts <tlc arguments>` checks one model
 in the current directory.
 
 `data-models/model_check.{proto,cue}` describe a `Verdict`.
-`test/model-check.test.ts` runs the comparison against fake checkers.
+`test/model-check.test.ts` runs the comparison against fake checkers under
+`node --test`, as the pricing model lane runs it.

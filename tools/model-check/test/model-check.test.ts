@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, it } from "vitest";
+import { after, describe, it } from "node:test";
 import {
 	assertModelCheckExited,
 	checkerArgs,
@@ -17,7 +17,7 @@ import {
 } from "../src/model-check.mts";
 
 const cwd = mkdtempSync(join(tmpdir(), "hobo-model-check-test-"));
-afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+after(() => rmSync(cwd, { recursive: true, force: true }));
 
 function fake(script: string): ModelChecker {
 	return {
