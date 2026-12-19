@@ -170,6 +170,16 @@ load-bearing.
 | `hetzner.volume/v1` | `GET/POST/DELETE /v1/volumes`, `POST …/actions/resize` |
 | `hetzner.object-storage/v1` | `HEAD/PUT/DELETE /{bucket}` on `<location>.your-objectstorage.com` (SigV4) |
 
+A bucket reconcile checks `HEAD /{bucket}` and creates the bucket only on a
+404. When the create answers 409, the resolver reads the `<Code>` of S3's Error
+XML once and acts on it:
+
+| S3 code | Meaning | Result |
+|---|---|---|
+| `BucketAlreadyOwnedByYou` | another reconcile created the bucket after the check | the bucket is adopted |
+| `BucketAlreadyExists` | another account holds the name | `RESOLVER_PROVIDER_REJECTED` |
+| any other code, or none | unknown | `RESOLVER_PROVIDER_REJECTED` |
+
 ## Tests
 
 `pnpm --filter @hobo/cloud-hetzner test` runs against the built `dist/`. Under turbo the `build`
