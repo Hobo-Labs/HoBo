@@ -27,6 +27,8 @@ claims a single-use JIT configuration with GitHub OIDC and starts the official
 Actions runner. GitHub assigns an original queued job to that runner. The
 original workflow, checkout, job token, logs and artifacts stay in GitHub Actions.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects

@@ -1,0 +1,82 @@
+{
+  "consumer": { "name": "HoboCiAgentAnthropicEngine" },
+  "provider": { "name": "AnthropicMessagesApi" },
+  "interactions": [
+    {
+      "description": "a Claude Sonnet 5.5 resolution asks for the server-side refusal fallback",
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "headers": {
+          "x-api-key": "anthropic-pact-test-key",
+          "anthropic-version": "2023-06-01",
+          "anthropic-beta": "server-side-fallback-2026-07-01",
+          "content-type": "application/json"
+        },
+        "body": { "model": "claude-sonnet-5-5", "fallbacks": "default" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "msg_pact_sonnet55",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-sonnet-5-5",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"regions\":[{\"id\":0,\"resolution\":\"x\\n\",\"confidence\":0.9}]}"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": { "input_tokens": 10, "output_tokens": 5 }
+        }
+      }
+    },
+    {
+      "description": "a Claude Sonnet 4.6 resolution sends no fallback",
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "headers": {
+          "x-api-key": "anthropic-pact-test-key",
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json"
+        },
+        "body": { "model": "claude-sonnet-4-6" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "msg_pact_sonnet46",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-sonnet-4-6",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"regions\":[{\"id\":0,\"resolution\":\"x\\n\",\"confidence\":0.9}]}"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": { "input_tokens": 10, "output_tokens": 5 }
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": { "version": "3.0.0" },
+    "authoring": "hand-authored",
+    "checked": "2026-12-19",
+    "sources": [
+      "https://platform.claude.com/docs/en/api/messages",
+      "https://platform.claude.com/docs/en/api/versioning",
+      "https://platform.claude.com/docs/en/api/beta-headers",
+      "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback"
+    ]
+  }
+}

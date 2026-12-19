@@ -1,5 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
+import {
+	providerIssuedId,
+	requireAccessEnded,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import { AuthSession, AuthSessionRevoked } from "./AuthSession.aggregate.js";
 import {
 	AuthWorkspace,
@@ -48,14 +55,33 @@ export const SessionRevocationPolicyLive = SessionRevocationPolicy.toLayer(
 		const issuer = yield* BetterAuthIssuerPort;
 
 		return Effect.fn(function* ({ event }) {
-			yield* issuer
+			const outcome = yield* issuer
 				.revokeSessionHandle({
 					workspaceId: event.workspaceId,
 					issuerOrigin: event.issuerOrigin,
 					handleDigest: event.handleDigest,
 					reason: event.reason,
 				})
-				.pipe(Effect.catchTag("IssuerSessionInvalid", () => Effect.void));
+				.pipe(
+					Effect.map((answer) =>
+						answer.revoked
+							? revoked(providerIssuedId(event.handleDigest))
+							: revocationUnknown(
+									`the issuer did not revoke session ${event.handleDigest}`,
+								),
+					),
+					Effect.catchTag("IssuerSessionInvalid", (refusal) =>
+						Effect.succeed(
+							revocationUnknown(
+								`the issuer refused to revoke session ${refusal.handleDigest}: ${refusal.reason}`,
+							),
+						),
+					),
+				);
+			yield* Effect.sync(() => requireAccessEnded(outcome));
 		});
 	}),
+	{
+		retry: Schedule.max([Schedule.exponential("1 second"), Schedule.recurs(4)]),
+	},
 );
