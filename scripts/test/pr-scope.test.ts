@@ -309,6 +309,54 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	it("splits layers folded into the bottom pull request in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still rejects a two-package layer folded in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
 	it("rejects a folded layer that changes two packages", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
