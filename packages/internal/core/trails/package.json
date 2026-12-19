@@ -26,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@hobo/data-sqlite": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",
