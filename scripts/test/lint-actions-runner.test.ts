@@ -16,7 +16,6 @@ import {
 	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
-	hostedPartsRunsOn,
 	LANE_BUCKET_FILE,
 	lintActionsRepository,
 	lintCompositeStepFields,
@@ -73,12 +72,7 @@ function relayed({
 		condition === undefined ? "" : `    if: ${condition}\n`;
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
-	const runsOn =
-		id === "validate-parts"
-			? hostedPartsRunsOn(relay)
-			: gate
-				? gateRelayRunsOn(relay)
-				: relayRunsOn(relay);
+	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 	const requestLines = request
 		.split("\n")
 		.map((line) => `      ${line}\n`)
@@ -301,7 +295,7 @@ describe("Actions runner policy", () => {
 	it("requires independent hosted reporting after validation", async () => {
 		const header = "name: Fabric\non: push\njobs:\n";
 		const report =
-			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }}\n    steps:\n      - run: echo ok\n";
+			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }} ${{ needs.validate-docker.result }}\n    steps:\n      - run: echo ok\n";
 		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
 		assert.equal(await lint(report), 0);
 		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
@@ -351,27 +345,6 @@ describe("Actions runner policy", () => {
 			request: "os: linux\ncpus: 4\ngithub: ubuntu-latest",
 		};
 		assert.equal(await lintCi(relayed(heavy)), 0);
-		assert.notEqual(
-			await lintCi(
-				relayed(heavy).replace(
-					hostedPartsRunsOn("relay-validate-parts"),
-					relayRunsOn("relay-validate-parts"),
-				),
-			),
-			0,
-		);
-		assert.notEqual(
-			await lintCi(
-				relayed({
-					id: "validate",
-					request: osLinuxRequest + "\ngithub: ubuntu-latest",
-				}).replace(
-					relayRunsOn("relay-validate"),
-					hostedPartsRunsOn("relay-validate"),
-				),
-			),
-			0,
-		);
 		assert.notEqual(await lintCi(relayed({ ...heavy, id: "validate" })), 0);
 		for (const extra of ["8", "'4'", "4\nlabels: hobo"]) {
 			assert.notEqual(

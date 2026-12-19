@@ -48,7 +48,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
-      hosted-parts: ${{ steps.distribute.outputs.hosted-parts }}
+      docker-lanes: ${{ steps.distribute.outputs.docker-lanes }}
       worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
@@ -202,6 +202,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
           HOBO_CI_INDEXES: ${{ github.job == 'validate-parts' && needs.validate.outputs.indexes || '' }}
+          HOBO_CI_DOCKER: ${{ github.job == 'validate-docker' && 'only' || github.job == 'validate-retry' && 'all' || 'exclude' }}
+          HOBO_CI_DOCKER_LANES: ${{ github.job == 'validate-docker' && needs.validate.outputs.docker-lanes || '' }}
           HOBO_CI_WORKER_EVIDENCE: ${{ github.job == 'validate-parts' && needs.validate.outputs.worker-evidence || '' }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -218,9 +220,18 @@ jobs:
           retention-days: 1
           overwrite: true
           if-no-files-found: error
+      - name: Upload completed Docker lane results
+        if: github.job == 'validate-docker' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: validation-part-docker
+          path: ${{ runner.temp }}/hobo-lanes/part-docker.json
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
       - name: Record the successfully tested PR tree
         id: tested
-        if: (github.job != 'validate-parts' || steps.check.outputs.record-worker == 'true') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
+        if: ((github.job != 'validate-parts' && github.job != 'validate-docker') || steps.check.outputs.record-worker == 'true') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
         continue-on-error: ${{ github.job != 'validate-parts' }}
         env:
           PLANNED_LANES: ${{ steps.check.outputs.planned-lanes }}
@@ -292,7 +303,7 @@ jobs:
       - name: Report the gate under the required check names
         id: gate
         continue-on-error: true
-        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == '' && (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == '' && steps.distribute.outputs.docker-lanes == '' && (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -341,7 +352,7 @@ jobs:
     name: Validate group ${{ matrix.part }}
     needs: [relay-validate-parts, validate]
     if: ${{ !cancelled() && needs.relay-validate-parts.result == 'success' }}
-    runs-on: ${{ contains(fromJSON(needs.validate.outputs.hosted-parts || '[]'), matrix.part) && 'ubuntu-latest' || needs.relay-validate-parts.outputs.runner }}
+    runs-on: ${{ needs.relay-validate-parts.outputs.runner }}
     timeout-minutes: *validation-timeout
     permissions: &validation-permissions
       actions: read
@@ -352,6 +363,24 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.validate.outputs.indexes) }}
+    env: *validation-env
+    steps: *validation-steps
+
+  relay-validate-docker:
+    needs: [validate]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.docker-lanes != '' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    with:
+      github: ubuntu-latest
+
+  validate-docker:
+    name: Validate Docker lanes
+    needs: [relay-validate-docker, validate]
+    if: ${{ !cancelled() && needs.relay-validate-docker.result == 'success' }}
+    runs-on: ${{ needs.relay-validate-docker.outputs.runner }}
+    timeout-minutes: *validation-timeout
+    permissions: *validation-permissions
     env: *validation-env
     steps: *validation-steps
 
@@ -402,8 +431,8 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
   validation-probe:
-    needs: [validate, validate-parts, relay-validate, relay-validate-parts]
-    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure') }}
+    needs: [validate, validate-parts, validate-docker, relay-validate, relay-validate-parts, relay-validate-docker]
+    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validate-docker.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validate-docker.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -424,7 +453,7 @@ jobs:
           retry="$(jq -c '
             def relevant:
               if $ENV.GITHUB_JOB == "direct-probe" then .name == "Validate directly"
-              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|relay-(validate|validate-parts) / RelayRunner)$")
+              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|Validate Docker lanes|relay-(validate|validate-parts|validate-docker) / RelayRunner)$")
               end;
             def setup_failure:
               (.[0].name == "Set up job" and .[0].conclusion == "failure" or
@@ -478,6 +507,8 @@ jobs:
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
     env: *validation-env
+    outputs:
+      docker-lanes: ${{ steps.check.outputs.docker-lanes }}
     steps: *validation-steps
 
   direct-probe:
@@ -498,8 +529,8 @@ jobs:
 
   validate-retry:
     name: Validate planned checks (retry)
-    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
+    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate, validate-docker]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true') || (needs.validate-direct.result == 'success' && needs.validate-direct.outputs.docker-lanes != '' && needs.validate-docker.result != 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
@@ -508,7 +539,7 @@ jobs:
 
   required-checks:
     name: PR impact gate
-    needs: [validate, validate-direct, validate-retry, validate-parts]
+    needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]
     if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -517,7 +548,7 @@ jobs:
       checks: write
       contents: read
     env:
-      HOBO_CI_EVIDENCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.result == 'success' && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true' && needs.validate-parts.result == 'success' }}
+      HOBO_CI_EVIDENCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.result == 'success' && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true' && needs.validate-parts.result == 'success' && (needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: env.HOBO_CI_EVIDENCE == 'true'
@@ -548,6 +579,7 @@ jobs:
           PR_STACK_BASE: ${{ needs.validate.outputs.stack-base }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
+          HOBO_CI_DOCKER_LANES: ${{ needs.validate.outputs.docker-lanes }}
         run: *record-tree
       - *publish-tree
       - *publish-checkpoint
@@ -556,8 +588,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: >-
-            ${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||
+            ${{ needs.validate-retry.result == 'success' ||
+              (needs.validate-direct.result == 'success' &&
+              (needs.validate-direct.outputs.docker-lanes == '' || needs.validate-docker.result == 'success')) ||
               (needs.validate.result == 'success' &&
+              (needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') &&
               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||

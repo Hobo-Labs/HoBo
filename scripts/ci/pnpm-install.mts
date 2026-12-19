@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { changedFiles } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
-import { validationPart } from "./validation-pool.mts";
+import { validationPart, withoutDocker } from "./validation-pool.mts";
 import {
 	providerInstallDirs,
 	verificationInstallDirs,
@@ -395,7 +395,8 @@ if (
 					const { event, base } = verificationContext();
 					const selected = planVerification(event, base);
 					const planned =
-						validationPart(selected.planned, process.env) ?? selected.planned;
+						validationPart(withoutDocker(selected.planned), process.env) ??
+						selected.planned;
 					lanes = planned;
 					dirs = verificationInstallDirs({ planned }, base, event);
 					const lane = planned[0];

@@ -7,16 +7,16 @@ import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
 	dockerRuns,
-	hostedOnlyParts,
 	independentPricingGroups,
 	keepsSplit,
 	partQueueSeconds,
 	receiptBinding,
-	splitsValidation,
+	scopeLanes,
 	validateReceipt,
+	validationGroups,
 	validationPart,
-	validationPartition,
 	verifyAssignments,
+	withoutDocker,
 	yieldsToMergeGroups,
 } from "./validation-pool.mts";
 
@@ -202,9 +202,9 @@ export function checkpointScope(
 	verifiedImpact: boolean,
 	remaining: () => string,
 ): string {
-	if (!verifiedImpact && !validationPartition(lanes).length) return "";
+	if (!verifiedImpact && !validationGroups(lanes).length) return "";
 	const pending = remaining();
-	if (validationPartition(pending.split(",")).length)
+	if (validationGroups(pending.split(",")).length)
 		return verifiedImpact || pending !== lanes.join(",")
 			? "redistribute=true\npartial=true\n"
 			: "redistribute=true\n";
@@ -295,7 +295,14 @@ async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
-	const planned = validationPartition(selected.planned);
+	const docker = dockerRuns(selected.planned);
+	const shared = withoutDocker(selected.planned);
+	const planned = validationGroups(shared);
+	if (docker.length)
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`docker-lanes=${JSON.stringify(docker)}\n`,
+		);
 	const workerEvidence = Boolean(
 		event === "pull_request" &&
 			process.env.GITHUB_REPOSITORY &&
@@ -309,24 +316,19 @@ async function distribute(): Promise<void> {
 			])
 		: [undefined, 0];
 	const yields = yieldsToMergeGroups(event, mergeGroups);
-	const docker = dockerRuns(selected.planned).length > 0;
-	const groups = splitsValidation(
-		selected.planned,
-		planned,
-		yields,
-		keepsSplit(selected.planned, planned, workerEvidence, queued),
-	)
-		? planned
-		: [];
+	const groups =
+		!yields && keepsSplit(shared, planned, workerEvidence, queued)
+			? planned
+			: [];
 	if (planned.length) {
 		const estimate = distributionCost(
-			selected.planned,
+			shared,
 			planned,
 			workerEvidence,
 			partQueueSeconds(queued ?? 0),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? (docker ? "splitting so Docker lanes run on a GitHub-hosted runner" : "splitting") : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
 	}
 	if (workerEvidence && groups.length)
@@ -334,7 +336,7 @@ async function distribute(): Promise<void> {
 	if (groups.length)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\nhosted-parts=${JSON.stringify(hostedOnlyParts(groups))}\n`,
+			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
 		);
 }
 
@@ -347,11 +349,17 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	const workerEvidence = process.env.HOBO_CI_WORKER_EVIDENCE === "true";
-	let lanes = remainingLanes(event, base, planned);
-	const index = process.env.HOBO_CI_PART;
+	const docker = dockerRuns(planned.split(",").filter(Boolean));
+	const dockerOnly = process.env.HOBO_CI_DOCKER === "only";
+	const scoped = scopeLanes(
+		planned.split(",").filter(Boolean),
+		process.env,
+	).join(",");
+	let lanes = remainingLanes(event, base, scoped);
+	const index = dockerOnly ? "docker" : process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
 	let claimed: string[] = [];
-	const group = validationPart(selected.planned, process.env);
+	const group = validationPart(withoutDocker(selected.planned), process.env);
 	if (
 		workerEvidence &&
 		(!group ||
@@ -362,7 +370,10 @@ function verify(): void {
 	)
 		throw new Error("Missing independent PR validation group");
 	if (output)
-		appendFileSync(output, `planned-lanes=${group?.join(",") ?? planned}\n`);
+		appendFileSync(
+			output,
+			`planned-lanes=${group?.join(",") ?? scoped}\n${docker.length ? `docker-lanes=${JSON.stringify(docker)}\n` : ""}`,
+		);
 	if (group) {
 		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {
 			const pending = new Set(lanes.split(","));

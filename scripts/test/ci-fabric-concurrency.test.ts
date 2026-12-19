@@ -8,19 +8,16 @@ import {
 } from "../ci/pricing-check.mts";
 import {
 	distributionCost,
-	dockerRuns,
-	hostedOnlyParts,
 	independentPricingGroups,
 	keepsSplit,
 	packByMeasuredTime,
 	partQueueSeconds,
 	passedWorkspaceSuites,
-	splitsValidation,
+	scopeLanes,
 	validateReceipt,
 	validateWorker,
 	validationGroups,
 	validationPart,
-	validationPartition,
 	verifyAssignments,
 	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
@@ -72,9 +69,11 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
+			"validate-docker",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
+			/needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'/u,
 			/needs\.validate\.outputs\.groups != ''/u,
 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
 			/needs\.validate-parts\.result == 'success'/u,
@@ -298,57 +297,8 @@ describe("Broad verification", () => {
 		);
 		assert.match(
 			source,
-			/splitsValidation\(\n\t\tselected\.planned,\n\t\tplanned,\n\t\tyields,\n\t\tkeepsSplit\(selected\.planned, planned, workerEvidence, queued\),\n\t\)/,
+			/!yields && keepsSplit\(shared, planned, workerEvidence, queued\)/,
 		);
-		const plain = ["workspace-tests:0/4", "workspace-tests:1/4"];
-		const groups = [plain.slice(0, 1), plain.slice(1)];
-		assert.equal(splitsValidation(plain, groups, true, true), false);
-		assert.equal(splitsValidation(plain, groups, false, false), false);
-		assert.equal(splitsValidation(plain, groups, false, true), true);
-		assert.equal(splitsValidation(plain, [], false, true), false);
-	});
-	it("always splits Docker lanes onto a part that asks for a GitHub-hosted runner", () => {
-		assert.deepEqual(dockerRuns(["pr-gate-validation", "data-live"]), [
-			"data-live",
-		]);
-		const focused = ["pr-gate-validation", "data-live", "aws-emulator"];
-		assert.deepEqual(validationGroups(focused), []);
-		const groups = validationPartition(focused);
-		assert.deepEqual(groups, [
-			["pr-gate-validation"],
-			["data-live", "aws-emulator"],
-		]);
-		assert.deepEqual(hostedOnlyParts(groups), [1]);
-		assert.deepEqual(validationPartition(["data-live"]), [["data-live"]]);
-		assert.deepEqual(validationPartition(["pr-gate-validation"]), []);
-		for (const [yields, keeps] of [
-			[true, false],
-			[false, false],
-		] as const)
-			assert.equal(splitsValidation(focused, groups, yields, keeps), true);
-		for (const [i, group] of groups.entries())
-			assert.deepEqual(
-				validationPart(focused, {
-					HOBO_CI_GROUPS: JSON.stringify(groups),
-					HOBO_CI_PART: String(i),
-				}),
-				group,
-			);
-		const broad = [
-			...Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`),
-			"pricing-gate:0/2",
-			"pricing-gate:1/2",
-			"aws-emulator",
-			"data-live",
-			"pr-affected",
-		];
-		const split = validationPartition(broad);
-		assert.deepEqual(split, validationGroups(broad));
-		assert.deepEqual(
-			hostedOnlyParts(split),
-			split.flatMap((group, i) => (dockerRuns(group).length ? [i] : [])),
-		);
-		assert.ok(hostedOnlyParts(split).length < split.length);
 	});
 	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
 		const saved = { ...process.env };
@@ -529,6 +479,30 @@ describe("Broad verification", () => {
 			["data-live"],
 			["pr-affected"],
 		]);
+	});
+	it("gives the Docker job exactly the planned Docker lanes and every other job the rest", () => {
+		const planned = [
+			"pr-affected",
+			"data-live",
+			"aws-emulator",
+			"pricing-gate:0/2",
+		];
+		const docker = ["data-live", "aws-emulator"];
+		const only = {
+			HOBO_CI_DOCKER: "only",
+			HOBO_CI_DOCKER_LANES: JSON.stringify(docker),
+		};
+		assert.deepEqual(scopeLanes(planned, only), docker);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "exclude" }), [
+			"pr-affected",
+			"pricing-gate:0/2",
+		]);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "all" }), planned);
+		for (const lanes of ["", "[]", '["data-live"]', '{"data-live":1}'])
+			assert.throws(() =>
+				scopeLanes(planned, { ...only, HOBO_CI_DOCKER_LANES: lanes }),
+			);
+		assert.throws(() => scopeLanes(["pr-affected"], only));
 	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];

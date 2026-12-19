@@ -894,10 +894,6 @@ export function relayIf(relay: string): string {
 	return `\${{ !cancelled() && needs.${relay}.result == 'success' }}`;
 }
 
-export function hostedPartsRunsOn(relay: string): string {
-	return `\${{ contains(fromJSON(needs.validate.outputs.hosted-parts || '[]'), matrix.part) && 'ubuntu-latest' || needs.${relay}.outputs.runner }}`;
-}
-
 export function gateRelayRunsOn(relay: string): string {
 	return `\${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`;
 }
@@ -948,6 +944,7 @@ function relayOnly(file: string): boolean {
 const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
+	"hobo-ci.yml:relay-validate-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
@@ -997,11 +994,24 @@ const recoveryJobs = new Map<string, string[]>([
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",
-		["validate", "validate-direct", "validate-retry", "validate-parts"],
+		[
+			"validate",
+			"validate-direct",
+			"validate-retry",
+			"validate-parts",
+			"validate-docker",
+		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
-		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
+		[
+			"validate",
+			"validate-parts",
+			"validate-docker",
+			"relay-validate",
+			"relay-validate-parts",
+			"relay-validate-docker",
+		],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
@@ -1013,6 +1023,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"validate-docker",
 		],
 	],
 ]);
@@ -1070,11 +1081,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 
 		const runsOn =
-			file === "hobo-ci.yml" && id === "validate-parts"
-				? hostedPartsRunsOn(relay)
-				: gate && !relayOnly(file)
-					? gateRelayRunsOn(relay)
-					: relayRunsOn(relay);
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		const jobIf = asText(job.if) ?? "";
 		const relayConditionOk =

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 
 import { isArray, isString, type Json } from "../lib/pins-json.ts";
@@ -9,7 +9,6 @@ import {
 	type LaneResult,
 	loadLanes,
 	NOT_NEEDED,
-	relayRequest,
 } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
@@ -216,7 +215,7 @@ let dockerLanes: ReadonlySet<string> | undefined;
 
 export function dockerRuns(planned: readonly string[]): string[] {
 	dockerLanes ??= new Set(
-		loadLanes()
+		loadLanes(fileURLToPath(new URL("./lanes", import.meta.url)))
 			.filter((lane) => lane.needs.docker)
 			.map((lane) => lane.id),
 	);
@@ -224,30 +223,36 @@ export function dockerRuns(planned: readonly string[]): string[] {
 	return planned.filter((run) => docker.has(laneId(run)));
 }
 
-export function validationPartition(planned: readonly string[]): string[][] {
-	const groups = validationGroups(planned);
-	if (groups.length) return groups;
+export function withoutDocker(planned: readonly string[]): string[] {
 	const docker = new Set(dockerRuns(planned));
-	if (!docker.size) return [];
-	const rest = planned.filter((run) => !docker.has(run));
-	return [rest, [...docker]].filter((group) => group.length);
+	return planned.filter((run) => !docker.has(run));
 }
 
-export function hostedOnlyParts(groups: readonly string[][]): number[] {
-	return groups.flatMap((group, index) =>
-		"github" in relayRequest(dockerRuns(group).length > 0) ? [index] : [],
-	);
+function sameRuns(a: readonly string[], b: readonly string[]): boolean {
+	return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 }
 
-export function splitsValidation(
+export function scopeLanes(
 	planned: readonly string[],
-	groups: readonly string[][],
-	yields: boolean,
-	keeps: boolean,
-): boolean {
-	return (
-		groups.length > 0 && (dockerRuns(planned).length > 0 || (!yields && keeps))
-	);
+	env: NodeJS.ProcessEnv,
+): string[] {
+	switch (env.HOBO_CI_DOCKER) {
+		case "only": {
+			const docker = dockerRuns(planned);
+			const expected: unknown = JSON.parse(env.HOBO_CI_DOCKER_LANES || "[]");
+			if (
+				!docker.length ||
+				!Array.isArray(expected) ||
+				!sameRuns(docker, expected.map(String))
+			)
+				throw new Error("Validation plan changed between runners");
+			return docker;
+		}
+		case "exclude":
+			return withoutDocker(planned);
+		default:
+			return [...planned];
+	}
 }
 
 export function independentPricingGroups(groups: readonly string[][]): boolean {
@@ -283,7 +288,7 @@ export function validationPart(
 	if (!index && !env.HOBO_CI_GROUPS) return undefined;
 	if (!index || !/^(?:0|[1-9]\d*)$/u.test(index))
 		throw new Error("Missing validation group");
-	const groups = validationPartition(planned);
+	const groups = validationGroups(planned);
 	const group = groups[Number(index)];
 	if (
 		!group ||
@@ -385,13 +390,18 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const groups: string[][] = JSON.parse(process.env.HOBO_CI_GROUPS ?? "[]");
+	const docker: string[] = JSON.parse(process.env.HOBO_CI_DOCKER_LANES || "[]");
 	const dir = process.argv[2];
 	if (!dir || !groups.length) throw new Error("Missing validation groups");
+	const parts: [string, readonly string[]][] = [
+		...groups.map((group, index): [string, string[]] => [String(index), group]),
+		...(docker.length ? [["docker", docker] as [string, string[]]] : []),
+	];
 	const binding = receiptBinding();
 	let compatible = Boolean(binding);
 	const claimed: string[] = [];
 	const passed: string[] = [];
-	const results = groups.flatMap((group, index) => {
+	const results = parts.flatMap(([index, group]) => {
 		const receipt = JSON.parse(
 			readFileSync(join(dir, `part-${index}.json`), "utf8"),
 		);
@@ -413,5 +423,5 @@ if (
 		join(dir, "results-local.json"),
 		JSON.stringify(compatible ? results : []),
 	);
-	console.log(groups.flat().join(","));
+	console.log(parts.flatMap(([, group]) => group).join(","));
 }

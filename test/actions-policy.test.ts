@@ -14,7 +14,6 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
-	hostedPartsRunsOn,
 	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
@@ -177,8 +176,11 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	assert.equal(
 		gate,
 		[
-			"${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||",
+			"${{ needs.validate-retry.result == 'success' ||",
+			"(needs.validate-direct.result == 'success' &&",
+			"(needs.validate-direct.outputs.docker-lanes == '' || needs.validate-docker.result == 'success')) ||",
 			"(needs.validate.result == 'success' &&",
+			"(needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') &&",
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
@@ -449,6 +451,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					[
 						"cd-site.yml:relay-candidate",
 						"cd-site.yml:relay-publish",
+						"hobo-ci.yml:relay-validate-docker",
 						"release-hobo.yml:relay-release-publish",
 						"release-hobo.yml:relay-release-publish-cli",
 						"release-hobo.yml:relay-release-service-images",
@@ -521,7 +524,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${file === "hobo-ci.yml" && id === "validate-parts" ? hostedPartsRunsOn(relay) : gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);
