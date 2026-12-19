@@ -28,6 +28,8 @@ single-component app reports `artifactDigest`; a multi-component app reports
 so an artifact-gated transition fails closed. Outputs
 are constrained by `#FluxAppOutputs` (`data-models/app_resolver.cue`). The PACT
 is `contracts/provider-flux-apps.pact.json`; the fixtures replay it.
+The CUE checks in `test/support/cue-vet.ts` run the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fail when it is missing.
 
 Live lane (read-only, public API; skipped with a visible reason unless all are
 set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,
