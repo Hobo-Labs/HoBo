@@ -77,3 +77,7 @@ to a specific catalog change rather than to nondeterminism.
   including the two refusals that matter: a SQLite-class product never satisfies
   a PostgreSQL requirement, and stale evidence fails closed instead of ranking
   lower.
+
+## Ordering
+
+Selection ranks survivors by one key tuple, from evidence freshness in days to `definitionId`, through `compareSelectionCandidates` and `compareKeyTuples` from `@hobo/core/order`. Registry and rejection lists sort with `compareCodeUnits` instead of `localeCompare`.
