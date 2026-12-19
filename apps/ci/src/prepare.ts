@@ -169,6 +169,12 @@ export function showOwnerPage(options: {
 
 /** Open a URL with only the desktop environment needed by the platform opener. */
 export function openInBrowser(url: string): void {
+	const page = new URL(url);
+	if (page.protocol !== "https:" && page.protocol !== "http:")
+		throw new Error(
+			`Only web pages open in the browser, not ${page.protocol} URLs.`,
+		);
+	const address = page.href.slice(page.protocol.length + 2);
 	const command =
 		process.platform === "darwin"
 			? "open"
@@ -176,11 +182,15 @@ export function openInBrowser(url: string): void {
 				? "explorer"
 				: "xdg-open";
 	try {
-		const child = spawn(command, [url], {
-			stdio: "ignore",
-			detached: true,
-			env: browserEnvironment(process.env),
-		});
+		const child = spawn(
+			command,
+			[page.protocol === "https:" ? `https://${address}` : `http://${address}`],
+			{
+				stdio: "ignore",
+				detached: true,
+				env: browserEnvironment(process.env),
+			},
+		);
 		child.on("error", () => undefined);
 		child.unref();
 	} catch {

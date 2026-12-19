@@ -5,7 +5,7 @@ description: Check provider connection authorization and revocation state transi
 
 # Provider connection authorization and revocation
 
-**Properties:** Revocation is terminal: a revoked connection must not later resolve for token use. The checked creation and replay paths refuse names that would bind an existing ID or alias to a different connection.
+**Properties:** Revocation is terminal: a revoked connection must not later resolve for token use. The checked creation and replay paths refuse names that would bind an existing ID or alias to a different connection. Replay is monotonic: a line whose `seq` is not newer than the connection's is ignored, except a revocation, which always applies, and a health report can only lower a connection to `needs-reauth` or `expired`.
 
 **Why:** A connection presented as revoked can become usable again, or an ambiguous name can identify a different connection after replay.
 
@@ -30,7 +30,7 @@ The command runs the real-code checks, fast-check histories, the pinned TLA+ che
 
 ## Scope and evidence
 
-One connection and one authorized subject; create, authorization, reauthorization, rotation, revocation, late facts, and token resolution are modeled. TLC reaches five states. The generated real-code check runs 200 histories (seed 614447), mixing authorization, rotation, reauthentication, repeated revocation, and late creation, authorization, health, reauthentication, and rotation facts. It checks that revocation remains terminal and rejected commands emit no events. The projection ignores facts that would revive a revoked connection.
+One connection and one authorized subject; create, authorization, reauthorization, rotation, revocation, late facts, and token resolution are modeled. TLC reaches five states. The generated real-code check runs 200 histories (seed 614447), mixing authorization, rotation, reauthentication, repeated revocation, and late creation, authorization, health, reauthentication, and rotation facts. It checks that revocation remains terminal and rejected commands emit no events. The projection ignores facts that would revive a revoked connection. Two more fast-check properties (200 runs each, seed 1212) append redelivered copies of logged lines and require the fold to stay unchanged, and append a health report of every status and require it to leave the connection unchanged unless it reports `needs-reauth` or `expired`.
 
 `ConnectionAlias` explores 24 states and 36 generated states for one existing connection, one candidate creation, duplicate IDs, and three kinds of namespace collision. It checks that the old alias is not rebound and accepted names do not overlap. The chart merges name values and hides 12 same-label steps.
 
@@ -48,7 +48,7 @@ stateDiagram-v2
 
 The real-code suite checks the collision cases and 100 generated name sets, including unique creations that must remain accepted and rejection without appending an event. Four weakened models expose late reauthorization and the three namespace conflicts. Z3 proves an abstract map update preserves existing lookups and the new ID under the stated distinctness guards; without the guards it finds counterexamples. The proof is not a TypeScript refinement proof.
 
-Six scratch implementation mutations exercise revocation and the replay and creation name guards, then rerun the restored skill:
+Eight scratch implementation mutations exercise revocation, the stale-line and health-report guards, and the replay and creation name guards, then rerun the restored skill:
 
 ```sh
 node .agents/skills/verify-connection-lifecycle/mutations/full.mts

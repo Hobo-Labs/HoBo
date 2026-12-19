@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 import { createRivetAsyncKvClient } from "../src/rivet-kv-client.js";
+import {
+	actorFetch,
+	actorWorld,
+	KV_ACTOR_PACT,
+	pinKvRequestIds,
+} from "./support/pact-actor-world.js";
 
 describe("Rivet KV local request failures", () => {
 	it.each(["randomUUID", "createHash"] as const)(
@@ -19,7 +25,7 @@ describe("Rivet KV local request failures", () => {
 				},
 				fetch: async () => {
 					calls++;
-					return new Response();
+					throw new Error("a failed local primitive must not dispatch");
 				},
 			});
 			const spy = vi.spyOn(crypto, primitive).mockImplementation(() => {
@@ -39,6 +45,8 @@ describe("Rivet KV local request failures", () => {
 		},
 	);
 	it("returns unknown without disclosure if hashing the received bytes fails", async () => {
+		pinKvRequestIds();
+		const fetchFromPact = actorFetch(actorWorld(KV_ACTOR_PACT));
 		let hashes = 0;
 		let fetches = 0;
 		const phases: string[] = [];
@@ -51,9 +59,9 @@ describe("Rivet KV local request failures", () => {
 				phases.push(claim.phase);
 				return true;
 			},
-			fetch: async () => {
+			fetch: async (path, init) => {
 				fetches++;
-				return new Response("{}");
+				return await fetchFromPact(path, init);
 			},
 		});
 		const original = crypto.createHash;
@@ -130,7 +138,7 @@ describe("Rivet KV local request failures", () => {
 			verifyTransport: () => new Promise<boolean>(() => {}),
 			fetch: async () => {
 				dispatches++;
-				return new Response();
+				throw new Error("a request past its deadline must not dispatch");
 			},
 		});
 		const original = crypto.randomUUID;

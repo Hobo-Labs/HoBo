@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
+import { repoPath } from "@hobo/repo-root";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,8 +16,9 @@ import {
 } from "../src/index.js";
 
 const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 function request(id: string): YardGenerationQuotaRequest {

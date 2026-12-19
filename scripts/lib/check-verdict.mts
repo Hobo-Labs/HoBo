@@ -20,7 +20,8 @@ function submoduleEnvironment(): NodeJS.ProcessEnv {
 }
 
 function submoduleState(root: string, ids: Map<string, string>): string {
-	const listed = execFileSync("git", ["-C", root, "ls-files", "-s", "-z"], {
+	const listed = execFileSync("git", ["ls-files", "-s", "-z"], {
+		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 256 * 1024 * 1024,
 	});
@@ -33,14 +34,15 @@ function submoduleState(root: string, ids: Map<string, string>): string {
 		const at = path.join(root, submodule);
 		const env = submoduleEnvironment();
 		parts.push(
-			execFileSync("git", ["-C", at, "rev-parse", "HEAD"], {
+			execFileSync("git", ["rev-parse", "HEAD"], {
+				cwd: at,
 				encoding: "utf8",
 				env,
 			}),
 			execFileSync(
 				"git",
-				["-C", at, "status", "--porcelain=v1", "-z", "--untracked-files=no"],
-				{ encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 },
+				["status", "--porcelain=v1", "-z", "--untracked-files=no"],
+				{ cwd: at, encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 },
 			),
 		);
 		ids.delete(submodule);

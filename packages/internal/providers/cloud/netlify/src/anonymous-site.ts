@@ -402,18 +402,23 @@ export function createNetlifyAnonymousSiteDriver(
 			// package is responsible for, and the probe above is what proves the
 			// provider side.
 			await options.oneTimeActions.revoke(record.claimActionId);
-			if (options.authorityProbe !== undefined) {
-				const probe = await options.authorityProbe.canStillMutate({
-					siteId: record.siteId,
-					claimUrlRef: record.claimUrlRef,
-				});
-				if (probe.usable) {
-					throw new NetlifyProviderError(
-						"BOOTSTRAP_AUTHORITY_REMAINS",
-						`the pre-claim anonymous material can still mutate site ${record.siteId} after revocation`,
-						{ detail: { siteId: record.siteId } },
-					);
-				}
+			if (options.authorityProbe === undefined) {
+				throw new NetlifyProviderError(
+					"BOOTSTRAP_AUTHORITY_REMAINS",
+					`no AnonymousAuthorityProbe is configured, so the pre-claim anonymous material for site ${record.siteId} is not shown to have stopped working`,
+					{ detail: { siteId: record.siteId } },
+				);
+			}
+			const probe = await options.authorityProbe.canStillMutate({
+				siteId: record.siteId,
+				claimUrlRef: record.claimUrlRef,
+			});
+			if (probe.usable) {
+				throw new NetlifyProviderError(
+					"BOOTSTRAP_AUTHORITY_REMAINS",
+					`the pre-claim anonymous material can still mutate site ${record.siteId} after revocation`,
+					{ detail: { siteId: record.siteId } },
+				);
 			}
 			return {
 				record: { ...record, anonymousAuthorityRevoked: true },

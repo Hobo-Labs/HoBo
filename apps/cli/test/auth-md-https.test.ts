@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { cueBinary } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { createSelfHostedHttpsFixture } from "../../../packages/internal/identity/auth-md/test/https-fixture.js";
-import { cueBinary } from "../../../tools/stage-gate/test/helpers/cue-binary.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,

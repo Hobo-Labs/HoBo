@@ -22,7 +22,8 @@ test inputs.
   per provider (Azure, GCP, DigitalOcean, Hetzner, Kubernetes).
 - `test/pact-chaos-conformance.test.ts`: failure matrix driven from the
   connectivity pacts in
-  `packages/internal/providers/runtime/connectivity/contracts/pacts/`.
+  `packages/internal/providers/runtime/connectivity/contracts/pacts/`, found
+  through `repoPath` from [`@hobo/repo-root`](../repo-root).
 - `test/provider-cloudflare-iac-conformance.test.ts`: Cloudflare realized
   programs pass `@hobo/iac-pulumi` validation and backend conformance.
 - `test/railway-deployment-journal.test.ts`: Railway single-dispatch

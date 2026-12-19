@@ -26,8 +26,7 @@ function giteaPrInfo(body: JsonObject, what: string): PullRequestInfo {
 			`${what}: missing pull request number or html_url`,
 		);
 	}
-	const mergeCommitSha =
-		pick(body, "merged_commit_id") ?? pick(body, "merged_commit_sha");
+	const mergeCommitSha = pick(body, "merge_commit_sha");
 	return {
 		id,
 		url,
