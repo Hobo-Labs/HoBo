@@ -16,13 +16,23 @@
  * The rego-lite fallback is covered separately for its own two rules: the
  * `require:*` resource-tag check and the `*.admin` action guard.
  */
+import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type {
 	JsonObject,
 	JsonValue,
 	PolicyRequest,
 	UsageEvent,
 } from "@hobo/core";
-import { describe, expect, test } from "vitest";
+import fc from "fast-check";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
 	createOpaPolicyEngine,
 	defaultRegoLikeEval,
@@ -605,5 +615,101 @@ describe("the sample Rego module", () => {
 
 	test("it declares the hobo.authz package the default query path expects", () => {
 		expect(SAMPLE_HOBO_AUTHZ_REGO).toContain("package hobo.authz");
+	});
+});
+
+describe("the opa eval rung", () => {
+	const OPA = `#!/bin/sh
+printf '%s\\0' "$@" > "$(dirname "$0")/argv"
+printf '{"result":[{"expressions":[{"value":true}]}]}'
+`;
+	const VALUE_FLAGS = new Map([
+		["--format", "--format"],
+		["-f", "--format"],
+		["--data", "--data"],
+		["-d", "--data"],
+	]);
+	const SWITCHES = new Map([
+		["--stdin-input", "--stdin-input"],
+		["-I", "--stdin-input"],
+	]);
+
+	function parseOpaEval(argv: readonly string[]) {
+		const values = new Map<string, string[]>();
+		const switches = new Set<string>();
+		const positionals: string[] = [];
+		for (let index = 0; index < argv.length; index++) {
+			const argument = argv[index] ?? "";
+			if (argument === "--") {
+				positionals.push(...argv.slice(index + 1));
+				break;
+			}
+			if (!argument.startsWith("-") || argument === "-") {
+				positionals.push(argument);
+				continue;
+			}
+			const equals = argument.indexOf("=");
+			const written = equals < 0 ? argument : argument.slice(0, equals);
+			const toggle = SWITCHES.get(written);
+			if (toggle !== undefined && equals < 0) {
+				switches.add(toggle);
+				continue;
+			}
+			const name = VALUE_FLAGS.get(written);
+			if (name === undefined) throw new Error(`unknown flag: ${written}`);
+			const value = equals >= 0 ? argument.slice(equals + 1) : argv[++index];
+			if (value === undefined)
+				throw new Error(`flag needs an argument: ${name}`);
+			values.set(name, [...(values.get(name) ?? []), value]);
+		}
+		return { values, switches, positionals };
+	}
+
+	const text = fc
+		.oneof(
+			fc.string(),
+			fc.string().map((value) => `-${value}`),
+			fc.string().map((value) => `--${value}`),
+		)
+		.filter((value) => !value.includes("\0"));
+
+	let directory: string;
+	let opaBin: string;
+	beforeAll(() => {
+		directory = mkdtempSync(join(tmpdir(), "hobo-opa-argv-"));
+		opaBin = join(directory, "opa");
+		writeFileSync(opaBin, OPA);
+		chmodSync(opaBin, 0o755);
+	});
+	afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+	test("it hands opa the module path and the query as one value each", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				text.filter((value) => value !== ""),
+				text,
+				async (regoModulePath, regoPackage) => {
+					const decision = await createOpaPolicyEngine({
+						regoModulePath,
+						regoPackage,
+						opaBin,
+						fallback: () => {
+							throw new Error("the opa eval rung was skipped");
+						},
+					}).evaluate(request());
+					expect(decision.effect).toBe("allow");
+					const parsed = parseOpaEval(
+						readFileSync(join(directory, "argv"), "utf8")
+							.split("\0")
+							.slice(0, -1),
+					);
+					expect(parsed.positionals).toEqual(["eval", `${regoPackage}.allow`]);
+					expect(parsed.values.get("--data")).toEqual([regoModulePath]);
+					expect(parsed.values.get("--format")).toEqual(["json"]);
+					expect([...parsed.switches]).toEqual(["--stdin-input"]);
+				},
+			),
+			{ numRuns: 50 },
+		);
 	});
 });
