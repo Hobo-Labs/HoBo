@@ -19,9 +19,13 @@ export const APPLE_CONTAINER_RUNTIME: MicroVmRuntime = {
 };
 
 function present(binary: string): boolean {
-	const found = spawnSync("sh", ["-c", 'command -v "$1"', "sh", binary], {
-		stdio: "ignore",
-	});
+	const found = spawnSync(
+		"sh",
+		["-c", "--", 'command -v -- "$1"', "sh", binary],
+		{
+			stdio: "ignore",
+		},
+	);
 	return found.status === 0;
 }
 

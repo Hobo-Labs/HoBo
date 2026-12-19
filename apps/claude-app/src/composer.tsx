@@ -2,6 +2,7 @@ import type { composeDashboard } from "@hobo/ui-widgets";
 import { useEffect, useRef, useState } from "react";
 import {
 	type ComposeOutcome,
+	type ComposeTools,
 	MAX_REQUEST_RUNES,
 	requestDashboard,
 	type Sampler,
@@ -28,12 +29,12 @@ function failureNote(code: string): string {
 export function Composer({
 	sample,
 	library,
-	servedTools,
+	tools,
 	onComposed,
 }: Readonly<{
 	sample: Sampler;
 	library: WidgetLibrary;
-	servedTools: readonly string[];
+	tools: ComposeTools;
 	onComposed: (request: string, program: string) => void;
 }>) {
 	const [request, setRequest] = useState("");
@@ -67,7 +68,7 @@ export function Composer({
 		control.current = ctl;
 		setBusy(true);
 		setNote("Thinking...");
-		void requestDashboard(sample, library, asked, servedTools, {
+		void requestDashboard(sample, library, asked, tools, {
 			signal: ctl.signal,
 			onText: () => setNote("Laying out widgets..."),
 			onRepair: () => setNote("Correcting the layout..."),
