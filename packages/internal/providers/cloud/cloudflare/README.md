@@ -274,6 +274,13 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   pact (manifest publish + hello-bindle realize)
 - `contracts/provider-cloudflare-realize-emission.pact.json` —
   RealizeEmissionBoundary pact (ResourcePlan → IacProgram)
+- `contracts/provider-cloudflare-cloud-native-host.pact.json` — hand-authored
+  consumer expectations for the API token verify call the cloud-native host
+  makes on `ensure` (active, disabled, expired and refused tokens), written
+  from Cloudflare's documented `GET /user/tokens/verify`.
+  `test/cloud-native-host.test.ts` drives the provider through
+  `pactBackedTransport` and requires every request to match a recorded
+  interaction. No provider has verified this pact.
 
 ## Validation
 
