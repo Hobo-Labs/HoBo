@@ -8,6 +8,8 @@ Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
 Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation.
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting Examples
 
 GitHub Pages serves the picker, browser runtimes and GitHub App callback. The

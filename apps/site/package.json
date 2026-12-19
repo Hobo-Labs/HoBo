@@ -45,7 +45,7 @@
 		"@hobo/contracts": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/sdk": "workspace:*",
-        "@hobo/secrets-infisical": "workspace:*",
+		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*",
 		"@hobo/ci-runner-catalog": "workspace:*",
 		"@hobo/runtime-browser": "workspace:*",
@@ -54,15 +54,18 @@
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
+		"@hobo/cloud-lakebed": "workspace:*",
+		"@hobo/cloud-netlify": "workspace:*",
+		"@hobo/cloud-webernetes": "workspace:*",
 		"@hobo/example-try-site": "workspace:*",
 		"@noble/hashes": "2.4.0",
+		"@sqlite.org/sqlite-wasm": "3.54.1-build1",
+		"esbuild": "0.28.2",
+		"fflate": "0.8.3",
 		"rehype-autolink-headings": "^7.1.0",
 		"rehype-slug": "^6.0.0",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.0",
-		"esbuild": "0.28.2",
-		"fflate": "0.8.3",
-		"@sqlite.org/sqlite-wasm": "3.54.1-build1",
-		"unkernel": "0.3.0-261211-8c60aa6"
+		"unkernel": "0.3.0-261211-8c60aa6",
+		"vite": "^8.4.0"
 	}
 }
