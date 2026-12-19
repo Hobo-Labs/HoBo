@@ -8,7 +8,6 @@ import {
 import {
 	accountOwnsJob,
 	type CiObserver,
-	type Lease,
 	type SequencedCiEvent,
 } from "@hobo/ci-core";
 import {
@@ -61,6 +60,7 @@ import {
 	relayMemberRecords,
 } from "./hosted-control.js";
 import type { HostedRelay } from "./hosted-relay.js";
+import { compareLeasesNewestFirst } from "./lease-order.js";
 import { CURSOR_START, type CursorCodec } from "./relay-mcp-cursor.js";
 import {
 	eventView,
@@ -507,14 +507,6 @@ async function waitForEvents(
 	}
 }
 
-/** Newest first: a lease's creation time, then its id for a stable order. */
-function newestFirst(
-	a: Pick<Lease, "createdAt" | "id">,
-	b: Pick<Lease, "createdAt" | "id">,
-): number {
-	return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
-}
-
 async function leaseDetail(
 	services: RelayMcpServices,
 	accountId: string,
@@ -636,7 +628,7 @@ export function createRelayMcpServer(services: RelayMcpServices): McpServer {
 							(input.runId === undefined || lease.runId === input.runId) &&
 							(input.activeOnly !== true || lease.active),
 					)
-					.sort(newestFirst);
+					.sort(compareLeasesNewestFirst);
 				return result(
 					RelayMcpLeasesSchema,
 					create(RelayMcpLeasesSchema, {
@@ -980,7 +972,7 @@ export function createRelayMcpServer(services: RelayMcpServices): McpServer {
 		(uri, extra) =>
 			asResource(services, extra, async (caller) => {
 				const found = (await store.accountLeases(caller.accountId)).sort(
-					newestFirst,
+					compareLeasesNewestFirst,
 				);
 				return resource(
 					uri,

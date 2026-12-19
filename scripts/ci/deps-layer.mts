@@ -148,7 +148,7 @@ async function linkPayload(): Promise<void> {
 }
 
 async function expectedKey(): Promise<string> {
-	const injected = process.env.HOBO_CI_DEPS_EXPECTED_KEY;
+	const injected = process.env.HOBO_CI_DEPS_EXPECTED_DIGEST;
 	if (injected) return injected;
 	const platform = `linux/${process.arch === "x64" ? "amd64" : process.arch}`;
 	const { depsKeyForRoot } = await import("../lib/deps-key.mts");

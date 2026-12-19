@@ -303,3 +303,7 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   incumbents/challengers and out-of-range weights or TTLs unrepresentable at
   compile time and verified via `await Effect.runPromise(story())` plus executable
   `@alchemy.run/domain/Story` BDD scenarios.
+
+## Ordering
+
+Capability offerings sort by Yard, product, connectivity and provider as one key tuple, using UTF-16 code-unit order.
