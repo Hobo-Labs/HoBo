@@ -38,12 +38,14 @@ export function checkPrScope(
 			.split("\0")
 			.filter(Boolean);
 	}
+	let resolution: string[] = [];
 	if (staged) {
 		let stagedPaths = pathsFrom();
 		for (const parent of parents) {
 			const relativeToParent = new Set(pathsFrom(parent));
 			stagedPaths = stagedPaths.filter((path) => relativeToParent.has(path));
 		}
+		resolution = stagedPaths;
 		diffs.push({ scope: "Staged", from: "HEAD", paths: stagedPaths });
 	}
 	if (base !== undefined) {
@@ -133,8 +135,13 @@ export function checkPrScope(
 	for (const { scope, from, paths } of diffs) {
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
-		if (packages.size > 1 && scope === "PR" && !staged && base !== undefined) {
+		const folding = !staged || parents.length > 0;
+		if (packages.size > 1 && scope === "PR" && folding && base !== undefined) {
 			const layers = foldedLayers("HEAD", [base]);
+			for (const parent of parents)
+				if (!isAncestor(parent, [base, "HEAD"]))
+					layers.push(...foldedLayers(parent, [base, "HEAD"]));
+			for (const path of resolution) layers[0]?.paths.add(path);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,
