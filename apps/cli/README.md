@@ -505,6 +505,9 @@ Local deployment operations use an OS-released SQLite lock, so an interrupted
 or killed CLI cannot leave a permanent lock that blocks subsequent launches.
 An application probe returning a server error rejects deployment and closes
 the worker before a receipt or control token is persisted.
+`up` hands the worker its control token on an inherited pipe (file descriptor
+3), written once and closed by both sides; the token is never in the worker's
+environment, so nothing the worker starts inherits it.
 Auth.md credential lifecycle operations serialize local reads, remote key
 changes, and persistence under the same kind of lock; simultaneous rotations or
 deployment associations cannot overwrite newer credential state.
@@ -518,6 +521,11 @@ refusals; help alone does not establish deployment readiness.
 `test/agent-plugin-bundle.test.ts` imports `scripts/agent/check-plugin.ts`, so
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
+
+Tests reach repository files outside this package through `repoPath` and
+`repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
+run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
+fails with the remedy when it is missing.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
@@ -1743,8 +1751,18 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
-| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+| `monitoring-releases` | Every deployment record: the Yard deployment from the event log, the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row) and up to 200 CD promotions from the HoBo home journal, oldest first. A live deployment is `healthy`. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions, and a rejected, rolled-back or blocked Yard deployment. |
+
+Monitoring, `hobo inspect`, `hobo inspect graph` and `hobo drift` read one
+set of deployment records (`src/deployment-records.ts`): the Yard event log,
+the local `hobo up` receipt and the CD promotions. Each reports the live
+records as `data.live` (inspect, graph and drift) or as `healthy` rows, so
+they agree on what is running. Inspect and graph also list every record in
+`data.deployments`, and a source they could not read in `data.unreadable`.
+`test/deployment-records.property.test.ts` drives `hobo up`, a Yard deploy,
+CD promotions and `hobo down` in random order and checks the views agree
+after each step.
 
 A journal that cannot be opened makes the read fail. It never answers as
 an empty page. Other tools are not served, so register this server beside

@@ -848,10 +848,12 @@ admission predicates and does not prove the implementations or providers.
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:
 
-- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
+- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart|stop)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state. A power call answers with Hostinger's action resource; the runner's `actionId` is that action's `id` and its `state` is the action state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
 - `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
+
+`test/runners.test.ts` drives the Hostinger runner through `pactBackedTransport` over the hand-authored `contracts/pacts/hostinger-vps-runner.pact.json` (consumer `HoboIacAlchemyRunners`, provider `HostingerVpsApi`), written from Hostinger's VPS API reference for the start and stop routes, their `ActionResource` answer and the documented error body. No provider has verified this pact. Every world ends with no unmatched call and no fidelity violation, and a start sent with a bearer the pact does not record is reported as a header mismatch. The Agent37 tests inject an in-process sandbox client rather than an HTTP transport.
 
 ## Environments, Integrations & Test Harness
 
@@ -878,6 +880,11 @@ import this adapter.
 Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
 
 `AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+`SessionRevocationPolicy` ends a revoked session at the issuer through
+`BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it
+(`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
+refusal or `{ revoked: false }` fails the run, which retries with exponential
+backoff from one second and then falls to the platform's redelivery.
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
@@ -893,6 +900,11 @@ identical command ID returns the original events. Changing the input under
 that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
 `createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
 operations fail with `VaultError`.
+
+SQLite tails compare event and entry positions as sequences, and CD stage soak
+times compare as instants. Station runner candidates are ordered by role,
+utilization, cost, priority and then pool ID in UTF-16 code units, never by
+locale.
 
 ## Yard preview tests
 
