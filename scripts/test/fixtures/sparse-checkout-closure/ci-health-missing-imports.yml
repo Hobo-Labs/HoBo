@@ -1,0 +1,50 @@
+name: Sparse checkout closure negative control
+
+on: workflow_dispatch
+
+jobs:
+  merge-flow-without-imports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/merge-flow-metrics.mts
+            scripts/ci/ci-health.mts
+      - run: node scripts/ci/merge-flow-metrics.mts
+
+  gate-cone-without-kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            scripts
+      - run: node --no-warnings scripts/ci/validation-pool.mts "$RUNNER_TEMP/hobo-lanes"
+
+  prewarm-without-dynamic-imports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            ${{ runner.environment == 'github-hosted' && '/*' || '' }}
+            /*
+            !/scripts/release/
+      - run: node scripts/ci/pnpm-install.mts
+
+  covered-merge-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/merge-flow-metrics.mts
+            scripts/ci/ci-health.mts
+            scripts/ci/data-models/merge_flow.cue
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/
+      - run: node scripts/ci/merge-flow-metrics.mts

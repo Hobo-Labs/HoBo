@@ -294,6 +294,11 @@ stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
 claimed.
 
+Tests that read files outside this package, such as the provider pricing
+scorecard and the dispatcher and CI sandbox sources, find them through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
+
 ## Architecture boundaries
 
 Parse, don't validate starts at `parseJson` and `parseQuoteScenario`: untrusted
@@ -539,3 +544,7 @@ amount and currency; a repeat that differs refuses the sync with
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
+
+## Ordering
+
+Commitment buckets compare action times as instants, and target names sort by UTF-16 code units from `@hobo/core/order`.

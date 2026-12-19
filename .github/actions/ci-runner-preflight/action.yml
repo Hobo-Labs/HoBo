@@ -18,6 +18,12 @@ inputs:
       that use it.
     required: false
     default: ""
+outputs:
+  gates-nothing:
+    description: >-
+      `true` when the run's merge group left the queue or was rebuilt, so the
+      run gates nothing; the job then skips its remaining steps and succeeds.
+    value: ${{ steps.live.outputs.gates-nothing }}
 runs:
   using: composite
   steps:
@@ -86,12 +92,14 @@ runs:
           bash "${GITHUB_ACTION_PATH}/../install-sjq/install-pinned-sjq.sh"
         echo "$dest" >> "$GITHUB_PATH"
     - name: Stop when the merge group left the queue
+      id: live
       if: github.event_name == 'merge_group'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/merge-group-live.sh"
     - name: Scope the job's mise tools
+      if: steps.live.outputs.gates-nothing != 'true'
       shell: bash
       env:
         HOBO_CI_JOB_TOOLS: ${{ inputs.tools }}
@@ -103,7 +111,7 @@ runs:
           echo "MISE_NOT_FOUND_AUTO_INSTALL=false" >> "$GITHUB_ENV"
         fi
     - shell: bash
-      if: inputs.install-toolchain == 'true'
+      if: inputs.install-toolchain == 'true' && steps.live.outputs.gates-nothing != 'true'
       env:
         MISE_GITHUB_TOKEN: ${{ github.token }}
       run: |
@@ -126,6 +134,7 @@ runs:
           done
         fi
     - shell: bash
+      if: steps.live.outputs.gates-nothing != 'true'
       run: |
         set -euo pipefail
         export MISE_EXPERIMENTAL=1
