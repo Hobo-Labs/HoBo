@@ -176,3 +176,7 @@ load-bearing.
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

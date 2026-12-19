@@ -88,6 +88,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -154,7 +155,7 @@ export const HETZNER_RESOLVED_PRODUCT_IDS: readonly string[] = Object.freeze(
 		HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 		HETZNER_STORAGE_BOX_PRODUCT_ID,
 		HETZNER_VOLUME_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -262,10 +263,6 @@ export function redactHetznerText(text: string, limit = 400): string {
 // ---------------------------------------------------------------------------
 // Small shared parsers
 // ---------------------------------------------------------------------------
-
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function optionalString(record: JsonObject, key: string): string | undefined {
 	const value = Object.hasOwn(record, key) ? record[key] : undefined;
@@ -1865,7 +1862,7 @@ export function hetznerResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }
