@@ -575,6 +575,13 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
+control port, the CD listener, fleet pairing and the GitHub App callback)
+answers through `guardLoopbackRequests` from `@hobo/core/loopback`. A request
+whose `Host` is not a loopback name on the listener's port gets 421, and a
+foreign `Origin` gets 403. The GitHub App callback also accepts its tunnel's
+public origin.
+
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
 local loop. Omit the profile to use the base shell. This opt-in requires
