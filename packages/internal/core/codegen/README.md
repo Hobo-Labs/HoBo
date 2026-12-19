@@ -4,7 +4,8 @@ This private workspace owns application code generation, TypeScript project
 discovery, trainable discovery, generated declarations and safe output updates.
 It also owns the project_codegen Protobuf and CUE contracts. Its inputs are
 project files and an optional engine. It has no dependency on a CLI process,
-a command parser or a deployment provider.
+a command parser or a deployment provider. Its schema contract test runs the
+pinned cue from `cueBinary()` in `@hobo/repo-root`.
 
 Use `runCodegen({ projectRoot, check: false })` to write generated artifacts.
 With `check: true`, the same engine compares the current tree with its expected
