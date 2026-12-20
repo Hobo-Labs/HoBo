@@ -420,9 +420,8 @@ a match and installs through `scripts/ci/pnpm-install.mts` on a miss, and
 `mode: release` links, requires a match and otherwise runs `pnpm install`.
 `actions:lint` (`deps-layer-steps`) refuses an inline `deps-layer.mts link` step
 outside the jobs `scripts/ci/attested-jobs.json` describes, which a signed local
-run executes step by step (the `hobo-ci.yml` lanes run the `lane-bucket.yml` job
-inline for that reason), and `main_workspace_tests` and `main_build_cache` in
-`hobo-ci.yml`, which interleave those steps with cache restores and GHCR recovery.
+run executes step by step. Every `hobo-ci.yml` job that needs the layer links it
+through `.github/actions/deps-layer`.
 `prepareJobDirectory` pre-creates and chowns the job root, `HoBo`, and `HoBo/HoBo`
 to uid/gid 1000. A once-per-image-id probe checks payload readability and runner
 writability before selection. Failure logs `hobo_ci_deps_image_fallback` with
