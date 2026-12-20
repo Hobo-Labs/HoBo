@@ -1121,7 +1121,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
 
 ### Allocation consistency
 
@@ -1160,3 +1160,7 @@ claims and retry admission. The model assumes a partition of previous outcomes,
 atomic control-record claims, distinct keys and verified run identities.
 The scheduler tests exercise real failed, active, uncertain and successful
 leases through the SQLite store.
+
+## Shared test fixtures
+
+The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.

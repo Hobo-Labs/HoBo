@@ -1,0 +1,1195 @@
+{
+	"consumer": {
+		"name": "HoboVercelComponentResolver"
+	},
+	"provider": {
+		"name": "VercelDeploymentComponentsApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": {
+			"description": "Hand-authored consumer expectations for the reads and schedule transitions the deployment-owned component resolver (queues, schedules, crons) makes against an existing Vercel deployment: project by name and id, deployment, function builds, team plan, production domains and aliases, environment variable metadata, and the schedules API. Each response follows the shape Vercel documents; ids, tokens and timestamps are synthetic. No provider has verified this pact.",
+			"allowedHosts": [
+				"api.vercel.com",
+				"vercel-schedules.com"
+			],
+			"sources": [
+				"https://vercel.com/docs/rest-api/reference/endpoints/projects/find-a-project-by-id-or-name",
+				"https://vercel.com/docs/rest-api/reference/endpoints/projects/retrieve-project-domains-by-project-by-id-or-name",
+				"https://vercel.com/docs/rest-api/reference/endpoints/projects/retrieve-the-environment-variables-of-a-project-by-id-or-name",
+				"https://vercel.com/docs/rest-api/reference/endpoints/deployments/get-a-deployment-by-id-or-url",
+				"https://vercel.com/docs/rest-api/reference/endpoints/deployments/list-deployment-builds",
+				"https://vercel.com/docs/rest-api/reference/endpoints/aliases/get-an-alias",
+				"https://vercel.com/docs/rest-api/reference/endpoints/teams/get-a-team",
+				"https://vercel.com/docs/schedules/http-api"
+			]
+		}
+	},
+	"interactions": [
+		{
+			"description": "read the component project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"rootDirectory": "apps/relay",
+					"framework": null
+				}
+			}
+		},
+		{
+			"description": "read a project of the same name owned by another team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_wrong",
+					"rootDirectory": "apps/relay",
+					"framework": null
+				}
+			}
+		},
+		{
+			"description": "read the component project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"rootDirectory": "apps/relay",
+					"framework": null
+				}
+			}
+		},
+		{
+			"description": "read the component project with dpl_123 promoted to production",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"rootDirectory": "apps/relay",
+					"framework": null,
+					"targets": {
+						"production": {
+							"id": "dpl_123",
+							"readyState": "READY",
+							"readySubstate": "PROMOTED"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read the component project whose preview branch alias holds dpl_123",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"rootDirectory": "apps/relay",
+					"framework": null,
+					"alias": [
+						{
+							"domain": "hobo-ci-git-hobo-preview.vercel.app",
+							"gitBranch": "hobo-preview",
+							"environment": "preview",
+							"redirect": null,
+							"deployment": {
+								"id": "dpl_123"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read the component project whose preview branch alias holds another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"rootDirectory": "apps/relay",
+					"framework": null,
+					"alias": [
+						{
+							"domain": "hobo-ci-git-hobo-preview.vercel.app",
+							"gitBranch": "hobo-preview",
+							"environment": "preview",
+							"redirect": null,
+							"deployment": {
+								"id": "dpl_foreign"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read the production component deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_123",
+					"name": "hobo-ci",
+					"url": "hobo-ci-123.vercel.app",
+					"projectId": "prj_123",
+					"team": {
+						"id": "team_123",
+						"name": "HoBo",
+						"slug": "hobo"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"meta": {
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubCommitRef": "hobo-preview",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the preview component deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_123",
+					"name": "hobo-ci",
+					"url": "hobo-ci-123.vercel.app",
+					"projectId": "prj_123",
+					"team": {
+						"id": "team_123",
+						"name": "HoBo",
+						"slug": "hobo"
+					},
+					"target": null,
+					"readyState": "READY",
+					"meta": {
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubCommitRef": "hobo-preview",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "read a component deployment built from another revision",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_123",
+					"name": "hobo-ci",
+					"url": "hobo-ci-123.vercel.app",
+					"projectId": "prj_123",
+					"team": {
+						"id": "team_123",
+						"name": "HoBo",
+						"slug": "hobo"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"meta": {
+						"githubCommitSha": "ffffffffffffffffffffffffffffffffffffffff",
+						"githubCommitRef": "hobo-preview",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "read a component deployment that is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "deployment not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "list the component deployment's function builds",
+			"request": {
+				"method": "GET",
+				"path": "/v11/deployments/dpl_123/builds?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"builds": [
+						{
+							"id": "bld_apiqueuets",
+							"deploymentId": "dpl_123",
+							"entrypoint": "api/queue.ts",
+							"readyState": "READY",
+							"output": [
+								{
+									"type": "lambda",
+									"path": "api/queue"
+								}
+							]
+						},
+						{
+							"id": "bld_apicdjs",
+							"deploymentId": "dpl_123",
+							"entrypoint": "api/cd.js",
+							"readyState": "READY",
+							"output": [
+								{
+									"type": "lambda",
+									"path": "api/cd"
+								}
+							]
+						},
+						{
+							"id": "bld_apicdtickjs",
+							"deploymentId": "dpl_123",
+							"entrypoint": "api/cd-tick.js",
+							"readyState": "READY",
+							"output": [
+								{
+									"type": "lambda",
+									"path": "api/cd-tick"
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list a component deployment without function builds",
+			"request": {
+				"method": "GET",
+				"path": "/v11/deployments/dpl_123/builds?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"builds": []
+				}
+			}
+		},
+		{
+			"description": "read the team on the pro plan",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo",
+					"name": "HoBo",
+					"billing": {
+						"plan": "pro"
+					}
+				}
+			}
+		},
+		{
+			"description": "read the team on the hobby plan",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo",
+					"name": "HoBo",
+					"billing": {
+						"plan": "hobby"
+					}
+				}
+			}
+		},
+		{
+			"description": "list the component project's verified production domains",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123/domains?teamId=team_123&production=true&redirects=false&verified=true&limit=100",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"domains": [
+						{
+							"name": "hobo-ci.example.com",
+							"apexName": "example.com",
+							"projectId": "prj_123",
+							"redirect": null,
+							"verified": true
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "read the production domain alias holding dpl_123",
+			"request": {
+				"method": "GET",
+				"path": "/v4/aliases/hobo-ci.example.com?teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"alias": "hobo-ci.example.com",
+					"uid": "alias_hobo_ci",
+					"projectId": "prj_123",
+					"deploymentId": "dpl_123",
+					"createdAt": 1734000000000,
+					"redirect": null
+				}
+			}
+		},
+		{
+			"description": "read the production domain alias holding another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v4/aliases/hobo-ci.example.com?teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"alias": "hobo-ci.example.com",
+					"uid": "alias_hobo_ci",
+					"projectId": "prj_123",
+					"deploymentId": "dpl_other",
+					"createdAt": 1734000000000,
+					"redirect": null
+				}
+			}
+		},
+		{
+			"description": "list production environment variable metadata holding a sensitive CRON_SECRET",
+			"request": {
+				"method": "GET",
+				"path": "/v10/projects/prj_123/env?teamId=team_123&decrypt=false&target=production",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"envs": [
+						{
+							"id": "env_cron",
+							"key": "CRON_SECRET",
+							"type": "sensitive",
+							"target": [
+								"production"
+							],
+							"createdAt": 1734000000000,
+							"updatedAt": 1734000000000
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list production environment variable metadata without CRON_SECRET",
+			"request": {
+				"method": "GET",
+				"path": "/v10/projects/prj_123/env?teamId=team_123&decrypt=false&target=production",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"envs": []
+				}
+			}
+		},
+		{
+			"description": "read the inactive production queue schedule repair",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the active production queue schedule repair",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read a production queue schedule that was never deployed",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "schedule not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "read a production queue schedule declared with another cron",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "0 0 * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read a production queue schedule declared with another jitter",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 10,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read an active production queue schedule that leaves jitter to its default",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the inactive preview branch queue schedule repair",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the active preview branch queue schedule repair",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/repair?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "enable the preview branch queue schedule repair",
+			"request": {
+				"method": "POST",
+				"path": "/v1/schedules/repair/enable?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "disable the preview branch queue schedule repair",
+			"request": {
+				"method": "POST",
+				"path": "/v1/schedules/repair/disable?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "repair",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "*/15 * * * *"
+					},
+					"target": {
+						"type": "queue",
+						"topic": "hobo-ci"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the inactive production function schedule hobo-cd-tick",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/hobo-cd-tick?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the active production function schedule hobo-cd-tick",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/hobo-cd-tick?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "enable the production function schedule hobo-cd-tick",
+			"request": {
+				"method": "POST",
+				"path": "/v1/schedules/hobo-cd-tick/enable?namespace=default&teamId=team_123&projectId=prj_123",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the inactive preview branch function schedule hobo-cd-tick",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/hobo-cd-tick?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "read the active preview branch function schedule hobo-cd-tick",
+			"request": {
+				"method": "GET",
+				"path": "/v1/schedules/hobo-cd-tick?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "enable the preview branch function schedule hobo-cd-tick",
+			"request": {
+				"method": "POST",
+				"path": "/v1/schedules/hobo-cd-tick/enable?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "active",
+					"updatedAt": 123
+				}
+			}
+		},
+		{
+			"description": "disable the preview branch function schedule hobo-cd-tick",
+			"request": {
+				"method": "POST",
+				"path": "/v1/schedules/hobo-cd-tick/disable?namespace=default&teamId=team_123&projectId=prj_123&branch=hobo-preview",
+				"headers": {
+					"authorization": "Bearer vercel-token",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ownerId": "team_123",
+					"projectId": "prj_123",
+					"name": "hobo-cd-tick",
+					"namespace": "default",
+					"source": "static",
+					"timezone": "UTC",
+					"jitter": 1,
+					"expression": {
+						"type": "cron",
+						"cron": "* * * * *"
+					},
+					"target": {
+						"type": "function",
+						"function": "api/cd-tick"
+					},
+					"state": "inactive",
+					"updatedAt": 123
+				}
+			}
+		}
+	]
+}

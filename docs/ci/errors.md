@@ -452,7 +452,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again.
+- Verify the selected store and existing App before retrying setup.
 
 ### HOBO_CI_APP_HANDOFF_FAILED
 
@@ -518,7 +518,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again: HoBo gives you a new link.
+- Check the existing GitHub App and saved credentials before starting another registration.
 
 ### HOBO_CI_APP_TIMEOUT
 
@@ -559,7 +559,7 @@ Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts`.
 Messages:
 
 ```text
-The CI account token file could not be read. Check the path given by --token-file or HOBO_CI_ACCOUNT_TOKEN_FILE, or pass --token-file - and paste the token on standard input.
+The CI account token file could not be read. Check the path given by --token-file, or pass --token-file - and paste the token on standard input.
 ```
 
 ```text

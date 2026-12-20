@@ -5,14 +5,14 @@ import {
 	quoteTargetPricing,
 	targetPricingModel,
 } from "@hobo/economics-pricing";
-import { Pool } from "pg";
-import { describe, expect, it } from "vitest";
 import {
 	makeScenario,
 	perUnitCharge,
 	usage,
 	workload,
-} from "../../pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import { Pool } from "pg";
+import { describe, expect, it } from "vitest";
 import {
 	admitIacTarget,
 	BudgetLedgerSnapshotSchema,

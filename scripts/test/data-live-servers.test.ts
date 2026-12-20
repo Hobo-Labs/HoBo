@@ -584,6 +584,7 @@ describe("the workflow lane and the script agree", () => {
 		"scripts/test/fixtures/legacy-hobo-fabric.yml",
 		"utf8",
 	);
+	const validation = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 	const lane = readFileSync("scripts/ci/lanes/data-live.sh", "utf8");
 	const scope = readFileSync("scripts/ci/lanes/data-live.scope.sh", "utf8");
 	const definition = JSON.parse(
@@ -596,16 +597,13 @@ describe("the workflow lane and the script agree", () => {
 		privileged: unknown;
 		needs: { install: boolean; docker: boolean };
 	};
-	const jobBlock = (id: string) => {
-		const start = workflow.indexOf(`\n  ${id}:\n`);
+	const jobBlock = (id: string, text = workflow) => {
+		const start = text.indexOf(`\n  ${id}:\n`);
 		assert.ok(start > -1, `missing job ${id}`);
-		const rest = workflow.slice(start + 1);
+		const rest = text.slice(start + 1);
 		const next = rest.slice(1).search(/\n {2}[A-Za-z0-9_-]+:\n/u);
 		return next < 0 ? rest : rest.slice(0, next + 1);
 	};
-	const bucketJob = jobBlock(
-		definition.privileged ? "lanes-privileged" : "lanes",
-	);
 	const jobMinutes = definition.timeout_minutes;
 	const scopeStatus = (event: string) =>
 		spawnSync("bash", ["scripts/ci/lanes/data-live.scope.sh"], {
@@ -630,15 +628,16 @@ describe("the workflow lane and the script agree", () => {
 		assert.ok(STALE_AFTER_MS > SERVER_LIFETIME_SECONDS * 1000);
 	});
 
-	it("runs on its bucket's relay runner, which a Docker lane asks to be GitHub-hosted", () => {
-		assert.match(
-			bucketJob,
-			/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
-		);
+	it("runs on the validation relay runner, which a Docker lane asks to be GitHub-hosted", () => {
+		assert.equal(definition.privileged, null);
 		assert.ok(
-			readFileSync(".github/workflows/lane-bucket.yml", "utf8").includes(
-				"runs-on: ${{ needs.relay-lane.outputs.runner }}",
+			jobBlock("validate", validation).includes(
+				"runs-on: ${{ needs.relay-validate.outputs.runner }}",
 			),
+		);
+		assert.match(
+			jobBlock("relay-validate", validation),
+			/^ {6}github: ubuntu-latest$/mu,
 		);
 		assert.equal(definition.needs.docker, true);
 		assert.deepEqual(relayRequest(definition.needs.docker), {
