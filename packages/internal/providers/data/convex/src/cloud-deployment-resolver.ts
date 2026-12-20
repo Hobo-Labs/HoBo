@@ -45,6 +45,7 @@ import {
 export const CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID = "convex.cloud-deployment/v1";
 // public-contract: the documented Management API origin; callers cannot redirect credentials.
 export const CONVEX_MANAGEMENT_API_ORIGIN = "https://api.convex.dev";
+export const CONVEX_TEAM_ACCESS_TOKEN_ENTRY = "CONVEX_TEAM_ACCESS_TOKEN";
 
 const PROVIDER_ID = "convex";
 const SCOPE_ID = /^[0-9]{1,20}$/u;
@@ -150,7 +151,7 @@ export function createConvexResolvers(
 		if (!/^[!-~]{1,8192}$/u.test(token))
 			throw new ResolverError(
 				"RESOLVER_CREDENTIAL_MISSING",
-				"Convex team access token is missing or invalid",
+				`Convex Management API needs a team access token from the owner store entry owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}; it is missing or invalid, and a deploy key cannot call the Management API`,
 				CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 			);
 		const transport = guardTransport(supplied, {
@@ -183,7 +184,7 @@ export function createConvexResolvers(
 				reject(
 					`Convex Management API returned HTTP ${response.status}`,
 					response.status === 401 || response.status === 403
-						? "re-issue the team access token in the Yard broker"
+						? `re-issue the team access token and store it as owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}`
 						: "retry the reconcile; reads are side-effect free",
 				);
 			try {
