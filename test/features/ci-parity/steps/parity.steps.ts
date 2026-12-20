@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
 import {
 	type MachineCandidate,
 	NO_ROUTE_FACTS,
 	type RelayJobAnswer,
 	type RelayJobMessage,
 	type RunnerFleetState,
-} from "../../../../packages/internal/ci/core/src/index.js";
+} from "@hobo/ci-core";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	runnerProviderOfLabel,
+} from "@hobo/ci-gh-actions/runner-order-catalog";
+import { testRelayJobMessage } from "@hobo/ci-gh-actions/runner-order-testing";
+import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
 import {
 	RUNNER_SHA256,
 	RUNNER_SHA256_ARM64,
 	RUNNER_VERSION,
 	runnerDownloadFor,
 } from "../../../../packages/internal/providers/ci/gh-actions/src/bootstrap.js";
-import {
-	HOSTED_RUNNER_PROVIDERS,
-	runnerProviderOfLabel,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
-import { testRelayJobMessage } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	signWebhookBody,
 	verifyWebhookSignature,

@@ -181,6 +181,8 @@
 		"@astrojs/compiler": "2.13.1",
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/agent-skills": "workspace:*",
+		"@hobo/ci-core": "workspace:*",
+		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@jridgewell/sourcemap-codec": "1.5.5",
 		"alchemy": "2.0.0-beta.88",

@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
+import { type MinutesUsage, parseRunnerRouteEvent } from "@hobo/ci-core";
+import { CI_SIGNAL_IDS } from "@hobo/ci-core/insights";
+import { SIGNAL_DIMENSIONS } from "@hobo/ci-core/insights/breakdown";
+import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
+import {
+	InMemoryInsightStore,
+	InMemoryMinutesReader,
+} from "@hobo/ci-core/runner-order/testing";
 import { CI_ACTIVITY_COMMAND } from "../../../../apps/cli/src/ci-activity.js";
 import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
 import { CI_PERFORMANCE_COMMAND } from "../../../../apps/cli/src/ci-performance.js";
@@ -16,17 +24,6 @@ import {
 	fakeOwnerCredentials,
 	fakeReadApiFetch,
 } from "../../../../apps/cli/test/support/ci-read-api-fake.js";
-import {
-	type MinutesUsage,
-	parseRunnerRouteEvent,
-} from "../../../../packages/internal/ci/core/src/index.js";
-import { SIGNAL_DIMENSIONS } from "../../../../packages/internal/ci/core/src/insights/breakdown.js";
-import { CI_SIGNAL_IDS } from "../../../../packages/internal/ci/core/src/insights/index.js";
-import { SqliteRouteJournal } from "../../../../packages/internal/ci/core/src/runner-order/journal-sqlite.js";
-import {
-	InMemoryInsightStore,
-	InMemoryMinutesReader,
-} from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
 import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
