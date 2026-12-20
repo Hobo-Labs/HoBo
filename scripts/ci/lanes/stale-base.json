@@ -1,0 +1,24 @@
+{
+  "id": "stale-base",
+  "name": "Stale base",
+  "from": "scripts/ci/stale-base.mts",
+  "events": [
+    "merge_group",
+    "merge_group_reused"
+  ],
+  "paths": [
+    "**"
+  ],
+  "turbo": false,
+  "seconds": 5,
+  "needs": {
+    "install": false,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 5,
+  "notes": "Fails a merge group whose pull request was last checked against an older main, when main has since changed a package it changes, a workspace-wide input, lint inputs against linted files, or a test that scans every tracked file against any change (either way round). It reads the newest passing HoBo CI Fabric pull_request run for HEAD^2 through GH_TOKEN (actions: read), takes the main commit that run started on, and diffs it against the group base; the validation checkout has full history. stack:land runs the same comparison before queueing, and this lane covers pull requests queued through auto-merge. seconds is an estimate: one API call and two tree diffs (no run yet)."
+}

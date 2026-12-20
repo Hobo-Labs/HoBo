@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import {
+	describeStaleness,
+	PASSING_RUN_QUERY,
+	passingRunsPath,
+	staleness,
+	testedBaseAt,
+} from "../ci/stale-base.mts";
 
 export type Pull = Readonly<{
 	number: number;
@@ -28,6 +35,7 @@ export type Gh = Readonly<{
 	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
+	staleBase?(top: Pull): string[];
 }>;
 
 export type LandResult = Readonly<{
@@ -261,6 +269,11 @@ function landOne(
 				);
 				return report;
 			}
+			const behind = gh.staleBase?.(last) ?? [];
+			if (behind.length > 0) {
+				report.push(...behind);
+				return report;
+			}
 			const attempt = (chosen?: MergeMethod) => {
 				const answer = gh.landStack(last, chosen);
 				return answer.status === "pending" && answer.request
@@ -384,6 +397,27 @@ export function github(run: Run, repo: string): Gh {
 			);
 		},
 		branchTip: tip,
+		staleBase(last) {
+			const git = (...args: string[]) => run("git", ...args);
+			const mainTip = tip("main");
+			tip(last.branch);
+			const tested = api(
+				passingRunsPath(repo, last.head),
+				"--jq",
+				PASSING_RUN_QUERY,
+			).trim();
+			const base =
+				tested === "" ? undefined : testedBaseAt(git, mainTip, tested);
+			if (base === undefined)
+				return [
+					`#${last.number}: refused: no passing HoBo CI Fabric run on ${last.head.slice(0, 10)}; let its checks pass first`,
+				];
+			return describeStaleness(
+				last.number,
+				last.branch,
+				staleness(git, base, mainTip, last.head),
+			);
+		},
 		mergeLayer(layer) {
 			try {
 				if (tip(layer.branch) !== layer.head)
