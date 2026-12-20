@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { removeIsolatedWrappers } from "../lib/build-cache.mts";
 import { commandForPlatform } from "../lib/env.ts";
 
 export function verificationEnv(
@@ -10,9 +11,12 @@ export function verificationEnv(
 	env: NodeJS.ProcessEnv,
 	isolated?: string,
 ): NodeJS.ProcessEnv {
-	const cache = isolated ?? join(root, "node_modules", ".cache");
+	const cache = isolated
+		? resolve(root, isolated)
+		: join(root, "node_modules", ".cache");
 	const result = { ...env };
 	if (isolated) {
+		if (result.TMPDIR) result.TMPDIR = resolve(root, result.TMPDIR);
 		result.TURBO_CACHE = "local:rw";
 		result.TURBO_CACHE_DIR = join(cache, "turbo");
 		result.HOBO_LINT_CACHE_DIR = join(cache, "lint");
@@ -35,7 +39,7 @@ function verify(args: string[]): number {
 		throw new Error("Usage: pnpm run verify:full [--cold | --benchmark]");
 	const dir =
 		cold || benchmark
-			? mkdtempSync(join(tmpdir(), "hobo-verification-"))
+			? mkdtempSync(resolve(tmpdir(), "hobo-verification-"))
 			: undefined;
 	try {
 		const env = verificationEnv(process.cwd(), process.env, dir);
@@ -59,7 +63,13 @@ function verify(args: string[]): number {
 		}
 		return 0;
 	} finally {
-		if (dir) rmSync(dir, { recursive: true, force: true });
+		if (dir) {
+			try {
+				removeIsolatedWrappers(process.cwd(), join(dir, "build"));
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
 	}
 }
 

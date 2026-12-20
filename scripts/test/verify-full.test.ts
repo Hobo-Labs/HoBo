@@ -43,3 +43,21 @@ it("reuses one isolated local cache per tool in both benchmark phases", () => {
 	assert.equal(cold.BUN_RUNTIME_TRANSPILER_CACHE_PATH, join(dir, "bun"));
 	assert.deepEqual(verificationEnv(root, cold), cold);
 });
+
+it("anchors a relative TMPDIR and derived caches before entering a package", () => {
+	const root = resolve("workspace");
+	const isolated = join("scratch", "benchmark");
+	const env = verificationEnv(root, { TMPDIR: "scratch" }, isolated);
+	assert.equal(env.TMPDIR, join(root, "scratch"));
+	for (const [key, value] of Object.entries(env)) {
+		if (
+			!key.endsWith("_DIR") &&
+			!key.endsWith("_PATH") &&
+			key !== "NODE_COMPILE_CACHE"
+		)
+			continue;
+		assert.ok(value);
+		assert.equal(resolve(root, "apps/cli", value), resolve(root, value), key);
+		assert.ok(value.startsWith(join(root, isolated)), key);
+	}
+});

@@ -28,3 +28,11 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 		'turbo run typecheck --filter "./packages/**" --filter "./apps/*" --filter "./tools/*" --concurrency=100%',
 	);
 });
+
+test("root tests build the CLI verbs imported by the docs suite", () => {
+	const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+	assert.match(
+		scripts["test:root"].split("&&")[0],
+		/--filter=@hobo\/cli-shell(?:\s|$)/u,
+	);
+});

@@ -48,8 +48,10 @@ stops the benchmark. Use `--cold` to run only the first phase. Both modes leave
 the normal caches alone and keep installed dependencies, package downloads,
 existing build outputs and the OS page cache available.
 During a benchmark the linter skips remote seed downloads. Workspace build
-records move to the benchmark cache while TypeScript project files stay with
-their packages so compiler type resolution stays the same.
+records move to the benchmark cache. Each run keeps its TypeScript project
+files in a separate directory under each package’s `node_modules/.cache` so the
+compiler still finds the package types. Both phases share these files. The
+command removes its own directories on completion or failure.
 
 After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
 
