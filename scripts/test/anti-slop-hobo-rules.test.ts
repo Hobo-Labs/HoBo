@@ -11,6 +11,7 @@ const root = resolve(import.meta.dirname, "../..");
 const fixtures = "scripts/test/fixtures/anti-slop-hobo";
 const RULES = [
 	"anti-slop-hobo/no-direct-deployment-record-read",
+	"anti-slop-hobo/no-lifo-global-restore",
 	"anti-slop-hobo/no-recency-correlated-result",
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
@@ -78,6 +79,19 @@ describe("anti-slop-hobo rules", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
 	});
 
+	it("rejects every shape of writing a saved value back into process-global state", () => {
+		assert.deepEqual(
+			findings("lifo-restore-rejected.ts"),
+			["15", "25", "33", "41", "48", "5", "55", "56", "62"].map(
+				(line) => `${line} no-lifo-global-restore`,
+			),
+		);
+	});
+
+	it("accepts scoped overlays, chained delegation, defaults and shadowed names", () => {
+		assert.deepEqual(findings("lifo-restore-accepted.ts"), []);
+	});
+
 	it("rejects caller headers forwarded without the reserved-header boundary", () => {
 		assert.deepEqual(findings("header-forward-rejected.ts"), [
 			"15 no-unstripped-header-forward",
@@ -130,8 +144,34 @@ describe("anti-slop-hobo rules", () => {
 		);
 		assert.ok(production, "no override covers packages/**/src/**");
 		const enabled = new Map(Object.entries(production.rules ?? {}));
-		for (const rule of RULES.filter((name) => !name.endsWith("-read")))
+		for (const rule of RULES.filter(
+			(name) =>
+				!name.endsWith("-read") &&
+				name !== "anti-slop-hobo/no-lifo-global-restore",
+		))
 			assert.equal(enabled.get(rule), "error");
+	});
+
+	it("enables the LIFO-restore rule for runtime and test-support code, not test files", () => {
+		const rule = "anti-slop-hobo/no-lifo-global-restore";
+		const overrides = oxlintConfig.overrides ?? [];
+		const enabling = overrides.findIndex(
+			(override) =>
+				override.rules?.[rule] === "error" &&
+				["packages/**", "apps/**", "tools/**", "scripts/**", "test/**"].every(
+					(glob) => override.files.includes(glob),
+				),
+		);
+		assert.notEqual(enabling, -1, `no override enables ${rule}`);
+		const disabling = overrides.findIndex(
+			(override) =>
+				override.rules?.[rule] === "off" &&
+				override.files.includes("**/*.test.ts"),
+		);
+		assert.ok(
+			disabling > enabling,
+			`test files must turn ${rule} off afterwards`,
+		);
 	});
 
 	it("enables the deployment-record rule for the CLI sources that host the views", () => {

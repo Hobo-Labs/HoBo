@@ -231,6 +231,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The test setup overrides process-global state only through
+`@hobo/core/scoped-overlay`: `tmpfs-tmpdir.ts` and the NATS support harness open
+`TMPDIR` and `HOBO_FLEET_NATS_CA` with `environmentOverlay()`, and
+`no-leaked-handles.ts` opens its tracking timers on `globalThis` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 The CLI Docker driver starts every `docker` call through one process port
 (`createDockerRun`), which puts the call in its own process group. A timeout,
 an oversized output or the driver's `signal` aborting kills that whole group, so

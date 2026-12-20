@@ -30,6 +30,14 @@ OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 Wire-version negotiation orders versions by SemVer precedence, so a shared
 release wins over its prerelease and a prerelease of the floor is below it.
 
+## Local runtime host
+
+`createLocalRuntimeHost()` serves private components in process. Each
+`servePrivate` session opens its Bindle env as an `environmentOverlay()` from
+`@hobo/core/scoped-overlay`: while sessions overlap, a key takes the value of the
+most recently opened open session, whatever order they close in, and once every
+session has closed `process.env` holds its original values again.
+
 ## Usage
 
 ```ts

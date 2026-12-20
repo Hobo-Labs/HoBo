@@ -1428,6 +1428,12 @@ perform budget admission.
 
 `test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
 
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
+
 ## Actor HTTP contracts
 
 The key-value and queue clients reach their actors through RivetKit's

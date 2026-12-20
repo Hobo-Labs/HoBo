@@ -224,6 +224,10 @@ All offline; nothing contacts Vercel.
 | `blob-pact.test.ts` | The HTTP pact from both sides ([contracts](./contracts/README.md)) |
 | `env.test.ts` | Names and presence, never a token; the store id reaches every call |
 
+The SDK lanes point `VERCEL_BLOB_API_URL` at the emulator and set
+`VERCEL_BLOB_RETRIES=0` through `environmentOverlay()` from
+`@hobo/core/scoped-overlay`, so overlapping lanes can end in any order.
+
 The HTTP fixture above is HoBo's test emulator, not Vercel Labs' emulator.
 As of `@emulators/vercel` 0.15.0, the latter accepts only public Blob uploads,
 whereas this binding requires private uploads and origin reads. It therefore

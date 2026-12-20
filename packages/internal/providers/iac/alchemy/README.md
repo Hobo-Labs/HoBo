@@ -933,6 +933,13 @@ locale.
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
+The test helpers override process-global state only through
+`@hobo/core/scoped-overlay`. `isolateAlchemyHome`, `withPlanDirectory`
+and the Better Auth host harness open `ALCHEMY_HOME` (and
+`ALCHEMY_TELEMETRY_DISABLED`) with `environmentOverlay()`, and
+`test/bounded-operation-poison.mjs` poisons `globalThis` and `Math` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 The boundary tests that read other packages (`test/core-isolation.test.ts`,
 `test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
 `test/hosted-primitive.test.ts`) find them through `repoRoot()` and

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import { inMemoryState } from "alchemy";
 
 export const BETTER_AUTH_HOST_DOTENV_FIXTURE = Object.freeze({
@@ -93,10 +94,10 @@ export function createBetterAuthHostHarness(options?: {
 	}
 	const sessionStorePath =
 		sharedSessionStorePath ?? join(relationalDir, "session.db");
-	const previousHome = process.env.ALCHEMY_HOME;
-	const previousTelemetry = process.env.ALCHEMY_TELEMETRY_DISABLED;
-	process.env.ALCHEMY_HOME = alchemyHome;
-	process.env.ALCHEMY_TELEMETRY_DISABLED = "1";
+	const environment = environmentOverlay().open({
+		ALCHEMY_HOME: alchemyHome,
+		ALCHEMY_TELEMETRY_DISABLED: "1",
+	});
 	return {
 		stackName: "better-auth-host",
 		stage: "test",
@@ -105,11 +106,7 @@ export function createBetterAuthHostHarness(options?: {
 		sessionStorePath,
 		createInMemoryAlchemyState: () => inMemoryState(),
 		dispose() {
-			if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = previousHome;
-			if (previousTelemetry === undefined)
-				delete process.env.ALCHEMY_TELEMETRY_DISABLED;
-			else process.env.ALCHEMY_TELEMETRY_DISABLED = previousTelemetry;
+			environment.close();
 			rmSync(directory, { recursive: true, force: true });
 		},
 	};

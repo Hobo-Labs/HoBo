@@ -39,6 +39,10 @@ root). O2 takes no fallback, so the test never skips: without either it
 fails and says which. `@hobo/fleet-agent` is a devDependency of this
 package, so the drivers come from its package entry point.
 
+While the server runs, `nats.ts` points `HOBO_FLEET_NATS_CA` at its CA through
+`environmentOverlay()` from `@hobo/core/scoped-overlay`, so overlapping
+servers can stop in any order and the variable returns to its original value.
+
 ## O20 soak
 
 `pnpm run fleet:soak` copies `deploy/fleet` to a scratch directory, adds an

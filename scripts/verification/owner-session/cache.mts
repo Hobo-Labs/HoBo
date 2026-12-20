@@ -10,6 +10,7 @@ import type {
 	KeptStoreSignIn,
 	OwnerSignInEntries,
 } from "../../../apps/ci/dist/owner-sign-in-cache.js";
+import { environmentOverlay } from "../../../packages/internal/core/kernel/src/scoped-overlay.ts";
 
 const {
 	OwnerSelectionInvalidError,
@@ -347,10 +348,9 @@ function interruptedWrites() {
 	}
 }
 
-const originalState = process.env.XDG_STATE_HOME;
 const home = fs.mkdtempSync(join(tmpdir(), "hobo-session-cache-"));
+const stateHome = environmentOverlay().open({ XDG_STATE_HOME: home });
 try {
-	process.env.XDG_STATE_HOME = home;
 	assert.equal(
 		ownerSignInCacheDirectory(),
 		join(fs.realpathSync(home), "hobo", "owner-write-guards"),
@@ -374,7 +374,6 @@ try {
 		}),
 	);
 } finally {
-	if (originalState === undefined) delete process.env.XDG_STATE_HOME;
-	else process.env.XDG_STATE_HOME = originalState;
+	stateHome.close();
 	fs.rmSync(home, { recursive: true, force: true });
 }
