@@ -23,6 +23,13 @@ import {
 	rankIacTargets,
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createAlchemyIacProvider,
@@ -35,13 +42,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import {
 	createRivetDurableQueueActor,
 	createRivetDurableQueueMapper,

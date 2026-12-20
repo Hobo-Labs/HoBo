@@ -1127,6 +1127,10 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
 When the server exits before it answers, the failure quotes the last 4000
 characters of its stderr, so a CI run names the reason, such as that refusal when
 the runner's temporary directory sits inside a checkout.
@@ -1850,9 +1854,14 @@ delivery journal before retrying.
 
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
-the one-time code. The preview displays the code and opens a standalone
-tab with it filled in. Both pages remove their fragment from browser
-history. Only the introduction can appear inside ChatGPT. The owner must
+the one-time code. Select **Copy code** to copy it or **Open in browser**
+to fill it in automatically. The standalone page accepts both `#code=…`
+and legacy code fragments. A random `?prefill=` handle lets the new tab
+request the code once from the open preview over a same-origin browser
+channel if navigation drops the fragment. If the browser isolates the
+tabs, paste the code manually. Never put the code in a query parameter.
+Both pages clear the transfer URL from browser history. Only the
+introduction can appear inside ChatGPT. The owner must
 still select **Pair browser** and review the requested operation.
 Do not log, publish or forward these links.
 
