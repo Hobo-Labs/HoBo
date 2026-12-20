@@ -36,8 +36,8 @@ declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 A fixture that stops reaching another package must lose its entry: the gate
 fails on a stale one. `tools/rivet-composition/test/rivet-composed-live.mjs`
 has none, because it deploys its own bundle rather than workspace `dist/`.
-`owner-ceremony-smoke`, the bundled agent plugin test and owner-device preflight
-all name `apps/relay` at run time.
+`owner-ceremony-smoke`, the bundled agent plugin test, the owner-service pairing
+test and owner-device preflight all name `apps/relay` at run time.
 The owner ceremony starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
