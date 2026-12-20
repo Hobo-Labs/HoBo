@@ -406,6 +406,20 @@ export function selectRelevantChecks(
 		});
 	}
 
+	const packageGraphChanged = touchedAny([
+		/^(?:packages|apps|tools)\/.*\.(?:[cm]?ts|tsx)$/u,
+		/^(?:packages|apps|tools)\/.*package\.json$/u,
+		/^scripts\/(?:checks\/package-boundaries|lib\/package-boundaries-(?:scan|verdict))\.mts$/u,
+	]);
+	if (packageGraphChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:boundaries"],
+			reason:
+				"workspace imports or dependencies changed; adapters may import only core ports and dependencies must point inward",
+		});
+	}
+
 	const effectAlchemyChanged =
 		files.some(
 			(file) =>
