@@ -71,6 +71,7 @@ import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
+	type OwnerSessionState,
 	type OwnerSignIn,
 	ownerChannelSignIn,
 	withRelaySession,
@@ -842,6 +843,8 @@ export function composeHoboMcp(options: {
 			.digest("hex");
 	};
 	const sessions = createOwnerStoreSessions({
+		reuseCdStore: (cwd): Promise<OwnerSessionState | undefined> =>
+			reuse(cwd, "cd"),
 		...(projection
 			? {
 					pinBitwardenDeployment: async (target, id, phase, read) =>
@@ -897,6 +900,10 @@ export function composeHoboMcp(options: {
 	});
 	const establishSession = sessions.establish.bind(sessions);
 	sessions.establish = async (cwd, family) => {
+		if ((family ?? "cd") === "cd") {
+			const shared = await reuse(cwd, "cd");
+			if (shared) return shared;
+		}
 		const state = await establishSession(cwd, family);
 		if (
 			state.status === "established" &&
@@ -945,8 +952,12 @@ export function composeHoboMcp(options: {
 		const revision = source.locatorRevision();
 		const before = target.locatorRevision();
 		const previous = await target.read();
-		if (Object.keys(previous).some(isOwnerStoreSetting)) return;
 		const selected = await source.read();
+		if (
+			Object.keys(previous).some(isOwnerStoreSetting) &&
+			(family !== "cd" || !sameOwnerSettings(previous, selected))
+		)
+			return;
 		const check = () => {
 			if (
 				source.locatorRevision() !== revision ||
