@@ -1,5 +1,6 @@
 import type { ClaimAtomicity, Instant } from "@hobo/claims";
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareCodeUnits } from "@hobo/core/order";
 import type { ConnectivityRegistry } from "@hobo/manifest-bindings";
 import type {
 	CapabilityProfileRegistry,
@@ -129,9 +130,9 @@ function sortRejections(
 ): readonly RecipeRejection[] {
 	return [...rejections].sort(
 		(a, b) =>
-			(a.placementId ?? "").localeCompare(b.placementId ?? "") ||
-			a.code.localeCompare(b.code) ||
-			a.detail.localeCompare(b.detail),
+			compareCodeUnits(a.placementId ?? "", b.placementId ?? "") ||
+			compareCodeUnits(a.code, b.code) ||
+			compareCodeUnits(a.detail, b.detail),
 	);
 }
 
@@ -168,7 +169,7 @@ function implementationFor(
 		.filter((implementation) =>
 			registry.satisfies(implementation.profileId, requiredProfileId),
 		)
-		.sort((a, b) => a.profileId.localeCompare(b.profileId));
+		.sort((a, b) => compareCodeUnits(a.profileId, b.profileId));
 	return matches[0];
 }
 
@@ -197,7 +198,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 
 	const catalogById = new Map<string, SelectionCandidate>();
 	for (const candidate of [...input.catalog].sort((a, b) =>
-		a.definitionId.localeCompare(b.definitionId),
+		compareCodeUnits(a.definitionId, b.definitionId),
 	)) {
 		catalogById.set(candidate.definitionId, candidate);
 	}
@@ -301,9 +302,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 			nowMs: input.nowMs,
 			...(consumable !== undefined
 				? {
-						consumableBindingProfiles: [...consumable].sort((a, b) =>
-							a.localeCompare(b),
-						),
+						consumableBindingProfiles: [...consumable].sort(compareCodeUnits),
 					}
 				: undefined),
 		});
@@ -357,7 +356,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 				? { runtimeModel: placement.runtimeModel }
 				: undefined),
 			producesBindingProfiles: [...candidate.producesBindingProfiles].sort(
-				(a, b) => a.localeCompare(b),
+				compareCodeUnits,
 			),
 		};
 		resourceByPlacement.set(placement.placementId, resource);
@@ -368,7 +367,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		...new Set(
 			recipe.placements.map((placement) => placement.productDefinitionId),
 		),
-	].sort((a, b) => a.localeCompare(b));
+	].sort(compareCodeUnits);
 	const evidenceByProduct = evidenceByProductOf(input.evidence);
 	const trustBundle = evaluateTrustBundle({
 		subjects: requiredProducts.map((productDefinitionId) => {
@@ -516,7 +515,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 	}
 	const providerIds = [
 		...new Set(recipe.yards.map((yard) => yard.providerId)),
-	].sort((a, b) => a.localeCompare(b));
+	].sort(compareCodeUnits);
 	if (providerIds.length > policy.maximumProviderCount) {
 		reject({
 			code: "ARCHITECTURE_UNSUPPORTED",
@@ -680,7 +679,7 @@ function buildTopology(
 					.map((placement) => placement.campId)
 					.filter((campId): campId is string => campId !== undefined),
 			),
-		].sort((a, b) => a.localeCompare(b));
+		].sort(compareCodeUnits);
 		const camps: ResolvedCamp[] = campIds.map((campId) => ({
 			campId,
 			campRef: `${request.deploymentRef}/${yard.yardId}/${campId}`,
@@ -690,7 +689,7 @@ function buildTopology(
 				.filter(
 					(resource): resource is ResolvedResource => resource !== undefined,
 				)
-				.sort((a, b) => a.placementId.localeCompare(b.placementId)),
+				.sort((a, b) => compareCodeUnits(a.placementId, b.placementId)),
 		}));
 		const bare = placements
 			.filter((placement) => placement.campId === undefined)
@@ -698,7 +697,7 @@ function buildTopology(
 			.filter(
 				(resource): resource is ResolvedResource => resource !== undefined,
 			)
-			.sort((a, b) => a.placementId.localeCompare(b.placementId));
+			.sort((a, b) => compareCodeUnits(a.placementId, b.placementId));
 		yards.push({
 			yardId: yard.yardId,
 			yardRef: `${request.deploymentRef}/${yard.yardId}`,
@@ -715,8 +714,10 @@ function buildTopology(
 		schemaVersion: RESOLVED_TOPOLOGY_SCHEMA_VERSION,
 		recipeId: recipe.id,
 		junctionRef: request.deploymentRef,
-		yards: yards.sort((a, b) => a.yardId.localeCompare(b.yardId)),
-		bindings: [...bindings].sort((a, b) => a.edgeId.localeCompare(b.edgeId)),
+		yards: yards.sort((a, b) => compareCodeUnits(a.yardId, b.yardId)),
+		bindings: [...bindings].sort((a, b) =>
+			compareCodeUnits(a.edgeId, b.edgeId),
+		),
 	};
 }
 
@@ -778,7 +779,7 @@ function deriveClaimFacts(
 		providerCount: providers.size,
 		atomicity,
 		...(earliestDeadlineMs !== undefined ? { earliestDeadlineMs } : undefined),
-		items: items.sort((a, b) => a.claimId.localeCompare(b.claimId)),
+		items: items.sort((a, b) => compareCodeUnits(a.claimId, b.claimId)),
 	};
 }
 
@@ -797,7 +798,7 @@ function deriveGuestLeases(
 			renewable: yard.lease.renewable,
 			claimByMs: nowMs + yard.lease.claimByMsFromStart,
 		}))
-		.sort((a, b) => a.leaseId.localeCompare(b.leaseId));
+		.sort((a, b) => compareCodeUnits(a.leaseId, b.leaseId));
 }
 
 function derivePortability(
@@ -818,9 +819,9 @@ function derivePortability(
 	}
 	return {
 		providerCount,
-		exportSupportedPlacements: supported.sort((a, b) => a.localeCompare(b)),
-		exportMissingPlacements: missing.sort((a, b) => a.localeCompare(b)),
-		migrationProfiles: [...migrations].sort((a, b) => a.localeCompare(b)),
+		exportSupportedPlacements: supported.sort(compareCodeUnits),
+		exportMissingPlacements: missing.sort(compareCodeUnits),
+		migrationProfiles: [...migrations].sort(compareCodeUnits),
 	};
 }
 
@@ -840,5 +841,5 @@ function conformanceRefs(
 		);
 		if (implementation !== undefined) refs.add(implementation.conformanceRef);
 	}
-	return [...refs].sort((a, b) => a.localeCompare(b));
+	return [...refs].sort(compareCodeUnits);
 }

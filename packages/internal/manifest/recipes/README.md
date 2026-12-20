@@ -230,3 +230,7 @@ the compiler reads no clock and no ambient state.
   downgrade, and an acceptance invalidated by a changed catalog digest.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
+
+## Ordering
+
+Every sort in this package orders text with `compareCodeUnits` from `@hobo/core/order`, never `localeCompare`, so recipe ranking, offers and compiled topologies come out in the same order on every host.

@@ -1,10 +1,11 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
+	FreightRecordSchema,
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "../../src/_generated/cd_pb.js";
-import { sha256Digest } from "../../src/artifacts/digest.js";
+import { parseDigest, sha256Digest } from "../../src/artifacts/digest.js";
 import {
 	createReviewedDelivery,
 	type DeliveryDestination,
@@ -13,19 +14,25 @@ import {
 	type ReviewedDeliveryPorts,
 	validateDeliveryGraph,
 } from "../../src/compose/index.js";
+import { CD_EVENTS, CD_STREAMS, CD_SUBSCRIPTIONS } from "../../src/events.js";
 import { canonicalJson } from "../../src/freight/canonical.js";
+import { freightIdentity } from "../../src/freight/manifest.js";
 import { releaseId } from "../../src/freight/release.js";
 import type { CdContext, Digest } from "../../src/ports.js";
 import {
 	createPlanGeneration,
 	planIdentity,
 } from "../../src/promotion/release-plan.js";
+import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
 import {
 	parseReleaseActionRequest,
 	type ReleaseActionIntent,
 } from "../../src/service/index.js";
+import { encodeSet } from "../../src/sets/codec.js";
+import { artifact, manifest } from "../freight/builders.js";
 import { digestOf } from "../freight/fakes.js";
 import { createClock, createJournal, T0 } from "../journal.js";
+import { resolvedFor, setFor } from "../reconcile/fakes.js";
 import { fakeFacade } from "../service/fakes.js";
 
 const tenant = "north";
@@ -48,6 +55,12 @@ const release = create(ReleaseRecordSchema, {
 	],
 });
 const id = releaseId(release);
+const bundle = manifest({
+	bindle: app,
+	artifacts: [artifact("bundle", "artifact")],
+	provenance: [],
+});
+const { freightId, alias } = freightIdentity(bundle);
 const record = create(ReleaseRecordedRecordSchema, {
 	release,
 	releaseId: id,
@@ -56,7 +69,7 @@ const record = create(ReleaseRecordedRecordSchema, {
 	bindings: [
 		{
 			key: "web",
-			freightId: digestOf("freight"),
+			freightId,
 			evidenceRefs: [sourceEvidence],
 		},
 	],
@@ -122,7 +135,9 @@ type FixtureState = {
 	revoked: boolean;
 	restore?: DeliveryDestination["hostedRestore"];
 };
-function fixture(web = false) {
+function fixture(mode: "host" | "web" | "yard" = "host") {
+	const web = mode === "web";
+	const remote = mode === "yard";
 	const clock = createClock();
 	const store = createJournal(clock, "reconcile");
 	const user = (id: string): CdContext => ({
@@ -132,6 +147,13 @@ function fixture(web = false) {
 	});
 	const ctx = user("executor");
 	const state: FixtureState = { row: input(), eligible: true, revoked: false };
+	if (remote)
+		state.row = {
+			...state.row,
+			target: { ...state.row.target, provider: "yard" },
+			predecessorId: "none",
+		};
+	let applied: { setId: string } | undefined;
 	const receipts = new Map<
 		Digest,
 		NonNullable<
@@ -147,11 +169,43 @@ function fixture(web = false) {
 		hostedReceipt: async (key) => receipts.get(key),
 		destination: () => ({
 			configDigest: digestOf("configuration"),
-			hosted: {},
+			...(remote ? { yard: {} } : { hosted: {} }),
 			type: "static",
 			subject: "content",
 			operation: state.restore ? "restore" : web ? "publish" : "deploy",
 			...(state.restore && { hostedRestore: state.restore }),
+		}),
+		...(remote && {
+			yard: {
+				review: async (input) => ({
+					campId: input.target.campId,
+					freightId,
+					configDigest: digestOf("machine"),
+				}),
+				head: async () => applied,
+				provider: ({ campId }) => ({
+					idempotent: true,
+					observe: async () => ({ status: "unknown" }),
+					async send(op, c) {
+						const set = setFor(
+							campId,
+							resolvedFor(campId, [{ name: "application" }]),
+							1,
+						);
+						set.tenant = tenant;
+						set.freightId = freightId;
+						await store.append(
+							CD_STREAMS.campSpec(campId),
+							[{ type: CD_EVENTS.SetCreated, data: encodeSet(set) }],
+							{ tenant, actor: c.principal, expectedSeq: 0 },
+						);
+						applied = set;
+						writes.push(op.operationId);
+						return digestOf("receipt");
+					},
+					reconcile: async () => "pending",
+				}),
+			},
 		}),
 		verify: async (row) => {
 			if (row.sourceEvidence !== sourceEvidence)
@@ -300,6 +354,23 @@ function fixture(web = false) {
 	}
 	async function enable(targetId: Digest) {
 		const authority = user("admin");
+		if (remote) {
+			const freight = create(FreightRecordSchema, {
+				manifest: bundle,
+				freightId,
+				alias,
+			});
+			await store.append(
+				CD_STREAMS.freight(freightId),
+				[
+					{
+						type: CD_EVENTS.FreightRecorded,
+						data: toJson(FreightRecordSchema, freight),
+					},
+				],
+				{ tenant, actor: authority.principal, expectedSeq: 0 },
+			);
+		}
 		const cohort = {
 			tenant,
 			app,
@@ -320,7 +391,23 @@ function fixture(web = false) {
 			expectedRevision: state.row.predecessorId,
 			observedRevision: state.row.predecessorId,
 			writers: [{ version: 2, drained: false }],
-			legacyDigest: planIdentity({ camps: [], freight: [], holds: [] }),
+			legacyDigest: planIdentity({
+				camps: [],
+				freight: remote
+					? [
+							{
+								id: freightId,
+								alias,
+								status: "bound",
+								yanked: false,
+								retired: false,
+								releaseId: id,
+								evidenceDigest: sourceEvidence,
+							},
+						]
+					: [],
+				holds: [],
+			}),
 		};
 		state.row = { ...state.row, gate };
 		const compared = await delivery.cutover.administer(
@@ -389,6 +476,143 @@ function fixture(web = false) {
 }
 
 describe("reviewed delivery through SDK composition", () => {
+	it("keeps an applied Yard pending while its Camp is leased and resumes without a second write", async () => {
+		const { actions, approve, ctx, enable, delivery, store, restart, writes } =
+			fixture("yard");
+		const { step, operationId } = await delivery.current(ctx);
+		const intent = { ...(await approve()), operationId };
+		await enable(step.targetId);
+		const { campId } = step.target;
+		const camp = {
+			subscriptionId: CD_SUBSCRIPTIONS.camp(campId),
+			partitionId: campId,
+			holderId: "device/agent",
+		};
+		const first = await store.claimSubscription?.(camp);
+		if (!first) throw new Error("Missing initial lease");
+		expect(await actions.controller.dispatch(intent, ctx)).toMatchObject({
+			ok: false,
+		});
+		expect(writes).toHaveLength(0);
+		await store.releaseSubscription?.({
+			...camp,
+			fenceToken: first.fenceToken,
+		});
+		const pending = { ok: true, pending: true };
+		expect(await actions.controller.dispatch(intent, ctx)).toMatchObject(
+			pending,
+		);
+		const held = await store.claimSubscription?.(camp);
+		if (!held) throw new Error("Missing machine lease");
+		const { controller } = restart();
+		expect(await controller.dispatch(intent, ctx)).toMatchObject(pending);
+		await store.releaseSubscription?.({ ...camp, fenceToken: held.fenceToken });
+		expect(await controller.dispatch(intent, ctx)).toMatchObject(pending);
+		expect(writes).toEqual([operationId]);
+	});
+
+	it("authorizes only a pending, applied Yard assignment and audits the recheck without advancing it", async () => {
+		const {
+			actions,
+			approve,
+			delivery,
+			state,
+			ctx,
+			enable,
+			writes,
+			store,
+			restart,
+			clock,
+		} = fixture("yard");
+		const { plan, step, operationId } = await delivery.current(ctx);
+		const intent = { ...(await approve()), operationId };
+		await enable(step.targetId);
+		const release = parseDigest(id);
+		if (!release) throw new Error("Missing release");
+		const scope = {
+			tenant,
+			releaseId: release,
+			reconcilerId: "device",
+			campId: step.target.campId,
+			setId: "set_west00000001",
+			freightId,
+			keyThumbprint: digestOf("key"),
+			path: "index.html",
+			size: 1,
+			digest: digestOf("artifact"),
+			offset: 0,
+			length: 1,
+		};
+		expect(await actions.authorizeContent(intent, scope, ctx)).toBeUndefined();
+		expect(await actions.controller.dispatch(intent, ctx)).toMatchObject({
+			ok: true,
+			pending: true,
+		});
+		const { authorizeContent } = restart();
+		clock.advance(1);
+		const auditAt = store.log.length;
+		const grant = await authorizeContent(intent, scope, ctx);
+		expect(grant).toEqual({
+			memberKey: "web",
+			operationId,
+			targetId: step.targetId,
+			planDigest: plan.planDigest,
+			expiresAt,
+			decision: {
+				allowed: true,
+				reason: "AUTHORIZED",
+				decisionId: expect.any(String),
+			},
+		});
+		expect(store.log.slice(auditAt).map(({ event }) => event.type)).toEqual([
+			"release.AuthorizationDecided",
+		]);
+		for (const change of [
+			{ tenant: "south" },
+			{ campId: "east" },
+			{ setId: "set_previous" },
+			{ freightId: digestOf("prior") },
+			{ releaseId: digestOf("foreign") },
+		])
+			expect(
+				await authorizeContent(intent, { ...scope, ...change }, ctx),
+			).toBeUndefined();
+		state.revoked = true;
+		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
+		state.revoked = false;
+		await store.append(
+			releaseRolloutStream(plan),
+			[
+				{
+					type: "release.ControlChanged",
+					data: { planDigest: plan.planDigest, paused: true },
+				},
+			],
+			{ tenant, actor: ctx.principal, expectedSeq: 1 },
+		);
+		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
+		await store.append(
+			releaseRolloutStream(plan),
+			[
+				{
+					type: "release.ControlChanged",
+					data: { planDigest: plan.planDigest, paused: false },
+				},
+				{
+					type: "release.StepObserved",
+					data: {
+						planDigest: plan.planDigest,
+						stepId: step.stepId,
+						status: "HEALTH_BREACH",
+						startedAt: T0,
+					},
+				},
+			],
+			{ tenant, actor: ctx.principal, expectedSeq: 2 },
+		);
+		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
+		expect(writes).toEqual([operationId]);
+	});
 	it("restores the last healthy hosted assignment only with current receipts and incident authority", async () => {
 		const {
 			actions,
@@ -402,7 +626,7 @@ describe("reviewed delivery through SDK composition", () => {
 			restart,
 			state,
 			writes,
-		} = fixture(true);
+		} = fixture("web");
 		async function publish(
 			revision: string,
 			predecessorId: string,

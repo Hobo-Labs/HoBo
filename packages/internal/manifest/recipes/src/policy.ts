@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	DEFAULT_TRUST_POLICY,
 	type TrustPolicy,
@@ -85,9 +86,7 @@ export function parseRecipePolicy(input: RecipePolicyInput): RecipePolicy {
 		maximumSponsoredCostMinorUnits: input.maximumSponsoredCostMinorUnits,
 		minimumClaimWindowMs: input.minimumClaimWindowMs,
 		maximumEvidenceAgeMs: input.maximumEvidenceAgeMs,
-		allowedWidenings: [...new Set(widenings)].sort((a, b) =>
-			a.localeCompare(b),
-		),
+		allowedWidenings: [...new Set(widenings)].sort(compareCodeUnits),
 		requireSourceDisclosure: input.requireSourceDisclosure ?? true,
 		[recipePolicyBrand]: "RecipePolicy",
 	};
