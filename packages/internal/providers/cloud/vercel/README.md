@@ -432,13 +432,16 @@ setting is a deployment that does not match what was asked for.
   its own synthetic bearer token, and a `PactLifecycle` sequences the project
   and deployment reads from absent to created to deleted.
   `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
-  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
-  drive the real code through `pactBackedTransport` and require every request
-  to match a recorded interaction. The Sandbox list is sent to
+  `test/deployment-preflight.test.ts`, `test/production-boundary.test.ts` and
+  `test/deployment-components.test.ts` drive the real code through
+  `pactBackedTransport` and require every request to match a recorded
+  interaction. The deployment-component tests read the project and team on the
+  Hobby and Pro scenarios; a production track, a native alias or a foreign
+  account is layered onto the recorded project only after the request matched. The Sandbox list is sent to
   `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
   `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
   API cannot produce: a lost deployment response, an incomplete deployment
-  inventory, a malformed project link, a Global Config without an owner, a
+  inventory, a malformed project link (served after the project read matched), a Global Config without an owner, a
   stalled body, and the GitHub contents reads, which are not Vercel's API. No
   provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
@@ -448,6 +451,20 @@ setting is a deployment that does not match what was asked for.
   and token revocation, including the 404 that stays unconfirmed.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-management-api.pact.json` — a hand-authored
+  consumer contract, written from Vercel's documented REST reference (the
+  source URLs and the date they were read are in its `metadata`), for the
+  management calls of `src/management-api.ts` (transfer request, project
+  ownership read, token revocation) and `src/deployment-client.ts` (production
+  target read, promote, rollback, deployment listing). No provider has verified
+  this pact. `test/management-api.test.ts` and `test/vercel-promote.test.ts`
+  drive the production code through `pactBackedTransport`, with a
+  `PactLifecycle` sequencing the production read-back before and after a
+  promotion, and every world must end with no unmatched call and no fidelity
+  violation. The responses no documented endpoint produces stay inline doubles
+  in those tests: the status-mapping table (418, 503 and the other statuses
+  served with one body), a project body missing `id`, a deployment listing with
+  id-less, non-object or non-string-meta entries, and a `__proto__` meta key.
 - `contracts/provider-vercel-emulator-projects.pact.json` — a hand-authored
   consumer contract, written from Vercel's documented REST API, for the project
   calls the project resolver makes (find by id or name, update, delete, create)
