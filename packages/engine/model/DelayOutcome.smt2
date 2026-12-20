@@ -1,0 +1,47 @@
+(declare-const verdict Int)
+(define-fun completeLocal ((n Int)(w Bool)(f Bool)(q Bool)(s Bool)(v Int)) Bool
+ (and (<= 0 v 10) (<= 0 n 1)
+ (= n (+ (count w) (count f) (count q) (count s) (count (> v 0))))))
+(define-fun lost () Bool (and granted (not acknowledgeFirst)))
+(define-fun dropped () Bool (and arrived (not returned)))
+(define-fun invalid () Bool (and arrived returned mismatch))
+(define-fun noCloseAck () Bool (and (or send attemptClose) (not (or heldReply localAck))))
+(define-fun appliedAck () Bool (and localAck acceptedByProvider))
+(define-fun declinedAck () Bool (and localAck (not acceptedByProvider)))
+(define-fun terminal () Int
+ (+ (count lost) (count lateFault) (count cloneFault) (count dropped)
+    (count invalid) (count submitReceipt) (count noCloseAck)
+    (count heldReply) (count appliedAck) (count declinedAck)))
+(define-fun newVerdict () Int
+ (ite lost 1 (ite lateFault 2 (ite cloneFault 3 (ite dropped 4
+ (ite invalid 5 (ite submitReceipt 6 (ite noCloseAck 7 (ite heldReply 8
+ (ite appliedAck 9 (ite declinedAck 10 verdict)))))))))))
+(define-fun terminalBound ((v Int)(lostN Int)(clockN Int)(copyN Int)(replyN Int)(readyN Int)(expireN Int)(sentN Int)) Bool
+ (and (= lostN (count (= v 1))) (= clockN (count (= v 2))) (= copyN (count (= v 3)))
+ (= (- replyN readyN) (count (<= 4 v 6)))
+ (= (+ expireN sentN) (count (>= v 7)))
+ (=> (= v 8) (= expireN 1)) (=> (>= v 9) (= sentN 1))))
+(push)
+(assert (not (and (completeLocal 0 false false false false 0)
+ (terminalBound 0 0 0 0 0 0 0 0))))
+(check-sat)(pop)
+(assert (completeLocal issues waiting inFlight queued settling verdict))
+(assert (terminalBound verdict lostAck clocks copies arrivals readyCount attempts finishes))
+(push)
+(assert (not (and
+ (completeLocal issuedCount liveCall flyingAfter remains dueAfter newVerdict)
+ (terminalBound newVerdict nextLost newClocks newCopies arrivalsAfter readyAfter newAttempts finishesAfter)
+ (= (+ terminal (count (> verdict 0))) (count (> newVerdict 0)))
+ (=> (= verdict 0) (and
+  (= (= newVerdict 1) lost) (= (= newVerdict 2) lateFault)
+  (= (= newVerdict 3) cloneFault) (= (= newVerdict 4) dropped)
+  (= (= newVerdict 5) invalid) (= (= newVerdict 6) submitReceipt)
+  (= (= newVerdict 7) noCloseAck) (= (= newVerdict 8) heldReply)
+  (= (= newVerdict 9) appliedAck) (= (= newVerdict 10) declinedAck)))
+ (=> (> verdict 0) (= newVerdict verdict))
+ (<= (+ newAttempts finishesAfter) 1)
+ (=> (and (= verdict 0) (= newVerdict 9)) (and won (= (phase completed) 3)))
+ (=> (and (= verdict 0) (or (= newVerdict 8) (= newVerdict 10))) (= (phase completed) 1))
+ (=> (and (= verdict 0) (>= newVerdict 8)) (and (= (rev completed) tracked) delivered replied))
+ (=> (and (or send attemptClose) (> (rev next) tracked)) (= newVerdict 7)))))
+(check-sat)(pop)

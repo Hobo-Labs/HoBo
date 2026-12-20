@@ -151,6 +151,11 @@ async function certify(
 		const action = attempts[0];
 		ok(action);
 		strictEqual(action.evidence, reserved);
+		const replay: Omit<RoutingAction, "evidence"> = JSON.parse(action.evidence);
+		deepStrictEqual(
+			replay.network.resources.map((r) => r.latencyMs),
+			action.network.resources.map((r) => r.latencyMs),
+		);
 		strictEqual(action.revision, input.revision);
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
@@ -160,15 +165,18 @@ async function certify(
 			input.expires,
 		);
 		strictEqual(action.expires, expires);
-		const expected = JSON.stringify({
-			fleetId: "audit",
-			revision: input.revision,
-			expires,
-			currency,
-			network,
-			plan: result.decision.plan,
-			fleet: input.fleet,
-		});
+		const expected = JSON.stringify(
+			{
+				fleetId: "audit",
+				revision: input.revision,
+				expires,
+				currency,
+				network,
+				plan: result.decision.plan,
+				fleet: input.fleet,
+			},
+			(_, value) => (Object.is(value, -0) ? JSON.rawJSON("-0") : value),
+		);
 		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
@@ -205,6 +213,13 @@ if (file) {
 		),
 	).interactions[0].request.body;
 	deepStrictEqual(await certify(sample, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	const signed = structuredClone(sample);
+	signed.network.resources[0].latencyMs = -0;
+	deepStrictEqual(await certify(signed, "USD", 100), [
 		"optimal",
 		"applied",
 		undefined,
