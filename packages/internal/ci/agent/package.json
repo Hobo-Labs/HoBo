@@ -63,6 +63,10 @@
       "types": "./dist/conflict.d.ts",
       "default": "./dist/conflict.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
     "./contracts/resolution-engine.pact.json": "./contracts/resolution-engine.pact.json"
   },
   "scripts": {
@@ -78,5 +82,8 @@
     "typescript": "^6.0.3",
     "yaml": "2.9.0",
     "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@hobo/repo-root": "workspace:*"
   }
 }

@@ -392,8 +392,12 @@ export async function runCiSecretStoreConnect(
 			trust,
 		},
 	] as const;
-	const ownerToken = input.env.INFISICAL_TOKEN ?? "";
-	const repairToken = ownerToken || lookup.session || "";
+	let repairToken = lookup.session ?? "";
+	if (repairToken === "" && input.ownerInfisicalSession !== undefined) {
+		const signedIn = await input.ownerInfisicalSession();
+		if (!signedIn.ok) return refusedConnect(signedIn.code, signedIn.message);
+		repairToken = signedIn.session;
+	}
 	if (repairToken !== "") {
 		const updated: string[] = [];
 		for (const update of trustUpdates)
@@ -600,15 +604,56 @@ function protectedJobBoundary(
 	return `the job's GitHub OIDC subject ${tokenSubject === undefined ? "is unreadable" : "is not the one"} ${identity} trusts: this check must run in the protected ${environment} environment job of relay-deploy.yml on main`;
 }
 
-async function readerRead(
+type InfisicalSession = ReturnType<typeof createInfisicalClient>;
+
+async function withProbeSessionsRevoked(
+	client: () => InfisicalSession,
+	run: (client: () => InfisicalSession) => Promise<VerifyCheck>,
+): Promise<VerifyCheck> {
+	const sessions: InfisicalSession[] = [];
+	const check = await run(() => {
+		const session = client();
+		sessions.push(session);
+		return session;
+	});
+	const unconfirmed: string[] = [];
+	for (const session of sessions) {
+		try {
+			await session.revoke();
+		} catch (error) {
+			unconfirmed.push(
+				error instanceof Error
+					? infisicalFailure(error)
+					: "a failure that is not an Infisical answer",
+			);
+		}
+	}
+	if (unconfirmed.length === 0) return check;
+	return {
+		...check,
+		result: "fail",
+		detail: `${check.detail}; Infisical did not confirm the revoke of the access token this check signed in with (${unconfirmed.join(", ")}), so it may stay live until it expires`,
+	};
+}
+
+function readerRead(
 	store: ParsedSecretStoreBinding,
-	client: () => ReturnType<typeof createInfisicalClient>,
+	client: () => InfisicalSession,
+	workloadJwt: () => Promise<string>,
+): Promise<VerifyCheck> {
+	return withProbeSessionsRevoked(client, (probe) =>
+		readerChecks(store, probe, workloadJwt),
+	);
+}
+
+async function readerChecks(
+	store: ParsedSecretStoreBinding,
+	client: () => InfisicalSession,
 	workloadJwt: () => Promise<string>,
 ): Promise<VerifyCheck> {
 	const identity = "hobo-ci-deploy-reader";
 	const identityId = store.deployCredentialIdentityId;
 	const method = "GitHub Actions OIDC";
-	let session: ReturnType<typeof createInfisicalClient> | undefined;
 	let obtainedJwt: string | undefined;
 	try {
 		const jwt = await workloadJwt();
@@ -622,7 +667,6 @@ async function readerRead(
 		if (boundary !== undefined)
 			return { identity, method, result: "fail", detail: boundary };
 		const active = client();
-		session = active;
 		await active.getSecret(RELAY_DEPLOY_TOKEN_ENTRY);
 		const membership = await active.readProjectIdentity(identityId);
 		if (membership.roles.length !== 1 || membership.roles[0] !== "viewer")
@@ -706,20 +750,27 @@ async function readerRead(
 					? subjectRepairSuffix(error, obtainedJwt, store.deployOidcSubject)
 					: ""),
 		};
-	} finally {
-		await session?.revoke().catch(() => undefined);
 	}
 }
 
-async function writerSignIn(
+function writerSignIn(
 	store: ParsedSecretStoreBinding,
-	client: () => ReturnType<typeof createInfisicalClient>,
+	client: () => InfisicalSession,
+	workloadJwt: () => Promise<string>,
+): Promise<VerifyCheck> {
+	return withProbeSessionsRevoked(client, (probe) =>
+		writerChecks(store, probe, workloadJwt),
+	);
+}
+
+async function writerChecks(
+	store: ParsedSecretStoreBinding,
+	client: () => InfisicalSession,
 	workloadJwt: () => Promise<string>,
 ): Promise<VerifyCheck> {
 	const identity = "hobo-ci-writer";
 	const identityId = store.deployIdentityId;
 	const method = "GitHub Actions OIDC";
-	let session: ReturnType<typeof createInfisicalClient> | undefined;
 	let obtainedJwt: string | undefined;
 	try {
 		const jwt = await workloadJwt();
@@ -733,7 +784,6 @@ async function writerSignIn(
 		if (boundary !== undefined)
 			return { identity, method, result: "fail", detail: boundary };
 		const active = client();
-		session = active;
 		await active.signIn();
 		if (store.deployProjectId === "")
 			return {
@@ -803,22 +853,25 @@ async function writerSignIn(
 					? subjectRepairSuffix(error, obtainedJwt, store.deployOidcSubject)
 					: ""),
 		};
-	} finally {
-		await session?.revoke().catch(() => undefined);
 	}
 }
 
-async function relayRead(
+function relayRead(
 	store: ParsedSecretStoreBinding,
-	client: () => ReturnType<typeof createInfisicalClient>,
+	client: () => InfisicalSession,
+): Promise<VerifyCheck> {
+	return withProbeSessionsRevoked(client, (probe) => relayChecks(store, probe));
+}
+
+async function relayChecks(
+	store: ParsedSecretStoreBinding,
+	client: () => InfisicalSession,
 ): Promise<VerifyCheck> {
 	const identity = "hobo-ci-relay";
 	const identityId = store.relayIdentityId;
 	const method = "Vercel OIDC";
-	let session: ReturnType<typeof createInfisicalClient> | undefined;
 	try {
 		const active = client();
-		session = active;
 		const names = await active.listSecretNames();
 		if (store.deployProjectId === "")
 			return {
@@ -884,8 +937,6 @@ async function relayRead(
 					? infisicalFailure(error)
 					: "the sign-in or isolation check could not run",
 		};
-	} finally {
-		await session?.revoke().catch(() => undefined);
 	}
 }
 

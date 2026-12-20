@@ -2027,6 +2027,88 @@ describe("a package that imports another by relative path", () => {
 			["test/reach.test.ts"],
 		);
 	});
+
+	const helper = "tools/stage-gate/test/helpers/cue-binary.ts";
+	const importers = (withHelper: boolean): Repo => {
+		const files = new Map([
+			[
+				"tools/stage-gate/package.json",
+				manifest("@t/stage-gate", "vitest run"),
+			],
+			["tools/stage-gate/test/record-cue.test.ts", 'import "@t/repo-root";\n'],
+			["apps/cli/package.json", manifest("@t/cli", "vitest run")],
+			[
+				"apps/cli/test/auth-md-https.test.ts",
+				'import { cueBinary } from "../../../tools/stage-gate/test/helpers/cue-binary.js";\n',
+			],
+			["apps/cli/test/other.test.ts", 'import "node:assert";\n'],
+			[
+				"packages/internal/core/codegen/package.json",
+				manifest("@t/codegen", "vitest run"),
+			],
+			[
+				"packages/internal/core/codegen/test/codegen-schema-contract.test.ts",
+				'import { cueBinary } from "../../../../../tools/stage-gate/test/helpers/cue-binary.js";\n',
+			],
+			[
+				"packages/internal/core/codegen/test/other.test.ts",
+				'import "node:assert";\n',
+			],
+			...(withHelper
+				? [[helper, "export const cueBinary = 1;\n"] as const]
+				: []),
+		]);
+		return {
+			files: new Set(files.keys()),
+			read: (path) => files.get(path),
+			workspaces: [
+				{ dir: "tools/stage-gate", name: "@t/stage-gate", dependencies: [] },
+				{ dir: "apps/cli", name: "@t/cli", dependencies: [] },
+				{
+					dir: "packages/internal/core/codegen",
+					name: "@t/codegen",
+					dependencies: [],
+				},
+			],
+			laneGlobs: ["apps/*", "tools/*", "packages/internal/*/*"],
+		};
+	};
+
+	it("runs the importers of a file another package deletes (#5926)", () => {
+		const diff = [
+			"pnpm-lock.yaml",
+			"tools/stage-gate/README.md",
+			"tools/stage-gate/package.json",
+			"tools/stage-gate/scripts/hello-bindle-fixture.mts",
+			"tools/stage-gate/test/acceptance-real.test.ts",
+			"tools/stage-gate/test/ai-bdd-process.test.ts",
+			"tools/stage-gate/test/cue-binary.test.ts",
+			"tools/stage-gate/test/group-stop.test.ts",
+			helper,
+			"tools/stage-gate/test/helpers/release-gate.ts",
+			"tools/stage-gate/test/record-cue-refusal.test.ts",
+			"tools/stage-gate/test/record-cue.test.ts",
+		];
+		assert.deepEqual(scoped(planDependentTests(diff, importers(false))), {
+			full: ["tools/stage-gate"],
+			subsets: {
+				"apps/cli": ["test/auth-md-https.test.ts"],
+				"packages/internal/core/codegen": [
+					"test/codegen-schema-contract.test.ts",
+				],
+			},
+			skipped: [],
+		});
+	});
+
+	it("leaves the importers alone when the change keeps the file", () => {
+		assert.deepEqual(
+			scoped(
+				planDependentTests(["tools/stage-gate/README.md"], importers(true)),
+			),
+			{ full: ["tools/stage-gate"], subsets: {}, skipped: [] },
+		);
+	});
 });
 
 describe("a bare ./ or ../ literal", () => {
@@ -3304,6 +3386,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const merging = [
 		"tools/fuzz",
 		"tools/control-plane-integration",
+		"tools/iac-alchemy-integration",
 		"tools/provider-conformance",
 		"tools/provider-planning",
 		"tools/service-emulators",
@@ -3325,6 +3408,13 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"apps/claude-app",
 		"packages/internal/economics/dispatcher",
 		"packages/internal/ui/widgets",
+		"apps/relay",
+		"packages/internal/cd/core",
+		"packages/internal/core/trails",
+		"packages/internal/identity/core",
+		"packages/internal/providers/ci/gh-actions",
+		"packages/internal/providers/runtime/rivet",
+		"tools/rivet-composition",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],

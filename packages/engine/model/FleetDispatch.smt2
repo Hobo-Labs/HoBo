@@ -5,7 +5,7 @@
  (<= 0 epoch) (<= epoch 4294967295)
  (<= 0 pathEpoch) (<= pathEpoch 4294967295)))
 (define-fun targetAuthorized () Bool
- (and single (or switching failover) targetPresent witnessed (evidenceAt fleetPick) matching eligible
+ (and single (or switching failover) targetPresent witnessed (qualifies fleetPick) matching eligible
   present incumbent (not unchanged) same
   safeTime (<= (* observed 1000) at) (< at (* 1000 (+ observed 1)))
   (= writer fencing)
@@ -13,8 +13,14 @@
    (=> failover (and reportedLossSafe measuredLagPresent (= measuredLag loss)))
    (= reported epoch) (< reported 4294967295) (= (- pathEpoch epoch) 1)
    safeLoss (<= 0 loss) (<= loss lag)))))
+(define-fun fleetReady () Bool
+ (and optimal live encodable pathsNamed targetAuthorized))
 (push)
 (assert (not (and
+ (=> fleet (and
+   (= reserve fleetReady)
+   (= dispatch (and fleetReady accepted fresh))
+   (= applied (and fleetReady accepted fresh committed confirmed (= result 1)))))
  (=> (and fleet dispatch) (and targetAuthorized minimumPlan))
  (=> (and writer dispatch) (and fleet targetAuthorized fencing))
  (=> (and writer applied) (and fleet matchesEvidence matchesRevision targetAuthorized))

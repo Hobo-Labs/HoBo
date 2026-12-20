@@ -99,6 +99,74 @@ const code = ts.createSourceFile(
 	true,
 	ts.ScriptKind.TS,
 );
+const registry = code.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "decimalBounds",
+);
+ok(registry && ts.isFunctionDeclaration(registry) && registry.body);
+const skeleton = ts.createSourceFile(
+	"pattern.mts",
+	`function decimalBounds(){
+ const known=new Map<string, Estimate>();
+ function record(id: string,formula: string){
+  if (known.has(id)) throw new Error("duplicate precision symbol");
+  const tokens=formula.match(/[()]|[^()\\s]+/g) ?? [];
+  let cursor=0;
+  function read(): Estimate {
+			const token = tokens[cursor++];
+			if (!token) throw new Error("missing proof term");
+			if (token !== "(") {
+				if (!/^\\d+(\\.\\d+)?$/.test(token)) return known.get(token);
+				const [whole, fraction] = token.split(".");
+				return { whole: whole?.length ?? 1, scale: fraction?.length ?? 0 };
+			}
+			const op = tokens[cursor++];
+			const args: Estimate[] = [];
+			while (tokens[cursor] !== ")") args.push(read());
+			cursor++;
+			if (op === "ite" && args.length === 3)
+				return combine(op, args[1], args[2]);
+			if (
+				op &&
+				["*", "+", "-", "larger", "smaller"].includes(op) &&
+				args.length
+			)
+				return args.reduce((a, b) => combine(op, a, b));
+			return undefined;
+		}
+  const estimate=read();
+  if(cursor!==tokens.length) throw new Error("trailing proof term");
+  known.set(id,estimate && estimate.scale <= $places && estimate.whole+estimate.scale <= $digits ? estimate : undefined,);
+ }
+ return {record, certified:(id:string)=>known.get(id)!==undefined};
+}`,
+	ts.ScriptTarget.ES2022,
+	true,
+	ts.ScriptKind.TS,
+).statements[0];
+ok(skeleton && ts.isFunctionDeclaration(skeleton) && skeleton.body);
+const limits = new Map<string, ts.Node>();
+bind(skeleton.body, registry.body, limits);
+const ledger = readFileSync(
+	new URL("./PrecisionRegister.smt2", import.meta.url),
+	"utf8",
+).replace(/@(places|digits)/g, (_, id: string) => {
+	const n = limits.get("$" + id);
+	ok(n && ts.isNumericLiteral(n));
+	return n.getText();
+});
+strictEqual(check(ledger), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite used known", "(ite false known"],
+	["(ite admitted 2 1)", "(ite admitted 2 0)"],
+	["(store known id", "(store known probe"],
+	["(and estimate (<= scale 512)", "(and true (<= scale 512)"],
+	["(<= scale 512)", "(<= scale 513)"],
+	["(<= (+ whole scale) 1024)", "(<= (+ whole scale) 1025)"],
+] as const)
+	strictEqual(check(ledger.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Fresh precision certificates preserve every prior registration and reject reuse",
+);
 const transfer = code.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "combine",
 );
@@ -158,6 +226,27 @@ function verifyDigits(fault?: string) {
 strictEqual(verifyDigits(), "unsat");
 for (const key of captures.keys())
 	strictEqual(verifyDigits(key.slice(1)), "sat", key);
+const widths = readFileSync(
+	new URL("./PrecisionReader.smt2", import.meta.url),
+	"utf8",
+).replace(/@(\w+)/g, (_, name: string) => {
+	const n = captures.get("$" + name);
+	ok(n, name);
+	return emit(n);
+});
+strictEqual(check(widths), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(* 1024 width)", "(* 1023 width)"],
+	["(+ leftWidth rightWidth)", "leftWidth"],
+	["(max2 l r)", "(+ l r 1)"],
+	["(+ a b)", "(+ a b 1)"],
+	["(ite add 1 0)", "(ite add 2 0)"],
+	["9007199254740991", "4294967295"],
+] as const)
+	strictEqual(check(widths.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Precision reader digit counts and final sums are exact for every expression width",
+);
 const tariff = readFileSync(
 	new URL("./TariffWitness.smt2", import.meta.url),
 	"utf8",
@@ -217,3 +306,31 @@ for (const [from, to] of [
 	["(and wallet (= funding 3))", "(= funding 3)"],
 ] as const)
 	strictEqual(check(comparison.replace(from, to)).split("\n")[1], "sat", from);
+
+const grid = readFileSync(
+	new URL("./PrecisionGrid.smt2", import.meta.url),
+	"utf8",
+).replace(/@(scale|fraction)/g, (_, name: string) => {
+	const n = captures.get("$" + name);
+	ok(n);
+	return emit(n);
+});
+strictEqual(check(grid), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(max2 l r)", "l"],
+	["(+ l r)", "(max2 l r)"],
+	["(* 10 (* unit gap))", "(* unit gap)"],
+	["(ite (< l r) gap 1)", "1"],
+	["(ite (< r l) gap 1)", "1"],
+	["(+ alignedX alignedY)", "(- alignedX alignedY)"],
+	["(- alignedX alignedY)", "(+ alignedX alignedY)"],
+	["(ite branch alignedX alignedY)", "alignedX"],
+	["(* (- x) rightUnit)", "(* x rightUnit)"],
+	["(* (* x y) both)", "(* (* x y) denominator)"],
+] as const) {
+	ok(grid.includes(from), from);
+	strictEqual(check(grid.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Extracted decimal scales preserve exact signed coefficients across arithmetic and selection",
+);

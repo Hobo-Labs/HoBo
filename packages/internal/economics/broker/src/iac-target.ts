@@ -1,5 +1,6 @@
 import { types as utilTypes } from "node:util";
 import { clone, create, toJson, toJsonString } from "@bufbuild/protobuf";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type Decimal,
 	isBoundedPricingInput,
@@ -53,7 +54,10 @@ export type {
 	IacTargetAdmissionDecision,
 	IacTargetLiabilityEvidence,
 } from "./_generated/yard_placement_pb.js";
-export { IacTargetLiabilityEvidenceSchema } from "./_generated/yard_placement_pb.js";
+export {
+	IacTargetAdmissionDecisionSchema,
+	IacTargetLiabilityEvidenceSchema,
+} from "./_generated/yard_placement_pb.js";
 
 export interface IacTargetAdmissionInput {
 	readonly requestId: string;
@@ -81,10 +85,6 @@ export interface IacTargetAdmissionDeps {
 }
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
-
-function compareIdentifier(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function safeName(value: string): boolean {
 	return (
@@ -435,9 +435,9 @@ export async function admitIacTarget(
 		...new Set(
 			inventory.resources.map((resource) => resource.providerAccountRef),
 		),
-	].sort(compareIdentifier);
+	].sort(compareCodeUnits);
 	const accounts = [...evidence.providerAccounts].sort((left, right) =>
-		compareIdentifier(left.providerAccountId, right.providerAccountId),
+		compareCodeUnits(left.providerAccountId, right.providerAccountId),
 	);
 	if (
 		accounts.length !== expectedAccounts.length ||

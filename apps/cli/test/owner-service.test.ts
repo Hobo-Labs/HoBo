@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { symlinkSync } from "node:fs";
 import {
 	chmod,
 	mkdir,
@@ -13,11 +14,14 @@ import { request } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as deviceStore from "../src/owner-device-store.js";
 import { ownerGrant } from "../src/owner-grant.js";
-import { startOwnerService } from "../src/owner-service.js";
+import { startOwnerService } from "../src/owner-host.js";
 import { ownerTransport } from "../src/owner-transport.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
+import { createRelayProject } from "./support/relay-project.js";
 
 const binding = {
 	kind: "bitwarden-oidc",
@@ -45,6 +49,7 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 			await writeFile(config, JSON.stringify(binding));
 		});
 		afterEach(async () => {
+			vi.restoreAllMocks();
 			vi.unstubAllEnvs();
 			await rm(root, { recursive: true, force: true });
 		});
@@ -115,8 +120,53 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 				await stop();
 			}
 		});
+		it("reserves the bound service for a single pairing and never falls back to a fresh login", async () => {
+			const source = repoPath(import.meta.url, "apps/relay/");
+			const project = createRelayProject(source, (target) =>
+				symlinkSync(join(source, "node_modules"), target, "dir"),
+			);
+			vi.stubEnv("HOBO_HOME", root);
+			await writeFile(
+				config,
+				JSON.stringify({ ...binding, vercelProjectName: "hobo-ci" }),
+			);
+			const options = {
+				origin: "https://private.example.com",
+				announce: vi.fn(),
+				port: 0,
+				revision: "b".repeat(40),
+			};
+			try {
+				const stop = await startOwnerService(
+					await realpath(project),
+					config,
+					runtime,
+					state,
+				);
+				try {
+					const busy = { code: "HOBO_OWNER_HOST_UNAVAILABLE" };
+					const missing = { code: "HOBO_OWNER_REUSE_UNAVAILABLE" };
+					await Promise.all([
+						expect(stop.pair(options)).rejects.toMatchObject(missing),
+						expect(stop.pair(options)).rejects.toMatchObject(busy),
+					]);
+					await expect(stop.pair(options)).rejects.toMatchObject(missing);
+					expect(await read()).toBe(401);
+				} finally {
+					await stop();
+				}
+				await expect(stop.pair(options)).rejects.toMatchObject({
+					code: "HOBO_OWNER_HOST_UNAVAILABLE",
+				});
+				expect(options.announce).not.toHaveBeenCalled();
+			} finally {
+				await rm(project, { recursive: true, force: true });
+			}
+		});
 		it("keeps MCP private and reconnectable with an unconfigured reader across restarts", async () => {
+			const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
 			for (let i = 0; i < 2; i++) {
+				restore.mockClear();
 				const stop = await startOwnerService(root, config, runtime, state);
 				try {
 					const path = join(runtime, "control.sock");
@@ -132,10 +182,19 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 								`${JSON.stringify({ jsonrpc: "2.0", id: j + 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } })}\n`,
 							);
 							const [data] = await once(sock, "data");
+							expect(restore).toHaveBeenCalledTimes(j + 2);
 							expect(JSON.parse(data.toString())).toMatchObject({
 								id: j + 1,
 								result: { serverInfo: {} },
 							});
+							await expect(
+								stop.pair({
+									origin: "https://private.example.com",
+									announce: vi.fn(),
+									port: 0,
+									revision: "b".repeat(40),
+								}),
+							).rejects.toMatchObject({ code: "HOBO_OWNER_HOST_UNAVAILABLE" });
 						} finally {
 							sock.end();
 							await once(sock, "close");

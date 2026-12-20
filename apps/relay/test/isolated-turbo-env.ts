@@ -1,16 +1,25 @@
+import {
+	type EnvironmentValues,
+	environmentOverlay,
+	type OverlayScope,
+} from "@hobo/core/scoped-overlay";
 import { afterAll, beforeAll } from "vitest";
 import { LOCAL_REPO_ENV } from "../../../scripts/lib/pins-git-core.js";
 
-export function isolateTurboEnv(): void {
-	const inherited = Object.entries(process.env).filter(
-		([name]) =>
-			name.startsWith("TURBO_") ||
-			LOCAL_REPO_ENV.some((repoName) => repoName === name),
+function isTurboEnv(name: string): boolean {
+	return (
+		name.startsWith("TURBO_") ||
+		LOCAL_REPO_ENV.some((repoName) => repoName === name)
 	);
+}
+
+export function isolateTurboEnv(): void {
+	let isolation: OverlayScope<EnvironmentValues> | undefined;
 	beforeAll(() => {
-		for (const [name] of inherited) delete process.env[name];
+		const unset = Object.keys(process.env)
+			.filter(isTurboEnv)
+			.map((name) => [name, undefined]);
+		isolation = environmentOverlay().open(Object.fromEntries(unset));
 	});
-	afterAll(() => {
-		for (const [name, value] of inherited) process.env[name] = value;
-	});
+	afterAll(() => isolation?.close());
 }

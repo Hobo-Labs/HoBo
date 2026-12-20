@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { fromBinary, fromJsonString, toBinary } from "@bufbuild/protobuf";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import {
@@ -15,12 +14,13 @@ import {
 	type DeploymentPlan,
 	deploymentPlanned,
 	hashDeploymentPlan,
+	MatchDecidedSchema,
 	matchDecided,
 	plan,
 } from "@hobo/control-plane";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
+import { cueBinary, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { MatchDecidedSchema } from "../../../packages/internal/core/control-plane/src/_generated/cloud_pb.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
@@ -28,11 +28,9 @@ const HELLO_BINDLE_PLAN_HASH =
 function fixture(name: string): JsonValue {
 	return parseJsonValue(
 		readFileSync(
-			fileURLToPath(
-				new URL(
-					`../../../packages/internal/core/control-plane/test/fixtures/${name}`,
-					import.meta.url,
-				),
+			repoPath(
+				import.meta.url,
+				`packages/internal/core/control-plane/test/fixtures/${name}`,
 			),
 			"utf8",
 		),
@@ -167,7 +165,7 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 			expect(() => matchDecided(withUnknown)).toThrow();
 		}
 
-		const cue = process.env.HOBO_CUE_BIN ?? "cue";
+		const cue = cueBinary();
 		const vet = (input: string) => {
 			const dir = mkdtempSync(join(tmpdir(), "hobo-match-schema-"));
 			try {
@@ -179,11 +177,9 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 						"vet",
 						"-d",
 						"#MatchDecided",
-						fileURLToPath(
-							new URL(
-								"../../../packages/internal/core/control-plane/data-models/cloud.cue",
-								import.meta.url,
-							),
+						repoPath(
+							import.meta.url,
+							"packages/internal/core/control-plane/data-models/cloud.cue",
 						),
 						fact,
 					],

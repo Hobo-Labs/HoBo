@@ -1,1 +1,1 @@
-export { default } from "../../../../scripts/ci/vitest-core.js";
+export { default } from "../../../../vitest.core.config.ts";

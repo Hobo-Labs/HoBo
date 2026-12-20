@@ -1,9 +1,9 @@
 {
 	"consumer": {
-		"name": "HoBo Fleet OIDC sign-in adapter"
+		"name": "FleetOidcSignInAdapter"
 	},
 	"provider": {
-		"name": "Enrolled OpenID Provider"
+		"name": "EnrolledOpenIdProvider"
 	},
 	"interactions": [
 		{
@@ -32,6 +32,12 @@
 	"metadata": {
 		"pactSpecification": {
 			"version": "3.0.0"
-		}
+		},
+		"authoring": "hand-authored",
+		"checked": "2026-12-19",
+		"sources": [
+			"https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig",
+			"https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata"
+		]
 	}
 }

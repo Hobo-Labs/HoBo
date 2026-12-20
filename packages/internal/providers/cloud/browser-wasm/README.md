@@ -85,9 +85,9 @@ artifact digest equals its manifest digest, shared memory implying a
 cross-origin-isolated host, `released` requiring both halves of the teardown).
 The parsed types above are the executable view of that pair.
 `test/guest-resolver.test.ts` vets parsed records against that CUE file with
-the pinned `cue` v0.18.0: `HOBO_CUE_BIN` when set, else `.tools/cue/v0.18.0`
-above the package, else the `cue` on `PATH` when it reports v0.18.0 (as
-`mise install` provides).
+the pinned `cue` v0.18.0 from `cueBinary()` in `@hobo/repo-root`:
+`HOBO_CUE_BIN` when set, else `.tools/cue/v0.18.0` at the repository root, else
+the `cue` on `PATH`, each checked to report v0.18.0 (as `mise install` provides).
 
 ## Why the asset guard is this package's own
 
@@ -171,6 +171,10 @@ and bearer tokens never reach a console line or a receipt.
 ```bash
 pnpm --filter @hobo/cloud-browser-wasm run test
 ```
+
+`test/guest-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
 
 ## Hosting budget execution
 

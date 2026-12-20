@@ -55,6 +55,11 @@ jobs:
             .hobo/hobo.json
             scripts/ci/relay-inputs.mts
             scripts/lib/pnpm-lockfile.mts
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
             pnpm-lock.yaml
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -80,7 +85,7 @@ jobs:
   merge-flow:
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'merge_group')
+      github.event_name == 'workflow_run'
     name: Merge flow
     concurrency:
       group: ci-health-merge-flow
@@ -97,6 +102,11 @@ jobs:
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
             scripts/ci/data-models/merge_flow.cue
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"
@@ -120,3 +130,39 @@ jobs:
           path: merge-flow-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+  main-red:
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    name: Main red
+    concurrency:
+      group: ci-health-main-red
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/main-red.mts
+            scripts/ci/ci-health.mts
+            scripts/lib/input-schemas.mts
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - name: Open, update or close the main red issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAIN_RED_RUN_ID: ${{ github.event.workflow_run.id }}
+          MAIN_RED_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          MAIN_RED_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MAIN_RED_RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: node scripts/ci/main-red.mts

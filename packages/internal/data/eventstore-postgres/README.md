@@ -35,6 +35,7 @@ await store.ready(); // optional: connect and migrate now instead of on first us
 | Fenced subscription leases | `claimSubscription` grants with a fence token that only ever increases (also across release); a live lease held by another holder is `SUBSCRIPTION_LEASE_CONFLICT` (`lease-held`). Renew, release and checkpoint require the current fence. |
 | No lost or duplicate checkpoint | `commitCheckpoint` runs under the lease row lock, is forward-only (`CHECKPOINT_REGRESSION`), and appends each advance once to `checkpoint_log`, the audit trail of every movement. |
 | Snapshots, fold, quarantine | As runtime-local: a poison event is quarantined once, durably, even across restarts. |
+| Snapshot sequence | A snapshot ahead of the stream head is refused; the two sequences are compared with `compareSequences` from `@hobo/core/order`. |
 | Idempotency | Per-stream idempotency keys (unique index) and in-batch duplicates are returned as `deduped`. |
 | Live wake across nodes | `subscribe` handlers run in position order for events from any process; commits `pg_notify`, and the store `LISTEN`s on a dedicated connection. Durable consumers use leases and `readAll` instead. |
 | Deterministic ids | Event ids are ULID-shaped, derived from timestamp and global position: unique across processes, with no RNG. |
@@ -142,7 +143,9 @@ Every member and witness needs its own id: a repeated id is refused with
 ## Defaults
 
 Mirrors `CD_DEFAULTS` (PostgreSQL 16 or newer; statement timeout 5 s;
-pool 10). A unit test holds the parity.
+pool 10). A unit test holds the parity: it reads
+`packages/internal/cd/core/src/events.ts` through `repoPath` from
+`@hobo/repo-root`.
 
 | Setting | Env | Default | Range |
 |---|---|---|---|

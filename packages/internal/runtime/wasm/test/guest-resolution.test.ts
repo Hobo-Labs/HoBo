@@ -198,7 +198,7 @@ describe("componentizing a private guest", () => {
 			bin,
 			[
 				'import { appendFileSync, writeFileSync } from "node:fs";',
-				'const out = process.argv[process.argv.indexOf("-o") + 1];',
+				'const out = process.argv.find((arg) => arg.startsWith("--out=")).slice("--out=".length);',
 				'writeFileSync(out, "wasm");',
 				`appendFileSync(${JSON.stringify(log)}, "run\\n");`,
 			].join("\n"),

@@ -1,5 +1,6 @@
+import "./check-binding.mts";
 import "./check-decimal.mts";
-import { strictEqual } from "node:assert/strict";
+import { strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -150,27 +151,49 @@ function expression(
 	}
 	throw new Error(`unsupported kernel expression ${node.getText()}`);
 }
-const file = ts.createSourceFile(
-	"kernel.js",
-	readFileSync(new URL("../dist/kernel.js", import.meta.url), "utf8"),
-	ts.ScriptTarget.ES2022,
-	true,
-	ts.ScriptKind.JS,
+function declarations(source: string) {
+	const file = ts.createSourceFile(
+		"kernel.js",
+		source,
+		ts.ScriptTarget.ES2022,
+		true,
+		ts.ScriptKind.JS,
+	);
+	return file.statements.map((fn) => {
+		if (
+			!ts.isFunctionDeclaration(fn) ||
+			!fn.name ||
+			!fn.body ||
+			fn.body.statements.length !== 1 ||
+			fn.asteriskToken ||
+			fn.modifiers?.length !== 1 ||
+			fn.modifiers[0]?.kind !== ts.SyntaxKind.ExportKeyword
+		)
+			throw new Error("kernel requires exported plain functions");
+		return {
+			name: fn.name.text,
+			parameters: fn.parameters,
+			statement: fn.body.statements[0],
+		};
+	});
+}
+const source = readFileSync(
+	new URL("../dist/kernel.js", import.meta.url),
+	"utf8",
 );
-const verifiedTerms = new Map<string, string>();
+for (const replacement of [
+	"function ",
+	"export async function ",
+	"export function* ",
+]) {
+	throws(
+		() => declarations(source.replace("export function ", replacement)),
+		/kernel requires exported plain functions/,
+	);
+}
+const proven = new Map<string, string>();
 const remaining = new Set(Object.keys(laws));
-for (const fn of file.statements) {
-	if (
-		!ts.isFunctionDeclaration(fn) ||
-		!fn.name ||
-		!fn.body ||
-		fn.body.statements.length !== 1 ||
-		fn.asteriskToken ||
-		fn.modifiers?.some((m) => m.kind !== ts.SyntaxKind.ExportKeyword)
-	)
-		throw new Error("kernel requires plain functions");
-	const name = fn.name.text;
-	const statement = fn.body.statements[0];
+for (const { name, parameters: formals, statement } of declarations(source)) {
 	if (
 		!remaining.delete(name) ||
 		!statement ||
@@ -179,11 +202,11 @@ for (const fn of file.statements) {
 	)
 		throw new Error(`missing proof for ${name}`);
 	const [args, domain, law, mutant] = laws[name as keyof typeof laws];
-	strictEqual(fn.parameters.map((p) => p.getText()).join(" "), args);
+	strictEqual(formals.map((p) => p.getText()).join(" "), args);
 	const parameters = args.split(" ");
 	const guards: string[] = [];
 	const body = expression(statement.expression, parameters, guards);
-	verifiedTerms.set(name, body);
+
 	const integer = name === "payable" || name === "midpoint";
 	if (!integer) strictEqual(guards.length, 0);
 	const obligation = (term: string) => `(push)
@@ -205,11 +228,19 @@ for (const fn of file.statements) {
 		guards.length ? "sat\nunsat\nunsat\nsat" : "sat\nunsat\nsat",
 		name,
 	);
+	proven.set(name, body);
 }
 strictEqual(remaining.size, 0, "missing compiled kernel functions");
 export const kernelTerms = Object.freeze({
-	get: (name: string) => verifiedTerms.get(name),
+	get: (name: string) => proven.get(name),
 });
+strictEqual(
+	Reflect.set(kernelTerms, "get", () => "false"),
+	false,
+);
+strictEqual("set" in kernelTerms, false);
+for (const name of Object.keys(laws))
+	strictEqual(kernelTerms.get(name), proven.get(name));
 console.log(
 	Object.keys(laws).length,
 	"compiled bigint kernel obligations and negative controls passed",

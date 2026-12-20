@@ -3,22 +3,31 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRepositoryEnvironment } from "@hobo/ci-agent-core/git";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { z } from "zod";
 import {
 	createRepositories,
 	type Repositories,
-} from "../../../../ci/agent/test/fixtures/repository.js";
+} from "@hobo/ci-agent-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startAgentDaemonFromEnvironment } from "../src/daemon-main.js";
-
-const Sent = z.object({ query: z.string() });
+import {
+	commitAtRecordedDates,
+	GITHUB_STATES,
+	RECORDED_COMMITS,
+	trackGithubWorlds,
+} from "./support/pact-github-relay.js";
 
 describe("standalone agent daemon", () => {
+	commitAtRecordedDates();
+	const githubGraphql = trackGithubWorlds();
 	let repos: Repositories;
 	let directory: string;
+	let send: typeof fetch;
 	beforeEach(() => {
 		repos = createRepositories();
-		repos.seed({ "a.txt": "one\n" });
+		expect(repos.seed({ "a.txt": "one\ntwo\nthree\n" })).toBe(
+			RECORDED_COMMITS.seed,
+		);
+		send = githubGraphql(GITHUB_STATES.idle).fetchImpl;
 		directory = mkdtempSync(join(tmpdir(), "hobo-ci-agent-daemon-"));
 	});
 	afterEach(() => {
@@ -52,23 +61,7 @@ describe("standalone agent daemon", () => {
 				? Response.json({ id: 42 })
 				: new Response("{}", { status: 404 });
 		},
-		installationToken: async (id: number) => `token-${id}`,
-	};
-	const send: typeof fetch = async (_input, init) => {
-		const { query } = Sent.parse(JSON.parse(String(init?.body)));
-		if (query.includes("HoboAgentDefaultBranch"))
-			return Response.json({
-				data: { repository: { defaultBranchRef: { name: "main" } } },
-			});
-		return Response.json({
-			data: {
-				repository: {
-					ref: { target: { oid: repos.remoteRef("refs/heads/main") } },
-					mergeQueue: null,
-					pullRequests: { nodes: [] },
-				},
-			},
-		});
+		installationToken: async (id: number) => `token-for-${id}`,
 	};
 
 	it("applies the injected engine policy before the daemon opens its journal", async () => {

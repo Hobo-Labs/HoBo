@@ -5,12 +5,15 @@ import { applyEgressToProcess, secretStoreLocatorPath } from "@hobo/ci";
 import { parseBitwardenBinding } from "@hobo/relay/preflight";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createBitwardenRelayHost } from "./bitwarden-host.js";
+import { bitwardenProductionOrigin } from "./ci-relay-preflight.js";
 import { composeHoboMcp } from "./mcp-serve.js";
 import {
 	createMcpStdioSession,
 	localOperatorAuth,
 	serveMcpStdio,
 } from "./mcp-stdio.js";
+import { OwnerDeviceFailure } from "./owner-device-failure.js";
+import type { HostedPairing } from "./owner-device-operations.js";
 import { ownerGrant } from "./owner-grant.js";
 import { ownerTransport } from "./owner-transport.js";
 
@@ -26,6 +29,7 @@ export async function startOwnerService(
 		realpathSync(projectDir) !== projectDir
 	)
 		throw Error("Invalid host configuration");
+	const productionOrigin = await bitwardenProductionOrigin(projectDir, binding);
 	const grant = ownerGrant(state, projectDir, binding);
 	const projection = createBitwardenRelayHost(binding, undefined, grant.save);
 	let connection: Writable | undefined;
@@ -39,7 +43,9 @@ export async function startOwnerService(
 		projectDir,
 		output,
 		remote: true,
-		bitwardenRelay: projection,
+		bitwardenRelay: productionOrigin
+			? { ...projection, productionOrigin }
+			: projection,
 	});
 	const recover = async () => {
 		const configured = await fileSettingsStore(
@@ -70,25 +76,31 @@ export async function startOwnerService(
 	};
 	try {
 		await recover().catch(() => undefined);
+		const { session } = owner;
+		const reset = () => {
+			delete session.notify;
+			delete session.request;
+			const clean = createMcpStdioSession(session.capture, session.storeChoice);
+			session.support = clean.support;
+			session.storeSupport = clean.storeSupport;
+		};
+		const lifetime = new AbortController();
+		let pairing:
+			| ReturnType<
+					typeof import("./owner-device-operations.js").runHostedOwnerDevice
+			  >
+			| undefined;
 		const stop = await ownerTransport({
 			directory: runtime,
 			origin: binding.endpoint,
 			read: projection.handle,
 			control: async (input, target) => {
+				if (pairing || lifetime.signal.aborted) return;
 				connection = target;
-				const { session } = owner;
-				const reset = () => {
-					delete session.notify;
-					delete session.request;
-					const clean = createMcpStdioSession(
-						session.capture,
-						session.storeChoice,
-					);
-					session.support = clean.support;
-					session.storeSupport = clean.storeSupport;
-				};
 				reset();
 				try {
+					if (!owner.sessions.status(projectDir, "ci").established)
+						await recover().catch(() => undefined);
 					await serveMcpStdio({
 						server: owner.server,
 						session,
@@ -102,12 +114,45 @@ export async function startOwnerService(
 				}
 			},
 		});
-		return async () => {
+		const pair = async (options: HostedPairing) => {
+			if (connection || pairing || lifetime.signal.aborted)
+				throw new OwnerDeviceFailure("HOBO_OWNER_HOST_UNAVAILABLE");
+			if (!productionOrigin)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+			const signal = options.signal
+				? AbortSignal.any([lifetime.signal, options.signal])
+				: lifetime.signal;
+			reset();
+			const task = import("./owner-device-operations.js").then(
+				async ({ runHostedOwnerDevice }) => {
+					if (
+						!signal.aborted &&
+						!owner.sessions.status(projectDir, "ci").established
+					)
+						await recover().catch(() => undefined);
+					return runHostedOwnerDevice(owner, projectDir, {
+						...options,
+						signal,
+					});
+				},
+			);
+			pairing = task;
+			try {
+				return await task;
+			} finally {
+				reset();
+				pairing = undefined;
+			}
+		};
+		const shutdown = async () => {
+			lifetime.abort();
+			await pairing?.catch(() => undefined);
 			projection.close();
 			await stop();
 			await owner.close();
 			output.end();
 		};
+		return Object.assign(shutdown, { pair });
 	} catch (error) {
 		await owner.close();
 		throw error;

@@ -2,7 +2,8 @@
 
 This private workspace owns application code generation, TypeScript project
 discovery, trainable discovery, generated declarations and safe output updates.
-It also owns the project_codegen Protobuf and CUE contracts. Its inputs are
+It also owns the project_codegen Protobuf and CUE contracts, which its tests vet
+with the pinned cue from `cueBinary()` in `@hobo/repo-root`. Its inputs are
 project files and an optional engine. It has no dependency on a CLI process,
 a command parser or a deployment provider.
 
@@ -35,3 +36,10 @@ commands SDK without a separate codegen package.
 Engine and generated-application tests live here. Tests that invoke CLI verbs
 stay with commands. The local CLI contract exercises clean and stale output
 through the same entry point the adapter calls.
+
+Generated-application tests link workspace packages, `@types` and the repository test
+setup into scratch projects through `repoPath` from `@hobo/repo-root`, and the CUE
+contract test runs the cue v0.18.0 that its `cueBinary()` resolves.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

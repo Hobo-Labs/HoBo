@@ -1,0 +1,44 @@
+{
+	"consumer": {
+		"name": "HoboRivetDurableTopicClient"
+	},
+	"provider": {
+		"name": "HoboRivetDurableTopicActor"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"documentation": "Hand-authored from the route handlers of createRivetDurableTopicActor in src/durable-topic-actor.ts. RivetKit delivers each request to the actor's raw HTTP onRequest handler (https://www.rivet.dev/docs/actors/request-handler). The x-hobo-proof value is synthetic. test/durable-topic-actor-http.provider.test.ts replays it against the in-repo actor; no deployed provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "read the audit events of an empty topic log",
+			"request": {
+				"method": "POST",
+				"path": "/events",
+				"headers": {
+					"x-hobo-proof": "signed"
+				},
+				"body": {
+					"afterSequence": 0,
+					"limit": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"cache-control": "no-store",
+					"content-type": "application/json"
+				},
+				"body": {
+					"events": [],
+					"firstAvailableSequence": 1,
+					"hasMore": false,
+					"nextAfterSequence": 0,
+					"status": "ok"
+				}
+			}
+		}
+	]
+}

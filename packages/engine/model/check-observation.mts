@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import type { JsonValue } from "@hobo/economics-pricing";
 import { route } from "../../internal/economics/routing/dist/index.js";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
 import { certifyNetwork } from "../../internal/economics/routing/model/quote.mts";
@@ -74,9 +75,13 @@ async function certify(
 		return "rejected";
 	}
 	const { network, pricing } = certificate;
-	const valid = network.resources.every(
-		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
-	);
+	const valid =
+		Number.isSafeInteger(at) &&
+		at >= network.now &&
+		at < input.expires &&
+		network.resources.every(
+			(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
+		);
 	const f = input.fleet,
 		d = network.demands[0];
 	if (
@@ -84,9 +89,6 @@ async function certify(
 		network.demands.length === 1 &&
 		(!d.writer || "writer" in f) &&
 		valid &&
-		Number.isSafeInteger(at) &&
-		at >= network.now &&
-		at < input.expires &&
 		d.paths.some((path) => path.id !== path.hops.at(-1))
 	) {
 		const decision = route(network);
@@ -144,17 +146,17 @@ async function certify(
 					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
 				: !d.writer && f.active === d.incumbent)
 		: !network.demands.some((d) => d.writer);
-	const permit =
-		valid &&
-		at >= network.now &&
-		at < input.expires &&
-		authorized &&
-		result.decision.status === "optimal";
+	const permit = valid && authorized && result.decision.status === "optimal";
 	deepStrictEqual(events, permit ? ["reserve", "apply", "settle"] : ["hold"]);
 	if (permit) {
 		const action = attempts[0];
 		ok(action);
 		strictEqual(action.evidence, reserved);
+		const replay: Omit<RoutingAction, "evidence"> = JSON.parse(action.evidence);
+		deepStrictEqual(
+			replay.network.resources.map((r) => r.latencyMs),
+			action.network.resources.map((r) => r.latencyMs),
+		);
 		strictEqual(action.revision, input.revision);
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
@@ -164,15 +166,22 @@ async function certify(
 			input.expires,
 		);
 		strictEqual(action.expires, expires);
-		const expected = JSON.stringify({
-			fleetId: "audit",
-			revision: input.revision,
-			expires,
-			currency,
-			network,
-			plan: result.decision.plan,
-			fleet: input.fleet,
-		});
+		const expected = JSON.stringify(
+			{
+				fleetId: "audit",
+				revision: input.revision,
+				expires,
+				currency,
+				network,
+				plan: result.decision.plan,
+				fleet: input.fleet,
+			},
+			(_, value: JsonValue | undefined) => {
+				if (!Object.is(value, -0)) return value;
+				ok("rawJSON" in JSON && JSON.rawJSON instanceof Function);
+				return JSON.rawJSON("-0");
+			},
+		);
 		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
@@ -209,6 +218,18 @@ if (file) {
 		),
 	).interactions[0].request.body;
 	deepStrictEqual(await certify(sample, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	deepStrictEqual(await certify(sample, "USD", 100.5), [
+		"optimal",
+		"held",
+		"expired",
+	]);
+	const signed = structuredClone(sample);
+	signed.network.resources[0].latencyMs = -0;
+	deepStrictEqual(await certify(signed, "USD", 100), [
 		"optimal",
 		"applied",
 		undefined,

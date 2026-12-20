@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
+import { propertyOverlay } from "@hobo/core/scoped-overlay";
 import ts from "typescript";
 
 const source = readFileSync(
@@ -29,12 +30,6 @@ const original = {
 	species: getDescriptor(NativePromise, Symbol.species),
 	resolve: getDescriptor(NativePromise, "resolve"),
 	race: getDescriptor(NativePromise, "race"),
-	globalPromise: globalThis.Promise,
-	setTimeout: globalThis.setTimeout,
-	clearTimeout: globalThis.clearTimeout,
-	queueMicrotask: globalThis.queueMicrotask,
-	number: globalThis.Number,
-	max: Math.max,
 };
 const fields = [
 	"get",
@@ -67,6 +62,7 @@ let first;
 let caught;
 let failed;
 let fieldRead = "";
+let ambient = [];
 
 function property(value) {
 	const entry = create(null);
@@ -80,6 +76,16 @@ function poison() {
 }
 
 try {
+	ambient = [
+		propertyOverlay(globalThis).open({
+			Promise: poison,
+			setTimeout: poison,
+			clearTimeout: poison,
+			queueMicrotask: poison,
+			Number: poison,
+		}),
+		propertyOverlay(Math).open({ max: poison }),
+	];
 	for (const field of fields) {
 		const entry = create(null);
 		entry.get = () => {
@@ -94,12 +100,6 @@ try {
 	define(NativePromise, Symbol.species, property(poison));
 	define(NativePromise, "resolve", property(poison));
 	define(NativePromise, "race", property(poison));
-	globalThis.Promise = poison;
-	globalThis.setTimeout = poison;
-	globalThis.clearTimeout = poison;
-	globalThis.queueMicrotask = poison;
-	globalThis.Number = poison;
-	Math.max = poison;
 
 	first = await boundedOperation(
 		firstDeadline,
@@ -133,12 +133,7 @@ try {
 	define(NativePromise, Symbol.species, original.species);
 	define(NativePromise, "resolve", original.resolve);
 	define(NativePromise, "race", original.race);
-	globalThis.Promise = original.globalPromise;
-	globalThis.setTimeout = original.setTimeout;
-	globalThis.clearTimeout = original.clearTimeout;
-	globalThis.queueMicrotask = original.queueMicrotask;
-	globalThis.Number = original.number;
-	Math.max = original.max;
+	for (const scope of ambient) scope.close();
 }
 if (failed)
 	throw new Error(`poisoned operation failed at ${fieldRead}`, {

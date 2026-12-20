@@ -1,0 +1,25 @@
+{
+  "consumer": { "name": "HoBoCiEventEmitter" },
+  "provider": { "name": "CloudEventsHttpReceiver" },
+  "interactions": [
+    {
+      "description": "accept a structured-mode batch of CloudEvents",
+      "providerState": "the receiver takes batched CloudEvents for the bearer token abc",
+      "request": {
+        "method": "POST",
+        "path": "/ingest",
+        "query": { "key": ["1"] },
+        "headers": { "authorization": "Bearer abc", "content-type": "application/cloudevents-batch+json" },
+        "body": [{ "specversion": "1.0", "type": "ci.RelayStartFailed", "data": { "stage": "application" } }]
+      },
+      "response": { "status": 202 }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": { "version": "3.0.0" },
+    "references": [
+      "https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#33-batched-content-mode",
+      "https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#4-json-batch-format"
+    ]
+  }
+}

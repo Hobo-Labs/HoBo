@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type {
@@ -25,29 +24,24 @@ import {
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
 	type NpmResolverOptions,
 } from "../../src/index.js";
+import { digestOf, NAME, TARBALL, UNSCOPED_NAME } from "../../src/testing.js";
 
-export const NAME = "@hobo-fixtures/widget";
+export {
+	digestOf,
+	fixture,
+	NAME,
+	TAMPERED,
+	TARBALL,
+	UNSCOPED_NAME,
+	UNSCOPED_TARBALL,
+} from "../../src/testing.js";
+
 export const TOKEN = "npm_fixtureRegistryToken0123456789";
 export const ID_TOKEN =
 	"eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJucG06cmVnaXN0cnkubnBtanMub3JnIn0.c2lnbmF0dXJl";
 export const EXPIRED_ID_TOKEN = "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln";
 export const PUBLISH_TOKEN = "npm_shortLivedPublishToken9876543210";
 export const VERDACCIO_BASE = "https://npm.internal.example:4873/registry";
-
-export function fixture(name: string): Uint8Array {
-	return new Uint8Array(
-		readFileSync(new URL(`../fixtures/${name}`, import.meta.url)),
-	);
-}
-
-export function digestOf(bytes: Uint8Array): string {
-	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-}
-
-export const TARBALL = fixture("widget-1.2.3.tgz");
-export const TAMPERED = fixture("widget-1.2.3-tampered.tgz");
-export const UNSCOPED_NAME = "hobo-fixtures-widget";
-export const UNSCOPED_TARBALL = fixture("unscoped-widget-1.2.3.tgz");
 
 export function memoryStore(...blobs: Uint8Array[]) {
 	const map = new Map(blobs.map((bytes) => [digestOf(bytes), bytes]));
@@ -137,6 +131,8 @@ export const NPM_INTERACTIONS = {
 	otp: "publish refused: the account enforces 2FA on writes (401 OTP challenge)",
 	publishedOver:
 		"publish refused: the version already exists (403 cannot publish over)",
+	publishedOverLatest:
+		"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
 	whollyUnpublished: "observe a package unpublished in its entirety",
 	stableBehind: "observe 1.2.3 tagged candidate while stable still names 1.2.2",
 	only124: "observe 1.2.4 holding every dist-tag",
@@ -259,6 +255,13 @@ export const NPM_SCENARIOS = {
 			[GET]: I.neverPublished,
 			[PUBLISH]: I.publishedOver,
 			[UNCACHED]: I.uncachedTampered,
+		},
+	}),
+	latestBehindCdn: lifecycle("latest-behind-cdn", {
+		"latest-behind-cdn": {
+			[GET]: I.neverPublished,
+			[PUBLISH]: I.publishedOverLatest,
+			[UNCACHED]: I.uncachedLatest,
 		},
 	}),
 	invisiblePublish: lifecycle("absent", { absent: ABSENT }),

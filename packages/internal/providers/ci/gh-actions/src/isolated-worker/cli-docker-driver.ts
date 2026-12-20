@@ -1,6 +1,4 @@
-import { execFile, spawn } from "node:child_process";
 import { statSync } from "node:fs";
-import { promisify } from "node:util";
 import { z } from "zod";
 import {
 	type ContainerHardening,
@@ -13,10 +11,10 @@ import type {
 	DockerDriver,
 	IsolatedContainerSpec,
 } from "./docker-driver.js";
+import { createDockerRun, type DockerRun } from "./docker-process.js";
 import type { WorkerImage } from "./image-gc.js";
 import type { WorkerStorageDockerDriver } from "./storage-admission.js";
 
-const exec = promisify(execFile);
 /** An image reference as `docker pull` takes it: no option shape, no whitespace. */
 const IMAGE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$/u;
 const dockerImage = z.object({
@@ -151,6 +149,8 @@ export function createCliDockerDriver(options: {
 	hardening?: ContainerHardening;
 	hostDocker?: () => boolean;
 	socketGid?: () => number;
+	signal?: AbortSignal;
+	run?: DockerRun;
 	log?: (
 		event: "hobo_ci_blkio_weight_unsupported",
 		fields: Readonly<Record<string, string | number | boolean>>,
@@ -160,6 +160,7 @@ export function createCliDockerDriver(options: {
 	Pick<DepsImageDockerPort, "pull"> {
 	const docker = options.binary ?? "docker";
 	const env = options.env ?? process.env;
+	const run = options.run ?? createDockerRun(docker, env, options.signal);
 	const hardened = hardenedContainerFlags(options.hardening ?? {});
 	let blkioWeightSupported = true;
 	let blkioFailureLogged = false;
@@ -197,32 +198,28 @@ export function createCliDockerDriver(options: {
 	};
 	return {
 		async dataRoot() {
-			const { stdout } = await exec(
-				docker,
-				["info", "--format", "{{.DockerRootDir}}"],
-				{ env, timeout: 30_000, maxBuffer: 4096 },
-			);
+			const { stdout } = await run(["info", "--format", "{{.DockerRootDir}}"], {
+				timeout: 30_000,
+				maxBuffer: 4096,
+			});
 			const root = stdout.trim();
 			if (!/^\/[^:\r\n]+$/u.test(root))
 				throw new Error("invalid docker data root");
 			return root;
 		},
 		async pruneBuilder(keepStorage) {
-			await exec(docker, builderPruneArgs(keepStorage), {
-				env,
+			await run(builderPruneArgs(keepStorage), {
 				timeout: 300_000,
 				maxBuffer: 1024 * 1024,
 			});
 		},
 		async listImages(): Promise<readonly WorkerImage[]> {
 			const [{ stdout }, { stdout: running }] = await Promise.all([
-				exec(docker, ["image", "ls", "--no-trunc", "--format", "{{json .}}"], {
-					env,
+				run(["image", "ls", "--no-trunc", "--format", "{{json .}}"], {
 					timeout: 30_000,
 					maxBuffer: 16 * 1024 * 1024,
 				}),
-				exec(docker, ["ps", "--no-trunc", "--format", "{{.Image}}"], {
-					env,
+				run(["ps", "--no-trunc", "--format", "{{.Image}}"], {
 					timeout: 30_000,
 					maxBuffer: 1024 * 1024,
 				}),
@@ -259,31 +256,27 @@ export function createCliDockerDriver(options: {
 		async removeImage(tag) {
 			if (!/^hobo-ci-(?:deps(?:-fetch)?|worker):[A-Za-z0-9_.-]+$/u.test(tag))
 				throw new Error("invalid worker image tag");
-			await exec(docker, ["image", "rm", "--no-prune", tag], {
-				env,
+			await run(["image", "rm", "--no-prune", "--", tag], {
 				timeout: 120_000,
 				maxBuffer: 1024 * 1024,
 			});
 		},
 		async pruneDanglingImages() {
-			await exec(docker, ["image", "prune", "--force"], {
-				env,
+			await run(["image", "prune", "--force"], {
 				timeout: 300_000,
 				maxBuffer: 1024 * 1024,
 			});
 		},
 		async containersUsingVolume(source) {
-			const { stdout } = await exec(
-				docker,
+			const { stdout } = await run(
 				["ps", "-q", "--filter", `volume=${source}`],
-				{ env, timeout: 30_000, maxBuffer: 1024 * 1024 },
+				{ timeout: 30_000, maxBuffer: 1024 * 1024 },
 			);
 			return stdout.trim() ? stdout.trim().split("\n").length : 0;
 		},
 		async containerExists(name) {
 			try {
-				await exec(docker, ["container", "inspect", name], {
-					env,
+				await run(["container", "inspect", "--", name], {
 					timeout: 30_000,
 					maxBuffer: 1024 * 1024,
 				});
@@ -301,15 +294,13 @@ export function createCliDockerDriver(options: {
 		async pull(image) {
 			if (!IMAGE_REFERENCE.test(image))
 				throw new Error("invalid image reference");
-			await exec(docker, ["pull", image], {
-				env,
+			await run(["pull", "--", image], {
 				timeout: 45 * 60_000,
 				maxBuffer: 1024 * 1024,
 			});
 		},
 		async inspectImage(image) {
-			const { stdout } = await exec(docker, ["image", "inspect", image], {
-				env,
+			const { stdout } = await run(["image", "inspect", "--", image], {
 				timeout: 30_000,
 				maxBuffer: 1024 * 1024,
 			});
@@ -326,20 +317,19 @@ export function createCliDockerDriver(options: {
 		},
 		async probeImage(image, argv, runAsUser) {
 			try {
-				await exec(
-					docker,
+				await run(
 					[
 						"run",
 						"--rm",
 						...hardened,
 						"--network",
 						"none",
-						"--user",
-						runAsUser,
+						`--user=${runAsUser}`,
+						"--",
 						image,
 						...argv,
 					],
-					{ env, timeout: 30_000, maxBuffer: 4096 },
+					{ timeout: 30_000, maxBuffer: 4096 },
 				);
 				return { exitCode: 0 };
 			} catch (error) {
@@ -357,8 +347,7 @@ export function createCliDockerDriver(options: {
 		async list(label) {
 			if (label !== "hobo.ci/isolated=1")
 				throw new Error("invalid worker container label");
-			const { stdout } = await exec(
-				docker,
+			const { stdout } = await run(
 				[
 					"ps",
 					"-a",
@@ -368,7 +357,7 @@ export function createCliDockerDriver(options: {
 					"--format",
 					"json",
 				],
-				{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+				{ timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
 			);
 			return parseDockerPsJson(stdout);
 		},
@@ -380,8 +369,7 @@ export function createCliDockerDriver(options: {
 					// `sleep infinity` as PID 1 ignores SIGTERM, so without an init every
 					// `docker stop` waited out its full timeout while the slot stayed held.
 					"--init",
-					"--name",
-					spec.name,
+					`--name=${spec.name}`,
 					"--network",
 					"bridge",
 					"--label",
@@ -390,7 +378,7 @@ export function createCliDockerDriver(options: {
 					`hobo.ci/timeout-ms=${spec.timeoutMs}`,
 					...hardened,
 				];
-				if (spec.runAsUser) args.push("--user", spec.runAsUser);
+				if (spec.runAsUser) args.push(`--user=${spec.runAsUser}`);
 				if (spec.memoryMb !== undefined) {
 					if (!Number.isInteger(spec.memoryMb) || spec.memoryMb < 512)
 						throw new Error("invalid container memory limit");
@@ -420,10 +408,9 @@ export function createCliDockerDriver(options: {
 					);
 				}
 				for (const [key, value] of Object.entries(spec.env))
-					args.push("-e", `${key}=${value}`);
-				args.push(spec.image, ...spec.command);
-				const { stdout } = await exec(docker, args, {
-					env,
+					args.push(`--env=${key}=${value}`);
+				args.push("--", spec.image, ...spec.command);
+				const { stdout } = await run(args, {
 					timeout: 120_000,
 					maxBuffer: 1024 * 1024,
 				});
@@ -434,12 +421,11 @@ export function createCliDockerDriver(options: {
 			});
 		},
 		async start(_name, containerId) {
-			await exec(docker, ["start", containerId], { env, timeout: 60_000 });
+			await run(["start", "--", containerId], { timeout: 60_000 });
 		},
 		async exec(_name, containerId, argv) {
 			try {
-				await exec(docker, ["exec", containerId, ...argv], {
-					env,
+				await run(["exec", "--", containerId, ...argv], {
 					timeout: 3_600_000,
 					maxBuffer: 16 * 1024 * 1024,
 				});
@@ -459,29 +445,24 @@ export function createCliDockerDriver(options: {
 		async writeSecret(_name, containerId, path, content) {
 			if (!/^\/[A-Za-z0-9_./-]+$/.test(path))
 				throw new Error("invalid secret path");
-			await new Promise<void>((resolve, reject) => {
-				const child = spawn(
-					docker,
-					["exec", "-i", containerId, "sh", "-c", `umask 077 && cat > ${path}`],
-					{ env, stdio: ["pipe", "ignore", "ignore"] },
-				);
-				const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
-				child.on("error", (error) => {
-					clearTimeout(timer);
-					reject(error);
-				});
-				child.on("close", (code) => {
-					clearTimeout(timer);
-					if (code === 0) resolve();
-					else reject(new Error("secret write failed"));
-				});
-				child.stdin.end(content);
+			await run(
+				[
+					"exec",
+					"-i",
+					"--",
+					containerId,
+					"sh",
+					"-c",
+					`umask 077 && cat > ${path}`,
+				],
+				{ timeout: 60_000, maxBuffer: 4096, input: content },
+			).catch(() => {
+				throw new Error("secret write failed");
 			});
 		},
 		async execDetached(_name, containerId, argv) {
 			try {
-				await exec(docker, ["exec", "-d", containerId, ...argv], {
-					env,
+				await run(["exec", "-d", "--", containerId, ...argv], {
 					timeout: 60_000,
 					maxBuffer: 1024 * 1024,
 				});
@@ -491,21 +472,18 @@ export function createCliDockerDriver(options: {
 			}
 		},
 		async rename(containerId, name) {
-			await exec(docker, ["rename", containerId, name], {
-				env,
-				timeout: 30_000,
-			});
+			await run(["rename", "--", containerId, name], { timeout: 30_000 });
 		},
 		async updateResources(containerId, weights: ContainerResourceWeights) {
 			await withBlkioFallback(weights, async (includeBlkio) => {
-				await exec(
-					docker,
+				await run(
 					[
 						"update",
 						...containerResourceArgs(weights, includeBlkio),
+						"--",
 						containerId,
 					],
-					{ env, timeout: 30_000, maxBuffer: 4096 },
+					{ timeout: 30_000, maxBuffer: 4096 },
 				);
 			});
 		},
@@ -514,8 +492,7 @@ export function createCliDockerDriver(options: {
 				"/sys/fs/cgroup/memory.peak",
 				"/sys/fs/cgroup/memory/memory.max_usage_in_bytes",
 			]) {
-				const output = await exec(docker, ["exec", containerId, "cat", path], {
-					env,
+				const output = await run(["exec", "--", containerId, "cat", path], {
 					timeout: 30_000,
 					maxBuffer: 4096,
 				})
@@ -526,37 +503,34 @@ export function createCliDockerDriver(options: {
 			return undefined;
 		},
 		async stop(_name, containerId) {
-			await exec(docker, ["stop", "-t", "30", containerId], {
-				env,
-				timeout: 120_000,
-			});
+			await run(["stop", "-t", "30", "--", containerId], { timeout: 120_000 });
 		},
 		async remove(_name, containerId) {
-			await exec(docker, ["rm", "-f", containerId], { env, timeout: 120_000 });
+			await run(["rm", "-f", "--", containerId], { timeout: 120_000 });
 		},
 		async isRunning(_name, containerId) {
-			const { stdout } = await exec(
-				docker,
+			const { stdout } = await run(
 				[
 					"inspect",
 					"-f",
 					"{{if .State.Running}}running{{else}}stopped{{end}}",
+					"--",
 					containerId,
 				],
-				{ env, timeout: 30_000, maxBuffer: 4096 },
+				{ timeout: 30_000, maxBuffer: 4096 },
 			);
 			return stdout.trim() === "running";
 		},
 		async exitState(_name, containerId) {
-			const { stdout } = await exec(
-				docker,
+			const { stdout } = await run(
 				[
 					"inspect",
 					"--format",
 					"{{.State.ExitCode}} {{.State.OOMKilled}}",
+					"--",
 					containerId,
 				],
-				{ env, timeout: 30_000, maxBuffer: 4096 },
+				{ timeout: 30_000, maxBuffer: 4096 },
 			);
 			const match = /^(\d+) (true|false)$/.exec(stdout.trim());
 			if (!match?.[1] || !match[2])
@@ -566,15 +540,10 @@ export function createCliDockerDriver(options: {
 		async readContainerFile(_name, containerId, path, maxBytes = 4096) {
 			if (!/^\/[A-Za-z0-9_./-]+$/.test(path)) throw new Error("invalid path");
 			try {
-				const { stdout } = await exec(
-					docker,
-					["exec", containerId, "cat", path],
-					{
-						env,
-						timeout: 30_000,
-						maxBuffer: maxBytes + 256,
-					},
-				);
+				const { stdout } = await run(["exec", "--", containerId, "cat", path], {
+					timeout: 30_000,
+					maxBuffer: maxBytes + 256,
+				});
 				return stdout.slice(0, maxBytes);
 			} catch (error) {
 				if (
@@ -588,8 +557,7 @@ export function createCliDockerDriver(options: {
 		async exists(_name, containerId, path) {
 			if (!/^\/[A-Za-z0-9_./-]+$/.test(path)) throw new Error("invalid path");
 			try {
-				await exec(docker, ["exec", containerId, "test", "-e", path], {
-					env,
+				await run(["exec", "--", containerId, "test", "-e", path], {
 					timeout: 30_000,
 					maxBuffer: 4096,
 				});

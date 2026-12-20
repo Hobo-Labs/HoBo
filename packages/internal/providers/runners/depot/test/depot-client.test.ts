@@ -1,44 +1,26 @@
-import { describe, expect, it } from "vitest";
+import type { JsonObject } from "@hobo/core/json";
+import { pactBackedTransport } from "@hobo/testing-core";
+import { describe, expect, it, vi } from "vitest";
 import { createDepotCatalogEntry } from "../src/catalog-entry.js";
 import {
 	createDepotClient,
 	DepotApiError,
+	type DepotClientOptions,
 	DepotCredentialsMissingError,
-	type DepotFetch,
 	ownerDepotTokenProvider,
 } from "../src/depot-client.js";
+import {
+	DEPOT_BUILD_API_PACT,
+	DEPOT_PACT_PROJECT_ID,
+	DEPOT_PACT_REVOKED_TOKEN,
+	DEPOT_PACT_RUNNING_BUILD_ID,
+	DEPOT_PACT_TOKEN,
+	DEPOT_PACT_UNSPECIFIED_BUILD_ID,
+	replaceFirstAnswers,
+	trackDepotPactWorlds,
+} from "./support/pact-depot.js";
 
-type DepotBody = Readonly<Record<string, string>>;
-type DepotRequest = Parameters<DepotFetch>[1];
-
-function response(
-	body: DepotBody,
-	init: { ok?: boolean; status?: number; text?: string } = {},
-) {
-	return {
-		ok: init.ok ?? true,
-		status: init.status ?? 200,
-		json: async () => body,
-		text: async () => init.text ?? JSON.stringify(body),
-	};
-}
-
-/** A client whose transport records every call and answers with `body`. */
-function clientRecording(
-	body: DepotBody,
-	init?: Parameters<typeof response>[1],
-) {
-	const calls: Array<{ url: string; init: DepotRequest }> = [];
-	const client = createDepotClient({
-		projectId: "proj-1",
-		token: async () => "brokered-token",
-		fetch: async (url, requestInit) => {
-			calls.push({ url, init: requestInit });
-			return response(body, init);
-		},
-	});
-	return { client, calls };
-}
+const pactWorld = trackDepotPactWorlds();
 
 function owner(token: () => string | undefined, asked: string[] = []) {
 	return {
@@ -79,15 +61,13 @@ describe("ownerDepotTokenProvider", () => {
 	});
 
 	it("never reads the token from the process environment", async () => {
-		const saved = process.env.DEPOT_PROJECT_TOKEN;
-		process.env.DEPOT_PROJECT_TOKEN = "ambient";
+		vi.stubEnv("DEPOT_PROJECT_TOKEN", "ambient");
 		try {
 			await expect(
 				ownerDepotTokenProvider(owner(() => undefined))(),
 			).rejects.toBeInstanceOf(DepotCredentialsMissingError);
 		} finally {
-			if (saved === undefined) delete process.env.DEPOT_PROJECT_TOKEN;
-			else process.env.DEPOT_PROJECT_TOKEN = saved;
+			vi.unstubAllEnvs();
 		}
 	});
 
@@ -100,59 +80,84 @@ describe("ownerDepotTokenProvider", () => {
 	});
 });
 
-describe("createBuild", () => {
+function connectError(status: number, code: string, message: string) {
+	return () =>
+		new Response(JSON.stringify({ code, message }), {
+			status,
+			headers: { "content-type": "application/json" },
+		});
+}
+
+function okBody(body: JsonObject) {
+	return () =>
+		new Response(JSON.stringify(body), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+}
+
+function pactClient(
+	options: {
+		readonly faults?: readonly (() => Response)[];
+		readonly token?: () => Promise<string>;
+		readonly baseUrl?: string;
+	} = {},
+) {
+	const world = pactWorld();
+	const urls: string[] = [];
+	const answer = replaceFirstAnswers(world, options.faults ?? []);
+	const clientOptions: DepotClientOptions = {
+		projectId: DEPOT_PACT_PROJECT_ID,
+		token: options.token ?? (async () => DEPOT_PACT_TOKEN),
+		fetch: (url, init) => {
+			urls.push(url);
+			return answer(url, init);
+		},
+	};
+	const client = createDepotClient(
+		options.baseUrl === undefined
+			? clientOptions
+			: { ...clientOptions, baseUrl: options.baseUrl },
+	);
+	return { client, world, urls };
+}
+
+describe("createBuild against the hand-authored Depot pact", () => {
 	it("returns the build id and per-build token", async () => {
-		const { client } = clientRecording({
-			build_id: "b-1",
-			build_token: "t-1",
-		});
+		const { client } = pactClient();
 		expect(await client.createBuild()).toEqual({
-			buildId: "b-1",
-			buildToken: "t-1",
+			buildId: DEPOT_PACT_RUNNING_BUILD_ID,
+			buildToken: "depot-pact-build-token",
 		});
 	});
 
-	it("posts to the BuildService CreateBuild method", async () => {
-		const { client, calls } = clientRecording({
-			build_id: "b-1",
-			build_token: "t-1",
-		});
+	it("posts the project id to the build execution service's CreateBuild method", async () => {
+		const { client, world, urls } = pactClient();
 		await client.createBuild();
-		expect(calls[0]?.url).toBe(
+		expect(urls).toEqual([
 			"https://api.depot.dev/depot.build.v1.BuildService/CreateBuild",
-		);
-		expect(calls[0]?.init.method).toBe("POST");
-	});
-
-	it("sends the project id in the body", async () => {
-		const { client, calls } = clientRecording({
-			build_id: "b-1",
-			build_token: "t-1",
-		});
-		await client.createBuild();
-		expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
-			project_id: "proj-1",
+		]);
+		expect(world.calls[0]).toMatchObject({
+			method: "POST",
+			body: { projectId: DEPOT_PACT_PROJECT_ID },
 		});
 	});
 
 	it("carries the brokered token as a bearer", async () => {
-		const { client, calls } = clientRecording({
-			build_id: "b-1",
-			build_token: "t-1",
-		});
+		const { client, world } = pactClient();
 		await client.createBuild();
-		expect(calls[0]?.init.headers.authorization).toBe("Bearer brokered-token");
+		expect(world.calls[0]?.headers?.authorization).toBe(
+			`Bearer ${DEPOT_PACT_TOKEN}`,
+		);
 	});
 
 	it("asks the token provider on every call, never caching", async () => {
-		// The no-static-tokens property. A captured token would keep being sent
-		// after it expired, and every call would fail with a 401 that looks like
-		// a permissions problem rather than an expiry.
 		let issued = 0;
-		const client = createDepotClient({
-			projectId: "proj-1",
-			token: async () => `token-${++issued}`,
-			fetch: async () => response({ build_id: "b", build_token: "t" }),
+		const { client } = pactClient({
+			token: async () => {
+				issued += 1;
+				return DEPOT_PACT_TOKEN;
+			},
 		});
 		await client.createBuild();
 		await client.createBuild();
@@ -160,137 +165,148 @@ describe("createBuild", () => {
 	});
 
 	it("refuses a 200 response missing the build id or token", async () => {
-		// The consequential refusal. A handle with an empty id and token would be
-		// handed to the BuildKit executor, which would authenticate as nobody
-		// against a build that does not exist.
 		for (const body of [
 			{},
-			{ build_id: "b-1" },
-			{ build_token: "t-1" },
-			{ build_id: "", build_token: "t-1" },
+			{ buildId: "b-1" },
+			{ buildToken: "t-1" },
+			{ buildId: "", buildToken: "t-1" },
 		]) {
-			const { client } = clientRecording(body);
+			const { client } = pactClient({ faults: [okBody(body)] });
 			await expect(client.createBuild()).rejects.toBeInstanceOf(DepotApiError);
 		}
 	});
 
 	it("reports that refusal as a 200, because the transport succeeded", async () => {
-		// The status is the transport's, not an invented one. Reporting a 500
-		// would send an operator looking at Depot's availability when the request
-		// in fact returned successfully with an unusable body.
-		const { client } = clientRecording({});
-		try {
-			await client.createBuild();
-			expect.unreachable("a missing build id must be refused");
-		} catch (error) {
-			expect(error).toBeInstanceOf(DepotApiError);
-			expect(error).toMatchObject({
-				status: 200,
-				message: expect.stringContaining("missing build_id/build_token"),
-			});
-		}
+		const { client } = pactClient({ faults: [okBody({})] });
+		await expect(client.createBuild()).rejects.toMatchObject({
+			status: 200,
+			message: expect.stringContaining("missing buildId/buildToken"),
+		});
 	});
 });
 
-describe("getBuild", () => {
-	it("returns the reported id and status", async () => {
-		const { client } = clientRecording({ build_id: "b-1", status: "running" });
-		expect(await client.getBuild("b-1")).toEqual({
-			buildId: "b-1",
+describe("getBuild against the hand-authored Depot pact", () => {
+	it("asks the build records service and returns the reported id and status", async () => {
+		const { client, world, urls } = pactClient();
+		expect(await client.getBuild(DEPOT_PACT_RUNNING_BUILD_ID)).toEqual({
+			buildId: DEPOT_PACT_RUNNING_BUILD_ID,
 			status: "running",
+		});
+		expect(urls).toEqual([
+			"https://api.depot.dev/depot.core.v1.BuildService/GetBuild",
+		]);
+		expect(world.calls[0]?.body).toEqual({
+			buildId: DEPOT_PACT_RUNNING_BUILD_ID,
 		});
 	});
 
-	it("posts to the GetBuild method with the build id", async () => {
-		const { client, calls } = clientRecording({ status: "ok" });
-		await client.getBuild("b-7");
-		expect(calls[0]?.url).toContain("/GetBuild");
-		expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
-			build_id: "b-7",
+	it("reports an unknown status when Depot omits an unspecified one", async () => {
+		const { client } = pactClient();
+		expect(await client.getBuild(DEPOT_PACT_UNSPECIFIED_BUILD_ID)).toEqual({
+			buildId: DEPOT_PACT_UNSPECIFIED_BUILD_ID,
+			status: "unknown",
 		});
 	});
 
 	it("falls back to the requested id when the response omits one", async () => {
-		// The caller asked about a specific build; echoing their id back is more
-		// useful than an empty string they cannot correlate on.
-		const { client } = clientRecording({ status: "running" });
-		expect((await client.getBuild("b-9")).buildId).toBe("b-9");
+		const { client } = pactClient({
+			faults: [okBody({ build: { status: "STATUS_RUNNING" } })],
+		});
+		expect(await client.getBuild(DEPOT_PACT_RUNNING_BUILD_ID)).toEqual({
+			buildId: DEPOT_PACT_RUNNING_BUILD_ID,
+			status: "running",
+		});
 	});
 
-	it("reports an unknown status rather than an empty one", async () => {
-		// `?? "unknown"`. An empty status would compare unequal to every known
-		// state and read to a poller as a build that is in no state at all.
-		const { client } = clientRecording({ build_id: "b-1" });
-		expect((await client.getBuild("b-1")).status).toBe("unknown");
+	it("reports an unknown status for a value outside the status enum", async () => {
+		const { client } = pactClient({
+			faults: [
+				okBody({ build: { buildId: DEPOT_PACT_RUNNING_BUILD_ID, status: 7 } }),
+			],
+		});
+		expect((await client.getBuild(DEPOT_PACT_RUNNING_BUILD_ID)).status).toBe(
+			"unknown",
+		);
 	});
 });
 
 describe("transport failures", () => {
+	it("raises a typed API error for the documented unauthenticated refusal", async () => {
+		const { client } = pactClient({
+			token: async () => DEPOT_PACT_REVOKED_TOKEN,
+		});
+		await expect(client.createBuild()).rejects.toMatchObject({
+			name: "DepotApiError",
+			status: 401,
+			message: expect.stringContaining("unauthenticated"),
+		});
+	});
+
 	it("raises a typed API error carrying the status", async () => {
-		// The status is what a caller retries on. A 429 and a 403 demand opposite
-		// responses, and a bare Error would make both look the same.
-		for (const status of [400, 401, 403, 429, 500, 503]) {
-			const { client } = clientRecording(
-				{},
-				{ ok: false, status, text: "denied" },
-			);
-			try {
-				await client.createBuild();
-				expect.unreachable("a failed request must be reported");
-			} catch (error) {
-				expect(error).toBeInstanceOf(DepotApiError);
-				expect(error).toMatchObject({ status });
-			}
+		for (const [status, code] of [
+			[400, "invalid_argument"],
+			[403, "permission_denied"],
+			[429, "resource_exhausted"],
+			[500, "internal"],
+			[503, "unavailable"],
+		] as const) {
+			const { client } = pactClient({
+				faults: [connectError(status, code, "denied")],
+			});
+			const error = await client.createBuild().catch((caught) => caught);
+			expect(error).toBeInstanceOf(DepotApiError);
+			expect(error).toMatchObject({ status });
 		}
 	});
 
 	it("includes the response body and the URL in the message", async () => {
-		// The body is where Depot puts the actual reason. Dropping it would leave
-		// an operator with a status code and nothing else.
-		const { client } = clientRecording(
-			{},
-			{ ok: false, status: 403, text: "project quota exceeded" },
-		);
-		try {
-			await client.createBuild();
-			expect.unreachable("expected a failure");
-		} catch (error) {
-			const message = error instanceof Error ? error.message : "";
-			expect(message).toContain("project quota exceeded");
-			expect(message).toContain("CreateBuild");
-			expect(message).toContain("403");
-		}
+		const { client } = pactClient({
+			faults: [
+				connectError(403, "permission_denied", "project quota exceeded"),
+			],
+		});
+		const error = await client.createBuild().catch((caught: Error) => caught);
+		expect(error.message).toContain("project quota exceeded");
+		expect(error.message).toContain("CreateBuild");
+		expect(error.message).toContain("403");
 	});
 });
 
 describe("base URL", () => {
 	it("defaults to the Depot API", async () => {
-		const { client, calls } = clientRecording({
-			build_id: "b",
-			build_token: "t",
-		});
+		const { client, urls } = pactClient();
 		await client.createBuild();
-		expect(calls[0]?.url.startsWith("https://api.depot.dev/")).toBe(true);
+		expect(urls[0]?.startsWith("https://api.depot.dev/")).toBe(true);
 	});
 
 	it("honours an override and strips a trailing slash", async () => {
-		// Without the strip the URL would contain `//`, which some proxies
-		// normalise and others route differently — a difference that shows up
-		// only in one environment.
-		const calls: string[] = [];
-		const client = createDepotClient({
-			projectId: "proj-1",
-			token: async () => "t",
+		const { client, urls } = pactClient({
 			baseUrl: "https://depot.internal/",
-			fetch: async (url) => {
-				calls.push(url);
-				return response({ build_id: "b", build_token: "t" });
-			},
 		});
 		await client.createBuild();
-		expect(calls[0]).toBe(
+		expect(urls).toEqual([
 			"https://depot.internal/depot.build.v1.BuildService/CreateBuild",
-		);
+		]);
+	});
+});
+
+describe("Depot client against the hand-authored pact: negative control", () => {
+	it("reports a CreateBuild body the pact does not record", async () => {
+		const world = pactBackedTransport(DEPOT_BUILD_API_PACT);
+		const client = createDepotClient({
+			projectId: "proj-unrecorded",
+			token: async () => DEPOT_PACT_TOKEN,
+			fetch: world.fetchImpl,
+		});
+		await client.createBuild();
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toMatchObject([
+			{
+				kind: "body-mismatch",
+				method: "POST",
+				path: "/depot.build.v1.BuildService/CreateBuild",
+			},
+		]);
 	});
 });
 

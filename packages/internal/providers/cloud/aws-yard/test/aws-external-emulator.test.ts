@@ -1,12 +1,12 @@
 import { once } from "node:events";
 import { awsPlugin } from "@emulators/aws";
 import { createServer, serve } from "@emulators/core";
+import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 
 it("checks an existing external bucket through the Vercel Labs AWS emulator", async () => {
 	const { app } = createServer(awsPlugin);

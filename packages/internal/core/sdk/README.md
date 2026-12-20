@@ -36,6 +36,9 @@ malformed prices and contradictory `verified-zero` declarations are rejected.
 Unknown and unverified zero prices cannot be used as free offers by the broker.
 Units are limited to 128 UTF-16 code units. Empty units and `unknown`, ignoring
 case and surrounding whitespace, make the price unknown.
+`test/broker-pricing.test.ts` feeds these declarations to `@hobo/economics-broker`
+and checks that unknown and unverified zero prices are not routed as free and
+that an incomplete price reaches the quote authority as unknown.
 
 ## Waiver execution
 

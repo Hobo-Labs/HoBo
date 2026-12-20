@@ -106,7 +106,11 @@ import {
 	relayCampId,
 } from "./ci-relay-delivery.js";
 import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
-import { type RelayPreflight, relayPreflight } from "./ci-relay-preflight.js";
+import {
+	MISSING_RUNTIME_BINDING,
+	type RelayPreflight,
+	relayPreflight,
+} from "./ci-relay-preflight.js";
 import {
 	normalizeDeploymentUrl,
 	protectedPreviewProbe,
@@ -802,7 +806,7 @@ export async function runCiRelayDeploy(
 	)
 		return refused(
 			"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
-			`Camp ${placement.camp} reads the relay's configuration from the owner's secret store, and that store holds no relay binding yet: connect it first (hobo ci secret-store connect through the owner hand-off).`,
+			MISSING_RUNTIME_BINDING,
 		);
 
 	// The Yard's settings and the command's, one map, sorted by name.
@@ -1243,7 +1247,6 @@ export async function runCiRelayDeploy(
 			emit: input.emitProgress,
 			...(bitwarden
 				? {
-						verifyUpload: true,
 						bundle: {
 							file: path.join(input.cwd, BUNDLED_SECRET_STORE_BINDING_FILE),
 							text: JSON.stringify(bitwarden),
