@@ -139,6 +139,14 @@ ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at 
 
 ### Register induction
 
+Run `pnpm typecheck` to check the proof drivers and negative type cases.
+The compiler distinguishes register addresses from raw integers. Only
+binary choices, binary literals, comparisons and binary products can
+supply predicates for negation and rule admission. Z3 checks that these
+operations preserve the zero-or-one invariant, including the empty
+product. Register ownership and prefix order still rely on the builder
+and its append-only proof.
+
 The manual proof admits the emitted program builder and interpreter only
 when their syntax trees match the append-only register machine. Operator
 names, operands and fold seeds come from that tree. Instruction meanings

@@ -122,6 +122,30 @@ return BigInt(x);
 		apply(prop("not"), "(select actual left)", num("false")),
 		"(ite (= (select expected left) 0) 1 0)",
 	);
+	function predicate(guard: string, expression: string) {
+		lines.push(`(push)(assert ${guard})(check-sat)
+(push)(assert (not (bit ${expression})))(check-sat)(pop)
+(assert (not (bit (+ 2 ${expression}))))(check-sat)(pop)`);
+		answers.push("sat", "unsat", "sat");
+	}
+	predicate("(= width 2)", "inputDigit");
+	predicate("(bit constant)", "constant");
+	predicate("true", num("one"));
+	for (const name of ["within", "equal", "times"]) {
+		const op = holes.get(`$${name}`);
+		ok(op && ts.isStringLiteral(op));
+		const a = operand("left"),
+			b = operand("right");
+		predicate(
+			name === "times" ? `(and (bit ${a}) (bit ${b}))` : "true",
+			apply(op.text, a, b),
+		);
+	}
+	predicate("true", apply(prop("not"), operand("left"), num("false")));
+	predicate(
+		"(and (bit constant) (bit inputDigit))",
+		apply(prop("all"), "constant", "inputDigit"),
+	);
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		input: lines.join("\n"),
 		encoding: "utf8",
