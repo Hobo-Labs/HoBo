@@ -5,6 +5,7 @@ import { noEnvironmentCredentialRule } from "./rules/no-environment-credential.t
 import { noFailOpenDecisionRule } from "./rules/no-fail-open-decision.ts";
 import { noHandleClearedBeforeRevokeRule } from "./rules/no-handle-cleared-before-revoke.ts";
 import { noHandmadeProviderFakeRule } from "./rules/no-handmade-provider-fake.ts";
+import { noInteractivePackageManagerSpawnRule } from "./rules/no-interactive-package-manager-spawn.ts";
 import { noLifoGlobalRestoreRule } from "./rules/no-lifo-global-restore.ts";
 import { noNotFoundAsRevokedRule } from "./rules/no-not-found-as-revoked.ts";
 import { noProviderDoubleWithoutPactRule } from "./rules/no-provider-double-without-pact.ts";
@@ -26,6 +27,8 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-fail-open-decision": noFailOpenDecisionRule,
 		"no-handle-cleared-before-revoke": noHandleClearedBeforeRevokeRule,
 		"no-handmade-provider-fake": noHandmadeProviderFakeRule,
+		"no-interactive-package-manager-spawn":
+			noInteractivePackageManagerSpawnRule,
 		"no-lifo-global-restore": noLifoGlobalRestoreRule,
 		"no-not-found-as-revoked": noNotFoundAsRevokedRule,
 		"no-raw-mcp-handshake-name": noRawMcpHandshakeNameRule,

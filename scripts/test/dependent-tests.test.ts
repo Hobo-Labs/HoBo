@@ -673,6 +673,7 @@ if (process.env.FIXTURE_MODE === "parallel") {
 				"--lockfile-only",
 				"--offline",
 				"--ignore-scripts",
+				"--config.confirmModulesPurge=false",
 			]),
 		);
 		succeeded(run("git", ["add", "."]));

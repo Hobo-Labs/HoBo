@@ -7,6 +7,10 @@ export default defineConfig({
 	jsPlugins: [
 		{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
 		{ name: "hobo", specifier: "./tools/oxlint/hobo/index.ts" },
+		{
+			name: "anti-slop-hobo",
+			specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+		},
 	],
 	rules: {
 		"eslint/no-constant-binary-expression": "error",
@@ -58,6 +62,7 @@ export default defineConfig({
 		"anti-slop/no-widen-then-assert": "error",
 		"hobo/no-input-default-coercion": "error",
 		"hobo/no-unchecked-map-entries": "error",
+		"anti-slop-hobo/no-interactive-package-manager-spawn": "error",
 		"no-restricted-imports": [
 			"error",
 			{
