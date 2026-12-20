@@ -26,11 +26,13 @@ async function post(
 }
 
 describe("the stateless relay's owner sign-in", () => {
-	it("signs the owner in and serves the account API to the 15-minute account credential", async () => {
+	it("renews account access on a new relay instance until the owner session expires", async () => {
+		let signIns = 0;
 		const h = await openStatelessRelay({
 			githubFor: async (request) => {
 				const url = new URL(request.url);
-				if (url.href === "https://github.com/login/device/code")
+				if (url.href === "https://github.com/login/device/code") {
+					signIns++;
 					return Response.json({
 						device_code: "github-device-code",
 						user_code: "ABCD-EFGH",
@@ -38,6 +40,7 @@ describe("the stateless relay's owner sign-in", () => {
 						expires_in: 900,
 						interval: 5,
 					});
+				}
 				if (url.href === "https://github.com/login/oauth/access_token")
 					return Response.json({
 						access_token: "ghu_owner",
@@ -64,30 +67,38 @@ describe("the stateless relay's owner sign-in", () => {
 				})
 			).json(),
 		);
-		const credential = Credential.parse(
-			await (
-				await post(
-					h.relay,
-					"/owner-login/credentials",
-					{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "hobo ci status" },
-					`Bearer ${session.session_token}`,
-				)
-			).json(),
-		);
+		let active = h.relay;
+		const exchange = () =>
+			post(
+				active,
+				"/owner-login/credentials",
+				{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "hobo ci status" },
+				`Bearer ${session.session_token}`,
+			);
+		const credential = Credential.parse(await (await exchange()).json());
 		expect(credential.expires_in).toBe(900);
 		const policy = (authorization: string) =>
-			h.relay.handle(
+			active.handle(
 				new Request(`${ORIGIN}/ci/accounts/self/policy`, {
 					headers: { authorization },
 				}),
 			);
 		expect((await policy(`Bearer ${credential.token}`)).status).toBe(200);
 		expect((await policy(`Bearer ${session.session_token}`)).status).toBe(401);
+		await h.relay.close();
+		active = await h.openReplica();
+		expect((await policy(`Bearer ${credential.token}`)).status).toBe(200);
 		h.clock.advance(900_000);
 		expect((await policy(`Bearer ${credential.token}`)).status).toBe(401);
-		const unknown = await post(h.relay, "/owner-login/other", {});
+		const renewed = Credential.parse(await (await exchange()).json());
+		expect(renewed.token).not.toBe(credential.token);
+		expect((await policy(`Bearer ${renewed.token}`)).status).toBe(200);
+		h.clock.advance(8 * 60 * 60 * 1000 - 900_000);
+		expect((await exchange()).status).toBe(401);
+		expect(signIns).toBe(1);
+		const unknown = await post(active, "/owner-login/other", {});
 		expect(unknown.status).toBe(404);
-		await h.relay.close();
+		await active.close();
 	});
 
 	it("binds the bootstrap account's installations and scopes, and nothing for another account", () => {
