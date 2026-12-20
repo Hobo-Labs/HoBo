@@ -236,6 +236,9 @@ an in-process `run` port and records each call's argv without launching a
 process; one smoke test still hands option-shaped values to a real fake `docker`
 script, and an abort test checks that the script's own child is gone. All three
 run within the package's 10-second default.
+A driver whose signal has already aborted refuses to start; that test names a
+`docker` binary under the temporary directory, never a made-up path at the
+filesystem root.
 
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the

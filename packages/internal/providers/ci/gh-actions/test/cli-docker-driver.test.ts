@@ -508,7 +508,7 @@ describe("cli docker driver abort", () => {
 		const controller = new AbortController();
 		controller.abort();
 		const driver = createCliDockerDriver({
-			binary: "/nonexistent-docker-binary",
+			binary: join(tmpdir(), "hobo-absent-docker-binary"),
 			env: {},
 			signal: controller.signal,
 		});
