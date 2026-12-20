@@ -67,6 +67,8 @@ const emit = translator(
 			"command.incumbent.backendId": "registrationId",
 			"before.challenger.backendId": "challengerId",
 			"after.incumbent.backendId": "activeId",
+			"command.to.backendId": "proposalId",
+			"after.challenger.backendId": "pendingId",
 		}),
 	),
 );
@@ -80,13 +82,18 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(script), "sat\nsat\nsat\nsat\nsat\nunsat");
+strictEqual(check(script), `${"sat\n".repeat(7)}unsat`);
 for (const [lhs, rhs] of [
 	["registration", "active"],
 	["challenger", "active"],
 	["incumbent", "active"],
 	["pending", "proposal"],
 	["pending", "challenger"],
+	["registrationId", "activeId"],
+	["challengerId", "activeId"],
+	["priorId", "activeId"],
+	["pendingId", "proposalId"],
+	["pendingId", "challengerId"],
 ]) {
 	const expression = `(= ${lhs} ${rhs})`;
 	strictEqual(
