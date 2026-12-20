@@ -137,7 +137,8 @@ Deploy options (hobo ci deploy; run in the relay's project directory, or pass --
 Secret store options (hobo ci secret-store plan|provision; ADR-0179 amendment):
   --auth-md <origin>          A store that may publish auth.md (repeatable)
   --fleet-host <origin>       A fresh Infisical the Yard placed on a compute fleet host
-  --owner-email <address>     The admin a self-hosted store's claim hands over
+  --owner-email <address>     Who claims the store: the admin a self-hosted store
+                              hands over, or the human an auth.md store binds
   --team <team_id>            Vercel team id the relay's identity trusts
   --vercel-team-slug <slug>   Vercel team slug (the OIDC issuer's path)
   --vercel-project-id <id>    The relay's Vercel project id (prj_...)

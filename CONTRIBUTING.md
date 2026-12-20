@@ -155,6 +155,9 @@ CI checks the PR merged into `main` with the same layers as the PR itself.
 A layer counts only the files the PR still changes against its base, so the
 commits of a parent layer that was squash-merged into `main` stop counting once
 `main` is merged into the stack.
+A commit whose patch is already on the base, such as the bottom layer after
+its PR was squash-merged into `main`, counts toward no layer, so the rest of
+the stack can keep landing on top of it.
 
 ## Pull request expectations
 

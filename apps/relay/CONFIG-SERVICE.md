@@ -211,8 +211,8 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   records the subject (`deployOidcSubject`) and keeps the reader's id in
   `deployCredentialIdentityId`, distinct from the writer's `deployIdentityId`.
   **Repair:** re-run `connect` (no ids needed once the binding exists; adding
-  the deploy project and reader needs both ids and `--yes`); with
-  `INFISICAL_TOKEN` from your own `infisical login` for that one run it
+  the deploy project and reader needs both ids and `--yes`); signed in to
+  Infisical through the owner hand-off (HoBo MCP's `choose_secret_store`) it
   replaces each GitHub Actions identity's OIDC trust in place, reader first
   (so a typo'd reader id fails before the writer's working trust is touched),
   writer second, reader at the reader audience and writer at the writer
@@ -348,8 +348,8 @@ The owner (Tyler) completes provisioning of the writer's protected environment:
    MCP capture connector's `deploy` target (or `hobo-secret-writer`).
 5. The owner runs `hobo ci secret-store connect --cwd apps/relay --yes`
    in their own terminal with the deploy project and reader ids as its
-   `--deploy-project-id` and `--deploy-credential-identity-id` options, and
-   with `INFISICAL_TOKEN` from their own `infisical login` for that one run so
+   `--deploy-project-id` and `--deploy-credential-identity-id` options,
+   signed in through the owner hand-off (HoBo MCP's `choose_secret_store`) so
    both GitHub Actions identities' trust is repaired in place. It records the
    deploy project, reader id and writer environment subject. Without those values
    it preserves credential-free mode; supplying only one fails with the missing
@@ -374,7 +374,7 @@ exists depends on how the store was bound, and `deployIdentityId` names a
 different identity in each.
 
 **The provisioned layout** — what `hobo ci secret-store provision` creates, and
-what an attach run with the owner's `INFISICAL_TOKEN` creates
+what the owner creates in the dashboard for an attach
 ([`claim-adapters`](../../packages/internal/providers/secrets/claim-adapters/src/infisical.ts)):
 
 | Project | Environment / folder | Identity | Role | Trusts |
