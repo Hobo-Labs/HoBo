@@ -301,3 +301,7 @@ Its tests import shared fixtures through package exports
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` and the `test/alchemy-home.setup.ts` setup file re-export `routeFixture`, `testOperation`, `testStateOwnership` and `isolateAlchemyHome` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.
