@@ -97,7 +97,7 @@ function render(prompt,stage,deadline){
  $('heading').textContent='Confirm in HoBo';
  const schema=prompt.params.requestedSchema;
  const review=!!schema.properties.approved;
- $('heading').textContent=prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
+ $('heading').textContent=prompt.params.ownerApp?'Verify GitHub App':prompt.params.ownerRelay?'Restore relay settings':prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
  $('scope').hidden=!review;
  note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
  for(const [name,spec] of Object.entries(schema.properties)){
