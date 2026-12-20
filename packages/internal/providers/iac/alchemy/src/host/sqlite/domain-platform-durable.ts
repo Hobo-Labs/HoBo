@@ -186,13 +186,13 @@ export function deliverKeepingStaged(
 ): Effect.Effect<boolean> {
 	return Effect.suspend(() => deliver(delivery)).pipe(
 		Effect.as(true),
-		Effect.catchCause((cause) =>
-			Cause.hasInterruptsOnly(cause)
-				? Effect.failCause(cause)
-				: Effect.logWarning(
-						`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
-						cause,
-					).pipe(Effect.as(false)),
+		Effect.catchCauseIf(
+			(cause) => !Cause.hasInterruptsOnly(cause),
+			(cause) =>
+				Effect.logWarning(
+					`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
+					cause,
+				).pipe(Effect.as(false)),
 		),
 	);
 }
@@ -738,18 +738,16 @@ export function createSqliteBackedWorkflowEngine(
 			}),
 	};
 
+	const decodeTimer = Option.liftThrowable((json: SqliteValue | undefined) =>
+		parseWorkflowClockTimerPayload(asText(json, "payload_json")),
+	);
 	const resumeDurableSideEffects = Effect.gen(function* () {
 		for (const row of listTimersStmt.all(modelName)) {
 			const timerKey = asText(row.timer_key, "timer_key");
 			const fireAt = asNumber(row.fire_at, "fire_at");
-			let payload: WorkflowClockTimerPayload;
-			try {
-				payload = parseWorkflowClockTimerPayload(
-					asText(row.payload_json, "payload_json"),
-				);
-			} catch {
-				continue;
-			}
+			const timer = decodeTimer(row.payload_json);
+			if (Option.isNone(timer)) continue;
+			const payload = timer.value;
 			const deferred = DurableDeferred.make(payload.deferredName);
 			const wake = engine.deferredDone(deferred, {
 				workflowName: payload.workflowName,
