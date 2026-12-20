@@ -19,7 +19,7 @@ import {
 	createLocalSvidIssuer,
 	LOCAL_SVID_ISSUER,
 } from "./credential-presenter.js";
-import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
+import { isJsonString, type JsonValue } from "./json.js";
 import { type OperationsSession, operate } from "./operations.js";
 
 export interface AccessCommandDeps {
@@ -55,8 +55,7 @@ export function createAccessCommand(
 		run: async ({ args, flags, emitProgress }) => {
 			if (args[0] === "operate") return operate(args, deps.operations, flags);
 			const env = deps.env ?? process.env;
-			// SAFETY: assertion required at this I/O or test boundary.
-			const f = flags as JsonObject;
+			const f = flags.subcommandOptions ?? {};
 			const tenant =
 				(isJsonString(f.tenant) && f.tenant) || env.HOBO_TENANT || "local";
 			const now = deps.now ?? (() => new Date().toISOString());
@@ -105,10 +104,7 @@ export function createAccessCommand(
 				};
 			}
 
-			const targetEnvRaw =
-				(isJsonString(f.env) && f.env) ||
-				(isJsonString(f.environment) && f.environment) ||
-				args[1];
+			const targetEnvRaw = (isJsonString(f.env) && f.env) || args[1];
 			const targetClass = parseIsolationClass(
 				isJsonString(targetEnvRaw) ? targetEnvRaw : null,
 			);

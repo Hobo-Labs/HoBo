@@ -50,9 +50,11 @@ sign-in. An unsafe cache, a missing saved session or an unresolved write
 cannot authorize recovery. Keep the original checkout and state directory
 in place across restarts. Copying a cache between projects does not transfer
 access. A Linux sandbox may place an empty, read-only temporary filesystem
-at `/tmp/.git`. The session check recognizes that mount while still refusing
-state directories inside Git repositories. Do not delete or modify a mount
-to recover a sign-in.
+at `/tmp/.git` or `/workspace/.git`. The session check recognizes these
+mounts while still refusing state directories inside Git repositories.
+For a persistent workspace, keep the checkout, build and user-only state
+on storage that survives sleep. Place `XDG_STATE_HOME` outside the checkout.
+Do not delete or modify a mount to recover a sign-in.
 
 **Connection credentials.** Setup filters known secret environment names and
 secret-shaped values, but that heuristic cannot identify every possible secret.

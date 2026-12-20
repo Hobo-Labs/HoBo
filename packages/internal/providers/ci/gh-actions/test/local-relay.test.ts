@@ -52,13 +52,8 @@ describe("local relay endpoint", () => {
 
 	it("serves a real authenticated control client over explicitly enabled loopback", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-ci-local-relay-"));
-		const keyPath = join(directory, "app-key.pem");
 		const tokenPath = join(directory, "tokens.json");
 		const ingressSecret = "ingress-forward-key-for-real-relay-test";
-		const ingressFile = join(directory, "ingress-secret");
-		writeFileSync(ingressFile, ingressSecret, { mode: 0o600 });
-		const webhookFile = join(directory, "webhook-secret");
-		writeFileSync(webhookFile, SECRET, { mode: 0o600 });
 		const configPath = join(directory, "config.json");
 		const token = "synthetic-local-account-token-".repeat(2);
 		const pair = generateKeyPairSync("rsa", {
@@ -66,7 +61,11 @@ describe("local relay endpoint", () => {
 			privateKeyEncoding: { type: "pkcs8", format: "pem" },
 			publicKeyEncoding: { type: "spki", format: "pem" },
 		});
-		writeFileSync(keyPath, pair.privateKey, { mode: 0o600 });
+		const secrets = {
+			githubAppPrivateKey: pair.privateKey,
+			webhookSecret: SECRET,
+			ingressForwardSecret: ingressSecret,
+		};
 		writeFileSync(
 			tokenPath,
 			JSON.stringify({
@@ -92,21 +91,20 @@ describe("local relay endpoint", () => {
 				HOBO_CI_PORT: String(port),
 				HOBO_CI_ALLOW_INSECURE_LOOPBACK: "1",
 				HOBO_CI_GITHUB_APP_ID: "123",
-				HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 				HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-				HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
-				HOBO_CI_INGRESS_FORWARD_SECRET_FILE: ingressFile,
 				HOBO_CI_DB: join(directory, "relay.sqlite"),
 				HOBO_CI_CONFIG: configPath,
 			};
+			await expect(startRelayFromEnvironment(env)).rejects.toThrow(
+				/run it with hobo ci serve/,
+			);
 			await expect(
-				startRelayFromEnvironment({
-					...env,
-					HOBO_CI_WEBHOOK_SECRET_FILE: undefined,
-					HOBO_CI_WEBHOOK_SECRET: SECRET,
-				}),
-			).rejects.toThrow("HOBO_CI_WEBHOOK_SECRET_FILE");
-			const running = await startRelayFromEnvironment(env);
+				startRelayFromEnvironment(
+					{ ...env, HOBO_CI_WEBHOOK_SECRET: SECRET },
+					{ secrets },
+				),
+			).rejects.toThrow(/HOBO_CI_WEBHOOK_SECRET is not read/);
+			const running = await startRelayFromEnvironment(env, { secrets });
 			try {
 				await running.service.checkReadiness();
 				const ping = "{}";

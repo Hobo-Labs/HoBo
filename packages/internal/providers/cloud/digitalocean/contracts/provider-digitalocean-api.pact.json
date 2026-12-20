@@ -4118,6 +4118,11 @@
 			}
 		},
 		{
+			"description": "droplets fill the first page: list droplets page 2",
+			"request": {"method":"GET","path":"/v2/droplets?page=2&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":201,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]},{"id":202,"name":"api","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":202}}}
+		},
+		{
 			"description": "load balancers absent: list load balancers, none exist",
 			"request": {
 				"method": "GET",
@@ -4961,7 +4966,122 @@
 					"meta": {"total":1}
 				}
 			}
+		},
+		{
+			"description": "droplets hold two named thing: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":41,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]},{"id":42,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":2}}}
+		},
+		{
+			"description": "droplets hold thing-2: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":43,"name":"thing-2","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets hold thing new: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":31,"name":"thing","status":"new","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets hold thing with both addresses: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":30,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[{"ip_address":"10.0.0.2","netmask":"255.255.240.0","gateway":"10.0.0.1","type":"private"},{"ip_address":"203.0.113.7","netmask":"255.255.240.0","gateway":"203.0.113.1","type":"public"}]},"tags":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets hold thing on a private network only: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":32,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[{"ip_address":"10.0.0.2","netmask":"255.255.240.0","gateway":"10.0.0.1","type":"private"}]},"tags":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets refuse the token: list droplets is unauthorized",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":401,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"unauthorized","message":"Unable to authenticate you."}}
+		},
+		{
+			"description": "droplets are rate limited: list droplets is refused",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":429,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"too_many_requests","message":"API rate limit exceeded."}}
+		},
+		{
+			"description": "droplets fail on the server: list droplets errors",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":500,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"server_error","message":"Unexpected server-side error"}}
+		},
+		{
+			"description": "databases hold thing creating: list databases",
+			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"9d5a4263-7f81-42a3-8edf-4a5b6c7d8e9f","name":"thing","engine":"pg","version":"16","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"creating"}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "databases hold thing on mysql: list databases",
+			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"ae6b5374-8092-43b4-9fe0-5b6c7d8e9fa0","name":"thing","engine":"mysql","version":"8","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"online"}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "load balancers hold thing new: list load balancers",
+			"request": {"method":"GET","path":"/v2/load_balancers?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"load_balancers":[{"id":"bf7c6485-91a3-44c5-a0f1-6c7d8e9fa0b1","name":"thing","ip":"","status":"new","algorithm":"round_robin","region":{"slug":"nyc3","name":"New York 3"},"forwarding_rules":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets hold thing as it is deleted elsewhere: list droplets",
+			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":51,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "droplets hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {"method":"DELETE","path":"/v2/droplets/51","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+		},
+		{
+			"description": "databases hold thing as it is deleted elsewhere: list databases",
+			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b","name":"thing","engine":"pg","version":"16","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"online"}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "databases hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {"method":"DELETE","path":"/v2/databases/5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+		},
+		{
+			"description": "load balancers hold thing as it is deleted elsewhere: list load balancers",
+			"request": {"method":"GET","path":"/v2/load_balancers?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"load_balancers":[{"id":"6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c","name":"thing","ip":"203.0.113.80","status":"active","algorithm":"round_robin","region":{"slug":"nyc3","name":"New York 3"},"forwarding_rules":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "load balancers hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {"method":"DELETE","path":"/v2/load_balancers/6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+		},
+		{
+			"description": "volumes hold thing as it is deleted elsewhere: list volumes",
+			"request": {"method":"GET","path":"/v2/volumes?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"volumes":[{"id":"7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","name":"thing","size_gigabytes":10,"region":{"slug":"nyc3","name":"New York 3"},"droplet_ids":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "volumes hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {"method":"DELETE","path":"/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+		},
+		{
+			"description": "kubernetes clusters hold thing as it is deleted elsewhere: list kubernetes clusters",
+			"request": {"method":"GET","path":"/v2/kubernetes/clusters?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"kubernetes_clusters":[{"id":"8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e","name":"thing","region":"nyc3","version":"1.31.1-do.0","endpoint":"https://8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e.k8s.ondigitalocean.com","status":{"state":"running"}}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "kubernetes clusters hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {"method":"DELETE","path":"/v2/kubernetes/clusters/8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+		},
+		{
+			"description": "volumes hold thing while deletes are rate limited: list volumes",
+			"request": {"method":"GET","path":"/v2/volumes?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"volumes":[{"id":"7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","name":"thing","size_gigabytes":10,"region":{"slug":"nyc3","name":"New York 3"},"droplet_ids":[]}],"links":{},"meta":{"total":1}}}
+		},
+		{
+			"description": "volumes hold thing while deletes are rate limited: delete thing is refused",
+			"request": {"method":"DELETE","path":"/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
+			"response": {"status":429,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"too_many_requests","message":"API rate limit exceeded."}}
 		}
 	],
-	"metadata": {"pactSpecification":{"version":"3.0.0"}}
+	"metadata": {"pactSpecification":{"version":"3.0.0"},"provenance":["DigitalOcean API v2 reference, Droplets, Databases, Load Balancers, Block Storage and Kubernetes list and delete operations: https://docs.digitalocean.com/reference/api/digitalocean/ (checked 2026-12-19)", "DigitalOcean API v2 shared error responses and rate-limit headers: https://github.com/digitalocean/openapi/tree/main/specification/shared/responses (unauthorized.yml, too_many_requests.yml, server_error.yml, not_found.yml, unprocessable_entity.yml; checked 2026-12-19)", "DigitalOcean API v2 pagination with page and per_page: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Links-and-Pagination (checked 2026-12-19)"]}
 }

@@ -25,6 +25,48 @@
       "providerState": "github-secret is a user access token for user 42",
       "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer github-secret", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
       "response": { "status": 200, "body": { "login": "test-owner", "id": 42, "type": "User" } }
+    },
+    {
+      "description": "onboarding: exchange the code abc with its PKCE verifier for the onboarding App's user access token",
+      "providerState": "GitHub issued the code abc to the App Iv1.test for the onboarding callback",
+      "request": { "method": "POST", "path": "/login/oauth/access_token", "headers": { "accept": "application/json", "content-type": "application/json" }, "body": { "client_id": "Iv1.test", "client_secret": "ssssssssssssssssssssssssssssss", "code": "abc", "redirect_uri": "https://ci.example.test/ci/app-registration/oauth/callback" } },
+      "response": { "status": 200, "body": { "access_token": "gho_user", "token_type": "bearer", "scope": "" } }
+    },
+    {
+      "description": "onboarding installation owner: identify gho_user as user 42, who owns the installation",
+      "providerState": "gho_user is a user access token for user 42",
+      "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "login": "owner", "id": 42, "type": "User" } }
+    },
+    {
+      "description": "onboarding other user: identify gho_user as user 43, who does not own the installation",
+      "providerState": "gho_user is a user access token for user 43",
+      "request": { "method": "GET", "path": "/user", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "login": "other-user", "id": 43, "type": "User" } }
+    },
+    {
+      "description": "onboarding org admin active: read user 43's active admin membership of the organization owner",
+      "providerState": "gho_user belongs to user 43, whose membership of owner is active with the admin role",
+      "request": { "method": "GET", "path": "/user/memberships/orgs/owner", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "state": "active", "role": "admin", "organization": { "login": "owner", "id": 42 }, "user": { "login": "other-user", "id": 43 } } }
+    },
+    {
+      "description": "onboarding org admin pending: read user 43's pending admin membership of the organization owner",
+      "providerState": "gho_user belongs to user 43, whose membership of owner is pending with the admin role",
+      "request": { "method": "GET", "path": "/user/memberships/orgs/owner", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "state": "pending", "role": "admin", "organization": { "login": "owner", "id": 42 }, "user": { "login": "other-user", "id": 43 } } }
+    },
+    {
+      "description": "onboarding org member active: read user 43's active member membership of the organization owner",
+      "providerState": "gho_user belongs to user 43, whose membership of owner is active with the member role",
+      "request": { "method": "GET", "path": "/user/memberships/orgs/owner", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "state": "active", "role": "member", "organization": { "login": "owner", "id": 42 }, "user": { "login": "other-user", "id": 43 } } }
+    },
+    {
+      "description": "onboarding org member pending: read user 43's pending member membership of the organization owner",
+      "providerState": "gho_user belongs to user 43, whose membership of owner is pending with the member role",
+      "request": { "method": "GET", "path": "/user/memberships/orgs/owner", "headers": { "authorization": "Bearer gho_user", "accept": "application/vnd.github+json", "x-github-api-version": "2026-03-10" } },
+      "response": { "status": 200, "body": { "state": "pending", "role": "member", "organization": { "login": "owner", "id": 42 }, "user": { "login": "other-user", "id": 43 } } }
     }
   ],
   "metadata": { "pactSpecification": { "version": "3.0.0" } }
