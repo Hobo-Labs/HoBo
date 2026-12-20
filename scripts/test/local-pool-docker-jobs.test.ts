@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
 import { asList, asObject, asText } from "../ci/attestation.mts";
-import { evaluateExpression, expressionText } from "../ci/attested-jobs.mts";
+import {
+	conditionHolds,
+	evaluateExpression,
+	expressionText,
+} from "../ci/attested-jobs.mts";
 import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 import { dockerRuns, scopeLanes } from "../ci/validation-pool.mts";
@@ -277,13 +281,72 @@ function boxAnswerableDockerRuns(workflow = fabricText): string[] {
 	);
 }
 
-const manualRelay = relayInputs(
-	readFileSync(join(WORKFLOWS, "verification.yml"), "utf8"),
-	"relay-verify",
+const verificationText = readFileSync(
+	join(WORKFLOWS, "verification.yml"),
+	"utf8",
 );
+const MAIN_REF = "refs/heads/main";
+
+function verificationSuites(workflow = verificationText): string[] {
+	const on = asObject(workflowDocument(workflow).on);
+	const inputs = asObject(asObject(on?.workflow_dispatch)?.inputs);
+	return (asList(asObject(inputs?.verification)?.options) ?? []).map(
+		(option) => asText(option) ?? "",
+	);
+}
+
+function verificationPlacements(
+	suite: string,
+	workflow = verificationText,
+): Placement[] {
+	const jobs = asObject(workflowDocument(workflow).jobs) ?? {};
+	const context = (path: string) => {
+		if (path === "github.ref") return MAIN_REF;
+		if (path === "inputs.verification") return suite;
+		return null;
+	};
+	return Object.keys(jobs).flatMap((id) => {
+		const runsOn = asText(fabricJob(workflow, id)?.["runs-on"]) ?? "";
+		const relay = /^\$\{\{ needs\.(relay-[\w-]+)\.outputs\.runner \}\}$/u.exec(
+			runsOn,
+		)?.[1];
+		const relayJob =
+			relay === undefined ? undefined : fabricJob(workflow, relay);
+		if (relay === undefined || relayJob === undefined) return [];
+		if (!conditionHolds(asText(relayJob.if), context)) return [];
+		const relayRan = (path: string) =>
+			path === `needs.${relay}.result` ? "success" : context(path);
+		if (!conditionHolds(asText(fabricJob(workflow, id)?.if), relayRan))
+			return [];
+		return [{ job: id, request: relayInputs(workflow, relay) }];
+	});
+}
+
+function suiteNeedsDocker(suite: string): boolean {
+	return lanes.find((lane) => lane.id === suite)?.needs.docker === true;
+}
+
+function boxAnswerableDockerSuites(workflow = verificationText): string[] {
+	return verificationSuites(workflow)
+		.filter(suiteNeedsDocker)
+		.flatMap((suite) => {
+			const placed = verificationPlacements(suite, workflow);
+			if (!placed.length) return [`${suite} runs nowhere`];
+			return placed
+				.filter(({ request }) => !boxSafe(request))
+				.map(
+					({ job, request }) =>
+						`${suite} on ${job}: ${JSON.stringify(request)}`,
+				);
+		});
+}
+
 const laneJobs = lanes.map((lane): WorkflowJob => {
 	const run = validationRun(lane);
-	const placed = run === undefined ? undefined : placements([run]).get(run);
+	const placed =
+		run === undefined
+			? verificationPlacements(lane.id)
+			: placements([run]).get(run);
 	return {
 		workflow: "lanes",
 		id: lane.id,
@@ -293,7 +356,7 @@ const laneJobs = lanes.map((lane): WorkflowJob => {
 		mintsToken: false,
 		relayInputs:
 			placed === undefined
-				? manualRelay
+				? undefined
 				: (placed.find(({ request }) => !boxSafe(request)) ?? placed[0])
 						?.request,
 	};
@@ -421,6 +484,76 @@ describe("local pool and Docker-dependent jobs", () => {
 		assert.ok(
 			boxAnswerableDockerRuns(allEverywhere).some((finding) =>
 				finding.includes(" on validate-direct: "),
+			),
+		);
+	});
+
+	it("runs each manual Docker suite only on a relay no box pool registers", () => {
+		const docker = verificationSuites().filter(suiteNeedsDocker);
+		assert.deepEqual([...docker].sort(), [
+			"ci-deps-image",
+			"ci-runner-image",
+			"dev-cold-loop-gate",
+			"release-oci-live",
+		]);
+		assert.deepEqual(boxAnswerableDockerSuites(), []);
+		for (const suite of docker)
+			assert.deepEqual(
+				verificationPlacements(suite),
+				[{ job: "verify-docker", request: { github: "ubuntu-latest" } }],
+				suite,
+			);
+		assert.deepEqual(relayInputs(verificationText, "relay-verify-docker"), {
+			github: "ubuntu-latest",
+		});
+	});
+
+	it("keeps manual suites without Docker on the os: linux relay", () => {
+		const plain = verificationSuites().filter(
+			(suite) => !suiteNeedsDocker(suite),
+		);
+		assert.ok(
+			plain.includes("scripts-tests") && plain.includes("cli-typecheck"),
+		);
+		for (const suite of plain)
+			assert.deepEqual(
+				verificationPlacements(suite),
+				[{ job: "verify", request: { os: "linux" } }],
+				suite,
+			);
+	});
+
+	it("reports manual Docker suites that a box-answerable relay would take", () => {
+		const relayIf = /^( {2}relay-verify:\n {4}if: ).+\n/mu;
+		const relayDocker = /^ {2}relay-verify-docker:\n(?: {4}.+\n)+\n/mu;
+		const verifyDocker = /\n {2}verify-docker:\n(?: {4}.+\n?)+$/u;
+		assert.match(verificationText, relayIf);
+		assert.match(verificationText, relayDocker);
+		assert.match(verificationText, verifyDocker);
+		const mainWorkflow = verificationText
+			.replace(relayIf, "$1github.ref == 'refs/heads/main'\n")
+			.replace(relayDocker, "")
+			.replace(verifyDocker, "\n");
+		const osRelay = verificationText.replace(
+			/(^ {2}relay-verify-docker:\n(?: {4}.+\n)+? {4}with:\n) {6}github: ubuntu-latest\n/mu,
+			"$1      os: linux\n      github: ubuntu-latest\n",
+		);
+		const unrouted = verificationText.replace(
+			/(^ {2}relay-verify-docker:\n {4}if: .+), "release-oci-live"/mu,
+			"$1",
+		);
+		for (const workflow of [mainWorkflow, osRelay, unrouted]) {
+			assert.notEqual(workflow, verificationText);
+			assert.notDeepEqual(boxAnswerableDockerSuites(workflow), []);
+		}
+		assert.ok(
+			boxAnswerableDockerSuites(mainWorkflow).includes(
+				'release-oci-live on verify: {"os":"linux"}',
+			),
+		);
+		assert.ok(
+			boxAnswerableDockerSuites(unrouted).includes(
+				"release-oci-live runs nowhere",
 			),
 		);
 	});

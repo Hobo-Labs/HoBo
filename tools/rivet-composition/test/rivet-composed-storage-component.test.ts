@@ -104,15 +104,7 @@ export async function run() {
 		}>((resolveResult, reject) => {
 			const child = spawn(
 				process.execPath,
-				[
-					"--experimental-wasm-stack-switching",
-					fixture,
-					main,
-					executable,
-					fileURLToPath(
-						import.meta.resolve("@hobo/runtime-core/bindle-storage-component"),
-					),
-				],
+				["--experimental-wasm-stack-switching", fixture, main, executable],
 				{
 					cwd: directory,
 					env: {
