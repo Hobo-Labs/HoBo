@@ -7,7 +7,7 @@ import type {
 import type {
 	CreateRuntimeLocalEventStore,
 	RuntimeLocalEventStoreLike,
-} from "../../../../testing/conformance/src/suites/eventstore.js";
+} from "@hobo/testing-conformance";
 import {
 	type JournalEventStore,
 	openJournalStore,

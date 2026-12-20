@@ -1,0 +1,6 @@
+{
+	"name": "anti-slop-hobo-provider-fake-fixture",
+	"private": true,
+	"license": "MIT",
+	"type": "module"
+}

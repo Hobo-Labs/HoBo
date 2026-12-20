@@ -7,17 +7,11 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
-import * as Effect from "effect/Effect";
-import { z } from "zod";
-import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
-import { runCiInit } from "../../../../apps/cli/src/ci-init.js";
-import { CI_MACHINE_COMMAND } from "../../../../apps/cli/src/ci-machine.js";
-import { CI_PROVIDER_HEALTH_COMMAND } from "../../../../apps/cli/src/ci-provider-health.js";
-import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
-import { createCiRunnersCommand } from "../../../../apps/cli/src/ci-runners.js";
 import {
+	generateMachineIdentity,
 	JobFactSchema,
 	LeaseSchema,
+	monthStartMs,
 	NO_ROUTE_FACTS,
 	type RelayJobAnswer,
 	RunnerRouteEventSchema,
@@ -25,27 +19,27 @@ import {
 	registryMachineCandidates,
 	removeMachine,
 	type SpendReader,
-} from "../../../../packages/internal/ci/core/src/index.js";
-import {
-	ciSignals,
-	type InsightRun,
-} from "../../../../packages/internal/ci/core/src/insights/index.js";
-import { generateMachineIdentity } from "../../../../packages/internal/ci/core/src/runner-order/machine-identity.js";
-import { SqliteMachineRegistry } from "../../../../packages/internal/ci/core/src/runner-order/machine-registry-sqlite.js";
-import { SqliteProviderHealthStore } from "../../../../packages/internal/ci/core/src/runner-order/provider-health-sqlite.js";
-import { monthStartMs } from "../../../../packages/internal/ci/core/src/runner-order/spend.js";
+} from "@hobo/ci-core";
+import { ciSignals, type InsightRun } from "@hobo/ci-core/insights";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
+import { SqliteProviderHealthStore } from "@hobo/ci-core/runner-order/provider-health-sqlite";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-} from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
-import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
+} from "@hobo/ci-core/runner-order/testing";
 import {
 	autoRetryRun,
+	GithubMinutesReader,
 	InMemoryRetryLedger,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/auto-retry.js";
-import { GithubMinutesReader } from "../../../../packages/internal/providers/ci/gh-actions/src/billing-usage.js";
+	type InsightAttemptStore,
+	InsightIngest,
+	parseJitConfig,
+	RELAY_MCP_INSIGHT_SCOPE,
+	restoreWorkflowPlan,
+} from "@hobo/ci-gh-actions";
+import type { RunnerAdoptionGithub } from "@hobo/ci-gh-actions/cli-serve";
 import {
 	EpochMs,
 	GhAccountId,
@@ -60,50 +54,47 @@ import {
 	NonEmptyReason,
 	NonNegativeCount,
 	PositiveRunId,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/domain/index.js";
-import { createGhRelayInMemoryLayer } from "../../../../packages/internal/providers/ci/gh-actions/src/host/index.js";
-import {
-	type InsightAttemptStore,
-	InsightIngest,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/insight-ingest.js";
-import {
-	type MachineProfile,
-	machineRunsOnLabel,
-	registryAdvertSink,
-	signedMachineAdvert,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/advert.js";
+} from "@hobo/ci-gh-actions/domain";
+import { createGhRelayInMemoryLayer } from "@hobo/ci-gh-actions/host";
 import {
 	containerExecutor,
 	containerJobEnvironment,
-	hostJobEnvironment,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/executor.js";
-import { githubQueueJobSource } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/jobs.js";
-import { FakeContainerDriver } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/testing.js";
-import {
 	createMachineWorker,
+	githubQueueJobSource,
+	hostJobEnvironment,
+	type MachineProfile,
 	type MachineWorker,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/worker.js";
+	machineRunsOnLabel,
+	registryAdvertSink,
+	signedMachineAdvert,
+} from "@hobo/ci-gh-actions/machine-worker";
+import { FakeContainerDriver } from "@hobo/ci-gh-actions/machine-worker/testing";
 import {
 	READ_API_PREFIX,
 	READ_API_ROUTES,
 	readApiOpenApi,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/read-api.js";
-import { RELAY_MCP_INSIGHT_SCOPE } from "../../../../packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.js";
-import type { RunnerAdoptionGithub } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-adoption.js";
-import { HOSTED_LIST_PRICES } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-financial-catalog.js";
+} from "@hobo/ci-gh-actions/read-api";
+import { HOSTED_LIST_PRICES } from "@hobo/ci-gh-actions/runner-financial-catalog";
 import {
 	answerRelayJob,
 	feedProviderHealth,
 	HOSTED_RUNNER_PROVIDERS,
 	LedgerSpendReader,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
+} from "@hobo/ci-gh-actions/runner-order-catalog";
 import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRelayJobMessage,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
-import { parseJitConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-protocol/jit-config.js";
-import { restoreWorkflowPlan } from "../../../../packages/internal/providers/ci/gh-actions/src/workflow-init.js";
+} from "@hobo/ci-gh-actions/runner-order-testing";
+import { createHoboCli } from "@hobo/commands";
+import * as Effect from "effect/Effect";
+import { z } from "zod";
+import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
+import { runCiInit } from "../../../../apps/cli/src/ci-init.js";
+import { CI_MACHINE_COMMAND } from "../../../../apps/cli/src/ci-machine.js";
+import { CI_PROVIDER_HEALTH_COMMAND } from "../../../../apps/cli/src/ci-provider-health.js";
+import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
+import { createCiRunnersCommand } from "../../../../apps/cli/src/ci-runners.js";
 import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,

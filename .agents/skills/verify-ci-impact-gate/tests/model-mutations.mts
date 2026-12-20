@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { runModelCheck } from "../../../../scripts/lib/model-check.mts";
+import { runModelCheck } from "@hobo/model-check";
 
 const scratch = mkdtempSync(join(tmpdir(), "hobo-impact-gate-model-"));
 try {

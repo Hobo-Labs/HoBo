@@ -11,6 +11,7 @@ import {
 	type ResolveRequest,
 	ResolverError,
 } from "@hobo/core";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import {
 	type PactLifecycle,
@@ -18,7 +19,6 @@ import {
 	pactBackedTransport,
 } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	createLakebedResolvers,
 	type DriverProgram,

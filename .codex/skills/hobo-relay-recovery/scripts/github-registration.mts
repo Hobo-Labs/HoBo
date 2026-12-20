@@ -16,6 +16,7 @@ export const registrationSchema = z.object({
 		.optional(),
 	external_url: z.enum([production, production + "/"]),
 });
+export const inventorySchema = registrationSchema.partial({ client_id: true });
 const search = z.object({
 	incomplete_results: z.literal(false),
 	items: z
@@ -32,14 +33,11 @@ const search = z.object({
 type Read = (path: string, signal: AbortSignal) => Promise<unknown>;
 export async function previousActivity(
 	repo: string,
-	slug: string,
+	registration: z.output<typeof inventorySchema>,
 	read: Read,
 	signal: AbortSignal,
 ) {
-	const registration = registrationSchema.parse(
-		await read("/apps/" + slug, signal),
-	);
-	if (registration.slug.toLowerCase() !== slug.toLowerCase()) return;
+	const { slug } = registration;
 	const q = "repo:" + repo + " is:pr author:app/" + slug;
 	const {
 		items: [pull],

@@ -43,6 +43,7 @@
 		"@hobo/economics-pricing": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@tanstack/oracles": "^0.0.1",

@@ -9,4 +9,7 @@ if (parsed && "result" in parsed) {
 	if (stdout) process.stdout.write(stdout);
 	if (stderr) process.stderr.write(stderr);
 	process.exitCode = exitCode;
-} else await import("./hobo.js");
+} else {
+	process.env.HOBO_SESSION_MODE ??= "required";
+	await import("./hobo.js");
+}

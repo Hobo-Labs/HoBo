@@ -1,10 +1,9 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { identifierPattern } from "@hobo/economics-calculator/model/language";
 import ts from "typescript";
-import { bind, parse } from "../../calculator/model/bind.mts";
-
-import { identifierPattern } from "../../calculator/model/language.mts";
 
 const read = (path: string) =>
 	readFileSync(new URL(path, import.meta.url), "utf8");
