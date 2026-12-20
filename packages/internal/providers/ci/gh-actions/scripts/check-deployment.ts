@@ -24,12 +24,14 @@ const composeSchema = z.object({
 			stop_grace_period: z.string().optional(),
 			ports: z.array(z.string()).optional(),
 			deploy: z.object({ replicas: z.number().optional() }).optional(),
+			entrypoint: z.array(z.string()),
+			command: z.array(z.string()),
 			environment: z.record(z.string(), z.string()),
 			volumes: z.array(mount),
-			secrets: z.array(z.object({ source: z.string(), target: z.string() })),
+			secrets: z.array(z.unknown()).optional(),
 		}),
 	),
-	secrets: z.record(z.string(), z.object({ file: z.string() })),
+	secrets: z.record(z.string(), z.unknown()).optional(),
 });
 const environment = z.object({
 	name: z.string(),
@@ -64,6 +66,8 @@ const deploymentSchema = z.object({
 				containers: z.array(
 					z.object({
 						name: z.string(),
+						command: z.array(z.string()),
+						args: z.array(z.string()),
 						env: z.array(environment),
 						securityContext: z.object({
 							allowPrivilegeEscalation: z.boolean(),
@@ -78,6 +82,7 @@ const deploymentSchema = z.object({
 							z.object({
 								name: z.string(),
 								mountPath: z.string(),
+								subPath: z.string().optional(),
 								readOnly: z.boolean().optional(),
 							}),
 						),
@@ -117,6 +122,22 @@ function requireInvariant(condition: boolean, reason: string): void {
 	if (!condition) throw new Error(`deployment invariant: ${reason}`);
 }
 
+const OWNER_STORE_HOST = ["hobo", "ci", "serve"];
+const CREDENTIAL_SETTING =
+	/SECRET|TOKEN|PRIVATE_KEY|_KEY_FILE|_FILE$|^HOBO_CI_GITHUB_APP_ID$/;
+
+function runsOwnerStoreHost(command: readonly string[]): boolean {
+	return (
+		command.length === OWNER_STORE_HOST.length &&
+		command.every((part, index) => part === OWNER_STORE_HOST[index])
+	);
+}
+
+function flagValue(args: readonly string[], flag: string): string | undefined {
+	const index = args.indexOf(flag);
+	return index === -1 ? undefined : args[index + 1];
+}
+
 /** Checks the shipped partition manifests before a renderer or cluster receives them. */
 export function checkDeployment(input: {
 	compose: string;
@@ -148,9 +169,20 @@ export function checkDeployment(input: {
 		"temporary writable filesystem",
 	);
 	requireInvariant(
+		runsOwnerStoreHost(relay.entrypoint),
+		"relay runs under hobo ci serve, the host that opens the owner's secret store",
+	);
+	requireInvariant(
 		relay.volumes.includes("relay-data:/var/lib/hobo-ci") &&
-			relay.environment.HOBO_CI_DB?.startsWith("/var/lib/hobo-ci/") === true,
+			flagValue(relay.command, "--db")?.startsWith("/var/lib/hobo-ci/") ===
+				true,
 		"persistent SQLite directory including WAL files",
+	);
+	requireInvariant(
+		relay.volumes.includes("hobo-home:/home/hobo/.hobo") &&
+			relay.environment.HOBO_HOME === "/home/hobo/.hobo" &&
+			flagValue(relay.command, "--home") === "/home/hobo/.hobo",
+		"persistent HoBo home for the owner store locator and serve state",
 	);
 	for (const value of relay.volumes) {
 		requireInvariant(
@@ -167,29 +199,15 @@ export function checkDeployment(input: {
 			);
 		}
 	}
-	for (const key of [
-		"HOBO_CI_GITHUB_APP_KEY_FILE",
-		"HOBO_CI_WEBHOOK_SECRET_FILE",
-		"HOBO_CI_CONTROL_TOKENS_FILE",
-	]) {
-		const file = relay.environment[key];
-		requireInvariant(
-			file?.startsWith("/run/secrets/") === true,
-			`secret file ${key}`,
-		);
-		requireInvariant(
-			relay.secrets.some(
-				(secret) =>
-					`/run/secrets/${secret.target}` === file &&
-					compose.secrets[secret.source] !== undefined,
-			),
-			`mounted secret ${key}`,
-		);
-	}
 	requireInvariant(
-		!("HOBO_CI_WEBHOOK_SECRET" in relay.environment),
-		"no plaintext webhook secret environment",
+		relay.secrets === undefined && compose.secrets === undefined,
+		"no mounted credential files",
 	);
+	for (const key of Object.keys(relay.environment))
+		requireInvariant(
+			!CREDENTIAL_SETTING.test(key),
+			`no credential setting ${key} in the relay environment`,
+		);
 	const documents = parseAllDocuments(input.kubernetes).map((document) => {
 		if (document.errors.length) throw new Error("invalid Kubernetes YAML");
 		return document.toJS();
@@ -258,52 +276,33 @@ export function checkDeployment(input: {
 		"persistent single-writer claim",
 	);
 	requireInvariant(
-		container.env.some(
-			(entry) =>
-				entry.name === "HOBO_CI_DB" &&
-				entry.value?.startsWith("/var/lib/hobo-ci/") === true,
-		),
+		runsOwnerStoreHost(container.command),
+		"pod relay runs under hobo ci serve, the host that opens the owner's secret store",
+	);
+	requireInvariant(
+		flagValue(container.args, "--db")?.startsWith("/var/lib/hobo-ci/") === true,
 		"pod ledger on persistent directory",
 	);
-	requireInvariant(
-		container.env.some(
-			(entry) =>
-				entry.name === "HOBO_CI_GITHUB_APP_ID" &&
-				entry.valueFrom?.secretKeyRef !== undefined,
-		),
-		"App identity secret binding",
+	const homeMount = container.volumeMounts.find(
+		(volume) => volume.mountPath === "/home/hobo/.hobo",
 	);
-	for (const key of [
-		"HOBO_CI_GITHUB_APP_KEY_FILE",
-		"HOBO_CI_WEBHOOK_SECRET_FILE",
-		"HOBO_CI_CONTROL_TOKENS_FILE",
-	]) {
-		const file = container.env.find((entry) => entry.name === key)?.value;
-		requireInvariant(
-			file?.startsWith("/run/secrets/") === true,
-			`pod secret file ${key}`,
-		);
-		requireInvariant(
-			pod.volumes.some(
-				(source) =>
-					source.secret?.items.some(
-						(item) => `/run/secrets/${item.path}` === file,
-					) === true,
-			),
-			`projected secret file ${key}`,
-		);
-	}
 	requireInvariant(
-		container.volumeMounts.some(
-			(volume) =>
-				volume.mountPath === "/run/secrets" &&
-				volume.readOnly === true &&
-				pod.volumes.some(
-					(source) =>
-						source.name === volume.name && source.secret?.defaultMode === 0o440,
-				),
-		),
-		"nonroot-readable readonly secret volume",
+		flagValue(container.args, "--home") === "/home/hobo/.hobo" &&
+			pod.volumes.some(
+				(volume) =>
+					volume.name === homeMount?.name &&
+					volume.persistentVolumeClaim !== undefined,
+			),
+		"pod HoBo home on the persistent claim",
+	);
+	requireInvariant(
+		pod.volumes.every((volume) => volume.secret === undefined) &&
+			container.env.every(
+				(entry) =>
+					entry.valueFrom?.secretKeyRef === undefined &&
+					!CREDENTIAL_SETTING.test(entry.name),
+			),
+		"no credential reaches the pod through its environment or a mounted secret",
 	);
 	const services = documents.flatMap((document) => {
 		const result = serviceSchema.safeParse(document);
@@ -322,8 +321,10 @@ export function checkDeployment(input: {
 		.array(z.string())
 		.parse(JSON.parse(entrypoint.slice("ENTRYPOINT ".length)));
 	requireInvariant(
-		command[0] === "node" && command.includes("dist/main.js"),
-		"relay process receives signals directly",
+		command.length === 2 &&
+			command[0] === "node" &&
+			command[1] === "dist/ops.js",
+		"the package image runs relay operations; the relay itself runs under hobo ci serve",
 	);
 	requireInvariant(
 		input.dockerfile.includes("--frozen-lockfile") &&
