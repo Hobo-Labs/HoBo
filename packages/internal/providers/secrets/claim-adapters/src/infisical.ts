@@ -26,6 +26,7 @@ import {
 	redeemCustodyAction,
 	sealCustodyAction,
 } from "./claim-custody.js";
+import { claimClock, claimDeadline } from "./claim-time.js";
 import {
 	type GithubOidcSubject,
 	githubDeployReaderTrust,
@@ -236,8 +237,9 @@ export async function provisionSelfHostedInfisical(
 	Readonly<{ binding: ParsedSecretStoreBinding; bundle: ClaimBundle }>
 > {
 	const site = originOf(input.siteUrl);
-	const nowMs = input.now.getTime();
+	const nowMs = claimClock(input.now);
 	const claimTtlMs = input.claimTtlMs ?? 24 * HOUR_MS;
+	const deadlineMs = claimDeadline(nowMs, claimTtlMs);
 	const password =
 		input.generatePassword?.() ?? randomBytes(32).toString("base64url");
 	const fetchOption =
@@ -286,7 +288,7 @@ export async function provisionSelfHostedInfisical(
 		id: `${actionBase}.owner`,
 		audience: SELF_HOSTED_PROVIDER_ID,
 		value: signIn,
-		expiresAtMs: nowMs + claimTtlMs,
+		expiresAtMs: deadlineMs,
 		nowMs,
 	});
 	// HoBo's own root credential, kept only so finalize can revoke it.
@@ -294,7 +296,7 @@ export async function provisionSelfHostedInfisical(
 		id: `${actionBase}.revocation`,
 		audience: REVOCATION_AUDIENCE,
 		value: instance.instanceAdminToken,
-		expiresAtMs: nowMs + 8 * claimTtlMs,
+		expiresAtMs: claimDeadline(nowMs, 8 * claimTtlMs),
 		nowMs,
 		singleUse: false,
 	});
@@ -306,7 +308,7 @@ export async function provisionSelfHostedInfisical(
 		strategy: "infisical-self-hosted",
 		mode: "credential-exchange",
 		oneTimeActionRef: ownerAction,
-		deadlineMs: nowMs + claimTtlMs,
+		deadlineMs,
 		credentials: "revoked",
 		creatorAuthorityAfterClaim: "absent",
 		verificationRef: `infisical-bootstrap-identity:${instance.instanceAdminIdentityId}`,
@@ -428,7 +430,7 @@ export async function attachInfisicalCloud(input: {
 		provisioned,
 		claimBundleId: secretStoreBundleId(
 			input.deploymentRef,
-			input.now.getTime(),
+			claimClock(input.now),
 			"attach-",
 		),
 		claimState: "claimed",

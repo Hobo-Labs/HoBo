@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type BudgetRoutingDisclosure,
 	compareDecimal,
@@ -9,7 +10,6 @@ import {
 	type QuoteVector,
 	quoteAvailablePricing,
 } from "@hobo/economics-pricing";
-import { compareCodeUnits } from "./order.js";
 import { type RankingEvidence, rankingEvidence } from "./quote-evidence.js";
 
 export const QUOTED_DISPATCH_SCHEMA_VERSION = "hobo.dispatcher/quote";

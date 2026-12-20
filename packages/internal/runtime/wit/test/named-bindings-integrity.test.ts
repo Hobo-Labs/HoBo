@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const loader = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
+const loader = repoPath(import.meta.url, "scripts/lib/ts-loader.mts");
 
 it("refuses a canonical interface that no longer matches the pinned digest", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-named-wit-integrity-"));

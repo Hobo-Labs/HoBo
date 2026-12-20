@@ -25,44 +25,48 @@ package authmdcli
 	rotateAfterInfrastructureClaim: bool
 	rotationSatisfied:              bool
 }
+#Email: string & =~"^[^\\s@]+@[^\\s@]+$"
 #ClaimInitiationRecord: {
 	registrationRef:          #Ref
+	claimAttemptRef:          #Ref
 	claimUrl:                 #Https
-	pollEndpoint:             #Https
+	humanSubject:             #Email
 	expiresAt:                #Instant
-	intervalSeconds:          number & >=0
+	intervalSeconds:          number & >0
 	requestedPostClaimScopes: [...#Scope]
-	pollTokenLocator:         #Locator
+	userCodeLocator:          #Locator
 }
 #StoredCliAuthMdClaimInitiationRecord: {
 	registrationRef:          #Ref
+	claimAttemptRef:          #Ref
 	claimUrl:                 #Https
-	pollEndpoint:             #Https
+	humanSubject:             #Email
 	expiresAt:                #Instant
-	intervalSeconds:          number & >=0
+	intervalSeconds:          number & >0
 	requestedPostClaimScopes: [...#Scope]
-	pollMaterial:             #Ref
+	userCode:                 #Ref
 }
 #Revoked: {revokedAt: #Instant}
 #CliAuthMdStateRecord: {
 	let ref = registrationRef
 	let session = binding
 	let scopes = preClaimScopes
-	schemaVersion:       "hobo.cli-authmd/v1"
-	resource:            #Https
-	registrationRef:     #Ref
-	binding:             #Binding
-	preClaimScopes:      [...#Scope]
-	keyMaterialLocator:  #Locator
-	issuedAt:            #Instant
-	expiresAt?:          #Instant
-	claimEndpoint?:      #Https
-	rotationEndpoint?:   #Https
-	revocationEndpoint?: #Https
-	revoked?:            #Revoked
-	deployments?:        [...#Ref]
-	ownedDeployments?:   [...#Ref]
-	initiation?:         #ClaimInitiationRecord & {registrationRef: ref}
+	schemaVersion:            "hobo.cli-authmd/v2"
+	resource:                 #Https
+	registrationRef:          #Ref
+	binding:                  #Binding
+	preClaimScopes:           [...#Scope]
+	postClaimScopesOffered:   [...#Scope]
+	identityAssertionLocator: #Locator
+	assertionExpiresAt:       #Instant
+	issuedAt:                 #Instant
+	claimEndpoint?:           #Https
+	claimTokenLocator?:       #Locator
+	claimTokenExpiresAt?:     #Instant
+	revoked?:                 #Revoked
+	deployments?:             [...#Ref]
+	ownedDeployments?:        [...#Ref]
+	initiation?:              #ClaimInitiationRecord & {registrationRef: ref}
 	principal?:          #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
 }
 
@@ -71,20 +75,21 @@ package authmdcli
 	let ref = registrationRef
 	let session = binding
 	let scopes = preClaimScopes
-	schemaVersion:       "hobo.cli-authmd/v1"
-	resource:            #Https
-	registrationRef:     #Ref
-	binding:             #Binding
-	preClaimScopes:      [...#Scope]
-	privateKey:          string
-	issuedAt:            #Instant
-	expiresAt?:          #Instant
-	claimEndpoint?:      #Https
-	rotationEndpoint?:   #Https
-	revocationEndpoint?: #Https
-	revoked?:            #Revoked
-	deployments?:        [...#Ref]
-	ownedDeployments?:   [...#Ref]
-	initiation?:         #StoredCliAuthMdClaimInitiationRecord & {registrationRef: ref}
+	schemaVersion:          "hobo.cli-authmd/v2"
+	resource:               #Https
+	registrationRef:        #Ref
+	binding:                #Binding
+	preClaimScopes:         [...#Scope]
+	postClaimScopesOffered: [...#Scope]
+	identityAssertion:      string
+	assertionExpiresAt:     #Instant
+	issuedAt:               #Instant
+	claimEndpoint?:         #Https
+	claimToken?:            #Ref
+	claimTokenExpiresAt?:   #Instant
+	revoked?:               #Revoked
+	deployments?:           [...#Ref]
+	ownedDeployments?:      [...#Ref]
+	initiation?:            #StoredCliAuthMdClaimInitiationRecord & {registrationRef: ref}
 	principal?:          #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
 }

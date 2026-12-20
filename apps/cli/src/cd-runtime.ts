@@ -336,21 +336,24 @@ export function cdPrincipal(
 	return { kind: "user", id: user };
 }
 
-/** Secret-free credential locators: resolved from the process env for one use, never persisted. */
-export function envCredentials(
+const PER_JOB_TOKEN = "GITHUB_TOKEN";
+
+export function jobTokenCredentials(
 	env: Readonly<Record<string, string | undefined>>,
 ): CredentialResolver {
+	const host = hostCredentials();
 	return {
-		async resolve(ref: string) {
+		async resolve(ref: string, scope: string) {
 			const name = ref.startsWith("env://")
 				? ref.slice("env://".length)
 				: undefined;
-			const value = name ? env[name] : undefined;
-			if (name === undefined || value === undefined || value === "")
+			if (name !== PER_JOB_TOKEN) return host.resolve(ref, scope);
+			const token = env[PER_JOB_TOKEN];
+			if (token === undefined || token === "")
 				throw new Error(
-					`credential ${ref} is not resolvable on this host (use env://<NAME>)`,
+					`credential ${ref} is the per-job GitHub token, which this run does not have`,
 				);
-			return { token: value };
+			return { token };
 		},
 	};
 }

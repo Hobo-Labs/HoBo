@@ -261,6 +261,61 @@ describe("verb-scoped flags", () => {
 	});
 });
 
+describe("options command handlers read", () => {
+	it.each([
+		[["access", "request", "production", "--reason", "x"], { reason: "x" }],
+		[
+			["access", "request", "--env", "production", "--from", "staging"],
+			{ env: "production", from: "staging" },
+		],
+		[
+			["access", "break-glass", "production", "--approver", "sec"],
+			{ approver: "sec" },
+		],
+		[["access", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["connection", "authorize", "work", "--installation-id", "42"],
+			{ "installation-id": "42" },
+		],
+		[
+			["connection", "create", "asana", "--alias", "work", "--station", "s"],
+			{ alias: "work", station: "s" },
+		],
+		[["identity", "status", "--tenant", "acme"], { tenant: "acme" }],
+		[["trails", "plan", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["replay", "list", "--error", "e", "--station", "s"],
+			{ error: "e", station: "s" },
+		],
+		[
+			["station", "init", "--name", "edge", "--id", "station:edge"],
+			{ name: "edge", id: "station:edge" },
+		],
+		[["station", "up", "--station", "s"], { station: "s" }],
+		[["broker", "up", "--station", "s"], { station: "s" }],
+		[["offer", "recipe/v1", "--at", "1000"], { at: "1000" }],
+	] as const)("passes %j to the handler", (argv, options) => {
+		expect(parse(argv).flags.subcommandOptions).toEqual(options);
+	});
+
+	it.each(["connection", "offer", "broker"])(
+		"reads --home for hobo %s",
+		(verb) => {
+			expect(parse([verb, "--home", "/h"]).flags.home).toBe("/h");
+		},
+	);
+
+	it.each([
+		["access", "request", "staging", "--approver", "sec"],
+		["access", "status", "--reason", "x"],
+		["connection", "list", "--alias", "work"],
+		["replay", "doctor", "--error", "e"],
+		["station", "status", "--name", "edge"],
+	])("refuses an option the subcommand does not read: %j", (...argv) => {
+		expect(() => parse(argv)).toThrow(/Unknown option/u);
+	});
+});
+
 describe("unknown options", () => {
 	it("refuses an option nothing defines", () => {
 		expect(() => parse(["up", "--nope"])).toThrow(UsageError);

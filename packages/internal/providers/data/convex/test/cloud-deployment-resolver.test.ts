@@ -1,11 +1,6 @@
-/**
- * Convex: the cloud-deployment resolver over the Management
- * API (PACT-replayed fixtures), I14 coverage and traffic profile, typed
- * refusals, wire contract and a credential-gated live lane.
- */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
-	createBoundedFetchTransport,
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
@@ -13,15 +8,17 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
-import { type JsonValue, parseJsonObject } from "@hobo/core/json";
-import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import type { JsonValue } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_HOSTING_COVERAGE,
 	CONVEX_MANAGEMENT_API_ORIGIN,
 	CONVEX_RESOLVED_PRODUCT_IDS,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	CONVEX_TRAFFIC_ROUTING_ABSENT,
 	CONVEX_TRAFFIC_ROUTING_PROFILE,
 	CONVEX_UNRESOLVED_PRODUCTS,
@@ -31,75 +28,46 @@ import {
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
 
-const TOKEN = "convex-conformance-team-token";
+const TOKEN = "<team-access-token>";
 const scope = { teamId: "4242", projectId: "7777" };
 
-interface PactInteraction {
-	readonly method: string;
-	readonly path: string;
-	readonly status: number;
-	readonly body: JsonValue;
-}
-function loadPact(): readonly PactInteraction[] {
-	const pact = parseJsonObject(
-		readFileSync(
-			new URL(
-				"../contracts/provider-convex-management.pact.json",
-				import.meta.url,
-			),
-			"utf8",
-		),
-	);
-	if (!isJsonArray(pact.interactions))
-		throw new Error("Convex management pact declares no interactions");
-	return pact.interactions.map((entry) => {
-		if (
-			!isJsonObject(entry) ||
-			!isJsonObject(entry.request) ||
-			!isJsonObject(entry.response) ||
-			!isJsonString(entry.request.method) ||
-			!isJsonString(entry.request.path) ||
-			!Number.isInteger(entry.response.status) ||
-			entry.response.body === undefined
-		)
-			throw new Error("malformed Convex pact interaction");
-		return {
-			method: entry.request.method,
-			path: entry.request.path,
-			status: Number(entry.response.status),
-			body: entry.response.body,
-		};
-	});
+const MANAGEMENT_PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-convex-management.pact.json", import.meta.url),
+);
+const MANAGEMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(MANAGEMENT_PACT_PATH, "utf8")),
+	MANAGEMENT_PACT_PATH,
+);
+
+const openedWorlds: PactWorld[] = [];
+afterEach(() => {
+	for (const world of openedWorlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
+interface OffContractAnswer {
+	readonly tokenBody?: JsonValue;
+	readonly deployments?: JsonValue;
+	readonly status?: number;
 }
 
-/** A fixture world whose every answer is a recorded pact interaction. */
-function pactWorld(
-	overrides: {
-		tokenBody?: JsonValue;
-		deployments?: JsonValue;
-		status?: number;
-	} = {},
-) {
-	const interactions = loadPact();
+function pactWorld(answer: OffContractAnswer = {}) {
+	const world = pactBackedTransport(MANAGEMENT_PACT);
+	openedWorlds.push(world);
 	const calls: TransportRequest[] = [];
 	const transport: HttpTransport = async (call) => {
 		calls.push(call);
-		const url = new URL(call.url);
-		const match = interactions.find(
-			(entry) => entry.method === call.method && entry.path === url.pathname,
-		);
-		if (!match)
-			throw new Error(`undeclared Convex call ${call.method} ${url.pathname}`);
-		let body = match.body;
-		if (url.pathname.endsWith("token_details") && overrides.tokenBody)
-			body = overrides.tokenBody;
-		if (url.pathname.endsWith("list_deployments") && overrides.deployments)
-			body = overrides.deployments;
-		return {
-			status: overrides.status ?? match.status,
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		};
+		const served = await world.transport(call);
+		const path = new URL(call.url).pathname;
+		const body =
+			answer.tokenBody !== undefined && path.endsWith("/token_details")
+				? JSON.stringify(answer.tokenBody)
+				: answer.deployments !== undefined && path.endsWith("/list_deployments")
+					? JSON.stringify(answer.deployments)
+					: served.body;
+		return { ...served, status: answer.status ?? served.status, body };
 	};
 	return {
 		calls,
@@ -293,6 +261,9 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 				?.reconcile(request(), pactWorld().transport) ?? Promise.resolve(),
 		);
 		expect(error.code).toBe("RESOLVER_CREDENTIAL_MISSING");
+		expect(error.message).toContain(
+			`owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}`,
+		);
 	});
 	it("refuses delete: retirement is an operator action, never a guessed project deletion", async () => {
 		const world = pactWorld();
@@ -405,43 +376,3 @@ describeResolverConformance("convex", () => {
 		secret: TOKEN,
 	};
 });
-
-const live = {
-	token: process.env.CONVEX_LIVE_TEAM_TOKEN,
-	teamId: process.env.CONVEX_LIVE_TEAM_ID,
-	projectId: process.env.CONVEX_LIVE_PROJECT_ID,
-	deploymentName: process.env.CONVEX_LIVE_DEPLOYMENT_NAME,
-	deploymentType: process.env.CONVEX_LIVE_DEPLOYMENT_TYPE,
-};
-describe.skipIf(!Object.values(live).every((value) => Boolean(value)))(
-	"Convex live lane (read-only; skipped: set CONVEX_LIVE_TEAM_TOKEN, CONVEX_LIVE_TEAM_ID, CONVEX_LIVE_PROJECT_ID, CONVEX_LIVE_DEPLOYMENT_NAME, CONVEX_LIVE_DEPLOYMENT_TYPE)",
-	() => {
-		it("observes the named deployment without mutating anything", async () => {
-			const outcome = await convexResolverRegistry({
-				teamId: String(live.teamId),
-				projectId: String(live.projectId),
-				resolveCredential: async () => String(live.token),
-			})
-				.get(CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID)
-				?.read?.(
-					{
-						ref: {
-							slot: "api",
-							productId: CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
-							logicalId: "live",
-						},
-						desired: {
-							teamId: String(live.teamId),
-							projectId: String(live.projectId),
-							deploymentName: String(live.deploymentName),
-							deploymentType: String(live.deploymentType),
-						},
-						credentialRef: "env://CONVEX_LIVE_TEAM_TOKEN",
-					},
-					createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-				);
-			expect(outcome?.physicalId).toBe(live.deploymentName);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);
