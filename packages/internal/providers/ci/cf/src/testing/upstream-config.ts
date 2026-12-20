@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { Script } from "node:vm";
+import { createContext, Script } from "node:vm";
 import type { CiContext } from "@cloudflare/ci";
 
 const ts: typeof import("typescript") = createRequire(import.meta.url)(
@@ -48,12 +48,15 @@ const javascript = ts.transpileModule(text, {
 		module: ts.ModuleKind.CommonJS,
 	},
 }).outputText;
-const resolver = new Script(
-	`${javascript}\nJSON.stringify(resolveRunnerConfig(nativeRequest));`,
-	{ filename: "pinned-cloudflare-sdk-config.js" },
+const sdkConfigResolver = new Script(javascript, {
+	filename: "pinned-cloudflare-sdk-config.js",
+});
+const resolveNativeRequest = new Script(
+	"JSON.stringify(resolveRunnerConfig(nativeRequest));",
 );
 
-/** Execute the actual installed SDK's non-exported configuration resolver. */
 export function verifyNativeConfig(nativeRequest: NativeRequest): void {
-	resolver.runInNewContext({ nativeRequest }, { timeout: 1000 });
+	const context = createContext({ nativeRequest });
+	sdkConfigResolver.runInContext(context, { timeout: 1000 });
+	resolveNativeRequest.runInContext(context, { timeout: 1000 });
 }
