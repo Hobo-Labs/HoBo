@@ -1,10 +1,12 @@
 import { ok, strictEqual } from "node:assert/strict";
 import ts from "typescript";
 import { read, translator } from "./routing-syntax.mts";
+import type { verifyStationOutputs } from "./station-schemas.mts";
 import { stationProjection } from "./station-view.mts";
 
 export function verifySteps(
 	file: ts.SourceFile,
+	schemas: ReturnType<typeof verifyStationOutputs>,
 	program: string,
 	identity: string,
 	phases: string[],
@@ -107,6 +109,8 @@ export function verifySteps(
 			"lastCompletedAtMs",
 		][i];
 		ok(corrupt && fields.has(corrupt));
+		const input = schemas.inputs.get(command);
+		ok(input);
 		const missing = new Set<string>();
 		for (const key of [
 			"targetWeightPercent",
@@ -203,6 +207,34 @@ export function verifySteps(
 				return `(and ${available(n.condition)} (ite ${emit(n.condition)} ${available(n.whenTrue)} ${available(n.whenFalse)}))`;
 			if (missing.has(n.getText())) return "false";
 			const children: string[] = [];
+			if (ts.isPropertyAccessExpression(n) && n.name.text !== "_tag") {
+				const owner = n.expression.getText();
+				const key = n.name.text;
+				if (owner === "before") {
+					const allowed = schemas.states.flatMap((state, index) =>
+						state.has(key)
+							? [
+									key === "proposedAtMs" &&
+									state.get(key) === "Schema.NullOr(EpochMs)"
+										? `(and (= phase ${index}) hasProposal)`
+										: `(= phase ${index})`,
+								]
+							: [],
+					);
+					ok(allowed.length, key);
+					children.push(`(or ${allowed.join(" ")})`);
+				}
+				if (owner === "command" && !input?.has(key)) return "false";
+				if (owner === "command.evidence") ok(schemas.observation.has(key), key);
+				if (owner === "state.policy") ok(schemas.stable.has(key), key);
+				if (owner === "command.expectedIncumbent") children.push("supplied");
+			}
+			if (
+				ts.isCallExpression(n) &&
+				n.getText() ===
+					"sameTarget(before.incumbent, command.expectedIncumbent)"
+			)
+				children.push("supplied");
 			ts.forEachChild(n, (child) => {
 				children.push(available(child));
 			});
@@ -253,8 +285,5 @@ export function verifySteps(
  (assert (let ((phase replayPhase)) ${guard}))(check-sat)(pop)`);
 	}
 	const script = base + "\n" + checks.join("\n");
-	strictEqual(run(script), "sat\nunsat\nsat\nsat\n".repeat(8).trim());
-	console.log(
-		"Each accepted station decision enters its aggregate reducer and preserves the invariant and all nine registered transitions",
-	);
+	return run(script).split("\n");
 }
