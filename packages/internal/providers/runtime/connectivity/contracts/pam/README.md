@@ -17,12 +17,14 @@ traffic.
   session lifetime comes from the target's configuration. The transport reads
   `session_id`, `authorization_token` and `expiration` from the response.
   Revocation reads the session for its `version` and cancels it at that
-  version; a session Boundary no longer has counts as revoked.
+  version. A session Boundary reports `canceling` or `terminated` is
+  `already-gone`. A 404 is `unknown`, since a wrong id, scope or route
+  answers the same way.
 - **JumpServer** creates a connection token for the asset with the `@INPUT`
   account, the subject as `input_username` and the `web_cli` connect method.
   The transport reads `id`, `value` and `date_expired` (JumpServer's
   `%Y/%m/%d %H:%M:%S %z` format, returned as ISO 8601). Revocation expires the
-  token; a token JumpServer no longer lists counts as revoked.
+  token and counts only the documented 204 as revoked; a 404 is `unknown`.
 - A response without an id or credential fails the authorization with
   `pam-remote-error`, since a session without an id cannot be revoked.
 - Teleport's API is gRPC over mutual TLS
@@ -30,6 +32,16 @@ traffic.
   so it has no HTTP transport here. A Teleport or native gateway given a
   `transport` refuses with `pam-transport-unsupported` and brokers sessions
   locally without one.
+
+`revokeSession` returns a `RevocationOutcome` from `@hobo/core/revocation`
+for the provider-issued id the authorization returned. The gateway's
+`endSession` throws `revocation-unconfirmed` and keeps the session listed when
+the outcome is `unknown`; `stop` ends every confirmed session, keeps the rest
+and throws the same error. `test/pam-revocation.model.test.ts` runs
+`fc.commands` over grant, revoke, a hidden session and a failed cancel against
+a simulator that serves only these documented routes, and checks that no
+session leaves the gateway while its Boundary session is still active; its
+negative control is a caller that forgets a session after swallowing its revoke.
 
 Each test replays these pacts through `pactBackedTransport` and fails if a
 request matched no interaction or broke its recorded path, headers or body.

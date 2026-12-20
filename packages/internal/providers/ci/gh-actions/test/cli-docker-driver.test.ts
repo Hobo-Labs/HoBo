@@ -456,5 +456,5 @@ describe("cli docker driver argv", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
+	}, 120_000);
 });

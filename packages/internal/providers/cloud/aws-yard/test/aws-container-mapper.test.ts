@@ -1,3 +1,4 @@
+import { bindle } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -5,7 +6,6 @@ import {
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { awsBindleMappers, describeAwsPrimitiveSupport } from "../src/aws.js";
 import { awsFargateContainerMappers } from "../src/aws-container-mapper.js";
 

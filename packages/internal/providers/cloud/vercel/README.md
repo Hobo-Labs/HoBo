@@ -117,8 +117,12 @@ verification:
   claims-generator-side endpoint for this, so the port is the honest shape;
   the unverified case is `CLAIM_NOT_VERIFIED`, never an assumption.
 - **Sponsor authority removed** — `revokeSponsorAuthority` deletes every token
-  id known *before* the claim via `DELETE /v3/user/tokens/{tokenId}`;
-  already-gone tokens are success, not error.
+  id known *before* the claim via `DELETE /v3/user/tokens/{tokenId}`.
+  `revokeSponsoringToken` returns a `RevocationOutcome` from
+  `@hobo/core/revocation`: `revoked` only when Vercel answers 200 naming that
+  token id. A 404 is `unknown`, because Vercel answers the same for a token
+  another credential owns, and `revokeSponsorAuthority` then fails with
+  `CLAIM_NOT_VERIFIED` instead of reporting the sponsor's authority removed.
 - **Bindings rotated** — `rotateAssociatedResourceBinding` emits a new
   `SecretRef` and refuses plaintext credential material
   (`BINDING_ROTATION_REQUIRED` when rotation has not happened).
@@ -428,22 +432,39 @@ setting is a deployment that does not match what was asked for.
   its own synthetic bearer token, and a `PactLifecycle` sequences the project
   and deployment reads from absent to created to deleted.
   `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
-  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
-  drive the real code through `pactBackedTransport` and require every request
-  to match a recorded interaction. The Sandbox list is sent to
+  `test/deployment-preflight.test.ts`, `test/production-boundary.test.ts` and
+  `test/deployment-components.test.ts` drive the real code through
+  `pactBackedTransport` and require every request to match a recorded
+  interaction. The deployment-component tests read the project and team on the
+  Hobby and Pro scenarios; a production track, a native alias or a foreign
+  account is layered onto the recorded project only after the request matched. The Sandbox list is sent to
   `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
   `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
   API cannot produce: a lost deployment response, an incomplete deployment
-  inventory, a malformed project link, a Global Config without an owner, a
+  inventory, a malformed project link (served after the project read matched), a Global Config without an owner, a
   stalled body, and the GitHub contents reads, which are not Vercel's API. No
   provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
   contract for the documented REST calls: create the transfer request, read
   `accountId` before and after the transfer, the forbidden read that means
   *unreachable by the sponsor*, the missing-`accountId` drift that fails closed,
-  and token revocation including the already-gone case.
+  and token revocation, including the 404 that stays unconfirmed.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-management-api.pact.json` — a hand-authored
+  consumer contract, written from Vercel's documented REST reference (the
+  source URLs and the date they were read are in its `metadata`), for the
+  management calls of `src/management-api.ts` (transfer request, project
+  ownership read, token revocation) and `src/deployment-client.ts` (production
+  target read, promote, rollback, deployment listing). No provider has verified
+  this pact. `test/management-api.test.ts` and `test/vercel-promote.test.ts`
+  drive the production code through `pactBackedTransport`, with a
+  `PactLifecycle` sequencing the production read-back before and after a
+  promotion, and every world must end with no unmatched call and no fidelity
+  violation. The responses no documented endpoint produces stay inline doubles
+  in those tests: the status-mapping table (418, 503 and the other statuses
+  served with one body), a project body missing `id`, a deployment listing with
+  id-less, non-object or non-string-meta entries, and a `__proto__` meta key.
 - `contracts/provider-vercel-emulator-projects.pact.json` — a hand-authored
   consumer contract, written from Vercel's documented REST API, for the project
   calls the project resolver makes (find by id or name, update, delete, create)
@@ -454,10 +475,19 @@ setting is a deployment that does not match what was asked for.
 - `contracts/provider-vercel-blob-storage.pact.json` — hand-authored consumer
   expectations for the Blob storage calls: list and read stores, create a
   private store, connect it to the project through OIDC, widen and narrow the
-  connection, disconnect, and delete the empty store. `test/blob-resolver.test.ts`
-  drives the real Blob resolver through `pactBackedTransport` across those
-  states and requires every request to match a recorded interaction. No
-  provider has verified this pact; the edge-case tests keep the local emulator.
+  connection, disconnect, and delete the empty store. It also records the
+  stores the resolver must refuse or keep: two stores with one name, an
+  integration store, a store in another region, a connection holding a
+  read-write token, a store another account owns, a store that holds objects
+  or another project's connection, and a pinned project the team no longer
+  has. It follows the Vercel REST reference for stores and projects and the
+  Vercel CLI's store listing and connection calls, cited in its metadata.
+  `test/blob-resolver.test.ts` drives the real Blob resolver through
+  `pactBackedTransport` across those states and requires every request to
+  match a recorded interaction. The only inline doubles rewrite a response the
+  pact already served, to model a lost create response and incomplete,
+  inconsistent or malformed provider answers no documented call returns. No
+  provider has verified this pact.
 - `contracts/provider-vercel-static-deployments.pact.json` — hand-authored
   consumer expectations for the static deployment calls: the scoped project
   read, the deployment list before and after the operation, the inline-file

@@ -1,0 +1,669 @@
+{
+	"consumer": {
+		"name": "HoboAwsResolvers"
+	},
+	"provider": {
+		"name": "AwsS3AndDynamoDbApi"
+	},
+	"interactions": [
+		{
+			"description": "GetBucketLocation finds no bucket absent-bucket",
+			"request": {
+				"method": "GET",
+				"path": "/absent-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message><BucketName>absent-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "CreateBucket creates absent-bucket in us-east-1",
+			"request": {
+				"method": "PUT",
+				"path": "/absent-bucket",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"location": "/absent-bucket"
+				}
+			}
+		},
+		{
+			"description": "PutBucketVersioning enables versioning on absent-bucket",
+			"request": {
+				"method": "PUT",
+				"path": "/absent-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>"
+			},
+			"response": {
+				"status": 200,
+				"headers": {}
+			}
+		},
+		{
+			"description": "PutPublicAccessBlock blocks public access on absent-bucket",
+			"request": {
+				"method": "PUT",
+				"path": "/absent-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<PublicAccessBlockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+			},
+			"response": {
+				"status": 200,
+				"headers": {}
+			}
+		},
+		{
+			"description": "GetBucketLocation finds no bucket taken-bucket",
+			"request": {
+				"method": "GET",
+				"path": "/taken-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message><BucketName>taken-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "CreateBucket refuses taken-bucket with BucketAlreadyExists",
+			"request": {
+				"method": "PUT",
+				"path": "/taken-bucket",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>BucketAlreadyExists</Code><Message>The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.</Message><BucketName>taken-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "GetBucketLocation finds no bucket my.bucket.name",
+			"request": {
+				"method": "GET",
+				"path": "/my.bucket.name?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message><BucketName>my.bucket.name</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "GetBucketLocation reports plain-bucket in us-east-1",
+			"request": {
+				"method": "GET",
+				"path": "/plain-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketVersioning reports plain-bucket never versioned",
+			"request": {
+				"method": "GET",
+				"path": "/plain-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetPublicAccessBlock finds no configuration on plain-bucket",
+			"request": {
+				"method": "GET",
+				"path": "/plain-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>plain-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "PutBucketVersioning enables versioning on plain-bucket",
+			"request": {
+				"method": "PUT",
+				"path": "/plain-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>"
+			},
+			"response": {
+				"status": 200,
+				"headers": {}
+			}
+		},
+		{
+			"description": "PutPublicAccessBlock blocks public access on plain-bucket",
+			"request": {
+				"method": "PUT",
+				"path": "/plain-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<PublicAccessBlockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+			},
+			"response": {
+				"status": 200,
+				"headers": {}
+			}
+		},
+		{
+			"description": "GetBucketLocation reports eu-bucket in eu-west-1",
+			"request": {
+				"method": "GET",
+				"path": "/eu-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">eu-west-1</LocationConstraint>"
+			}
+		},
+		{
+			"description": "GetBucketVersioning reports eu-bucket never versioned",
+			"request": {
+				"method": "GET",
+				"path": "/eu-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetPublicAccessBlock finds no configuration on eu-bucket",
+			"request": {
+				"method": "GET",
+				"path": "/eu-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>eu-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "GetBucketLocation reports versioned-bucket in us-east-1",
+			"request": {
+				"method": "GET",
+				"path": "/versioned-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketVersioning reports versioned-bucket Enabled",
+			"request": {
+				"method": "GET",
+				"path": "/versioned-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>"
+			}
+		},
+		{
+			"description": "GetPublicAccessBlock finds no configuration on versioned-bucket",
+			"request": {
+				"method": "GET",
+				"path": "/versioned-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>versioned-bucket</BucketName><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "GetBucketLocation reports blocked-bucket in us-east-1",
+			"request": {
+				"method": "GET",
+				"path": "/blocked-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketVersioning reports blocked-bucket never versioned",
+			"request": {
+				"method": "GET",
+				"path": "/blocked-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetPublicAccessBlock reports blocked-bucket fully blocked",
+			"request": {
+				"method": "GET",
+				"path": "/blocked-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PublicAccessBlockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+			}
+		},
+		{
+			"description": "GetBucketLocation reports open-bucket in us-east-1",
+			"request": {
+				"method": "GET",
+				"path": "/open-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketVersioning reports open-bucket never versioned",
+			"request": {
+				"method": "GET",
+				"path": "/open-bucket?versioning",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetPublicAccessBlock reports open-bucket with every block off",
+			"request": {
+				"method": "GET",
+				"path": "/open-bucket?publicAccessBlock",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PublicAccessBlockConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>false</IgnorePublicAcls><BlockPublicPolicy>false</BlockPublicPolicy><RestrictPublicBuckets>false</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+			}
+		},
+		{
+			"description": "GetBucketLocation refuses foreign-bucket with AccessDenied",
+			"request": {
+				"method": "GET",
+				"path": "/foreign-bucket?location",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied</Message><RequestId>4442587FB7D0A2F9</RequestId><HostId>synthetic-host-id</HostId></Error>"
+			}
+		},
+		{
+			"description": "DescribeTable finds no table thing",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "thing"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"__type": "com.amazonaws.dynamodb.v20120810#ResourceNotFoundException",
+					"message": "Requested resource not found: Table: thing not found"
+				}
+			}
+		},
+		{
+			"description": "CreateTable creates table thing",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.CreateTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "thing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableDescription": {
+						"TableName": "thing",
+						"TableArn": "arn:aws:dynamodb:us-east-1:123456789012:table/thing",
+						"TableId": "00000000-0000-0000-0000-000000000000",
+						"TableStatus": "CREATING",
+						"CreationDateTime": 1787140800,
+						"ItemCount": 0,
+						"TableSizeBytes": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "DescribeTable reports present-table ACTIVE",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "present-table"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"Table": {
+						"TableName": "present-table",
+						"TableArn": "arn:aws:dynamodb:us-east-1:123456789012:table/present-table",
+						"TableId": "00000000-0000-0000-0000-000000000001",
+						"TableStatus": "ACTIVE",
+						"BillingModeSummary": {
+							"BillingMode": "PAY_PER_REQUEST"
+						},
+						"KeySchema": [
+							{
+								"AttributeName": "pk",
+								"KeyType": "HASH"
+							}
+						],
+						"AttributeDefinitions": [
+							{
+								"AttributeName": "pk",
+								"AttributeType": "S"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "DescribeTable refuses invalid-table with ValidationException",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "invalid-table"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+					"message": "1 validation error detected: Value 'invalid-table' at 'tableName' failed to satisfy constraint"
+				}
+			}
+		},
+		{
+			"description": "DescribeTable refuses denied-table with AccessDeniedException",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "denied-table"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"__type": "com.amazon.coral.service#AccessDeniedException",
+					"Message": "User: arn:aws:iam::123456789012:user/deployer is not authorized to perform: dynamodb:DescribeTable on resource: arn:aws:dynamodb:us-east-1:123456789012:table/denied-table"
+				}
+			}
+		},
+		{
+			"description": "DescribeTable throttles throttled-table with ThrottlingException",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "throttled-table"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"__type": "com.amazon.coral.availability#ThrottlingException",
+					"message": "Rate of requests exceeds the allowed throughput."
+				}
+			}
+		},
+		{
+			"description": "DescribeTable fails failing-table with InternalServerError",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"host": "dynamodb.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z",
+					"x-amz-target": "DynamoDB_20120810.DescribeTable",
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"TableName": "failing-table"
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/x-amz-json-1.0"
+				},
+				"body": {
+					"__type": "com.amazonaws.dynamodb.v20120810#InternalServerError",
+					"message": "Internal server error"
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer expectations from the Amazon S3 API reference: GetBucketLocation (https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketLocation.html), GetBucketVersioning (https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketVersioning.html), GetPublicAccessBlock (https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetPublicAccessBlock.html), CreateBucket (https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html), PutBucketVersioning (https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketVersioning.html), PutPublicAccessBlock (https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutPublicAccessBlock.html) and the S3 error responses (https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html); and from the Amazon DynamoDB API reference: DescribeTable (https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_DescribeTable.html), CreateTable (https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_CreateTable.html) and the DynamoDB error handling guide (https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.Errors.html). Requests are signed with Signature Version 4 (https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html). The account, bucket and table names, request ids and access key are synthetic. No provider has verified this pact; it is not captured traffic."
+	}
+}

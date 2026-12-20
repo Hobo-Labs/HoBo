@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-
+import { workspaceInstalled } from "@hobo/mcp/source-workspace";
+import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -40,6 +41,7 @@ const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
 	result: z.record(z.string(), z.json()).optional(),
 });
+const InstalledModules = z.object({ storeDir: z.string() });
 
 // Loading the full server under a loaded test run takes a while: a budget
 // for the test, not a wait in the product.
@@ -51,9 +53,7 @@ afterEach(() => {
 
 describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 	it("serves MCP through the registered launcher from a nested directory", async () => {
-		const root = fileURLToPath(
-			new URL("../../../packages/..", import.meta.url),
-		);
+		const root = repoRoot(import.meta.url);
 		const config = z
 			.object({
 				mcpServers: z.object({
@@ -63,6 +63,10 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 			.parse(
 				JSON.parse(readFileSync(path.join(root, ".cursor/mcp.json"), "utf8")),
 			);
+		expect(
+			workspaceInstalled(root),
+			"node_modules/.pnpm/lock.yaml differs from pnpm-lock.yaml, so the launcher would run pnpm install in this shared checkout; run pnpm install --lockfile-only --offline and commit pnpm-lock.yaml",
+		).toBe(true);
 		const stateDir = mkdtempSync(path.join(tmpdir(), "hobo-mcp-registration-"));
 		const checkout = path.join(stateDir, "checkout");
 		const launchDirectory = path.join(checkout, "launch-from");
@@ -88,6 +92,14 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 				cwd: launchDirectory,
 				stdio: ["pipe", "pipe", "pipe"],
 				env: {
+					npm_config_store_dir: InstalledModules.parse(
+						JSON.parse(
+							readFileSync(
+								path.join(root, "node_modules/.modules.yaml"),
+								"utf8",
+							),
+						),
+					).storeDir,
 					PATH: process.env.PATH ?? "",
 					HOBO_HOME: stateDir,
 					XDG_CONFIG_HOME: path.join(stateDir, "config"),
@@ -101,7 +113,10 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		);
 		started.push(child);
 		child.stdin.on("error", () => {});
-		child.stderr.resume();
+		let launcherStderr = "";
+		child.stderr.on("data", (chunk: Buffer) => {
+			launcherStderr += chunk.toString();
+		});
 		const seen: z.infer<typeof Message>[] = [];
 		const waiters: (() => void)[] = [];
 		createInterface({ input: child.stdout }).on("line", (line) => {
@@ -122,7 +137,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 					new Promise<void>((resolve) => waiters.push(resolve)),
 					closed.then((code) => {
 						throw new Error(
-							`The registered MCP server exited with status ${code}.`,
+							`The registered MCP server exited with status ${code}: ${launcherStderr.trim() || "it wrote nothing to stderr"}`,
 						);
 					}),
 				]);
