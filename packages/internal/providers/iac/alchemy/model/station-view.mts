@@ -1,7 +1,14 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { parse, read, translator } from "./routing-syntax.mts";
+import {
+	parse,
+	read,
+	registrationMutations,
+	replayConstant,
+	replayRegistration,
+	translator,
+} from "./routing-syntax.mts";
 
 import { stationWindow, ttlHistory } from "./station-arithmetic.mts";
 
@@ -127,7 +134,10 @@ function checkStationFields(values: Map<string, ts.Expression>, view: boolean) {
 		tag.text,
 	);
 }
-function reducers(file: string) {
+function reducers(
+	file: string,
+	source = read(`../dist/domain/stations/${file}.js`),
+) {
 	let table: ReturnType<typeof fields> | undefined;
 	const isView = file === "model";
 	const union = isView ? "TrafficRoutingViewState" : "TrafficRouteState";
@@ -195,14 +205,16 @@ function reducers(file: string) {
 			}
 		}
 		if (ts.isVariableDeclaration(node) && required.has(node.name.getText())) {
-			strictEqual(
-				node.initializer?.getText().replaceAll(/\s/g, ""),
-				required.get(node.name.getText()),
-			);
+			replayConstant(node, required.get(node.name.getText()));
 			required.delete(node.name.getText());
 		}
 		if (ts.isPropertyAssignment(node) && node.name.getText() === "evolve") {
 			ok(ts.isObjectLiteralExpression(node.parent));
+			replayRegistration(
+				node.parent,
+				isView ? "TrafficRoutingView" : "TrafficRoute",
+				initial,
+			);
 			const config = fields(node.parent);
 			strictEqual(config.get("initial")?.getText(), initial);
 			strictEqual(config.get("state")?.getText(), union);
@@ -219,11 +231,42 @@ function reducers(file: string) {
 		}
 		ts.forEachChild(node, walk);
 	}
-	walk(parse(read(`../dist/domain/stations/${file}.js`)));
+	walk(parse(source));
 	strictEqual(required.size + variants.size, 0);
 	ok(checkedUnion);
 	ok(table);
 	return table;
+}
+function readable(node: ts.Node, projected: boolean): string {
+	if (
+		ts.isPropertyAccessExpression(node) &&
+		node.expression.getText() === "state"
+	) {
+		const key = node.name.text;
+		if (key === "_tag") return "true";
+		const allowed = phases.flatMap((phase, i) =>
+			stateFields(phase, projected).has(key) ? [`(= phase ${i})`] : [],
+		);
+		return allowed.length ? `(or ${allowed.join(" ")})` : "false";
+	}
+	const readChild = (child: ts.Node) => readable(child, projected);
+	if (ts.isConditionalExpression(node))
+		return `(and ${readChild(node.condition)} (ite ${emit(node.condition)} ${readChild(node.whenTrue)} ${readChild(node.whenFalse)}))`;
+	if (ts.isBinaryExpression(node)) {
+		const op = node.operatorToken.getText();
+		if (op === "&&" || op === "||") {
+			const test = emit(node.left);
+			const enabled = op === "&&" ? test : `(not ${test})`;
+			return `(and ${readChild(node.left)} (=> ${enabled} ${readChild(node.right)}))`;
+		}
+	}
+	if (node.getText() === "staleResolution(state, event.resolvedAtMs)")
+		return "(= phase 5)";
+	const children: string[] = [];
+	ts.forEachChild(node, (child) => {
+		children.push(readChild(child));
+	});
+	return children.length ? `(and ${children.join(" ")})` : "true";
 }
 function transition(fn: ts.Expression, projected = false) {
 	ok(ts.isArrowFunction(fn));
@@ -232,6 +275,7 @@ function transition(fn: ts.Expression, projected = false) {
 		projected ? ["state", "event", "{ envelope }"] : ["state", "event"],
 	);
 	let guard = "false";
+	let guardReads = "true";
 	let value = fn.body;
 	if (ts.isBlock(value)) {
 		const statements = [...value.statements];
@@ -243,6 +287,7 @@ function transition(fn: ts.Expression, projected = false) {
 		const first = statements[0];
 		ok(first && ts.isIfStatement(first) && !first.elseStatement);
 		guard = emit(first.expression);
+		guardReads = readable(first.expression, projected);
 		ok(
 			ts.isBlock(first.thenStatement) &&
 				first.thenStatement.statements.length === 1,
@@ -265,7 +310,23 @@ function transition(fn: ts.Expression, projected = false) {
 		value = last.expression;
 	}
 	if (ts.isParenthesizedExpression(value)) value = value.expression;
-	return { guard, values: fields(value) };
+	const values = fields(value);
+	const reads = [...values.values()].map((item) => readable(item, projected));
+	const access = `(and ${guardReads} (=> (not ${guard}) (and ${reads.join(" ")})))`;
+	return { guard, values, access };
+}
+for (const file of ["TrafficRoute.aggregate", "model"]) {
+	const source = read(`../dist/domain/stations/${file}.js`);
+	for (const changed of [
+		...registrationMutations(source),
+
+		source.replace('_tag: "Unregistered"', '_tag: "Un registered"'),
+		source.replace("const INITIAL_", "let INITIAL_"),
+		source.replace(/const INITIAL_[A-Z_]+ = [^;]+;/, "{$&}"),
+	]) {
+		ok(changed !== source);
+		throws(() => reducers(file, changed), { code: "ERR_ASSERTION" });
+	}
 }
 const aggregate = reducers("TrafficRoute.aggregate");
 const view = reducers("model");
@@ -409,7 +470,7 @@ for (const [name, fn] of view) {
 	const rule = replays.get(name);
 	ok(rule, name);
 	const [enabled, destination, updates] = rule;
-	const obligations = [`(= (not ${a.guard}) ${enabled})`];
+	const obligations = [a.access, v.access, `(= (not ${a.guard}) ${enabled})`];
 	strictEqual(check(enabled), "sat", name);
 	for (const [key, value] of a.values) {
 		const term =
@@ -504,6 +565,55 @@ for (const [name, fn] of view) {
 		"sat",
 		name,
 	);
+}
+for (const [table, projected, event, from, to] of [
+	[
+		view,
+		true,
+		"CutoverTtlLowered",
+		"state.swapsCompleted",
+		"state.swapsInWindow",
+	],
+	[
+		aggregate,
+		false,
+		"CutoverTtlLowered",
+		"state.swapsInWindow",
+		"state.swapsCompleted",
+	],
+	[
+		view,
+		true,
+		"CutoverReconciliationRequired",
+		"state.ttlSeconds",
+		"state.registeredTtlSeconds",
+	],
+	[
+		aggregate,
+		false,
+		"CutoverReconciliationRequired",
+		"state.ttlSeconds",
+		"state.registeredTtlSeconds",
+	],
+	[
+		view,
+		true,
+		"CutoverReconciliationResolved",
+		'state._tag !== "ReconciliationRequired" ||',
+		'state._tag === "ReconciliationRequired" ||',
+	],
+] as const) {
+	const original = table.get(event)?.getText();
+	ok(original);
+	ok(original.includes(from));
+	const statement = parse(`(${original.replace(from, to)})`).statements[0];
+	ok(
+		statement &&
+			ts.isExpressionStatement(statement) &&
+			ts.isParenthesizedExpression(statement.expression),
+	);
+	const mutant = transition(statement.expression.expression, projected);
+	strictEqual(check(`(not ${mutant.access})`), "sat", event);
 }
 console.log(
 	checkedFields,

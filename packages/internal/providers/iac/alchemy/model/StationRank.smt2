@@ -19,7 +19,7 @@
 (assert (not (and
  (= decoded route_pick)
  (= decodedPath plannedPath)
- (=> applies (and covered best (= migrated (lookupTarget decodedPath))
+ (=> applies (and covered best ranked (= migrated (lookupTarget decodedPath))
    (distinct priorPath decodedPath) (= actor_chosen (select actor_scores fullRank)))))))
 (check-sat)(pop)
 (push)(assert (and applies (= decoded 0) (not acknowledged)))(check-sat)(pop)

@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { ttlFloor } from "./station-domains.mts";
 
 const { match, capture } = matcher();
 const source = parse(read("../dist/domain/stations/TrafficRoute.aggregate.js"));
@@ -369,10 +370,6 @@ for (const [tag, ms] of [
 	] as const)
 		strictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
 }
-const ttlFloor = read("../dist/domain/stations/ids.js").match(
-	/export const TtlSeconds = Schema\.Int\.check\(Schema\.isGreaterThanOrEqualTo\((\d+)\)\)/,
-)?.[1];
-ok(ttlFloor);
 const ttlTerms = translator(
 	new Map(
 		Object.entries({
