@@ -1,6 +1,6 @@
 {
-  "supported": 92,
-  "total": 101,
+  "supported": 93,
+  "total": 102,
   "definitions": [
     {
       "name": "Id",
@@ -132,6 +132,12 @@
       "name": "YardRecord",
       "file": "cd_controller.cue",
       "line": 235,
+      "supported": true
+    },
+    {
+      "name": "MachineEnrollment",
+      "file": "cd_machine_enrollment.cue",
+      "line": 5,
       "supported": true
     },
     {
