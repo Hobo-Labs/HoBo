@@ -136,7 +136,7 @@ export type RunlessEntry = Readonly<{
 	number: number;
 	queuedAt: string;
 	waitedMinutes: number;
-	overtakenBy: number;
+	overtakenBy: number | null;
 }>;
 
 export type QueueStall = Readonly<{
@@ -369,6 +369,9 @@ export function runlessEntries(
 	const ranSince = (number: number, since: string) =>
 		queueRunSince(recorded, number, since);
 	const built = recorded.enqueues.filter((add) => ranSince(add.number, add.at));
+	const head = [...queued].sort(
+		([, left], [, right]) => ms(left) - ms(right),
+	)[0]?.[0];
 	return [...queued]
 		.flatMap(([number, queuedAt]) => {
 			const waited = minutesBetween(queuedAt, recorded.windowEnd);
@@ -380,13 +383,13 @@ export function runlessEntries(
 			const overtaker = built
 				.filter((add) => add.number !== number && ms(add.at) > ms(queuedAt))
 				.sort((left, right) => ms(left.at) - ms(right.at))[0];
-			return overtaker
+			return overtaker || number === head
 				? [
 						{
 							number,
 							queuedAt,
 							waitedMinutes: round(waited),
-							overtakenBy: overtaker.number,
+							overtakenBy: overtaker?.number ?? null,
 						},
 					]
 				: [];
@@ -628,7 +631,7 @@ export function signalM4(
 	const { runlessEntries: entries, queueStall: stall } = metrics;
 	const evidence = entries.map(
 		(entry) =>
-			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while #${entry.overtakenBy}, queued after it, has one; close #${entry.number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${entry.number}\``,
+			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? "it heads the queue, which builds nothing past it" : `#${entry.overtakenBy}, queued after it, has one`}; close #${entry.number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${entry.number}\``,
 	);
 	if (stall)
 		evidence.push(
