@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { CUE_VERSION } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runCli } from "../src/cli.js";
@@ -43,7 +44,7 @@ function fakeCueOnPath(body = "process.exit(0);"): void {
 		[
 			"#!/usr/bin/env node",
 			"const argv = process.argv.slice(2);",
-			'if (argv[0] === "version") { process.stdout.write("cue version v0.18.0\\n"); process.exit(0); }',
+			`if (argv[0] === "version") { process.stdout.write("cue version ${CUE_VERSION}\\n"); process.exit(0); }`,
 			body,
 		].join("\n"),
 		{ mode: 0o755 },

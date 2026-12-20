@@ -19,6 +19,16 @@ requires package-specific options, such as `import_extension=js` for cross-file
 Node ESM records. Generation and drift checking select the same local template;
 packages without one continue using the root template.
 
+## Tool selection
+
+Only protoc may compile descriptors. Only protoc-gen-es may emit TypeScript
+bindings. Use the repository CUE version for validation and the Go integration.
+A replacement must consistently beat the incumbent on the same repository
+inputs with warmups, alternating order, repeated medians and all conversions
+included. Verify generated source parity, invalid input diagnostics, wire
+compatibility and supported platforms. Replace all callers, pins and the CI
+guard in the same change. Keep competing tools outside workspace dependencies.
+
 ## Honest scope
 
 The generator discovers schema modules in `packages/`, `apps/`, `examples/`
@@ -127,7 +137,7 @@ projection, and CI consumes the report envelope as a pipeline fact.
 
 Preflight checks the local buf template before resolving/downloading CUE, so a
 missing template fails immediately without requiring network or toolchain setup.
-The CUE lane needs the pinned v0.18.0 binary on PATH or in the documented local
+The CUE lane needs the binary pinned in mise.toml on PATH or in the documented local
 cache. A missing binary is a setup failure, not a passing schema check.
 `test/cli-error-paths.test.ts` and `test/cue-helpers-and-formatting.test.ts` pin
 preflight diagnostics and JSON error envelopes; `test/codegen-pipeline.test.ts`

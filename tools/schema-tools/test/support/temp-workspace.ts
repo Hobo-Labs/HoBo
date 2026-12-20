@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot } from "@hobo/repo-root";
+import { CUE_VERSION, repoRoot } from "@hobo/repo-root";
 
 export const REPO_ROOT = repoRoot(import.meta.url);
 
@@ -32,8 +32,8 @@ export async function makeTempRepo(
 	if (options.withCueCache !== false) {
 		await mkdir(join(root, ".tools", "cue"), { recursive: true });
 		await symlink(
-			join(REPO_ROOT, ".tools", "cue", "v0.18.0"),
-			join(root, ".tools", "cue", "v0.18.0"),
+			join(REPO_ROOT, ".tools", "cue", CUE_VERSION),
+			join(root, ".tools", "cue", CUE_VERSION),
 		);
 	}
 	if (options.withBufTemplate !== false) {

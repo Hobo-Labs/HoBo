@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
 	chmod,
 	mkdir,
@@ -17,7 +17,11 @@ import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { isJsonNumber } from "./json.js";
 import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
 
-const CUE_VERSION = "v0.18.0";
+const pin = /^cue = "(\d+\.\d+\.\d+)"$/mu.exec(
+	readFileSync(new URL("../../../mise.toml", import.meta.url), "utf8"),
+)?.[1];
+if (!pin) throw new Error("Missing exact cue version in mise.toml");
+const CUE_VERSION = `v${pin}`;
 
 function cuePlatform(os = platform()): string {
 	if (os === "linux") return "linux";
@@ -81,9 +85,11 @@ async function runCommand(
 async function pathCueMatches(cuePath: string): Promise<boolean> {
 	try {
 		const result = await runCommand(cuePath, ["version"]);
+		const version = result.stdout.split(/\r?\n/u)[0]?.trim();
 		return (
 			result.code === 0 &&
-			(result.stdout.includes(CUE_VERSION) || result.stdout.includes("0.18.0"))
+			(version === `cue version ${CUE_VERSION}` ||
+				version === `cue version ${CUE_VERSION.slice(1)}`)
 		);
 	} catch {
 		return false;
