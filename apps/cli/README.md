@@ -1947,3 +1947,6 @@ reads. Expiry, a change of vault or process loss also requires a fresh
 qualification. Keep the reader available throughout production service.
 Transient pairing pages and delegated CD processes cannot host it. See
 [reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -48,7 +48,9 @@ take it explicitly.
   failed revoke throws, keeps the token and sends the request again on the
   next call (`test/revoke-retry.model.test.ts` checks every sequence of up to
   three unconfirmed answers: 401, 403, 404, 429, 500, 503, a network error or a
-  timeout); `forBinding(binding)` binds the same sign-in to another
+  timeout, injected in front of `contracts/pacts/infisical-api.pact.json`, which
+  answers the Universal Auth login and the confirming revoke through
+  `pactBackedTransport`); `forBinding(binding)` binds the same sign-in to another
   project or folder on the same origin. The `hobo-mcp` secret capture uses all
   three for its one-use writer session: a Universal Auth client secret with
   `numUsesLimit: 1` spent by one login, writes to the relay's folder and the
