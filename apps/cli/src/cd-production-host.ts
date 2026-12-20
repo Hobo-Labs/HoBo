@@ -244,6 +244,14 @@ export async function productionAccess(read: Reader, tenant: string) {
 	};
 	return {
 		origin,
+		async sourceGrant(signal: AbortSignal) {
+			const grant = grants.get(signal);
+			if (!grant || signal.aborted) return;
+			const latest = await authority().catch(() => undefined);
+			if (!latest || latest.origin !== origin || signal.aborted) return;
+			const identity = grantIdentity(grant);
+			return latest.grants.find((g) => grantIdentity(g) === identity);
+		},
 		access: {
 			kind: "authenticated" as const,
 			publicOrigin: origin,
@@ -393,7 +401,14 @@ export async function serveProductionCd(
 			const { openProductionController } = await import(
 				"./cd-production-controller.js"
 			);
-			const inputs = await openProductionInputs(hoboHome, credentials);
+			const inputs = await openProductionInputs(
+				hoboHome,
+				credentials,
+				undefined,
+				{
+					grant: access.sourceGrant,
+				},
+			);
 			if (inputs && inputs.tenant !== tenant) return unavailable();
 			const controller = await openProductionController(
 				hoboHome,
