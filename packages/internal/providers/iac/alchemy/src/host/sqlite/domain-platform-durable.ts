@@ -1,5 +1,6 @@
 import type { Host as InMemoryWorkflowHost } from "@alchemy.run/domain/InMemoryWorkflows";
 import type { Delivery } from "@alchemy.run/domain/Platform";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -178,6 +179,23 @@ export interface DomainOutbox {
 	count(modelName: string): number;
 }
 
+export function deliverKeepingStaged(
+	deliver: (delivery: Delivery) => Effect.Effect<void>,
+	delivery: Delivery,
+): Effect.Effect<boolean> {
+	return deliver(delivery).pipe(
+		Effect.as(true),
+		Effect.catchCause((cause) =>
+			Cause.hasInterruptsOnly(cause)
+				? Effect.failCause(cause)
+				: Effect.logWarning(
+						`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
+						cause,
+					).pipe(Effect.as(false)),
+		),
+	);
+}
+
 export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const insertStmt = driver.prepare(
 		"INSERT INTO domain_outbox (model_name, delivery_json) VALUES (?, ?)",
@@ -221,29 +239,33 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 		drainPending(modelName, deliver, inFlightIds) {
 			return Effect.gen(function* () {
 				const maxPasses = 32;
+				const kept = new Set<number>();
 				for (let pass = 0; pass < maxPasses; pass += 1) {
 					const rows = listStmt.all(modelName, 64);
 					if (rows.length === 0) return;
 					let deliveredInPass = 0;
 					for (const row of rows) {
 						const id = asNumber(row.id, "id");
-						if (inFlightIds?.has(id)) continue;
+						if (kept.has(id) || inFlightIds?.has(id)) continue;
 						const delivery = decodeDelivery(
 							asText(row.delivery_json, "delivery_json"),
 						);
 						inFlightIds?.add(id);
-						yield* deliver(delivery).pipe(
-							Effect.tap(() =>
-								Effect.sync(() => {
-									deleteByIdsStmt.run(modelName, id);
-								}),
-							),
+						const delivered = yield* deliverKeepingStaged(
+							deliver,
+							delivery,
+						).pipe(
 							Effect.ensuring(
 								Effect.sync(() => {
 									inFlightIds?.delete(id);
 								}),
 							),
 						);
+						if (!delivered) {
+							kept.add(id);
+							continue;
+						}
+						deleteByIdsStmt.run(modelName, id);
 						deliveredInPass += 1;
 					}
 					if (deliveredInPass === 0) return;
