@@ -1,16 +1,12 @@
 import { Buffer } from "node:buffer";
-import {
-	fromBinary,
-	fromJsonString,
-	toBinary,
-	toJson,
-} from "@bufbuild/protobuf";
+import { fromJsonString, toJson } from "@bufbuild/protobuf";
 import {
 	cloneAsJson,
 	isJsonObject,
 	type JsonValue,
 	parseJsonValue,
 } from "@hobo/core/json";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import { parseBindleDeploymentRequest as parseWireRequest } from "../_generated/cue/broker/parse.js";
 import { BindleDeploymentRequestSchema } from "../_generated/yard_placement_pb.js";
 import {
