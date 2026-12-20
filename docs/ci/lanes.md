@@ -169,6 +169,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     the other lanes rather than beside them.
     `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
     jobs and relay request from `hobo-ci.yml` and the planner.
+    A test that imports `testcontainers` runs only in a Docker lane: the
+    lane exports an opt-in such as `HOBO_DOCKER_LANE=1` and names the file
+    with its package's `--filter`, and the suite runs only when that
+    variable is set, so a workspace shard never starts it, even on a runner
+    that has Docker. `scripts/test/testcontainers-lanes.test.ts` fails on a
+    suite that no Docker lane runs, one that no lane opt-in gates, or a
+    non-Docker lane that runs one. `pinned-images-docker` runs the pinned
+    Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
+    on the runner's own architecture.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. When `validate` passed a focused
