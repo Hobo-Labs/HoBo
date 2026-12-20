@@ -46,21 +46,51 @@ describe("deployable relay partition", () => {
 		},
 		{
 			name: "ephemeral ledger",
-			path: ["services", "relay", "environment", "HOBO_CI_DB"],
+			path: ["services", "relay", "command", 7],
 			value: "/tmp/relay.sqlite",
 			error: /persistent SQLite/,
 		},
 		{
-			name: "unmounted token file",
-			path: ["services", "relay", "environment", "HOBO_CI_CONTROL_TOKENS_FILE"],
-			value: "/run/secrets/missing",
-			error: /mounted secret/,
+			name: "ephemeral HoBo home",
+			path: ["services", "relay", "command", 9],
+			value: "/tmp/hobo",
+			error: /persistent HoBo home/,
+		},
+		{
+			name: "relay started without the owner store host",
+			path: ["services", "relay", "entrypoint"],
+			value: ["node", "dist/main.js"],
+			error: /hobo ci serve/,
+		},
+		{
+			name: "mounted App key file",
+			path: ["services", "relay", "environment", "HOBO_CI_GITHUB_APP_KEY_FILE"],
+			value: "/run/secrets/github-app-key.pem",
+			error: /no credential setting HOBO_CI_GITHUB_APP_KEY_FILE/,
+		},
+		{
+			name: "mounted webhook secret file",
+			path: ["services", "relay", "environment", "HOBO_CI_WEBHOOK_SECRET_FILE"],
+			value: "/run/secrets/webhook-secret",
+			error: /no credential setting HOBO_CI_WEBHOOK_SECRET_FILE/,
 		},
 		{
 			name: "plaintext webhook secret",
 			path: ["services", "relay", "environment", "HOBO_CI_WEBHOOK_SECRET"],
 			value: "local-negative-control",
-			error: /plaintext webhook/,
+			error: /no credential setting HOBO_CI_WEBHOOK_SECRET/,
+		},
+		{
+			name: "App id that bypasses the owner store",
+			path: ["services", "relay", "environment", "HOBO_CI_GITHUB_APP_ID"],
+			value: "12345",
+			error: /no credential setting HOBO_CI_GITHUB_APP_ID/,
+		},
+		{
+			name: "secret file mount",
+			path: ["secrets"],
+			value: { "github-app-key": { file: "/srv/hobo-ci/private-key.pem" } },
+			error: /no mounted credential files/,
 		},
 	])(
 		"refuses compose $name before deployment",
@@ -83,25 +113,52 @@ describe("deployable relay partition", () => {
 		},
 		{
 			name: "ephemeral ledger path",
-			path: ["spec", "template", "spec", "containers", 0, "env", 2, "value"],
+			path: ["spec", "template", "spec", "containers", 0, "args", 7],
 			value: "/tmp/relay.sqlite",
 			error: /pod ledger/,
 		},
 		{
-			name: "missing projected token file",
+			name: "relay started without the owner store host",
+			path: ["spec", "template", "spec", "containers", 0, "command"],
+			value: ["node", "dist/main.js"],
+			error: /hobo ci serve/,
+		},
+		{
+			name: "ephemeral HoBo home",
 			path: [
 				"spec",
 				"template",
 				"spec",
-				"volumes",
-				2,
-				"secret",
-				"items",
-				2,
-				"path",
+				"containers",
+				0,
+				"volumeMounts",
+				1,
+				"mountPath",
 			],
-			value: "wrong-token-filename.json",
-			error: /projected secret file/,
+			value: "/tmp/hobo",
+			error: /HoBo home on the persistent claim/,
+		},
+		{
+			name: "projected App key secret",
+			path: ["spec", "template", "spec", "volumes", 1],
+			value: {
+				name: "config",
+				secret: {
+					secretName: "hobo-ci-secrets",
+					defaultMode: 288,
+					items: [{ key: "private-key.pem", path: "github-app-key.pem" }],
+				},
+			},
+			error: /no credential reaches the pod/,
+		},
+		{
+			name: "App key file setting",
+			path: ["spec", "template", "spec", "containers", 0, "env", 0],
+			value: {
+				name: "HOBO_CI_GITHUB_APP_KEY_FILE",
+				value: "/run/secrets/github-app-key.pem",
+			},
+			error: /no credential reaches the pod/,
 		},
 		{
 			name: "cluster token exposure",
@@ -165,16 +222,22 @@ describe("deployable relay partition", () => {
 		},
 	);
 
-	it("rejects a shell wrapper that would consume the relay's shutdown signal", async () => {
-		const files = await shipped();
-		const dockerfile = files.dockerfile.replace(
-			/^ENTRYPOINT .+$/m,
-			'ENTRYPOINT ["sh", "-c", "node dist/main.js"]',
-		);
-		expect(() => checkDeployment({ ...files, dockerfile })).toThrow(
-			/receives signals/,
-		);
-	});
+	it.each([
+		'ENTRYPOINT ["node", "--use-env-proxy", "dist/main.js"]',
+		'ENTRYPOINT ["sh", "-c", "node dist/ops.js"]',
+	])(
+		"rejects a package image entrypoint other than relay operations: %s",
+		async (entrypoint) => {
+			const files = await shipped();
+			const dockerfile = files.dockerfile.replace(
+				/^ENTRYPOINT .+$/m,
+				entrypoint,
+			);
+			expect(() => checkDeployment({ ...files, dockerfile })).toThrow(
+				/relay itself runs under hobo ci serve/,
+			);
+		},
+	);
 
 	it("rejects a Docker socket hidden in a long-form bind mount", async () => {
 		const files = await shipped();
