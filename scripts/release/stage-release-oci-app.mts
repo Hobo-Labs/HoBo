@@ -149,10 +149,23 @@ export const RELEASE_OCI_STAGE_SPECS = {
 	},
 	"hobo-ci-serve": {
 		kind: "deploy",
-		packageName: "@hobo/ci-gh-actions",
-		buildFilter: "@hobo/ci-gh-actions...",
+		packageName: "@hobo/cli",
+		buildFilter: "@hobo/cli...",
 		appPath: "app",
-		bundle: { entries: ["dist/main.js"] },
+		wrappers: [{ name: "hobo", entrypoint: "dist/bin/hobo-launcher.js" }],
+		bundle: {
+			entries: ["dist/bin/hobo-launcher.js", "dist/bin/hobo.js"],
+			exclude: [
+				"@bytecodealliance/jco",
+				"@1password/sdk",
+				"@bitwarden/sdk-napi",
+			],
+		},
+		drop: [
+			"esbuild/bin/esbuild",
+			"typescript/lib/_tsc.js",
+			...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
+		],
 	},
 	"hobo-wasm-toolchain": {
 		kind: "plugin",
