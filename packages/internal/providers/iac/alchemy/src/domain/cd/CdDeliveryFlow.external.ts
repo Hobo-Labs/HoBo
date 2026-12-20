@@ -75,6 +75,7 @@ export const ConvergenceObservation = Schema.Union([
 ]);
 export type ConvergenceObservation = typeof ConvergenceObservation.Type;
 
+/** @effect-expect-leaking RuntimeContext */
 export class CdDeliveryFlow extends Domain.ExternalSystem("CdDeliveryFlow", {
 	publishRevision: {
 		args: {
