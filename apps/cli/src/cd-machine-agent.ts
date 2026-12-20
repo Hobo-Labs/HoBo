@@ -183,6 +183,8 @@ export async function reconcileMachine(
 		else if (bytes.length !== file.size || sha256Digest(bytes) !== file.digest)
 			throw new Error("Invalid cached machine content.");
 	}
+	if (!write && missing.length)
+		return { installed: false, serving: false, freight };
 	const cachedPredecessor =
 		spec.kind === "static" &&
 		previous.predecessor?.freight === freight &&

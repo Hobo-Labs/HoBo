@@ -436,12 +436,25 @@ describe("enrolled machine activation", () => {
 	it("reports static bytes as installed without claiming service traffic", async () => {
 		const f = await fixture();
 		f.state.static = true;
+		f.state.withAsset = true;
+		const asset = sha256Digest(Buffer.from([0, 255, 128]));
+		f.cache.set(asset, Buffer.from([0, 255, 0]));
+		expect((await f.run(1, true)).status).toBe(blocked);
+		f.cache.delete(asset);
+		expect(await f.run(1, true)).toMatchObject({
+			status: ReconcileStatus.CONVERGING,
+			resources: [],
+		});
+		expect([f.state.reads, f.state.writes]).toEqual([0, 0]);
+		expect(await readdir(f.root)).toEqual([]);
 		const observed = await f.run(1);
 		expect(observed.status).toBe(ready);
 		expect(observed.resources[0]).toMatchObject({
 			kind: "installed",
 			healthy: false,
 		});
+		expect((await f.run(1, true)).status).toBe(ready);
+		expect([f.state.reads, f.state.writes]).toEqual([2, 2]);
 		expect(f.changes).toEqual([]);
 		expect(f.probes).toEqual([]);
 	});
