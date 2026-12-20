@@ -350,14 +350,11 @@ const companion =
 						<h2 tabindex="-1" id="title-nod">{nod.job} with {nod.title}</h2>
 						<p>{nod.outcome}</p>
 						<p>
-							HoBo installs Nod, its database and a small model on a Linux machine inside this tab. Use a desktop
-							browser with about 4 GB of free memory.
+							Nod, its database and a small model run on a Linux machine in this tab, so your chats stay on this
+							device. Nod is offline here, without web search or app connections. Use a desktop browser with about
+							4 GB of free memory.{" "}
+							<a href={href(`/apps/${nod.id}/`)}>Explore Nod</a>
 						</p>
-						<p>
-							This browser profile keeps your chats. The model runs in the tab, so messages stay on this device.
-							Nod has no internet access here, so app connections and web search are off.
-						</p>
-						<p><a href={href(`/apps/${nod.id}/`)}>Explore {nod.title} and how to host it yourself</a></p>
 					</header>
 				</section>
 				<AppPreview />

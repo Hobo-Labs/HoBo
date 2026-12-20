@@ -8,36 +8,42 @@ function control<Tag extends "a" | "button">(tag: Tag, text: string) {
 	return element;
 }
 
-function claim(session: NodSession, key: string) {
-	const panel = document.createElement("div");
-	panel.className = "nod-claim";
-	const intro = document.createElement("p");
-	intro.textContent =
-		"This Nod is yours. Sign in with the owner key below. It stays in this browser profile with your chats.";
+const masked = "••••••••••••••••";
+
+function ownerKey(session: NodSession, key: string) {
+	const bar = document.createElement("div");
+	bar.className = "nod-key";
+	const label = document.createElement("span");
+	label.id = "nod-key-label";
+	label.className = "nod-key-label";
+	label.textContent = "Owner key";
+	const value = document.createElement("code");
+	value.setAttribute("aria-labelledby", label.id);
+	value.textContent = masked;
 	const actions = document.createElement("div");
 	actions.className = "copy-actions";
-	const copy = control("button", "Copy owner key");
+	const copy = control("button", "Copy");
 	copy.type = "button";
 	copy.onclick = async () => {
 		await navigator.clipboard.writeText(key);
-		copy.textContent = "Owner key copied";
+		copy.textContent = "Copied";
 	};
-	const reveal = control("button", "Show owner key");
+	const reveal = control("button", "Show");
 	reveal.type = "button";
-	const shown = document.createElement("code");
-	shown.hidden = true;
-	shown.textContent = key;
+	reveal.setAttribute("aria-pressed", "false");
 	reveal.onclick = () => {
-		shown.hidden = !shown.hidden;
-		reveal.textContent = shown.hidden ? "Show owner key" : "Hide owner key";
+		const hidden = value.textContent === masked;
+		value.textContent = hidden ? key : masked;
+		reveal.textContent = hidden ? "Hide" : "Show";
+		reveal.setAttribute("aria-pressed", String(hidden));
 	};
-	const open = control("a", "Open Nod in a new tab");
+	const open = control("a", "Open in a new tab");
 	open.href = session.url;
 	open.target = "_blank";
 	open.rel = "noreferrer";
 	actions.append(copy, reveal, open);
-	panel.append(intro, actions, shown);
-	return panel;
+	bar.append(label, value, actions);
+	return bar;
 }
 
 export function nodPanel(output: HTMLElement, base: string) {
@@ -68,15 +74,17 @@ export function nodPanel(output: HTMLElement, base: string) {
 			frame.src = session.url;
 			frame.allow = "clipboard-write";
 			frame.referrerPolicy = "no-referrer";
-			output.replaceChildren(claim(session, await session.ownerKey()), frame);
-			return [
-				"Nod is running in this browser",
-				"Sign in with your owner key. Nod keeps its data on this device until you clear the site's storage.",
-			];
+			output.dataset.app = "nod";
+			output.replaceChildren(
+				ownerKey(session, await session.ownerKey()),
+				frame,
+			);
+			return ["Nod is running", "Sign in with the owner key below."];
 		},
 		async stop() {
 			const running = session;
 			session = undefined;
+			delete output.dataset.app;
 			output.replaceChildren();
 			await running?.stop();
 		},
