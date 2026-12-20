@@ -8,7 +8,7 @@ export function runnerAutoSize(vcpus: number): RunnerAutoSize | undefined {
 	return RUNNER_AUTO_SIZES.find((size) => size === vcpus);
 }
 
-export type PublicRepositoryStance = "yes" | "opt-in" | "unstated";
+export type PublicRepositoryStance = "yes" | "no" | "opt-in" | "unstated";
 
 export type RunnerProviderEntry = Readonly<{
 	displayName: string;

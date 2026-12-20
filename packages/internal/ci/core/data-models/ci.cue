@@ -327,7 +327,7 @@ import "list"
 	if scaleSet != _|_ {engine?: _|_, pool?: _|_}
 	if engine != _|_ {pool?: _|_}
 }
-#CiPolicyPool:      {label: "hobo", os: "linux", architecture: "x64"}
+#CiPolicyPool:      {label: "hobo", os: "linux", architecture: "x64" | "arm64"}
 #CiPolicyBudget:    {scope: "ci-account", currency: "USD", limitMicros?: int & >=0 & <=9007199254740991, period: "manual", timeZone: "UTC"}
 #CiPolicyThreshold: {fraction: number & >0 & <=1, allow?: [...(string & =~"^[A-Za-z0-9_-]{1,80}$")] & list.UniqueItems()}
 #CiPolicyRouting:   {strategy: "min-cost" | "maximize-credits", noEligibleProvider: "queue", unknownAllocation: "zero"}

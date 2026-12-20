@@ -69,6 +69,7 @@ export type RouteRetry = Readonly<{
 }>;
 
 export type RouteFacts = Readonly<{
+	hostedLabels?: ReadonlyMap<string, readonly string[]>;
 	fleet: RunnerFleetState | undefined;
 	machines: readonly MachineCandidate[];
 	minutes: MinutesUsage | undefined;
@@ -213,12 +214,19 @@ function hostedStep(
 ): StepResult {
 	const { order, request, facts } = context;
 	const stance = runnerOrderCatalog(order).hosted.get(key)?.publicRepositories;
-	if (!request.private && stance !== "yes" && !facts.publicOptIn.has(key))
+	if (
+		!request.private &&
+		stance !== "yes" &&
+		(stance === "no" || !facts.publicOptIn.has(key))
+	)
 		return skip("public_repository");
 	if (request.fork) return skip("fork_pull_request");
 	const one = singleLabel(labels);
 	if ("refused" in one) return one.refused;
 	const { label } = one;
+	const permitted = facts.hostedLabels?.get(key);
+	if (permitted && !permitted.includes(label))
+		return skip("not_configured", "account settings");
 	if (!isProviderLabel(runnerOrderCatalog(order), key, label))
 		return skip("not_provider_label", label);
 	if (step.spendLimitUsd > 0) {
@@ -362,7 +370,21 @@ export function decideRunnerRoute(
 	for (const step of walked.steps) {
 		const key = stepKey(runnerOrderCatalog(order), step);
 		if (!key) throw new Error(`unknown runner step "${step.key}"`);
-		const labels = inputs.get(key);
+		let labels = inputs.get(key);
+		const allowed = facts.hostedLabels?.get(key);
+		if (
+			allowed?.length &&
+			labels?.length === 1 &&
+			!allowed.includes(labels[0] ?? "") &&
+			(request.inputs.length === 0 ||
+				request.inputs.some(
+					(input) =>
+						input.key === key &&
+						input.labels.length === 1 &&
+						input.labels[0] === RUNNER_INPUT_AUTO,
+				))
+		)
+			labels = allowed.slice(0, 1);
 		const result: StepResult = !labels
 			? skip("not_configured")
 			: key === "fleet"

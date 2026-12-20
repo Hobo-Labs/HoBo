@@ -223,7 +223,7 @@ export function parseCiPolicy(
 	if (
 		policy.pool?.label !== "hobo" ||
 		policy.pool.os !== "linux" ||
-		policy.pool.architecture !== "x64"
+		!["x64", "arm64"].includes(policy.pool.architecture)
 	)
 		throw new Error("unsupported CI runner pool");
 	if (
@@ -257,13 +257,16 @@ export function parseCiPolicy(
 		throw new Error("invalid CI provider count");
 	const ids = new Set<string>();
 	for (const provider of policy.providers) {
+		const contract = providers.get(provider.kind);
+		if ((contract?.architecture ?? "x64") !== policy.pool.architecture)
+			throw new Error("unsupported CI runner pool");
 		if (
 			!idPattern.test(provider.id) ||
 			ids.has(provider.id) ||
 			!connectionPattern.test(provider.connectionRef) ||
 			!labelPattern.test(provider.runsOn) ||
 			provider.runsOn.toLowerCase() === "hobo" ||
-			!providers.get(provider.kind)?.acceptsPolicy(provider)
+			!contract?.acceptsPolicy(provider)
 		)
 			throw new Error("invalid CI provider declaration");
 		ids.add(provider.id);

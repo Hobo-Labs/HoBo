@@ -22,7 +22,7 @@ export type ParsedRunnerOrder = RunnerOrder & {
 	readonly [parsedRunnerOrder]: RunnerStepCatalog;
 };
 
-export const MAX_RUNNER_ORDER_STEPS = 16;
+export const MAX_RUNNER_ORDER_STEPS = 32;
 export const DEFAULT_MINUTES_LIMIT_PERCENT = 80;
 export const DEFAULT_SPEND_LIMIT_USD = 100;
 
