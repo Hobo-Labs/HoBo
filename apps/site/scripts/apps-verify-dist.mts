@@ -199,16 +199,10 @@ async function verify(page: Page, origin: string) {
 		await page.getByRole("button", { name: "Compare reports" }).press("Enter");
 		await page.getByText(/Couldn’t match a successful local start/).waitFor();
 		assert.deepEqual(unexpected, []);
-		await page.goto(`${origin}/HoBo/examples/`);
+		await page.goto(`${origin}/HoBo/examples/#nod`);
 		const feature = page.getByRole("link", { name: "Explore Nod" });
 		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
-		assert(
-			await page.getByRole("button", { name: "Try the list" }).isVisible(),
-		);
-		assert(
-			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
-		);
-		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
+		assert.equal(await page.locator("[data-trial]").count(), 0);
 		await verifySelfHost(page, base);
 		await verifyBrowserRetry(page, base);
 		await verifyTools(page, base);

@@ -286,175 +286,267 @@ const dockerData = fc
 
 describe("cli docker driver argv", () => {
 	it("delivers container ids, names, images, users and env values to docker as themselves", async () => {
+		let recorded: readonly string[] | undefined;
+		const driver = createCliDockerDriver({
+			binary: "docker",
+			env: {},
+			run: async (args) => {
+				recorded = [...args];
+				return { stdout: "" };
+			},
+		});
+		const call = async <Result>(
+			operation: () => Promise<Result> | undefined,
+			command: DockerCommand,
+		): Promise<ParsedDockerArgv> => {
+			recorded = undefined;
+			await Promise.resolve(operation()).catch(() => undefined);
+			if (recorded === undefined) throw new Error("docker was not called");
+			return parseDockerArgv(recorded, command);
+		};
+		const plain = (
+			path: readonly string[],
+			values: readonly string[] = [],
+			booleans: readonly string[] = [],
+		): DockerCommand => ({
+			path,
+			values,
+			booleans,
+			interspersed: true,
+		});
+		const execCommand: DockerCommand = {
+			path: ["exec"],
+			values: [],
+			booleans: ["i", "d"],
+			interspersed: false,
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				dockerData,
+				dockerData,
+				dockerData,
+				dockerData,
+				async (id, name, image, value) => {
+					const path = "/run/hobo/secret";
+					expect(
+						(await call(() => driver.start("n", id), plain(["start"])))
+							.operands,
+					).toEqual([id]);
+					expect(
+						(await call(() => driver.stop("n", id), plain(["stop"], ["t"])))
+							.operands,
+					).toEqual([id]);
+					expect(
+						(await call(() => driver.remove("n", id), plain(["rm"], [], ["f"])))
+							.operands,
+					).toEqual([id]);
+					expect(
+						(
+							await call(
+								() => driver.isRunning("n", id),
+								plain(["inspect"], ["f"]),
+							)
+						).operands,
+					).toEqual([id]);
+					expect(
+						(
+							await call(
+								() => driver.exitState?.("n", id),
+								plain(["inspect"], ["format"]),
+							)
+						).operands,
+					).toEqual([id]);
+					expect(
+						(await call(() => driver.rename?.(id, name), plain(["rename"])))
+							.operands,
+					).toEqual([id, name]);
+					expect(
+						(
+							await call(
+								() => driver.updateResources?.(id, { cpuShares: 512 }),
+								plain(["update"], ["cpu-shares", "blkio-weight"]),
+							)
+						).operands,
+					).toEqual([id]);
+					expect(
+						(
+							await call(
+								() => driver.containerExists?.(name),
+								plain(["container", "inspect"]),
+							)
+						).operands,
+					).toEqual([name]);
+					expect(
+						(
+							await call(
+								() => driver.inspectImage?.(image),
+								plain(["image", "inspect"]),
+							)
+						).operands,
+					).toEqual([image]);
+					expect(
+						(await call(() => driver.exec("n", id, ["true"]), execCommand))
+							.operands,
+					).toEqual([id, "true"]);
+					expect(
+						(
+							await call(
+								() => driver.execDetached?.("n", id, ["true"]),
+								execCommand,
+							)
+						).operands,
+					).toEqual([id, "true"]);
+					expect(
+						(await call(() => driver.exists?.("n", id, path), execCommand))
+							.operands,
+					).toEqual([id, "test", "-e", path]);
+					expect(
+						(
+							await call(
+								() => driver.readContainerFile?.("n", id, path),
+								execCommand,
+							)
+						).operands,
+					).toEqual([id, "cat", path]);
+					expect(
+						(await call(() => driver.memoryPeak?.("n", id), execCommand))
+							.operands[0],
+					).toBe(id);
+					expect(
+						(
+							await call(
+								() => driver.writeSecret?.("n", id, path, value),
+								execCommand,
+							)
+						).operands[0],
+					).toBe(id);
+					const probe = await call(
+						() => driver.probeImage?.(image, ["true"], value),
+						{ path: ["run"], ...RUN_FLAGS },
+					);
+					expect(probe.options.user).toEqual([value]);
+					expect(probe.operands).toEqual([image, "true"]);
+					const created = await call(
+						() =>
+							driver.create({
+								name,
+								image,
+								runAsUser: value,
+								timeoutMs: 1,
+								env: { KEY: value },
+								command: ["true"],
+							}),
+						{ path: ["create"], ...RUN_FLAGS },
+					);
+					expect(created.options.name).toEqual([name]);
+					expect(created.options.user).toEqual([value]);
+					expect(created.options.env).toEqual([`KEY=${value}`]);
+					expect(created.operands).toEqual([image, "true"]);
+				},
+			),
+			{ numRuns: 25 },
+		);
+	});
+
+	it("hands option-shaped values to a real docker process unchanged", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "fake-docker-argv-"));
 		try {
 			const bin = join(dir, "docker");
 			const log = join(dir, "argv");
+			const stdin = join(dir, "stdin");
 			writeFileSync(
 				bin,
-				`#!/bin/sh\n[ "$2" = -i ] && cat >/dev/null\nprintf '%s\\0' "$@" > "${log}"\n`,
+				`#!/bin/sh\nprintf '%s\\0' "$@" > "${log}"\n[ "$2" = -i ] && cat > "${stdin}"\nexit 0\n`,
 			);
 			chmodSync(bin, 0o755);
 			const driver = createCliDockerDriver({ binary: bin, env: {} });
-			const call = async <Result>(
-				operation: () => Promise<Result> | undefined,
-				command: DockerCommand,
-			): Promise<ParsedDockerArgv> => {
-				rmSync(log, { force: true });
-				await Promise.resolve(operation()).catch(() => undefined);
-				return parseDockerArgv(
-					readFileSync(log, "utf8").split("\0").slice(0, -1),
-					command,
-				);
-			};
-			const plain = (
-				path: readonly string[],
-				values: readonly string[] = [],
-				booleans: readonly string[] = [],
-			): DockerCommand => ({
-				path,
-				values,
-				booleans,
-				interspersed: true,
-			});
-			const execCommand: DockerCommand = {
-				path: ["exec"],
-				values: [],
-				booleans: ["i", "d"],
-				interspersed: false,
-			};
-			await fc.assert(
-				fc.asyncProperty(
-					dockerData,
-					dockerData,
-					dockerData,
-					dockerData,
-					async (id, name, image, value) => {
-						const path = "/run/hobo/secret";
-						expect(
-							(await call(() => driver.start("n", id), plain(["start"])))
-								.operands,
-						).toEqual([id]);
-						expect(
-							(await call(() => driver.stop("n", id), plain(["stop"], ["t"])))
-								.operands,
-						).toEqual([id]);
-						expect(
-							(
-								await call(
-									() => driver.remove("n", id),
-									plain(["rm"], [], ["f"]),
-								)
-							).operands,
-						).toEqual([id]);
-						expect(
-							(
-								await call(
-									() => driver.isRunning("n", id),
-									plain(["inspect"], ["f"]),
-								)
-							).operands,
-						).toEqual([id]);
-						expect(
-							(
-								await call(
-									() => driver.exitState?.("n", id),
-									plain(["inspect"], ["format"]),
-								)
-							).operands,
-						).toEqual([id]);
-						expect(
-							(await call(() => driver.rename?.(id, name), plain(["rename"])))
-								.operands,
-						).toEqual([id, name]);
-						expect(
-							(
-								await call(
-									() => driver.updateResources?.(id, { cpuShares: 512 }),
-									plain(["update"], ["cpu-shares", "blkio-weight"]),
-								)
-							).operands,
-						).toEqual([id]);
-						expect(
-							(
-								await call(
-									() => driver.containerExists?.(name),
-									plain(["container", "inspect"]),
-								)
-							).operands,
-						).toEqual([name]);
-						expect(
-							(
-								await call(
-									() => driver.inspectImage?.(image),
-									plain(["image", "inspect"]),
-								)
-							).operands,
-						).toEqual([image]);
-						expect(
-							(await call(() => driver.exec("n", id, ["true"]), execCommand))
-								.operands,
-						).toEqual([id, "true"]);
-						expect(
-							(
-								await call(
-									() => driver.execDetached?.("n", id, ["true"]),
-									execCommand,
-								)
-							).operands,
-						).toEqual([id, "true"]);
-						expect(
-							(await call(() => driver.exists?.("n", id, path), execCommand))
-								.operands,
-						).toEqual([id, "test", "-e", path]);
-						expect(
-							(
-								await call(
-									() => driver.readContainerFile?.("n", id, path),
-									execCommand,
-								)
-							).operands,
-						).toEqual([id, "cat", path]);
-						expect(
-							(await call(() => driver.memoryPeak?.("n", id), execCommand))
-								.operands[0],
-						).toBe(id);
-						expect(
-							(
-								await call(
-									() => driver.writeSecret?.("n", id, path, value),
-									execCommand,
-								)
-							).operands[0],
-						).toBe(id);
-						const probe = await call(
-							() => driver.probeImage?.(image, ["true"], value),
-							{ path: ["run"], ...RUN_FLAGS },
-						);
-						expect(probe.options.user).toEqual([value]);
-						expect(probe.operands).toEqual([image, "true"]);
-						const created = await call(
-							() =>
-								driver.create({
-									name,
-									image,
-									runAsUser: value,
-									timeoutMs: 1,
-									env: { KEY: value },
-									command: ["true"],
-								}),
-							{ path: ["create"], ...RUN_FLAGS },
-						);
-						expect(created.options.name).toEqual([name]);
-						expect(created.options.user).toEqual([value]);
-						expect(created.options.env).toEqual([`KEY=${value}`]);
-						expect(created.operands).toEqual([image, "true"]);
-					},
-				),
-				{ numRuns: 25 },
-			);
+			await driver.writeSecret?.("n", "--id", "/run/hobo/secret", "-value");
+			expect(readFileSync(log, "utf8").split("\0").slice(0, -1)).toEqual([
+				"exec",
+				"-i",
+				"--",
+				"--id",
+				"sh",
+				"-c",
+				"umask 077 && cat > /run/hobo/secret",
+			]);
+			expect(readFileSync(stdin, "utf8")).toBe("-value");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	}, 120_000);
+	});
 });
+
+describe("cli docker driver abort", () => {
+	it("kills the whole docker process group when its signal aborts", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "fake-docker-abort-"));
+		try {
+			const bin = join(dir, "docker");
+			const pidFile = join(dir, "pid");
+			writeFileSync(
+				bin,
+				`#!/bin/sh\nsleep 60 &\nprintf %s "$!" > "${pidFile}.tmp"\nmv "${pidFile}.tmp" "${pidFile}"\nwait\n`,
+			);
+			chmodSync(bin, 0o755);
+			const controller = new AbortController();
+			const driver = createCliDockerDriver({
+				binary: bin,
+				env: { PATH: process.env.PATH ?? "" },
+				signal: controller.signal,
+			});
+			const writing = driver.writeSecret?.("n", "id", "/run/hobo/secret", "v");
+			const grandchild = await waitForPid(pidFile);
+			controller.abort();
+			await expect(writing).rejects.toThrow("secret write failed");
+			await expect(waitForExit(grandchild)).resolves.toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses to start docker once its signal has aborted", async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const driver = createCliDockerDriver({
+			binary: "/nonexistent-docker-binary",
+			env: {},
+			signal: controller.signal,
+		});
+		await expect(driver.start("n", "id")).rejects.toThrow(
+			"docker call aborted",
+		);
+	});
+});
+
+async function waitForPid(file: string): Promise<number> {
+	for (let attempt = 0; attempt < 400; attempt++) {
+		try {
+			const pid = Number(readFileSync(file, "utf8"));
+			if (Number.isSafeInteger(pid) && pid > 1) return pid;
+		} catch {}
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	throw new Error("fake docker never started its child");
+}
+
+function processExited(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+	} catch {
+		return true;
+	}
+	try {
+		return / Z /u.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+	} catch {
+		return true;
+	}
+}
+
+async function waitForExit(pid: number): Promise<boolean> {
+	for (let attempt = 0; attempt < 400; attempt++) {
+		if (processExited(pid)) return true;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	process.kill(pid, "SIGKILL");
+	return false;
+}

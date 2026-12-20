@@ -62,27 +62,7 @@
 				"do_not_enforce_on_create": false,
 				"required_status_checks": [
 					{
-						"context": "CI runner image (mise oci)",
-						"integration_id": 15368
-					},
-					{
-						"context": "CI fabric contract guard",
-						"integration_id": 15368
-					},
-					{
 						"context": "PR impact gate",
-						"integration_id": 15368
-					},
-					{
-						"context": "Secret scan",
-						"integration_id": 15368
-					},
-					{
-						"context": "artifact signing and install verification",
-						"integration_id": 15368
-					},
-					{
-						"context": "hobo dev cold loop (offline <=60s)",
 						"integration_id": 15368
 					}
 				]

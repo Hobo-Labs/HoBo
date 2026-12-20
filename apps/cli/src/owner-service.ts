@@ -89,6 +89,8 @@ export async function startOwnerService(
 				};
 				reset();
 				try {
+					if (!owner.sessions.status(projectDir, "ci").established)
+						await recover().catch(() => undefined);
 					await serveMcpStdio({
 						server: owner.server,
 						session,
