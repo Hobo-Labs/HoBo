@@ -204,6 +204,11 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The CLI Docker driver's argv property test runs a real fake `docker` script, so
+it launches 17 processes in each of its 25 runs. It has a 120-second budget of
+its own; under a loaded CI shard those launches outran the package's 10-second
+default.
+
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
 shared Vitest setup) through `@hobo/repo-root`, by their path from the
