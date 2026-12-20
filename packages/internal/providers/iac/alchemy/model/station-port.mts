@@ -324,20 +324,23 @@ export function verifySubmission(decisions: string, targets: string) {
 	console.log(
 		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
 	);
-	const paths =
-		endpointTerms.slice(0, endpointTerms.indexOf("(declare-const pathId")) +
-		endpointTerms
-			.slice(
-				endpointTerms.indexOf("(declare-const paths"),
-				endpointTerms.indexOf(
-					"(check-sat)",
-					endpointTerms.indexOf("(declare-const paths"),
-				),
-			)
-			.replaceAll(/\bcurrent\b/g, "hasExpected")
-			.replaceAll(/\btarget\b/g, "hasDestination")
-			.replaceAll(/\bexpected\b/g, "expectedKey")
-			.replaceAll(/\bnext\b/g, "selectedHop");
+	const section = (from: string, until: string) => {
+		const begin = endpointTerms.indexOf(from);
+		const end = endpointTerms.indexOf(until, begin);
+		ok(begin >= 0 && end > begin, from);
+		return endpointTerms.slice(begin, end);
+	};
+	const paths = [
+		section("(declare-const priorPath", "(declare-const pathId"),
+		section("(declare-const lengths", "(define-fun matches"),
+		section("(define-fun lastHop", "(define-fun bound"),
+		section("(declare-const rows", "(check-sat)"),
+	]
+		.join("\n")
+		.replaceAll(/\bcurrent\b/g, "hasExpected")
+		.replaceAll(/\btarget\b/g, "hasDestination")
+		.replaceAll(/\bexpected\b/g, "expectedKey")
+		.replaceAll(/\bnext\b/g, "selectedHop");
 	const command = targets.slice(
 		targets.indexOf("(declare-datatype Target"),
 		targets.indexOf("(define-fun bound "),
@@ -387,12 +390,15 @@ export function verifySubmission(decisions: string, targets: string) {
 			(m) => m[1],
 		),
 	);
-	const baseline = [
-		"(set-logic ALL)",
+	const routeContext = [
 		baselineRank,
 		projection.replace(/\b\w+\b/g, (x) =>
 			registers.has(x) ? `route_${x}` : x,
 		),
+	].join("\n");
+	const baseline = [
+		"(set-logic ALL)",
+		routeContext,
 		identities
 			.slice(
 				0,
@@ -403,16 +409,16 @@ export function verifySubmission(decisions: string, targets: string) {
 			)
 			.replace("(set-logic ALL)", "")
 			.replace(
-				"(declare-const paths (Array Int Bool))",
-				`(declare-const otherPaths (Array Int Bool))
-(define-fun paths () (Array Int Bool) (store otherPaths (select route_ids route_pick) true))`,
+				"(declare-const rows (Array Int Int))",
+				`(declare-const otherRows (Array Int Int))
+(define-fun rows () (Array Int Int) (store otherRows (select route_ids route_pick) route_pick))`,
 			),
 		read("BaselineSubmission.smt2"),
 	].join("\n");
 	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
-	verifyPricedProjection(priced, baseline, check);
+	verifyPricedProjection(priced, baseline, routeContext, check);
 	for (const [from, to] of [
-		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
+		["(store otherRows (select route_ids route_pick) route_pick)", "otherRows"],
 		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
 		["(= actor_exact (* route_width stride))", "true"],
 		["(winningSlot actor_bestRank stride)", "0"],

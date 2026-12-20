@@ -20,6 +20,8 @@ const bindings = new Map(
 		"ctx.version": "version",
 		"cmd.expectedVersion": "wanted",
 		"9007199254740991": "cap",
+		"9007199254740": "9007199254740",
+		"1000": "1000",
 		"1": "1",
 		"104": "104",
 		"5": "5",
