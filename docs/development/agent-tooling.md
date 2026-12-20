@@ -829,6 +829,8 @@ Tests that create Git repositories must clear inherited `GIT_*` variables before
 
 The runner does not write batch logs for passing tests. Failed batches keep a bounded output tail in memory; normal runs persist that failure tail to the isolated batch directory, while `--quiet` or `--no-artifacts` keep it off disk and print it only on failure. Use `pnpm run test:fast` for a quiet, no-artifact root smoke lane. Use `pnpm run test:unit:quiet` for the legacy root/draft unit graph with turbo output limited to errors.
 
+`test/fixture-paths-at-root.test.ts` refuses a made-up root path such as `/nonexistent/...` in a test unless its `ALLOWANCES` entry cites the source line that shows the path is never written. The counts are exact both ways: an entry whose literal the test no longer holds fails as stale, so a change that removes such a literal removes its entry in the same pull request.
+
 ### Fast docs linting
 
 Docs linting follows the same rule as tests: local hooks lint only changed markdown. `pnpm run lint:docs:staged` reads staged paths, skips immediately when no markdown changed, and passes only relevant files into the CLI/design doc linters. It automatically falls back to a full design-doc scan when a shared catalog changes (`docs/reference/cli-verbs.md`, glossary, ADR index, event-family catalog, or traceability), because those files can invalidate references outside the touched file set. Full lint remains available with `pnpm run lint:docs` for CI or broad documentation refactors.

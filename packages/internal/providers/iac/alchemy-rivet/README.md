@@ -1457,3 +1457,7 @@ Its tests import shared fixtures through package exports
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

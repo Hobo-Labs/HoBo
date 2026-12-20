@@ -6,12 +6,14 @@ import {
 } from "../../src/agent/index.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import {
+	createFeedJournal,
 	FEED_ROUTES,
 	RELEASE_CHUNK_BYTES,
 	type ReleaseContentAuthority,
 	type ReleaseRange,
 } from "../../src/feed/index.js";
 import {
+	asCamp,
 	createMemoryArtifacts,
 	ctxAt,
 	resolvedFor,
@@ -31,18 +33,25 @@ const file = {
 };
 const other = { path: "private.js", digest: hash("not selected"), size: 12 };
 
-async function fixture() {
+async function fixture(requireLease = false) {
 	const state = {
 		allowed: true,
 		quota: 20 * RELEASE_CHUNK_BYTES,
 		retained: true,
 		revoke: false,
 		drops: 0,
+		readMs: 0,
 		corrupt: false,
 		planDigest: hash("plan"),
 	};
 	const offsets: number[] = [];
+	const held = new Map<string, string>();
 	const authority: ReleaseContentAuthority = {
+		requireLease,
+		leaseChanged(id, active) {
+			if (active) held.set(id, active.reconcilerId);
+			else held.delete(id);
+		},
 		async authorize(scope, ctx) {
 			if (
 				scope.tenant !== TENANT ||
@@ -73,6 +82,7 @@ async function fixture() {
 		},
 		async readRange(scope) {
 			offsets.push(scope.offset);
+			station.clock.advance(state.readMs);
 			if (scope.offset && state.revoke) {
 				const result = await station.enrollment.revoke(
 					agent.reconcilerId,
@@ -136,6 +146,7 @@ async function fixture() {
 		return result.value;
 	};
 	return {
+		held,
 		station,
 		state,
 		agent,
@@ -278,6 +289,52 @@ describe("enrolled release transfer", () => {
 		await f.station.desired.publish(campId, resolvedFor(campId, ["new"]));
 		expect((await f.transport().readRange(f.request, fresh)).ok).toBe(false);
 		expect(f.offsets).toHaveLength(0);
+	});
+
+	it("requires the signed device to hold the same live Camp fence through the read", async () => {
+		const f = await fixture(true);
+		const { reconcilerId } = f.agent;
+		const transport = f.transport();
+		const request = {
+			reconcilerId,
+			campId: asCamp(campId),
+			holderId: "machine",
+			ttlMs: 2000,
+		};
+		const journal = createFeedJournal({
+			tenant: TENANT,
+			store: f.station.store,
+		});
+		const beforeRestart = await journal.claim(request);
+		if (!beforeRestart.ok) throw new Error("Missing prior lease");
+		expect((await transport.requestRange(f.request)).ok).toBe(false);
+		const renewed = await transport.renew(beforeRestart.value);
+		if (!renewed.ok) throw new Error("Missing renewed lease");
+		expect(f.held.get(campId)).toBe(reconcilerId);
+		const capability = await f.grant();
+		const second = await provisionAgent(f.station);
+		expect((await f.transport(second).requestRange(f.request)).ok).toBe(false);
+		await transport.release(renewed.value);
+		expect(f.held.size).toBe(0);
+		expect((await transport.requestRange(f.request)).ok).toBe(false);
+		const next = await transport.claim(request);
+		if (!next.ok) throw new Error("Missing second lease");
+		expect(f.held.get(campId)).toBe(reconcilerId);
+		expect((await transport.readRange(f.request, capability)).ok).toBe(false);
+		const current = await f.grant();
+		expect((await transport.readRange(f.request, current)).ok).toBe(true);
+		f.state.readMs = request.ttlMs;
+		expect((await transport.readRange(f.request, current)).ok).toBe(false);
+		expect(f.station.exchanges.at(-1)?.body).toBe("");
+		expect((await transport.requestRange(f.request)).ok).toBe(false);
+		const final = await transport.claim(request);
+		if (!final.ok) throw new Error("Missing final lease");
+		const proof = await f.grant();
+		await journal.release(final.value);
+		expect((await transport.readRange(f.request, proof)).ok).toBe(false);
+		expect(f.station.exchanges.at(-1)?.body).toBe("");
+		expect(f.offsets).toEqual([0, 0]);
+		expect(f.held.size).toBe(0);
 	});
 
 	it("revalidates enrollment after reading each chunk and denies future reads immediately", async () => {

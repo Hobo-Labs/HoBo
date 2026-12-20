@@ -145,3 +145,104 @@ export function allocationQuote(
 		paid: Number(paid) as MinorUnits,
 	};
 }
+
+function nonnegative(value: number) {
+	if (!Number.isSafeInteger(value) || value < 0)
+		throw new RangeError("unsafe forecast input");
+	return BigInt(value);
+}
+function ceiling(n: bigint, d: bigint) {
+	return (n + (d - 1n)) / d;
+}
+
+export function forecastUsage(input: {
+	elapsedMs: number;
+	remainingMs: number;
+	spent: number;
+	workload: number;
+	included: number;
+	level: boolean;
+	whole: boolean;
+}) {
+	const elapsed = nonnegative(input.elapsedMs);
+	if (!elapsed) throw new RangeError("empty observation window");
+	const remaining = nonnegative(input.remainingMs);
+	const prior = wireDecimal(input.spent);
+	const load = wireDecimal(input.workload);
+	const places = Math.max(prior.scale, load.scale);
+	const radix = 10n ** BigInt(places);
+	const divisor = elapsed * radix;
+	const spent = units(prior, places);
+	const workload = units(load, places);
+	const included = nonnegative(input.included) * radix;
+	const { level, whole } = input;
+	const raw = level
+		? workload * elapsed
+		: spent * elapsed + workload * remaining;
+	const count = ceiling(raw, divisor);
+	const billed = whole ? count * divisor : raw;
+	const extra = billed - included * elapsed;
+	const rate = level ? 0n : workload;
+	const left = included - (level ? workload : spent);
+	const runsOut =
+		left <= 0n ? 0n : rate === 0n ? undefined : (left * elapsed) / rate;
+	const fraction =
+		included === 0n
+			? raw > 0n
+				? Number.POSITIVE_INFINITY
+				: 0
+			: project({ coefficient: raw, scale: 0 }, elapsed * included);
+	return {
+		count,
+		runsOut,
+		fraction,
+		windowMs: elapsed,
+		places,
+		excessTime: extra > 0n ? extra : 0n,
+	};
+}
+
+export type ForecastCharge = Readonly<{
+	windowMs: bigint;
+	places: number;
+	excessTime: bigint;
+	priceMicros: number;
+}>;
+
+export function forecastCostMicros(
+	elapsedMs: number,
+	feeMicros: number,
+	lines: readonly ForecastCharge[],
+) {
+	const elapsed = nonnegative(elapsedMs);
+	if (!elapsed) throw new RangeError("empty observation window");
+	const fee = nonnegative(feeMicros);
+	let total: Decimal = { coefficient: fee * elapsed, scale: 0 };
+	for (const line of lines) {
+		if (line.windowMs !== elapsed)
+			throw new RangeError("forecast window mismatch");
+		if (line.excessTime < 0n) throw new RangeError("negative forecast overage");
+		if (
+			!Number.isSafeInteger(line.places) ||
+			line.places < 0 ||
+			line.places > 346
+		)
+			throw new RangeError("invalid forecast scale");
+		const price = wireDecimal(line.priceMicros);
+		total = addDecimal(total, {
+			coefficient: line.excessTime * price.coefficient,
+			scale: price.scale + line.places,
+		});
+	}
+	return ceiling(total.coefficient, elapsed * 10n ** BigInt(total.scale));
+}
+
+export function forecastHeadroomMs(horizonMs: number, factor: number) {
+	const horizon = nonnegative(horizonMs);
+	const multiplier = wireDecimal(factor);
+	if (factor < 1) throw new RangeError("invalid headroom multiplier");
+	return ceiling(
+		horizon * multiplier.coefficient,
+		10n ** BigInt(multiplier.scale),
+	);
+}
