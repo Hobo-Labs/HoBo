@@ -425,6 +425,23 @@ export function selectRelevantChecks(
 		});
 	}
 
+	const testWorkspaceDepsChanged = touchedAny([
+		/^(?:packages|apps|tools|examples)\/.*\.(?:[cm]?[jt]sx?)$/u,
+		/^(?:packages|apps|tools|examples|external)\/.*\/(?:package|turbo|tsconfig(?:\.[^/]+)?)\.json$/u,
+		/^(?:pnpm-workspace\.yaml|turbo\.json|tsconfig(?:\.[^/]+)?\.json|external\/ts-autocode)$/u,
+		/^scripts\/checks\/test-deps-runtime-reaches\.json$/u,
+		/^scripts\/checks\/test-workspace-deps(?:-cached)?\.mts$/u,
+		/^scripts\/lib\/(?:test-runtime-reaches|test-import-specifiers)\.mts$/u,
+	]);
+	if (testWorkspaceDepsChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:test-deps"],
+			reason:
+				"test sources or manifests changed; every workspace a test imports or reaches at run time must be declared",
+		});
+	}
+
 	const effectAlchemyChanged =
 		files.some(
 			(file) =>
