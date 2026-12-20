@@ -17,6 +17,8 @@ on:
 permissions:
   actions: write
   contents: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: >-
@@ -58,7 +60,7 @@ jobs:
         id: setup-node
         with:
           node-version: "24"
-      - name: Cancel merge-group runs whose queue branch is gone
+      - name: Cancel merge-group runs whose entry left the queue
         if: github.event_name != 'workflow_run' || (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group')
         timeout-minutes: 5
         env:

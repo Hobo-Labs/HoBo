@@ -3386,6 +3386,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const merging = [
 		"tools/fuzz",
 		"tools/control-plane-integration",
+		"tools/iac-alchemy-integration",
 		"tools/provider-conformance",
 		"tools/provider-planning",
 		"tools/service-emulators",

@@ -15,3 +15,5 @@ export const opaque = (image: string) => new GenericContainer(image);
 export const parsed = ImageName.fromString(POSTGRES);
 export const unrelated = new Map([["compose", COMPOSE_PIN]]);
 export const stripped = new GenericContainer(COMPOSE_PIN.replace(/:[^:/@]+@/u, "@"));
+export const shadowed = (GenericContainer: new (image: string) => unknown) => new GenericContainer(COMPOSE_PIN);
+export const localParser = (ImageName: { fromString(value: string): unknown }) => ImageName.fromString(COMPOSE_PIN);

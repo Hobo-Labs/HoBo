@@ -9,8 +9,8 @@ import {
 } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import { isJsonString } from "@hobo/core/json-value";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import { describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import { HostingCoverageSchema } from "../src/_generated/hosting_coverage_pb.js";
 import {
 	RAILWAY_HOSTING_COVERAGE,

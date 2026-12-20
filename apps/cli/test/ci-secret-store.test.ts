@@ -13,12 +13,11 @@ import { deploymentIdFor } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
 import { repoPath } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
 	type StubInfisical,
 	startStubInfisical,
-} from "../../../packages/internal/providers/secrets/claim-adapters/test/support/stub-infisical.js";
+} from "@hobo/secrets-claim-adapters/testing/stub-infisical";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	loadSecretStoreBinding,
 	ownerSecretStoreBindingStore,

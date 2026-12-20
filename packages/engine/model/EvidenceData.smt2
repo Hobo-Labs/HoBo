@@ -17,9 +17,11 @@
 (assert (and (<= 0 tag 7) (=> (or nan positive negative) (= tag 4)) (<= 0 gaps size)
  (>= extra 0) (> depth 0)))
 (define-fun keys () Int (+ (- size gaps) extra))
-(define-fun local () Bool (not (or @transformed @missingSlot (ite @array @irregular @exotic))))
+(define-fun slotMissing ((tag Int)(slot Bool)) Bool @missingSlot)
+(define-fun slotsPass ((holes Int)) Bool (or (= holes 0) (not (slotMissing 0 true))))
+(define-fun local () Bool (not (or @transformed (slotMissing tag slot) (ite @array @irregular @exotic))))
 (define-fun accepted () Bool
- (and local (=> (= tag 6) (= gaps 0))
+ (and local (=> (= tag 6) (slotsPass gaps))
  (=> (or (= tag 5) (= tag 6)) (and prefixValid childValid))))
 (define-fun expected () Bool
  (and (not changed)

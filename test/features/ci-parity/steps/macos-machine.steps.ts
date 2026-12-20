@@ -5,32 +5,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
 import {
+	generateMachineIdentity,
 	NO_ROUTE_FACTS,
 	type RelayJobAnswer,
 	registryMachineCandidates,
-} from "../../../../packages/internal/ci/core/src/index.js";
-import { generateMachineIdentity } from "../../../../packages/internal/ci/core/src/runner-order/machine-identity.js";
-import { InMemoryMachineRegistry } from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
+} from "@hobo/ci-core";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import {
+	createMachineWorker,
+	githubQueueJobSource,
+	hostExecutor,
+	type MachineWorker,
 	machineRunsOnLabel,
 	registryAdvertSink,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/advert.js";
-import { hostExecutor } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/executor.js";
-import { githubQueueJobSource } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/jobs.js";
+} from "@hobo/ci-gh-actions/machine-worker";
 import {
 	machineConnectPlan,
 	macosRunnerDownloadFor,
 	pinnedMacosRunnerProgram,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/macos/index.js";
+} from "@hobo/ci-gh-actions/machine-worker/macos";
 import {
 	type FakeHostProcess,
 	fakeHostProcess,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/testing.js";
-import {
-	createMachineWorker,
-	type MachineWorker,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/worker.js";
-import { testRelayJobMessage } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
+} from "@hobo/ci-gh-actions/machine-worker/testing";
+import { testRelayJobMessage } from "@hobo/ci-gh-actions/runner-order-testing";
 import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,

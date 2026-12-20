@@ -4,14 +4,10 @@ import { defineRule } from "@oxlint/plugins";
 const TESTCONTAINERS_MODULE = /^(?:testcontainers|@testcontainers\/[^/]+)$/u;
 const UNKNOWN = "\uFFFD";
 const MAX_DEPTH = 8;
+const MAX_CANDIDATES = 256;
 const STRING_QUOTES = new Set(["'", '"']);
 
 type Expression = ESTree.Expression | ESTree.SpreadElement | ESTree.Node;
-
-type Imports = {
-	readonly classes: Set<string>;
-	readonly namespaces: Set<string>;
-};
 
 function unwrap(node: Expression): Expression {
 	let current = node;
@@ -112,7 +108,9 @@ function candidates(
 	if (value.type === "TemplateLiteral") {
 		let parts: string[] = [value.quasis[0]?.value.cooked ?? UNKNOWN];
 		value.expressions.forEach((expression, index) => {
-			const options = candidates(sourceCode, expression, depth + 1);
+			const choices = candidates(sourceCode, expression, depth + 1);
+			const options =
+				parts.length * choices.length <= MAX_CANDIDATES ? choices : [UNKNOWN];
 			const tail = value.quasis[index + 1]?.value.cooked ?? UNKNOWN;
 			parts = parts.flatMap((head) =>
 				options.map((option) => head + option + tail),
@@ -145,32 +143,34 @@ function carriesTagAndDigest(reference: string): boolean {
 	const at = reference.lastIndexOf("@");
 	if (at <= 0 || at === reference.length - 1) return false;
 	const name = reference.slice(0, at);
-	const known = name.replace(/\uFFFD+$/u, "");
-	const colon = known.lastIndexOf(":");
-	if (colon <= known.lastIndexOf("/")) return false;
-	return known === name ? colon < name.length - 1 : colon === known.length - 1;
+	const colon = name.lastIndexOf(":");
+	return colon > name.lastIndexOf("/") && colon < name.length - 1;
 }
 
-function isTestcontainersClass(imports: Imports, callee: Expression): boolean {
+function testcontainersExport(
+	sourceCode: SourceCode,
+	callee: Expression,
+): string | null {
 	const target = unwrap(callee);
-	if (target.type === "Identifier") return imports.classes.has(target.name);
-	return (
-		target.type === "MemberExpression" &&
-		!target.computed &&
-		target.object.type === "Identifier" &&
-		imports.namespaces.has(target.object.name)
-	);
-}
-
-function isImageNameParse(imports: Imports, callee: Expression): boolean {
-	const target = unwrap(callee);
-	return (
-		target.type === "MemberExpression" &&
-		!target.computed &&
-		target.property.type === "Identifier" &&
-		target.property.name === "fromString" &&
-		isTestcontainersClass(imports, target.object)
-	);
+	const local =
+		target.type === "MemberExpression" ? unwrap(target.object) : target;
+	if (local.type !== "Identifier") return null;
+	const definition = resolveVariable(sourceCode, local)?.defs[0];
+	if (
+		definition?.type !== "ImportBinding" ||
+		definition.parent?.type !== "ImportDeclaration" ||
+		!TESTCONTAINERS_MODULE.test(definition.parent.source.value)
+	)
+		return null;
+	const specifier = definition.node;
+	if (target.type === "MemberExpression")
+		return specifier.type === "ImportNamespaceSpecifier"
+			? memberName(target)
+			: null;
+	if (specifier.type !== "ImportSpecifier") return null;
+	return specifier.imported.type === "Identifier"
+		? specifier.imported.name
+		: specifier.imported.value;
 }
 
 export const noTaggedDigestImageRule = defineRule({
@@ -187,26 +187,25 @@ export const noTaggedDigestImageRule = defineRule({
 	},
 	create(context) {
 		const sourceCode = context.sourceCode;
-		const imports: Imports = { classes: new Set(), namespaces: new Set() };
 		const check = (argument: Expression | undefined, node: ESTree.Node) => {
 			if (argument === undefined) return;
 			if (candidates(sourceCode, argument, 0).some(carriesTagAndDigest))
 				context.report({ node, messageId: "taggedDigest" });
 		};
 		return {
-			ImportDeclaration(node) {
-				if (!TESTCONTAINERS_MODULE.test(String(node.source.value))) return;
-				for (const specifier of node.specifiers)
-					if (specifier.type === "ImportNamespaceSpecifier")
-						imports.namespaces.add(specifier.local.name);
-					else imports.classes.add(specifier.local.name);
-			},
 			NewExpression(node) {
-				if (isTestcontainersClass(imports, node.callee))
+				if (
+					testcontainersExport(sourceCode, node.callee)?.endsWith("Container")
+				)
 					check(node.arguments[0], node);
 			},
 			CallExpression(node) {
-				if (isImageNameParse(imports, node.callee))
+				const target = unwrap(node.callee);
+				if (
+					target.type === "MemberExpression" &&
+					memberName(target) === "fromString" &&
+					testcontainersExport(sourceCode, target.object) === "ImageName"
+				)
 					check(node.arguments[0], node);
 			},
 		};

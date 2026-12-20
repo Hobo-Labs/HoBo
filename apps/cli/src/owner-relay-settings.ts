@@ -122,6 +122,33 @@ async function readSettings(setup: RelaySetupStore, signal: AbortSignal) {
 	return saved;
 }
 
+async function retrySettingsRead(
+	setup: RelaySetupStore,
+	request: ClientRequest,
+	signal: AbortSignal,
+) {
+	for (;;) {
+		checkOwnerSignal(signal);
+		const entries = await readSettings(setup, signal).catch(() => undefined);
+		checkOwnerSignal(signal);
+		if (entries) return entries;
+		const answer = await request("elicitation/create", {
+			mode: "form",
+			ownerRelay: true,
+			message:
+				"HoBo could not read the connected Bitwarden project. Your pending values are still here. Restore read access, then recheck without resending the previous write.",
+			recovery: {
+				heading: "Check Bitwarden access",
+				submit: "Retry read",
+				links: [],
+			},
+			requestedSchema: { type: "object", properties: {} },
+		});
+		if (!isJsonObject(answer) || answer.action !== "accept")
+			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+	}
+}
+
 async function requestSetting(
 	request: ClientRequest,
 	name: string,
@@ -229,7 +256,7 @@ export async function recoverRelaySettings(
 	origin: string,
 	installationId: number,
 ) {
-	const saved = await readSettings(setup, signal);
+	const saved = await retrySettingsRead(setup, request, signal);
 	if (saved.has(originKey) && saved.get(originKey) !== origin) refuse();
 	const values = new Map(saved);
 	values.set(originKey, origin);
@@ -272,7 +299,7 @@ export async function recoverRelaySettings(
 		checkOwnerSignal(signal);
 		await setup.deposit(new Map(missing), signal).catch(() => undefined);
 		checkOwnerSignal(signal);
-		const after = await readSettings(setup, signal);
+		const after = await retrySettingsRead(setup, request, signal);
 		for (const [name, value] of values) {
 			if (after.get(name) === value) missing.delete(name);
 			else if (after.has(name) || !missing.has(name)) refuse();
