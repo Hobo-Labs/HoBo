@@ -1,0 +1,17 @@
+2026-12-20T03:58:01.1000000Z ##[group]Run node scripts/ci/workflow.mts run
+2026-12-20T03:58:01.1000001Z ##[endgroup]
+2026-12-20T03:58:40.2000000Z  [31mFAIL[39m  test/fixture-paths-at-root.test.ts > fixture paths at the filesystem root > no test names a made-up root the code could create
+2026-12-20T03:58:40.2000001Z AssertionError: expected [ …(1) ] to deeply equal []
+2026-12-20T03:58:40.2000002Z ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+2026-12-20T03:58:40.2000003Z  FAIL  test/fixture-paths-at-root.test.ts > fixture paths at the filesystem root > no test names a made-up root the code could create
+2026-12-20T03:59:00.0000000Z ##[group]@hobo/ci-gh-actions:test
+2026-12-20T03:59:00.0000001Z > @hobo/ci-gh-actions@0.0.1 test /home/runner/work/HoBo/HoBo/packages/internal/providers/ci/gh-actions
+2026-12-20T03:59:00.0000002Z > vitest run
+2026-12-20T03:59:10.0000000Z  FAIL   shared  test/cli-docker-driver.test.ts > cli docker driver > reports a binary that never started
+2026-12-20T03:59:10.0000001Z ##[endgroup]
+2026-12-20T03:59:20.0000000Z ✖ failing tests:
+2026-12-20T03:59:20.0000001Z 
+2026-12-20T03:59:20.0000002Z test at scripts/test/lint-scope.test.ts:34:2
+2026-12-20T03:59:20.0000003Z ✖ gives Biome the same exclusions as the lint lane (3.2ms)
+2026-12-20T03:59:20.0000004Z   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+2026-12-20T03:59:30.0000000Z  ✓  test/relevant-check-policy.test.ts (94 tests) 410ms
