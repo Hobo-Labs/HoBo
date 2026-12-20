@@ -10,11 +10,15 @@ import {
 	OwnerDeviceFailure,
 	ownerFailure,
 } from "./owner-device-failure.js";
-import { ownerDeviceStartView } from "./owner-device-frame.js";
+import {
+	ownerDevicePreview,
+	ownerDeviceStartView,
+} from "./owner-device-frame.js";
 import { ownerDeviceView } from "./owner-device-view.js";
 
 export type DeviceNotice = {
 	verificationUri: string;
+	previewUri?: string;
 	userCode: string;
 	expiresAt: number;
 };
@@ -22,6 +26,7 @@ export type DeviceOptions = {
 	origin: string;
 	port: number;
 	scope: string;
+	chatgptPreview?: boolean;
 	invite?: (url: string) => void;
 	announce: (notice: DeviceNotice) => void;
 	signal?: AbortSignal;
@@ -83,11 +88,15 @@ export async function withOwnerDevice<T>(
 		active = device;
 		const verificationUri = `${origin}/${device.fingerprint}`;
 		try {
-			options.announce({
+			const notice: DeviceNotice = {
 				verificationUri,
 				userCode: device.code,
 				expiresAt: device.expires,
-			});
+			};
+			if (options.chatgptPreview)
+				notice.previewUri =
+					origin + "/#" + device.fingerprint + "." + device.code;
+			options.announce(notice);
 		} catch {
 			close();
 			throw new OwnerDeviceFailure("HOBO_OWNER_ANNOUNCEMENT_FAILED");
@@ -138,10 +147,30 @@ export async function withOwnerDevice<T>(
 				}
 				const device = active;
 				if (req.headers.host === site.host && device?.active()) {
+					if (
+						options.chatgptPreview &&
+						req.method === "GET" &&
+						req.url === "/" &&
+						Date.now() < device.expires
+					) {
+						res.removeHeader("x-frame-options");
+						res.setHeader(
+							"content-security-policy",
+							`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors https://chatgpt.com; form-action 'none'; base-uri 'none'`,
+						);
+						res
+							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+							.end(
+								ownerDevicePreview(nonce, device.fingerprint, device.expires),
+							);
+						return;
+					}
 					if (req.method === "GET" && req.url === `/${device.fingerprint}`) {
 						res
 							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-							.end(ownerDeviceView(nonce, device.expires));
+							.end(
+								ownerDeviceView(nonce, device.expires, options.chatgptPreview),
+							);
 						return;
 					}
 					if (

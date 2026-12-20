@@ -1,6 +1,10 @@
 import { OWNER_READ_ATTEMPTS } from "./owner-device-failure.js";
 import { deviceFrame } from "./owner-device-frame.js";
-export function ownerDeviceView(nonce: string, expiresAt: number) {
+export function ownerDeviceView(
+	nonce: string,
+	expiresAt: number,
+	prefill = false,
+) {
 	return (
 		deviceFrame(
 			nonce,
@@ -218,6 +222,14 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
+if(${prefill}&&location.hash){
+ const value=location.hash.slice(1);
+ history.replaceState(null,'',location.pathname);
+ if(isSecureContext&&!saved()&&Date.now()<expiry&&/^[A-F0-9]{10}$/.test(value)){
+  form.elements.pin.value=value;
+  $('message').textContent='Check the code against your private preview, then select Pair browser.';
+ }
+}
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
 else if(saved()){
  resuming=true;fields.replaceChildren();submit.hidden=true;

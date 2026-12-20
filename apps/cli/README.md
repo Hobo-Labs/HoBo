@@ -1837,6 +1837,14 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
+the complete `previewUri` from `announce` privately. Treat the link like
+the one-time code. The preview displays the code and opens a standalone
+tab with it filled in. Both pages remove their fragment from browser
+history. Only the introduction can appear inside ChatGPT. The owner must
+still select **Pair browser** and review the requested operation.
+Do not log, publish or forward these links.
+
 For a standalone browser, pass an optional `invite(url)` callback to
 `runOwnerDevice`. Deliver that private link to the owner outside an iframe.
 Opening it does not issue a code. The first same-origin **Start pairing**

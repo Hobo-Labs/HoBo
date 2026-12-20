@@ -311,7 +311,11 @@ it.skipIf(!supportsOwnerGuard())(
 	},
 );
 
-it("starts the countdown only on a single same-origin invitation submission", async () => {
+it.each([true, false])(
+	"starts on a single same-origin invitation with chatgptPreview=%s",
+	checkInvitation,
+);
+async function checkInvitation(chatgptPreview: boolean) {
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
 	const address = listener.address();
@@ -331,6 +335,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 			port,
 			scope: "test",
 			invite: invite.resolve,
+			chatgptPreview,
 			announce,
 			signal: abort.signal,
 		},
@@ -339,6 +344,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 	const get = (path: string, source?: string) =>
 		new Promise<{
 			status: number | undefined;
+			headers: import("node:http").IncomingHttpHeaders;
 			body: string;
 			location: string | undefined;
 		}>((resolve, reject) => {
@@ -365,6 +371,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 					res.on("end", () =>
 						resolve({
 							status: res.statusCode,
+							headers: res.headers,
 							body,
 							location: res.headers.location,
 						}),
@@ -388,12 +395,34 @@ it("starts the countdown only on a single same-origin invitation submission", as
 		const page = await get(new URL(notice.verificationUri).pathname);
 		expect(page.body).toContain("Code expires in");
 		expect(page.body).not.toContain(notice.userCode);
+		expect(page.headers["x-frame-options"]).toBe("DENY");
+		const preview = await get("/");
+		if (chatgptPreview) {
+			expect(notice.previewUri).toBe(
+				origin +
+					"/#" +
+					new URL(notice.verificationUri).pathname.slice(1) +
+					"." +
+					notice.userCode,
+			);
+			expect(preview.status).toBe(200);
+			expect(preview.body).not.toContain(notice.userCode);
+			expect(preview.body).toContain("Open in browser");
+			expect(preview.headers["content-security-policy"]).toContain(
+				"frame-ancestors https://chatgpt.com",
+			);
+			expect(preview.headers["cache-control"]).toBe("no-store");
+			expect((await get("/?code=invalid")).status).toBe(403);
+		} else {
+			expect(preview.status).toBe(403);
+			expect(notice.previewUri).toBeUndefined();
+		}
 		expect(run).not.toHaveBeenCalled();
 	} finally {
 		abort.abort();
 		await expect(task).rejects.toThrow("authorization ended");
 	}
-});
+}
 it("preserves the public store refusal through shutdown", () => {
 	const d = createOwnerDevice("test");
 	const c = client(d);
