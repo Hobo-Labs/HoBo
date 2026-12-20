@@ -385,6 +385,9 @@ resources in `src/relay-mcp-server.ts`, views in `src/relay-mcp-views.ts`),
 built on the official `@modelcontextprotocol/sdk` (`McpServer` over
 `WebStandardStreamableHTTPServerTransport`) and mounted by every HTTP host
 through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
+The MCP transport sees the request headers after `stripReservedHeaders` from
+`@hobo/core/reserved-headers` and without `Authorization`, so a caller cannot
+set `x-hobo-*`, `x-forwarded-*` or `forwarded` for a tool.
 
 ### Setup mode
 

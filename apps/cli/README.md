@@ -1270,6 +1270,13 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
 
+The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
+`x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
+twice: where its public listener turns the Node request into a `Request`, and
+again on the mesh hop into a private component, which then carries only the
+`x-hobo-env-*` and `x-hobo-bindle-env` headers the router minted from the
+Bindle env.
+
 Bindle dependencies declare the runtime they need:
 
 | Factory | Runtime required | Discovery |
