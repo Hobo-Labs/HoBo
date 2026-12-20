@@ -1601,3 +1601,10 @@ parameter descriptions are built from entries, so a parameter named
 The component and packaging tests reach the WIT package, the kernel build and
 the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
 they find the same files wherever this package sits in the workspace.
+
+Actor single-writer behaviour on a real actor host, and workflow behaviour over
+a closed and reopened durable store, are suites in
+`@hobo/testing-conformance/runtime-authoring` that a runtime runs against its
+own ports; `@hobo/runtime-local` runs them against its in-memory actor host and
+SQLite store. This package's tests do not import `@hobo/runtime-local`, which
+depends on this package through `@hobo/testing-conformance`.
