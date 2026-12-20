@@ -229,5 +229,20 @@ export default defineConfig({
 				"anti-slop-hobo/require-process-group-guard": "error",
 			},
 		},
+		{
+			files: [
+				"packages/internal/providers/**/test/**/*.test.*",
+				"packages/internal/providers/**/test/**/support/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-provider-double-without-pact": "error",
+			},
+		},
 	],
 });
