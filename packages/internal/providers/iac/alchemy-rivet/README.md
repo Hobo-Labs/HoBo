@@ -1467,3 +1467,5 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 ## Shared test fixtures
 
 The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The messaging and topic bus suites take `createSqliteBusConformanceHost` from `@hobo/runtime-rivet/testing` the same way.
