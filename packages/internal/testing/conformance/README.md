@@ -38,6 +38,18 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
   `createStore` is a `CreateRuntimeLocalEventStore`, which returns a
   `RuntimeLocalEventStoreLike`; both types are exported for other harnesses.
+- `@hobo/testing-conformance/runtime-authoring` registers Vitest cases that run
+  `@hobo/runtime-core` authoring APIs against a runtime's own ports, for the
+  runtime to call from its own tests inside a `describe`.
+  `actorSingleWriterSuite(createHost)` checks that `activateActor` denies a
+  contended activation, rejects a superseded writer's append after the lease
+  expires, and serializes asynchronous updates; `createHost({ leaseTtlMs })`
+  returns the `ActorHost` and a function that advances its clock.
+  `workflowJournalReopenSuite(openStore)` checks that workflows keep parent
+  provenance, concurrent step order, lost-response event metadata, nested
+  parent results, sleep deadlines and nested replay after the store is closed
+  and reopened; `openStore(dataDir)` opens the same durable store each time it
+  is given the same directory.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so

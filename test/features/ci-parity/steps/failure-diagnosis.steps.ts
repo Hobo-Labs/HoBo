@@ -5,6 +5,10 @@ import {
 	githubRestFetch,
 	installationCredentials,
 } from "../../../../apps/cli/test/support/github-app-fake.js";
+import {
+	type OverlayScope,
+	propertyOverlay,
+} from "../../../../packages/internal/core/kernel/src/scoped-overlay.js";
 import { handleExtendedRunForItCommand } from "./parity-extended.steps.js";
 
 const REPOSITORY = "octo/app";
@@ -28,7 +32,7 @@ type World = {
 	fetched: string[];
 	message: string;
 	jobs: readonly Diagnosed[];
-	realFetch: typeof globalThis.fetch | undefined;
+	offline: OverlayScope<typeof globalThis> | undefined;
 };
 
 const world: World = {
@@ -37,7 +41,7 @@ const world: World = {
 	fetched: [],
 	message: "",
 	jobs: [],
-	realFetch: undefined,
+	offline: undefined,
 };
 
 Before({ tags: "@I06" }, () => {
@@ -46,15 +50,16 @@ Before({ tags: "@I06" }, () => {
 	world.fetched = [];
 	world.message = "";
 	world.jobs = [];
-	world.realFetch = globalThis.fetch;
-	globalThis.fetch = async (input) => {
-		world.fetched.push(String(input));
-		throw new Error("no network in the parity gauntlet");
-	};
+	world.offline = propertyOverlay(globalThis).open({
+		fetch: async (input) => {
+			world.fetched.push(String(input));
+			throw new Error("no network in the parity gauntlet");
+		},
+	});
 });
 
 After({ tags: "@I06" }, () => {
-	if (world.realFetch !== undefined) globalThis.fetch = world.realFetch;
+	world.offline?.close();
 });
 
 Given("a failed job and the tail of its log", () => {

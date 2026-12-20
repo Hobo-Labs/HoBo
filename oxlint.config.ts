@@ -275,5 +275,36 @@ export default defineConfig({
 				"anti-slop-hobo/no-provider-double-without-pact": "error",
 			},
 		},
+		{
+			files: [
+				"packages/**",
+				"apps/**",
+				"tools/**",
+				"scripts/**",
+				"test/**",
+				"examples/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "error",
+			},
+		},
+		{
+			files: [
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test.tsx",
+				"**/*.spec.ts",
+				"scripts/test/fixtures/anti-slop-hobo/**",
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "off",
+			},
+		},
 	],
 });

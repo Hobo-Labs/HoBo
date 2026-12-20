@@ -6,6 +6,7 @@ import type {
 	RuntimeEnsureResult,
 	ServePrivateContext,
 } from "@hobo/core";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 
 export function createLocalRuntimeHost(): HoboRuntimeHost {
 	return {
@@ -31,11 +32,7 @@ export function createLocalRuntimeHost(): HoboRuntimeHost {
 				}
 				handlers.set(component.resourceName, component.handler);
 			}
-			const previous = new Map<string, string | undefined>();
-			for (const [key, value] of Object.entries(ctx.bindleEnv ?? {})) {
-				previous.set(key, process.env[key]);
-				process.env[key] = value;
-			}
+			const environment = environmentOverlay().open({ ...ctx.bindleEnv });
 			return {
 				kind: "local",
 				handlers,
@@ -45,10 +42,7 @@ export function createLocalRuntimeHost(): HoboRuntimeHost {
 					details: { privateHandlers: handlers.size },
 				},
 				close: async () => {
-					for (const [key, value] of previous) {
-						if (value === undefined) delete process.env[key];
-						else process.env[key] = value;
-					}
+					environment.close();
 				},
 			};
 		},

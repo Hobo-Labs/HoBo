@@ -85,7 +85,7 @@ jobs:
   merge-flow:
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'merge_group')
+      github.event_name == 'workflow_run'
     name: Merge flow
     concurrency:
       group: ci-health-merge-flow
