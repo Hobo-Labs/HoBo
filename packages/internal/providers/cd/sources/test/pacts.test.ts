@@ -13,19 +13,19 @@ import {
 	HealthSourceKind,
 } from "@hobo/cd-core";
 import {
+	camp,
+	context,
+	MapCredentials,
+	MINUTE,
+	T0,
+} from "@hobo/cd-core/testing/verification";
+import {
 	createHoboMeteringSource,
 	createHttpJsonSource,
 	type SourceDeps,
 } from "@hobo/cd-core/verification";
 import type { TransportRequest, TransportResponse } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import {
-	camp,
-	context,
-	MapCredentials,
-	MINUTE,
-	T0,
-} from "../../../../cd/core/test/verification/fakes.js";
 import cloudwatch from "../contracts/cloudwatch.pact.json" with {
 	type: "json",
 };
