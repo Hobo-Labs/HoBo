@@ -38,7 +38,9 @@ Each widget reports a `SourceStatus`, defined in
 | `invalid` | The answer was not an observation page. |
 
 When every widget is `unavailable`, the page replaces the grid with the setup
-steps and a Check again button. Otherwise it shows at most one notice, for the
+steps and a Check again button. The page cannot tell a server that is not
+installed from one its published declaration does not grant, so the steps also
+say that an installed server still needs the owner to grant it. Otherwise it shows at most one notice, for the
 worst of `invalid`, `denied` and `stale`. When `claude.use("mcp")` resolves
 `null`, the page asks to be opened in the Claude desktop app.
 

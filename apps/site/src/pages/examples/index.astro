@@ -14,7 +14,7 @@ const browserTrial = { mode: "browser", availability: "available" } satisfies Ex
 
 	<p class="container" data-execution-mode={browserTrial.mode} data-availability={browserTrial.availability}>
 		<strong>{executionEvidenceLabel(browserTrial, Date.now())}</strong> for supported browser trials.
-		A deployment plan describes the proposed destination and configuration. An active deployment starts after the selected host applies it.
+		A deployment plan describes the proposed destination and configuration. An active deployment starts after the selected host applies it.{" "}
 		<a href={`${import.meta.env.BASE_URL}/guide/status/`}>Check provider readiness</a>.
 	</p>
 	<ExamplesGuide />
@@ -240,10 +240,9 @@ const browserTrial = { mode: "browser", availability: "available" } satisfies Ex
 
 	</details>
 	<script>
-		import { bootExamplesConsole, connectBrowserTrials } from "../../lib/examples/controller.ts";
+		import { bootExamplesConsole } from "../../lib/examples/controller.ts";
 		import {guideElement} from "../../lib/examples/guide-element";
 
-		connectBrowserTrials(guideElement<HTMLElement>(document, "[data-browser-trials]"));
 		const panel = guideElement<HTMLDetailsElement>(document,"#console");
 		const startConsole = bootExamplesConsole;
 		function showError(error: Error) {

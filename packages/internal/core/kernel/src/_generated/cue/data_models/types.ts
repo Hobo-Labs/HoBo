@@ -17,6 +17,7 @@ export type NonNegativeInteger = number
 export type PositiveInteger = number
 export type PortKind = ("runtime" | "provider" | "port")
 export type LeaseState = ("pending" | "leased" | "completed" | "released")
+export type ReservedHeaderName = string
 export type StreamerRunStatus = ("completed" | "closed" | "failed")
 /**
  * ADR-0143 provider-neutral routing constraints. Provider capability gaps are
@@ -88,6 +89,7 @@ LeaseState?: LeaseState
 EnqueueRequest?: EnqueueRequest
 QueueMessage?: QueueMessage
 QueueEventRecord?: QueueEventRecord
+ReservedHeaderName?: ReservedHeaderName
 ResourceMutationJournalEntry?: ResourceMutationJournalEntry
 ProviderResourceRecordEnvelope?: ProviderResourceRecordEnvelope
 SqliteOpenRequest?: SqliteOpenRequest

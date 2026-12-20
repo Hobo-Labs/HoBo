@@ -33,7 +33,6 @@ jobs:
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions:
       actions: read
-      checks: write
       contents: read
       packages: read
       pull-requests: read
@@ -54,9 +53,7 @@ jobs:
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
-      reported: ${{ steps.gate.outputs.reported }}
       gates-nothing: ${{ steps.preflight.outputs.gates-nothing }}
-      stack-base: ${{ steps.stack-base.outputs.base }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         id: checkout
@@ -69,14 +66,6 @@ jobs:
           filter: ${{ github.event_name != 'push' && 'blob:none' || '' }}
           submodules: ${{ github.event_name != 'push' && 'recursive' || 'false' }}
           persist-credentials: false
-      - name: Validate a stack top against main
-        id: stack-base
-        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main'
-        run: |
-          set -euo pipefail
-          base="$(git merge-base refs/remotes/origin/main HEAD)"
-          echo "PR_STACK_BASE=$base" >> "$GITHUB_ENV"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Materialize the complete verification range
         if: github.event_name != 'push'
         shell: bash
@@ -87,7 +76,7 @@ jobs:
           GIT_CONFIG_VALUE_0: "!gh auth git-credential"
         run: |
           set -euo pipefail
-          base="${PR_STACK_BASE:-${PR_BASE_SHA:-$MERGE_GROUP_BASE_SHA}}"
+          base="${PR_BASE_SHA:-$MERGE_GROUP_BASE_SHA}"
           trusted="$(git merge-base refs/remotes/origin/main "$base")"
           tools="$(mktemp -d)"
           git archive "$trusted" scripts/ci/{betterleaks-main-scan,resolve-main-test-base,runner-routing}.mts | tar -xC "$tools"
@@ -254,7 +243,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
           tree="$(git rev-parse 'HEAD^{tree}')"
-          base="${PR_STACK_BASE:-$(git rev-parse HEAD^1)}"
+          base="$(git rev-parse HEAD^1)"
           if [ -n "${HOBO_CI_GROUPS:-}" ]; then
             export CI_BASE="$base" HOBO_CI_TREE="$tree"
             PLANNED_LANES="$(node --no-warnings scripts/ci/validation-pool.mts "$RUNNER_TEMP/hobo-lanes")"
@@ -313,43 +302,6 @@ jobs:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
           cache-name: ${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}
-      - name: Report the gate under the required check names
-        id: gate
-        continue-on-error: true
-        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == '' && steps.distribute.outputs.docker-lanes == '' && (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          GATE: "true"
-          REPORT_GATE_JOB: PR impact gate
-        run: &report-gate |
-          set -euo pipefail
-          conclusion=failure
-          [ "$GATE" = true ] && conclusion=success
-          pids=()
-          for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
-            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)" \
-            ${REPORT_GATE_JOB:+"$REPORT_GATE_JOB"}; do
-            (
-              result="$conclusion"
-              summary="Result of PR impact gate."
-              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
-                summary="Result of PR impact gate. Developer verification runs on demand."
-              fi
-              printf '{"name":"%s","head_sha":"%s","status":"completed","conclusion":"%s","output":{"title":"%s","summary":"%s"}}' \
-                "$name" "$HEAD_SHA" "$result" "$name" "$summary" \
-                | curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$GH_TOKEN") -H "Content-Type: application/json" \
-                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
-            ) &
-            pids+=("$!")
-          done
-          reported=true
-          for pid in "${pids[@]}"; do
-            wait "$pid" || reported=false
-          done
-          [ "$reported" = true ]
-          [ "$conclusion" = success ]
-          echo "reported=true" >> "$GITHUB_OUTPUT"
 
   relay-validate-parts:
     needs: [validate]
@@ -553,12 +505,11 @@ jobs:
   required-checks:
     name: PR impact gate
     needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]
-    if: ${{ always() && needs.validate.outputs.gates-nothing != 'true' && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
+    if: ${{ always() && needs.validate.outputs.gates-nothing != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
-      checks: write
       contents: read
     env:
       HOBO_CI_EVIDENCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.result == 'success' && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true' && needs.validate-parts.result == 'success' && (needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') }}
@@ -590,17 +541,14 @@ jobs:
         continue-on-error: true
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_STACK_BASE: ${{ needs.validate.outputs.stack-base }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
           HOBO_CI_DOCKER_LANES: ${{ needs.validate.outputs.docker-lanes }}
         run: *record-tree
       - *publish-tree
       - *publish-checkpoint
-      - name: Report the gate under the required check names
+      - name: Check the validation results
         env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: >-
             ${{ needs.validate-retry.result == 'success' ||
               (needs.validate-direct.result == 'success' &&
@@ -611,4 +559,4 @@ jobs:
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
               needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
-        run: *report-gate
+        run: test "$GATE" = true
