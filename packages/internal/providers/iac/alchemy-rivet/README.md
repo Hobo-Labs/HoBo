@@ -1449,3 +1449,7 @@ Its tests import shared fixtures through package exports
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Bindle catalog in tests
+
+The capability and support-report tests read the Bindle catalog as `CATALOG` from `@hobo/bindles`, a declared dependency.
