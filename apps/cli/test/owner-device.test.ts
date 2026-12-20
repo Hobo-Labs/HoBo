@@ -673,7 +673,7 @@ it.skipIf(!supportsOwnerGuard())(
 				return { action: "accept", content: { BWS_SERVER: "us" } };
 			throw Error("Unexpected authentication request");
 		});
-		async function run(policy?: "remember" | "reuse-only") {
+		async function run(policy?: "remember" | "reuse-only" | "ephemeral") {
 			const mcp = create();
 			try {
 				const calls = vi
@@ -704,6 +704,28 @@ it.skipIf(!supportsOwnerGuard())(
 			}
 		}
 		try {
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: false, rememberStore: true },
+			});
+			await expect(run()).rejects.toMatchObject({
+				code: "HOBO_OWNER_CONSENT_DECLINED",
+			});
+			expect(opens).toBe(0);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			request.mockClear();
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: true, rememberStore: true },
+			});
+			await run("ephemeral");
+			expect(request).toHaveBeenCalledTimes(3);
+			expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
+				"properties.rememberStore",
+			);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			opens = 0;
+			request.mockClear();
 			await run("remember");
 			expect(hasDeviceStore(cwd)).toBe(true);
 			expect(request).toHaveBeenCalledTimes(3);
