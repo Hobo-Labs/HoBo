@@ -3357,7 +3357,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			change.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
 		);
 		assert.ok(
-			change.subsets["packages/internal/providers/iac/alchemy"]?.includes(
+			change.subsets["tools/iac-alchemy-integration"]?.includes(
 				"test/existing-connection.test.ts",
 			),
 		);
