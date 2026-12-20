@@ -76,9 +76,42 @@ importers:
       '@hobo/agent-skills':
         specifier: workspace:*
         version: link:tools/agent-skills
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:packages/internal/core/bindles
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:packages/internal/ci/core
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:packages/internal/providers/ci/gh-actions
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:packages/internal/core/cli-shell
+      '@hobo/commands':
+        specifier: workspace:*
+        version: link:packages/internal/core/commands
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/data-cqrs':
+        specifier: workspace:*
+        version: link:packages/internal/data/cqrs
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:packages/internal/economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:packages/internal/economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:packages/internal/economics/pricing
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:packages/internal/runtime/local
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:packages/internal/testing/conformance
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
@@ -2218,6 +2251,12 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../economics/broker
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../economics/pricing
       '@hobo/runners-github':
         specifier: workspace:*
         version: link:../../providers/runners/github
@@ -2616,9 +2655,6 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
-      '@hobo/control-plane':
-        specifier: workspace:*
-        version: link:../../core/control-plane
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -4038,6 +4074,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4158,6 +4197,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/redaction
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4180,6 +4222,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4432,6 +4477,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4448,6 +4496,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4470,6 +4521,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/redaction
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4523,6 +4577,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4542,6 +4599,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4574,6 +4634,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4590,6 +4653,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4687,6 +4753,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4706,6 +4775,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4827,6 +4899,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4849,6 +4924,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
