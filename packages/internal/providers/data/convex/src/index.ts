@@ -21,6 +21,7 @@ export {
 export {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_MANAGEMENT_API_ORIGIN,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	type ConvexResolverOptions,
 	convexResolverRegistry,
 	createConvexResolvers,
@@ -56,7 +57,7 @@ export {
 	type UnresolvedHostingProduct,
 } from "./delivery-coverage.js";
 export {
-	ConvexCredentialsError,
+	ConvexDeployCredentialsError,
 	ConvexDeployError,
 	type ConvexSpawn,
 	type ConvexSpawnResult,

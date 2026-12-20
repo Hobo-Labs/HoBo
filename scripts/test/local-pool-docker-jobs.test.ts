@@ -3,8 +3,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
-import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
+import {
+	conditionHolds,
+	evaluateExpression,
+	expressionText,
+} from "../ci/attested-jobs.mts";
+import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
+import { dockerRuns, scopeLanes } from "../ci/validation-pool.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const WORKFLOWS = join(ROOT, ".github/workflows");
@@ -31,7 +39,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
-	relayImage?: string | undefined;
+	relayInputs?: RelayInputs | undefined;
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -126,8 +134,219 @@ const laneJob = workflowJobs.find(
 	(job) => job.workflow === LANE_BUCKET_FILE && job.id === "lane",
 );
 assert.ok(laneJob, `${LANE_BUCKET_FILE} runs no lane job`);
-const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
-	const request = relayRequest(lane.needs.docker);
+type RelayInputs = Readonly<Record<string, string>>;
+type Placement = Readonly<{ job: string; request: RelayInputs }>;
+
+const VALIDATION_EVENTS = ["pull_request", "merge_group"];
+const VALIDATION_JOBS = [
+	"validate",
+	"validate-parts",
+	"validate-docker",
+	"validate-direct",
+	"validate-retry",
+];
+const BOX_LABELS = new Set<string>(JOB_MATCHERS.local.labelsAny);
+const fabricText = readFileSync(join(WORKFLOWS, "hobo-ci.yml"), "utf8");
+const parsedJobs = new Map<string, ReturnType<typeof asObject>>();
+
+function fabricJob(workflow: string, id: string) {
+	let jobs = parsedJobs.get(workflow);
+	if (jobs === undefined) {
+		jobs = asObject(workflowDocument(workflow).jobs);
+		parsedJobs.set(workflow, jobs);
+	}
+	return asObject(jobs?.[id]);
+}
+
+function relayInputs(workflow: string, relay: string): RelayInputs {
+	const job = fabricJob(workflow, relay);
+	return Object.fromEntries(
+		Object.entries(asObject(job?.with) ?? {}).map(([key, value]) => [
+			key,
+			asText(value) ?? String(value),
+		]),
+	);
+}
+
+function jobRequest(workflow: string, id: string): RelayInputs {
+	const runsOn = asText(fabricJob(workflow, id)?.["runs-on"]) ?? "";
+	const relay = /^\$\{\{ needs\.(relay-[\w-]+)\.outputs\.runner \}\}$/u.exec(
+		runsOn,
+	)?.[1];
+	if (relay !== undefined && fabricJob(workflow, relay) !== undefined)
+		return relayInputs(workflow, relay);
+	return Object.fromEntries([
+		[/^ubuntu-[\w.-]+$/u.test(runsOn) ? "github" : "runs-on", runsOn],
+	]);
+}
+
+function checkEnv(
+	workflow: string,
+	id: string,
+	docker: readonly string[],
+): NodeJS.ProcessEnv {
+	const check = (asList(fabricJob(workflow, id)?.steps) ?? [])
+		.map((step) => asObject(step))
+		.find((step) => step?.id === "check");
+	const env = asObject(check?.env) ?? {};
+	const lookup = (path: string) => {
+		if (path === "github.job") return id;
+		if (path === "needs.validate.outputs.docker-lanes")
+			return docker.length ? JSON.stringify(docker) : "";
+		return null;
+	};
+	const value = (name: string) => {
+		const source = asText(env[name]);
+		if (source === undefined) return undefined;
+		const expression = /^\$\{\{([\s\S]*)\}\}$/u.exec(source.trim())?.[1];
+		return expression === undefined
+			? source
+			: expressionText(evaluateExpression(expression, lookup));
+	};
+	return {
+		HOBO_CI_DOCKER: value("HOBO_CI_DOCKER"),
+		HOBO_CI_DOCKER_LANES: value("HOBO_CI_DOCKER_LANES"),
+	};
+}
+
+function placements(
+	planned: readonly string[],
+	workflow = fabricText,
+): Map<string, Placement[]> {
+	const docker = dockerRuns(planned);
+	const placed = new Map<string, Placement[]>();
+	for (const job of VALIDATION_JOBS) {
+		const env = checkEnv(workflow, job, docker);
+		if (env.HOBO_CI_DOCKER === "only" && !docker.length) continue;
+		const request = jobRequest(workflow, job);
+		for (const run of scopeLanes(planned, env))
+			placed.set(run, [...(placed.get(run) ?? []), { job, request }]);
+	}
+	return placed;
+}
+
+function boxSafe(request: RelayInputs): boolean {
+	const keys = Object.keys(request);
+	return (
+		keys.length === 1 &&
+		keys[0] === "github" &&
+		request.github !== undefined &&
+		!BOX_LABELS.has(request.github)
+	);
+}
+
+function validationRun(lane: Lane): string | undefined {
+	if (!lane.events.some((event) => VALIDATION_EVENTS.includes(event)))
+		return undefined;
+	return lane.shards === undefined ? lane.id : `${lane.id}:0/${lane.shards}`;
+}
+
+const lanes = loadLanes(join(ROOT, LANE_DIR));
+const dockerValidationRuns = lanes
+	.filter((lane) => lane.needs.docker)
+	.flatMap((lane) => validationRun(lane) ?? []);
+const BROAD_PLAN = [
+	...Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`),
+	"pricing-gate:0/2",
+	"pricing-gate:1/2",
+	"aws-emulator",
+	"cloudflare-workerd",
+	"cloudflare-container",
+	"pr-affected",
+	"pr-gate-validation",
+	"data-live",
+	"pr-offpath",
+	"release-integration:0/1",
+];
+const dockerPlans: readonly (readonly string[])[] = [
+	...dockerValidationRuns.map((run) => [run]),
+	...dockerValidationRuns.map((run) => ["pr-gate-validation", run]),
+	["workspace-tests:0/1", "aws-emulator"],
+	BROAD_PLAN,
+];
+
+function boxAnswerableDockerRuns(workflow = fabricText): string[] {
+	const docker = new Set(dockerValidationRuns);
+	return dockerPlans.flatMap((plan) =>
+		[...placements(plan, workflow)].flatMap(([run, placed]) =>
+			docker.has(run)
+				? placed
+						.filter(({ request }) => !boxSafe(request))
+						.map(
+							({ job, request }) =>
+								`${plan.join(",")} -> ${run} on ${job}: ${JSON.stringify(request)}`,
+						)
+				: [],
+		),
+	);
+}
+
+const verificationText = readFileSync(
+	join(WORKFLOWS, "verification.yml"),
+	"utf8",
+);
+const MAIN_REF = "refs/heads/main";
+
+function verificationSuites(workflow = verificationText): string[] {
+	const on = asObject(workflowDocument(workflow).on);
+	const inputs = asObject(asObject(on?.workflow_dispatch)?.inputs);
+	return (asList(asObject(inputs?.verification)?.options) ?? []).map(
+		(option) => asText(option) ?? "",
+	);
+}
+
+function verificationPlacements(
+	suite: string,
+	workflow = verificationText,
+): Placement[] {
+	const jobs = asObject(workflowDocument(workflow).jobs) ?? {};
+	const context = (path: string) => {
+		if (path === "github.ref") return MAIN_REF;
+		if (path === "inputs.verification") return suite;
+		return null;
+	};
+	return Object.keys(jobs).flatMap((id) => {
+		const runsOn = asText(fabricJob(workflow, id)?.["runs-on"]) ?? "";
+		const relay = /^\$\{\{ needs\.(relay-[\w-]+)\.outputs\.runner \}\}$/u.exec(
+			runsOn,
+		)?.[1];
+		const relayJob =
+			relay === undefined ? undefined : fabricJob(workflow, relay);
+		if (relay === undefined || relayJob === undefined) return [];
+		if (!conditionHolds(asText(relayJob.if), context)) return [];
+		const relayRan = (path: string) =>
+			path === `needs.${relay}.result` ? "success" : context(path);
+		if (!conditionHolds(asText(fabricJob(workflow, id)?.if), relayRan))
+			return [];
+		return [{ job: id, request: relayInputs(workflow, relay) }];
+	});
+}
+
+function suiteNeedsDocker(suite: string): boolean {
+	return lanes.find((lane) => lane.id === suite)?.needs.docker === true;
+}
+
+function boxAnswerableDockerSuites(workflow = verificationText): string[] {
+	return verificationSuites(workflow)
+		.filter(suiteNeedsDocker)
+		.flatMap((suite) => {
+			const placed = verificationPlacements(suite, workflow);
+			if (!placed.length) return [`${suite} runs nowhere`];
+			return placed
+				.filter(({ request }) => !boxSafe(request))
+				.map(
+					({ job, request }) =>
+						`${suite} on ${job}: ${JSON.stringify(request)}`,
+				);
+		});
+}
+
+const laneJobs = lanes.map((lane): WorkflowJob => {
+	const run = validationRun(lane);
+	const placed =
+		run === undefined
+			? verificationPlacements(lane.id)
+			: placements([run]).get(run);
 	return {
 		workflow: "lanes",
 		id: lane.id,
@@ -135,7 +354,11 @@ const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
 		runsOn: laneJob.runsOn,
 		body: `${LANE_DIR}/${lane.id}.sh`,
 		mintsToken: false,
-		relayImage: "github" in request ? request.github : undefined,
+		relayInputs:
+			placed === undefined
+				? undefined
+				: (placed.find(({ request }) => !boxSafe(request)) ?? placed[0])
+						?.request,
 	};
 });
 const allJobs: readonly WorkflowJob[] = [
@@ -170,19 +393,168 @@ describe("local pool and Docker-dependent jobs", () => {
 	});
 
 	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
-		const lanes = new Map(
-			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
-		);
+		const byId = new Map(lanes.map((lane) => [lane.id, lane]));
 		assert.deepEqual(
 			dockerJobs
 				.filter((job) => job.workflow === "lanes")
-				.filter((job) => lanes.get(job.id)?.needs.docker !== true)
+				.filter((job) => byId.get(job.id)?.needs.docker !== true)
 				.map((job) => job.id),
 			[],
 		);
 		assert.match(
 			laneJob.body,
 			/^ {6}- name: Log in to GHCR for image lanes\n {8}if: inputs\.docker\n/mu,
+		);
+	});
+
+	it("gives every validation Docker lane a relay request no box pool registers", () => {
+		assert.ok(dockerValidationRuns.length >= 4, dockerValidationRuns.join());
+		assert.deepEqual(boxAnswerableDockerRuns(), []);
+		for (const plan of dockerPlans)
+			for (const [run, placed] of placements(plan))
+				if (dockerValidationRuns.includes(run))
+					for (const { job, request } of placed)
+						assert.deepEqual(
+							request,
+							{ github: "ubuntu-latest" },
+							`${run} on ${job}`,
+						);
+	});
+
+	it("runs the Docker lanes on validate-docker, or the whole plan on validate-retry", () => {
+		for (const run of ["aws-emulator", "cloudflare-container", "data-live"]) {
+			assert.ok(dockerValidationRuns.includes(run), run);
+			assert.deepEqual(
+				placements(BROAD_PLAN)
+					.get(run)
+					?.map(({ job }) => job),
+				["validate-docker", "validate-retry"],
+				run,
+			);
+		}
+		assert.deepEqual(relayInputs(fabricText, "relay-validate-docker"), {
+			github: "ubuntu-latest",
+		});
+	});
+
+	it("keeps lanes without Docker on the relays that box pools may answer", () => {
+		const placed = placements(["pr-gate-validation"]).get("pr-gate-validation");
+		assert.deepEqual(
+			placed?.map(({ job }) => job),
+			["validate", "validate-parts", "validate-direct", "validate-retry"],
+		);
+		assert.deepEqual(placed?.[0]?.request, {
+			os: "linux",
+			github: "ubuntu-latest",
+		});
+		assert.deepEqual(placed?.[1]?.request, {
+			os: "linux",
+			cpus: "4",
+			github: "ubuntu-latest",
+		});
+		assert.deepEqual(
+			placements(["pr-gate-validation", "data-live"]).get("pr-gate-validation"),
+			placed,
+		);
+	});
+
+	it("reports Docker lanes that a box-answerable relay would take", () => {
+		const scope = /^ {10}HOBO_CI_DOCKER: .+\n/mu;
+		assert.match(fabricText, scope);
+		const unscoped = fabricText.replace(scope, "");
+		const allEverywhere = fabricText.replace(
+			/(^ {10}HOBO_CI_DOCKER: .+)'exclude'/mu,
+			"$1'all'",
+		);
+		const osRelay = fabricText.replace(
+			/(^ {2}relay-validate-docker:\n(?: {4}.+\n)+? {4}with:\n) {6}github: ubuntu-latest\n/mu,
+			"$1      os: linux\n      github: ubuntu-latest\n",
+		);
+		for (const workflow of [unscoped, allEverywhere, osRelay]) {
+			assert.notEqual(workflow, fabricText);
+			assert.notDeepEqual(boxAnswerableDockerRuns(workflow), []);
+		}
+		assert.ok(
+			boxAnswerableDockerRuns(unscoped).some((finding) =>
+				finding.endsWith(
+					' on validate: {"os":"linux","github":"ubuntu-latest"}',
+				),
+			),
+		);
+		assert.ok(
+			boxAnswerableDockerRuns(allEverywhere).some((finding) =>
+				finding.includes(" on validate-direct: "),
+			),
+		);
+	});
+
+	it("runs each manual Docker suite only on a relay no box pool registers", () => {
+		const docker = verificationSuites().filter(suiteNeedsDocker);
+		assert.deepEqual([...docker].sort(), [
+			"ci-deps-image",
+			"ci-runner-image",
+			"dev-cold-loop-gate",
+			"release-oci-live",
+		]);
+		assert.deepEqual(boxAnswerableDockerSuites(), []);
+		for (const suite of docker)
+			assert.deepEqual(
+				verificationPlacements(suite),
+				[{ job: "verify-docker", request: { github: "ubuntu-latest" } }],
+				suite,
+			);
+		assert.deepEqual(relayInputs(verificationText, "relay-verify-docker"), {
+			github: "ubuntu-latest",
+		});
+	});
+
+	it("keeps manual suites without Docker on the os: linux relay", () => {
+		const plain = verificationSuites().filter(
+			(suite) => !suiteNeedsDocker(suite),
+		);
+		assert.ok(
+			plain.includes("scripts-tests") && plain.includes("cli-typecheck"),
+		);
+		for (const suite of plain)
+			assert.deepEqual(
+				verificationPlacements(suite),
+				[{ job: "verify", request: { os: "linux" } }],
+				suite,
+			);
+	});
+
+	it("reports manual Docker suites that a box-answerable relay would take", () => {
+		const relayIf = /^( {2}relay-verify:\n {4}if: ).+\n/mu;
+		const relayDocker = /^ {2}relay-verify-docker:\n(?: {4}.+\n)+\n/mu;
+		const verifyDocker = /\n {2}verify-docker:\n(?: {4}.+\n?)+$/u;
+		assert.match(verificationText, relayIf);
+		assert.match(verificationText, relayDocker);
+		assert.match(verificationText, verifyDocker);
+		const mainWorkflow = verificationText
+			.replace(relayIf, "$1github.ref == 'refs/heads/main'\n")
+			.replace(relayDocker, "")
+			.replace(verifyDocker, "\n");
+		const osRelay = verificationText.replace(
+			/(^ {2}relay-verify-docker:\n(?: {4}.+\n)+? {4}with:\n) {6}github: ubuntu-latest\n/mu,
+			"$1      os: linux\n      github: ubuntu-latest\n",
+		);
+		const unrouted = verificationText.replace(
+			/(^ {2}relay-verify-docker:\n {4}if: .+), "release-oci-live"/mu,
+			"$1",
+		);
+		for (const workflow of [mainWorkflow, osRelay, unrouted]) {
+			assert.notEqual(workflow, verificationText);
+			assert.notDeepEqual(boxAnswerableDockerSuites(workflow), []);
+		}
+		assert.ok(
+			boxAnswerableDockerSuites(mainWorkflow).includes(
+				'release-oci-live on verify: {"os":"linux"}',
+			),
+		);
+		assert.ok(
+			boxAnswerableDockerSuites(unrouted).includes(
+				"release-oci-live runs nowhere",
+			),
 		);
 	});
 
@@ -243,8 +615,8 @@ describe("local pool and Docker-dependent jobs", () => {
 		assert.deepEqual(
 			guarded
 				.filter((job) => {
-					if (job.relayImage !== undefined)
-						return boxLabels.has(job.relayImage);
+					if (job.relayInputs !== undefined)
+						return !boxSafe(job.relayInputs) && job.relayInputs.os !== "linux";
 					const relay = relayOf(job);
 					if (relay === undefined) return true;
 					const request = allJobs.find(
