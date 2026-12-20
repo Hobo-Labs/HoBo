@@ -39,11 +39,15 @@ enum PostgresFleetUsageUnit {
   POSTGRES_FLEET_USAGE_UNIT_OPERATIONS = 1;
   POSTGRES_FLEET_USAGE_UNIT_COMPUTE_HOURS = 2;
   POSTGRES_FLEET_USAGE_UNIT_STORAGE_BYTES = 3;
+  POSTGRES_FLEET_USAGE_UNIT_COMMANDS = 4;
+  POSTGRES_FLEET_USAGE_UNIT_ROWS_READ = 5;
+  POSTGRES_FLEET_USAGE_UNIT_ROWS_WRITTEN = 6;
+  POSTGRES_FLEET_USAGE_UNIT_SIMPLE_OPERATIONS = 7;
+  POSTGRES_FLEET_USAGE_UNIT_ADVANCED_OPERATIONS = 8;
 }
 
 // One backend's counter for one billing period, kept on that backend.
 message PostgresFleetUsage {
-  // YYYY-MM of the UTC calendar month.
   string period = 1;
   PostgresFleetUsageUnit unit = 2;
   uint64 used = 3;

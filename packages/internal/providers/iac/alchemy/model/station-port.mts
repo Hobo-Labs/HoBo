@@ -4,7 +4,10 @@ import {
 	dispatchContext,
 	settlementContext,
 } from "../../../../../engine/model/mailbox.mts";
-import { stationPrice } from "../../../../../engine/model/price-port.mts";
+import {
+	scoreBinding,
+	stationPrice,
+} from "../../../../../engine/model/price-port.mts";
 import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
@@ -247,10 +250,72 @@ export function verifySubmission(decisions: string, targets: string) {
 	ok(callStart > 0 && claimStart > callStart);
 	const context = race.slice(0, claimStart);
 	ok(context.includes("(assert actor_called)"));
-	const priced = [context, stationPrice(), read("StationPrice.smt2")].join(
-		"\n",
+	const expiryPremise = "(<= expires (+ sample age 1))";
+	strictEqual(context.split(expiryPremise).length, 2);
+	const fresh =
+		context.replace(expiryPremise, "true") + read("StationFreshness.smt2");
+	strictEqual(check(fresh), "unsat\nsat\nsat\nsat\nsat");
+	for (const term of [
+		"(= sample actor_probeTime)",
+		"(= age actor_maxAge)",
+		"(= actor_observed now)",
+		"(= actor_until expires)",
+		"(= stamp millis)",
+		"(>= at expires)",
+		"(< at now)",
+		"(<= actor_until actor_cutoff)",
+	]) {
+		ok(fresh.includes(term), term);
+		strictEqual(
+			check(
+				fresh.replace(
+					term,
+					term.startsWith("(>=") || term.startsWith("(< ") ? "false" : "true",
+				),
+			).split("\n")[0],
+			"sat",
+			term,
+		);
+	}
+	console.log(
+		"Actor dispatch establishes the station expiry premise and the accepted stamp lies inside every resource window",
 	);
+	const scores = scoreBinding("actor_", "price_", "actor_called");
+	const priced = [
+		context,
+		stationPrice(),
+		read("StationPrice.smt2").replace("@scoreBinding", scores),
+	].join("\n");
 	strictEqual(check(priced), "unsat" + "\nsat".repeat(4));
+	const priceOnly = priced
+		.replace(scores, "true")
+		.replace("(and ranked price_winnerFeasible", "(and price_winnerFeasible");
+	strictEqual(check(priceOnly), "unsat" + "\nsat".repeat(4));
+	strictEqual(
+		check(priceOnly.replace("(<= selectedRisk rivalRisk)", "true")).split(
+			"\n",
+		)[0],
+		"sat",
+	);
+	for (const field of [
+		"rivalFeasible",
+		"selectedCost",
+		"selectedPeak",
+		"selectedRisk",
+		"rivalCost",
+		"rivalPeak",
+		"rivalRisk",
+		"objective",
+	]) {
+		const start = "(= price_" + field + " ";
+		ok(scores.includes(start));
+		const inverted = scores.replace(start, "(distinct price_" + field + " ");
+		strictEqual(
+			check(priced.replace(scores, inverted)).split("\n")[0],
+			"sat",
+			field,
+		);
+	}
 	for (const [from, to] of [
 		["(assert provedPrice)", ""],
 		["(= actor_revision revision)", "true"],
@@ -259,8 +324,25 @@ export function verifySubmission(decisions: string, targets: string) {
 		["(= stamp millis)", "true"],
 		["(= actor_until expires)", "true"],
 		["(<= 0 selected_eventBill ceilingMicros)", "true"],
+		["(* 10000 price_ceilingMicros)", "(* 9999 price_ceilingMicros)"],
+		["(* 10000000000 price_wire_amount)", "(* 9999999999 price_wire_amount)"],
+		["(> price_selected_weight 0)", "(>= price_selected_weight 0)"],
+		[
+			"(< price_selected_eventBill price_ceilingMicros)",
+			"(<= price_selected_eventBill price_ceilingMicros)",
+		],
 		["(= fundingCost offer_evidenceCash)", "true"],
-		["(<= selectedRisk rivalRisk)", "true"],
+		[
+			"(= price_winnerFeasible (actor_feasible actor_bestRank actor_exact))\n  (= price_rivalFeasible",
+			"(distinct price_winnerFeasible (actor_feasible actor_bestRank actor_exact))\n  (= price_rivalFeasible",
+		],
+		[
+			"(<= price_selectedRisk price_rivalRisk)",
+			"(< price_selectedRisk price_rivalRisk)",
+		],
+		["(* selected_weight selected_eventBill)", "0"],
+		["(* selected_mass selected_fixed)", "0"],
+		["(+ selected_mass selected_weight)", "selected_mass"],
 		[
 			"(not actor_done)) (= actor_lastRow afterJournal)",
 			"true) (= actor_lastRow afterJournal)",

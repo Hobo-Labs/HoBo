@@ -45,8 +45,8 @@ import {
 import { classifyFleetFailure, type PostgresBackend } from "./sql.js";
 import {
 	billingPeriod,
+	createUsageMeter,
 	measureStorageBytes,
-	readUsage,
 	type UsageMeter,
 } from "./usage.js";
 
@@ -477,7 +477,9 @@ export async function reconcileFleet(
 	}
 
 	const writerAt = assignment;
-	const period = billingPeriod(now());
+	const billingInstant = now();
+	const period = billingPeriod(billingInstant);
+	const meter = options.meter ?? createUsageMeter();
 	const copied = new Map<string, FleetReplicationResult>();
 	const observeAll = async (): Promise<Map<string, Observation>> => {
 		const writer = byId(writerAt.active);
@@ -509,12 +511,9 @@ export async function reconcileFleet(
 				let everCopied = false;
 				if (healthy(backend))
 					try {
-						const counters = await readUsage(backend, layout, period.id);
 						usage.push({
 							unit: "operations",
-							used:
-								(counters.find((entry) => entry.unit === "operations")?.used ??
-									0) + (options.meter?.pending(backend.id) ?? 0),
+							used: await meter.readOperations(backend, layout, period.id),
 						});
 						usage.push({
 							unit: "storage-bytes",
@@ -654,7 +653,7 @@ export async function reconcileFleet(
 					.health === Health.REACHABLE,
 		),
 		layout,
-		now(),
+		billingInstant,
 	);
 	const final = await readCurrentAssignment(register);
 	return {
