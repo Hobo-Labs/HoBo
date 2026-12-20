@@ -156,7 +156,12 @@ export class ContractApi implements GithubAppTransport {
 	 */
 	jobs = new Map<
 		number,
-		{ status?: string; labels?: string[]; runner_name?: string }
+		{
+			status?: string;
+			labels?: string[];
+			runner_name?: string;
+			runner_id?: number;
+		}
 	>();
 	dispatches = 0;
 	registrations = 0;
@@ -219,6 +224,7 @@ export class ContractApi implements GithubAppTransport {
 				status: known?.status ?? this.jobStatus,
 				labels: known?.labels ?? [this.jobLabel],
 				runner_name: known?.runner_name ?? null,
+				runner_id: known?.runner_id ?? null,
 			});
 		}
 		if (

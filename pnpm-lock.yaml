@@ -581,6 +581,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/internal/identity/core
+      '@hobo/identity-secret-store-claim':
+        specifier: workspace:*
+        version: link:../../packages/internal/identity/secret-store-claim
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
@@ -2554,6 +2557,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../routing
@@ -4124,6 +4130,9 @@ importers:
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -4303,9 +4312,15 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5327,6 +5342,9 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit
@@ -5864,6 +5882,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

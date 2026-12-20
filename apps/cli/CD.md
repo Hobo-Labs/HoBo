@@ -712,9 +712,37 @@ too if the Camp may roll back.
 Use the normal deploy promote and reconcile commands with that Camp and
 topology. Check the observation status. A blocked observation can accompany
 a successful reconciliation command. The operator file is read on every
-pass. An enrolled agent also needs the same declared Camp and access to the
-Station's Freight ledger and artifact store. The delivery feed alone does
-not transfer the application files.
+pass. Ordinary application agents need the Station's Freight ledger and
+artifact store. For a remote static installation, register the same Station,
+Junction and Yard on each side. Use the `hobo-application` provider with the
+`hobo.application/v1` product and provider-managed connectivity. The SDK
+delivery's projection digest must equal
+`planIdentity([releaseId, memberKey, reconcilerId, files])`, with each
+`{path, digest, size}` entry in the order declared by the Bindle.
+
+On the member, add `enrollment` alongside `delivery` in its private target
+file. Pin the reviewed `targetId`, `releaseId`, `memberKey`, `reconcilerId`,
+static application `spec`, ordered `files` and exact `yardBinding` from the
+Set. Keep the installation root on this machine. Run the enrolled agent for
+that single managed Camp with the registered Yard and a Station that
+authorizes retained file transfers. Include one entry for each approved
+Freight ID, including the rollback version. All entries for a Camp must
+use the same target, Bindle, enrollment identity and installation directory.
+The agent checks the lease and
+the file grants before activation. Its installed status proves local file
+integrity only. Verify the serving origin separately.
+
+To serve a static Bindle through an approved Yard reverse proxy, set
+`HOBO_CD_MACHINE_ORIGIN_PORT` to a decimal port from 1 to 65535 on that
+enrolled member before starting `hobo deploy agent run`. Leave it unset
+to disable serving. The agent listens on `127.0.0.1` until it stops.
+Configure the proxy to use the loopback Host and port, validate the public
+Origin before forwarding, and send only same-origin requests upstream.
+The agent accepts GET and HEAD for `/`, declared public static assets
+and `/healthz`. It sends the retained bytes without compression and the
+active `X-HoBo-Freight`. Health checks verify the entire installation and
+Yard binding. Removing the active grant stops serving that version.
+Verify the public Yard URL and bytes independently after each switch.
 
 A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root
@@ -1275,6 +1303,25 @@ owned by the host user, mode `0600`, without links. Keep
 Station, Junctions and prebuilt deliveries as for `hobo deploy`. Keep
 the source and destination Camp grants in the same file.
 
+For an enrolled static machine, use a full controller assignment. In its
+`selectionJson` include `machine` with the accepted member's `reconcilerId`,
+the approved public key's base64url `keyThumbprint` and the exact public
+HTTPS `origin` without a trailing slash. Keep topology and grants digests
+in the selection. Pin the `hobo.application/v1` product on the Station
+grant. The registered Yard must project the release ID, member key,
+reconciler ID and ordered retained file index into its configuration digest.
+Use mirrored files. The Station never sends installation paths to the member.
+
+The agent claims the Camp after the controller releases it. The Station
+serves only authorized file ranges during the approved operation. A Station
+restart requires a fresh signed claim or renewal. The transfer budget covers
+16,384 range requests and 2.5 GiB per Set and enrolled key, including retries.
+The independent server must return the active Freight ID in the
+`x-hobo-freight` header on `GET /healthz` and serve every declared asset at
+its exact path with identity encoding. The Station checks that header before
+and after comparing file hashes. It validates the Yard Trail only after
+the enrolled installation report and both origin checks agree.
+
 As the local host owner, derive the assignment fields from a retained release
 and its member. For example, to inspect the `web` member for a production Camp,
 run the following command against the same tenant and CD store as the host.
@@ -1474,6 +1521,21 @@ hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11a
 ```
 
 ### Staged web revision
+
+To enroll a [staged Vercel source](data-models/fixtures/cd_production_inputs/valid/inputs.json),
+add a candidate with `kind` set to `vercel` in `release-inputs.json`. Set
+`source` to a unique name, `domain` to the project's sole verified production
+domain and `previousDeploymentId` to its current deployment ID or `none` for
+an empty target. Use a read-only `owner://HOBO_CD_SOURCE_*` credential for
+inspection. Keep the promotion credential separate.
+
+Set `releaseJson` to a release with one portable, universal `staged` member.
+Its `revision` pins `provider` to `vercel`, `account` to the team ID, `project`
+to the project ID and `id` to the upstream production deployment ID.
+Inspection and adoption both check the live route and staged deployment.
+Adoption records the provider identity and evidence without copying files
+or moving traffic. Use the recorded member evidence for `sourceEvidence`
+in the reviewed destination.
 
 The `web-stage` connection exposes a deployment already staged for the
 selected Vercel project. Check the account and project before switching

@@ -39,7 +39,7 @@
 (check-sat)
 (push)
 (assert (not (and
- (= @rates duplicate) (= @offers duplicate) (= @usage duplicate)
+ (= (or bad @rates) duplicate) (= @offers duplicate) (= @usage duplicate)
  (= @currencies different)
  (= duplicate (< sizeAfter (+ length 1)))
  (= different (> currenciesAfter 1))

@@ -54,6 +54,7 @@ import {
 	type DomainOutbox,
 	DomainPersistenceError,
 	type DomainScheduleStore,
+	deliverKeepingStaged,
 	initSqliteDomainDurableTables,
 	type PersistedScheduleRecord,
 	type SqliteWorkflowHost,
@@ -499,9 +500,9 @@ export function createSqliteDomainPlatform(
 						while (pendingDeliveries.length > 0) {
 							const next = pendingDeliveries.shift();
 							if (next === undefined) break;
-							yield* next.deliver(next.delivery).pipe(
-								Effect.tap(() =>
-									next.outboxId !== undefined
+							yield* deliverKeepingStaged(next.deliver, next.delivery).pipe(
+								Effect.flatMap((delivered) =>
+									delivered && next.outboxId !== undefined
 										? outbox.dropStaged(modelName, [next.outboxId])
 										: Effect.void,
 								),

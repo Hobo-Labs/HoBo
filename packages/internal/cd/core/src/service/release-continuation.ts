@@ -8,6 +8,10 @@ import type {
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import { isConflict, leaseRunner } from "../fanout/journal.js";
+import type {
+	ReleaseContentGrant,
+	ReleaseContentRequest,
+} from "../feed/release-content.js";
 import { refuse } from "../freight/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
 import {
@@ -32,6 +36,11 @@ type Follow = Readonly<{
 		authority: Digest,
 		signal: AbortSignal,
 	): Promise<PrincipalRef | undefined>;
+	content?(
+		command: ReleaseActionIntent,
+		scope: ReleaseContentRequest,
+		ctx: CdContext,
+	): Promise<ReleaseContentGrant | undefined>;
 	ports: Pick<
 		ReleaseActionPorts,
 		"current" | "authorize" | "controller" | "role"
@@ -96,6 +105,7 @@ export function createReleaseContinuation({
 	store,
 	holderId,
 	restore,
+	content,
 	ports,
 }: Follow) {
 	const stream = followStream(tenant, app);
@@ -315,6 +325,7 @@ export function createReleaseContinuation({
 		if (!isText(d.requestRef) || !parseDigest(d.requestRef)) return false;
 		const key = `cd-release-command-${d.requestRef}`;
 		let claimed = false;
+		let accepted = false;
 		for await (const event of store.read(key)) {
 			if (event.tenant !== tenant || event.streamId !== key || event.v !== 1)
 				return false;
@@ -329,9 +340,125 @@ export function createReleaseContinuation({
 				claimed = true;
 				continue;
 			}
-			return claimed && !!acceptedReceipt(event, d, app);
+			if (!claimed || accepted || !acceptedReceipt(event, d, app)) return false;
+			accepted = true;
 		}
-		return false;
+		return accepted;
+	}
+	async function revalidate(d: JsonObject, service: CdContext) {
+		const authority = isText(d.authority) && parseDigest(d.authority);
+		const operationId = isText(d.operationId) && parseDigest(d.operationId);
+		const requestDigest =
+			isText(d.requestDigest) && parseDigest(d.requestDigest);
+		const request = parseReleaseActionRequest(d.request ?? null);
+		if (
+			!authority ||
+			!operationId ||
+			!requestDigest ||
+			!request ||
+			request.app !== app ||
+			(request.verb !== "execute" && request.verb !== "recover")
+		)
+			throw new Error("Invalid release observation");
+		const signal = AbortSignal.any([
+			...(service.signal ? [service.signal] : []),
+			AbortSignal.timeout(90000),
+		]);
+		const principal = await restore(authority, signal).catch(() => undefined);
+		if (signal.aborted) return;
+		if (
+			principal?.kind !== "user" ||
+			principal.delegatedBy ||
+			digestOf(principal) !== d.actor
+		)
+			return "REVOKED" as const;
+		const ctx = { ...service, principal, signal };
+		const role = await ports
+			.role(principal, request, ctx)
+			.catch(() => undefined);
+		if (
+			role !== (request.verb === "execute" ? "executor" : "incident-operator")
+		)
+			return "REVOKED" as const;
+		const subject = await ports.current(request, ctx).catch(() => undefined);
+		if (signal.aborted) return;
+		if (
+			subject?.state !== "ready" ||
+			subject.tenant !== tenant ||
+			subject.app !== app ||
+			subject.subjectId !== request.subjectId ||
+			subject.planDigest !== request.params.planDigest ||
+			compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0 ||
+			digestOf(subject) !== d.subject
+		)
+			return "STALE_PLAN" as const;
+		const decision = await ports
+			.authorize(request, subject, ctx)
+			.catch(() => undefined);
+		if (signal.aborted) return;
+		if (!decision?.allowed || decision.reason !== "AUTHORIZED")
+			return "REVOKED" as const;
+		if (compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0)
+			return "STALE_PLAN" as const;
+		return { command: { request, subject, operationId, requestDigest }, ctx };
+	}
+	async function authorizeContent(
+		scope: ReleaseContentRequest,
+		service: CdContext,
+	) {
+		if (
+			!content ||
+			service.signal?.aborted ||
+			service.tenant !== tenant ||
+			scope.tenant !== tenant ||
+			service.principal.kind !== "agent" ||
+			service.principal.delegatedBy ||
+			!scope.reconcilerId ||
+			service.principal.id !== scope.reconcilerId ||
+			!scope.keyThumbprint
+		)
+			return;
+		try {
+			const selection = Object.freeze({ ...scope });
+			const last = await head();
+			if (last?.type !== scheduled || !isJsonObject(last.data)) return;
+			const d = last.data;
+			if (
+				!d.admission ||
+				!isJsonObject(d.request) ||
+				d.request.subjectId !== selection.releaseId ||
+				!(await decided(d))
+			)
+				return;
+			const live = await revalidate(d, service);
+			if (!live || live === "REVOKED" || live === "STALE_PLAN") return;
+			const { command, ctx } = live;
+			const { subject } = command;
+			if (
+				subject.planDigest !== d.planDigest ||
+				subject.generation !== d.generation ||
+				subject.expiresAt !== d.expiresAt ||
+				(await head())?.seq !== last.seq ||
+				ctx.signal.aborted
+			)
+				return;
+			const grant = await content(command, selection, ctx);
+			if (
+				grant?.planDigest !== subject.planDigest ||
+				!grant.decision.allowed ||
+				grant.decision.reason !== "AUTHORIZED" ||
+				!Number.isSafeInteger(grant.expiresAt) ||
+				compareInstants(instant(grant.expiresAt), instant(subject.expiresAt)) >
+					0 ||
+				(await head())?.seq !== last.seq ||
+				ctx.signal.aborted ||
+				compareInstants(instant(grant.expiresAt), instant(ctx.now())) <= 0
+			)
+				return;
+			return grant;
+		} catch {
+			return;
+		}
 	}
 	async function tick(service: CdContext) {
 		if (service.tenant !== tenant || service.signal?.aborted) return;
@@ -352,60 +479,13 @@ export function createReleaseContinuation({
 		await lease(stream, async () => {
 			if ((await head())?.seq !== last.seq) return;
 
-			const authority = isText(d.authority) && parseDigest(d.authority);
-			const operationId = isText(d.operationId) && parseDigest(d.operationId);
-			const requestDigest =
-				isText(d.requestDigest) && parseDigest(d.requestDigest);
-			const request = parseReleaseActionRequest(d.request ?? null);
-			if (
-				!authority ||
-				!operationId ||
-				!requestDigest ||
-				!request ||
-				request.app !== app ||
-				(request.verb !== "execute" && request.verb !== "recover")
-			)
-				throw new Error("Invalid release observation");
-			const signal = AbortSignal.any([
-				...(service.signal ? [service.signal] : []),
-				AbortSignal.timeout(90000),
-			]);
-			const principal = await restore(authority, signal).catch(() => undefined);
-			if (signal.aborted) return;
-			if (
-				principal?.kind !== "user" ||
-				principal.delegatedBy ||
-				digestOf(principal) !== d.actor
-			)
-				return stop(last.seq, d, service.principal, "REVOKED");
-			const ctx = { ...service, principal, signal };
-			const role = await ports
-				.role(principal, request, ctx)
-				.catch(() => undefined);
-			if (
-				role !== (request.verb === "execute" ? "executor" : "incident-operator")
-			)
-				return stop(last.seq, d, service.principal, "REVOKED");
-			const subject = await ports.current(request, ctx).catch(() => undefined);
-			if (signal.aborted) return;
-			if (
-				subject?.state !== "ready" ||
-				subject.tenant !== tenant ||
-				subject.app !== app ||
-				subject.subjectId !== request.subjectId ||
-				subject.planDigest !== request.params.planDigest ||
-				compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0 ||
-				digestOf(subject) !== d.subject
-			)
-				return stop(last.seq, d, service.principal, "STALE_PLAN");
-			const decision = await ports
-				.authorize(request, subject, ctx)
-				.catch(() => undefined);
-			if (signal.aborted) return;
-			if (!decision?.allowed || decision.reason !== "AUTHORIZED")
-				return stop(last.seq, d, service.principal, "REVOKED");
-			if (compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0)
-				return stop(last.seq, d, service.principal, "STALE_PLAN");
+			const live = await revalidate(d, service);
+			if (!live) return;
+			if (live === "REVOKED" || live === "STALE_PLAN")
+				return stop(last.seq, d, service.principal, live);
+			const { command, ctx } = live;
+			const { signal } = ctx;
+			const { subject } = command;
 			if (
 				!(await append(
 					last.seq,
@@ -421,7 +501,7 @@ export function createReleaseContinuation({
 			)
 				return stop(last.seq + 1, d, service.principal, "STALE_PLAN");
 			const result = await ports.controller
-				.dispatch({ request, subject, operationId, requestDigest }, ctx)
+				.dispatch(command, ctx)
 				.catch(() => undefined);
 			if (result?.ok && result.pending) {
 				await append(last.seq + 1, service.principal, scheduled, d);
@@ -439,5 +519,5 @@ export function createReleaseContinuation({
 			await stop(last.seq + 1, d, service.principal, reason);
 		});
 	}
-	return { record, submit, tick };
+	return { record, submit, tick, authorizeContent };
 }
