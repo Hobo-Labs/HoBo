@@ -41,6 +41,27 @@ function digest(parts: readonly string[]) {
 
 export { yardArtifact };
 
+export function yardConfigurationDigest(
+	yard: YardRoute["yard"],
+	binding: YardRoute["yard"]["bindings"][number],
+	projectionDigest: string | undefined,
+	options?: {
+		evidence: Awaited<ReturnType<typeof selectYardDelivery>>["evidence"];
+		traffic: ReturnType<typeof yardTrafficPin> | undefined;
+		resource: string | undefined;
+	},
+) {
+	const configuration = canonicalJson(
+		cloneAsJson({
+			...yardToContract(yard),
+			bindings: [binding],
+			...options,
+			projectionDigest,
+		}),
+	);
+	return sha256Digest(Buffer.from(configuration));
+}
+
 type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 	Readonly<{
 		route: YardRoute;
@@ -115,15 +136,15 @@ export async function resolveYardBinding(
 	});
 	if (delivery.projectionDigest && !parseDigest(projectionDigest ?? ""))
 		throw new Error("Invalid Yard projection digest.");
-	const configuration = canonicalJson(
-		cloneAsJson({
-			...yardToContract(yard),
-			bindings: [binding],
+	const configurationDigest = yardConfigurationDigest(
+		yard,
+		binding,
+		projectionDigest,
+		{
 			evidence,
 			traffic,
 			resource: app.resource,
-			projectionDigest,
-		}),
+		},
 	);
 	return {
 		delivery,
@@ -137,7 +158,7 @@ export async function resolveYardBinding(
 			provider: yard.providerId,
 			productId: delivery.productId,
 			binding: yardBindingRowKey(binding),
-			configurationDigest: sha256Digest(Buffer.from(configuration)),
+			configurationDigest,
 			service: app.spec.bindle,
 			...(app.resource && { resource: app.resource }),
 			...(traffic && { traffic }),

@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { parseComparisonRequest } from "@hobo/economics-calculator";
 import { compile } from "../dist/compile.js";
 import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
@@ -282,10 +283,15 @@ if (paths[0] === "--trace") {
 			() => verify(tied, { ...repeated, plan: later, frontier: [later] }),
 			{ name: "AssertionError" },
 		);
+		const reordered = result.plan.choices.map(({ slot, digit }) => ({
+			digit,
+			slot,
+		}));
+		verify(input, { ...result, plan: { ...result.plan, choices: reordered } });
 		const padded = structuredClone(result);
 		padded.plan.expectedMicros = `0${padded.plan.expectedMicros}`;
-		const matching = padded.frontier.find(
-			(f) => JSON.stringify(f.choices) === JSON.stringify(padded.plan.choices),
+		const matching = padded.frontier.find((f) =>
+			isDeepStrictEqual(f.choices, padded.plan.choices),
 		);
 		ok(matching);
 		matching.expectedMicros = padded.plan.expectedMicros;
