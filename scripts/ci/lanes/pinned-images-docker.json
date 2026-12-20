@@ -1,0 +1,31 @@
+{
+  "id": "pinned-images-docker",
+  "name": "Pinned container images (Testcontainers)",
+  "from": "scripts/ci/lanes/pinned-images-docker.sh",
+  "events": [
+    "pull_request",
+    "merge_group"
+  ],
+  "paths": [
+    "packages/internal/providers/ci/gh-actions/contracts/pinned-container-images.*",
+    "packages/internal/providers/ci/gh-actions/contracts/compose.pact.yml",
+    "packages/internal/providers/ci/gh-actions/test/pinned-postgres-testcontainers.test.ts",
+    "packages/internal/providers/ci/gh-actions/test/fixtures/start-container.ts",
+    "packages/internal/providers/ci/gh-actions/package.json",
+    "pnpm-lock.yaml",
+    "scripts/ci/lanes/pinned-images-docker.sh",
+    "scripts/ci/lanes/pinned-images-docker.json"
+  ],
+  "turbo": true,
+  "seconds": 40,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": true,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 20,
+  "notes": "Pulls each digest-pinned catalog image from Docker Hub through Testcontainers and connects to the pinned Postgres, so the pin is checked for the runner's architecture. HOBO_DOCKER_LANE=1 enables the suite, which fails without a Docker engine. New lane, no replaced job: seconds is estimated from the suite's 13.5 s Testcontainers start in merge-group run 50572609213 (job 156048141294) plus the package build closure."
+}
