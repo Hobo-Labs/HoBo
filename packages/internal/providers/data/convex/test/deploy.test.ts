@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	ConvexCredentialsError,
+	ConvexDeployCredentialsError,
 	ConvexDeployError,
 	type ConvexSpawn,
 	deployConvexApp,
@@ -31,9 +31,9 @@ describe("describeConvexTarget", () => {
 
 describe("deployConvexApp", () => {
 	it("fails closed without deploy key or self-host pair", async () => {
-		await expect(deployConvexApp({ root: "/tmp/app" })).rejects.toBeInstanceOf(
-			ConvexCredentialsError,
-		);
+		const failure = deployConvexApp({ root: "/tmp/app" });
+		await expect(failure).rejects.toBeInstanceOf(ConvexDeployCredentialsError);
+		await expect(failure).rejects.toThrow("owner://CONVEX_DEPLOY_KEY");
 	});
 
 	it("mock lane returns deterministic URL without spawn", async () => {

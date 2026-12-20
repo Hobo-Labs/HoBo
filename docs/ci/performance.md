@@ -191,6 +191,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   (`HOBO_PNPM_INSTALL_TIMEOUT_S`, default 180 s) is a stall bound: pnpm's progress counters restart it, so
   an install that keeps downloading is never killed and restarted, and one that stops changing them for
   that long is killed and retried once with `--prefer-offline` against the store it already filled.
+  After a full (unfiltered) install the wrapper also fails when `pnpm-lock.yaml` differs from the
+  `node_modules/.pnpm/lock.yaml` pnpm wrote: pnpm accepts an out-of-order lockfile, but the `hobo-mcp`
+  source launcher reads any difference as an uninstalled workspace and reinstalls on every start. Fix it
+  with `pnpm install --lockfile-only --offline`.
 - **Production release budgets.** The CLI image leg has 30 minutes for its SDK
   prerequisite, image contract and artifact handoff; other image legs keep 20.
   The Pages candidate publishing job has 30 minutes including setup; the stable

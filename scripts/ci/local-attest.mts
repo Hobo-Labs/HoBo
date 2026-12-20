@@ -34,6 +34,7 @@ import {
 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { argvOperand } from "../lib/argv-operand.mts";
 import {
 	ATTESTATION_BRANCH,
 	ATTESTATION_EVENTS,
@@ -2378,11 +2379,15 @@ export async function signoffLocalRun(input: {
 				githubEnv: environment,
 			});
 		publicationAttempted = true;
-		execFileSync("gh", ["signoff", "create", "--commit", head, ...contexts], {
-			cwd: witness.cwd,
-			env: environment,
-			stdio: "inherit",
-		});
+		execFileSync(
+			"gh",
+			["signoff", "create", "--commit", argvOperand(head), ...contexts],
+			{
+				cwd: witness.cwd,
+				env: environment,
+				stdio: "inherit",
+			},
+		);
 		if (mergeGroup) {
 			try {
 				witness.verify();

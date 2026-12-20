@@ -155,6 +155,18 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 (10 minutes, as it may build first), stops the relay and fails the command.
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
+The relay and the worker start from the box's accounts and connections when it
+names them: **`HOBO_CI_CONFIG`** (a file) or **`HOBO_CI_CONFIG_JSON`** (inline;
+`ci serve` writes it to `<HOBO_HOME>/ci/serve/config.json`), never both.
+Without either, `ci serve` seeds an empty configuration there. The relay seeds
+its journal from it on first start and keeps its persisted configuration after
+that; the worker applies it to its own journal at every start. The
+configuration holds no credential: `ci serve` parses it as the `Configuration`
+record of `@hobo/ci-core` (`ci.cue` `#Configuration`, closed), and a field that
+record does not declare, such as `token` or `privateKey`, stops startup with
+the field's name and never its value. Every credential still comes from the
+owner's secret store.
+
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
@@ -746,7 +758,7 @@ hobo claim finalize secret-store
 |---|---|
 | `--auth-md <origin>` | A store that may publish auth.md; probed for anonymous agent registration (repeatable) |
 | `--fleet-host <origin>` | A fresh Infisical the Yard placed on a compute fleet host; HoBo bootstraps it |
-| `--owner-email <address>` | The admin user a self-hosted store's claim hands over |
+| `--owner-email <address>` | Who claims the store: the admin user a self-hosted store's claim hands over, or the human an auth.md store binds its agent to |
 | `--team`, `--vercel-team-slug`, `--vercel-project-id` | The Vercel team and project the relay's identity trusts (OIDC issuer, subject and pinned `owner_id`/`project_id`) |
 | `--allow-designed` | Route to a store whose relay binding is designed only (the Cloudflare Worker, an auth.md store; for the hosted relay the Worker is an experiment, not its store) |
 

@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { workspaceInstalled } from "@hobo/mcp/source-workspace";
 import { repoRoot } from "@hobo/repo-root";
-
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -62,6 +62,10 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 			.parse(
 				JSON.parse(readFileSync(path.join(root, ".cursor/mcp.json"), "utf8")),
 			);
+		expect(
+			workspaceInstalled(root),
+			"node_modules/.pnpm/lock.yaml differs from pnpm-lock.yaml, so the launcher would run pnpm install in this shared checkout; run pnpm install --lockfile-only --offline and commit pnpm-lock.yaml",
+		).toBe(true);
 		const stateDir = mkdtempSync(path.join(tmpdir(), "hobo-mcp-registration-"));
 		const checkout = path.join(stateDir, "checkout");
 		const launchDirectory = path.join(checkout, "launch-from");
