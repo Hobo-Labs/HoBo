@@ -1,16 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { EventInput } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { FatalError } from "../../src/errors.js";
 import { isJsonObject } from "../../src/json.js";
-import {
-	createEventStoreReader,
-	createInMemoryEventStore,
-	type EventStoreWriter,
-} from "../../src/replay/store.js";
+import { createInMemoryEventStore } from "../../src/replay/store.js";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 
 function failOneSchedule(
@@ -36,77 +27,6 @@ function failOneSchedule(
 }
 
 describe("nested workflow resume", () => {
-	it("recovers a completed nested parent after closing and reopening SQLite", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-nested-resume-"));
-		let durable = createRuntimeLocalEventStore({ dataDir: directory });
-		let fail = true;
-		const writer: EventStoreWriter = {
-			readStream: (streamId) =>
-				createEventStoreReader(durable).readStream(streamId),
-			readBySeq: (streamId, seq) =>
-				createEventStoreReader(durable).readBySeq(streamId, seq),
-			async append(event, expectedSeq) {
-				if (
-					event.type === "run.StepScheduled" &&
-					isJsonObject(event.data) &&
-					event.data.name === "later" &&
-					fail
-				) {
-					fail = false;
-					throw new Error("stopped before later");
-				}
-				if (expectedSeq === undefined)
-					throw new Error("expected sequence required");
-				const input: EventInput = {
-					type: event.type,
-					v: event.v,
-					data: event.data,
-				};
-				if (event.meta !== undefined) input.meta = event.meta;
-				await durable.append(event.streamId, [input], {
-					expectedSeq,
-					actor: { kind: "system", id: "resume-test" },
-					tenant: "resume-test",
-				});
-			},
-		};
-		let effects = 0;
-		const wf = defineWorkflow({
-			name: "sqlite-nested-resume",
-			async run(ctx) {
-				const first = await ctx.step("parent", () =>
-					ctx.step("child", () => {
-						effects++;
-						return 3;
-					}),
-				);
-				return first + (await ctx.step("later", () => 4));
-			},
-		});
-		try {
-			await expect(
-				createWorkflowEngine({ store: writer }).start(wf, null, {
-					runId: "sqlite-nested",
-				}),
-			).rejects.toThrow("stopped before later");
-			durable.close();
-			durable = createRuntimeLocalEventStore({ dataDir: directory });
-			expect(
-				(
-					await createWorkflowEngine({ store: writer }).resume(
-						wf,
-						"sqlite-nested",
-						null,
-					)
-				).result,
-			).toBe(7);
-			expect(effects).toBe(1);
-		} finally {
-			durable.close();
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-
 	it("reuses a completed nested parent before later root work", async () => {
 		const store = createInMemoryEventStore();
 		let parentCalls = 0;

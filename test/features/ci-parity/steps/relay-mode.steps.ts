@@ -2,21 +2,16 @@ import assert from "node:assert/strict";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { create } from "@bufbuild/protobuf";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import {
-	RelayJobAnswerSchema,
-	type RelayJobMessage,
-} from "../../../../packages/internal/ci/core/src/index.js";
+import { RelayJobAnswerSchema, type RelayJobMessage } from "@hobo/ci-core";
 import {
 	createRelayAnswerer,
+	createRelayTurn,
 	RELAY_CONFIG_PATH,
 	type RelayAnswerer,
 	type RelayTurn,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/relay-answer/index.js";
-import {
-	createRelayTurn,
 	type RelayTurnPeer,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/relay-turn.js";
-import { testJitConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-protocol/port.js";
+	testJitConfig,
+} from "@hobo/ci-gh-actions";
 import {
 	GithubSimulator,
 	SimulatedRunnerService,

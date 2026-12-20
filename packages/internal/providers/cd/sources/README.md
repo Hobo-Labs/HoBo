@@ -14,3 +14,8 @@ CloudWatch metric dimensions are read from entries, so a dimension named `__prot
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+The suites take their source and verification doubles from
+`@hobo/cd-core/testing/sources` and `@hobo/cd-core/testing/verification`, and
+the JSON helpers from `@hobo/cd-core/sources`, all through the declared
+dependency, never through a relative path into another package.

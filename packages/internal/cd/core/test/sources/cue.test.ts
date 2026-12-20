@@ -24,7 +24,7 @@ import {
 	parseFreightSource,
 } from "../../src/sources/index.js";
 import { isRecord } from "../../src/sources/json.js";
-import { OCI_FIXTURES } from "./oci-fixtures.js";
+import { OCI_FIXTURES } from "../../src/testing/sources/oci-fixtures.js";
 import {
 	asLedger,
 	clock,
@@ -36,7 +36,7 @@ import {
 	MemoryEventStore,
 	StaticCredentials,
 	TENANT,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = resolve(here, "../../data-models/sources.cue");

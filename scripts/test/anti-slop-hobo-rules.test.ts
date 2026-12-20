@@ -11,11 +11,13 @@ const root = resolve(import.meta.dirname, "../..");
 const fixtures = "scripts/test/fixtures/anti-slop-hobo";
 const RULES = [
 	"anti-slop-hobo/no-direct-deployment-record-read",
+	"anti-slop-hobo/no-lifo-global-restore",
 	"anti-slop-hobo/no-recency-correlated-result",
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
 	"anti-slop-hobo/no-unstripped-header-forward",
 ];
+const PROVIDER_TEST_RULE = "anti-slop-hobo/no-provider-double-without-pact";
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
 let scratch = "";
@@ -51,7 +53,9 @@ describe("anti-slop-hobo rules", () => {
 						specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
 					},
 				],
-				rules: Object.fromEntries(RULES.map((rule) => [rule, "error"])),
+				rules: Object.fromEntries(
+					[...RULES, PROVIDER_TEST_RULE].map((rule) => [rule, "error"]),
+				),
 			}),
 		);
 	});
@@ -73,6 +77,19 @@ describe("anti-slop-hobo rules", () => {
 
 	it("accepts bounded caches, registries, deadlines, isFresh itself and lookups bound to the dispatched id", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
+	});
+
+	it("rejects every shape of writing a saved value back into process-global state", () => {
+		assert.deepEqual(
+			findings("lifo-restore-rejected.ts"),
+			["15", "25", "33", "41", "48", "5", "55", "56", "62"].map(
+				(line) => `${line} no-lifo-global-restore`,
+			),
+		);
+	});
+
+	it("accepts scoped overlays, chained delegation, defaults and shadowed names", () => {
+		assert.deepEqual(findings("lifo-restore-accepted.ts"), []);
 	});
 
 	it("rejects caller headers forwarded without the reserved-header boundary", () => {
@@ -127,8 +144,34 @@ describe("anti-slop-hobo rules", () => {
 		);
 		assert.ok(production, "no override covers packages/**/src/**");
 		const enabled = new Map(Object.entries(production.rules ?? {}));
-		for (const rule of RULES.filter((name) => !name.endsWith("-read")))
+		for (const rule of RULES.filter(
+			(name) =>
+				!name.endsWith("-read") &&
+				name !== "anti-slop-hobo/no-lifo-global-restore",
+		))
 			assert.equal(enabled.get(rule), "error");
+	});
+
+	it("enables the LIFO-restore rule for runtime and test-support code, not test files", () => {
+		const rule = "anti-slop-hobo/no-lifo-global-restore";
+		const overrides = oxlintConfig.overrides ?? [];
+		const enabling = overrides.findIndex(
+			(override) =>
+				override.rules?.[rule] === "error" &&
+				["packages/**", "apps/**", "tools/**", "scripts/**", "test/**"].every(
+					(glob) => override.files.includes(glob),
+				),
+		);
+		assert.notEqual(enabling, -1, `no override enables ${rule}`);
+		const disabling = overrides.findIndex(
+			(override) =>
+				override.rules?.[rule] === "off" &&
+				override.files.includes("**/*.test.ts"),
+		);
+		assert.ok(
+			disabling > enabling,
+			`test files must turn ${rule} off afterwards`,
+		);
 	});
 
 	it("enables the deployment-record rule for the CLI sources that host the views", () => {
@@ -138,5 +181,85 @@ describe("anti-slop-hobo rules", () => {
 				"error",
 		);
 		assert.deepEqual(cli?.files, ["apps/cli/src/**"]);
+	});
+
+	it("rejects every hand-made fetch or transport double in a file that replays no pact", () => {
+		assert.deepEqual(
+			findings("provider-double-rejected.ts"),
+			["4", "5", "7", "13", "14", "16", "17"]
+				.map((line) => `${line} no-provider-double-without-pact`)
+				.sort(),
+		);
+	});
+
+	it("accepts doubles beside a pact replay or pact helper, refusing guards and Worker handlers", () => {
+		assert.deepEqual(findings("provider-double-accepted.ts"), []);
+		assert.deepEqual(findings("provider-double-refusing.ts"), []);
+		assert.deepEqual(findings("provider-double-helper.ts"), []);
+	});
+
+	it("accepts files that drive the real producer and doubles handed over as Worker service bindings", () => {
+		assert.deepEqual(findings("provider-double-delegating.ts"), []);
+		assert.deepEqual(findings("provider-double-binding.ts"), []);
+		assert.deepEqual(findings("provider-double-producer.ts"), []);
+	});
+
+	it("accepts doubles that forward to a live provider through its SDK client", () => {
+		assert.deepEqual(findings("provider-double-sdk-client.ts"), []);
+	});
+
+	it("still rejects scripted doubles that only call the SDK's functions", () => {
+		assert.deepEqual(findings("provider-double-sdk-scripted.ts"), [
+			"4 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+		]);
+	});
+
+	it("still rejects doubles that delegate to a local double or are never bound as a service", () => {
+		assert.deepEqual(findings("provider-double-unbound.ts"), [
+			"11 no-provider-double-without-pact",
+			"15 no-provider-double-without-pact",
+			"4 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+		]);
+	});
+
+	it("accepts doubles that forward each request to a real HTTP client", () => {
+		assert.deepEqual(findings("provider-double-forwarding.ts"), []);
+	});
+
+	it("still rejects doubles whose fetch is a local function or a parameter", () => {
+		assert.deepEqual(findings("provider-double-shadowed.ts"), [
+			"11 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+			"9 no-provider-double-without-pact",
+		]);
+	});
+
+	it("accepts doubles that call a handler the real producer built or one their caller passes in", () => {
+		assert.deepEqual(findings("provider-double-built.ts"), []);
+		assert.deepEqual(findings("provider-double-decorator.ts"), []);
+	});
+
+	it("rejects doubles returned from a function typed as fetch or HttpTransport", () => {
+		assert.deepEqual(findings("provider-double-returned.ts"), [
+			"10 no-provider-double-without-pact",
+			"13 no-provider-double-without-pact",
+			"8 no-provider-double-without-pact",
+		]);
+	});
+
+	it("enables the pact rule for every provider test and test helper in the repository config", () => {
+		const providerTests = oxlintConfig.overrides?.find(
+			(override) =>
+				override.files.includes(
+					"packages/internal/providers/**/test/**/*.test.*",
+				) &&
+				override.files.includes(
+					"packages/internal/providers/**/test/**/support/**",
+				),
+		);
+		assert.ok(providerTests, "no override covers provider tests");
+		assert.equal(providerTests.rules?.[PROVIDER_TEST_RULE], "error");
 	});
 });

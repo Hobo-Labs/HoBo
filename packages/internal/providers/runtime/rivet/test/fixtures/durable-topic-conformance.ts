@@ -7,15 +7,8 @@ import {
 import {
 	createRivetDurableTopicClient,
 	type RivetDurableTopicClient,
-	type RivetDurableTopicClientOptions,
 } from "../../src/durable-topic-client.js";
-
-export interface RivetMessagingConformanceHost {
-	open(
-		tenant: "tenant-a" | "tenant-b",
-	): Promise<RivetDurableTopicClientOptions>;
-	readonly controls: Omit<DurableMessagingConformanceHarness, "connect">;
-}
+import type { RivetMessagingConformanceHost } from "../../src/testing/durable-topic-bus-conformance.js";
 
 function requireFull(client: RivetDurableTopicClient): void {
 	const cap = client.actorCapabilities;

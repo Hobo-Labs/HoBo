@@ -1,3 +1,4 @@
+import "./budget-unique.mts";
 import "./continuity.mts";
 import "./fleet-inputs.mts";
 import "./billing-month.mts";
@@ -98,7 +99,8 @@ export function admitFleetTransition(network, decision) {
 	holes,
 );
 bind(
-	parse(`export class BudgetRouterError extends Error {
+	parse(`import {collectUnique} from "@hobo/core/collect-unique";
+export class BudgetRouterError extends Error {
     _tag = "BudgetRouterError";
     reason;
     constructor(input) {
@@ -111,15 +113,16 @@ export function selectBudgetTarget(input) {
     requireMicros(input.budgetCeilingMicros, "budgetCeilingMicros");
     const minSavings = input.minSavingsToSwitchMicros ?? 0;
     requireMicros(minSavings, "minSavingsToSwitchMicros");
-    const prices = new Map(input.offers.map((offer) => [offer, netOfferMicros(offer)]));
-    const healthy = input.offers.filter((offer) => $live);
+    const offers = collectUnique(input.offers.map((offer) => ({
+        offer,
+        netCostMicros: netOfferMicros(offer),
+    })), (entry) => entry.offer.target, (first, second) => first.offer === second.offer);
+    if (offers.kind === "conflict")
+        throw new TypeError("budget offers must declare each target once", {
+            cause: offers.error,
+        });
+    const healthy = [...offers.entries.values()].filter((entry) => $live);
     const scored = healthy
-        .map((offer) => {
-        const netCostMicros = prices.get(offer);
-        if (netCostMicros === undefined)
-            throw new RangeError("unpriced offer");
-        return { offer, netCostMicros };
-    })
         .filter((entry) => $eligible)
         .sort((left, right) => {
         if (left.netCostMicros !== right.netCostMicros) {
@@ -314,7 +317,7 @@ for (const key of ["live", "matches", "noOffers", "noneLive"]) {
 	scanGuards.set(key, node);
 	holes.delete(`$${key}`);
 }
-names.set("offer.healthy", "(select health cursor)");
+names.set("entry.offer.healthy", "(select health cursor)");
 names.set("input.incumbent", "incumbent");
 names.set("best === undefined", "(= next missing)");
 names.set("healthy.length === 0", "(not anyLive)");
@@ -446,6 +449,32 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
+const uniqueTargets = read("BudgetUnique.smt2");
+strictEqual(
+	run(uniqueTargets),
+	"sat\nunsat" + "\nsat".repeat(4) + "\nunsat" + "\nsat".repeat(3),
+);
+for (const [from, to] of [
+	["(store rows count target)", "(store rows (+ count 1) target)"],
+	["(store rows count target)", "(store rows count probe)"],
+	["(ite fresh (store rows count target) rows)", "(store rows 0 target)"],
+] as const) {
+	ok(uniqueTargets.includes(from));
+	strictEqual(run(uniqueTargets.replace(from, to)).split("\n")[6], "sat", from);
+}
+for (const [from, to] of [
+	["(not (= old offer))", "true"],
+	[
+		"(ite fresh (store first target offer) first)",
+		"(store first target offer)",
+	],
+	["(store rankAt target count)", "(store rankAt target 0)"],
+	["(+ count (ite fresh 1 0))", "(+ count 1)"],
+] as const)
+	strictEqual(run(uniqueTargets.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Target conflicts stop before ranking and repeated handles retain the first offer and rank",
+);
 const scanBudget =
 	budget.split("(declare-const a Int)")[0]?.replace("QF_LIA", "QF_AUFLIA") +
 	"\n(declare-const limit Int)\n" +
