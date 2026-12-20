@@ -12,10 +12,13 @@ child's option parser reads flags. Git revisions follow `--end-of-options`
 `--`, Docker, `gh`, `bash`, `sleep` and `timeout` operands follow `--`, and
 option values are bound as `--name=value` where the program accepts it. A path
 whose program has no such form is made absolute first. `bash -c` scripts read
-their data from the environment and pass it on after `--`.
-`scripts/test/ci-argv-operands.test.ts` drives the git and Docker callers with
-recording executables and checks that values starting with `-` arrive as one
-operand.
+their data from the environment and pass it on after `--`. `gh signoff` has
+no `--` or `=` form for its commit, so `local-attest.mts` passes it through
+`argvOperand` from `scripts/lib/argv-operand.mts`, which refuses a value that
+starts with `-`.
+`scripts/test/ci-argv-operands.test.ts` drives the git, Docker and `gh api`
+callers with recording executables and checks that values starting with `-`
+arrive as one operand.
 
 ## Playwright on Fabric runners
 
@@ -430,7 +433,7 @@ manually dispatched runs still sweep regardless of the event history.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  `pnpm deploy`, as `hobo-codegen` is. The relay's context holds only the
   pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).

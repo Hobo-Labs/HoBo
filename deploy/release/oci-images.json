@@ -70,19 +70,20 @@
 			"title": "HoBo CI relay",
 			"description": "GitHub App relay partition (hobo ci serve)",
 			"dockerfile": "deploy/release/images/hobo-ci-serve/Dockerfile",
-			"workdir": "/app",
+			"workdir": "/srv/hobo-ci",
 			"user": "1000:1000",
-			"entrypoint": ["node", "--use-env-proxy", "dist/main.js"],
-			"cmd": [],
+			"entrypoint": ["hobo", "ci", "serve"],
+			"cmd": ["--host", "0.0.0.0", "--port", "8787", "--db", "/var/lib/hobo-ci/relay.sqlite"],
+			"versionProbe": ["hobo", "ci", "serve", "--help"],
 			"expose": [8787],
 			"healthcheckPath": "/readyz",
 			"healthcheckPort": 8787,
 			"volumes": ["/var/lib/hobo-ci"],
 			"envDoc": [
-				"HOBO_CI_HOST / HOBO_CI_PORT — listen address",
-				"HOBO_CI_PUBLIC_URL — public HTTPS origin",
-				"HOBO_CI_CONFIG — mounted account config JSON",
-				"HOBO_CI_DB — SQLite path under /var/lib/hobo-ci"
+				"hobo ci serve flags (--host, --port, --origin, --db) — listen address, public HTTPS origin and relay journal",
+				"HOBO_CI_CONFIG — mounted accounts and connections JSON, no credentials",
+				"HOBO_HOME — serve state under /var/lib/hobo-ci/home; credentials come only from the owner's secret store",
+				"/srv/hobo-ci — project directory holding .hobo/ci.json"
 			]
 		},
 		{
