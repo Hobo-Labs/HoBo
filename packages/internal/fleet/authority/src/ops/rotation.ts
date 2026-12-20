@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
-import { fromBinary } from "@bufbuild/protobuf";
 import type { JsonObject } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type Clock,
 	type FleetLog,

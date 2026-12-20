@@ -1,4 +1,5 @@
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type AgentState,
 	CLAIM_CONTEXT,
