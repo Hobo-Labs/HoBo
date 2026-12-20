@@ -10,9 +10,14 @@ import {
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+
+class ProviderUnavailable extends Data.TaggedError("ProviderUnavailable")<{
+	readonly message: string;
+}> {}
 
 describe("existing connection resource", () => {
 	it("checks the external binding and only records whether it is reachable", async () => {
@@ -70,7 +75,9 @@ describe("existing connection resource", () => {
 	it("reports an unreachable provider without including the underlying error", async () => {
 		const owner = existingConnection(
 			"Owner.UnavailableConnection",
-			Effect.fail(new Error("private upstream detail")),
+			Effect.fail(
+				new ProviderUnavailable({ message: "private upstream detail" }),
+			),
 		);
 		const harness = createAlchemyTestHarness({ providers: owner.providers() });
 		await expect(
@@ -212,22 +219,18 @@ describe("existing external dependency mapping", () => {
 				timeoutMs: 1000,
 				verify,
 			});
-			expect(() =>
-				mapBindleToAlchemy(
-					app,
-					{ external: external.mapping },
-					externalRequirements,
-				),
-			).toThrow("external declaration was not verified");
-			try {
-				mapBindleToAlchemy(
-					app,
-					{ external: external.mapping },
-					externalRequirements,
-				);
-			} catch (error) {
-				expect(String(error)).not.toContain("secret-connection");
-			}
+			expect(() => {
+				try {
+					return mapBindleToAlchemy(
+						app,
+						{ external: external.mapping },
+						externalRequirements,
+					);
+				} catch (error) {
+					expect(String(error)).not.toContain("secret-connection");
+					throw error;
+				}
+			}).toThrow("external declaration was not verified");
 		}
 	});
 	it("rejects invalid bounds and configurations before verification", () => {
@@ -273,11 +276,12 @@ describe("existing external dependency mapping", () => {
 			bindle("shop", (b) => ({
 				upstream: b.external({ endpoints: { api: endpoint } }),
 			}));
-		mapBindleToAlchemy(
+		const first = mapBindleToAlchemy(
 			app("first"),
 			{ external: external.mapping },
 			externalRequirements,
 		);
+		expect(Effect.isEffect(first)).toBe(true);
 		expect(() =>
 			mapBindleToAlchemy(
 				app("second"),
