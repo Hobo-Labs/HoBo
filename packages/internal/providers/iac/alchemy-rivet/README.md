@@ -93,6 +93,8 @@ snapshots and DurableObject mapping. Each adapter keeps its own application
 registry and compiles its own operations. A verified application for one
 storage kind cannot authorize the other kind. The shared SQLite fixture exercises both directions of this rejection alongside each adapter’s operation checks.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## HTTP application with key-value storage
 
 One application can bind one named asynchronous key-value dependency to a
@@ -403,6 +405,14 @@ The topic actor source fence includes the shared runtime topic journal.
 
 The local Rivet engine test uses a fixed test-only token instead of reading
 user credentials.
+
+The live tests start each local engine through `test/support/rivet-test-engine.ts`.
+It picks the guard, peer, metrics and HTTP ports at random below the kernel's
+ephemeral range, because a port the kernel has just handed out and released can
+be handed to another process before the engine binds it. It returns an engine only
+after that engine's own log reports its guard listener and the authenticated
+namespace list answers. An engine that exits during startup or reports an address
+in use is stopped and started again on fresh ports, up to five attempts.
 
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
@@ -1420,6 +1430,12 @@ perform budget admission.
 
 `test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
 
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
+
 ## Actor HTTP contracts
 
 The key-value and queue clients reach their actors through RivetKit's
@@ -1443,3 +1459,15 @@ call to match a recorded interaction. Inline transport doubles remain only for
 replies an actor cannot produce: hanging or late responses, poisoned streams,
 forged `Response` objects, redirects, uncommitted statuses and malformed
 receipts.
+
+Its tests import shared fixtures through package exports
+(`@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The messaging and topic bus suites take `createSqliteBusConformanceHost` from `@hobo/runtime-rivet/testing` the same way.

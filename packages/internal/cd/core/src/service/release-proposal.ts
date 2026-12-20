@@ -1,4 +1,5 @@
 import { isFresh } from "@hobo/core/freshness";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import type { ReleaseAuthorityDeps } from "../authz/release.js";
 import type { CdContext, Digest } from "../ports.js";
@@ -105,8 +106,8 @@ export async function readProposal(
 	if (
 		!Number.isSafeInteger(now) ||
 		!Number.isSafeInteger(proof.expiresAt) ||
-		proof.expiresAt <= now ||
-		now >= plan.expiresAt ||
+		compareInstants(instant(proof.expiresAt), instant(now)) <= 0 ||
+		compareInstants(instant(now), instant(plan.expiresAt)) >= 0 ||
 		!isFresh(observed.observedAt, now, observationTtlMs, 0)
 	)
 		return refuseProposal("STALE_PLAN");

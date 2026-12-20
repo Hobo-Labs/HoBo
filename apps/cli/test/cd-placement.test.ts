@@ -19,6 +19,7 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import { createTrustedVault } from "@hobo/core";
+import { repoRoot } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -41,9 +42,7 @@ import {
 // provider this machine registers, so without these Yards the plan was
 // rejected for both (`capability.port-unavailable`).
 
-const REPOSITORY = path.resolve(
-	fileURLToPath(new URL("../../../", import.meta.url)),
-);
+const REPOSITORY = repoRoot(import.meta.url);
 const CD_PROJECT = path.join(REPOSITORY, "apps", "cd");
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
@@ -487,6 +486,40 @@ it("does not send the prepared journal or store to the provider on cd down", asy
 	});
 	expect(destroyed).not.toContain("cd-journal");
 	expect(destroyed).not.toContain("cd-config");
+});
+
+it("stops CD up before provider sign-in when the connected store cannot reopen", async () => {
+	const runtime = createDefaultYardRuntime({ env: {} });
+	trackRuntimeLocalStore(runtime);
+	const cli = createComposedHoboCli({
+		yardRuntime: runtime,
+		ownerSession: {
+			async reuseCdStore(cwd) {
+				expect(cwd).toBe(CD_PROJECT);
+				return {
+					status: "sign-in-needed",
+					store: "Bitwarden",
+					code: "HOBO_OWNER_STORE_UNAVAILABLE",
+				};
+			},
+			credentials: () => {
+				throw Error();
+			},
+			entries: () => {
+				throw Error();
+			},
+			agentVault: () => undefined,
+			status: () => ({ established: false }),
+		},
+	});
+	const result = await cli.run(["cd", "up", "--what-if", "--json"], {
+		cwd: CD_PROJECT,
+		env: {},
+	});
+	expect(JSON.parse(result.stdout)).toMatchObject({
+		ok: false,
+		code: "HOBO_OWNER_STORE_UNAVAILABLE",
+	});
 });
 
 it("refuses CD up and down before an unguarded hosting supervisor is called", async () => {

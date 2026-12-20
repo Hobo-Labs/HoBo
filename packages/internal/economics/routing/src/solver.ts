@@ -4,7 +4,7 @@ import {
 } from "@hobo/economics-calculator";
 import type { Network } from "./_generated/cue/data_models/types.js";
 import { type Check, compile } from "./compile.js";
-import { evaluate } from "./program.js";
+import { evaluate, type Register } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
 
 import { Tape } from "./tape.js";
@@ -15,7 +15,7 @@ export function project(
 	choices: { slot: string; digit: number }[],
 ) {
 	const read = evaluate(model.p.code, choices);
-	const scaled = (key: bigint) =>
+	const scaled = (key: Register) =>
 		formatDecimal({ coefficient: read(key), scale: 4 })
 			.replace(/0+$/, "")
 			.replace(/\.$/, "");
@@ -27,21 +27,25 @@ export function project(
 		reserved: Array.from(model.reserve)
 			.filter(([, key]) => read(key) > 0n)
 			.map(([id]) => id),
-		scenarios: model.scenarios.map((s, i) => ({
-			event: s.id,
-			served: read(s.served) === 1n,
-			latencyMs: scaled(s.delay),
-			cashMicros: String(read(model.costs[i] ?? -1n)),
-			routes: s.allocations.flatMap((group) =>
-				group
-					.filter((a) => read(a.selected) === 1n)
-					.map((a) => ({
-						demand: a.demand,
-						path: a.path,
-						recoveryMs: Number(read(a.recovery)),
-					})),
-			),
-		})),
+		scenarios: model.scenarios.map((s, i) => {
+			const cost = model.costs[i];
+			if (cost === undefined) throw new RangeError("missing scenario cost");
+			return {
+				event: s.id,
+				served: read(s.served) === 1n,
+				latencyMs: scaled(s.delay),
+				cashMicros: String(read(cost)),
+				routes: s.allocations.flatMap((group) =>
+					group
+						.filter((a) => read(a.selected) === 1n)
+						.map((a) => ({
+							demand: a.demand,
+							path: a.path,
+							recoveryMs: Number(read(a.recovery)),
+						})),
+				),
+			};
+		}),
 	};
 }
 

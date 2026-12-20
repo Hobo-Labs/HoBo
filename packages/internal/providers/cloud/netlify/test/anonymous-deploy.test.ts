@@ -23,6 +23,7 @@ import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
 
 import {
+	type AnonymousAuthorityProbe,
 	type AnonymousSiteRecord,
 	assertClaimActionIsNetlify,
 	createInMemoryIdempotencyStore,
@@ -140,7 +141,10 @@ function oneTimeActions(): OneTimeActionsHarness {
 	};
 }
 
-function driverWith(result: DeployCommandResult) {
+function driverWith(
+	result: DeployCommandResult,
+	authorityProbe?: AnonymousAuthorityProbe,
+) {
 	const runner = stubRunner(result);
 	const custody = stubCustody();
 	const actions = oneTimeActions();
@@ -153,6 +157,7 @@ function driverWith(result: DeployCommandResult) {
 		actionOwner: OWNER,
 		actionAudience: "human-owner",
 		env: {},
+		...(authorityProbe !== undefined ? { authorityProbe } : undefined),
 	});
 	return { driver, runner, custody, actions };
 }
@@ -421,6 +426,51 @@ describe("ownership cannot be confirmed from CLI output alone", () => {
 		// A driver that defaulted this to `true` would be asserting a
 		// revocation it never performed.
 		expect(record.anonymousAuthorityRevoked).toBe(false);
+	});
+
+	it("does not mark the anonymous authority revoked without a probe", async () => {
+		const { driver, actions } = driverWith(successResult());
+		const record = await driver.deploy({
+			deploymentRef: "deployment-1",
+			workDir: WORK_DIR,
+			publishDir: "dist",
+			idempotencyKey: "attempt-1",
+			fencingToken: "fence-1",
+		});
+
+		await expect(driver.revokeAnonymousAuthority(record)).rejects.toMatchObject(
+			{ code: "BOOTSTRAP_AUTHORITY_REMAINS" },
+		);
+		await expect(
+			actions.store.redeem({
+				id: record.claimActionId,
+				principal: OWNER,
+				audience: "human-owner",
+				now: NOW + 1,
+			}),
+		).rejects.toThrow(/not available/u);
+	});
+
+	it("marks the anonymous authority revoked once the probe finds it unusable", async () => {
+		const { driver } = driverWith(successResult(), {
+			async canStillMutate() {
+				return {
+					usable: false,
+					detail: "the anonymous deploy session is refused",
+					observedAtMs: NOW + 1,
+				};
+			},
+		});
+		const record = await driver.deploy({
+			deploymentRef: "deployment-1",
+			workDir: WORK_DIR,
+			publishDir: "dist",
+			idempotencyKey: "attempt-1",
+			fencingToken: "fence-1",
+		});
+
+		const revoked = await driver.revokeAnonymousAuthority(record);
+		expect(revoked.record.anonymousAuthorityRevoked).toBe(true);
 	});
 
 	it("treats a passed deadline as CLAIM_EXPIRED", async () => {

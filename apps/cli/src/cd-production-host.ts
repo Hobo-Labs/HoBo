@@ -1,6 +1,7 @@
 import { createSecretKey, randomUUID, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 import { create } from "@bufbuild/protobuf";
+import type { CdContext } from "@hobo/cd-core";
 import { type CredentialResolver, ReasonRecordSchema } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import {
@@ -244,6 +245,14 @@ export async function productionAccess(read: Reader, tenant: string) {
 	};
 	return {
 		origin,
+		async sourceGrant(signal: AbortSignal) {
+			const grant = grants.get(signal);
+			if (!grant || signal.aborted) return;
+			const latest = await authority().catch(() => undefined);
+			if (!latest || latest.origin !== origin || signal.aborted) return;
+			const identity = grantIdentity(grant);
+			return latest.grants.find((g) => grantIdentity(g) === identity);
+		},
 		access: {
 			kind: "authenticated" as const,
 			publicOrigin: origin,
@@ -280,6 +289,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 				createReleaseContinuation({
 					tenant,
 					app: c.app,
+					...(c.transfer && { content: c.transfer.content }),
 					store: runtime.store,
 					holderId: randomUUID(),
 					async restore(identity, signal) {
@@ -331,11 +341,16 @@ export async function productionAccess(read: Reader, tenant: string) {
 						},
 					},
 				});
+			if (follow) c?.transfer?.attach(follow);
 			return {
 				origin,
 				cursorKey,
 				authenticate,
-				...(follow ? { advanceReviewedRelease: follow.tick } : undefined),
+				...(follow && {
+					async advanceReviewedRelease(ctx: CdContext) {
+						if (!c?.transfer?.downloading(ctx.now())) await follow.tick(ctx);
+					},
+				}),
 				...(c?.reprice ? { reprice: c.reprice } : undefined),
 				...(c?.cutover ? { cutover: c.cutover } : undefined),
 				...(c?.details ? { details: c.details } : undefined),
@@ -393,7 +408,14 @@ export async function serveProductionCd(
 			const { openProductionController } = await import(
 				"./cd-production-controller.js"
 			);
-			const inputs = await openProductionInputs(hoboHome, credentials);
+			const inputs = await openProductionInputs(
+				hoboHome,
+				credentials,
+				undefined,
+				{
+					grant: access.sourceGrant,
+				},
+			);
 			if (inputs && inputs.tenant !== tenant) return unavailable();
 			const controller = await openProductionController(
 				hoboHome,

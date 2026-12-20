@@ -7,6 +7,7 @@ import {
 } from "@hobo/codegen";
 import type { JsonObject } from "@hobo/core";
 import type { CommandModule } from "../shell/registry.js";
+import { codegenFailure } from "./codegen-failure.js";
 
 export interface CodegenCommandOptions {
 	readonly engine?: CodegenEngine;
@@ -39,18 +40,8 @@ export function createCodegenCommand(
 					},
 				};
 			} catch (error) {
-				if (error instanceof CodegenError) {
-					return {
-						ok: false,
-						status: "error",
-						code: error.code,
-						message: error.message,
-						remediation: [
-							"Run `hobo codegen` to rewrite the checked-in src/_generated/ tree from your project sources.",
-						],
-						data: { command: "codegen", detail: error.detail },
-					};
-				}
+				if (error instanceof CodegenError)
+					return codegenFailure("codegen", error);
 				throw error;
 			}
 		},

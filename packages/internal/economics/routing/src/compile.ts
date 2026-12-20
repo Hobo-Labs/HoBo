@@ -1,15 +1,16 @@
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { compareInstants, instant } from "@hobo/core/order";
 import type {
 	Event,
 	Network,
 	Resource,
 } from "./_generated/cue/data_models/types.js";
-import { Program } from "./program.js";
+import { parseNetwork } from "./manifest.js";
+import { type Predicate, Program, type Register } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";
 
 export type Check = {
-	term: bigint;
+	term: Predicate;
 	reported: boolean;
 	rule:
 		| {
@@ -88,22 +89,30 @@ export function compile(input: Network) {
 	const n = parseNetwork(input),
 		get = parseResourceIndex(n);
 	const p = new Program(),
-		lit = (x: number | boolean | string) => p.literal(x);
+		lit = <T extends number | boolean | string>(x: T) => p.literal(x);
 	const checks = new Tape<Check>();
 	let valid = lit(1);
-	const requireRule = (rule: Check["rule"], term: bigint) => {
+	const requireRule = (rule: Check["rule"], term: Predicate) => {
 		checks.push({ rule, term, reported: false });
 		valid = p.times(valid, term);
 	};
-	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
-	const base = new Map<string, bigint>();
+	const reserve = new Map<string, Register>(
+		n.resources.map((r) => [r.id, lit(0)]),
+	);
+	const base = new Map<string, Register>();
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || n.now - r.observedAt > n.maxAge)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				n.now - r.observedAt > n.maxAge,
+		)
 		.map((r) => r.id);
 	const scenarios = n.events.map((event, index) => {
-		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
+		const load = new Map<string, Register>(
+			n.resources.map((r) => [r.id, lit(0)]),
+		);
 		const served = event.required ? lit(1) : p.input(2);
-		const moves: bigint[] = [];
+		const moves: Register[] = [];
 		const allocations = n.demands.map((d) => {
 			const pick = p.input(d.paths.length);
 			if (!index) base.set(d.id, pick);
@@ -192,7 +201,7 @@ export function compile(input: Network) {
 			);
 			return p.times(units, lit(r.unitMicros));
 		});
-		let delay = lit(0);
+		let delay: Register = lit(0);
 		for (const group of allocations)
 			for (const a of group) {
 				const pathDelay = p.sum(
@@ -239,7 +248,10 @@ export function compile(input: Network) {
 		{ kind: "availability" },
 		p.within(risk, lit(10000 - n.availabilityBps)),
 	);
-	const latency = scenarios.reduce((v, s) => p.peak(v, s.delay), lit(0));
+	const latency = scenarios.reduce<Register>(
+		(v, s) => p.peak(v, s.delay),
+		lit(0),
+	);
 	const cost = p.sum(
 		scenarios.map((s) => p.times(s.weight, p.plus(s.cash, fixed))),
 	);

@@ -56,6 +56,19 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
+that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
+`data-models/reserved_header.cue` lists them: every `x-hobo-*` and
+`x-forwarded-*` name, `forwarded` and `x-real-ip`, in any letter case.
+A router, proxy or host that forwards a caller's request into a more trusted
+component calls `stripReservedHeaders(caller)` or
+`mintReservedHeaders(caller, minted)` and forwards the `TrustedHeaders` it
+gets back. Only these two functions construct `TrustedHeaders`, so a hop
+that takes it cannot be handed the caller's own `Headers`
+(`test/reserved-headers.type-tests.ts`). A reserved header reaches the
+trusted side only when the boundary minted it
+(`test/reserved-headers.property.test.ts`).
+
 The `@hobo/core/contained-path` entrypoint joins an untrusted archive member
 or request name to a root. `resolveInside(root, member, link?)` returns a
 branded `ContainedPath` or throws `PathEscapeError`. It refuses empty names,
@@ -181,6 +194,22 @@ difference with its own tolerance and never sums signed values, so opposite
 variances cannot cancel out. Reasons are sorted and deduplicated, so the
 result does not depend on order or duplicates; `test/decision.property.test.ts`
 checks this and the lattice laws with fast-check.
+
+## Revocations
+
+`@hobo/core/revocation` is the result every revoke, cancel, sign-out or
+credential delete returns: `revoked`, `already-gone` or `unknown`. Both ended
+kinds carry a `ProviderIssuedId`, which only `providerIssuedId(value)` makes,
+so an id invented locally does not type-check as one. Call it on the id the
+provider's own response named. `revocationFromStatus(id, status, documented)`
+counts only the provider's documented success statuses as `revoked`; the
+documented list accepts 200, 201, 202 and 204, so a 404 or 410 cannot be listed
+as success, and any status outside the list is `unknown`. Return `already-gone`
+only when the provider answered for that id with a record in a terminal state.
+`requireAccessEnded(outcome)` throws `RevocationUnconfirmedError`
+(`revocation-unconfirmed`) for `unknown`, so a caller that must not report
+success without confirmation fails closed. `test/revocation.type-tests.ts`
+holds the compile-time refusals.
 
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
 contract refuses a pair of blank identifiers. Core schema tests run the cue v0.18.0

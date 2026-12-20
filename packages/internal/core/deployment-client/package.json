@@ -13,6 +13,14 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./testing/cd-delivery-fakes": {
+			"types": "./dist/testing/cd-delivery-fakes.d.ts",
+			"default": "./dist/testing/cd-delivery-fakes.js"
+		},
+		"./testing/hosting-fixture": {
+			"types": "./dist/testing/hosting-fixture.d.ts",
+			"default": "./dist/testing/hosting-fixture.js"
 		}
 	},
 	"dependencies": {
@@ -24,14 +32,15 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@types/node": "^24.13.2",
-		"vitest": "^5.1.2",
 		"@hobo/app-build": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
-		"@hobo/runtime-local": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/runtime-local": "workspace:*",
 		"@tanstack/oracles": "0.0.1",
-		"fast-check": "^4.9.0"
+		"@types/node": "^24.13.2",
+		"fast-check": "^4.9.0",
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

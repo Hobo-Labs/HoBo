@@ -23,7 +23,7 @@ const isOwnerStep = (text: string) =>
 
 export function ownerHandoff(reply: ParsedCommandReply): OwnerHandoff | null {
 	const steps = reply.remediation ?? [];
-	const texts = [reply.message, ...steps];
+	const texts = reply.ok ? steps : [reply.message, ...steps];
 	const found = OWNER_STEPS.find(([marker]) =>
 		texts.some((text) => text.includes(marker)),
 	);

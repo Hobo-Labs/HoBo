@@ -6,6 +6,8 @@ Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entryp
 
 [Configured AWS Yard](../../../../../examples/try-site/checkout/aws-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files. They read the primitive catalog from the public `CATALOG` export of `@hobo/bindles` and the `BindleEntrypoint` and `BindleFetchHandler` types from its root entry, so turbo and impact selection see that edge.
+
 ## Alchemy AWS mappings and runtime adapters
 
 This package owns the AWS Alchemy mappers and runtime adapters that HoBo Yards use. Import them from the subpaths below; `@hobo/yard-aws/mappers` composes the default infrastructure mappers.
@@ -679,3 +681,19 @@ admission, while the bounded model checks selection and accounting under its
 stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
+
+Its tests import shared fixtures through package exports
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` re-exports `routeFixture`, `testOperation` and `testStateOwnership` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.

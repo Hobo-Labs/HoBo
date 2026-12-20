@@ -19,6 +19,7 @@ import { create } from "@bufbuild/protobuf";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	createAtomicDocumentEngine,
 	createBindleDocumentRecordScope,
@@ -27,6 +28,35 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import type { IacUnpricedAuthorizationInput } from "@hobo/economics-broker";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	type IacFinancialServicesOptions,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	executeRankedIacTargets,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	createTargetPricingInventory,
+	targetPricingUnavailable,
+} from "@hobo/economics-pricing";
+import {
+	makeScenario,
+	perUnitCharge,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import {
 	type AlchemyBindleMapping,
 	alchemyTarget,
@@ -36,6 +66,7 @@ import {
 } from "@hobo/iac-alchemy";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
+import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -45,40 +76,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	HostingPolicyProofSchema,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/_generated/yard_placement_pb.js";
-import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.js";
-import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import type { IacUnpricedAuthorizationInput } from "../../../../economics/broker/src/iac-unpriced.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import {
-	executeRankedIacTargets,
-	rankIacTargets,
-} from "../../../../economics/dispatcher/src/iac-target-routing.js";
-import {
-	createTargetPricingInventory,
-	targetPricingUnavailable,
-} from "../../../../economics/pricing/src/index.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
-import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {

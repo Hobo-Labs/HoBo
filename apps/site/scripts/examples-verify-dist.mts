@@ -3,12 +3,9 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
-import {
-	PathEscapeError,
-	resolveInside,
-} from "../../../packages/internal/core/kernel/src/contained-path.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -89,166 +86,48 @@ function check(label: string, ok: boolean, detail?: string): void {
 	if (!ok) failures.push(label);
 }
 
-async function verifyTrials(browser: Browser, width: number) {
+async function verifyExampleLinks(browser: Browser, width: number) {
 	const page = await browser.newPage({ viewport: { width, height: 844 } });
 	page.setDefaultTimeout(180_000);
-	await page.addInitScript(() => {
-		window.addEventListener("message", (event) => {
-			if (event.data?.source === "hobo-tasks")
-				throw new Error("A temporary task left the trial frame");
-		});
-		Object.defineProperty(window, "localStorage", {
-			get() {
-				throw new DOMException("Storage is blocked", "SecurityError");
-			},
-		});
-	});
 	const unexpected: string[] = [];
 	page.on("pageerror", (error) => unexpected.push(error.message));
-	await page.route("**/*", async (route) => {
-		const request = route.request();
-		const url = new URL(request.url());
-		if (url.protocol === "blob:") return route.continue();
-		if (
-			url.origin !== origin ||
-			request.method() !== "GET" ||
-			!url.pathname.startsWith("/HoBo/") ||
-			!existsSync(distFile(DIST, url.pathname.slice("/HoBo/".length)) ?? "")
-		) {
-			unexpected.push(url.pathname);
-			return route.abort();
-		}
-		return route.continue();
-	});
 	await page.goto(`${origin}/HoBo/examples/`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
-	await page.locator('[data-trial="hello-world"] button:enabled').waitFor();
 	check(
-		"trial: temporary data policy is visible",
-		await page
-			.getByText("Runs in this tab. Reset or reload to clear.")
-			.isVisible(),
+		`intro: no one-off trial frames at ${width}px`,
+		(await page.locator("[data-trial], .guide-intro iframe").count()) === 0,
 	);
-	const greeting = page.locator('[data-trial="hello-world"]');
-	await greeting
-		.getByRole("button", { name: "Try Hello World" })
-		.press("Enter");
-	const hello = greeting.frameLocator("iframe");
-	await hello.getByText("Hello World!", { exact: true }).waitFor();
+	const intro = page.locator(".guide-intro");
+	await intro.getByRole("link", { name: "Hello World" }).press("Enter");
+	await page.waitForURL("**/#hello");
+	await page.locator("[data-story=hello]").waitFor();
 	check(
-		`trial: one action greets at ${width}px without a destination`,
-		(await page
-			.locator("[data-story] [data-target][aria-pressed=true]")
-			.count()) === 0 &&
-			!(await page
-				.locator("#console")
-				.evaluate((node) => node.hasAttribute("open"))),
+		`intro: Hello World opens the shared control at ${width}px`,
+		(await page.locator("[data-story]:visible").count()) === 1 &&
+			(await page.locator("[data-pick=hello][aria-current=true]").count()) ===
+				1,
 	);
-	await page.keyboard.press("Tab");
+	await intro.getByRole("link", { name: "Nod" }).press("Enter");
+	await page.waitForURL("**/#nod");
+	const nod = page.locator("[data-story=nod]");
+	await nod.waitFor();
 	check(
-		"trial: tab moves from launch into the greeting",
-		await hello
-			.getByRole("textbox")
-			.evaluate((field) => field.matches(":focus")),
+		`intro: Nod opens the shared control at ${width}px`,
+		(await page.locator("[data-story]:visible").count()) === 1 &&
+			(await nod
+				.getByRole("link", { name: "Explore Nod" })
+				.getAttribute("href")) === "/HoBo/apps/nod/" &&
+			(await page.locator("[data-run]").isHidden()) &&
+			(await page.locator("[data-prompt]").isHidden()),
 	);
-	await page.keyboard.type("Bo");
-	await page.keyboard.press("Enter");
-	await hello.getByText("Hello, Bo!", { exact: true }).waitFor();
-
-	const list = page.locator('[data-trial="todo-api"]');
-	const launch = list.getByRole("button");
-	await page.route(
-		"**/examples/index.json",
-		async (route) => {
-			const response = await route.fetch();
-			const rows = await response.json();
-			await route.fulfill({ response, json: [...rows, ...rows] });
-		},
-		{ times: 1 },
-	);
-	await launch.press("Enter");
-	await list.getByText("This app is unavailable in the browser.").waitFor();
+	await page.goBack();
+	await page.locator("[data-story=hello]").waitFor();
 	check(
-		"trial: ambiguous catalog cannot launch",
-		await list.locator("iframe").isHidden(),
+		`intro: back returns from Nod to Hello World at ${width}px`,
+		(await nod.isHidden()) && (await page.locator("[data-prompt]").isVisible()),
 	);
-	await page.route("**/*.wasm", (route) => route.fulfill({ status: 404 }), {
-		times: 1,
-	});
-	await launch.press("Enter");
-	await list
-		.getByText("The app couldn’t start. Check your connection and try again.")
-		.waitFor();
-	await list.getByRole("button", { name: "Try again" }).waitFor();
 	check(
-		"trial: missing WebAssembly keeps focus on retry",
-		await launch.evaluate((button) => button.matches(":focus")),
-	);
-	await page.keyboard.press("Enter");
-	const tasks = list.frameLocator("iframe");
-	await tasks.getByText("Add your first task above.").waitFor();
-	await page.keyboard.press("Tab");
-	const taskName = `Pack the tent ${"x".repeat(80)}`;
-	await page.keyboard.insertText(taskName);
-	await page.keyboard.press("Enter");
-	const task = tasks.getByRole("checkbox", { name: taskName });
-	await task.waitFor();
-	await task.press("Space");
-	check("trial: keyboard adds and completes a task", await task.isChecked());
-	check(
-		"trial: completed task keeps keyboard focus",
-		await task.evaluate((box) => box.matches(":focus")),
-	);
-	await page.keyboard.press("Space");
-	check(
-		"trial: same key reopens the task without refocusing",
-		!(await task.isChecked()),
-	);
-	await page.keyboard.press("Space");
-	check("trial: same key completes the task again", await task.isChecked());
-	{
-		const fits = await Promise.all(
-			page
-				.frames()
-				.map((frame) =>
-					frame.evaluate(
-						() => document.documentElement.scrollWidth <= innerWidth,
-					),
-				),
-		);
-		check(`trial: page and both apps fit at ${width}px`, fits.every(Boolean));
-	}
-	const connections = page.locator("[data-open-connections]");
-	await connections.press("Enter");
-	const panel = page.locator("[data-connections]");
-	await panel.waitFor();
-	check(
-		"trial: GitHub setup stays separate from owner sign-in",
-		(await panel.locator("[data-link-github]").isVisible()) &&
-			(await panel.locator("[data-vault]").isHidden()),
-	);
-	await page.keyboard.press("Escape");
-	await panel.waitFor({ state: "hidden" });
-	check(
-		"trial: closing connections restores focus and preserves both apps",
-		(await connections.evaluate((button) => button.matches(":focus"))) &&
-			(await task.isChecked()) &&
-			(await hello.getByText("Hello, Bo!", { exact: true }).isVisible()),
-	);
-	await list.getByRole("button", { name: "Reset list" }).press("Enter");
-	await list.getByText("Reset complete.").waitFor();
-	await tasks.getByText("Add your first task above.").waitFor();
-	check(
-		"trial: reset keeps focus, clears tasks and keeps the greeting",
-		(await launch.evaluate((button) => button.matches(":focus"))) &&
-			(await task.count()) === 0 &&
-			(await hello.getByText("Hello, Bo!", { exact: true }).isVisible()),
-	);
-	await greeting.getByRole("button", { name: "Reset greeting" }).press("Enter");
-	await greeting.getByText("Reset complete.").waitFor();
-	await hello.getByText("Hello World!", { exact: true }).waitFor();
-	check(
-		"trial: no unexpected requests or page errors",
+		"intro: no page errors",
 		unexpected.length === 0,
 		unexpected.join(", "),
 	);
@@ -433,8 +312,8 @@ if (STRIPPED) {
 		);
 		await node("source").click();
 		check(
-			"guide: eight visible descriptions in one app picker",
-			(await page.locator(".catalog-copy span:visible").count()) === 8 &&
+			"guide: nine visible descriptions in one app picker",
+			(await page.locator(".catalog-copy span:visible").count()) === 9 &&
 				(await node("source").isVisible()),
 		);
 		await page.keyboard.press("Escape");
@@ -1083,7 +962,8 @@ if (STRIPPED) {
 			);
 		check(
 			"guide: unsupported previews are omitted, remote apps remain available",
-			desktop.join(",") === "todo,hello,ci,gateway,sandbox,workerd,native" &&
+			desktop.join(",") ===
+				"todo,hello,ci,gateway,sandbox,workerd,native,nod" &&
 				!(await limited
 					.locator(
 						"[data-story=native] [data-target=browser],[data-story=workerd] [data-target=browser]",
@@ -1150,7 +1030,7 @@ if (STRIPPED) {
 			pageErrors.length === 0,
 			pageErrors.slice(0, 3).join(" · "),
 		);
-		for (const width of [390, 1440]) await verifyTrials(browser, width);
+		for (const width of [390, 1440]) await verifyExampleLinks(browser, width);
 	} finally {
 		await browser?.close();
 	}

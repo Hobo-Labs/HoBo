@@ -13,16 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, it, type TestContext } from "vitest";
 import { CI_HELP } from "../src/ci-help.js";
 import { CREDENTIAL_BINDINGS_FILE } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
-
-// The composed `hobo` binary itself under HOBO_CREDENTIALS=opensesame (ADR-0170),
-// with @hobo/adapter-opensesame's stand-in found on PATH as `opensesame`. The
-// stand-in's knobs reach it from its wrapper, because the adapter passes
-// OpenSesame only its allowlist and the bin's fixed passEnv.
 
 const HOBO_SOURCE_BIN = fileURLToPath(
 	new URL("../src/bin/hobo.ts", import.meta.url),
@@ -31,11 +27,9 @@ const HOBO_BIN = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const HOBO_MCP_BIN = fileURLToPath(
 	new URL("../dist/bin/hobo-mcp.js", import.meta.url),
 );
-const FAKE_OPENSESAME = fileURLToPath(
-	new URL(
-		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
-		import.meta.url,
-	),
+const FAKE_OPENSESAME = repoPath(
+	import.meta.url,
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 );
 const TYPESCRIPT_LOADER = typescriptLoaderFile();
 const RUN_TIMEOUT_MS = 180_000;
@@ -54,7 +48,7 @@ it.runIf(process.env.GITHUB_ACTIONS === "true" && !CAN_TRUST_PATH)(
 	},
 );
 const COMPOSED_HOBO_OPENSESAME =
-	"the composed hobo binary under HOBO_CREDENTIALS=opensesame";
+	"the composed hobo binary under HOBO_MCP_HANDSHAKE=opensesame";
 
 const BINDINGS = {
 	bindings: [
@@ -240,7 +234,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 				bin: HOBO_SOURCE_BIN,
 				nodeArgs: [`--env-file=${envFile}`],
 				args: ["--cwd", dirs.work, "recipes"],
-				env: { HOBO_CREDENTIALS: "opensesame" },
+				env: { HOBO_MCP_HANDSHAKE: "opensesame" },
 				record,
 				cwd: dirs.elsewhere,
 			});
@@ -275,7 +269,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 			const record = standIn(dirs, "surrogate-delivered");
 			const run = await runBin(dirs, {
 				args: ["--help"],
-				env: { HOBO_CREDENTIALS: "opensesame" },
+				env: { HOBO_MCP_HANDSHAKE: "opensesame" },
 				record,
 				cwd: dirs.elsewhere,
 			});
@@ -294,7 +288,7 @@ it("rejects a missing binding file before starting the credential provider", asy
 	const dirs = dirsFor(context);
 	const run = await runBin(dirs, {
 		args: ["plan"],
-		env: { HOBO_CREDENTIALS: "opensesame" },
+		env: { HOBO_MCP_HANDSHAKE: "opensesame" },
 		record: join(dirs.root, "unused-record.json"),
 		cwd: dirs.elsewhere,
 	});
@@ -330,7 +324,7 @@ describe("the composed hobo binary's owner keys", () => {
 	);
 });
 
-describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
+describeTrustedPath("hobo-mcp under HOBO_MCP_HANDSHAKE=opensesame", () => {
 	it(
 		"relaunches under OpenSesame, given the store passphrase, and serves MCP through it",
 		async (context) => {
@@ -340,7 +334,7 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			const run = await runBin(dirs, {
 				bin: HOBO_MCP_BIN,
 				env: {
-					HOBO_CREDENTIALS: "opensesame",
+					HOBO_MCP_HANDSHAKE: "opensesame",
 					OPENSESAME_STORE_PASSWORD: "dummy-not-a-secret",
 				},
 				record,
@@ -370,7 +364,7 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			const run = await runBin(dirs, {
 				bin: HOBO_MCP_BIN,
 				env: {
-					HOBO_CREDENTIALS: "opensesame",
+					HOBO_MCP_HANDSHAKE: "opensesame",
 					OPENSESAME_STORE_PASSWORD: "dummy-not-a-secret",
 				},
 				record,
@@ -396,7 +390,7 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			const record = standIn(dirs, "surrogate-delivered");
 			const run = await runBin(dirs, {
 				bin: HOBO_MCP_BIN,
-				env: { HOBO_CREDENTIALS: "opensesame" },
+				env: { HOBO_MCP_HANDSHAKE: "opensesame" },
 				record,
 				stdin: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`,
 			});
@@ -507,7 +501,7 @@ it(
 		const record = standIn(dirs, "surrogate-delivered");
 		const run = await runBin(dirs, {
 			args: ["inspect", "source", "--json"],
-			env: { HOBO_CREDENTIALS: "opensesame" },
+			env: { HOBO_MCP_HANDSHAKE: "opensesame" },
 			record,
 			cwd: dirs.elsewhere,
 		});

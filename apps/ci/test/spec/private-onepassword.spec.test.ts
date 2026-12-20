@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { provisionOnePasswordAccess } from "../../src/onepassword-access.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "../support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../../src/testing/onepassword-service-account.js";
 import { heldOwnerChannel } from "../support/remote-owner.js";
 
 const VAULT = "private-fixture-vault";

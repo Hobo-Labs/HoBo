@@ -47,6 +47,16 @@ does not prove that a vault session or production grant is still valid.
    stat -c '%a %U %G %n' /run/hobo-owner /run/hobo-owner/*.sock
    ```
 
+## Relay origin
+
+At startup the host checks the reviewed production Yard and its Bitwarden
+junction against the bound Vercel project. When the store omits
+`HOBO_CI_PUBLIC_URL`, the reader supplies the production origin from that
+Yard without writing to Bitwarden. An explicit conflicting URL fails
+qualification. Keep the reviewed checkout read-only and restart the host
+after a Yard change. Requalify production grants created before the host
+included the origin in its profile or after changing that origin.
+
 ## Access and qualification
 
 The runtime directory must be 0710. Fail closed on unexpected ownership or
@@ -59,7 +69,9 @@ configuration. Never send a test token to the proxy.
 
 Only the owner account may connect a local MCP client to
 `/run/hobo-owner/control.sock` (0600) using newline-delimited stdio framing.
-Never proxy this socket. Reconnect after disconnect and inspect the existing
+Never proxy this socket. If the owner is signed out, reconnecting checks the saved Bitwarden selection
+again before accepting commands. A live session stays in place. Reconnecting
+does not dispatch a deployment. Inspect the existing
 CI owner session with `doctor`. Check the selected Bitwarden store and run
 `can-deploy` in the canonical relay directory. A missing session or unreadable
 store requires reconciliation with the original profile and credential backend.
@@ -69,6 +81,22 @@ Use HoBo's prebuilt preview and promote the verified receipt through the same
 owner session. Confirm the deployment record, expected serving revision,
 readiness and an authenticated read-only MCP operation. Check that the staged
 deployment cannot read the production configuration before authorization.
+
+## Pair with a running owner
+
+A trusted launcher embedding `startOwnerService` from `@hobo/cli/owner-host`
+can call `await service.pair({ origin, port, revision, announce, signal })`
+on the returned service handle. Use a private HTTPS pairing origin separate
+from the public workload reader and a listener permitted by the host.
+The sample systemd unit is socket-only and does not open a pairing server.
+Only the service's canonical checkout, verified revision and existing
+Bitwarden connection are eligible. The host can recover a newly saved
+connection without restarting. Pairing still requires explicit approval.
+
+Close the local MCP control client before pairing. Pairing and MCP control
+are exclusive while the workload reader remains available. Cancelling the
+request releases the control channel and retains the owner session. Call
+`await service()` only for service shutdown.
 
 ## Recovery
 

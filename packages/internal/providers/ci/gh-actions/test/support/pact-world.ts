@@ -60,6 +60,41 @@ export function loadPackagePact(file: string): PactDocument {
 	);
 }
 
+export function pactScenario(
+	pact: PactDocument,
+	...prefixes: readonly string[]
+): PactDocument {
+	return {
+		...pact,
+		interactions: pact.interactions.filter((interaction) =>
+			prefixes.some((prefix) =>
+				interaction.description.startsWith(`${prefix}: `),
+			),
+		),
+	};
+}
+
+export type ReplayedCall = Readonly<{
+	method: string;
+	url: URL;
+	body: string;
+}>;
+
+export function replayingFetch(world: () => PactWorld) {
+	const calls: ReplayedCall[] = [];
+	const replay: typeof globalThis.fetch = async (input, init) => {
+		const request = new Request(input, init);
+		const body = await request.text();
+		calls.push({ method: request.method, url: new URL(request.url), body });
+		return world().fetchImpl(request.url, {
+			method: request.method,
+			headers: request.headers,
+			body: body === "" ? null : body,
+		});
+	};
+	return { fetch: replay, calls };
+}
+
 export const requestLine = (
 	request: Readonly<{ method: string; path: string }>,
 ): string => `${request.method} ${request.path}`;

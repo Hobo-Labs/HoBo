@@ -10,15 +10,6 @@ import {
 	VerificationVerdict,
 } from "@hobo/cd-core";
 import {
-	createHealthSources,
-	createHoboPostureSource,
-	createVerificationEngine,
-	informVerificationSpec,
-	parseVerificationSpec,
-	resolvePointer,
-} from "@hobo/cd-core/verification";
-import { describe, expect, expectTypeOf, it } from "vitest";
-import {
 	camp,
 	clock,
 	context,
@@ -32,7 +23,16 @@ import {
 	ScriptedTransport,
 	T0,
 	TENANT,
-} from "../../../../cd/core/test/verification/fakes.js";
+} from "@hobo/cd-core/testing/verification";
+import {
+	createHealthSources,
+	createHoboPostureSource,
+	createVerificationEngine,
+	informVerificationSpec,
+	parseVerificationSpec,
+	resolvePointer,
+} from "@hobo/cd-core/verification";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { createCloudWatchSource } from "../src/cloudwatch.js";
 import { healthSourceIds } from "../src/health-ids.js";
 import {

@@ -1,0 +1,22 @@
+(assert (= entered routed))
+(define-fun certifiedCall () Bool
+ (and issued optimalIssue (= fundingCost offer_evidenceCash)
+  (= (rev stored) revision) (= (stamp stored) observed) (= (token stored) evidence)
+  (<= observed first second) (< second expires)))
+(push)
+(assert (not (and
+ (=> called certifiedCall)
+ (=> acknowledged (and called certifiedCall actorWon confirmed
+  (= lastRow (completion true)) (= (token lastRow) evidence)))
+ (=> (or blocked (not accepted)) (and (not called) (not acknowledged)))
+ (=> done (and (not acknowledged) (= lastRow competing)))
+ (=> (not installed) (= subsequent stored))
+ (=> (distinct subsequent lastRow) (and installed (> nextRev revision)))
+ (= canStartNext (< finished received)))))
+(check-sat)(pop)
+(push)(assert (and acknowledged resourceUsed rivalFeasible (= selected_eventBill ceilingMicros)
+ (> fundingCost 0) (> coefficient 0) (distinct subsequent lastRow)))(check-sat)(pop)
+(push)(assert (and called wins verdict (not acknowledged)))(check-sat)(pop)
+(push)(assert (and canStartNext cloneFault (not installed)))(check-sat)(pop)
+(push)(assert (and canStartNext (not accepted) (not installed)))(check-sat)(pop)
+(push)(assert (and actorWon (not acknowledgeLast) called localResult))(check-sat)(pop)

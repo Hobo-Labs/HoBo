@@ -228,7 +228,8 @@ proxy Worker. **No local Docker. No permanent `CLOUDFLARE_API_TOKEN`.**
 
 Uses Temporary Accounts (PoW) → `wrangler deploy` with temp creds (not
 `--temporary`, which races Containers apply). Image is a registry URI —
-Cloudflare pulls it.
+Cloudflare pulls it. Both deploys run `npx --yes wrangler deploy`: the
+child has no terminal, so npx must not ask to install wrangler.
 
 The proxy Worker mints the one admin key only for the provisioner's random
 bootstrap token. `wrangler.jsonc` binds just its SHA-256 digest
@@ -298,6 +299,13 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   `/.hobo/admin-key` routes (the Worker module `src/convex-backend-container.ts`
   generates), replayed by `test/convex-backend-container.test.ts`. No provider
   has verified this pact.
+- `contracts/provider-cloudflare-load-balancing.pact.json` — hand-authored
+  consumer expectations for pool and load-balancer creation, written from
+  Cloudflare's documented Load Balancing API, with origin weights and pool
+  weights as unit fractions. `test/traffic-routing-units.test.ts` replays it
+  through `pactBackedTransport`, answering the n-th pool create with the
+  recorded pool n, and pins the 80/20 split to its fully recorded request
+  body. No provider has verified this pact.
 - The tests that replay these pacts keep inline doubles only for replies the
   documented API cannot produce: truncated or non-JSON bodies, envelopes
   missing required fields, inconsistent pagination, a lookup answering a
@@ -307,6 +315,13 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   pact (manifest publish + hello-bindle realize)
 - `contracts/provider-cloudflare-realize-emission.pact.json` —
   RealizeEmissionBoundary pact (ResourcePlan → IacProgram)
+- `contracts/provider-cloudflare-cloud-native-host.pact.json` — hand-authored
+  consumer expectations for the API token verify call the cloud-native host
+  makes on `ensure` (active, disabled, expired and refused tokens), written
+  from Cloudflare's documented `GET /user/tokens/verify`.
+  `test/cloud-native-host.test.ts` drives the provider through
+  `pactBackedTransport` and requires every request to match a recorded
+  interaction. No provider has verified this pact.
 - `contracts/provider-cloudflare-temporary-account.pact.json` — hand-authored
   consumer expectations for the Temporary Accounts and Workers Scripts calls
   (challenge, preview account, script upload, workers.dev enable, subdomain
@@ -520,3 +535,7 @@ unconfirmed; a local TTL does not prove either.
 ## Browser examples
 
 Temporary Worker uploads can include one binary Wasm module or a binding for a new SQLite Durable Object. Multipart encoding preserves the bytes of the compiled module.
+
+## Ordering
+
+Default Yard binding rows order by the key tuple `(profile, productId)` through `compareCloudflareYardBindingRows`. Resolver lists sort with `compareCodeUnits` from `@hobo/core/order`.

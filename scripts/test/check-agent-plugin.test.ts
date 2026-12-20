@@ -154,6 +154,7 @@ function stubCiEnvironment(event: string, headSha = "") {
 	vi.stubEnv("GITHUB_EVENT_NAME", event);
 	vi.stubEnv("GITHUB_HEAD_SHA", headSha);
 	vi.stubEnv("GITHUB_EVENT_PATH", undefined);
+	vi.stubEnv("HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN", undefined);
 }
 
 function stubCiOff() {

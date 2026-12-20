@@ -48,13 +48,13 @@ export function createConnectionCommand(
 ): CommandModule {
 	return {
 		run: async ({ context, flags, args }) => {
-			const f = flags as JsonObject;
+			const f = flags.subcommandOptions ?? {};
 			const env =
 				deps.env ?? (context as { env?: NodeJS.ProcessEnv }).env ?? process.env;
 			const hoboHome =
 				deps.hoboHome ??
-				(isJsonString(f.home) && f.home.length > 0
-					? f.home
+				(isJsonString(flags.home) && flags.home.length > 0
+					? flags.home
 					: defaultHoboHome(env));
 
 			const sub = (args[0] ?? "") as Subcommand | "";
@@ -78,7 +78,7 @@ export function createConnectionCommand(
 			const ctx = createManagementContext({ hoboHome });
 			const tenant =
 				isJsonString(f.tenant) && f.tenant.length > 0 ? f.tenant : undefined;
-			const stationId = resolveStationId(hoboHome, flags as JsonObject, env);
+			const stationId = resolveStationId(hoboHome, f, env);
 
 			if (sub === "create") {
 				const provider = args[1];
@@ -128,14 +128,12 @@ export function createConnectionCommand(
 							.map((s) => s.trim())
 							.filter(Boolean)
 					: undefined;
-				const installationId = isJsonString(f.installationId)
-					? f.installationId
-					: undefined;
+				const installationId = f["installation-id"];
 				return connectionAuthorize(ctx, {
 					idOrAlias,
 					...(tenant !== undefined ? { tenant } : undefined),
 					...(grantedScopes !== undefined ? { grantedScopes } : undefined),
-					...(installationId !== undefined ? { installationId } : undefined),
+					...(isJsonString(installationId) ? { installationId } : undefined),
 				});
 			}
 

@@ -38,4 +38,4 @@ under the production TypeScript strictness settings.
 No Azure account, agent or credential is needed for this lane. See the inventory
 for evidence boundaries. These are consumer tests against simulated providers;
 remote Azure provider verification and external Pact Broker publication are not
-claimed. The authenticated `live` CLI remains an additional service smoke check.
+claimed. A run against Azure itself needs the owner session, whose `CredentialResolver` resolves the target's `owner://` reference; it remains an additional service smoke check.

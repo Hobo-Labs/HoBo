@@ -1,11 +1,10 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetJobActor } from "@hobo/runtime-rivet";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpJobApplication } from "../src/rivet-http-job.js";
 import { createRivetHttpJobMappers } from "../src/rivet-http-job-mapper.js";
 import { fixtureProviders } from "./support/preview-fixture.js";

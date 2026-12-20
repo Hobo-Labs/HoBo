@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import { type BindleEntrypoint, bindle, sessionReplay } from "@hobo/bindles";
 import { snapshotData } from "@hobo/iac-alchemy/adapter-support";
 import {
 	BINDLE_BUCKET_WIT_INTERFACE,
@@ -14,9 +15,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleEntrypoint } from "../../../../core/bindles/src/types.js";
 import { captureAwsHttpGraph } from "../src/aws-http-graph.js";
 import {
 	AWS_HTTP_MAX_IN_FLIGHT,

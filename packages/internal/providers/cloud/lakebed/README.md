@@ -53,6 +53,13 @@ pnpm --filter @hobo/cloud-lakebed build
 pnpm --filter @hobo/cloud-lakebed test
 ```
 
+`test/capsule-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
+The CUE checks in `test/support/cue-vet.ts` run the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fail when it is missing.
+
 ## Hosting budget execution
 
 Static cost facts are marked `pricingStatus: "estimate"`; production admission resolves

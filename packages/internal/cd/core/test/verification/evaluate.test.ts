@@ -9,6 +9,13 @@ import {
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import {
+	comparisonSpec,
+	MINUTE,
+	query,
+	T0,
+	thresholdSpec,
+} from "../../src/testing/verification.js";
+import {
 	aggregate,
 	evaluateVerification,
 	qualifies,
@@ -17,7 +24,6 @@ import {
 	type ParsedVerificationSpec,
 	parseVerificationSpec,
 } from "../../src/verification/spec.js";
-import { comparisonSpec, MINUTE, query, T0, thresholdSpec } from "./fakes.js";
 
 function parsed(
 	spec: ReturnType<typeof thresholdSpec>,

@@ -1,7 +1,5 @@
+import { type BindleFetchHandler, bindle, sessionReplay } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleFetchHandler } from "../../../../core/bindles/src/types.js";
 import {
 	AWS_HTTP_INGRESS_DEADLINE_MS,
 	AWS_HTTP_MAX_INGRESS,
