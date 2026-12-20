@@ -2,6 +2,8 @@ import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
+	type OnePasswordItem,
+	type OnePasswordSdkClient,
 	onePasswordBinding,
 } from "@hobo/secrets-1password";
 import {
@@ -17,14 +19,10 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { describe, expect, it, vi } from "vitest";
-import { createFake1Password } from "../../../packages/internal/providers/secrets/1password/test/support/fake-1password.js";
-import {
-	createFakeInfisical,
-	fakeJwt,
-} from "../../../packages/internal/providers/secrets/infisical/test/support/fake-infisical.js";
 
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { secretStoreClaims } from "../src/secret-store-claims.js";
+import { infisicalClaimStore } from "./support/infisical-claim-store.js";
 
 // Neon Claimable Postgres has no server-side idempotency: a second create is a
 // second anonymous database, and its credential is lost. The provisioner
@@ -109,6 +107,63 @@ function secretsManager() {
 	return { client, secrets };
 }
 
+function onePasswordVault() {
+	const items = new Map<
+		string,
+		Readonly<{ item: OnePasswordItem; createdAt: string }>
+	>();
+	let clock = Date.parse("2026-12-07T00:00:00Z");
+	let ids = 0;
+	const stored = (vaultId: string, id: string) => {
+		const entry = items.get(id);
+		if (entry === undefined || entry.item.vaultId !== vaultId)
+			throw new Error("item not found");
+		return entry;
+	};
+	const client: OnePasswordSdkClient = {
+		items: {
+			list: async (vaultId) =>
+				[...items.values()]
+					.filter(({ item }) => item.vaultId === vaultId)
+					.map(({ item, createdAt }) => ({
+						id: item.id,
+						title: item.title,
+						vaultId,
+						createdAt,
+					})),
+			get: async (vaultId, id) => structuredClone(stored(vaultId, id).item),
+			create: async ({ category, vaultId, title, fields }) => {
+				clock += 1000;
+				ids += 1;
+				const item: OnePasswordItem = {
+					id: `item${String(ids).padStart(22, "0")}`,
+					title,
+					category,
+					vaultId,
+					fields: structuredClone(fields),
+					version: 1,
+				};
+				items.set(item.id, { item, createdAt: new Date(clock).toISOString() });
+				return structuredClone(item);
+			},
+			put: async (item) => {
+				const entry = stored(item.vaultId, item.id);
+				const updated = {
+					...structuredClone(item),
+					version: entry.item.version + 1,
+				};
+				items.set(item.id, { ...entry, item: updated });
+				return structuredClone(updated);
+			},
+			delete: async (vaultId, id) => {
+				stored(vaultId, id);
+				items.delete(id);
+			},
+		},
+	};
+	return client;
+}
+
 const fixtureClaims = (store: OpenedSecretStore) =>
 	secretStoreClaims(store, {
 		prefix: "HOBO_CD_JOURNAL_CLAIM_",
@@ -175,36 +230,30 @@ describe("the CD journal provisioner", () => {
 	});
 
 	it("guards journal creates with an Infisical store", async () => {
-		const jwt = fakeJwt("deploy");
-		const infisical = createFakeInfisical();
-		infisical.identities.push({
-			kind: "oidc",
-			identityId: "deploy-id",
-			jwt,
-			access: "write",
-		});
-		const server = await infisical.listen();
-		try {
-			const machine = (): OpenedSecretStore => ({
-				id: "infisical",
-				port: createInfisicalSecretsPort({
-					client: createInfisicalClient({
-						binding: parseInfisicalBinding({
-							siteUrl: server.url,
-							projectId: "proj-1",
-							environment: "prod",
-							secretPath: "/hobo-cd",
-						}),
-						auth: oidcAuth({ identityId: "deploy-id", jwt: async () => jwt }),
-						sleep: async () => {},
+		const jwt = "fixture-header.fixture-payload.fixture-signature";
+		const infisical = infisicalClaimStore({ identityId: "deploy-id", jwt });
+		const machine = (): OpenedSecretStore => ({
+			id: "infisical",
+			port: createInfisicalSecretsPort({
+				client: createInfisicalClient({
+					binding: parseInfisicalBinding({
+						siteUrl: "https://infisical.example.test",
+						projectId: "proj-1",
+						environment: "prod",
+						secretPath: "/hobo-cd",
 					}),
+					auth: oidcAuth({ identityId: "deploy-id", jwt: async () => jwt }),
+					fetch: infisical.fetch,
+					sleep: async () => {},
 				}),
-				reference: (name) => `infisical://proj-1/prod/hobo-cd/${name}`,
-			});
-			await expectOneDatabase(machine);
-		} finally {
-			await server.close();
-		}
+			}),
+			reference: (name) => `infisical://proj-1/prod/hobo-cd/${name}`,
+		});
+		await expectOneDatabase(machine);
+		expect([...infisical.values.keys()]).toEqual([
+			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1",
+			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
+		]);
 	});
 
 	it("guards journal creates with a 1Password store", async () => {
@@ -212,10 +261,10 @@ describe("the CD journal provisioner", () => {
 			vaultId: "abcdefghijklmnopqrstuvwxyz",
 			authMode: "service-account",
 		});
-		const vault = createFake1Password(binding.vaultId);
+		const client = onePasswordVault();
 		await expectOneDatabase(() => ({
 			id: "1password",
-			port: createOnePasswordSecretsPort({ client: vault.client, binding }),
+			port: createOnePasswordSecretsPort({ client, binding }),
 			reference: (name) => `op://fixture/${name}`,
 		}));
 	});
