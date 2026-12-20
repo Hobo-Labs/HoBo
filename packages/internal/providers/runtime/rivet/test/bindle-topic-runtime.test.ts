@@ -1,12 +1,12 @@
+import { bindle } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
-import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 	createDurableMessagingPortMetadataGrant,
 	prepareBindleTopicWitHost,
-} from "../../../../runtime/core/src/durable-messaging-host.js";
+} from "@hobo/runtime-core/durable-messaging-host";
+import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
 import { createSqliteBusConformanceHost } from "./fixtures/durable-topic-bus-conformance.js";
 
