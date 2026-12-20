@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
+import {
+	effectTsgoTargetsForPackageDirs,
+	isGlobalEffectInput,
+} from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import {
 	REPO_SCAN_NODE_TESTS,
@@ -8,6 +11,7 @@ import {
 } from "../lib/repo-scan-tests.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
+	REPO_ROOT,
 	readWorkspaceGlobs,
 	workspaceSlotFor,
 } from "../lib/workspace-packages.mts";
@@ -443,13 +447,17 @@ export function selectRelevantChecks(
 	}
 
 	const effectAlchemyChanged =
-		files.some(
-			(file) =>
-				PACKAGE_TYPESCRIPT.test(file) &&
-				/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\//u.test(
-					file,
-				),
-		) || files.some(isGlobalEffectInput);
+		files.some(isGlobalEffectInput) ||
+		effectTsgoTargetsForPackageDirs(REPO_ROOT, [
+			...new Set(
+				files
+					.filter((file) =>
+						/(?:\.[cm]?tsx?|\/(?:package|tsconfig)\.json)$/u.test(file),
+					)
+					.map(workspaceFor)
+					.filter((dir): dir is string => dir !== undefined),
+			),
+		]).length > 0;
 	if (effectAlchemyChanged) {
 		checks.push({
 			command: "pnpm",

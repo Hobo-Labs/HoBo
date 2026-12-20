@@ -82,7 +82,10 @@ describe("check-effect-tsgo target selection", () => {
 
 			writeFileSync(
 				join(plainPkg, "package.json"),
-				JSON.stringify({ name: "@hobo/plain", dependencies: { zod: "^4" } }),
+				JSON.stringify({
+					name: "@hobo/plain",
+					dependencies: { effector: "^23" },
+				}),
 			);
 			writeFileSync(join(plainPkg, "tsconfig.json"), "{}");
 
@@ -90,7 +93,7 @@ describe("check-effect-tsgo target selection", () => {
 				join(nestedAlchemyPkg, "package.json"),
 				JSON.stringify({
 					name: "@hobo/iac-alchemy",
-					dependencies: { alchemy: "2.0.0-beta.87" },
+					optionalDependencies: { alchemy: "2.0.0-beta.88" },
 				}),
 			);
 			writeFileSync(join(nestedAlchemyPkg, "tsconfig.json"), "{}");

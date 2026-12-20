@@ -15,6 +15,7 @@ export type PackageManifestSummary = Readonly<{
 	name?: string;
 	dependencies?: Readonly<Record<string, string>>;
 	devDependencies?: Readonly<Record<string, string>>;
+	optionalDependencies?: Readonly<Record<string, string>>;
 	peerDependencies?: Readonly<Record<string, string>>;
 }>;
 
@@ -23,7 +24,7 @@ export type EffectTsgoTarget = Readonly<{
 	tsconfigPath: string;
 }>;
 
-const EFFECT_DEPENDENCY_PREFIXES = ["effect", "@effect/", "@alchemy.run/"];
+const EFFECT_DEPENDENCY_PREFIXES = ["@effect/", "@alchemy.run/"];
 
 const GLOBAL_EFFECT_INPUTS = [
 	"tools/effect-tsgo/package.json",
@@ -54,6 +55,7 @@ export function packageUsesEffect(packageJsonPath: string): boolean {
 	const depNames = [
 		...Object.keys(parsed.dependencies ?? {}),
 		...Object.keys(parsed.devDependencies ?? {}),
+		...Object.keys(parsed.optionalDependencies ?? {}),
 		...Object.keys(parsed.peerDependencies ?? {}),
 	];
 	return depNames.some(isEffectDependency);
@@ -133,7 +135,7 @@ function discoverWorkspacePackageDirs(rootDir: string): readonly string[] {
 	return [...packageDirs].sort();
 }
 
-function effectTsgoTargetsForPackageDirs(
+export function effectTsgoTargetsForPackageDirs(
 	rootDir: string,
 	packageDirs: readonly string[],
 ): readonly EffectTsgoTarget[] {
@@ -271,7 +273,7 @@ export function resolveExplicitPackagePaths(
 	rawNames: readonly string[],
 ): readonly string[] {
 	const packageDirs = listPackageDirs(rootDir).filter((dir) =>
-		/^(?:packages|apps|tools)\//u.test(dir),
+		/^(?:packages|apps|tools|examples)\//u.test(dir),
 	);
 	const names = new Map(
 		packageDirs.map((dir) => [dir, packageNameOf(dir, rootDir)] as const),
