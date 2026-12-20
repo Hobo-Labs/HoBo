@@ -204,6 +204,11 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The CLI Docker driver's argv property test runs a real fake `docker` script, so
+it launches 17 processes in each of its 25 runs. It has a 120-second budget of
+its own; under a loaded CI shard those launches outran the package's 10-second
+default.
+
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
 shared Vitest setup) through `@hobo/repo-root`, by their path from the
@@ -701,8 +706,9 @@ accepted only if its family was signed in at or after the owner account's
 sign-in time, never the token's own issue time, so a sign-in started before a
 sign-out cannot outlive it by redeeming or refreshing. Losing ownership still
 ends every refresh at the next recheck. The documents are `relay_mcp_oauth.proto` with
-`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
-a fake GitHub through to an MCP request, and
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow
+through to an MCP request, with GitHub answered from
+`contracts/github-relay-owner-sign-in.pact.json` over `pactBackedTransport`, and
 `contracts/github-org-admin-recheck.pact.json` pins the membership read.
 GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
 among its callback URLs: the manifest HoBo prefills lists it, and an App

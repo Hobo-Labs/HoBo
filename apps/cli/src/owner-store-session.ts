@@ -354,6 +354,7 @@ export function createOwnerStoreSessions(options: {
 }): OwnerStoreSessions {
 	const held = new Map<string, Held>();
 	const closing = new Set<Promise<void>>();
+	const unconfirmedBrokers = new Set<AgentVaultBroker>();
 	const revisions = new Map<string, number>();
 	let closed = false;
 	const projectOf = (cwd: string) => {
@@ -384,9 +385,13 @@ export function createOwnerStoreSessions(options: {
 		if (current === undefined) return;
 		current.vault.clear();
 		held.delete(key);
+		const { broker, store } = current;
 		const ending = (async () => {
-			await current.broker?.close().catch(() => undefined);
-			await signOut(current.store);
+			if (broker !== undefined)
+				await broker.close().catch(() => {
+					unconfirmedBrokers.add(broker);
+				});
+			await signOut(store);
 		})();
 		closing.add(ending);
 		void ending.finally(() => closing.delete(ending));
@@ -773,9 +778,25 @@ export function createOwnerStoreSessions(options: {
 			closed = true;
 			for (const key of held.keys()) drop(key);
 			await Promise.all(closing);
+			const failures: unknown[] = [];
+			for (const broker of [...unconfirmedBrokers])
+				try {
+					await broker.close();
+					unconfirmedBrokers.delete(broker);
+				} catch (error) {
+					failures.push(error);
+				}
 			for (const store of [...unrevoked.keys()]) await signOut(store);
 			if (unrevoked.size > 0)
-				throw new OwnerStoreSignOutUnconfirmed([...unrevoked.values()]);
+				failures.push(
+					new OwnerStoreSignOutUnconfirmed([...unrevoked.values()]),
+				);
+			if (failures.length === 1) throw failures[0];
+			if (failures.length > 1)
+				throw new AggregateError(
+					failures,
+					"the owner store session did not confirm every revoke",
+				);
 		},
 	};
 }

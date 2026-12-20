@@ -31,22 +31,15 @@ export type DeployConvexAppResult = {
 	readonly mode: "cloud" | "self-hosted" | "mock";
 };
 
-export class ConvexCredentialsError extends Error {
-	constructor() {
-		super(
-			"convex deploy is credential-gated: need broker CONVEX_DEPLOY_KEY " +
-				"(Convex Cloud) or CONVEX_SELF_HOSTED_URL + CONVEX_SELF_HOSTED_ADMIN_KEY " +
-				"(self-host). Route via secretRef / Yard token broker — never Bindle config.",
-		);
-		this.name = "ConvexCredentialsError";
-	}
-}
-
-export function describeConvexTarget(env: Record<string, string | undefined>): {
+export function describeConvexTarget(
+	presentEntries: Record<string, string | undefined>,
+): {
 	live: boolean;
 	missing: readonly string[];
 } {
-	const missing = ["CONVEX_DEPLOY_KEY"].filter((name) => !env[name]?.trim());
+	const missing = ["CONVEX_DEPLOY_KEY"].filter(
+		(name) => !presentEntries[name]?.trim(),
+	);
 	return Object.freeze({ live: missing.length === 0, missing });
 }
 
@@ -54,6 +47,18 @@ export class ConvexDeployError extends Error {
 	constructor(message: string) {
 		super(message);
 		this.name = "ConvexDeployError";
+	}
+}
+
+export class ConvexDeployCredentialsError extends Error {
+	constructor() {
+		super(
+			"convex deploy is credential-gated: need a Convex deploy key from the owner " +
+				"store entry owner://CONVEX_DEPLOY_KEY (Convex Cloud), or a self-hosted " +
+				"backend URL and admin key (self-host). A deploy key only pushes function " +
+				"code; keep it out of Bindle config.",
+		);
+		this.name = "ConvexDeployCredentialsError";
 	}
 }
 
@@ -87,7 +92,7 @@ export async function deployConvexApp(
 	);
 
 	if (!cloud && !selfHosted && !input.mock) {
-		throw new ConvexCredentialsError();
+		throw new ConvexDeployCredentialsError();
 	}
 
 	const deploymentName = input.deploymentName?.trim() || "hobo-swaghaus";

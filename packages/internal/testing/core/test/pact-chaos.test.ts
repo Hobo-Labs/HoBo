@@ -92,3 +92,52 @@ describe("pactBackedTransport response bodies", () => {
 		expect(world.countUnmatched()).toBe(0);
 	});
 });
+
+describe("fetchFromTransport request bodies", () => {
+	async function sent(body: BodyInit, headers: HeadersInit = {}) {
+		const seen: { body?: string; headers: Readonly<Record<string, string>> }[] =
+			[];
+		await fetchFromTransport(async (request) => {
+			seen.push(request);
+			return { status: 200, headers: {}, body: "" };
+		})("https://provider.example.test/login/oauth/access_token", {
+			method: "POST",
+			body,
+			headers,
+		});
+		return seen[0];
+	}
+
+	it("sends a form body as fetch would, with its content type", async () => {
+		expect(
+			await sent(new URLSearchParams({ code: "c", client_id: "Iv1.x" })),
+		).toMatchObject({
+			body: "code=c&client_id=Iv1.x",
+			headers: {
+				"content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+			},
+		});
+	});
+
+	it("keeps a content type the caller set", async () => {
+		expect(
+			await sent(new URLSearchParams({ code: "c" }), {
+				"content-type": "application/x-www-form-urlencoded",
+			}),
+		).toMatchObject({
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+		});
+	});
+
+	it("sends a binary body as its text", async () => {
+		expect((await sent(new TextEncoder().encode('{"a":1}'))).body).toBe(
+			'{"a":1}',
+		);
+	});
+
+	it("sends a string body unchanged and adds no content type", async () => {
+		expect(await sent('{"a":1}')).toEqual(
+			expect.objectContaining({ body: '{"a":1}', headers: {} }),
+		);
+	});
+});

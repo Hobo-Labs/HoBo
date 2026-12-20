@@ -221,20 +221,21 @@ gate. The rules are listed in
 workspace), `scripts/test/pr-fabric-reuse.test.ts`,
 `scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
 
-## Workflow lint (jactionlint)
+## Workflow lint (arbitre)
 
-`jactionlint.mts` downloads jactionlint 2.7.2 from its GitHub release, checks
-the archive against the SHA-256 pinned per platform, caches the binary under
-`${XDG_CACHE_HOME:-~/.cache}/hobo-jactionlint/<sha256>/`, and runs it with
-`--oneline --no-online --shellcheck= --pyflakes=` over `.github/workflows`.
+`arbitre.mts` downloads arbitre 3.0.0 (formerly jactionlint) from its GitHub
+release, checks the archive against the SHA-256 pinned per platform, caches
+the binary under `${XDG_CACHE_HOME:-~/.cache}/hobo-arbitre/<sha256>/`, and
+runs it with `--oneline --no-online --shellcheck= --pyflakes=` over
+`.github/workflows`.
 The manual CI fabric contract guard and `pnpm run actions:lint` use the correctness profile in
-`.github/jactionlint.yaml`. It lists the fleet labels and scopes two exceptions
+`.github/arbitre.yaml`. It lists the fleet labels and scopes two exceptions
 to `hobo-ci.yml`. The shared validation steps read `matrix.part` and
 `needs.validate` only where those contexts supply values. Other jobs sharing
 the steps receive empty values for these missing properties.
 Run it locally with
-`node --experimental-strip-types --no-warnings scripts/ci/jactionlint.mts`.
-Tests: `scripts/test/jactionlint.test.ts`.
+`node --experimental-strip-types --no-warnings scripts/ci/arbitre.mts`.
+Tests: `scripts/test/arbitre.test.ts`.
 
 ## Routing
 
@@ -433,7 +434,7 @@ manually dispatched runs still sweep regardless of the event history.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  `pnpm deploy`, as `hobo-codegen` is. The relay's context holds only the
   pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).
