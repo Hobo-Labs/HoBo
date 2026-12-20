@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"actions:lint": "node scripts/ci/jactionlint.mts && node scripts/checks/lint-actions.ts",
+		"actions:lint": "node scripts/ci/arbitre.mts && node scripts/checks/lint-actions.ts",
 		"agent:check": "node --experimental-strip-types scripts/dev/preflight.mts agent:check",
 		"architecture:guard": "node scripts/checks/architecture-guardrails.mjs",
 		"architecture:guard:all": "node scripts/checks/architecture-guardrails.mjs --all",

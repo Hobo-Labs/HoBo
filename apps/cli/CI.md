@@ -155,6 +155,18 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 (10 minutes, as it may build first), stops the relay and fails the command.
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
+The relay and the worker start from the box's accounts and connections when it
+names them: **`HOBO_CI_CONFIG`** (a file) or **`HOBO_CI_CONFIG_JSON`** (inline;
+`ci serve` writes it to `<HOBO_HOME>/ci/serve/config.json`), never both.
+Without either, `ci serve` seeds an empty configuration there. The relay seeds
+its journal from it on first start and keeps its persisted configuration after
+that; the worker applies it to its own journal at every start. The
+configuration holds no credential: `ci serve` parses it as the `Configuration`
+record of `@hobo/ci-core` (`ci.cue` `#Configuration`, closed), and a field that
+record does not declare, such as `token` or `privateKey`, stops startup with
+the field's name and never its value. Every credential still comes from the
+owner's secret store.
+
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
@@ -383,6 +395,12 @@ and carry the service's header placeholder, or no `Authorization` header when
 the proxy adds the credential. The route is renewed five minutes before the
 session expires. When the MCP server or the owner's store session closes,
 HoBo revokes the session, stops the proxy and deletes its data directory.
+The close fails with `RevocationUnconfirmedError` (`revocation-unconfirmed`)
+when Infisical did not answer a session revoke with success, including a
+`404`, so a session that may still be live is never reported as ended.
+HoBo revokes the session even when closing its route fails, and keeps each
+session whose revoke was not confirmed: every later close sends its revoke
+again until Infisical confirms it.
 
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and
@@ -746,7 +764,7 @@ hobo claim finalize secret-store
 |---|---|
 | `--auth-md <origin>` | A store that may publish auth.md; probed for anonymous agent registration (repeatable) |
 | `--fleet-host <origin>` | A fresh Infisical the Yard placed on a compute fleet host; HoBo bootstraps it |
-| `--owner-email <address>` | The admin user a self-hosted store's claim hands over |
+| `--owner-email <address>` | Who claims the store: the admin user a self-hosted store's claim hands over, or the human an auth.md store binds its agent to |
 | `--team`, `--vercel-team-slug`, `--vercel-project-id` | The Vercel team and project the relay's identity trusts (OIDC issuer, subject and pinned `owner_id`/`project_id`) |
 | `--allow-designed` | Route to a store whose relay binding is designed only (the Cloudflare Worker, an auth.md store; for the hosted relay the Worker is an experiment, not its store) |
 
@@ -805,7 +823,9 @@ policy naming `main`. A missing environment, API error, or different settings
 fail the job. The deploy job selects only `reader` in
 `hobo-ci-deploy`; the app-credentials job selects only `writer` in
 `hobo-ci-app-credentials`. Without `--identity`, local verification retains all
-applicable checks.
+applicable checks. Each check revokes the access token it signed in with; a
+revoke Infisical does not answer with `200` fails that check and adds the
+revoke failure to its detail, keeping the check's own finding.
 
 Each selected verify command must finish before the summary step runs
 (`|| status=$?` under bash `-e`); otherwise a non-zero exit hides the JSON. The
@@ -892,7 +912,9 @@ the form, opened in the `hobo-mcp` process and written with a one-use
 `capture_secret`, `secret_capture_status`, `end_secret_capture`, and the
 form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`, and sent with the form token the capture result gives
-the view in `_meta`). `HOBO_SECRET_STORE_PROJECT` names the relay project
+the view in `_meta`). A writer session revoke that Infisical does not
+confirm fails `end_secret_capture`, the next writer authorization, or a write
+after the session lapses with the revoke's code. The session is kept until Infisical confirms the revoke, so each of those calls retries it. `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).

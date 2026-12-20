@@ -559,7 +559,7 @@ Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts`.
 Messages:
 
 ```text
-The CI account token file could not be read. Check the path given by --token-file or HOBO_CI_ACCOUNT_TOKEN_FILE, or pass --token-file - and paste the token on standard input.
+The CI account token file could not be read. Check the path given by --token-file, or pass --token-file - and paste the token on standard input.
 ```
 
 ```text

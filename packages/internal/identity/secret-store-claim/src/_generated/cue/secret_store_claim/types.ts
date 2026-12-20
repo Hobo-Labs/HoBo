@@ -3,6 +3,8 @@
 export type Kind = string
 export type Https = string
 export type Id = string
+export type VerificationUri = string
+export type UserCode = string
 
 export interface CueDefinitions {
 Kind?: Kind
@@ -10,6 +12,9 @@ Https?: Https
 Id?: Id
 SecretStoreSkip?: SecretStoreSkip
 SecretStoreSelection?: SecretStoreSelection
+VerificationUri?: VerificationUri
+UserCode?: UserCode
+ClaimAction?: ClaimAction
 }
 export interface SecretStoreSkip {
 kind: Kind
@@ -23,4 +28,9 @@ skipped?: {
 kind: Kind
 reason: string
 }[]
+}
+export interface ClaimAction {
+expiresAtMs: number
+userCode: UserCode
+verificationUri: VerificationUri
 }

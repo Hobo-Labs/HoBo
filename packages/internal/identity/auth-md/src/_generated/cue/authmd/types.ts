@@ -24,13 +24,15 @@ AgentPrincipalPhaseRecord?: AgentPrincipalPhaseRecord
 HumanSessionPhaseRecord?: HumanSessionPhaseRecord
 InfrastructurePhaseRecord?: InfrastructurePhaseRecord
 ProtectedResourceMetadataRecord?: ProtectedResourceMetadataRecord
+AgentAuthMetadataRecord?: AgentAuthMetadataRecord
+AuthorizationServerMetadataRecord?: AuthorizationServerMetadataRecord
 AuthMdDocumentRecord?: AuthMdDocumentRecord
 MetadataProseConflictRecord?: MetadataProseConflictRecord
 SessionBindingRecord?: SessionBindingRecord
 AgentRegistrationRecord?: AgentRegistrationRecord
 AgentPrincipalClaimRefRecord?: AgentPrincipalClaimRefRecord
 IdentityAssertionRecord?: IdentityAssertionRecord
-KeyRotationRecord?: KeyRotationRecord
+AccessTokenRotationRecord?: AccessTokenRotationRecord
 AgentPrincipalEventRecord?: AgentPrincipalEventRecord
 AgentAccessTokenRecord?: AgentAccessTokenRecord
 ClaimedAgentPrincipalRecord?: ClaimedAgentPrincipalRecord
@@ -39,12 +41,24 @@ RevokedAgentPrincipalRecord?: RevokedAgentPrincipalRecord
 StoredCliAuthMdClaimInitiationRecord?: StoredCliAuthMdClaimInitiationRecord
 }
 export interface ProtectedResourceMetadataRecord {
-anonymous_registration_endpoint?: HttpsUrl
-auth_md_url?: HttpsUrl
 authorization_servers?: HttpsUrl[]
 bearer_methods_supported?: string[]
 resource: HttpsUrl
+resource_name?: string
 scopes_supported?: Scope[]
+}
+export interface AgentAuthMetadataRecord {
+claim_endpoint?: HttpsUrl
+identity_endpoint: HttpsUrl
+identity_types_supported?: string[]
+skill?: HttpsUrl
+}
+export interface AuthorizationServerMetadataRecord {
+agent_auth?: AgentAuthMetadataRecord
+grant_types_supported?: string[]
+issuer: HttpsUrl
+revocation_endpoint?: HttpsUrl
+token_endpoint: HttpsUrl
 }
 export interface AuthMdDocumentRecord {
 declared_scopes?: Scope[]
@@ -69,15 +83,17 @@ session_id: string
 tenant_id: string
 }
 export interface AgentRegistrationRecord {
+assertion_expires_at: Iso8601
 binding: SessionBindingRecord
-expires_at?: Iso8601
+claim_endpoint?: HttpsUrl
+claim_token_expires_at?: Iso8601
+claim_token_locator?: MaterialLocator
+identity_assertion_locator: MaterialLocator
 issued_at: Iso8601
-key_material_locator: MaterialLocator
 phase: ("pre-claim" | "human-bound" | "revoked")
+post_claim_scopes_offered?: Scope[]
 pre_claim_scopes?: Scope[]
 registration_ref: string
-revocation_endpoint?: HttpsUrl
-rotation_endpoint?: HttpsUrl
 }
 export interface AgentPrincipalClaimRefRecord {
 post_claim_scopes?: Scope[]
@@ -96,9 +112,9 @@ registration_ref: string
 scopes?: Scope[]
 subject: string
 }
-export interface KeyRotationRecord {
-current_key_locator: MaterialLocator
-previous_key_locator: MaterialLocator
+export interface AccessTokenRotationRecord {
+current_access_token_locator: MaterialLocator
+previous_access_token_locator?: MaterialLocator
 reason: ("infrastructure-claim" | "revocation" | "operator")
 registration_ref: string
 rotated_at: Iso8601
@@ -133,13 +149,14 @@ rotate_after_infrastructure_claim: boolean
 rotation_satisfied: boolean
 }
 export interface ClaimInitiationRecord {
+claim_attempt_ref: string
 claim_url: HttpsUrl
 expires_at: Iso8601
+human_subject: string
 interval_seconds: number
-poll_endpoint: HttpsUrl
-poll_token_locator: MaterialLocator
 registration_ref: string
 requested_post_claim_scopes?: Scope[]
+user_code_locator: MaterialLocator
 }
 export interface RevokedAgentPrincipalRecord {
 revoked_at: Iso8601
@@ -148,11 +165,12 @@ revoked_at: Iso8601
  * Owner-only local custody boundary, NEVER a public wire/event shape.
  */
 export interface StoredCliAuthMdClaimInitiationRecord {
+claim_attempt_ref: string
 claim_url: HttpsUrl
 expires_at: Iso8601
+human_subject: string
 interval_seconds: number
-poll_endpoint: HttpsUrl
-poll_material: string
 registration_ref: string
 requested_post_claim_scopes?: Scope[]
+user_code: string
 }

@@ -85,6 +85,16 @@ promote that exact version with `hobo deploy promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
+## Command options
+
+`hobo access`, `connection`, `identity`, `trails`, `replay`, `station`,
+`broker` and `offer` read their options from `flags.subcommandOptions`, which
+`@hobo/cli-shell` fills from each verb's subcommand table under the option's
+dashed name, so `--installation-id` arrives as `installation-id`. `--home`
+arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
+anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+address and return. Each verb's `--help` lists the options it reads.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -538,12 +548,17 @@ Pulumi adapter or live Pulumi setting takes precedence.
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
-then authenticates placement through a real `private_key_jwt` token exchange.
-Human login, agent-principal claim, and infrastructure claim remain independent.
-Infrastructure claim gates further agent management on the required key rotation;
-revocation refuses further token exchange and placement. Credentials stay in
-owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
-self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+then authenticates placement by exchanging its identity assertion through the
+authorization server's jwt-bearer grant. `identity agent claim <resource> <ref> <email>`
+starts the spec's claim ceremony and prints the claim URL and user code;
+`poll` redeems the claim token at the token endpoint. Human login,
+agent-principal claim, and infrastructure claim remain independent.
+Infrastructure claim gates further agent management on a fresh access token;
+revocation revokes the current access token and refuses further token exchange
+and placement. Credentials stay in owner-only local files.
+`test/auth-md-https.test.ts` drives the complete flow over HTTPS against a server
+that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
+rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
@@ -822,7 +837,7 @@ point (`createVercelClient` and `createVercelDeployProvider` too) takes a team
 id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
-come from OpenSesame (`HOBO_CREDENTIALS=opensesame`) keeps them too: the
+come from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`) keeps them too: the
 relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
 not credentials, are on that allowlist. The helper's outputs say what happened:
@@ -1074,7 +1089,7 @@ Requests to https://api.vercel.com:
      always: one deployment, built by Vercel from the commit
 ```
 
-**Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
+**Credentials from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
 [`@hobo/secrets-opensesame`](../../packages/internal/providers/secrets/opensesame/README.md)), reading
@@ -1107,6 +1122,13 @@ nested under another one ("HoBo MCP cannot select a nested Git checkout."), so t
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
 covers that refusal.
+Its entries link to this checkout, so the launcher would run `pnpm install` here
+whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
+checks that the two match before it starts the launcher, and fails instead of
+installing into a checkout other test runs are using.
+When the server exits before it answers, the failure quotes the last 4000
+characters of its stderr, so a CI run names the reason, such as that refusal when
+the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1247,6 +1269,13 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
+
+The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
+`x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
+twice: where its public listener turns the Node request into a `Request`, and
+again on the mesh hop into a private component, which then carries only the
+`x-hobo-env-*` and `x-hobo-bindle-env` headers the router minted from the
+Bindle env.
 
 Bindle dependencies declare the runtime they need:
 
@@ -1668,7 +1697,7 @@ cleanup. Check ownership and file integrity before retrying.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer the issuer retries the sign-out, then the command returns the same code, keeps the cookie, and says the session may still be live; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -1927,3 +1956,6 @@ reads. Expiry, a change of vault or process loss also requires a fresh
 qualification. Keep the reader available throughout production service.
 Transient pairing pages and delegated CD processes cannot host it. See
 [reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

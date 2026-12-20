@@ -149,7 +149,10 @@ describe("isolated worker orphan jobs", () => {
 		);
 		expect(log).toHaveBeenCalledWith(
 			"hobo_ci_orphan_runner_delete",
-			expect.objectContaining({ status: 422 }),
+			expect.objectContaining({
+				outcome: "unknown",
+				unconfirmed: expect.stringContaining("provider answered 422"),
+			}),
 		);
 		expect(log).toHaveBeenCalledWith(
 			"hobo_ci_orphan_run_force_cancel",

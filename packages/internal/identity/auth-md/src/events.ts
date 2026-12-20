@@ -11,7 +11,7 @@
  */
 import type { ClaimedAgentPrincipal, ClaimInitiation } from "./claim.js";
 import type { AgentRegistration } from "./registration.js";
-import type { KeyRotation, RevokedAgentPrincipal } from "./rotation.js";
+import type { AccessTokenRotation, RevokedAgentPrincipal } from "./rotation.js";
 import type { AgentPrincipalPhase } from "./state-machines.js";
 import type { Instant, RegistrationRef, Scope } from "./types.js";
 
@@ -90,7 +90,7 @@ export function scopeWideningDeniedEvent(input: {
 }
 
 export function credentialsRotatedEvent(
-	rotation: KeyRotation,
+	rotation: AccessTokenRotation,
 	scopes: readonly Scope[],
 ): AgentPrincipalEvent {
 	return Object.freeze({

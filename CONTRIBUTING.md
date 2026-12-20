@@ -155,6 +155,9 @@ CI checks the PR merged into `main` with the same layers as the PR itself.
 A layer counts only the files the PR still changes against its base, so the
 commits of a parent layer that was squash-merged into `main` stop counting once
 `main` is merged into the stack.
+A commit whose patch is already on the base, such as the bottom layer after
+its PR was squash-merged into `main`, counts toward no layer, so the rest of
+the stack can keep landing on top of it.
 
 ## Pull request expectations
 
@@ -180,7 +183,8 @@ bottom of the remaining stack. Any other refusal stops before queueing and
 names the layer to fix. An open PR that belongs to no stack is reported rather
 than skipped: `orphaned` when the branch under it is neither `main` nor an open
 PR's branch (usually the branch of a layer that already merged, which GitHub
-keeps as the base until it is deleted), and `held` when its stack forks. With
+keeps as the base until it is deleted), and `held` when its stack forks or when
+two open PRs have the branch under it. With
 `--pr=N` on such a PR, `stack:land` lands nothing and exits 1. It merges with merge commits only once both the repository settings and
 the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
 requires squashing, it merges each layer into the one below with a merge commit

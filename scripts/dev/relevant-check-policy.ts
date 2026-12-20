@@ -17,6 +17,7 @@ const SKILL_TYPECHECK_INPUTS = new Set([
 	"tsconfig.base.json",
 	"vitest.config.ts",
 	"packages/internal/core/commands/vitest.config.ts",
+	"vitest.core.config.ts",
 	"scripts/ci/vitest-max-workers.mts",
 	"tools/model-check/src/model-check.mts",
 ]);
@@ -403,6 +404,20 @@ export function selectRelevantChecks(
 			args: ["run", "lint:domain-boundaries"],
 			reason:
 				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, per-model layer builds, and Story BDD coverage",
+		});
+	}
+
+	const packageGraphChanged = touchedAny([
+		/^(?:packages|apps|tools)\/.*\.(?:[cm]?ts|tsx)$/u,
+		/^(?:packages|apps|tools)\/.*package\.json$/u,
+		/^scripts\/(?:checks\/package-boundaries|lib\/package-boundaries-(?:scan|verdict))\.mts$/u,
+	]);
+	if (packageGraphChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:boundaries"],
+			reason:
+				"workspace imports or dependencies changed; adapters may import only core ports and dependencies must point inward",
 		});
 	}
 
