@@ -221,7 +221,10 @@ own connection variables, and the config service holds the relay's secrets.
 
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
-`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. Product ids
+`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. The
+existing connections the Yard binds (`deploy/connections.ts`) are the
+`@hobo/relay/deploy/connections` entry, exported as source like the Yard, so a
+Yard that hosts the relay elsewhere imports them by name. Product ids
 other than `vercel.project/v1` are this Yard's; no provider package resolves
 them yet.
 
