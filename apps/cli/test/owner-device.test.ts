@@ -138,6 +138,60 @@ it.each([
 	expect(announce).not.toHaveBeenCalled();
 });
 
+it.each([
+	"http://127.0.0.1:4142",
+	"http://0.0.0.0:4141",
+	"http://localhost:4141",
+	"http://127.0.0.1:4141/other",
+	"https://example.test",
+])("refuses mismatched local desktop origin %s", async (origin) => {
+	const announce = vi.fn();
+	await expect(
+		withOwnerDevice(
+			{ origin, port: 4141, scope: "test", localDesktop: true, announce },
+			vi.fn(),
+		),
+	).rejects.toThrow();
+	expect(announce).not.toHaveBeenCalled();
+});
+it("restricts desktop pairing to the explicit loopback host", async () => {
+	const listener = createServer().listen(0, "127.0.0.1");
+	await once(listener, "listening");
+	const address = listener.address();
+	listener.close();
+	await once(listener, "close");
+	if (!address || isJsonString(address)) throw Error();
+	const port = address.port;
+	const origin = `http://127.0.0.1:${port}`;
+	const abort = new AbortController();
+	const ready = Promise.withResolvers<string>();
+	const task = withOwnerDevice(
+		{
+			origin,
+			port,
+			scope: "test",
+			chatgptPreview: true,
+			localDesktop: true,
+			signal: abort.signal,
+			announce: (notice) => ready.resolve(notice.verificationUri),
+		},
+		vi.fn(),
+	);
+	try {
+		const response = await fetch(await ready.promise);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("x-frame-options")).toBe("DENY");
+		await response.text();
+		const landing = await fetch(origin);
+		expect(landing.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
+		await landing.text();
+	} finally {
+		abort.abort();
+		await expect(task).rejects.toThrow("authorization ended");
+	}
+});
 it.skipIf(!supportsOwnerGuard())(
 	"resumes only the selected family and closes on refusal before invoking a second operation",
 	async () => {

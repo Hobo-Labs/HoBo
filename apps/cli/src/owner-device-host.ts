@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { parseJsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import { createOwnerDevice } from "./owner-device.js";
@@ -27,6 +28,7 @@ export type DeviceOptions = {
 	port: number;
 	scope: string;
 	chatgptPreview?: boolean;
+	localDesktop?: boolean;
 	invite?: (url: string) => void;
 	announce: (notice: DeviceNotice) => void;
 	signal?: AbortSignal;
@@ -52,8 +54,15 @@ export async function withOwnerDevice<T>(
 ) {
 	const site = URL.parse(options.origin);
 	const origin = site?.origin;
+	const local = options.localDesktop === true;
+	const validTransport = local
+		? Number.isInteger(options.port) &&
+			options.port >= 1024 &&
+			options.origin === `http://127.0.0.1:${options.port}`
+		: site?.protocol === "https:";
 	if (
-		site?.protocol !== "https:" ||
+		!site ||
+		!validTransport ||
 		`${site.origin}/` !== site.href ||
 		site.username ||
 		site.password
@@ -106,96 +115,106 @@ export async function withOwnerDevice<T>(
 	}
 	const server = createServer(
 		{ requestTimeout: 10000, headersTimeout: 5000 },
-		async (req, res) => {
-			const nonce = randomBytes(20).toString("base64");
-			res.setHeader("cache-control", "no-store");
-			res.setHeader("referrer-policy", "no-referrer");
-			res.setHeader("x-content-type-options", "nosniff");
-			res.setHeader("x-frame-options", "DENY");
-			res.setHeader(
-				"content-security-policy",
-				`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'`,
-			);
-			try {
-				if (
-					req.headers.host === site.host &&
-					!ended &&
-					invitation &&
-					req.url === invitation &&
-					!active &&
-					Date.now() < limit
-				) {
-					if (req.method === "GET") {
-						res.setHeader("referrer-policy", "same-origin");
-						res.setHeader(
-							"content-security-policy",
-							`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`,
-						);
-						res
-							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-							.end(ownerDeviceStartView(nonce));
-						return;
-					}
+		guardLoopbackRequests(
+			async (req, res) => {
+				const nonce = randomBytes(20).toString("base64");
+				res.setHeader("cache-control", "no-store");
+				res.setHeader("referrer-policy", "no-referrer");
+				res.setHeader("x-content-type-options", "nosniff");
+				res.setHeader("x-frame-options", "DENY");
+				res.setHeader(
+					"content-security-policy",
+					`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'`,
+				);
+				try {
 					if (
-						req.method === "POST" &&
-						req.headers.origin === site.origin &&
-						req.headers["content-type"] === "application/x-www-form-urlencoded"
+						req.headers.host === site.host &&
+						!ended &&
+						invitation &&
+						req.url === invitation &&
+						!active &&
+						Date.now() < limit
 					) {
-						res.writeHead(303, { location: start() }).end();
-						return;
-					}
-				}
-				const device = active;
-				if (req.headers.host === site.host && device?.active()) {
-					if (
-						options.chatgptPreview &&
-						req.method === "GET" &&
-						req.url === "/" &&
-						Date.now() < device.expires
-					) {
-						res.removeHeader("x-frame-options");
-						res.setHeader(
-							"content-security-policy",
-							`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors https://chatgpt.com; form-action 'none'; base-uri 'none'`,
-						);
-						res
-							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-							.end(
-								ownerDevicePreview(
-									nonce,
-									createHash("sha256").update(device.fingerprint).digest("hex"),
-									device.expires,
-								),
+						if (req.method === "GET") {
+							res.setHeader("referrer-policy", "same-origin");
+							res.setHeader(
+								"content-security-policy",
+								`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`,
 							);
-						return;
-					}
-					if (req.method === "GET" && req.url === `/${device.fingerprint}`) {
-						res
-							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-							.end(
-								ownerDeviceView(nonce, device.expires, options.chatgptPreview),
-							);
-						return;
-					}
-					if (
-						req.method === "POST" &&
-						req.url === "/exchange" &&
-						req.headers.origin === site.origin &&
-						req.headers["content-type"] === "application/json"
-					) {
-						const reply = device.packet(await read(req));
-						if (reply) {
-							res.writeHead(200, { "content-type": "text/plain" }).end(reply);
+							res
+								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+								.end(ownerDeviceStartView(nonce));
+							return;
+						}
+						if (
+							req.method === "POST" &&
+							req.headers.origin === site.origin &&
+							req.headers["content-type"] ===
+								"application/x-www-form-urlencoded"
+						) {
+							res.writeHead(303, { location: start() }).end();
 							return;
 						}
 					}
+					const device = active;
+					if (req.headers.host === site.host && device?.active()) {
+						if (
+							options.chatgptPreview &&
+							req.method === "GET" &&
+							req.url === "/" &&
+							Date.now() < device.expires
+						) {
+							res.removeHeader("x-frame-options");
+							res.setHeader(
+								"content-security-policy",
+								`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors ${local ? "'none'" : "https://chatgpt.com"}; form-action 'none'; base-uri 'none'`,
+							);
+							res
+								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+								.end(
+									ownerDevicePreview(
+										nonce,
+										createHash("sha256")
+											.update(device.fingerprint)
+											.digest("hex"),
+										device.expires,
+									),
+								);
+							return;
+						}
+						if (req.method === "GET" && req.url === `/${device.fingerprint}`) {
+							res
+								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+								.end(
+									ownerDeviceView(
+										nonce,
+										device.expires,
+										options.chatgptPreview,
+									),
+								);
+							return;
+						}
+						if (
+							req.method === "POST" &&
+							req.url === "/exchange" &&
+							req.headers.origin === site.origin &&
+							req.headers["content-type"] === "application/json"
+						) {
+							const reply = device.packet(await read(req));
+							if (reply) {
+								res.writeHead(200, { "content-type": "text/plain" }).end(reply);
+								return;
+							}
+						}
+					}
+				} catch {
+					res.writeHead(400).end();
+					return;
 				}
-			} catch {
-				res.writeHead(400).end();
-				return;
-			}
-			res.writeHead(403).end();
-		},
+				res.writeHead(403).end();
+			},
+			() => (local ? undefined : origin),
+		),
 	);
 	const tick = setInterval(() => {
 		if (active) active.active();
@@ -203,7 +222,7 @@ export async function withOwnerDevice<T>(
 	}, 1000);
 	options.signal?.addEventListener("abort", close, { once: true });
 	try {
-		server.listen(options.port, "0.0.0.0");
+		server.listen(options.port, local ? "127.0.0.1" : "0.0.0.0");
 		await once(server, "listening");
 		if (ended) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		if (invitation) options.invite?.(site.origin + invitation);
