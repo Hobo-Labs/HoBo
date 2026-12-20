@@ -1266,6 +1266,6 @@ helpers through package exports, so turbo and impact selection see the edge:
 `./model/check-wallet`, `./model/language`, `./model/modules`,
 `./model/month`, `./model/parser`, `./model/schema`, `./model/traversal` and
 `./model/verify-comparison` resolve to the `.mts` sources, which Node runs with
-type stripping. `./decimal` and `./generated/parse` expose the built decimal
-module and the CUE-generated parsers that the engine proofs compare against the
-package root.
+type stripping. `verifyModules` still requires `.` to be the only runtime
+entry and accepts other entries only as `./model/<name>` mapped to
+`./model/<name>.mts`, so the verified runtime surface is unchanged.

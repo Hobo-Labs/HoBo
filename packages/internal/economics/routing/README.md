@@ -213,6 +213,9 @@ Routing and calculator proofs share the syntax matcher in calculator/model/bind.
 The routing proofs import every calculator model helper through its
 `@hobo/economics-calculator/model/<name>` export, never by relative path, so
 the declared dependency carries the edge for turbo and impact selection.
+`verifyNetworkParser` links `@hobo/core/cue` to the verified CUE runtime and
+treats `@hobo/core/order` as trusted host code, matching the compiler proof
+that binds `compareInstants` as a primitive comparison.
 
 ### Simulation and projection
 
@@ -514,8 +517,7 @@ A resource is stale when its observation instant is after `now` or older than `m
 
 The backend-routing and engine proofs reuse this package's model helpers
 through package exports, so turbo and impact selection see the edge:
-`./model/certify`, `./model/check-simulation`, `./model/compiler`,
-`./model/compose`, `./model/expansion`, `./model/frontier`, `./model/quote`
-and `./model/syntax` resolve to the `.mts` sources, which Node runs with type
-stripping. `./generated/parse` exposes the CUE-generated parsers that the
-engine proofs compare against the package root.
+`./model/certify`, `./model/check-parser`, `./model/check-simulation`,
+`./model/compiler`, `./model/compose`, `./model/expansion`, `./model/frontier`,
+`./model/quote` and `./model/syntax` resolve to the `.mts` sources, which Node
+runs with type stripping.
