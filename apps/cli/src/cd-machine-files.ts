@@ -49,6 +49,10 @@ const state = z.strictObject({
 export type Pointer = z.infer<typeof pointer>;
 export type State = z.infer<typeof state>;
 
+export function machineOwner(tenant: string, camp: string, bindle: string) {
+	return JSON.stringify([tenant, camp, bindle]);
+}
+
 export function machinePointer(
 	root: string,
 	freight: string,
@@ -120,9 +124,10 @@ async function read(path: string, limit: number, mode?: number) {
 		stat.nlink !== 1 ||
 		stat.size > limit ||
 		(await realpath(path)) !== path ||
-		(mode !== undefined &&
-			process.platform !== "win32" &&
-			(stat.mode & 0o777) !== mode)
+		(process.platform !== "win32" &&
+			(stat.uid !== process.getuid?.() ||
+				(stat.mode & 0o022) !== 0 ||
+				(mode !== undefined && (stat.mode & 0o777) !== mode)))
 	)
 		throw new Error("Unsafe installation file.");
 	const handle = await open(
@@ -149,7 +154,14 @@ async function read(path: string, limit: number, mode?: number) {
 			if (!part.bytesRead) break;
 			offset += part.bytesRead;
 		}
-		if (offset !== stat.size) throw new Error("Installation file changed.");
+		const final = await handle.stat();
+		if (
+			offset !== stat.size ||
+			final.nlink !== 1 ||
+			final.ctimeMs !== stat.ctimeMs ||
+			final.mode !== stat.mode
+		)
+			throw new Error("Installation file changed.");
 		return bytes.subarray(0, offset);
 	} finally {
 		await handle.close();
@@ -189,7 +201,26 @@ export async function update(path: string, value: State) {
 	}
 }
 
-async function verify(directory: string, files: NonNullable<Pointer["files"]>) {
+export async function readInstalledFile(
+	directory: string,
+	member: z.infer<typeof file>,
+	remaining: number,
+) {
+	const bytes = await read(
+		join(directory, member.path),
+		Math.min(member.size, remaining),
+		member.executable ? 0o500 : 0o400,
+	);
+	if (bytes.length !== member.size || sha256Digest(bytes) !== member.digest)
+		throw new Error("Installed application verification failed.");
+	return bytes;
+}
+
+async function verify(
+	directory: string,
+	files: NonNullable<Pointer["files"]>,
+	content?: Map<string, Uint8Array>,
+) {
 	if (
 		(await realpath(directory)) !== directory ||
 		!(await lstat(directory)).isDirectory()
@@ -206,21 +237,20 @@ async function verify(directory: string, files: NonNullable<Pointer["files"]>) {
 		throw new Error("Machine package membership changed.");
 	let remaining = 256 * 1024 * 1024;
 	for (const f of files) {
-		const bytes = await read(
-			join(directory, f.path),
-			Math.min(f.size, remaining),
-			f.executable ? 0o500 : 0o400,
-		);
-		if (bytes.length !== f.size || sha256Digest(bytes) !== f.digest)
-			throw new Error("Installed application verification failed.");
+		const bytes = await readInstalledFile(directory, f, remaining);
+		content?.set(f.path, bytes);
 		remaining -= bytes.length;
 	}
 }
-export async function intact(root: string, item: Pointer) {
+export async function intact(
+	root: string,
+	item: Pointer,
+	content?: Map<string, Uint8Array>,
+) {
 	const directory = join(root, item.freight.slice(7));
 	if (!item.files?.some((f) => join(directory, f.path) === item.entry))
 		throw new Error("Missing verified predecessor index.");
-	await verify(directory, item.files);
+	await verify(directory, item.files, content);
 }
 
 export async function checkMachineCapacity(

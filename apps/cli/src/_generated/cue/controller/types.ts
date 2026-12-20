@@ -29,6 +29,7 @@ EnrolledMachineYard?: EnrolledMachineYard
 YardProfile?: YardProfile
 YardAssignment?: YardAssignment
 YardRecord?: YardRecord
+MachineEnrollment?: MachineEnrollment
 }
 export interface Dependency {
 compatibilityClosed: boolean
@@ -293,4 +294,50 @@ current?: YardAssignment
 previous?: YardAssignment
 sequence: Count
 v: 1
+}
+export interface MachineEnrollment {
+/**
+ * @minItems 1
+ * @maxItems 254
+ */
+files: [{
+digest: Hash
+path: string
+size: (Count & number)
+}, ...({
+digest: Hash
+path: string
+size: (Count & number)
+})[]]
+memberKey: Id
+reconcilerId: Id
+releaseId: Hash
+spec: {
+arch: ("universal" | "arm64" | "x64")
+bindle: Id
+entry: string
+/**
+ * @minItems 1
+ * @maxItems 254
+ */
+files: [string, ...(string)[]]
+kind: "static"
+platform: ("portable" | "linux" | "darwin" | "win32")
+schemaVersion: "hobo.application/v1"
+version: Id
+}
+targetId: Hash
+yardBinding: {
+artifactDigest: Hash
+binding: string
+configurationDigest: Hash
+freight: Hash
+junction: Id
+kind: "static"
+productId: "hobo.application/v1"
+provider: "hobo-application"
+service: Id
+station: Id
+yard: Id
+}
 }
