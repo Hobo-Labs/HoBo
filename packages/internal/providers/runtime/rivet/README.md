@@ -392,3 +392,5 @@ The client uses the runtime topic codec for bounded fields and deliveries. Rivet
 
 Its tests import other packages through their exports
 (`@hobo/runtime-core/durable-messaging-host`), never through `../` paths.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

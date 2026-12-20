@@ -18,7 +18,7 @@ import {
 	meterExecutor,
 } from "@hobo/data-kv";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";
 import { createQueuedJobRepair } from "../src/queued-job-repair.js";
@@ -35,6 +35,11 @@ import {
 } from "../src/relay-cache/index.js";
 import { createStatelessAppOnboarding } from "../src/stateless-app-onboarding.js";
 import { createWebhookRepair } from "../src/webhook-repair.js";
+import {
+	loadPackagePact,
+	pactScenario,
+	pactWorlds,
+} from "./support/pact-world.js";
 
 const ENV = "test";
 const APP = "12345";
@@ -557,6 +562,14 @@ describe("sessions and state on the cache", () => {
 });
 
 describe("stateless onboarding routes", () => {
+	const OAUTH = loadPackagePact("github-oauth-session.pact.json");
+	const GITHUB_USERS = {
+		42: "onboarding installation owner",
+		43: "onboarding other user",
+	} as const;
+	type GithubUser = keyof typeof GITHUB_USERS;
+	const worlds = pactWorlds();
+	afterEach(() => worlds.assertHonoured());
 	const ORIGIN = "https://ci.example.test";
 	const control = randomBytes(32).toString("base64url");
 	const invitation = randomBytes(32).toString("base64url");
@@ -564,7 +577,7 @@ describe("stateless onboarding routes", () => {
 	function compose(
 		c: ReturnType<typeof cache>,
 		installationIds: number[] = [],
-		userId = 42,
+		userId: GithubUser = 42,
 		membership?: { role: string; state: string },
 	) {
 		const authenticate = createControlAuthenticator(
@@ -579,22 +592,16 @@ describe("stateless onboarding routes", () => {
 				],
 			}),
 		);
-		const fetch: typeof globalThis.fetch = async (input) => {
-			const url = input instanceof Request ? input.url : String(input);
-			if (url === "https://github.com/login/oauth/access_token")
-				return Response.json({
-					access_token: "gho_user",
-					token_type: "bearer",
-				});
-			if (url === "https://api.github.com/user")
-				return Response.json({ id: userId });
-			if (
-				membership &&
-				url === "https://api.github.com/user/memberships/orgs/owner"
-			)
-				return Response.json(membership);
-			return new Response(null, { status: 404 });
-		};
+		const world = worlds.open(
+			pactScenario(
+				OAUTH,
+				"onboarding",
+				GITHUB_USERS[userId],
+				...(membership === undefined
+					? []
+					: [`onboarding org ${membership.role} ${membership.state}`]),
+			),
+		);
 		const github = {
 			request: async () => new Response(null, { status: 404 }),
 			async appRequest(path: string) {
@@ -634,7 +641,7 @@ describe("stateless onboarding routes", () => {
 				controlToken: control,
 			},
 			onVerified: (_account, id) => verified.push(id),
-			fetch,
+			fetch: world.fetchImpl,
 			now: c.now,
 		});
 		return { onboarding, verified, github };
@@ -655,7 +662,7 @@ describe("stateless onboarding routes", () => {
 	const existing = "/ci/app-registration/existing?repository=owner%2Frepo";
 	async function openExisting(
 		installationIds: number[] = [],
-		userId = 42,
+		userId: GithubUser = 42,
 		membership?: { role: string; state: string },
 	) {
 		const c = cache();

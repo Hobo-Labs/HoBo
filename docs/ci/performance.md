@@ -191,6 +191,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   (`HOBO_PNPM_INSTALL_TIMEOUT_S`, default 180 s) is a stall bound: pnpm's progress counters restart it, so
   an install that keeps downloading is never killed and restarted, and one that stops changing them for
   that long is killed and retried once with `--prefer-offline` against the store it already filled.
+  After a full (unfiltered) install the wrapper also fails when `pnpm-lock.yaml` differs from the
+  `node_modules/.pnpm/lock.yaml` pnpm wrote: pnpm accepts an out-of-order lockfile, but the `hobo-mcp`
+  source launcher reads any difference as an uninstalled workspace and reinstalls on every start. Fix it
+  with `pnpm install --lockfile-only --offline`.
 - **Production release budgets.** The CLI image leg has 30 minutes for its SDK
   prerequisite, image contract and artifact handoff; other image legs keep 20.
   The Pages candidate publishing job has 30 minutes including setup; the stable
@@ -1135,11 +1139,12 @@ Two script tests were wrong about the tree they guard:
   failure. The test now loads the configs with `CI` set and accepts both forms, written with
   `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
   The test imports the configs through `scripts/lib/ts-loader.mts`, because the core configs
-  re-export `scripts/ci/vitest-core.js`, which exists only as `vitest-core.ts`: Vitest resolves that
-  specifier and plain Node did not, so the test failed with `ERR_MODULE_NOT_FOUND` before checking a pin.
+  re-export the root `vitest.core.config.ts` and the loader resolves its TypeScript imports.
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
+
+The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`.
 
 ## Running the scripts tests
 
