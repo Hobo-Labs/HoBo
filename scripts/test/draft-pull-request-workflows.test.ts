@@ -324,7 +324,7 @@ describe("draft pull request CI policy", () => {
 			);
 	});
 
-	it("validates and reports every ready layer of a pull request stack against main", () => {
+	it("validates every ready pull request on its own and reports the gate as a job", () => {
 		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
 		assert.doesNotMatch(
 			text.split("\n  merge_group:\n")[0] ?? "",
@@ -336,21 +336,18 @@ describe("draft pull request CI policy", () => {
 					.find((line) => line.startsWith("    if: "))
 					?.slice("    if: ".length) ?? ""
 			).replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/u, "$1");
-		assert.doesNotMatch(text, /^ {2}stack-top:$/mu);
-		assert.doesNotMatch(text, /needs\.stack-top|outputs\.below/u);
 		const scenarios = [
 			["push", "", true, false],
 			["merge_group", "", true, true],
 			["pull_request", "main", true, true],
 			["pull_request", "feature/lower", true, true],
 		] as const;
-		for (const [event, base, validate, report] of scenarios) {
+		for (const [event, base, validate, gate] of scenarios) {
 			const values = new Map<string, string | boolean>([
 				["github.event_name", event],
 				["github.event.pull_request.draft", false],
 				["github.event.pull_request.base.ref", base],
 				["github.run_attempt", "1"],
-				["needs.validate.result", "failure"],
 			]);
 			const read = (path: string) => values.get(path) ?? null;
 			const at = `${event} into ${base || "-"}`;
@@ -361,32 +358,12 @@ describe("draft pull request CI policy", () => {
 			);
 			assert.equal(
 				evaluateExpression(jobIf("required-checks"), read),
-				report,
+				gate,
 				at,
 			);
 		}
-		const dependents = [
-			...(text.split("\njobs:\n")[1] ?? "").matchAll(/^ {2}([a-z][\w-]*):$/gmu),
-		]
-			.map(([, jobId]) => jobId ?? "")
-			.filter((jobId) =>
-				jobBlockFromText(text, jobId).some((line) =>
-					line.startsWith("    needs: "),
-				),
-			);
-		assert.ok(dependents.includes("relay-validate-parts"));
-		for (const jobId of dependents) {
-			assert.match(
-				jobIf(jobId),
-				/!cancelled\(\)|always\(\)|failure\(\)/u,
-				`${jobId} runs after a skipped ancestor`,
-			);
-		}
-		const steps = jobBlockFromText(text, "validate").join("\n");
-		assert.match(
-			steps,
-			/if: github\.event_name == 'pull_request' && github\.event\.pull_request\.base\.ref != 'main'\n {8}run: \|\n {10}set -euo pipefail\n {10}base="\$\(git merge-base refs\/remotes\/origin\/main HEAD\)"\n {10}echo "PR_STACK_BASE=\$base" >> "\$GITHUB_ENV"/u,
-		);
+		assert.doesNotMatch(text, /^ {2}stack-top:$/mu);
+		assert.doesNotMatch(text, /check-runs|checks: write|PR_STACK_BASE/u);
 	});
 
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {
