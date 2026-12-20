@@ -50,17 +50,13 @@ function recordingGithub() {
 async function relay(flags: Readonly<{ [name: string]: string }>) {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-relay-wiring-entry-"));
 	directories.push(directory);
-	const keyPath = join(directory, "app-key.pem");
 	const tokenPath = join(directory, "tokens.json");
 	const configPath = join(directory, "config.json");
-	const webhookPath = join(directory, "webhook-secret");
-	writeFileSync(webhookPath, SECRET, { mode: 0o600 });
 	const pair = generateKeyPairSync("rsa", {
 		modulusLength: 2048,
 		privateKeyEncoding: { type: "pkcs8", format: "pem" },
 		publicKeyEncoding: { type: "spki", format: "pem" },
 	});
-	writeFileSync(keyPath, pair.privateKey, { mode: 0o600 });
 	writeFileSync(
 		tokenPath,
 		JSON.stringify({
@@ -86,14 +82,15 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 			HOBO_CI_PORT: String(port),
 			HOBO_CI_ALLOW_INSECURE_LOOPBACK: "1",
 			HOBO_CI_GITHUB_APP_ID: "123",
-			HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 			HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-			HOBO_CI_WEBHOOK_SECRET_FILE: webhookPath,
 			HOBO_CI_DB: join(directory, "relay.sqlite"),
 			HOBO_CI_CONFIG: configPath,
 			...flags,
 		},
-		{ github },
+		{
+			github,
+			secrets: { githubAppPrivateKey: pair.privateKey, webhookSecret: SECRET },
+		},
 	);
 	await running.service.checkReadiness();
 	return {

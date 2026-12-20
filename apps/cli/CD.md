@@ -472,11 +472,12 @@ as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
 `pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
 and `doctor` with no other `node_modules`. The release images
-`hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
-`hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
-nearly all of it the `buf` binary) are staged this way, and so are `hobo-cli`
-and `hobo-mcp` (2.6 GB deployed, 1.6 GB bundled): their stage extracts the
-published SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
+`hobo-fleet-authority` and `hobo-fleet-witness` (86 MB, 0.8 MB),
+`hobo-codegen` (155 MB either way, nearly all of it the `buf` binary) and
+`hobo-ci-serve` (the `hobo` bundle without `hobo-mcp`, 156 MB staged from the
+workspace) are staged this way, and so are `hobo-cli` and `hobo-mcp` (2.6 GB
+deployed, 1.6 GB bundled): their stage extracts the published
+SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
 `@hobo-labs/*` imports from those tarballs (their own bare imports from the
 workspace package each was built from), and the tarballs land in the app's
 `node_modules` with their dependencies and peers, so the SDK stays importable

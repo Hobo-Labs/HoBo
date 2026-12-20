@@ -332,6 +332,7 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 		new Headers(init?.headers).forEach((value, key) => {
 			headers[key] = value;
 		});
+		const body = await requestBodyText(requestBody, headers);
 		const response = await transport({
 			method: (
 				init?.method ?? "GET"
@@ -340,7 +341,7 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			headers,
 			timeoutMs: 5_000,
 			maxResponseBytes: 256 * 1024,
-			...(isJsonString(requestBody) && { body: requestBody }),
+			...(body !== undefined && { body }),
 		});
 		return new Response(
 			NULL_BODY_STATUSES.has(response.status) ? null : response.body,
@@ -350,6 +351,19 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			},
 		);
 	};
+}
+
+async function requestBodyText(
+	body: RequestInit["body"],
+	headers: Record<string, string>,
+): Promise<string | undefined> {
+	if (body === undefined || body === null) return undefined;
+	if (isJsonString(body)) return body;
+	const encoded = new Response(body);
+	const contentType = encoded.headers.get("content-type");
+	if (contentType !== null && headers["content-type"] === undefined)
+		headers["content-type"] = contentType;
+	return encoded.text();
 }
 
 const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);

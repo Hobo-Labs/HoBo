@@ -2201,7 +2201,7 @@ console.log(
 
 const visitImports =
 	parse(`import { deepStrictEqual,ok,strictEqual } from "node:assert/strict";
-import { CueConstraintError } from "../dist/_generated/cue/cue.js";
+import { CueConstraintError } from "@hobo/core/cue";
 import { compareDecimal } from "../dist/decimal.js";
 import type {CommercialPlan,CommercialRequest,optimizeCommercialPlan,} from "../dist/index.js";
 import {journal} from "../dist/journal.js";
