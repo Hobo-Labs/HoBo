@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { compareInstants, instant } from "@hobo/core/order";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	AgentDefinitionSchema,
 	AgentProposalSchema,
