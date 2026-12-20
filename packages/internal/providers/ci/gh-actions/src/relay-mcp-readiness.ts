@@ -209,8 +209,15 @@ async function probe<T>(
 		if (http === 503) return report("unconfigured");
 		return report("unavailable");
 	} finally {
-		if (session?.sessionId)
-			await session.terminateSession().catch(() => undefined);
-		await client.close().catch(() => undefined);
+		await closeProbe(client, session);
 	}
+}
+
+async function closeProbe(
+	client: Client,
+	probeTransport: StreamableHTTPClientTransport | undefined,
+): Promise<void> {
+	if (probeTransport?.sessionId)
+		await Promise.allSettled([probeTransport.terminateSession()]);
+	await Promise.allSettled([client.close()]);
 }

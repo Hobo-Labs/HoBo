@@ -129,6 +129,20 @@ function conflict(): never {
 	);
 }
 
+function requireDirectPromotion(project: JsonObject) {
+	const rollout = project.rollingRelease;
+	if (rollout === undefined || rollout === null) return;
+	if (!isJsonObject(rollout) || rollout.target !== "production") incomplete();
+	const stages = rollout.stages;
+	if (stages === undefined || stages === null) return;
+	if (!isJsonArray(stages)) incomplete();
+	if (stages.length)
+		fail(
+			"CONFLICT",
+			"This promotion would start a rolling release. Review a direct production assignment instead.",
+		);
+}
+
 function projectJob(
 	project: JsonObject,
 	scope: ParsedVercelProductionSelection,
@@ -136,7 +150,7 @@ function projectJob(
 ) {
 	const job = project.lastAliasRequest;
 	if (job === null) return undefined;
-	if (!isJsonObject(job)) incomplete();
+	if (!isJsonObject(job) || job.fromDeploymentId === undefined) incomplete();
 	const same =
 		job.toDeploymentId === scope.deploymentId &&
 		(job.fromDeploymentId ?? "none") === scope.previousDeploymentId &&
@@ -150,7 +164,9 @@ function projectJob(
 			conflict();
 		return undefined;
 	}
+	if (job.fromRollingReleaseId !== undefined) conflict();
 	if (
+		job.jobStatus === "none" ||
 		(job.type !== "promote" && job.type !== "rollback") ||
 		!Number.isSafeInteger(job.requestedAt)
 	)
@@ -277,6 +293,16 @@ export function createVercelProductionAdapter(
 				names.has(row.name)
 			)
 				incomplete();
+			if (
+				(row.projectId !== undefined && row.projectId !== scope.projectId) ||
+				(row.gitBranch !== undefined && row.gitBranch !== null) ||
+				(row.customEnvironmentId !== undefined &&
+					row.customEnvironmentId !== null)
+			)
+				fail(
+					"STALE_PLAN",
+					"Review the production domain ownership and environment.",
+				);
 			names.add(row.name);
 		}
 		if (
@@ -334,6 +360,7 @@ export function createVercelProductionAdapter(
 			job?.jobStatus === "pending" || job?.jobStatus === "in-progress";
 		if (!isJsonObject(project.targets)) incomplete();
 		const target = project.targets.production;
+		if (isJsonObject(target) && target.readySubstate === "ROLLING") conflict();
 		const current =
 			target === undefined || target === null
 				? "none"
@@ -358,6 +385,8 @@ export function createVercelProductionAdapter(
 				"The selected production deployment is unavailable.",
 			);
 		const substate = verifyDeployment(decode(candidate), scope, deploymentId);
+		if (substate === "STAGED" && action !== "rollback")
+			requireDirectPromotion(project);
 		if (
 			action === "rollback" &&
 			(substate !== "PROMOTED" || previousDeploymentId === "none")
@@ -430,7 +459,7 @@ export function createVercelProductionAdapter(
 			autoAssignCustomDomains: false,
 			domainsConfirmed,
 			status,
-			jobStatus: job?.jobStatus ?? "none",
+			jobStatus: job ? job.jobStatus : "none",
 			...(job ? { requestedAt: job.requestedAt } : undefined),
 		});
 		if (!parsed.ok) incomplete();

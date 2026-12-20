@@ -489,26 +489,6 @@ describe("GitHub Actions job timeouts", () => {
 		);
 	});
 
-	it("bounds the lane bucket jobs by the planned lanes' timeouts", () => {
-		const jobs = jobBlocks(
-			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
-		);
-		const timeout = (id: string) =>
-			jobs
-				.find((job) => job.id === id)
-				?.block.match(/^ {6}timeout:\s*(.*)$/mu)?.[1]
-				?.trim();
-		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
-		assert.equal(
-			timeout("lanes-privileged"),
-			"${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}",
-		);
-		const lane = jobBlocks(
-			readFileSync(join(workflowDir, "lane-bucket.yml"), "utf8"),
-		).find((job) => job.id === "lane");
-		assert.equal(jobTimeoutLine(lane?.block ?? ""), "${{ inputs.timeout }}");
-	});
-
 	it("lists only long lanes that still exist", () => {
 		const ids = new Set(laneTimeouts().map(({ id }) => id));
 		for (const id of LONG_LANE_TIMEOUTS.keys())

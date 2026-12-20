@@ -86,9 +86,14 @@ export type ClaimPollResult =
 			readonly credential: IdentityCredential;
 	  };
 
+export type ClaimableRegistration = Pick<
+	AgentRegistration,
+	"registrationRef" | "postClaimScopesOffered" | "claim"
+>;
+
 export interface InitiateHumanClaimOptions {
 	readonly port: HttpPort;
-	readonly registration: AgentRegistration;
+	readonly registration: ClaimableRegistration;
 	readonly email: string;
 	readonly requestedPostClaimScopes: readonly Scope[];
 	readonly now?: () => Date;
@@ -98,7 +103,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/u;
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;
 const SLOW_DOWN_INCREMENT_SECONDS = 5;
 
-function requireClaim(registration: AgentRegistration): ClaimGrant {
+function requireClaim(registration: ClaimableRegistration): ClaimGrant {
 	if (registration.claim === undefined)
 		throw authMdError(
 			"AUTHMD_REGISTRATION_UNSUPPORTED",

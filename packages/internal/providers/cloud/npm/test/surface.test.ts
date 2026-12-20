@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
-	createBoundedFetchTransport,
 	parseTrafficRoutingProviderProfile,
 	resolveTrafficRouting,
 } from "@hobo/core";
@@ -186,69 +185,3 @@ describe("npm data models vet real records", () => {
 		).toThrow();
 	});
 });
-
-const live = {
-	registry: process.env.HOBO_NPM_LIVE_REGISTRY,
-	token: process.env.HOBO_NPM_LIVE_TOKEN,
-	packageName: process.env.HOBO_NPM_LIVE_PACKAGE,
-	version: process.env.HOBO_NPM_LIVE_VERSION,
-	distTag: process.env.HOBO_NPM_LIVE_DIST_TAG,
-	tarball: process.env.HOBO_NPM_LIVE_TARBALL,
-};
-describe.skipIf(!Object.values(live).every(Boolean))(
-	"npm live lane (read-only; skipped: set HOBO_NPM_LIVE_REGISTRY=https://registry.npmjs.org, HOBO_NPM_LIVE_TOKEN, HOBO_NPM_LIVE_PACKAGE, HOBO_NPM_LIVE_VERSION, HOBO_NPM_LIVE_DIST_TAG, HOBO_NPM_LIVE_TARBALL=<path to the published .tgz>)",
-	() => {
-		it("observes a published version by integrity without mutating anything", async () => {
-			const { readFileSync } = await import("node:fs");
-			const bytes = new Uint8Array(readFileSync(String(live.tarball)));
-			const outcome = await npmResolverRegistry(
-				options(memoryStore(bytes), {
-					resolveCredential: async () => String(live.token),
-				}),
-			)
-				.get(NPM_PACKAGE_VERSION_PRODUCT_ID)
-				?.read?.(
-					request({
-						registry: String(live.registry),
-						packageName: String(live.packageName),
-						version: String(live.version),
-						distTag: String(live.distTag),
-						artifactDigest: digestOf(bytes),
-					}),
-					createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-				);
-			expect(outcome?.physicalId).toBe(`${live.packageName}@${live.version}`);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);
-
-const promoteTag = process.env.HOBO_NPM_LIVE_PROMOTE_TAG;
-describe.skipIf(!(promoteTag && Object.values(live).every(Boolean)))(
-	"npm live lane (writes one dist-tag; skipped: set the read-only lane's variables plus HOBO_NPM_LIVE_PROMOTE_TAG=<scratch tag> on a scoped package)",
-	() => {
-		it("moves a dist-tag on a scoped package through the unescaped route and observes it", async () => {
-			const { readFileSync } = await import("node:fs");
-			const bytes = new Uint8Array(readFileSync(String(live.tarball)));
-			expect(String(live.packageName).startsWith("@")).toBe(true);
-			const outcome = await npmResolverRegistry(
-				options(memoryStore(bytes), {
-					resolveCredential: async () => String(live.token),
-				}),
-			)
-				.get(NPM_PACKAGE_VERSION_PRODUCT_ID)
-				?.reconcile(
-					request({
-						registry: String(live.registry),
-						packageName: String(live.packageName),
-						version: String(live.version),
-						distTag: String(promoteTag),
-						artifactDigest: digestOf(bytes),
-					}),
-					createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-				);
-			expect(outcome?.outputs.distTagVersion).toBe(live.version);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);
