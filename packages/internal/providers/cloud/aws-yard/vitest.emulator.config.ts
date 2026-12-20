@@ -1,7 +1,7 @@
 import { mergeConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
-import { capVitestWorkers } from "../../../../../../scripts/ci/vitest-max-workers.mts";
-import config from "../vitest.config.ts";
+import { capVitestWorkers } from "../../../../../vitest.config.ts";
+import config from "./vitest.config.ts";
 
 function priority(file: TestSpecification) {
 	return (

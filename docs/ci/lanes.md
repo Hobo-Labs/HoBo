@@ -713,7 +713,7 @@ The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
 assert the CI fabric contract against the checked-out workflows and lanes.
-The manual suite also runs the guard package tests and jactionlint.
+The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
@@ -725,7 +725,8 @@ The reporting job posts the five alias contexts with the same conclusion as
 no longer run as their own jobs.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
-and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
+and dependency requirements before setup. A suite whose lane needs Docker runs
+in `verify-docker` on a GitHub-hosted relay; the others run in `verify`. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise

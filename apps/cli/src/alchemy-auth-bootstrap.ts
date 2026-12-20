@@ -2,6 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import {
+	accessEnded,
+	providerIssuedId,
+	type RevocationOutcome,
+	revocationFromStatus,
+	revocationUnknown,
+} from "@hobo/core/revocation";
 import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
 	createOwnerStoreConfigLayer,
@@ -172,7 +179,8 @@ export interface HoboAlchemyRevokeOptions {
 }
 
 export interface HoboAlchemyRevokeResult {
-	readonly revoked: true;
+	readonly revoked: boolean;
+	readonly outcome: RevocationOutcome;
 	readonly sessionId: string;
 	readonly workspaceId: string;
 	readonly reason: string;
@@ -366,7 +374,7 @@ function buildLiveDomainPorts(input: {
 	readonly issuerOrigin: IssuerOrigin;
 	readonly basePath: AuthBasePath;
 	readonly getCookieHeader: () => Promise<string | null>;
-	readonly onSessionRevoked?: () => void;
+	readonly onSessionRevoked?: (outcome: RevocationOutcome) => void;
 }) {
 	const vaultPort = OwnerVaultPort.toLayer(
 		Effect.succeed({
@@ -490,9 +498,10 @@ function buildLiveDomainPorts(input: {
 					try: async () => {
 						const cookieHeader = await input.getCookieHeader();
 						if (!cookieHeader) {
-							throw new Error(
-								"cannot revoke Better Auth session without session cookie custody",
-							);
+							const reason =
+								"cannot revoke Better Auth session without session cookie custody";
+							input.onSessionRevoked?.(revocationUnknown(reason));
+							throw new Error(reason);
 						}
 						const { authLayer } = createRealBetterAuthLayer({
 							authDbPath: input.authDbPath,
@@ -501,10 +510,27 @@ function buildLiveDomainPorts(input: {
 								: undefined),
 							configLayer: input.configLayer,
 						});
-						await Effect.runPromise(
+						const outcome = await Effect.runPromise(
 							Effect.gen(function* () {
 								const service = yield* HoboBetterAuth;
 								const nativeAuth = yield* service.instance.auth;
+								const active = yield* Effect.tryPromise({
+									try: () =>
+										nativeAuth.api.getSession({
+											headers: new Headers({ cookie: cookieHeader }),
+										}),
+									catch: (cause) =>
+										new IssuerSessionInvalid({
+											handleDigest,
+											reason: NonEmptyReason.make(
+												cause instanceof Error ? cause.message : String(cause),
+											),
+										}),
+								});
+								if (!active)
+									return revocationUnknown(
+										"Better Auth names no active session for the held session cookie",
+									);
 								const response = yield* Effect.tryPromise({
 									try: () =>
 										nativeAuth.handler(
@@ -527,17 +553,29 @@ function buildLiveDomainPorts(input: {
 											),
 										}),
 								});
-								if (!response.ok) {
-									return yield* new IssuerSessionInvalid({
-										handleDigest,
-										reason: NonEmptyReason.make(
-											`Better Auth sign-out returned HTTP ${response.status}`,
+								return revocationFromStatus(
+									providerIssuedId(active.session.id),
+									response.status,
+									[200],
+								);
+							}).pipe(
+								Effect.scoped,
+								Effect.provide(authLayer),
+								Effect.tapError((error) =>
+									Effect.sync(() =>
+										input.onSessionRevoked?.(
+											revocationUnknown(
+												error instanceof IssuerSessionInvalid
+													? error.reason
+													: error.message,
+											),
 										),
-									});
-								}
-							}).pipe(Effect.scoped, Effect.provide(authLayer)),
+									),
+								),
+							),
 						);
-						input.onSessionRevoked?.();
+						input.onSessionRevoked?.(outcome);
+						if (!accessEnded(outcome)) throw new Error(outcome.reason);
 						return { revoked: true };
 					},
 					catch: (error) =>
@@ -1180,6 +1218,10 @@ export async function resumeHoboAlchemySession(
 	}
 }
 
+interface IssuerRevocationAnswer {
+	outcome?: RevocationOutcome;
+}
+
 export async function revokeHoboAlchemySession(
 	options: HoboAlchemyRevokeOptions,
 ): Promise<HoboAlchemyRevokeResult> {
@@ -1195,7 +1237,14 @@ export async function revokeHoboAlchemySession(
 			})(),
 	);
 	const sessionId = AuthSessionId.make(
-		options.sessionId ?? existingProfile?.sessionId ?? `sess-${workspaceId}`,
+		options.sessionId ??
+			existingProfile?.sessionId ??
+			(() => {
+				throw new HoboAlchemyAuthError(
+					"HOBO_AUTH_SESSION_MISSING",
+					"No Alchemy auth session is recorded to revoke: pass --session with the session id.",
+				);
+			})(),
 	);
 	const ownerPrincipalId = PrincipalId.make(
 		options.ownerPrincipalId ??
@@ -1252,7 +1301,17 @@ export async function revokeHoboAlchemySession(
 		options.sessionCookieHeader ??
 		(await options.sessionCustody?.getSessionCookie()) ??
 		null;
-	let policyRevokeDone = false;
+	if (cookieHeader === null)
+		return {
+			revoked: false,
+			outcome: revocationUnknown(
+				"HoBo holds no Better Auth session cookie, so no sign-out reached Better Auth",
+			),
+			sessionId,
+			workspaceId,
+			reason,
+		};
+	const issuer: IssuerRevocationAnswer = {};
 	const { vaultPort, issuerPort } = buildLiveDomainPorts({
 		signingKeyFingerprint,
 		reusableAcrossBoxes: existingProfile?.allowCrossBoxReuse ?? true,
@@ -1262,8 +1321,8 @@ export async function revokeHoboAlchemySession(
 		issuerOrigin,
 		basePath,
 		getCookieHeader: async () => cookieHeader,
-		onSessionRevoked: () => {
-			policyRevokeDone = true;
+		onSessionRevoked: (outcome) => {
+			issuer.outcome = outcome;
 		},
 	});
 	const ownerProof = signAuthActorProof(
@@ -1280,34 +1339,41 @@ export async function revokeHoboAlchemySession(
 			issuerPort,
 			middlewareLayer,
 		);
-		await Effect.runPromise(
-			Effect.gen(function* () {
-				const client = yield* AuthOnboardingApi.clientInProcess.pipe(
-					Effect.provide(authSessionClient(ownerProof)),
-				);
-				const receipt = yield* client.RevokeAuthSession({
-					aggregateId: sessionId,
-					reason,
-				});
-				yield* client.ActiveSessionView.get(sessionId, {
-					atLeast: readCheckpoint(receipt),
-				});
-				if (cookieHeader !== null) {
+		try {
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const client = yield* AuthOnboardingApi.clientInProcess.pipe(
+						Effect.provide(authSessionClient(ownerProof)),
+					);
+					const receipt = yield* client.RevokeAuthSession({
+						aggregateId: sessionId,
+						reason,
+					});
+					yield* client.ActiveSessionView.get(sessionId, {
+						atLeast: readCheckpoint(receipt),
+					});
 					const deadline = Date.now() + 2_000;
-					while (!policyRevokeDone && Date.now() < deadline) {
+					while (issuer.outcome === undefined && Date.now() < deadline) {
 						yield* Effect.sleep("20 millis");
 					}
-				}
-			}).pipe(Effect.scoped, Effect.provide(world)),
-		);
+				}).pipe(Effect.scoped, Effect.provide(world)),
+			);
+		} catch (error) {
+			if (issuer.outcome?.kind !== "unknown") throw error;
+		}
 	} finally {
 		domainDriver.close();
 	}
 
-	await options.sessionCustody?.clearSessionCookie?.();
+	const outcome =
+		issuer.outcome ??
+		revocationUnknown("Better Auth did not answer the sign-out within 2 s");
+	const revoked = accessEnded(outcome);
+	if (revoked) await options.sessionCustody?.clearSessionCookie?.();
 
 	return {
-		revoked: true,
+		revoked,
+		outcome,
 		sessionId,
 		workspaceId,
 		reason,
