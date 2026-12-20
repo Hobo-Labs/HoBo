@@ -94,3 +94,7 @@ high-availability profile), decide, and append `fleet.*` events. The recorder
 and the registry projection are actors that build materialized views by
 replay; snapshots are caches, and the read stores are the `fleet-registry` and
 `fleet-views` buckets.
+
+## Shared test fixtures
+
+The acceptance world imports `createFakeSandboxDriver` and the other plumbing fakes from `@hobo/fleet-core/testing`, a declared dependency, so turbo builds it first and impact selection sees the edge.

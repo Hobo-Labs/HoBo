@@ -404,6 +404,14 @@ The topic actor source fence includes the shared runtime topic journal.
 The local Rivet engine test uses a fixed test-only token instead of reading
 user credentials.
 
+The live tests start each local engine through `test/support/rivet-test-engine.ts`.
+It picks the guard, peer, metrics and HTTP ports at random below the kernel's
+ephemeral range, because a port the kernel has just handed out and released can
+be handed to another process before the engine binds it. It returns an engine only
+after that engine's own log reports its guard listener and the authenticated
+namespace list answers. An engine that exits during startup or reports an address
+in use is stopped and started again on fresh ports, up to five attempts.
+
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
 
@@ -1446,5 +1454,12 @@ receipts.
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+Its tests import shared fixtures through package exports
+(`@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

@@ -88,12 +88,13 @@ export function pactReplays(pact: () => PactDocument): PactReplays {
 export function stateLifecycle(
 	initial: string,
 	answers: PactLifecycle["answers"] = {},
+	transitions: PactLifecycle["transitions"] = {},
 ): PactLifecycle {
 	return {
 		initial,
 		created: initial,
 		creates: [],
 		answers,
-		transitions: {},
+		transitions,
 	};
 }

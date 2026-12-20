@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -73,7 +74,9 @@ describe("isolated-worker-daemon.mts startup imports", {
 		expect(result.stderr).not.toMatch(/missing HOBO_CI_GITHUB_APP_ID/u);
 	});
 
-	it("passes the turbo concurrency setting to turbo as one bound option", () => {
+	type FakePnpm = { readonly bin: string; readonly log: string };
+
+	function fakePnpm(): FakePnpm {
 		const bin = mkdtempSync(join(tmpdir(), "hobo-worker-pnpm-"));
 		onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
 		const log = join(bin, "argv.json");
@@ -82,38 +85,79 @@ describe("isolated-worker-daemon.mts startup imports", {
 			`#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));\nprocess.exit(3);\n`,
 		);
 		chmodSync(join(bin, "pnpm"), 0o755);
-		fc.assert(
-			fc.property(
-				fc.string({ maxLength: 12 }).filter((value) => !value.includes("\0")),
-				(setting) => {
-					const result = spawnSync(
-						process.execPath,
-						["--experimental-strip-types", daemon],
-						{
-							cwd: repoRoot(import.meta.url),
-							encoding: "utf8",
-							env: {
-								PATH: `${bin}:${process.env.PATH ?? ""}`,
-								HOME: bin,
-								NODE_OPTIONS: "",
-								HOBO_TURBO_CONCURRENCY: setting,
-							},
-						},
-					);
-					expect(result.status).toBe(1);
-					const argv: unknown = JSON.parse(readFileSync(log, "utf8"));
-					expect(argv).toEqual([
-						"exec",
-						"turbo",
-						"run",
-						"build",
-						"--filter=@hobo/ci-gh-actions",
-						"--output-logs=errors-only",
-						`--concurrency=${setting.trim() || "100%"}`,
-					]);
+		return { bin, log };
+	}
+
+	function startWithConcurrency({ bin, log }: FakePnpm, setting: string) {
+		rmSync(log, { force: true });
+		const result = spawnSync(
+			process.execPath,
+			["--experimental-strip-types", daemon],
+			{
+				cwd: repoRoot(import.meta.url),
+				encoding: "utf8",
+				env: {
+					PATH: `${bin}:${process.env.PATH ?? ""}`,
+					HOME: bin,
+					NODE_OPTIONS: "",
+					HOBO_TURBO_CONCURRENCY: setting,
 				},
-			),
+			},
+		);
+		const argv: unknown = existsSync(log)
+			? JSON.parse(readFileSync(log, "utf8"))
+			: undefined;
+		return { result, argv };
+	}
+
+	const turboBuild = (concurrency: string) => [
+		"exec",
+		"turbo",
+		"run",
+		"build",
+		"--filter=@hobo/ci-gh-actions",
+		"--output-logs=errors-only",
+		`--concurrency=${concurrency}`,
+	];
+
+	const visible = fc
+		.string({ minLength: 1, maxLength: 12 })
+		.filter((value) => /^[!-~](?:[ -~]*[!-~])?$/u.test(value));
+
+	it("passes the turbo concurrency setting to turbo as one bound option", () => {
+		const pnpm = fakePnpm();
+		fc.assert(
+			fc.property(visible, (setting) => {
+				const { result, argv } = startWithConcurrency(pnpm, setting);
+				expect(result.status).toBe(1);
+				expect(argv).toEqual(turboBuild(setting));
+			}),
 			{ numRuns: 12 },
 		);
+	});
+
+	it("refuses a turbo concurrency setting with blank ends before running pnpm", () => {
+		const pnpm = fakePnpm();
+		fc.assert(
+			fc.property(
+				visible,
+				fc.constantFrom(" ", "  "),
+				fc.boolean(),
+				(core, blank, leading) => {
+					const setting = leading ? `${blank}${core}` : `${core}${blank}`;
+					const { result, argv } = startWithConcurrency(pnpm, setting);
+					expect(result.status).toBe(1);
+					expect(result.stderr).toMatch(/HOBO_TURBO_CONCURRENCY is invalid/u);
+					expect(argv).toBeUndefined();
+				},
+			),
+			{ numRuns: 8 },
+		);
+	});
+
+	it("builds with the default concurrency when the setting is empty", () => {
+		const { result, argv } = startWithConcurrency(fakePnpm(), "");
+		expect(result.status).toBe(1);
+		expect(argv).toEqual(turboBuild("100%"));
 	});
 });

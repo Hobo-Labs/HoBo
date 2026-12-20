@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * The SolutionRecipe schema.
  *
@@ -225,7 +226,7 @@ const CLEANUP_POLICIES: readonly GuestLeaseCleanupPolicy[] = [
 const PROVIDER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 function sortedUnique(values: readonly string[]): readonly string[] {
-	return [...new Set(values)].sort((a, b) => a.localeCompare(b));
+	return [...new Set(values)].sort(compareCodeUnits);
 }
 
 function requirePositiveInteger(
@@ -305,10 +306,9 @@ function parseClaim(
 			? { deadlineMsFromStart: claim.deadlineMsFromStart }
 			: undefined),
 		creatorAuthorityAfterClaim: claim.creatorAuthorityAfterClaim,
-		// SAFETY: assertion to `(claim.postClaimActions ?? [])].sort((a, b) => a.localeCompare(b), ) as readonly PostClaimAction[], }` is required at this boundary.
-		postClaimActions: [...(claim.postClaimActions ?? [])].sort((a, b) =>
-			a.localeCompare(b),
-		) as readonly PostClaimAction[],
+		postClaimActions: [...(claim.postClaimActions ?? [])].sort(
+			compareCodeUnits,
+		),
 	};
 }
 
@@ -570,11 +570,15 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 		id: recipeId,
 		displayName: input.displayName,
 		description: input.description,
-		yards: [...yards.values()].sort((a, b) => a.yardId.localeCompare(b.yardId)),
-		placements: [...placements.values()].sort((a, b) =>
-			a.placementId.localeCompare(b.placementId),
+		yards: [...yards.values()].sort((a, b) =>
+			compareCodeUnits(a.yardId, b.yardId),
 		),
-		edges: [...edges.values()].sort((a, b) => a.edgeId.localeCompare(b.edgeId)),
+		placements: [...placements.values()].sort((a, b) =>
+			compareCodeUnits(a.placementId, b.placementId),
+		),
+		edges: [...edges.values()].sort((a, b) =>
+			compareCodeUnits(a.edgeId, b.edgeId),
+		),
 		delivers: {
 			claimCount: input.delivers.claimCount,
 			claimKind: input.delivers.claimKind,
@@ -635,7 +639,7 @@ export function parseSolutionRecipe(
 				sponsored: entry.sponsored,
 			};
 		})
-		.sort((a, b) => a.yardId.localeCompare(b.yardId));
+		.sort((a, b) => compareCodeUnits(a.yardId, b.yardId));
 	const placements = input.placements
 		.map((placement) => {
 			const yard = placement.yard;
@@ -678,7 +682,7 @@ export function parseSolutionRecipe(
 				productDefinitionId: definitionId,
 			};
 		})
-		.sort((a, b) => a.placementId.localeCompare(b.placementId));
+		.sort((a, b) => compareCodeUnits(a.placementId, b.placementId));
 	const terms = readRecipeTerms({ ...input, yards, placements });
 	function missingYard(): never {
 		throw new SolutionRecipeError(

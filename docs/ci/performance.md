@@ -1184,11 +1184,11 @@ and lists it as `skip` in the plan. Such a package has its own manifest, Vitest 
 dependencies, so the root `vitest.config.ts` cannot load its tests.
 
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
-`gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
-(lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
+`gh actions-lock` when verify fails: apply the `actions-lock-patch` artifact of the
+`actions-lock.yml` run
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
-Each workflow that calls an action has its own entry, `lane-bucket.yml` included, and a deleted
+Each workflow that calls an action has its own entry, and a deleted
 workflow's entry goes with it.
 Dependabot bumps of a pinned action, such as `actions/setup-node` from v7.1.0 to v7.2.0, update
 that action's SHA in each workflow entry and in the `dependencies` block of `actions.lock`, so the

@@ -682,5 +682,12 @@ stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
 
+Its tests import shared fixtures through package exports
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` re-exports `routeFixture`, `testOperation` and `testStateOwnership` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.

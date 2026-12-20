@@ -116,7 +116,6 @@ describe("HoBo CI Fabric concurrency", () => {
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
 			actions: "read",
-			checks: "write",
 			contents: "read",
 		});
 		assert.ok(jobs["required-checks"]);

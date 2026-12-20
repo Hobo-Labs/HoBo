@@ -175,10 +175,14 @@ The suites cover:
   `@hobo/repo-root`, which fails when it is missing;
 - the I14 coverage document and the traffic profile.
 
-The live lane observes a real registry image by digest. It runs only when
-`HOBO_OCI_LIVE_HOST`, `_REPOSITORY`, `_DIGEST`, `_REALM`, `_USERNAME` and
-`_PASSWORD` are set. Otherwise it is reported as skipped, with the variables
-named in the test title.
+The live lane observes a real registry image by digest. It is
+`apps/cli/test/live-oci-registry.test.ts` in `@hobo/cli`, because it reads the
+registry password as `owner://OCI_REGISTRY_PASSWORD` through the owner store
+session and never from the environment. It runs only once HoBo MCP's
+`choose_secret_store` has established that session and `HOBO_OCI_LIVE_HOST`,
+`_REPOSITORY`, `_DIGEST`, `_REALM` and `_USERNAME` name the image. Otherwise it
+is reported as skipped, with the entry and the variables named in the test
+title.
 
 ## Architecture evidence
 

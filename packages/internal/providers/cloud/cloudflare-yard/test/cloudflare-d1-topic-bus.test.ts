@@ -14,13 +14,13 @@ import {
 	DURABLE_MESSAGING_WIT_INTERFACE,
 	instantiateDurableMessagingAsync,
 } from "@hobo/runtime-core/durable-messaging-host";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
