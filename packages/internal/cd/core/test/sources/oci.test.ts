@@ -27,7 +27,7 @@ import {
 	OCI_FIXTURES,
 	statementFor,
 	TOKEN_URL,
-} from "./oci-fixtures.js";
+} from "../../src/testing/sources/oci-fixtures.js";
 import {
 	clock,
 	context,
@@ -41,7 +41,7 @@ import {
 	type SubscriptionInit,
 	signal,
 	TENANT,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const artifactType = "application/vnd.example.web.v1";
 const manifestType = "application/vnd.oci.image.manifest.v1+json";

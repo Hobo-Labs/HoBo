@@ -5,6 +5,7 @@ import { stationProjection } from "./station-view.mts";
 export function verifyPricedProjection(
 	priced: string,
 	baseline: string,
+	routeContext: string,
 	check: (input: string) => string,
 ) {
 	const priceEnd = priced.indexOf(
@@ -37,10 +38,84 @@ export function verifyPricedProjection(
 			.slice(0, priceEnd)
 			.replaceAll(/\bcurrent\b/g, "hasExpected")
 			.replaceAll(/\btarget\b/g, "hasDestination"),
+		routeContext,
 		baseline.slice(routeStart, routeEnd),
 		claim,
 	].join("\n");
 	strictEqual(check(input), "unsat" + "\nsat".repeat(4));
+	const source = read(
+		"../../../../economics/routing/model/RankProjection.smt2",
+	);
+	const names = new Map([
+		["rank", "prefixRank"],
+		["digit", "route_pick"],
+		["width", "route_width"],
+		["appendDigit", "actor_appendDigit"],
+	]);
+	const encoding = ["packed", "fullRank", "recover"]
+		.map((name) => {
+			const line = source
+				.split("\n")
+				.find((l) => l.startsWith("(define-fun " + name + " "));
+			ok(line, name);
+			return line.replace(/\b\w+\b/g, (id) => names.get(id) ?? id);
+		})
+		.join("\n");
+	const split = input.indexOf(
+		"(push)",
+		input.indexOf("(define-fun recordedAt"),
+	);
+	ok(split > 0);
+	const operation = input
+		.split("\n")
+		.find((line) => line.startsWith("(define-fun actor_appendDigit "));
+	ok(operation, "missing actor appendDigit");
+	const parts = read("StationRank.smt2")
+		.replace("@encoding", encoding)
+		.replaceAll("@bounds", "(and (<= 0 route_pick) (< route_pick route_width))")
+		.replaceAll(
+			"@bridge",
+			"(and (= decoded route_pick) (= actor_bestRank fullRank))",
+		)
+		.split("@station");
+	const [decoder, replay] = parts;
+	ok(decoder && replay && parts.length === 2);
+	const arithmetic = [
+		"(set-logic ALL)",
+		operation,
+		"(declare-const route_pick Int)",
+		"(declare-const route_width Int)",
+		"(declare-const actor_bestRank Int)",
+		decoder,
+	].join("\n");
+	const projected = input.slice(0, split) + replay;
+	for (const query of [arithmetic, projected])
+		strictEqual(check(query), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(= actor_bestRank fullRank)", "true"],
+		["(< remainder stride)", "(<= remainder stride)"],
+		[
+			"(actor_appendDigit prefixRank route_width route_pick)",
+			"(actor_appendDigit prefixRank route_width 0)",
+		],
+		["(recover actor_bestRank stride)", "(recover actor_bestRank 1)"],
+		["(select route_ids decoded)", "(select route_ids 0)"],
+		["(= plannedPath route_plannedPath)", "true"],
+		["(= destination (select records to))", "true"],
+	] as const) {
+		const query = arithmetic.includes(from) ? arithmetic : projected;
+		ok(query.includes(from), from);
+		const end = query.indexOf("(check-sat)");
+		ok(end > 0 && query.indexOf(from) < end);
+		strictEqual(
+			check(query.slice(0, end).replace(from, to) + "(check-sat)"),
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"An accepted station replays the destination decoded from the actor winning rank",
+	);
 	verifyCutover(input, check);
 	for (const [from, to] of [
 		["(assert provedPrice)", ""],

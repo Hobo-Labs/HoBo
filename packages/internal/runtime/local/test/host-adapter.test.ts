@@ -34,4 +34,22 @@ describe("createLocalRuntimeHost", () => {
 		expect(body).toEqual({ message: "howdy, world" });
 		await serve.close();
 	});
+
+	it("restores process.env after overlapping sessions close out of order", async () => {
+		const host = createLocalRuntimeHost();
+		const session = (value: string) =>
+			host.servePrivate({
+				hoboHome: "/tmp/hobo-local",
+				projectDir: "/tmp",
+				bindleEnv: { HOBO_LOCAL_OVERLAP: value },
+				privateComponents: [],
+			});
+		expect(process.env.HOBO_LOCAL_OVERLAP).toBeUndefined();
+		const first = await session("first");
+		const second = await session("second");
+		await first.close();
+		expect(process.env.HOBO_LOCAL_OVERLAP).toBe("second");
+		await second.close();
+		expect(process.env.HOBO_LOCAL_OVERLAP).toBeUndefined();
+	});
 });

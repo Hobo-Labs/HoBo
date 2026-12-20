@@ -271,6 +271,12 @@ export {
 
 // public-contract: the package identity consumers assert in boundary contracts.
 export const HOBO_BROKER_PACKAGE = "@hobo/economics-broker";
+export {
+	BudgetFenceSettlementGuardSchema,
+	BudgetReservationSchema,
+	BudgetSettlementEvidenceSchema,
+	EntitlementClaimSchema,
+} from "./_generated/yard_placement_pb.js";
 export * from "./budget-authority.js";
 export * from "./budget-fence-settlement.js";
 export { createFleetBudgetAdmissionAuthority } from "./budget-fleet.js";

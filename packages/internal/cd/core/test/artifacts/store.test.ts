@@ -19,7 +19,7 @@ import {
 	rejection as expectRejection,
 	type Harness,
 	META,
-} from "./backend-suite.js";
+} from "../../src/testing/artifact-store-suite.js";
 
 const rejection = (promise: Promise<unknown>) =>
 	expectRejection(promise, ArtifactStoreError);

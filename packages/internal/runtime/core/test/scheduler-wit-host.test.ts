@@ -8,7 +8,7 @@ import { createSchedulerWitHost } from "../src/scheduler-wit-host.js";
 
 const id = parseScheduleId("nightly");
 const nextFireAt = parseIsoInstant("2026-06-26T00:00:05.000Z");
-const options = { maxInFlight: 1, timeoutMs: 20, verify: () => true };
+const options = { maxInFlight: 1, timeoutMs: 60_000, verify: () => true };
 function accepted(): SchedulerPort {
 	return {
 		async every(scheduleId, spec) {
@@ -140,7 +140,7 @@ describe("scheduler component host", () => {
 			);
 			const first = host.cron({ scheduleId: id, expr: "0 0 * * MON" });
 			await Promise.resolve();
-			await vi.advanceTimersByTimeAsync(20);
+			await vi.advanceTimersByTimeAsync(options.timeoutMs);
 			expect(await first).toEqual({ tag: "unknown", val: id });
 			expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
 				tag: "denied",
@@ -236,14 +236,14 @@ describe("scheduler component host", () => {
 				mutable,
 			);
 			mutable.maxInFlight = 1000;
-			mutable.timeoutMs = 100_000;
+			mutable.timeoutMs = 600_000;
 			const first = host.every({ scheduleId: id, everyMs: 5000n });
 			await Promise.resolve();
 			expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
 				tag: "denied",
 				val: "unavailable",
 			});
-			await vi.advanceTimersByTimeAsync(20);
+			await vi.advanceTimersByTimeAsync(options.timeoutMs);
 			expect(await first).toEqual({ tag: "unknown", val: id });
 			expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
 				tag: "denied",

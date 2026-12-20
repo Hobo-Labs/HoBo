@@ -27,7 +27,7 @@ import {
 	context,
 	type SubscriptionInit,
 	signal,
-} from "../test/sources/support.js";
+} from "../src/testing/sources/support.js";
 import gitPact from "./sources.git.pact.json" with { type: "json" };
 import ciPact from "./sources.hobo-ci.pact.json" with { type: "json" };
 import railPact from "./sources.hobo-rail.pact.json" with { type: "json" };
