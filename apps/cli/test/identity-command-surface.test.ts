@@ -96,7 +96,7 @@ async function run(
 		...("service" in options && { service: options.service }),
 	}).run({
 		context: { cwd: "/" } as never,
-		flags: (options.flags ?? {}) as never,
+		flags: { subcommandOptions: options.flags ?? {} } as never,
 		args: [...args],
 		emitProgress: (line: string) => {
 			progress.push(line);
