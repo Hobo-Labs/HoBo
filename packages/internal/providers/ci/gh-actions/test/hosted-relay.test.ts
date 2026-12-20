@@ -4,7 +4,10 @@ import {
 	ConfigurationSchema,
 	type Lease,
 	LeaseSchema,
+	MachineDiscovery,
 	OfferSchema,
+	RunnerMachineRequirementSchema,
+	runnerTarget,
 } from "@hobo/ci-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { HostedRelay, type HostedRelayStore } from "../src/hosted-relay.js";
@@ -13,11 +16,17 @@ import {
 	type HostedInboxStore,
 } from "../src/hosted-runtime.js";
 import type { WorkerStorageLease } from "../src/isolated-worker/storage-admission.js";
+import { qualifyRunners } from "../src/runner-grants.js";
 import { commonBudget } from "./fixtures/common-budget.js";
 import { harness, job, NOW, queued, SECRET, signed } from "./fixtures.js";
 
 const fixtures: ReturnType<typeof harness>[] = [];
-function setup() {
+function setup(
+	runnerEvidence?: ConstructorParameters<
+		typeof HostedRelay
+	>[0]["runnerEvidence"],
+	machineDiscovery?: MachineDiscovery,
+) {
 	const h = harness();
 	fixtures.push(h);
 	h.store.configure(h.configuration, 0, NOW);
@@ -109,6 +118,8 @@ function setup() {
 		},
 	};
 	const relay = new HostedRelay({
+		runnerEvidence,
+		machineDiscovery,
 		config: h.configuration,
 		store,
 		github: h.api,
@@ -193,6 +204,142 @@ function sandboxRecoveryStore(
 		},
 	};
 }
+
+it.each([
+	["hobo@jog", "jog", "jog-4vcpu"],
+	["hobo@usejog/jog-4vcpu", "jog", "jog-4vcpu"],
+	["hobo@blacksmith", "blacksmith", "blacksmith-4vcpu-ubuntu-2404"],
+	["hobo@custom/forge-linux", "custom", "forge-linux"],
+])(
+	"reserves, dispatches, claims and settles %s without switching to a cheaper provider",
+	async (label, provider, runsOn) => {
+		const h = setup(
+			provider === "jog"
+				? async () => ({
+						repositoryAccess: [
+							{
+								provider,
+								label: runsOn,
+								repository: "org/repo",
+								ownerType: "user",
+								visibility: "private",
+								installed: true,
+								enabled: true,
+								repositorySelected: true,
+								observedAt: NOW,
+								previouslyPublic: false,
+								creditsAvailable: true,
+								sizeAvailable: true,
+							},
+						],
+					})
+				: undefined,
+		);
+		const account = h.configuration.accounts[0];
+		const free = account?.offers[0];
+		if (!account || !free) throw new Error("missing account");
+		free.provider = "github";
+		free.runsOn = "ubuntu-24.04";
+		account.offers.push(
+			create(OfferSchema, {
+				...free,
+				id: "selected",
+				providerAccountId: "selected-account",
+				provider,
+				runsOn,
+				freeMinutes: 0,
+			}),
+		);
+		h.store.configure(h.configuration, 1, NOW);
+		h.api.hostLabel = runsOn;
+		h.api.jobLabel = label;
+		const lease = await reserve(h);
+		expect(lease).toMatchObject({
+			state: "reserved",
+			provider,
+			runsOn,
+			requestedLabel: label,
+		});
+		await h.relay.dispatchPending();
+		expect(h.api.dispatches).toBe(1);
+		await h.relay.claim(lease.id, "valid");
+		await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+		expect(h.api.registrations).toBe(1);
+		expect(h.store.get(lease.id)?.state).toBe("running");
+		h.api.host.status = "completed";
+		h.api.jobStatus = "completed";
+		h.clock.now = "2026-10-26T12:02:00Z";
+		await h.relay.reconcile(lease.id, 22);
+		expect(h.store.get(lease.id)).toMatchObject({
+			state: "completed",
+			billedMinutes: 1,
+		});
+		expect(h.api.deletes).toBe(1);
+	},
+);
+
+it("allows one concurrent claimant and requeues with the original provider pin after an idle host", async () => {
+	const h = setup();
+	h.api.jobLabel = "hobo@blacksmith";
+	const lease = await reserve(h);
+	await h.relay.dispatchPending();
+	const claims = await Promise.allSettled([
+		h.relay.claim(lease.id, "valid"),
+		h.relay.claim(lease.id, "valid"),
+	]);
+	expect(claims.map((result) => result.status).sort()).toEqual([
+		"fulfilled",
+		"rejected",
+	]);
+	expect(h.api.registrations).toBe(1);
+	h.api.host.status = "completed";
+	h.clock.now = "2026-10-26T12:02:00Z";
+	await h.relay.reconcile(lease.id, 22);
+	expect(h.store.pendingJobs()).toMatchObject([
+		{ id: 1, labels: ["hobo@blacksmith"] },
+	]);
+	expect(h.api.deletes).toBe(1);
+});
+
+it.each(["completed", "in_progress"])(
+	"does not claim a job that became %s before registration",
+	async (status) => {
+		const h = setup();
+		h.api.jobLabel = "hobo@blacksmith";
+		const lease = await reserve(h);
+		await h.relay.dispatchPending();
+		h.api.jobStatus = status;
+		await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+		expect(h.api.registrations).toBe(0);
+	},
+);
+
+it("refuses a changed routing label between dispatch and claim", async () => {
+	const h = setup();
+	h.api.jobLabel = "hobo@blacksmith";
+	const lease = await reserve(h);
+	await h.relay.dispatchPending();
+	h.api.jobLabel = "hobo";
+	await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+	expect(h.api.registrations).toBe(0);
+});
+
+it.each([
+	"hobo@custom",
+	"hobo@jog/jog-3vcpu",
+	"hobo@jog/blacksmith-4vcpu-ubuntu-2404",
+	"hobo@unknown",
+	"hobo@custom/self-hosted",
+	"hobo@jog",
+])("does not substitute an unrelated enabled host for %s", async (label) => {
+	const h = setup();
+	h.api.jobLabel = label;
+	const request = signed(queued());
+	await h.relay.webhook(request.body, request.signature, "workflow_job");
+	await h.relay.dispatchPending();
+	expect(h.store.all()).toHaveLength(0);
+	expect(h.api.dispatches).toBe(0);
+});
 
 it("requeues a paid reservation for a partial free host under maximize-credits", async () => {
 	const h = setup();
@@ -1508,5 +1655,304 @@ it.each([0, 1])(
 		expect(
 			h.store.pendingJobs().filter((entry) => entry.id === lease.jobId),
 		).toHaveLength(amendment ? 1 : 0);
+	},
+);
+it("pins the commit manifest before the cheaper host is considered and checks the grant again at claim", async () => {
+	let enabled = true;
+	const h = setup(async () => ({
+		repositoryAccess: [
+			{
+				provider: "jog",
+				repository: "org/repo",
+				label: "jog-4vcpu",
+				visibility: "private",
+				ownerType: "organization",
+				observedAt: NOW,
+				installed: true,
+				enabled,
+				repositorySelected: true,
+				creditsAvailable: true,
+				previouslyPublic: false,
+				waitlisted: false,
+				sizeAvailable: true,
+				runnerGroup: { repositories: "all", workflows: "all" },
+			},
+		],
+	}));
+	h.api.runnerManifest = true;
+	h.api.manifest = JSON.stringify({
+		definitions: {
+			machines: {
+				build: { requirements: { labels: { vcpus: "4", memoryGb: "16" } } },
+			},
+		},
+		machine: { $ref: "#/definitions/machines/build" },
+	});
+	const account = h.configuration.accounts[0];
+	const free = account?.offers[0];
+	if (!account || !free) throw new Error("missing account");
+	free.provider = "github";
+	free.runsOn = "ubuntu-24.04";
+	account.offers.push(
+		create(OfferSchema, {
+			...free,
+			id: "qualified",
+			providerAccountId: "paid",
+			provider: "jog",
+			runsOn: "jog-4vcpu",
+			freeMinutes: 0,
+		}),
+	);
+	h.store.configure(h.configuration, 1, NOW);
+	h.api.hostLabel = "jog-4vcpu";
+	const lease = await reserve(h);
+	expect(lease).toMatchObject({
+		requestedLabel: "hobo",
+		provider: "jog",
+		machine: { vcpus: 4, memoryGb: 16 },
+	});
+	await h.relay.dispatchPending();
+	expect(h.api.dispatches).toBe(1);
+	enabled = false;
+	await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+	expect(h.api.registrations).toBe(0);
+});
+it("discovers a custom host for runs-on hobo before reserving, reuses its measurement and claims once", async () => {
+	const measure = vi.fn(async () => ({
+		vcpus: 8,
+		memoryGb: 32,
+		os: "linux" as const,
+		arch: "x64" as const,
+	}));
+	const h = setup(
+		async () => ({
+			repositoryAccess: [
+				{
+					provider: "custom",
+					repository: "org/repo",
+					label: "forge-linux",
+					visibility: "private",
+					ownerType: "organization",
+					observedAt: NOW,
+					installed: true,
+					enabled: true,
+					repositorySelected: true,
+				},
+			],
+		}),
+		new MachineDiscovery(measure),
+	);
+	h.api.runnerManifest = true;
+	h.api.manifest = JSON.stringify({
+		runnerOrder: {
+			steps: [{ key: "fleet" }],
+			machine: { vcpus: 8, unknown: "probe" },
+		},
+	});
+	const host = h.configuration.accounts[0]?.offers[0];
+	if (!host) throw new Error("missing offer");
+	host.provider = "custom";
+	host.runsOn = "forge-linux";
+	h.api.hostLabel = host.runsOn;
+	h.store.configure(h.configuration, 1, NOW);
+	const lease = await reserve(h);
+	expect(measure).toHaveBeenCalledWith(
+		{ repository: "org/repo", provider: "custom", label: "forge-linux" },
+		expect.any(AbortSignal),
+	);
+	expect(lease).toMatchObject({
+		provider: "custom",
+		requestedLabel: "hobo",
+		machine: { vcpus: 8 },
+	});
+	await h.relay.dispatchPending();
+	await h.relay.claim(lease.id, "valid");
+	expect(h.api.registrations).toBe(1);
+	expect(measure).toHaveBeenCalledTimes(1);
+});
+
+it("does not probe or reserve an unknown host when the provider rejects this repository", async () => {
+	const measure = vi.fn(async () => undefined);
+	const h = setup(
+		async () => ({
+			repositoryAccess: [
+				{
+					provider: "custom",
+					repository: "org/repo",
+					label: "forge-linux",
+					visibility: "private",
+					ownerType: "organization",
+					observedAt: NOW,
+					installed: true,
+					enabled: true,
+					repositorySelected: false,
+				},
+			],
+		}),
+		new MachineDiscovery(measure),
+	);
+	h.api.runnerManifest = true;
+	h.api.manifest = JSON.stringify({
+		runnerOrder: {
+			steps: [{ key: "fleet" }],
+			machine: { memoryGb: 8, unknown: "probe" },
+		},
+	});
+	const host = h.configuration.accounts[0]?.offers[0];
+	if (!host) throw new Error("missing offer");
+	host.provider = "custom";
+	host.runsOn = "forge-linux";
+	h.store.configure(h.configuration, 1, NOW);
+	const request = signed(queued());
+	await h.relay.webhook(request.body, request.signature, "workflow_job");
+	await h.relay.dispatchPending();
+	expect(h.store.all()).toHaveLength(0);
+	expect(measure).not.toHaveBeenCalled();
+	expect(h.api.dispatches).toBe(0);
+});
+it("requests access facts for enabled labels and reaches a second unknown host when the first is silent", async () => {
+	const offers = ["silent", "large", "disabled"].map((runsOn) =>
+		create(OfferSchema, {
+			id: runsOn,
+			provider: "custom",
+			runsOn,
+			enabled: runsOn !== "disabled",
+			backend: "gh-actions",
+		}),
+	);
+	const queries: string[][] = [];
+	const probed: string[] = [];
+	const discovery = new MachineDiscovery(async (target) => {
+		probed.push(target.label);
+		return target.label === "large"
+			? { os: "linux", arch: "x64", vcpus: 8, memoryGb: 16 }
+			: undefined;
+	});
+	const demand = job(1);
+	demand.machine = create(RunnerMachineRequirementSchema, {
+		vcpus: 8,
+		unknown: "probe",
+	});
+	const lookup = () =>
+		qualifyRunners(
+			demand,
+			offers,
+			NOW,
+			async (targets, signal) => {
+				if (signal.aborted) return {};
+				queries.push(targets.map((target) => target.label));
+				return {
+					repositoryAccess: targets.map((target) => ({
+						...target,
+						ownerType: "organization" as const,
+						visibility: "private" as const,
+						observedAt: NOW,
+						installed: true,
+						enabled: true,
+						repositorySelected: true,
+					})),
+				};
+			},
+			discovery,
+		);
+	expect((await lookup()).targets).toEqual([]);
+	expect(probed).toEqual(["silent"]);
+	const second = await lookup();
+	expect(queries).toEqual([
+		["silent", "large"],
+		["silent", "large"],
+	]);
+	expect(probed).toEqual(["silent", "large"]);
+	const large = offers[1];
+	if (!large) throw new Error("missing large offer");
+	expect(second.targets).toEqual([runnerTarget(large)]);
+});
+
+it.each([
+	"before registration",
+	"after registration",
+	"after stale intent recovery",
+] as const)(
+	"recovers a queue deadline crossed %s without a second JIT request",
+	async (when) => {
+		const h = setup();
+		const deadline = "2026-10-26T12:00:02Z";
+		const account = h.configuration.accounts[0];
+		if (!account) throw new Error("missing account");
+		const lease = h.store.reserve(
+			account,
+			{ ...job(), queueDeadlineAt: deadline },
+			NOW,
+		);
+		if (!lease) throw new Error("missing lease");
+		h.api.leaseId = lease.id;
+		h.api.host.display_title = `HoBo lease ${lease.id}`;
+		await h.relay.dispatchPending();
+		const transition = h.asyncStore.transition.bind(h.asyncStore);
+		const before = when === "before registration";
+		h.asyncStore.transition = async (...args) => {
+			const result = await transition(...args);
+			if (before && args[3] === "ci.RunnerClaimed") h.clock.now = deadline;
+			return result;
+		};
+		const request = h.api.request.bind(h.api);
+		h.api.request = async (...args) => {
+			const response = await request(...args);
+			if (args[1].endsWith("/generate-jitconfig")) {
+				h.clock.now = deadline;
+				if (when === "after stale intent recovery") h.store.recover(deadline);
+			}
+			return response;
+		};
+		await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+		expect(h.store.get(lease.id)).toMatchObject({
+			state: before ? "dispatched" : "uncertain",
+			runnerId: before ? 0 : 42,
+			hostRunId: 22,
+		});
+		await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow();
+		expect(h.api.registrations).toBe(before ? 0 : 1);
+		await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(
+			"host completion not established",
+		);
+		expect(h.api.deletes).toBe(0);
+		h.api.host.status = "completed";
+		h.clock.now = h.api.host.updated_at;
+		await h.relay.reconcile(lease.id, 22);
+		expect(h.api.deletes).toBe(before ? 0 : 1);
+		expect(h.store.get(lease.id)).toMatchObject({
+			state: "completed",
+			billedMinutes: 1,
+		});
+		expect(h.store.pendingJobs()).toEqual([]);
+	},
+);
+it.each([403, 500])(
+	"preserves ambiguous registration outcomes after HTTP %i",
+	async (status) => {
+		const h = setup();
+		const lease = await reserve(h);
+		await h.relay.dispatchPending();
+		const request = h.api.request.bind(h.api);
+		h.api.request = async (...args) =>
+			args[1].endsWith("/generate-jitconfig")
+				? new Response(null, { status })
+				: request(...args);
+		await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow(
+			"runner registration failed",
+		);
+		h.api.host.status = "completed";
+		h.clock.now = h.api.host.updated_at;
+		if (status === 403) {
+			await h.relay.reconcile(lease.id, 22);
+			expect(h.store.get(lease.id)?.state).toBe("completed");
+			expect(h.store.pendingJobs()).toMatchObject([{ id: 1 }]);
+		} else {
+			await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(
+				"runner registration outcome is unresolved",
+			);
+			expect(h.store.get(lease.id)?.state).toBe("uncertain");
+		}
+		expect(h.api.deletes).toBe(0);
 	},
 );

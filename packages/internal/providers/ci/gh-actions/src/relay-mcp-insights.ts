@@ -1,14 +1,16 @@
-import { create, toJsonString } from "@bufbuild/protobuf";
+import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import {
 	ACTIVITY_OUTCOMES,
 	ACTIVITY_PAGE_MAX,
 	type ActivityCursor,
 	activityFeed,
+	defineRunnerOrder,
 	type InsightStore,
 	journalActivity,
 	type MachineAdvert,
 	type MachineRegistry,
 	type MinutesReader,
+	machineForJob,
 	machineOnline,
 	RELAY_MCP_TOOLS,
 	RelayJobMessageSchema,
@@ -18,6 +20,7 @@ import {
 	RunnerOrderSchema,
 	type RunnerOrderSource,
 	type RunnerRouteEvent,
+	runnerOrderCatalog,
 } from "@hobo/ci-core";
 import {
 	ciSignals,
@@ -42,6 +45,7 @@ import {
 	RELAY_JOB_INPUTS,
 	RUNNER_STEP_KEYS,
 } from "./runner-order-catalog.js";
+import { WorkflowPath } from "./runner-order-config.js";
 import { jobTimes, usageReport } from "./runner-usage.js";
 
 export const RELAY_MCP_INSIGHT_SCOPE = "policy:read";
@@ -210,6 +214,30 @@ async function recentRuns(
 	return { runs, truncated: runs.length >= RELAY_MCP_INSIGHT_RUNS };
 }
 
+function explanationOrder(
+	source: RunnerOrderSource,
+	job: string | undefined,
+): RunnerOrderSource {
+	return {
+		async order(repository, ref, workflowRef) {
+			const lookup = await source.order(
+				repository,
+				ref,
+				workflowRef,
+				job ?? "",
+			);
+			if (lookup.problem || !job) return lookup;
+			const order = clone(RunnerOrderSchema, lookup.order);
+			order.machine = machineForJob(order, job);
+			order.jobMachines = {};
+			return {
+				order: defineRunnerOrder(runnerOrderCatalog(lookup.order), order),
+				problem: "",
+			};
+		},
+	};
+}
+
 class KeptAside implements RouteJournal {
 	readonly events: RunnerRouteEvent[] = [];
 	async record(event: RunnerRouteEvent): Promise<void> {
@@ -280,12 +308,24 @@ const Ref = z
 	.regex(/^[^\s@]+$/u)
 	.optional()
 	.describe("A branch, tag or commit; the default branch when absent.");
+const MachineScope = {
+	workflow: WorkflowPath.optional().describe(
+		"Workflow path in .github/workflows",
+	),
+	job: z
+		.string()
+		.min(1)
+		.max(200)
+		.optional()
+		.describe("Exact job name including the matrix suffix"),
+};
 const InputText = z.string().max(500);
 const RelayInputs = z
 	.strictObject({
 		fleet: InputText.optional(),
 		machine: InputText.optional(),
 		github: InputText.optional(),
+		jog: InputText.optional(),
 		blacksmith: InputText.optional(),
 		depot: InputText.optional(),
 		namespace: InputText.optional(),
@@ -328,13 +368,18 @@ export function registerRelayMcpInsightTools(
 			title: "Get the runner order",
 			description:
 				"The runner order a connected repository has committed in .hobo/ci.json: the runner types a relay job tries, in order, with their limits. `problem` is the parser's sentence when the committed order does not parse; nothing is routed while it stands.",
-			inputSchema: { repository: Repository, ref: Ref },
+			inputSchema: { repository: Repository, ref: Ref, ...MachineScope },
 			annotations: readOnly,
 		},
 		(input, extra) =>
 			asTool(services, getRunnerOrder, extra, async (accountId) => {
 				const { name } = await connected(services, accountId, input.repository);
-				const lookup = await services.order.order(name, input.ref);
+				const lookup = await services.order.order(
+					name,
+					input.ref,
+					input.workflow,
+					input.job,
+				);
 				return JSON.stringify({
 					repository: name,
 					ref: input.ref,
@@ -352,6 +397,7 @@ export function registerRelayMcpInsightTools(
 				"Where a job naming these runner types would run now if HoBo CI decided for it, and why: the committed order walked with the facts true at this moment (machines, minutes, spend, provider health). It records nothing and changes nothing.",
 			inputSchema: {
 				repository: Repository,
+				...MachineScope,
 				inputs: RelayInputs,
 				event: z
 					.string()
@@ -387,16 +433,14 @@ export function registerRelayMcpInsightTools(
 						private: visibility === "private",
 						fork: input.fork ?? false,
 						workflowRef:
-							input.ref === undefined
-								? ""
-								: `${name}/.github/workflows/ci.yml@${input.ref}`,
+							(input.workflow ?? "") + (input.ref ? `@${input.ref}` : ""),
 						inputs: RELAY_JOB_INPUTS.flatMap((key) => {
 							const value = inputs[key];
 							return value === undefined ? [] : [{ name: key, value }];
 						}),
 					}),
 					{
-						order: services.order,
+						order: explanationOrder(services.order, input.job),
 						facts: services.facts,
 						journal: kept,
 						nowMs: services.now(),

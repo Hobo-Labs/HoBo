@@ -2,6 +2,7 @@ import { createSign } from "node:crypto";
 import { z } from "zod";
 
 export interface GithubTransport {
+	readonly runnerManifest?: boolean;
 	/**
 	 * `ifNoneMatch` makes a GET conditional: GitHub answers 304 when the ETag
 	 * still matches, and a 304 does not count against the installation's rate
@@ -16,7 +17,7 @@ export interface GithubTransport {
 		signal?: AbortSignal,
 	): Promise<Response>;
 }
-const Run = z.object({
+export const GithubRunSchema = z.object({
 	id: z.number().int().positive(),
 	run_attempt: z.number().int().positive(),
 	event: z.string(),
@@ -46,7 +47,7 @@ const Run = z.object({
 		)
 		.optional(),
 });
-export type GithubRun = z.infer<typeof Run>;
+export type GithubRun = z.infer<typeof GithubRunSchema>;
 export async function getRun(
 	api: GithubTransport,
 	installationId: number,
@@ -59,7 +60,7 @@ export async function getRun(
 	);
 	if (!response.ok)
 		throw new Error(`GitHub run lookup failed (${response.status})`);
-	return Run.parse(await response.json());
+	return GithubRunSchema.parse(await response.json());
 }
 export async function getHostJob(
 	api: GithubTransport,
@@ -405,6 +406,7 @@ export function createGithubAppTransport(options: {
 		return task;
 	}
 	return {
+		runnerManifest: true,
 		installationToken,
 		async appRequest(path) {
 			const url = githubApiUrl(path);

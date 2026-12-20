@@ -7,7 +7,12 @@ import {
 import { RelayJobsSettingsSchema } from "./relay-answer/ci-file.js";
 import { ChecksBlock } from "./relay-checks/config.js";
 import { RunnerIntegrationsSchema } from "./runner-integrations.js";
-import { RunnerOrderDocumentSchema } from "./runner-order-config.js";
+import {
+	MachineDefinitionsSchema,
+	RunnerOrderDocumentSchema,
+	workflowMachineFields,
+	workflowMachines,
+} from "./runner-order-config.js";
 import { RunnerRoutingSchema } from "./runner-routing.js";
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
@@ -207,6 +212,7 @@ const registry = <T extends z.ZodType>(value: T) =>
 		.meta({ maxProperties: 32 });
 const definitions = z
 	.object({
+		machines: MachineDefinitionsSchema.optional(),
 		pools: registry(pool).optional(),
 		routing: registry(routing).optional(),
 		budgets: registry(budget).optional(),
@@ -282,6 +288,7 @@ export const CiProjectDocumentSchema = z
 
 		runnerRouting: RunnerRoutingSchema.optional(),
 
+		...workflowMachineFields,
 		runnerOrder: RunnerOrderDocumentSchema.optional(),
 		fleet: BoxMemberSettingsSchema.optional(),
 		/**
@@ -295,7 +302,18 @@ export const CiProjectDocumentSchema = z
 		relayJobs: RelayJobsSettingsSchema.optional(),
 		checks: ChecksBlock.optional(),
 	})
-	.strict();
+	.strict()
+	.superRefine((value, ctx) => {
+		try {
+			workflowMachines(value, value.runnerOrder);
+		} catch (error) {
+			ctx.addIssue({
+				code: "custom",
+				message:
+					error instanceof Error ? error.message : "Invalid workflow machine.",
+			});
+		}
+	});
 
 type JsonData = z.infer<ReturnType<typeof z.json>>;
 const object = z.record(z.string(), z.json());
@@ -397,6 +415,9 @@ export function resolveCiProjectReferences(
 		runnerRouting: _runnerRouting,
 		fleet: _fleet,
 		runnerOrder: _runnerOrder,
+		machine: _machine,
+		jobs: _jobs,
+		workflows: _workflows,
 		turboCache: _turboCache,
 		relayJobs: _relayJobs,
 		checks: _checks,

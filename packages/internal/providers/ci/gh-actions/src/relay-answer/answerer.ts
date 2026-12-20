@@ -23,6 +23,28 @@ export const RELAY_OFFER_WAIT_MS = 4 * 60_000;
 export const RELAY_MAX_ATTEMPTS = 4;
 export const RELAY_RUNNER_PREFIX = "hobo-relay-";
 const RELAY_RUNNER_NAME = /^hobo-relay-(\d+)-(\d+)-(\d+)$/u;
+const CHECK_DEADLINE_MS = 9 * 60_000;
+const COMPLETION_DEADLINE_MS = 2 * 60_000;
+const CLEANUP_DEADLINE_MS = 15_000;
+
+async function within<T>(
+	milliseconds: number,
+	task: () => Promise<T>,
+): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("The relay operation timed out.")),
+			milliseconds,
+		);
+	});
+	try {
+		return await Promise.race([task(), deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 const REMEMBERED_JOBS = 5_000;
 export const RELAY_STALE_RUNNER_MS = 60_000;
 export const RELAY_RESCUE_CONCURRENCY = 4;
@@ -179,7 +201,7 @@ type RegisteredRunner = Readonly<{
 	encoded: string;
 }>;
 
-type JobState = "queued" | "gone" | "unknown";
+type JobState = "queued" | "gone" | "busy" | "unknown";
 
 type AnswerContext =
 	| Readonly<{ kind: "answer" }>
@@ -223,7 +245,10 @@ function sameRun(message: RelayJobMessage, job: QueuedRelayJob): boolean {
 	);
 }
 
-function failedAnswer(message: RelayJobMessage, text: string): RelayJobAnswer {
+function failedAnswer(
+	message: Pick<RelayJobMessage, "jobId" | "planId">,
+	text: string,
+): RelayJobAnswer {
 	return create(RelayJobAnswerSchema, {
 		jobId: message.jobId,
 		planId: message.planId,
@@ -341,7 +366,12 @@ class Answerer {
 			if (state !== "queued")
 				return {
 					kind: "skipped",
-					reason: state === "gone" ? "not-queued" : "read-failed",
+					reason:
+						state === "gone"
+							? "not-queued"
+							: state === "busy"
+								? "in-flight"
+								: "read-failed",
 					answered: done,
 				};
 			const registration = await this.register(job, attempt, label);
@@ -384,7 +414,18 @@ class Answerer {
 			}
 			const read = JobStatus.safeParse(await response.json());
 			if (!read.success) return "unknown";
-			return read.data.status === "queued" ? "queued" : "gone";
+			switch (read.data.status) {
+				case "queued":
+					return "queued";
+				case "completed":
+					return "gone";
+				case "in_progress":
+				case "waiting":
+				case "pending":
+					return "busy";
+				default:
+					return "unknown";
+			}
 		} catch {
 			return "unknown";
 		}
@@ -462,27 +503,63 @@ class Answerer {
 				this.options.offerWaitMs ?? RELAY_OFFER_WAIT_MS,
 			);
 			if (!message) return undefined;
-			const context = sameRepository(message.repository, job.repository)
-				? own
-				: await this.otherRepository(job, message, label);
-			const answer =
-				context.kind === "refuse"
-					? failedAnswer(message, context.reason)
-					: isRelayCheckJob(message)
-						? await this.check(message)
-						: notRelayAnswer(message);
-			await session.complete(answer);
+			const answer = await this.claimedAnswer(job, message, label, own);
+			const active = session;
+			try {
+				await within(COMPLETION_DEADLINE_MS, () => active.complete(answer));
+			} catch {
+				throw new Error(
+					"GitHub did not confirm relay job completion. Check the job status before retrying.",
+				);
+			}
 			const original =
 				sameRun(message, job) &&
-				(message.job === job.name || (await this.jobState(job)) === "gone");
+				(message.job === job.name ||
+					(await within(CLEANUP_DEADLINE_MS, () => this.jobState(job)).catch(
+						() => "unknown",
+					)) === "gone");
 			return { answered: answered(message, answer), original };
 		} finally {
-			await session?.close().catch(() => undefined);
-			await this.deleteRunner(job.installationId, runner).catch(
-				() => undefined,
-			);
+			const active = session;
+			if (active)
+				await within(CLEANUP_DEADLINE_MS, () => active.close()).catch(
+					() => undefined,
+				);
+			await within(CLEANUP_DEADLINE_MS, () =>
+				this.deleteRunner(job.installationId, runner),
+			).catch(() => undefined);
 			this.holding.delete(runner.name);
 		}
+	}
+
+	private async claimedAnswer(
+		job: QueuedRelayJob,
+		message: RelayJobMessage,
+		label: string,
+		own: AnswerContext,
+	): Promise<RelayJobAnswer> {
+		const { jobId, planId } = message;
+		let expired = false;
+		try {
+			const result = await within(CHECK_DEADLINE_MS, async () => {
+				const context = sameRepository(message.repository, job.repository)
+					? own
+					: await this.otherRepository(job, message, label);
+				if (expired) return undefined;
+				if (context.kind === "refuse")
+					return failedAnswer(message, context.reason);
+				return isRelayCheckJob(message)
+					? this.check(message)
+					: notRelayAnswer(message);
+			});
+			if (result?.jobId === jobId && result.planId === planId) return result;
+		} catch {
+			expired = true;
+		}
+		return failedAnswer(
+			{ jobId, planId },
+			"The relay check failed, exceeded its deadline, or returned an invalid job or plan. No success was recorded.",
+		);
 	}
 
 	private async check(message: RelayJobMessage): Promise<RelayJobAnswer> {

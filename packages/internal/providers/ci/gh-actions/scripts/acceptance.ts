@@ -19,7 +19,12 @@ import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { z } from "zod";
 import { relayInstallAssets } from "../src/assets.js";
-import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
+import {
+	confirmBridgeAssignment,
+	guardBridgeJob,
+	runHostProcess,
+	runnerEnvironment,
+} from "../src/bootstrap.js";
 import type { GithubAppTransport } from "../src/github.js";
 import { createGithubOidcVerifier } from "../src/oidc.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
@@ -128,23 +133,14 @@ async function command(
 	cwd: string,
 ): Promise<string> {
 	const env = runnerEnvironment(process.env);
-	if (file === "gh") {
-		if (process.env.GITHUB_TOKEN) env.GITHUB_TOKEN = process.env.GITHUB_TOKEN;
-	}
 	return new Promise((resolveCommand, reject) =>
 		execFile(
 			file,
 			args,
 			{ cwd, timeout: 30000, maxBuffer: 1024 * 1024, env },
-			(error, stdout, stderr) =>
+			(error, stdout) =>
 				error
-					? reject(
-							new Error(
-								file === "gh"
-									? `GitHub permission probe failed for ${args.at(-1)} (${/HTTP (\d{3})/.exec(stderr)?.[1] ?? "authentication or executable unavailable"})`
-									: `${file} command failed; executable unavailable`,
-							),
-						)
+					? reject(new Error(`${file} command failed; executable unavailable`))
 					: resolveCommand(stdout),
 		),
 	);
@@ -166,15 +162,35 @@ interface Host {
 export async function runAcceptance(options: {
 	actBinary: string;
 	evidenceDirectory?: string | undefined;
-	fault?: "missing-jit" | "wrong-provider" | "skip-job" | undefined;
+	fault?:
+		| "missing-jit"
+		| "wrong-provider"
+		| "skip-job"
+		| "wrong-runner"
+		| undefined;
 	local?: boolean | undefined;
+	jog?: boolean | undefined;
+	manifest?: boolean | undefined;
 }): Promise<AcceptanceReport> {
 	const base = options.evidenceDirectory
 		? resolve(options.evidenceDirectory)
 		: tmpdir();
 	await mkdir(base, { recursive: true });
 	const root = await mkdtemp(join(base, "hobo-ci-acceptance-"));
-	const source = join(here, "../acceptance/workflow.yml");
+	const source = join(
+		here,
+		options.manifest
+			? "../acceptance/manifest.yml"
+			: options.jog
+				? "../acceptance/jog.yml"
+				: "../acceptance/workflow.yml",
+	);
+	invariant(!(options.jog && options.local), "choose either --jog or --local");
+	invariant(
+		!options.manifest || options.jog === true,
+		"use --manifest with --jog",
+	);
+	const requestedLabel = options.jog && !options.manifest ? "hobo@jog" : "hobo";
 	const bytes = await readFile(source);
 	const workflowSha256 = createHash("sha256").update(bytes).digest("hex");
 	const binary = options.actBinary.includes("/")
@@ -204,8 +220,41 @@ export async function runAcceptance(options: {
 			bridgeAcknowledged: true,
 		}),
 	);
-	const hostProviders = options.local ? ["local"] : [...providers];
-	const hostLabels = options.local ? ["hobo-local-host"] : labels;
+	const hostProviders = options.jog
+		? ["jog"]
+		: options.local
+			? ["local"]
+			: [...providers];
+	const hostLabels = options.jog
+		? ["jog-4vcpu"]
+		: options.local
+			? ["hobo-local-host"]
+			: labels;
+	if (options.jog) {
+		account.budgetMicros = 0;
+		account.offers = [
+			create(OfferSchema, {
+				...account.offers[0],
+				id: "jog",
+				provider: "jog",
+				providerAccountId: "local-jog",
+				runsOn: "jog-4vcpu",
+				priceMicrosPerMinute: 2400,
+				budgetMicros: 0,
+			}),
+		];
+	}
+	if (options.manifest)
+		account.offers.unshift(
+			create(OfferSchema, {
+				...account.offers[0],
+				id: "small",
+				provider: "github",
+				providerAccountId: "small",
+				runsOn: "ubuntu-24.04",
+				priceMicrosPerMinute: 1,
+			}),
+		);
 	if (options.local) {
 		account.budgetMicros = 0;
 		account.offers = [
@@ -296,16 +345,31 @@ export async function runAcceptance(options: {
 					[...hosts.values()].some((entry) => entry.identity.jobId === jobId);
 				if (method === "GET" && knownJob && (originalRun || originalJob)) {
 					const status = jobId === currentJob ? originalStatus : "completed";
+					const assigned = [...hosts.values()].find(
+						(host) => host.identity.jobId === jobId && host.registered,
+					);
 					response.end(
 						JSON.stringify(
 							originalRun
-								? { ...run(), id: 10 + jobId, status }
+								? {
+										...run(),
+										id: 10 + jobId,
+										status,
+										path: ".github/workflows/original.yml",
+									}
 								: {
 										id: jobId,
+										name: "acceptance",
 										run_id: 10 + jobId,
 										run_attempt: 1,
 										status,
-										labels: ["hobo"],
+										labels: [requestedLabel],
+										runner_name: assigned?.identity.runnerName,
+										runner_id: assigned
+											? options.fault === "wrong-runner"
+												? jobId + 99
+												: jobId
+											: null,
 									},
 						),
 					);
@@ -393,7 +457,7 @@ export async function runAcceptance(options: {
 						.object({
 							name: z.string(),
 							runner_group_id: z.literal(1),
-							labels: z.tuple([z.literal("hobo")]),
+							labels: z.tuple([z.literal(requestedLabel)]),
 							work_folder: z.literal("_hobo_work"),
 						})
 						.parse(body);
@@ -446,11 +510,56 @@ export async function runAcceptance(options: {
 	);
 	const fixtureOrigin = await listen(fixture);
 	const github: GithubAppTransport = {
+		runnerManifest: options.jog === true,
 		async appRequest() {
 			unmatched++;
 			throw new Error("unmatched GitHub App contract");
 		},
 		request(installation, path, method = "GET", body) {
+			if (
+				options.jog &&
+				method === "GET" &&
+				path.startsWith("/repos/org/repo/contents/.hobo%2Fci.json?ref=")
+			) {
+				const config = options.manifest
+					? {
+							definitions: {
+								machines: {
+									build: {
+										requirements: {
+											labels: {
+												vcpus: "4",
+												memoryGb: "16",
+												arch: "x64",
+												os: "linux",
+											},
+										},
+									},
+								},
+							},
+							workflows: {
+								".github/workflows/original.yml": {
+									jobs: {
+										acceptance: {
+											machine: { $ref: "#/definitions/machines/build" },
+										},
+									},
+								},
+							},
+						}
+					: {
+							runnerOrder: {
+								steps: [{ key: "jog" }],
+								machine: { vcpus: 4, memoryGb: 16, arch: "x64", os: "linux" },
+							},
+						};
+				return Promise.resolve(
+					Response.json({
+						encoding: "base64",
+						content: Buffer.from(JSON.stringify(config)).toString("base64"),
+					}),
+				);
+			}
 			const init: RequestInit = {
 				method,
 				headers: { "x-installation": String(installation) },
@@ -482,6 +591,28 @@ export async function runAcceptance(options: {
 	const serviceLogs: string[] = [];
 	const makeService = () => {
 		const host = createRelayHost({
+			runnerEvidence: options.jog
+				? async () => ({
+						repositoryAccess: [
+							{
+								repository: "org/repo",
+								provider: "jog",
+								label: "jog-4vcpu",
+								visibility: "private",
+								ownerType: "organization",
+								installed: true,
+								enabled: true,
+								repositorySelected: true,
+								creditsAvailable: true,
+								sizeAvailable: true,
+								previouslyPublic: false,
+								waitlisted: false,
+								observedAt: now,
+								runnerGroup: { repositories: "all", workflows: "all" },
+							},
+						],
+					})
+				: undefined,
 			store,
 			github,
 			identity,
@@ -557,9 +688,17 @@ export async function runAcceptance(options: {
 			),
 			"act v0.2.89 required",
 		);
-		await mkdir(join(root, ".github/workflows"), { recursive: true });
-		await cp(source, join(root, ".github/workflows/original.yml"));
-		await command("git", ["init", "--initial-branch=main"], root);
+		const checkout = join(root, "checkout");
+		await mkdir(join(checkout, ".github/workflows"), { recursive: true });
+		await writeFile(join(checkout, ".github/workflows/original.yml"), bytes);
+		if (options.jog)
+			await cp(
+				join(here, "../acceptance/assert-jog"),
+				join(checkout, ".github/actions/assert-jog"),
+				{ recursive: true },
+			);
+		await command("git", ["init", "--initial-branch=main"], checkout);
+		await command("git", ["add", ".github"], checkout);
 		await command(
 			"git",
 			[
@@ -572,11 +711,13 @@ export async function runAcceptance(options: {
 				"-m",
 				"fixture",
 			],
-			root,
+			checkout,
 		);
-		const expectedProviders = options.local
-			? ["local", "local"]
-			: [...providers, "warpbuild", "depot"];
+		const expectedProviders = options.jog
+			? ["jog"]
+			: options.local
+				? ["local", "local"]
+				: [...providers, "warpbuild", "depot"];
 		for (const expectedProvider of expectedProviders) {
 			originalStatus = "queued";
 			const payload = {
@@ -587,7 +728,7 @@ export async function runAcceptance(options: {
 					id: currentJob,
 					run_id: 10 + currentJob,
 					run_attempt: 1,
-					labels: ["hobo"],
+					labels: [requestedLabel],
 					runner_name: null,
 				},
 			};
@@ -607,6 +748,13 @@ export async function runAcceptance(options: {
 				lease !== undefined && lease.provider === expectedProvider,
 				"free-first/cheapest/budget routing violated",
 			);
+			if (options.manifest)
+				invariant(
+					lease.machine?.vcpus === 4 &&
+						lease.machine.memoryGb === 16 &&
+						lease.requestedLabel === "hobo",
+					"manifest was not bound to the original job",
+				);
 			await waitFor(
 				() => hosts.has(lease.id),
 				"background outbox did not dispatch reserved lease",
@@ -673,9 +821,25 @@ export async function runAcceptance(options: {
 			);
 			invariant(
 				createHash("sha256")
-					.update(await readFile(join(root, ".github/workflows/original.yml")))
+					.update(
+						await readFile(join(checkout, ".github/workflows/original.yml")),
+					)
 					.digest("hex") === workflowSha256,
 				"original job graph changed",
+			);
+			originalStatus = "in_progress";
+			await guardBridgeJob(
+				root,
+				(signal) =>
+					confirmBridgeAssignment(new URL(origin), lease.id, token, signal),
+				(hook) =>
+					runHostProcess(
+						"bash",
+						[hook],
+						checkout,
+						runnerEnvironment(process.env),
+						45000,
+					),
 			);
 			launches++;
 			await runHostProcess(
@@ -687,7 +851,7 @@ export async function runAcceptance(options: {
 					"--job",
 					options.fault === "skip-job" ? "missing" : "acceptance",
 					"--platform",
-					"hobo=-self-hosted",
+					`${requestedLabel}=-self-hosted`,
 					"--env-file",
 					envFile,
 					"--action-offline-mode",
@@ -698,7 +862,7 @@ export async function runAcceptance(options: {
 					"/dev/null",
 					"--pull=false",
 				],
-				root,
+				checkout,
 				{
 					...runnerEnvironment(process.env),
 					XDG_CACHE_HOME: join(root, "cache"),
@@ -761,7 +925,7 @@ export async function runAcceptance(options: {
 					id: currentJob,
 					run_id: 10 + currentJob,
 					run_attempt: 1,
-					labels: ["hobo"],
+					labels: [requestedLabel],
 					runner_name: null,
 				},
 			})) === "accepted",
@@ -830,7 +994,7 @@ export async function runAcceptance(options: {
 		);
 		invariant(
 			unmatched === 0 &&
-				jwksRequests === expectedProviders.length &&
+				jwksRequests === expectedProviders.length * 2 &&
 				launches === expectedProviders.length,
 			"acceptance silently skipped boundaries",
 		);
@@ -841,8 +1005,8 @@ export async function runAcceptance(options: {
 		);
 		const paidMicros = ledger.reduce((sum, lease) => sum + lease.paidMicros, 0);
 		invariant(
-			freeMinutesConsumed === (options.local ? 0 : 2 * providers.length) &&
-				paidMicros === (options.local ? 0 : 6000),
+			freeMinutesConsumed === (options.local ? 0 : 2 * hostProviders.length) &&
+				paidMicros === (options.local || options.jog ? 0 : 6000),
 			"final budget accounting incorrect",
 		);
 		invariant((await service.stop()).drained, "reopened service did not drain");
@@ -887,44 +1051,6 @@ export async function runAcceptance(options: {
 			await rm(root, { recursive: true, force: true });
 	}
 }
-/** Read-only readiness, never proof of execution. The injected boundary permits
- * permission rejection to be tested without contacting GitHub. */
-export async function verifyLivePermissions(
-	repository: string,
-	probe: (path: string) => Promise<Response> = async (path) =>
-		Response.json(
-			JSON.parse(await command("gh", ["api", path], process.cwd())),
-		),
-): Promise<void> {
-	invariant(
-		/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository),
-		"invalid repository",
-	);
-	const repo = await probe(`repos/${repository}`);
-	invariant(
-		repo.status === 200,
-		`GitHub repository readiness failed (${repo.status}); live workflow execution unproven`,
-	);
-	const identity = z
-		.object({ id: z.number().int().positive(), full_name: z.string() })
-		.parse(await repo.json());
-	invariant(
-		identity.full_name.toLowerCase() === repository.toLowerCase(),
-		"GitHub repository identity mismatch",
-	);
-	const runners = await probe(`repos/${repository}/actions/runners`);
-	invariant(
-		runners.status === 200,
-		`GitHub runner readiness failed (${runners.status}); live workflow execution unproven`,
-	);
-	z.object({
-		total_count: z.number().int().nonnegative(),
-		runners: z.array(
-			z.object({ id: z.number().int().positive(), name: z.string() }),
-		),
-	}).parse(await runners.json());
-}
-
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
 	const args = parseArgs({
@@ -933,26 +1059,23 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
 			evidence: { type: "string" },
 			fault: { type: "string" },
 			local: { type: "boolean" },
-			"live-verify": { type: "boolean" },
-			repository: { type: "string", default: "Hobo-Labs/HoBo" },
+			jog: { type: "boolean" },
+			manifest: { type: "boolean" },
 		},
 	});
-	const task = args.values["live-verify"]
-		? verifyLivePermissions(args.values.repository).then(() => ({
-				permissionProbe: "passed",
-				liveWorkflowExecutionProven: false,
-			}))
-		: runAcceptance({
-				actBinary: args.values.act ?? "act",
-				local: args.values.local,
-				evidenceDirectory: args.values.evidence,
-				fault:
-					args.values.fault === undefined
-						? undefined
-						: z
-								.enum(["missing-jit", "wrong-provider", "skip-job"])
-								.parse(args.values.fault),
-			});
+	const task = runAcceptance({
+		actBinary: args.values.act ?? "act",
+		local: args.values.local,
+		jog: args.values.jog,
+		manifest: args.values.manifest,
+		evidenceDirectory: args.values.evidence,
+		fault:
+			args.values.fault === undefined
+				? undefined
+				: z
+						.enum(["missing-jit", "wrong-provider", "skip-job", "wrong-runner"])
+						.parse(args.values.fault),
+	});
 	task
 		.then((result) =>
 			process.stdout.write(`${JSON.stringify(result, null, 2)}\n`),

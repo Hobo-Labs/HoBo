@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { RelayJobAnswerSchema, type RelayJobMessage } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {
 	createRelayAnswerer,
@@ -29,6 +29,8 @@ type NodeSetup = Readonly<{
 	node?: string;
 	answer?: boolean;
 	turn?: RelayTurn;
+	runnerService?: RelayAnswererOptions["runnerService"];
+	checks?: RelayAnswererOptions["checks"];
 	transport?: GithubTransport;
 }>;
 
@@ -53,12 +55,12 @@ function relayNode(sim: GithubSimulator, setup: NodeSetup = {}): RelayNode {
 	const options: RelayAnswererOptions = {
 		relayJobs: { answer: setup.answer ?? true, label: "hobo-relay" },
 		github: setup.transport ?? simulatorTransport(sim),
-		runnerService: new SimulatedRunnerService(sim),
+		runnerService: setup.runnerService ?? new SimulatedRunnerService(sim),
 		readJitConfig: (_encoded, runnerName) => testJitConfig(runnerName),
 		account: async () => ACCOUNT,
 		node: setup.node ?? "node-a",
 		turn: setup.turn,
-		checks: passingChecks(checked),
+		checks: setup.checks ?? passingChecks(checked),
 		webhookSecret: sim.webhookSecret,
 		nowMs: () => sim.nowMs(),
 	};
@@ -120,6 +122,92 @@ describe("relay mode (R01): a queued check job is answered by the relay", () => 
 			TITLE_CHECK,
 		]);
 	});
+
+	it.each(["throw", "wrong job", "wrong plan", "invalid", "hang"])(
+		"fails the acquired job and releases the runner when checks %s",
+		async (fault) => {
+			vi.useFakeTimers();
+			try {
+				const sim = new GithubSimulator();
+				turnOn(sim);
+				const late = Promise.withResolvers<void>();
+				const node = relayNode(sim, {
+					checks: async (message) => {
+						if (fault === "throw")
+							throw new Error("private checker diagnostic");
+						if (fault === "hang") await late.promise;
+						return create(RelayJobAnswerSchema, {
+							jobId: fault === "wrong job" ? "other" : message.jobId,
+							planId: fault === "wrong plan" ? "other" : message.planId,
+							conclusion: fault === "invalid" ? "unknown" : "succeeded",
+						});
+					},
+				});
+				const { runId } = queueRelay(sim);
+				const delivered = sim.deliver(node.answerer.webhook);
+				await vi.advanceTimersByTimeAsync(10 * 60_000);
+				await delivered;
+				expect(job(sim, "title", runId)).toMatchObject({
+					status: "completed",
+					conclusion: "failure",
+				});
+				expect(sim.runners()).toEqual([]);
+				late.resolve();
+				await vi.advanceTimersByTimeAsync(1);
+				expect(job(sim, "title", runId).conclusion).toBe("failure");
+				expect(vi.getTimerCount()).toBe(0);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it.each(["lost response", "hung close"])(
+		"bounds %s after submitting exactly one completion",
+		async (fault) => {
+			vi.useFakeTimers();
+			try {
+				const sim = new GithubSimulator();
+				turnOn(sim);
+				const service = new SimulatedRunnerService(sim);
+				let submissions = 0;
+				const node = relayNode(sim, {
+					runnerService: {
+						async open(jit) {
+							const active = await service.open(jit);
+							return {
+								nextJob: (wait) => active.nextJob(wait),
+								async complete(answer) {
+									submissions++;
+									await active.complete(answer);
+									if (fault === "lost response")
+										await new Promise<void>(() => {});
+								},
+								async close() {
+									if (fault === "hung close") await new Promise<void>(() => {});
+									await active.close();
+								},
+							};
+						},
+					},
+				});
+				const { runId } = queueRelay(sim);
+				const response = sim.deliver(node.answerer.webhook);
+				await vi.advanceTimersByTimeAsync(3 * 60_000);
+				const [first] = await response;
+				expect(await first?.json()).toMatchObject({
+					outcome: fault === "lost response" ? "failed" : "answered",
+				});
+				expect(job(sim, "title", runId).status).toBe("completed");
+				expect(sim.runners()).toEqual([]);
+				await node.answerer.rescue(CONNECTIONS);
+				expect(submissions).toBe(1);
+				expect(vi.getTimerCount()).toBe(0);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
 
 	it("answers a redelivered webhook once", async () => {
 		const sim = new GithubSimulator();
@@ -418,6 +506,32 @@ describe("relay mode recovers from GitHub's errors and a node that died", () => 
 		expect(second.outcomes[0]?.kind).toBe("answered");
 		expect(job(sim, "title", runId).conclusion).toBe("success");
 	});
+
+	it.each(["in_progress", "waiting", "unknown"])(
+		"rescues a job requeued after a transient %s observation",
+		async (status) => {
+			const sim = new GithubSimulator();
+			turnOn(sim);
+			const { relay } = queueRelay(sim);
+			let first = true;
+			const node = relayNode(sim, {
+				transport: flakyTransport(sim, (path) => {
+					if (first && path.endsWith(`/actions/jobs/${relay.id}`)) {
+						first = false;
+						return Response.json({ status });
+					}
+					return undefined;
+				}),
+			});
+			expect((await node.answerer.answer(queuedOf(relay))).kind).toBe(
+				"skipped",
+			);
+			expect(sim.runners()).toHaveLength(0);
+			const rescued = await node.answerer.rescue(CONNECTIONS);
+			expect(rescued.outcomes[0]?.kind).toBe("answered");
+			expect(node.checked).toHaveLength(1);
+		},
+	);
 
 	it("still remembers a job GitHub says is gone, so a redelivery costs one read", async () => {
 		const sim = new GithubSimulator();

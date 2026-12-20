@@ -5,7 +5,7 @@ import "list"
 #InstalledOffer: {
 	providerAccountId: string & !=""
 	runsOn:            string & =~"^[A-Za-z0-9_.-]{1,100}$"
-	provider:          "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
+	provider:          "github" | "jog" | "custom" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
 	backend?:          "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
 	if backend != _|_ {
 		if backend == "ado" {provider: "azure-devops"}
@@ -18,6 +18,8 @@ import "list"
 		}
 	}
 	if provider == "azure-devops" {backend: "ado"}
+	if provider == "jog" {runsOn: #JogLabel, backend: "gh-actions"}
+	if provider == "custom" {backend: "gh-actions"}
 	if provider == "agent37" {backend: "gh-actions"}
 	if provider == "local" {
 		backend:              "gh-actions"
@@ -30,7 +32,7 @@ import "list"
 }
 
 #InstalledProvider: {
-	kind:          "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
+	kind:          "github" | "jog" | "custom" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
 	connectionRef: string & !=""
 	runsOn:        string & =~"^[A-Za-z0-9_.-]{1,100}$"
 	enabled?:      bool
@@ -38,6 +40,7 @@ import "list"
 	engine?:       #CiPolicyDaggerEngine
 	pool?:         #CiPolicyAgent37Pool
 	location?:     "vercel" | "local" | "remote"
+	if kind == "jog" {runsOn: #JogLabel}
 	if kind == "local" {runsOn: "hobo-local-host"}
 	if kind == "github" {runsOn: !="ubuntu-latest"}
 	if scaleSet != _|_ {kind: "kubernetes", engine?: _|_, pool?: _|_}
@@ -88,7 +91,7 @@ import "list"
 }
 #CiPolicyDaggerEngine: {name: string & =~"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"}
 
-#HostedRunnerProvider: "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on"
+#HostedRunnerProvider: "jog" | "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on"
 #RunnerStepKey:        "fleet" | "machine" | "github" | #HostedRunnerProvider
 #RunnerOrderStep:      {key: "fleet" | "machine"} | {key: "github", minutesLimitPercent?: int & >=1 & <=100} | {key: #HostedRunnerProvider, spendLimitUsd?: int & >=1 & <=100000}
 #CiProviderRules: *#Onboarding | #InstalledOffer & {accounts?: _|_, providers?: _|_, steps?: _|_, ...} | {

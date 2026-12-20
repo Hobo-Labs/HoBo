@@ -30,16 +30,20 @@ export const createGhRelayRouteFactsFromStore = (
 			loadFacts: (args) => {
 				const store = new StoreRouteFacts(deps);
 				return Effect.gen(function* () {
-					const nowMs = Date.now();
+					const nowMs = args.context.nowMs;
 					const routeRequest = create(RunnerRouteRequestSchema, {
 						repository: args.repository,
-						private: true,
-						event: "workflow_dispatch",
-						fork: false,
-						runId: 1n,
-						runAttempt: 1,
-						job: "relay",
-						inputs: [{ key: "github", labels: ["hobo"] }],
+						private: args.context.isPrivate,
+						event: args.context.event ?? "",
+						fork: args.context.isFork,
+						runId: BigInt(args.context.runId),
+						runAttempt: args.context.runAttempt,
+						actorId: args.actorId,
+						job: args.context.jobName,
+						inputs: args.context.candidates.map((c) => ({
+							key: c.step,
+							labels: [...c.labels],
+						})),
 					});
 					const loaded = yield* Effect.promise(() =>
 						store.facts(routeRequest, nowMs),
@@ -61,6 +65,8 @@ export const createGhRelayRouteFactsFromStore = (
 						);
 					return {
 						fleet: loaded.fleet ?? null,
+						repositoryAccess: loaded.repositoryAccess?.observations ?? [],
+						machineInventory: loaded.machineInventory?.observations ?? [],
 						ownerCanRead,
 					};
 				});

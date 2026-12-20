@@ -6,7 +6,50 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, it } from "vitest";
-import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
+import {
+	guardBridgeJob,
+	runHostProcess,
+	runnerEnvironment,
+} from "../src/bootstrap.js";
+
+it.each(["allow", "deny", "unreachable", "skipped", "reused"])(
+	"guards the bridge before the first job step when the check is %s",
+	async (mode) => {
+		const work = await mkdtemp(join(tmpdir(), "hobo 'hook "));
+		let checks = 0;
+		try {
+			const guarded = guardBridgeJob(
+				work,
+				async () => {
+					checks++;
+					if (mode === "unreachable") throw new Error("offline");
+					return mode === "allow" || mode === "reused";
+				},
+				async (hook) => {
+					if (mode === "skipped") return;
+					const execute = () =>
+						runHostProcess(
+							"bash",
+							["-c", 'bash "$ACTIONS_RUNNER_HOOK_JOB_STARTED" && touch ran'],
+							work,
+							{ PATH: process.env.PATH, ACTIONS_RUNNER_HOOK_JOB_STARTED: hook },
+							5000,
+						);
+					await execute();
+					if (mode === "reused") await execute();
+				},
+			);
+			if (mode === "allow") await guarded;
+			else await expect(guarded).rejects.toThrow();
+			expect(existsSync(join(work, "ran"))).toBe(
+				mode === "allow" || mode === "reused",
+			);
+			expect(checks).toBe(mode === "skipped" ? 0 : 1);
+		} finally {
+			await rm(work, { recursive: true, force: true });
+		}
+	},
+);
 
 it("passes a minimal host environment without outer GitHub context or credentials", () => {
 	expect(

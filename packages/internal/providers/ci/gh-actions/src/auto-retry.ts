@@ -736,6 +736,8 @@ export async function autoRetryRun(
 	const lookup = await deps.order.order(
 		run.repository,
 		workflowGitRef(decision.request.workflowRef),
+		decision.request.workflowRef || run.workflowPath,
+		decision.request.job,
 	);
 	if (lookup.problem !== "") return { retried: false, reason: "broken_order" };
 	const machineId = decision.decision.machineId;

@@ -4,6 +4,7 @@ import {
 	type CiEvent,
 	type Job,
 	type Lease,
+	MachineDiscovery,
 } from "@hobo/ci-core";
 import { z } from "zod";
 import { JitBootstrapResponseSchema } from "./_generated/jit_bootstrap_response_pb.js";
@@ -137,6 +138,10 @@ export type HostedRelayTickTiming = Readonly<{
 export function createHostedRelayRuntime(options: {
 	enqueueReviewedWorkflow?: ReviewedWorkflowQueue | undefined;
 	store: HostedInboxStore;
+	runnerEvidence?: ConstructorParameters<
+		typeof HostedRelay
+	>[0]["runnerEvidence"];
+	machineDiscovery?: MachineDiscovery | undefined;
 	github: GithubTransport;
 	identity: IdentityVerifier;
 	webhookSecret: string;
@@ -260,11 +265,21 @@ export function createHostedRelayRuntime(options: {
 		github: options.github,
 		now: () => Date.parse(now()),
 	});
+	const machineDiscovery =
+		options.machineDiscovery ??
+		new MachineDiscovery(async (target) => {
+			console.error(
+				JSON.stringify({ event: "hobo_ci_machine_probe_requested", ...target }),
+			);
+			return undefined;
+		});
 	async function relay() {
 		const state = await options.store.configuration();
 		if (!state?.configuration) throw new Error("configuration unavailable");
 		const relayOptions: ConstructorParameters<typeof HostedRelay>[0] = {
 			config: state.configuration,
+			runnerEvidence: options.runnerEvidence,
+			machineDiscovery,
 			store: options.store,
 			github: options.github,
 			identity: options.identity,
@@ -588,6 +603,11 @@ export function createHostedRelayRuntime(options: {
 			} catch {
 				return "requeued" as const;
 			}
+		},
+		async bridgeAssignment(id: string, token: string): Promise<Response> {
+			const verdict = await (await relay()).bridgeAssignment(id, token);
+			const status = { allowed: 204, pending: 425, denied: 403 }[verdict];
+			return new Response(null, { status });
 		},
 		async claim(id: string, token: string): Promise<Response> {
 			const result = await (await relay()).claim(id, token);

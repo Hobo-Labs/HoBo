@@ -1,6 +1,8 @@
 import {
 	type HostedRunnerProvider,
 	type MachineCandidate,
+	type MachineObservation,
+	MachineObservationSchema,
 	type MachineRegistry,
 	type MinutesReader,
 	type MinutesUsage,
@@ -9,6 +11,8 @@ import {
 	type ProviderHealthStore,
 	type RouteFacts,
 	type RouteFactsSource,
+	type RunnerAccessObservation,
+	RunnerAccessObservationsSchema,
 	type RunnerFleetState,
 	type RunnerRouteRequest,
 	registryMachineCandidates,
@@ -27,6 +31,14 @@ export type RunnerFleetRoom = Readonly<{
 
 export type StoreRouteFactsDeps = Readonly<{
 	accountId: string;
+	machineInventory?: (
+		request: RunnerRouteRequest,
+		nowMs: number,
+	) => Promise<readonly MachineObservation[]>;
+	repositoryAccess?: (
+		request: RunnerRouteRequest,
+		nowMs: number,
+	) => Promise<readonly RunnerAccessObservation[]>;
 	fleet: RunnerFleetRoom | undefined;
 	machines: MachineRegistry | undefined;
 	readers: ((repository: string) => Promise<ReadonlySet<string>>) | undefined;
@@ -37,7 +49,14 @@ export type StoreRouteFactsDeps = Readonly<{
 }>;
 
 export type StoreFactsWarning = Readonly<{
-	part: "fleet" | "machines" | "spend" | "health" | "minutes";
+	part:
+		| "machineInventory"
+		| "fleet"
+		| "machines"
+		| "spend"
+		| "health"
+		| "minutes"
+		| "repositoryAccess";
 	message: string;
 }>;
 
@@ -50,7 +69,15 @@ export class StoreRouteFacts implements RouteFactsSource {
 	constructor(private readonly deps: StoreRouteFactsDeps) {}
 
 	async facts(request: RunnerRouteRequest, nowMs: number): Promise<RouteFacts> {
-		const [fleet, machines, spendUsd, unhealthy, minutes] = await Promise.all([
+		const [
+			fleet,
+			machines,
+			spendUsd,
+			unhealthy,
+			minutes,
+			inventory,
+			observations,
+		] = await Promise.all([
 			this.read("fleet", undefined, () => this.fleet()),
 			this.read("machines", [], () => this.machines(request, nowMs)),
 			this.read("spend", NO_ROUTE_FACTS.spendUsd, () => this.spend(nowMs)),
@@ -58,9 +85,21 @@ export class StoreRouteFacts implements RouteFactsSource {
 				this.unhealthy(nowMs),
 			),
 			this.read("minutes", undefined, () => this.minutes(request)),
+			this.read("machineInventory", [], async () =>
+				MachineObservationSchema.array()
+					.max(256)
+					.parse((await this.deps.machineInventory?.(request, nowMs)) ?? []),
+			),
+			this.read("repositoryAccess", [], async () =>
+				RunnerAccessObservationsSchema.parse(
+					(await this.deps.repositoryAccess?.(request, nowMs)) ?? [],
+				),
+			),
 		]);
 		return {
 			...NO_ROUTE_FACTS,
+			repositoryAccess: { observations, nowMs },
+			machineInventory: { observations: inventory, nowMs },
 			fleet,
 			machines,
 			spendUsd,

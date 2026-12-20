@@ -5,9 +5,10 @@ Feature: HoBo CI hosted providers
   builds it.
 
   @parity @P01 @t1
-  Scenario: P01 Seven hosted providers are routable by label, and a label must be the provider's own
+  Scenario: P01 Eight hosted providers are routable by label, and a label must be the provider's own
     Then the hosted providers a runner order can name are:
       | provider  |
+      | jog       |
       | blacksmith |
       | depot     |
       | namespace |
@@ -66,6 +67,7 @@ Feature: HoBo CI hosted providers
 
     Examples:
       | label                     | provider   |
+      | jog-4vcpu                 | jog        |
       | depot-ubuntu-24.04        | depot      |
       | blacksmith-4vcpu-ubuntu-2404 | blacksmith |
       | ubuntu-24.04              | github     |

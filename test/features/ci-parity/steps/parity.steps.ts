@@ -23,7 +23,7 @@ import {
 	signWebhookBody,
 	verifyWebhookSignature,
 } from "../../../../packages/internal/providers/ci/gh-actions/src/webhook-signature.js";
-import { FakeParityDriver, type ParityDriver } from "./driver.js";
+import { depotAccess, FakeParityDriver, type ParityDriver } from "./driver.js";
 
 type DataTable = Readonly<{ hashes(): Record<string, string>[] }>;
 type CommandResult = Awaited<ReturnType<typeof runCiRoute>>;
@@ -175,6 +175,7 @@ Given("the relay job comes from a fork's pull request", () => {
 When("the relay answers the relay job", async () => {
 	state.driver.setFacts({
 		...NO_ROUTE_FACTS,
+		repositoryAccess: depotAccess(1000),
 		fleet: state.fleet,
 		machines: [...state.machines],
 	});

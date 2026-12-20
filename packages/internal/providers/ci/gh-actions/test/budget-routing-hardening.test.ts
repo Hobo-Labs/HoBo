@@ -399,7 +399,7 @@ describe.each([false, true])("CI budget lifecycle (hosted=%s)", (hosted) => {
 		await h.relay.dispatchPending();
 		expect(h.api.dispatches).toBe(0);
 		expect(h.store.get(lease.id)).toMatchObject({
-			state: "uncertain",
+			state: "cancelled",
 			reservedPaidMicros: 10,
 		});
 	});

@@ -269,8 +269,8 @@
 		{
 			"id": "P01",
 			"area": "Providers",
-			"capability": "Seven hosted providers are routable by label, and a label must be the provider's own",
-			"bar": "Seven hosted providers are routable by label, and a label must be the provider's own",
+			"capability": "Eight hosted providers are routable by label, and a label must be the provider's own",
+			"bar": "Eight hosted providers are routable by label, and a label must be the provider's own",
 			"tiers": ["t1"],
 			"packages": [],
 			"today": { "state": "pass", "note": "" }

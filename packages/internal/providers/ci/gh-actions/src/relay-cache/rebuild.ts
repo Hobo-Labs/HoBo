@@ -23,7 +23,7 @@ import {
 	listRunWorkflowJobs,
 } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
-import { githubCiProviders } from "../provider-contracts.js";
+import { bridgeRequest, githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
 	RELAY_MAX_GENERATION,
@@ -275,6 +275,9 @@ export async function rebuildLease(
 		repository: job.repository,
 		installationId: job.installationId,
 		jobName: job.name,
+		machine: job.machine,
+		runnerGrant: job.runnerGrant,
+		requestedLabel: job.labels.length === 1 ? (job.labels[0] ?? "") : "",
 		state: "uncertain",
 		priceMicrosPerMinute: offer?.priceMicrosPerMinute ?? 0,
 		freeValidUntil: offer?.validUntil ?? "",
@@ -418,7 +421,12 @@ export async function rebuildInflight(
 								continue;
 							const runner = found.runner_name ?? "";
 							if (runner && !leaseIdFromBoxRunnerName(runner)) continue;
-							if (!runner && !servedRunnerLabel(found.labels ?? [])) continue;
+							if (
+								!runner &&
+								!servedRunnerLabel(found.labels ?? []) &&
+								(connection.isolatedOnly || !bridgeRequest(found.labels ?? []))
+							)
+								continue;
 							const job = create(JobSchema, {
 								id: found.id,
 								runId: found.run_id,

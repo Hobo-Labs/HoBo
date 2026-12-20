@@ -4,8 +4,8 @@ import {
 	assertAcceptanceMarker,
 	authorizeLaunch,
 	type LaunchIdentity,
-	verifyLivePermissions,
 } from "../scripts/acceptance.js";
+import { verifyLivePermissions } from "../src/bridge-evidence.js";
 
 function identity(): LaunchIdentity {
 	const leaseId = randomUUID();
@@ -82,9 +82,7 @@ describe("offline GitHub readiness permission boundary", () => {
 					: { id: 101, full_name: "org/repo" },
 			);
 		};
-		await expect(
-			verifyLivePermissions("org/repo", probe),
-		).resolves.toBeUndefined();
+		await expect(verifyLivePermissions("org/repo", probe)).resolves.toBe(101);
 		expect(calls).toEqual(["repos/org/repo", "repos/org/repo/actions/runners"]);
 	});
 	it("fails closed on runner API 403 without claiming live execution", async () => {
@@ -96,7 +94,7 @@ describe("offline GitHub readiness permission boundary", () => {
 				: Response.json({ id: 101, full_name: "org/repo" });
 		};
 		await expect(verifyLivePermissions("org/repo", probe)).rejects.toThrow(
-			"GitHub runner readiness failed (403); live workflow execution unproven",
+			"GitHub runner readiness failed (403). Workflow execution unproven",
 		);
 		expect(calls).toHaveLength(2);
 	});

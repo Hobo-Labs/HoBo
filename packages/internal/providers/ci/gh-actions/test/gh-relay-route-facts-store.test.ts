@@ -1,10 +1,14 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import {
+	EpochMs,
 	GhAccountId,
 	GhActorId,
+	GhRelayNodeId,
 	GhRelayRouteFacts,
 	GhRepoSlug,
+	GhRunnerLabel,
+	PositiveRunId,
 } from "../src/domain/index.js";
 import {
 	createGhRelayRouteFactsFromStore,
@@ -12,12 +16,34 @@ import {
 } from "../src/host/route-facts.js";
 import type { StoreRouteFactsDeps } from "../src/relay-answer/store-facts.js";
 
-const loadArgs = {
+const identity = {
 	accountId: GhAccountId.make("acct-1"),
 	repository: GhRepoSlug.make("octo/app"),
 	actorId: GhActorId.make("42"),
 };
 
+const loadArgs = {
+	...identity,
+	context: {
+		...identity,
+		runId: PositiveRunId.make(43),
+		runAttempt: PositiveRunId.make(2),
+		jobName: "test",
+		matrixLeg: null,
+		isPrivate: false,
+		isFork: false,
+		event: "merge_group",
+		runsOn: [GhRunnerLabel.make("hobo")],
+		candidates: [],
+		first: null,
+		size: null,
+		checkSteps: [],
+		hasNonCheckSteps: false,
+		pullRequestTitle: null,
+		nowMs: EpochMs.make(Date.now()),
+		claimNodeId: GhRelayNodeId.make("node"),
+	},
+};
 const storeDeps = {
 	accountId: "acct-1",
 	fleet: undefined,

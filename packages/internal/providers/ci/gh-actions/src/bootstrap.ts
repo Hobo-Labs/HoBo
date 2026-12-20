@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 // Keep this source standalone: the relay copies it into connected repositories.
 // Official actions/runner release asset SHA-256, retrieved 2026-10-26.
@@ -241,6 +242,72 @@ export async function claimRunnerJit(
 		throw new Error("invalid runner configuration");
 	return jit;
 }
+export async function confirmBridgeAssignment(
+	relay: URL,
+	id: string,
+	identity: string,
+	stop: AbortSignal,
+): Promise<boolean> {
+	const signal = AbortSignal.any([stop, AbortSignal.timeout(30000)]);
+	for (let attempt = 0; attempt < 10; attempt++) {
+		if (attempt)
+			await sleep(Math.min(4000, attempt * 500), undefined, { signal });
+		const response = await fetch(`${relay.origin}/ci/leases/${id}/assignment`, {
+			method: "POST",
+			headers: { Authorization: `Bearer ${identity}` },
+			redirect: "error",
+			signal,
+		});
+		await response.body?.cancel();
+		if (response.status !== 425) return response.status === 204;
+	}
+	return false;
+}
+
+export async function guardBridgeJob(
+	work: string,
+	confirm: (signal: AbortSignal) => Promise<boolean>,
+	launch: (hook: string) => Promise<void>,
+) {
+	const dir = await mkdtemp(join(work, "assignment-"));
+	const hook = join(dir, "before-job.sh");
+	await writeFile(
+		hook,
+		`#!/bin/bash
+set -eu
+gate="$(dirname -- "$0")"
+mkdir "$gate/request"
+for ((second=0; second<40; second++)); do
+  if [[ -f "$gate/allowed" ]]; then exit 0; fi
+  if [[ -f "$gate/denied" ]]; then break; fi
+  sleep 1
+done
+echo "HoBo could not verify the assigned GitHub job" >&2
+exit 41
+`,
+		{ mode: 0o700 },
+	);
+	const stop = new AbortController();
+	const check = async () => {
+		while (!existsSync(join(dir, "request")))
+			await sleep(200, undefined, { signal: stop.signal });
+		const ok = await confirm(stop.signal).catch(() => false);
+		await writeFile(join(dir, ok ? "allowed" : "denied"), "", {
+			flag: "wx",
+			mode: 0o600,
+		});
+		return ok;
+	};
+	const approved = check().catch(() => false);
+	try {
+		await launch(hook);
+	} finally {
+		stop.abort();
+		await approved;
+	}
+	if (!(await approved)) throw new Error("runner assignment unverified");
+}
+
 export async function bootstrap(): Promise<void> {
 	const started = Date.now();
 	if (process.platform !== "linux" || process.arch !== "x64")
@@ -299,12 +366,20 @@ export async function bootstrap(): Promise<void> {
 		process.stdout.write(`::add-mask::${jit}\n`);
 		const remaining = minutes * 60000 - (Date.now() - started) - 60000;
 		if (remaining <= 0) throw new Error("startup exhausted host timeout");
-		await runHostProcess(
-			join(work, "run.sh"),
-			["--jitconfig", jit],
+		await guardBridgeJob(
 			work,
-			runnerEnvironment(process.env),
-			remaining,
+			(signal) => confirmBridgeAssignment(relay, id, identity, signal),
+			(hook) =>
+				runHostProcess(
+					join(work, "run.sh"),
+					["--jitconfig", jit],
+					work,
+					{
+						...runnerEnvironment(process.env),
+						ACTIONS_RUNNER_HOOK_JOB_STARTED: hook,
+					},
+					remaining,
+				),
 		);
 	} finally {
 		await rm(work, { recursive: true, force: true });

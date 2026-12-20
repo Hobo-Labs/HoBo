@@ -144,6 +144,8 @@ class ConnectedOrderSource implements RunnerOrderSource {
 	async order(
 		repository: string,
 		ref: string | undefined,
+		workflowRef?: string,
+		job?: string,
 	): Promise<RunnerOrderLookup> {
 		const connection = await this.connection(repository);
 		if (!connection)
@@ -153,7 +155,7 @@ class ConnectedOrderSource implements RunnerOrderSource {
 			};
 		return new GithubCiOrderSource(
 			new GithubCiFile(this.github, connection.installationId),
-		).order(repository, ref);
+		).order(repository, ref, workflowRef, job);
 	}
 }
 
