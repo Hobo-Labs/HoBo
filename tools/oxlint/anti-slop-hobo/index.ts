@@ -7,6 +7,7 @@ import { noLifoGlobalRestoreRule } from "./rules/no-lifo-global-restore.ts";
 import { noProviderDoubleWithoutPactRule } from "./rules/no-provider-double-without-pact.ts";
 import { noRawMcpHandshakeNameRule } from "./rules/no-raw-mcp-handshake-name.ts";
 import { noRecencyCorrelatedResultRule } from "./rules/no-recency-correlated-result.ts";
+import { noTaggedDigestImageRule } from "./rules/no-tagged-digest-image.ts";
 import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts";
 import { noUnguardedFreshnessRule } from "./rules/no-unguarded-freshness.ts";
 import { noUnstrippedHeaderForwardRule } from "./rules/no-unstripped-header-forward.ts";
@@ -24,6 +25,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-raw-mcp-handshake-name": noRawMcpHandshakeNameRule,
 		"no-recency-correlated-result": noRecencyCorrelatedResultRule,
 		"no-provider-double-without-pact": noProviderDoubleWithoutPactRule,
+		"no-tagged-digest-image": noTaggedDigestImageRule,
 		"no-unbounded-module-cache": noUnboundedModuleCacheRule,
 		"no-unguarded-freshness": noUnguardedFreshnessRule,
 		"require-loopback-guard": requireLoopbackGuardRule,

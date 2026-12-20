@@ -227,6 +227,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-tagged-digest-image": "error",
 				"anti-slop-hobo/require-process-group-guard": "error",
 			},
 		},

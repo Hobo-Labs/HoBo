@@ -31,6 +31,7 @@ const TEST_CORPORA = [
 	"scripts/test/fixtures/fail-open-decision",
 	"scripts/test/fixtures/fleet-vocabulary",
 	"scripts/test/fixtures/require-process-group-guard",
+	"scripts/test/fixtures/tagged-digest-image",
 ];
 
 const BUILD_OUTPUT_DIRECTORIES = [
