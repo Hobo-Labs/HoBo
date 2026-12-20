@@ -834,6 +834,8 @@ Build-script security is configured through `allowBuilds` in `pnpm-workspace.yam
 
 Tests that create Git repositories must clear inherited `GIT_*` variables before supplying fixture-specific overrides. Variables such as `GIT_DIR`, `GIT_INDEX_FILE`, and `GIT_CONFIG` can direct `git init` or `git config` at an unrelated repository or configuration file. Git exports repository-location variables to hooks, so the merge-group test exercises these inherited values.
 
+Root tests import a workspace package by name through its exports, never through `../packages/...`, and the root `package.json` lists each such package in `devDependencies` (for example `@hobo/ci-core`, `@hobo/bindles`, `@hobo/testing-conformance`). Root scripts under `scripts/` that run with plain `node` before a build still import package sources, because the exports point at `dist/`.
+
 The runner does not write batch logs for passing tests. Failed batches keep a bounded output tail in memory; normal runs persist that failure tail to the isolated batch directory, while `--quiet` or `--no-artifacts` keep it off disk and print it only on failure. Use `pnpm run test:fast` for a quiet, no-artifact root smoke lane. Use `pnpm run test:unit:quiet` for the legacy root/draft unit graph with turbo output limited to errors.
 
 `test/fixture-paths-at-root.test.ts` refuses a made-up root path such as `/nonexistent/...` in a test unless its `ALLOWANCES` entry cites the source line that shows the path is never written. The counts are exact both ways: an entry whose literal the test no longer holds fails as stale, so a change that removes such a literal removes its entry in the same pull request.

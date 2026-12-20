@@ -76,9 +76,42 @@ importers:
       '@hobo/agent-skills':
         specifier: workspace:*
         version: link:tools/agent-skills
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:packages/internal/core/bindles
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:packages/internal/ci/core
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:packages/internal/providers/ci/gh-actions
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:packages/internal/core/cli-shell
+      '@hobo/commands':
+        specifier: workspace:*
+        version: link:packages/internal/core/commands
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/data-cqrs':
+        specifier: workspace:*
+        version: link:packages/internal/data/cqrs
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:packages/internal/economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:packages/internal/economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:packages/internal/economics/pricing
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:packages/internal/runtime/local
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:packages/internal/testing/conformance
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
