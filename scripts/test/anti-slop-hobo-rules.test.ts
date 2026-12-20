@@ -157,6 +157,14 @@ describe("anti-slop-hobo rules", () => {
 			assert.equal(enabled.get(rule), "error");
 	});
 
+	it("enables the provider fake rule for provider package tests", () => {
+		const providers = oxlintConfig.overrides?.find((override) =>
+			override.files.includes("packages/internal/providers/*/*/test/**"),
+		);
+		assert.ok(providers, "no override covers provider package tests");
+		assert.equal(providers.rules?.[PROVIDER_FAKE_RULE], "error");
+	});
+
 	it("enables the deployment-record rule for the CLI sources that host the views", () => {
 		const cli = oxlintConfig.overrides?.find(
 			(override) =>
