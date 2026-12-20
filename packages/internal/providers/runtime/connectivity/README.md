@@ -524,3 +524,7 @@ never grants a longer lifetime than the session was brokered with, and a
 remotely authorized session keeps its remote binding in the renewed token.
 
 The Tailscale client builds the split-DNS map from entries, so a domain named `__proto__` stays a map entry.
+
+## Shared test fixtures
+
+The cutover saga test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
