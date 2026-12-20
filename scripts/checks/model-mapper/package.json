@@ -1,0 +1,17 @@
+{
+	"name": "hobo-model-mapper",
+	"private": true,
+	"type": "module",
+	"typescript": {
+		"contentMapper": {
+			"extensions": [
+				".cue",
+				".proto"
+			],
+			"exec": [
+				"node",
+				"index.mts"
+			]
+		}
+	}
+}
