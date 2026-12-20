@@ -88,31 +88,19 @@ export class RecordFanoutCampOutcome extends Domain.Command(
 	},
 ) {}
 
-export const CdFanoutState = Schema.Union([
-	Schema.TaggedStruct("Idle", {}),
-	Schema.TaggedStruct("Running", {
-		freightDigest: FreightDigest,
-		campIds: UniqueCampWave,
-		succeededCamps: Schema.Array(CampTargetId),
-		failedCamps: Schema.Array(CampTargetId),
-		maxFailures: NonNegativeCount,
-	}),
-	Schema.TaggedStruct("Completed", {
-		freightDigest: FreightDigest,
-		campIds: UniqueCampWave,
-		succeededCamps: Schema.Array(CampTargetId),
-		failedCamps: Schema.Array(CampTargetId),
-		maxFailures: NonNegativeCount,
-	}),
-	Schema.TaggedStruct("Halted", {
-		freightDigest: FreightDigest,
-		campIds: UniqueCampWave,
-		succeededCamps: Schema.Array(CampTargetId),
-		failedCamps: Schema.Array(CampTargetId),
-		maxFailures: NonNegativeCount,
-		haltReason: NonEmptyReason,
-	}),
-]);
+const wave = {
+	freightDigest: FreightDigest,
+	campIds: UniqueCampWave,
+	succeededCamps: Schema.Array(CampTargetId),
+	failedCamps: Schema.Array(CampTargetId),
+	maxFailures: NonNegativeCount,
+};
+export const CdFanoutState = Schema.TaggedUnion({
+	Idle: {},
+	Running: wave,
+	Completed: wave,
+	Halted: { ...wave, haltReason: NonEmptyReason },
+});
 export type CdFanoutState = typeof CdFanoutState.Type;
 
 function fanoutPhaseOf(state: CdFanoutState): CdFanoutPhase {
@@ -134,6 +122,50 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 	initial: { _tag: "Idle" },
 	keyOf: (command) => command.aggregateId,
 	commands: [StartCdFanout, RecordFanoutCampOutcome],
+	invariants: {
+		outcomesWithinWave: (state) =>
+			state._tag === "Idle" ||
+			state.succeededCamps.length + state.failedCamps.length <=
+				state.campIds.length,
+		failureBudget: (state) =>
+			state._tag === "Idle" ||
+			(state._tag === "Halted") ===
+				state.failedCamps.length > state.maxFailures,
+		completeWave: (state) =>
+			state._tag === "Idle" ||
+			state._tag === "Halted" ||
+			(state._tag === "Completed") ===
+				(state.succeededCamps.length + state.failedCamps.length ===
+					state.campIds.length),
+	},
+	transitions: {
+		startOnce: ({ before, command, after }) =>
+			command._tag !== "StartCdFanout" ||
+			(before._tag === "Idle" &&
+				after._tag === "Running" &&
+				after.freightDigest === command.freightDigest &&
+				after.maxFailures === command.maxFailures &&
+				after.campIds.length === command.campIds.length &&
+				after.campIds.every((camp, index) => camp === command.campIds[index]) &&
+				after.succeededCamps.length === 0 &&
+				after.failedCamps.length === 0),
+		oneOutcome: ({ before, command, after }) =>
+			command._tag !== "RecordFanoutCampOutcome" ||
+			(before._tag === "Running" &&
+				after._tag !== "Idle" &&
+				after.freightDigest === before.freightDigest &&
+				after.maxFailures === before.maxFailures &&
+				before.campIds.includes(command.campId) &&
+				!before.succeededCamps.includes(command.campId) &&
+				!before.failedCamps.includes(command.campId) &&
+				(command.succeeded ? after.succeededCamps : after.failedCamps).at(
+					-1,
+				) === command.campId &&
+				after.succeededCamps.length ===
+					before.succeededCamps.length + (command.succeeded ? 1 : 0) &&
+				after.failedCamps.length ===
+					before.failedCamps.length + (command.succeeded ? 0 : 1)),
+	},
 	decide: {
 		StartCdFanout: (state, cmd) => {
 			if (state._tag !== "Idle") {
@@ -166,30 +198,28 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 				succeeded: cmd.succeeded,
 				reason: cmd.reason,
 			});
-			const nextFailed = NonNegativeCount.make(
-				cmd.succeeded ? state.failedCamps.length : state.failedCamps.length + 1,
-			);
-			const nextSucceeded = NonNegativeCount.make(
-				cmd.succeeded
-					? state.succeededCamps.length + 1
-					: state.succeededCamps.length,
-			);
-
-			if (!cmd.succeeded && nextFailed > state.maxFailures) {
+			if (!cmd.succeeded && state.failedCamps.length >= state.maxFailures) {
 				return [
 					updatedEvent,
 					new CdFanoutHalted({
-						failedCount: nextFailed,
+						failedCount: NonNegativeCount.make(state.failedCamps.length + 1),
 						maxFailures: state.maxFailures,
 						reason:
 							cmd.reason ?? NonEmptyReason.make("failure-budget-exceeded"),
 					}),
 				];
 			}
-			if (nextSucceeded + nextFailed >= state.campIds.length) {
+			if (
+				state.succeededCamps.length + state.failedCamps.length + 1 ===
+				state.campIds.length
+			) {
 				return [
 					updatedEvent,
-					new CdFanoutCompleted({ succeededCount: nextSucceeded }),
+					new CdFanoutCompleted({
+						succeededCount: NonNegativeCount.make(
+							state.succeededCamps.length + (cmd.succeeded ? 1 : 0),
+						),
+					}),
 				];
 			}
 			return [updatedEvent];

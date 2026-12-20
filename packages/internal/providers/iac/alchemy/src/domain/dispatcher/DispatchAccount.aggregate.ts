@@ -2,7 +2,6 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
 	ActiveReservationHold,
-	decodeActiveReservationHold,
 	decodeNonNegativeMicros,
 	decodeNonNegativeSlots,
 	decodeNonNegativeUnits,
@@ -356,7 +355,8 @@ export const ReservationEntry = Schema.Union([
 	ConfirmedReservation,
 	ReleasedReservation,
 	ExpiredReservation,
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
+const isActiveReservation = ReservationEntry.isAnyOf(["Pending", "Running"]);
 export type ReservationEntry = typeof ReservationEntry.Type;
 
 export const UnconfiguredDispatchAccount = Schema.TaggedStruct(
@@ -379,7 +379,7 @@ export const ConfiguredDispatchAccount = Schema.TaggedStruct("Configured", {
 export const DispatchAccountState = Schema.Union([
 	UnconfiguredDispatchAccount,
 	ConfiguredDispatchAccount,
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type DispatchAccountState = typeof DispatchAccountState.Type;
 
 const ZERO_MICROS = decodeNonNegativeMicros(0);
@@ -404,12 +404,45 @@ export class DispatchAccount extends Domain.Aggregate("DispatchAccount", {
 		ExpirePendingReservations,
 		ClearDispatchOverrun,
 	],
+
+	invariants: {
+		activeHolds: (state) =>
+			state._tag === "Unconfigured" ||
+			state.heldMicros ===
+				state.reservations.reduce(
+					(total, entry) =>
+						isActiveReservation(entry)
+							? total + entry.hold.reservedMicros
+							: total,
+					0,
+				),
+		uniqueReservations: (state) =>
+			state._tag === "Unconfigured" ||
+			new Set(state.reservations.map((entry) => entry.reservationId)).size ===
+				state.reservations.length,
+	},
+	transitions: {
+		spendNeverDecreases: ({ before, after }) =>
+			before._tag === "Unconfigured" ||
+			(after._tag === "Configured" && after.spentMicros >= before.spentMicros),
+		preserveHistory: ({ before, after }) =>
+			before._tag === "Unconfigured" ||
+			(after._tag === "Configured" &&
+				before.reservations.every((entry, index) => {
+					const next = after.reservations[index];
+					return (
+						next?.reservationId === entry.reservationId &&
+						(entry._tag === "Pending" ||
+							(entry._tag === "Running" && next._tag === "Confirmed") ||
+							next._tag === entry._tag)
+					);
+				})),
+	},
 	decide: {
 		ConfigureDispatchAccount: (state, cmd, { id }) => {
 			if (state._tag === "Configured") {
-				const activeCount = state.reservations.filter(
-					(entry) => entry._tag === "Pending" || entry._tag === "Running",
-				).length;
+				const activeCount =
+					state.reservations.filter(isActiveReservation).length;
 				if (activeCount > 0) {
 					return new AccountHasActiveReservations({
 						accountId: id,
@@ -484,7 +517,7 @@ export class DispatchAccount extends Domain.Aggregate("DispatchAccount", {
 				});
 			}
 
-			const hold = decodeActiveReservationHold({
+			const hold = ActiveReservationHold.make({
 				units: cmd.units,
 				freeUnits: decodeNonNegativeUnits(freeUnits),
 				paidUnits: decodeNonNegativeUnits(paidUnits),
@@ -583,7 +616,7 @@ export class DispatchAccount extends Domain.Aggregate("DispatchAccount", {
 			if (existing === undefined) {
 				return new UnknownReservation({ reservationId: cmd.reservationId });
 			}
-			if (existing._tag !== "Pending" && existing._tag !== "Running") {
+			if (!isActiveReservation(existing)) {
 				return new ReservationNotConfirmable({
 					reservationId: cmd.reservationId,
 					status: existing._tag,

@@ -12,11 +12,11 @@ import {
 	EpochMs,
 	FreightDigest,
 	NonEmptyReason,
-	NonNegativeCount,
 	OriginSlotId,
 	PositiveCount,
 	PromotionTrigger,
 	RevisionRef,
+	SoakMs,
 	StageId,
 	StagePhase,
 	UniqueStageList,
@@ -36,7 +36,7 @@ export const OriginSlotConfig = Schema.Struct({
 	upstreamStages: UniqueStageList,
 	availabilityStrategy: AvailabilityStrategy,
 	quorumCount: Schema.NullOr(PositiveCount),
-	requiredSoakMs: NonNegativeCount,
+	requiredSoakMs: SoakMs,
 	autoPromotion: AutoPromotionPolicy,
 });
 export type OriginSlotConfig = typeof OriginSlotConfig.Type;
@@ -55,7 +55,7 @@ export const CdStageConfig = Schema.Struct({
 	upstreamStages: UniqueStageList,
 	availabilityStrategy: AvailabilityStrategy,
 	quorumCount: Schema.NullOr(PositiveCount),
-	requiredSoakMs: NonNegativeCount,
+	requiredSoakMs: SoakMs,
 	autoPromotion: AutoPromotionPolicy,
 	deliveryFlow: DeliveryFlowKind,
 	flowTarget: DeliveryFlowTarget,
@@ -370,46 +370,37 @@ export class AbortStageVerification extends Domain.Command(
 	},
 ) {}
 
+const idleStageFields = {
+	config: CdStageConfig,
+	currentFreightDigest: Schema.NullOr(FreightDigest),
+	currentRevision: Schema.NullOr(RevisionRef),
+	currentVerified: Schema.Boolean,
+	lastVerifiedAtMs: Schema.NullOr(EpochMs),
+	slots: Schema.Array(OriginSlotStatus),
+};
+const activeStageFields = {
+	config: CdStageConfig,
+	activeRunId: DeliveryRunId,
+	activeFreightDigest: FreightDigest,
+	activeOriginSlot: OriginSlotId,
+	activeTrigger: PromotionTrigger,
+	activeIsLatestCandidate: Schema.Boolean,
+	currentFreightDigest: Schema.NullOr(FreightDigest),
+	currentRevision: Schema.NullOr(RevisionRef),
+	currentVerified: Schema.Boolean,
+	lastVerifiedAtMs: Schema.NullOr(EpochMs),
+	slots: idleStageFields.slots,
+	pending: Schema.NullOr(QueuedStagePromotion),
+};
+
 export const CdStageState = Schema.Union([
 	Schema.TaggedStruct("Unconfigured", {}),
-	Schema.TaggedStruct("Idle", {
-		config: CdStageConfig,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
-		currentRevision: Schema.NullOr(RevisionRef),
-		currentVerified: Schema.Boolean,
-		lastVerifiedAtMs: Schema.NullOr(EpochMs),
-		slots: Schema.Array(OriginSlotStatus),
-	}),
-	Schema.TaggedStruct("Promoting", {
-		config: CdStageConfig,
-		activeRunId: DeliveryRunId,
-		activeFreightDigest: FreightDigest,
-		activeOriginSlot: OriginSlotId,
-		activeTrigger: PromotionTrigger,
-		activeIsLatestCandidate: Schema.Boolean,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
-		currentRevision: Schema.NullOr(RevisionRef),
-		currentVerified: Schema.Boolean,
-		lastVerifiedAtMs: Schema.NullOr(EpochMs),
-		slots: Schema.Array(OriginSlotStatus),
-		pending: Schema.NullOr(QueuedStagePromotion),
-	}),
-	Schema.TaggedStruct("Verifying", {
-		config: CdStageConfig,
-		activeRunId: DeliveryRunId,
-		activeFreightDigest: FreightDigest,
-		activeOriginSlot: OriginSlotId,
-		activeTrigger: PromotionTrigger,
-		activeIsLatestCandidate: Schema.Boolean,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
-		currentRevision: Schema.NullOr(RevisionRef),
-		currentVerified: Schema.Boolean,
-		lastVerifiedAtMs: Schema.NullOr(EpochMs),
-		slots: Schema.Array(OriginSlotStatus),
-		pending: Schema.NullOr(QueuedStagePromotion),
-	}),
-]);
+	Schema.TaggedStruct("Idle", idleStageFields),
+	Schema.TaggedStruct("Promoting", activeStageFields),
+	Schema.TaggedStruct("Verifying", activeStageFields),
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type CdStageState = typeof CdStageState.Type;
+const hasActiveRun = CdStageState.isAnyOf(["Promoting", "Verifying"]);
 
 function stagePhaseOf(state: CdStageState): StagePhase {
 	switch (state._tag) {
@@ -462,6 +453,20 @@ function findSlotStatus(
 	return slots.find((slot) => slot.slotId === originSlot);
 }
 
+function permitsAutoPromotion(
+	config: CdStageConfig,
+	originSlot: OriginSlotId,
+): boolean {
+	const slot = resolveSlotConfig(config, originSlot);
+	return slot !== null && slot.autoPromotion !== "manual";
+}
+function holdsAutoPromotion(
+	slots: readonly OriginSlotStatus[],
+	originSlot: OriginSlotId,
+): boolean {
+	return findSlotStatus(slots, originSlot)?.autoPromotionHeld === true;
+}
+
 function syncSlotsForConfig(
 	config: CdStageConfig,
 	existing: readonly OriginSlotStatus[],
@@ -492,27 +497,48 @@ function syncSlotsForConfig(
 	});
 }
 
+type SlotUpdate =
+	| {
+			readonly autoPromotionHeld: true;
+			readonly heldFreightDigest: FreightDigest;
+	  }
+	| { readonly autoPromotionHeld: false; readonly heldFreightDigest: null }
+	| {
+			readonly currentFreightDigest: FreightDigest;
+			readonly lastVerifiedAtMs: EpochMs;
+	  };
 function updateSlotStatus(
 	slots: readonly OriginSlotStatus[],
 	originSlot: OriginSlotId,
-	update: (current: OriginSlotStatus) => OriginSlotStatus,
+	update: SlotUpdate,
 ): OriginSlotStatus[] {
 	let matched = false;
 	const next = slots.map((slot) => {
 		if (slot.slotId !== originSlot) return slot;
 		matched = true;
-		return update(slot);
+		return "currentFreightDigest" in update
+			? {
+					...slot,
+					currentFreightDigest: update.currentFreightDigest,
+					lastVerifiedAtMs: update.lastVerifiedAtMs,
+				}
+			: {
+					...slot,
+					autoPromotionHeld: update.autoPromotionHeld,
+					heldFreightDigest: update.heldFreightDigest,
+				};
 	});
 	if (matched) return next;
 	return [
 		...next,
-		update({
+		{
 			slotId: originSlot,
 			currentFreightDigest: null,
 			autoPromotionHeld: false,
 			heldFreightDigest: null,
 			lastVerifiedAtMs: null,
-		}),
+			...update,
+		},
 	];
 }
 
@@ -715,6 +741,30 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 		ReverifyStageFreight,
 		AbortStageVerification,
 	],
+
+	invariants: {
+		verifiedFreight: (state) =>
+			state._tag === "Unconfigured" ||
+			!state.currentVerified ||
+			(state.currentFreightDigest !== null && state.lastVerifiedAtMs !== null),
+	},
+	transitions: {
+		verifyActiveRun: ({ before, after, command }) =>
+			command._tag !== "MarkStageVerifying" ||
+			(before._tag === "Promoting" &&
+				after._tag === "Verifying" &&
+				before.activeRunId === command.deliveryRunId &&
+				after.activeRunId === command.deliveryRunId &&
+				after.activeFreightDigest === before.activeFreightDigest),
+		completeActiveRun: ({ before, after, command }) =>
+			command._tag !== "CompleteStagePromotion" ||
+			(hasActiveRun(before) &&
+				before.activeRunId === command.deliveryRunId &&
+				after._tag !== "Unconfigured" &&
+				after.currentFreightDigest === before.activeFreightDigest &&
+				after.currentVerified &&
+				after.lastVerifiedAtMs === command.qualifiedAtMs),
+	},
 	decide: {
 		ConfigureCdStage: (state, cmd) => {
 			const errorReason = validateStageConfig(cmd.config);
@@ -848,10 +898,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				state.activeRunId !== cmd.deliveryRunId
 			) {
 				return new StageRunMismatch({
-					expectedRunId:
-						state._tag === "Promoting" || state._tag === "Verifying"
-							? state.activeRunId
-							: null,
+					expectedRunId: hasActiveRun(state) ? state.activeRunId : null,
 					actualRunId: cmd.deliveryRunId,
 					phase: stagePhaseOf(state),
 				});
@@ -867,15 +914,9 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			if (state._tag === "Unconfigured") {
 				return new StageNotConfigured({});
 			}
-			if (
-				(state._tag !== "Promoting" && state._tag !== "Verifying") ||
-				state.activeRunId !== cmd.deliveryRunId
-			) {
+			if (!hasActiveRun(state) || state.activeRunId !== cmd.deliveryRunId) {
 				return new StageRunMismatch({
-					expectedRunId:
-						state._tag === "Promoting" || state._tag === "Verifying"
-							? state.activeRunId
-							: null,
+					expectedRunId: hasActiveRun(state) ? state.activeRunId : null,
 					actualRunId: cmd.deliveryRunId,
 					phase: stagePhaseOf(state),
 				});
@@ -896,16 +937,10 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				| StageAutoPromotionHoldCleared
 				| StagePromotionStarted
 			> = [new StagePromotionCompleted(completedFields)];
-			const slotConfig = resolveSlotConfig(
-				state.config,
-				state.activeOriginSlot,
-			);
-			const slotStatus = findSlotStatus(state.slots, state.activeOriginSlot);
 			if (
 				state.activeTrigger === "manual" &&
 				!state.activeIsLatestCandidate &&
-				slotConfig !== null &&
-				slotConfig.autoPromotion !== "manual"
+				permitsAutoPromotion(state.config, state.activeOriginSlot)
 			) {
 				events.push(
 					new StageAutoPromotionHoldSet({
@@ -917,7 +952,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			} else if (
 				state.activeTrigger === "manual" &&
 				state.activeIsLatestCandidate &&
-				slotStatus?.autoPromotionHeld
+				holdsAutoPromotion(state.slots, state.activeOriginSlot)
 			) {
 				events.push(
 					new StageAutoPromotionHoldCleared({
@@ -949,15 +984,9 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			if (state._tag === "Unconfigured") {
 				return new StageNotConfigured({});
 			}
-			if (
-				(state._tag !== "Promoting" && state._tag !== "Verifying") ||
-				state.activeRunId !== cmd.deliveryRunId
-			) {
+			if (!hasActiveRun(state) || state.activeRunId !== cmd.deliveryRunId) {
 				return new StageRunMismatch({
-					expectedRunId:
-						state._tag === "Promoting" || state._tag === "Verifying"
-							? state.activeRunId
-							: null,
+					expectedRunId: hasActiveRun(state) ? state.activeRunId : null,
 					actualRunId: cmd.deliveryRunId,
 					phase: stagePhaseOf(state),
 				});
@@ -1075,7 +1104,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						pending: null,
 					},
 		StagePromotionQueued: (state, event) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						...state,
 						pending: {
@@ -1108,7 +1137,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 					}
 				: state,
 		StagePromotionCompleted: (state, event) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
@@ -1119,11 +1148,10 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						slots: updateSlotStatus(
 							state.slots,
 							event.originSlot ?? state.activeOriginSlot,
-							(slot) => ({
-								...slot,
+							{
 								currentFreightDigest: event.freightDigest,
 								lastVerifiedAtMs: event.qualifiedAtMs,
-							}),
+							},
 						),
 					}
 				: state,
@@ -1132,25 +1160,23 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				? state
 				: {
 						...state,
-						slots: updateSlotStatus(state.slots, event.originSlot, (slot) => ({
-							...slot,
+						slots: updateSlotStatus(state.slots, event.originSlot, {
 							autoPromotionHeld: true,
 							heldFreightDigest: event.freightDigest,
-						})),
+						}),
 					},
 		StageAutoPromotionHoldCleared: (state, event) =>
 			state._tag === "Unconfigured"
 				? state
 				: {
 						...state,
-						slots: updateSlotStatus(state.slots, event.originSlot, (slot) => ({
-							...slot,
+						slots: updateSlotStatus(state.slots, event.originSlot, {
 							autoPromotionHeld: false,
 							heldFreightDigest: null,
-						})),
+						}),
 					},
 		StagePromotionFailed: (state) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
