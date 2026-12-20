@@ -339,6 +339,39 @@ describe("rejecting a malformed record", () => {
 		).toBe("2026-08-20T11:00:00+02:00");
 	});
 
+	it("preserves strict nanosecond ordering across offsets and precisions", () => {
+		const started_at = "2026-08-20T11:00:00.123456+01:00";
+		const finished_at = "2026-08-20T10:00:00.123456001Z";
+		expect(
+			parseStageGateRecord(record({ started_at, finished_at })),
+		).toMatchObject({
+			startedAt: started_at,
+			finishedAt: finished_at,
+		});
+		for (const end of [
+			"2026-08-20T10:00:00.123456000Z",
+			"2026-08-20T10:00:00.123455999Z",
+		]) {
+			expect(issuesOf(record({ started_at, finished_at: end }))).toContain(
+				"finished_at must be >= started_at",
+			);
+		}
+	});
+
+	it("refuses invalid offset minutes on either timestamp", () => {
+		expect(
+			issuesOf(
+				record({
+					started_at: "2026-08-20T10:00:00+00:60",
+					finished_at: "2026-08-20T10:05:00-00:99",
+				}),
+			),
+		).toEqual([
+			"started_at: expected ISO-8601 timestamp",
+			"finished_at: expected ISO-8601 timestamp",
+		]);
+	});
+
 	it("refuses a run timestamp without an offset", () => {
 		expect(
 			issuesOf(record({ started_at: "2026-08-20T10:00:00" })).join(),

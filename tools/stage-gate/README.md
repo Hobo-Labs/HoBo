@@ -39,6 +39,8 @@ consumes only parsed records — parse, don't validate. Wire forms live in
 
 Run timestamps must carry a `Z` or `±HH:MM` offset, and a run must finish at
 an instant after it started, whatever the precision or offset of either text.
+The parser compares up to nine fractional digits and keeps the supplied text.
+Offset minutes must be between 00 and 59.
 
 ## ai-bdd run reports (ADR-0172)
 

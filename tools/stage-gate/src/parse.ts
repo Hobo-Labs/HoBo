@@ -22,7 +22,7 @@ import { StageGateParseError } from "./types.js";
 
 const DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
 const HTTPS_RE = /^https:\/\//;
-const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
+const TIME_SUFFIX_RE = /(?:\.(\d{1,9}))?(?:Z|[+-]\d{2}:[0-5]\d)$/u;
 const CHECK_STATUS: readonly CheckStatus[] = [
 	"passed",
 	"failed",
@@ -213,9 +213,22 @@ function parseSignatureEvidence(
 	return { verified, signerIdentity, provenanceTier, conformanceReportDigest };
 }
 
-function instantOf(text: string): Instant | undefined {
+type RunTimestamp = Readonly<{
+	text: string;
+	instant: Instant;
+	submillisecondNanos: number;
+}>;
+
+function instantOf(text: string): RunTimestamp | undefined {
+	const suffix = TIME_SUFFIX_RE.exec(text);
+	if (suffix === null) return undefined;
+	const fraction = (suffix[1] ?? "").padEnd(9, "0");
 	try {
-		return parseInstant(text);
+		return {
+			text,
+			instant: parseInstant(text),
+			submillisecondNanos: Number(fraction.slice(3)),
+		};
 	} catch {
 		return undefined;
 	}
@@ -226,14 +239,10 @@ function isoTimestamp(
 	snake: string,
 	camel: string,
 	issues: string[],
-): string | undefined {
+): RunTimestamp | undefined {
 	const value = wireField(raw, snake, camel);
-	if (
-		isJsonString(value) &&
-		ISO_RE.test(value) &&
-		instantOf(value) !== undefined
-	)
-		return value;
+	const parsed = isJsonString(value) ? instantOf(value) : undefined;
+	if (parsed !== undefined) return parsed;
 	issues.push(`${snake}: expected ISO-8601 timestamp`);
 	return undefined;
 }
@@ -303,7 +312,8 @@ export function parseStageGateRecord(raw: JsonValue): StageGateRecord {
 	if (
 		startedAt !== undefined &&
 		finishedAt !== undefined &&
-		compareInstants(parseInstant(startedAt), parseInstant(finishedAt)) >= 0
+		(compareInstants(startedAt.instant, finishedAt.instant) ||
+			startedAt.submillisecondNanos - finishedAt.submillisecondNanos) >= 0
 	) {
 		issues.push("finished_at must be >= started_at");
 	}
@@ -344,8 +354,8 @@ export function parseStageGateRecord(raw: JsonValue): StageGateRecord {
 		status,
 		repoCommit,
 		ciRunUrl,
-		startedAt,
-		finishedAt,
+		startedAt: startedAt.text,
+		finishedAt: finishedAt.text,
 		checks,
 		artifact,
 		signature,
