@@ -2,12 +2,14 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 export type WorkspaceBuild = (
 	root: string,
 	args: readonly string[],
 	signal: AbortSignal,
 	command?: string,
+	env?: Readonly<Record<string, string>>,
 ) => Promise<number>;
 
 export const SOURCE_WORKSPACE_INSTALL_ARGS = Object.freeze([
@@ -51,16 +53,40 @@ export function workspaceInstalled(root: string): boolean {
 	}
 }
 
+const InstalledModules = z.object({ storeDir: z.string().min(1) });
+
+export function workspaceStoreDir(root: string): string | undefined {
+	try {
+		const { storeDir } = InstalledModules.parse(
+			JSON.parse(
+				readFileSync(path.join(root, "node_modules", ".modules.yaml"), "utf8"),
+			),
+		);
+		return /^v\d+$/u.test(path.basename(storeDir))
+			? path.dirname(storeDir)
+			: storeDir;
+	} catch {
+		return undefined;
+	}
+}
+
+export function sourceWorkspaceInstallEnv(
+	storeDir: string | undefined,
+): Readonly<Record<string, string>> {
+	return storeDir === undefined ? {} : { npm_config_store_dir: storeDir };
+}
+
 export const turboBuild: WorkspaceBuild = (
 	root,
 	args,
 	signal,
 	command = turboAt(root),
+	env = {},
 ) =>
 	new Promise((resolve) => {
 		const child = spawn(command, [...args], {
 			cwd: root,
-			env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
+			env: { ...process.env, ...env, TURBO_TELEMETRY_DISABLED: "1" },
 			stdio: ["ignore", process.stderr, process.stderr],
 			signal,
 		});
@@ -79,6 +105,7 @@ export async function prepareSourceWorkspace(
 	signal: AbortSignal,
 	build: WorkspaceBuild = turboBuild,
 	installed: (root: string) => boolean = workspaceInstalled,
+	storeDir: (root: string) => string | undefined = workspaceStoreDir,
 ): Promise<void> {
 	const root = sourceWorkspaceRoot(entryUrl);
 	if (root === undefined) return;
@@ -88,6 +115,7 @@ export async function prepareSourceWorkspace(
 			SOURCE_WORKSPACE_INSTALL_ARGS,
 			signal,
 			"pnpm",
+			sourceWorkspaceInstallEnv(storeDir(root)),
 		);
 		if (signal.aborted)
 			throw new Error(

@@ -32,6 +32,7 @@
 			"!scripts/test/fixtures/fail-open-decision",
 			"!scripts/test/fixtures/fleet-vocabulary",
 			"!scripts/test/fixtures/interactive-package-manager-spawn",
+			"!scripts/test/fixtures/require-process-group-guard",
 			"!**/.astro",
 			"!**/.hobo",
 			"!**/.wasp",

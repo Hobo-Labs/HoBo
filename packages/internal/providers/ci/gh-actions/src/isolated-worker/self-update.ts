@@ -38,6 +38,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"pnpm-lock.yaml",
 	"scripts/lib/ci-runner-contract.mts",
 	"scripts/lib/deps-key.mts",
+	"scripts/lib/input-schemas.mts",
 	"scripts/lib/turbo-concurrency.ts",
 ]);
 export const SELF_UPDATE_REFUSAL_HOLD_MS = 24 * 60 * 60_000;

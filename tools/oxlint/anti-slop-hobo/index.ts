@@ -7,6 +7,7 @@ import { noRecencyCorrelatedResultRule } from "./rules/no-recency-correlated-res
 import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts";
 import { noUnguardedFreshnessRule } from "./rules/no-unguarded-freshness.ts";
 import { requireLoopbackGuardRule } from "./rules/require-loopback-guard.ts";
+import { requireProcessGroupGuardRule } from "./rules/require-process-group-guard.ts";
 
 const antiSlopHoboPlugin = eslintCompatPlugin({
 	meta: { name: "anti-slop-hobo" },
@@ -19,6 +20,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-unbounded-module-cache": noUnboundedModuleCacheRule,
 		"no-unguarded-freshness": noUnguardedFreshnessRule,
 		"require-loopback-guard": requireLoopbackGuardRule,
+		"require-process-group-guard": requireProcessGroupGuardRule,
 	},
 });
 

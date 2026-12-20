@@ -70,6 +70,15 @@ function rig(): Rig {
 	};
 }
 
+function signalWrapperGroup(
+	wrapper: ChildProcess,
+	signal: NodeJS.Signals,
+): void {
+	const pid = wrapper.pid;
+	if (pid === undefined) throw new Error("the deadline wrapper did not start");
+	process.kill(-pid, signal);
+}
+
 function ending(wrapper: ChildProcess): Promise<string | undefined> {
 	const exited = new Promise<string>((resolve) =>
 		wrapper.on("exit", (code, signal) => resolve(`${code ?? signal}`)),
@@ -82,10 +91,10 @@ function sweep(wrapper: ChildProcess, setup: Rig): boolean {
 	if (setup.started()) {
 		const git = Number(readFileSync(setup.mark, "utf8"));
 		survived = running(git);
-		if (survived) process.kill(git, "SIGKILL");
+		if (survived && git > 1) process.kill(git, "SIGKILL");
 	}
 	try {
-		process.kill(-(wrapper.pid ?? 0), "SIGKILL");
+		signalWrapperGroup(wrapper, "SIGKILL");
 	} catch {}
 	return survived;
 }
@@ -105,7 +114,7 @@ describe("the deadline wrapper and a signal to its group", () => {
 					while (!setup.started())
 						await new Promise((resolve) => setImmediate(resolve));
 				}
-				process.kill(-(wrapper.pid ?? 0), "SIGINT");
+				signalWrapperGroup(wrapper, "SIGINT");
 				const end = await ending(wrapper);
 				await pause(200);
 				const key = `${end ?? "still running"}${setup.started() ? ", git started" : ""}`;

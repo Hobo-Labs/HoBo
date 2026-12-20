@@ -1138,7 +1138,9 @@ Related execution paths:
 
 ## Layering and runtime assembly
 
-`@hobo/cli` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it.
+`e2e/ci.test.ts` imports `@hobo/ci-gh-actions` by package name, never through
+`../` into its files:
 
 ```
 @hobo/cli (apps, L3)
