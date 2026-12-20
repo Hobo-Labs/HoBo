@@ -115,7 +115,7 @@ export function checkoutFromBareMirror(
 	for (const [index, delayMs] of retryDelaysMs.entries()) {
 		const attempt = index + 1;
 		if (delayMs > 0) {
-			spawnSync("sleep", [String(Math.ceil(delayMs / 1000))], {
+			spawnSync("sleep", ["--", String(Math.ceil(delayMs / 1000))], {
 				stdio: "ignore",
 			});
 		}
