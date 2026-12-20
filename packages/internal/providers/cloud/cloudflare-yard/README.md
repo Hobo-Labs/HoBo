@@ -124,9 +124,9 @@ installed Alchemy modules directly. The workerd tests load
 find the WIT toolchain (`packages/internal/runtime/wit`) and, for the storage
 proxy, the `@hobo/iac-alchemy` boundary sources through `repoPath()` from
 `@hobo/repo-root`.
-The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
-would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
-run on the same workerd build as Alchemy and the install keeps one copy.
+The root `package.json` pins every `workerd` dependency to one build.
+Miniflare tests, Wrangler and Alchemy use the same runtime, and the install
+keeps one copy per platform.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
@@ -296,6 +296,8 @@ The container emulator test uses a test-only Durable Object host to start the ma
 
 The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
 
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
 Its tests import shared fixtures through package exports
 (`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
 through `../` paths into another package.

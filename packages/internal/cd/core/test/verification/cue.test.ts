@@ -12,12 +12,6 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_STREAMS } from "../../src/events.js";
 import {
-	createVerificationEngine,
-	informVerificationSpec,
-	parseVerificationSpec,
-} from "../../src/verification/index.js";
-import { jsonOf } from "../../src/verification/json.js";
-import {
 	bodyObject,
 	camp,
 	clock,
@@ -33,7 +27,13 @@ import {
 	samples,
 	TENANT,
 	thresholdSpec,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	createVerificationEngine,
+	informVerificationSpec,
+	parseVerificationSpec,
+} from "../../src/verification/index.js";
+import { jsonOf } from "../../src/verification/json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = resolve(here, "../../data-models/verification.cue");

@@ -130,7 +130,7 @@ models=(
   packages/internal/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 commands=()
-if [ "$SHARD" -eq 0 ]; then commands+=(scripts/test/model-check.test.ts); fi
+if [ "$SHARD" -eq 0 ]; then commands+=(tools/model-check/test/model-check.test.ts); fi
 for i in "${!models[@]}"; do
   if (( i % SHARD_TOTAL == SHARD )); then
     commands+=("${models[i]}")
@@ -147,7 +147,7 @@ run_pricing_model() {
   temporary="$(mktemp -d "$LANE_TMP/model.XXXXXX")"
   trap 'rm -rf -- "$temporary"' EXIT
   export TMPDIR="$temporary"
-  if [ "$checker" = scripts/test/model-check.test.ts ]; then
+  if [ "$checker" = tools/model-check/test/model-check.test.ts ]; then
     node --experimental-strip-types --test "$checker"
   else
     node --experimental-strip-types "$checker"

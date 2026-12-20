@@ -45,18 +45,55 @@ function storedText(text: string): string {
 	return Buffer.from(text, "utf8").toString("utf8");
 }
 
+const INTEGER_TEXT = /^-?(?:0|[1-9][0-9]{0,18})$/u;
+
+function checkedInteger(value: MongoValue, type: "int" | "long"): bigint {
+	const text = wrappedText(
+		value,
+		type === "int" ? "$numberInt" : "$numberLong",
+	);
+	if (text === undefined || !INTEGER_TEXT.test(text))
+		refuse(BAD_VALUE, "BSONError");
+	const integer = BigInt(text);
+	if (BigInt.asIntN(type === "int" ? 32 : 64, integer) !== integer)
+		refuse(BAD_VALUE, "BSONError");
+	return integer;
+}
+
+function checkedDouble(value: MongoValue): number {
+	const text = wrappedText(value, "$numberDouble");
+	if (text === undefined) refuse(BAD_VALUE, "BSONError");
+	const parsed = Number(text);
+	if (exactSpecial(text) !== undefined) return parsed;
+	const match = DECIMAL_NUMBER.exec(text);
+	if (
+		!match ||
+		!Number.isFinite(parsed) ||
+		(parsed === 0 && /[1-9]/u.test((match[2] ?? "") + (match[3] ?? "")))
+	)
+		refuse(BAD_VALUE, "BSONError");
+	return parsed;
+}
+
+function checkedDecimal(value: MongoValue): string {
+	const text = wrappedText(value, "$numberDecimal") ?? "";
+	if (/^-?(NaN|Infinity)$/u.test(text)) return text;
+	return formatDecimal128(text) ?? refuse(BAD_VALUE, "BSONError");
+}
+
 function storedWrapper(value: MongoDocument, type: MongoBsonType): MongoValue {
+	if (type === "int" || type === "long") {
+		checkedInteger(value, type);
+		return value;
+	}
+	if (type === "date") {
+		exactDateOf(value);
+		return value;
+	}
 	if (type === "double") {
-		const parsed = Number(wrappedText(value, "$numberDouble") ?? "NaN");
-		return { $numberDouble: doubleText(parsed) };
+		return { $numberDouble: doubleText(checkedDouble(value)) };
 	}
-	if (type === "decimal") {
-		const text = wrappedText(value, "$numberDecimal") ?? "";
-		if (/^-?(NaN|Infinity)$/u.test(text)) return value;
-		return {
-			$numberDecimal: formatDecimal128(text) ?? refuse(BAD_VALUE, "BSONError"),
-		};
-	}
+	if (type === "decimal") return { $numberDecimal: checkedDecimal(value) };
 	if (type === "binData") {
 		const binary = binaryOf(value) ?? refuse(BAD_VALUE, "BSONError");
 		return {
@@ -173,7 +210,7 @@ const EXACT_NAN: ExactNumber = Object.freeze({
 });
 
 const DECIMAL_NUMBER =
-	/^([+-]?)([0-9]+)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$/u;
+	/^([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/u;
 
 function exactSpecial(text: string): ExactNumber | undefined {
 	if (text === "Infinity" || text === "+Infinity")
@@ -211,7 +248,7 @@ function exactDecimal(text: string): ExactNumber {
 	const special = exactSpecial(text);
 	if (special !== undefined) return special;
 	const match = DECIMAL_NUMBER.exec(text);
-	if (match === null) return EXACT_NAN;
+	if (match === null) refuse(BAD_VALUE, "BSONError");
 	const fraction = match[3] ?? "";
 	const magnitude = BigInt(`${match[2] ?? "0"}${fraction}`);
 	return {
@@ -223,12 +260,16 @@ function exactDecimal(text: string): ExactNumber {
 
 function exactNumberOf(value: MongoValue): ExactNumber {
 	if (isJsonNumber(value)) return exactDouble(value);
-	if (!isJsonObject(value)) return EXACT_NAN;
-	const double = wrappedText(value, "$numberDouble");
-	if (double !== undefined)
-		return exactSpecial(double) ?? exactDouble(Number(double));
-	const inner = Object.values(value)[0];
-	return isJsonString(inner) ? exactDecimal(inner) : EXACT_NAN;
+	const type = mongoTypeOf(value);
+	if (type === "int" || type === "long") {
+		return {
+			rank: NUMERIC_RANK.finite,
+			coefficient: checkedInteger(value, type),
+			exponent: 0,
+		};
+	}
+	if (type === "double") return exactDouble(checkedDouble(value));
+	return exactDecimal(checkedDecimal(value));
 }
 
 function compareExactNumbers(left: ExactNumber, right: ExactNumber): number {
@@ -310,7 +351,10 @@ export function compareMongoValues(
 }
 
 function exactDateOf(value: MongoValue): ExactNumber {
-	return isJsonObject(value) ? exactNumberOf(value.$date ?? null) : EXACT_NAN;
+	const date = isJsonObject(value) ? value.$date : undefined;
+	if (date === undefined || mongoTypeOf(date) !== "long")
+		refuse(BAD_VALUE, "BSONError");
+	return exactNumberOf(date);
 }
 
 function numericIdentity(value: ExactNumber): string {

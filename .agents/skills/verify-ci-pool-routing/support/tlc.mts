@@ -1,4 +1,4 @@
-import { runModelCheckAsync } from '../../../../scripts/lib/model-check.mts';
+import { runModelCheckAsync } from "@hobo/model-check";
 
 export const tlcJobs = Number(process.env.FORMAL_MODEL_JOBS ?? 2);
 if (!Number.isInteger(tlcJobs) || tlcJobs < 1) throw new Error('FORMAL_MODEL_JOBS must be a positive count');

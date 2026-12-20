@@ -1,0 +1,67 @@
+{
+	"consumer": {
+		"name": "FixtureConsumer"
+	},
+	"provider": {
+		"name": "FixtureWidgetsApi"
+	},
+	"interactions": [
+		{
+			"description": "list widgets",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/widgets"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"widgets": []
+				}
+			}
+		},
+		{
+			"description": "read one widget",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/widgets/41"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "41"
+				}
+			}
+		},
+		{
+			"description": "read any sprocket",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/sprockets/s1"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "s1"
+				}
+			},
+			"matchingRules": {
+				"request": {
+					"path": {
+						"combine": "AND",
+						"matchers": [
+							{
+								"match": "regex",
+								"regex": "^/api/v1/sprockets/.+$"
+							}
+						]
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "2.0.0"
+		}
+	}
+}

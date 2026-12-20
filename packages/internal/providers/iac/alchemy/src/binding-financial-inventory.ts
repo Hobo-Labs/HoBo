@@ -70,6 +70,7 @@ const validBinding = (value: ObservedFinancialBinding) =>
 	validName(value.ownerId) &&
 	validName(value.bindingId) &&
 	["create", "update", "delete", "noop"].includes(value.action) &&
+	typeof value.fingerprint === "string" &&
 	/^sha256:[0-9a-f]{64}$/u.test(value.fingerprint);
 const key = (value: ObservedFinancialBinding) =>
 	JSON.stringify([value.ownerId, value.bindingId]);
@@ -180,6 +181,7 @@ export function assessBindingFinancialInventory(
 			return incomplete("invalid-inventory");
 		declaredById.set(id, entry);
 	}
+	const entries: DeclaredBindingCoverage[] = [];
 	for (const [id, entry] of observedById) {
 		const coverage = declaredById.get(id);
 		if (!coverage) return incomplete("missing-coverage");
@@ -188,11 +190,12 @@ export function assessBindingFinancialInventory(
 			coverage.fingerprint !== entry.fingerprint
 		)
 			return incomplete("binding-mismatch");
+		declaredById.delete(id);
+		entries.push(coverage);
 	}
-	if (observedById.size !== declaredById.size)
-		return incomplete("unexpected-coverage");
+	if (declaredById.size !== 0) return incomplete("unexpected-coverage");
 	const coverage: DeclaredBindingCoverage[] = [];
-	const entries = [...declaredById.values()].sort(
+	entries.sort(
 		(a, b) =>
 			compareCodeUnits(a.ownerId, b.ownerId) ||
 			compareCodeUnits(a.bindingId, b.bindingId),

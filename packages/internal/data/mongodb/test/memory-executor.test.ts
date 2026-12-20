@@ -178,6 +178,42 @@ describe("in-memory executor: _id order and ranges", () => {
 		);
 	});
 
+	test("invalid numeric ids cannot replace or delete NaN", async () => {
+		const executor = createMemoryMongoExecutor();
+		const original = { _id: { $numberDouble: "NaN" }, tag: "keep" };
+		await put(executor, original);
+		const invalid: MongoValue[] = [
+			{ $numberInt: "not-int" },
+			{ $numberInt: "2147483648" },
+			{ $numberLong: "-9223372036854775809" },
+			{ $numberLong: "1e2" },
+			{ $numberLong: "NaN" },
+			{ $numberDouble: null },
+			{ $numberDouble: "bad" },
+			{ $numberDouble: " " },
+			{ $numberDouble: "1e400" },
+			{ $numberDouble: "1e-400" },
+			{ $numberDecimal: "bad" },
+			{ nested: [{ $numberInt: 1 }] },
+			{ $date: { $numberLong: "bad" } },
+		];
+		for (const id of invalid) {
+			assert.equal(await codeOf(() => put(executor, { _id: id })), 2);
+			await assert.rejects(
+				executor.bulkWrite({
+					collection: "c",
+					operations: [{ kind: "delete", id }],
+				}),
+				{ code: 2, codeName: "BSONError" },
+			);
+		}
+		const found = await executor.find({
+			collection: "c",
+			select: { kind: "ids", ids: [{ $numberDecimal: "NaN" }] },
+		});
+		assert.deepEqual(found.documents, [original]);
+	});
+
 	test("compound ids preserve field order and exact nested values", async () => {
 		const executor = createMemoryMongoExecutor();
 		const stored = {

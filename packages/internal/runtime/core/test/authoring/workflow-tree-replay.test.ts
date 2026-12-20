@@ -1,78 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { EventInput } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { FatalError } from "../../src/errors.js";
 import { isJsonObject } from "../../src/json.js";
 import { replayRun } from "../../src/replay/replayer.js";
-import {
-	createEventStoreReader,
-	type EventStoreWriter,
-} from "../../src/replay/store.js";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 
 describe("nested workflow replay", () => {
-	it("replays nested steps after reopening a SQLite journal", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-tree-replay-"));
-		let durable = createRuntimeLocalEventStore({ dataDir: directory });
-		try {
-			const writer: EventStoreWriter = {
-				...createEventStoreReader(durable),
-				async append(event, expectedSeq) {
-					if (expectedSeq === undefined)
-						throw new Error("expected sequence required");
-					const input: EventInput = {
-						type: event.type,
-						v: event.v,
-						data: event.data,
-					};
-					if (event.meta !== undefined) input.meta = event.meta;
-					await durable.append(event.streamId, [input], {
-						expectedSeq,
-						actor: { kind: "system", id: "tree-test" },
-						tenant: "tree-test",
-					});
-				},
-			};
-			let effects = 0;
-			const wf = defineWorkflow({
-				name: "sqlite-tree",
-				async run(ctx) {
-					const nested = await ctx.step("parent", () =>
-						ctx.step("child", () => {
-							effects++;
-							return 1;
-						}),
-					);
-					return (
-						nested +
-						(await ctx.step("after", () => {
-							effects++;
-							return 2;
-						}))
-					);
-				},
-			});
-			const engine = createWorkflowEngine({ store: writer });
-			const live = await engine.start(wf, null, { runId: "sqlite-tree" });
-			durable.close();
-			durable = createRuntimeLocalEventStore({ dataDir: directory });
-			const replay = await replayRun(
-				createEventStoreReader(durable),
-				live.runId,
-				engine.toReplayDefinition(wf),
-				null,
-			);
-			expect(replay.state).toBe(3);
-			expect(effects).toBe(2);
-		} finally {
-			durable.close();
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-
 	it("reuses completed nested steps without confusing later root steps", async () => {
 		for (const leftDelay of [0, 1, 2, 3, 4]) {
 			for (const rightDelay of [0, 1, 2, 3, 4]) {

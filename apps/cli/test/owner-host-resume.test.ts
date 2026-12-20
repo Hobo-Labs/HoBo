@@ -12,6 +12,7 @@ import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import { expect, it, vi } from "vitest";
 import { runHostedOwnerDevice } from "../src/owner-device-operations.js";
+import * as deviceStore from "../src/owner-device-store.js";
 import { saveDeviceStore } from "../src/owner-device-store.js";
 import { composeHoboMcp } from "../src/owner-host.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
@@ -67,10 +68,10 @@ it.skipIf(!supportsOwnerGuard())(
 					};
 				},
 			});
-		const resume = async (remote = true) => {
+		const resume = async (remote = true, signal?: AbortSignal) => {
 			const host = create(remote);
 			try {
-				const active = await host.resumePairedStore();
+				const active = await host.resumePairedStore(signal);
 				if (active) {
 					const options = {
 						origin: "https://private.example.com",
@@ -119,13 +120,44 @@ it.skipIf(!supportsOwnerGuard())(
 			expect(await resume()).toBe(false);
 			expect(opens).toBe(0);
 			await locator.write(settings);
+			const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
+			const partial: ReturnType<typeof createTrustedVault>[] = [];
+			const busy: typeof deviceStore.restoreDeviceStore = (_, attempt) => {
+				attempt.put("BWS_ACCESS_TOKEN", "incomplete");
+				partial.push(attempt);
+				throw Object.assign(Error("temporary"), { code: "EBUSY" });
+			};
+			restore.mockImplementationOnce(busy).mockImplementationOnce(busy);
 			expect(await resume()).toBe(true);
+			expect(restore).toHaveBeenCalledTimes(3);
+			expect(opens).toBe(1);
+			restore.mockClear().mockImplementation(busy);
+			await expect(resume()).rejects.toMatchObject({
+				code: "HOBO_OWNER_STORAGE_BUSY",
+			});
+			expect(restore).toHaveBeenCalledTimes(3);
+			expect(opens).toBe(1);
+			expect(partial).toHaveLength(5);
+			for (const attempt of partial) expect(attempt.names()).toEqual([]);
+			const controller = new AbortController();
+			restore.mockClear().mockImplementationOnce((cwd, attempt) => {
+				controller.abort();
+				return busy(cwd, attempt);
+			});
+			await expect(resume(true, controller.signal)).rejects.toMatchObject({
+				code: "HOBO_OWNER_CANCELLED",
+			});
+			expect(restore).toHaveBeenCalledTimes(1);
+			expect(partial.at(-1)?.names()).toEqual([]);
+			expect(opens).toBe(1);
+			restore.mockRestore();
 			expect(await resume()).toBe(true);
 			expect(opens).toBe(2);
 			expect(
 				loadOwnerSignInCache(scopeForOwnerProject("ci", cwd)),
 			).toBeUndefined();
 		} finally {
+			vi.restoreAllMocks();
 			vault.clear();
 			vi.unstubAllEnvs();
 			await rm(cwd, { recursive: true, force: true });
