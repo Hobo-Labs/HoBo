@@ -4303,9 +4303,15 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
