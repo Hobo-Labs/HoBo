@@ -924,8 +924,16 @@ that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
 `createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
 operations fail with `VaultError`.
 
-SQLite tails compare event and entry positions as sequences, and CD stage soak
-times compare as instants. Station runner candidates are ordered by role,
+Run `node --run test:domain-rules` in this package to check the provider
+connection and job dispatch transition rules. The checker also looks for
+an accepted example of every command so a rule cannot pass just because
+its command always fails. The trace tests check state schemas, invariants
+and transitions after accepted commands.
+
+SQLite tails compare event and entry positions as sequences. For CD stages,
+use `SoakMs` for a nonnegative duration and `EpochMs` for an instant. The
+soak period begins at qualification and ends after the configured duration.
+Station runner candidates are ordered by role,
 utilization, cost, priority and then pool ID in UTF-16 code units, never by
 locale.
 
