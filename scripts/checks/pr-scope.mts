@@ -114,6 +114,7 @@ export function checkPrScope(
 				"--write-tree",
 				"--name-only",
 				"--no-messages",
+				"--end-of-options",
 				first,
 				second,
 			],
@@ -206,6 +207,11 @@ export function checkPrScope(
 			.filter(Boolean);
 	}
 	type Layer = { tip: string; from: string; paths: Set<string> };
+	function landedOnBase(commit: string) {
+		if (base === undefined) return false;
+		const [mark] = git("cherry", base, commit, `${commit}^`).split(" ");
+		return mark === "-";
+	}
 	function foldedLayers(tip: string, floor: readonly string[]): Layer[] {
 		const layers: Layer[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
@@ -234,6 +240,7 @@ export function checkPrScope(
 		for (const [index, line] of history.entries()) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			if (lower.length && isAncestor(commit, lower)) break;
+			if (!others.length && landedOnBase(commit)) continue;
 			const [incoming] = others;
 			const [resolved, paths] =
 				incoming && others.length === 1

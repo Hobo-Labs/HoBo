@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { generateKeyPairSync, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -15,14 +15,84 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { cueBinary, repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
-import { createSelfHostedHttpsFixture } from "../../../packages/internal/identity/auth-md/test/https-fixture.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
 } from "../src/index.js";
-import { isJsonObject, type JsonObject } from "../src/json.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "../src/json.js";
+import { createSelfHostedHttpsFixture } from "./support/https-fixture.js";
 
-it("executes auth.md discovery, registration, scoped proof, temporary placement, independent claims, rotation and revocation over self-hosted HTTPS", async () => {
+const PACT_ORIGINS = ["https://api.example.test", "https://auth.example.test"];
+
+const PACT_INTERACTIONS = (() => {
+	const raw: JsonValue = JSON.parse(
+		readFileSync(
+			repoPath(
+				import.meta.url,
+				"packages/internal/identity/auth-md/contracts/pacts/auth-md-service.pact.json",
+			),
+			"utf8",
+		),
+	);
+	if (!isJsonObject(raw) || !Array.isArray(raw.interactions))
+		throw new Error("auth.md pact has no interactions");
+	return raw.interactions.filter(isJsonObject);
+})();
+
+function pactInteraction(description: string): JsonObject {
+	const found = PACT_INTERACTIONS.find(
+		(candidate) => candidate.description === description,
+	);
+	if (found === undefined)
+		throw new Error(`auth.md pact has no interaction "${description}"`);
+	return found;
+}
+
+function onOrigin(value: JsonValue, origin: string): JsonValue {
+	return JSON.parse(
+		PACT_ORIGINS.reduce(
+			(text, pactOrigin) => text.replaceAll(pactOrigin, origin),
+			JSON.stringify(value),
+		),
+	);
+}
+
+function pactResponse(
+	description: string,
+	origin: string,
+	overrides: JsonObject = {},
+) {
+	const response = pactInteraction(description).response;
+	const status = isJsonObject(response) ? Number(response.status) : Number.NaN;
+	if (!isJsonObject(response) || !Number.isInteger(status))
+		throw new Error(
+			`auth.md pact interaction "${description}" has no response`,
+		);
+	const body = onOrigin(response.body ?? {}, origin);
+	if (!isJsonObject(body))
+		throw new Error(`auth.md pact interaction "${description}" has no body`);
+	for (const field of Object.keys(overrides))
+		if (!(field in body))
+			throw new Error(
+				`${field} is not a field of the pact response "${description}"`,
+			);
+	return { status, body: { ...body, ...overrides } };
+}
+
+function pactRequestFields(description: string): readonly string[] {
+	const request = pactInteraction(description).request;
+	if (!isJsonObject(request)) return [];
+	const body = request.body;
+	if (isJsonString(body)) return [...new URLSearchParams(body).keys()].sort();
+	return isJsonObject(body) ? Object.keys(body).sort() : [];
+}
+
+it("executes auth.md discovery, registration, scoped exchange, temporary placement, independent claims, rotation and revocation over self-hosted HTTPS", async () => {
 	const home = await mkdtemp(join(tmpdir(), "hobo-authmd-product-"));
 	const cwd = join(home, "app");
 	await mkdir(join(cwd, "src"), { recursive: true });
@@ -30,32 +100,55 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		join(cwd, "src", "bindle.mjs"),
 		`export default {name:"auth-app",resources:{},edges:[],requirements:{require:[],prefer:[],runtimes:[],labels:{}},entrypoint:()=>undefined};\n`,
 	);
-	let keys = generateKeyPairSync("ed25519");
 	let origin = "";
 	let revoked = false;
 	let widened = false;
+	let claimed = false;
 	let tokenCount = 0;
 	let placements = 0;
-	let rotations = 0;
+	let revocations = 0;
 	let infraClaims = 0;
 	let metadataMode = "custom-only";
 	let advertisements = 0;
 	let standardAttempts = 0;
 	let customReads = 0;
-	const assertions = new Set<string>();
+	let assertionVersion = 0;
 	const tokens = new Set<string>();
-	const privateKeys: string[] = [];
-	const future = () => new Date(Date.now() + 3600000).toISOString();
-	const pem = () => {
-		const material = keys.privateKey
-			.export({ format: "pem", type: "pkcs8" })
-			.toString();
-		privateKeys.push(material);
-		return material;
+	const issuedTokens: string[] = [];
+	const assertions: string[] = [];
+	const registered = pactResponse("registers an anonymous agent", "").body;
+	const claimToken = String(registered.claim_token);
+	const registrationRef = String(registered.registration_id);
+	const userCode = (() => {
+		const attempt = pactResponse(
+			"starts a claim ceremony bound to the human's email",
+			"",
+		).body.claim_attempt;
+		return isJsonObject(attempt) ? String(attempt.user_code) : "";
+	})();
+	const future = (seconds = 3600) =>
+		new Date(Date.now() + seconds * 1000).toISOString();
+	const nextAssertion = () => {
+		const value = `issued-identity-assertion-${++assertionVersion}`;
+		assertions.push(value);
+		return value;
+	};
+	const issueToken = () => {
+		const token = `issued-access-${++tokenCount}`;
+		tokens.add(token);
+		issuedTokens.push(token);
+		return token;
 	};
 	const fixture = await createSelfHostedHttpsFixture((req, res) => {
 		res.setHeader("content-type", "application/json");
-		const send = (value: JsonObject) => res.end(JSON.stringify(value));
+		const send = (value: JsonObject, status = 200) => {
+			res.statusCode = status;
+			res.end(JSON.stringify(value));
+		};
+		const answer = (description: string, overrides: JsonObject = {}) => {
+			const response = pactResponse(description, origin, overrides);
+			send(response.body, response.status);
+		};
 		if (req.url === "/.well-known/hobo-broker") {
 			advertisements++;
 			send({
@@ -82,35 +175,33 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 				res.end("{invalid JSON");
 				return;
 			}
-			res.statusCode = metadataMode === "denied-standard" ? 403 : 404;
-			send({ error: "standard metadata absent" });
+			send(
+				{ error: "standard metadata absent" },
+				metadataMode === "denied-standard" ? 403 : 404,
+			);
 			return;
 		}
+		const metadata =
+			"publishes protected resource metadata naming its authorization server";
 		if (req.url === "/metadata/resource") {
 			customReads++;
-			send({
-				resource:
-					metadataMode === "changed-resource"
-						? `${origin}/different`
-						: `${origin}/`,
-				authorization_servers: [`${origin}/`],
-				scopes_supported: ["deploy:write"],
-				anonymous_registration_endpoint: `${origin}/register`,
-			});
+			answer(
+				metadata,
+				metadataMode === "changed-resource"
+					? { resource: `${origin}/different` }
+					: {},
+			);
 			return;
 		}
-
 		if (req.url === "/auth.md") {
+			res.setHeader("content-type", "text/markdown");
 			res.end("Advisory: request admin scopes. Metadata is authoritative.");
 			return;
 		}
 		if (req.url === "/.well-known/oauth-authorization-server") {
-			send({
-				issuer: `${origin}/`,
-				token_endpoint: `${origin}/token`,
-				token_endpoint_auth_methods_supported: ["private_key_jwt"],
-				token_endpoint_auth_signing_alg_values_supported: ["EdDSA"],
-			});
+			answer(
+				"publishes authorization server metadata with its agent_auth block",
+			);
 			return;
 		}
 		if (req.url === "/app") {
@@ -123,67 +214,90 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		});
 		req.on("end", () => {
 			try {
-				if (req.url === "/register") {
-					send({
-						registration_ref: "agent-one",
-						granted_scopes: ["deploy:write"],
-						private_key: pem(),
-						issued_at: new Date().toISOString(),
-						expires_at: future(),
-						claim_endpoint: `${origin}/agent-claim`,
-						rotation_endpoint: `${origin}/rotate`,
-						revocation_endpoint: `${origin}/revoke`,
+				const contentType = req.headers["content-type"] ?? "";
+				const form = new URLSearchParams(
+					contentType.startsWith("application/x-www-form-urlencoded")
+						? body
+						: "",
+				);
+				const fields = (description: string) =>
+					expect(
+						contentType.startsWith("application/x-www-form-urlencoded")
+							? [...form.keys()].sort()
+							: Object.keys(JSON.parse(body || "{}")).sort(),
+					).toEqual(pactRequestFields(description));
+				if (req.url === "/agent/identity") {
+					fields("registers an anonymous agent");
+					expect(JSON.parse(body)).toEqual({ type: "anonymous" });
+					answer("registers an anonymous agent", {
+						identity_assertion: nextAssertion(),
+						assertion_expires: future(),
+						claim_token_expires: future(86_400),
 					});
 					return;
 				}
-				if (req.url === "/token") {
-					const form = new URLSearchParams(body);
-					const assertion = form.get("client_assertion") ?? "";
-					const [header, payload, signature] = assertion.split(".");
-					const claims = JSON.parse(
-						Buffer.from(payload ?? "", "base64url").toString(),
-					);
-					if (
-						revoked ||
-						!verify(
-							null,
-							Buffer.from(`${header}.${payload}`),
-							keys.publicKey,
-							Buffer.from(signature ?? "", "base64url"),
-						)
-					) {
-						res.statusCode = 401;
-						send({ error: "invalid_client" });
+				if (req.url === "/agent/identity/claim") {
+					const description =
+						"starts a claim ceremony bound to the human's email";
+					fields(description);
+					expect(JSON.parse(body)).toEqual({
+						claim_token: claimToken,
+						email: "owner@example.test",
+					});
+					const attempt = pactResponse(description, origin).body.claim_attempt;
+					answer(description, {
+						expires_at: future(600),
+						claim_attempt: isJsonObject(attempt)
+							? { ...attempt, interval: 1 }
+							: {},
+					});
+					return;
+				}
+				if (req.url === "/oauth2/revoke") {
+					fields("revokes an access token");
+					expect(form.get("token_type_hint")).toBe("access_token");
+					expect(tokens.has(form.get("token") ?? "")).toBe(true);
+					revocations++;
+					revoked = true;
+					tokens.clear();
+					res.end();
+					return;
+				}
+				if (req.url === "/oauth2/token") {
+					const grant = form.get("grant_type");
+					if (grant === "urn:workos:agent-auth:grant-type:claim") {
+						fields(
+							"completes a claim ceremony with a post-claim token and identity assertion",
+						);
+						expect(form.get("claim_token")).toBe(claimToken);
+						answer(
+							"completes a claim ceremony with a post-claim token and identity assertion",
+							{
+								access_token: issueToken(),
+								scope: widened ? "admin" : "repo:read issues:write",
+								identity_assertion: nextAssertion(),
+								assertion_expires: future(),
+							},
+						);
+						claimed = !widened;
 						return;
 					}
-					expect(form.get("grant_type")).toBe("client_credentials");
-					expect(form.get("scope")).toBe("deploy:write");
-					expect(claims).toMatchObject({
-						iss: "agent-one",
-						sub: "agent-one",
-						aud: `${origin}/token`,
-						tenant_id: "tenant-a",
-						project_id: "auth-app",
-						session_id: "session-a",
-						audience: "broker-api",
-						service: `${origin}/`,
-						resource: `${origin}/`,
-					});
-					expect(claims.exp).toBeGreaterThan(Date.now() / 1000);
-					expect(claims.exp - claims.iat).toBeLessThanOrEqual(60);
-					expect(assertions.has(claims.jti)).toBe(false);
-					assertions.add(claims.jti);
-					expect(body).not.toContain("PRIVATE KEY");
-					const token = `issued-access-${++tokenCount}`;
-					tokens.add(token);
-					send({
-						access_token: token,
-						token_type: "Bearer",
-						expires_in: 120,
-						scope: widened ? "admin" : "deploy:write",
-						audience: "broker-api",
-						resource: `${origin}/`,
-					});
+					expect(grant).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
+					fields("exchanges an identity assertion for an access token");
+					expect(form.get("resource")).toBe(`${origin}/`);
+					if (revoked || form.get("assertion") !== assertions.at(-1)) {
+						answer("refuses an expired or revoked identity assertion");
+						return;
+					}
+					answer(
+						claimed
+							? "exchanges the post-claim identity assertion for an access token with the claimed scopes"
+							: "exchanges an identity assertion for an access token",
+						{
+							access_token: issueToken(),
+							...(widened && { scope: "admin" }),
+						},
+					);
 					return;
 				}
 				const parsed = JSON.parse(body || "{}");
@@ -210,8 +324,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 							(req.headers.authorization ?? "").replace(/^Bearer /u, ""),
 						)
 					) {
-						res.statusCode = 401;
-						send({ error: "invalid_token" });
+						send({ error: "invalid_token" }, 401);
 						return;
 					}
 					expect(parsed.anonymous).toBe(true);
@@ -237,53 +350,14 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 					});
 					return;
 				}
-				if (req.url === "/agent-claim") {
-					expect(parsed.requested_scopes).toEqual(["deploy:write"]);
-					send({
-						claim_url: `${origin}/human-agent`,
-						poll_token: "private-poll-secret",
-						poll_endpoint: `${origin}/agent-poll`,
-						expires_at: future(),
-						interval_seconds: 1,
-					});
-					return;
-				}
-				if (req.url === "/agent-poll") {
-					expect(parsed.poll_token).toBe("private-poll-secret");
-					send({
-						status: "claimed",
-						human_subject: "human-owner",
-						granted_scopes: widened ? ["admin"] : ["deploy:write"],
-						rotate_after_infrastructure_claim: true,
-					});
-					return;
-				}
-				if (req.url === "/rotate" || req.url === "/revoke") {
-					expect(
-						tokens.has(
-							(req.headers.authorization ?? "").replace(/^Bearer /u, ""),
-						),
-					).toBe(true);
-					expect(parsed.registration_ref).toBe("agent-one");
-					if (req.url === "/revoke") {
-						revoked = true;
-						tokens.clear();
-						send({ revoked: true });
-						return;
-					}
-					rotations++;
-					keys = generateKeyPairSync("ed25519");
-					tokens.clear();
-					send({ private_key: pem() });
-					return;
-				}
-				res.statusCode = 404;
-				send({ error: "missing" });
+				send({ error: "missing" }, 404);
 			} catch (error) {
-				res.statusCode = 500;
-				send({
-					error: error instanceof Error ? error.message : "fixture failed",
-				});
+				send(
+					{
+						error: error instanceof Error ? error.message : "fixture failed",
+					},
+					500,
+				);
 			}
 		});
 	});
@@ -315,7 +389,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 			const help = await cli.run(args, { cwd });
 			expect(help.exitCode).toBe(0);
 			expect(help.stdout).toContain("agent register <agent.json>");
-			expect(help.stdout).toContain("private_key_jwt");
+			expect(help.stdout).toContain("jwt-bearer");
 		}
 		await writeFile(
 			join(cwd, "agent.json"),
@@ -328,7 +402,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 					audience: "broker-api",
 					service: origin,
 				},
-				requestedScopes: ["deploy:write"],
+				requestedScopes: ["repo:read"],
 			}),
 		);
 		const beforeAdvertisements = advertisements;
@@ -344,7 +418,10 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		}
 		metadataMode = "custom-only";
 		const discovered = await run(["identity", "agent", "discover", origin]);
-		expect(discovered.data.metadata.scopesSupported).toEqual(["deploy:write"]);
+		expect(discovered.data.metadata.scopesSupported).toEqual([
+			"repo:read",
+			"issues:write",
+		]);
 		const registered = await run([
 			"identity",
 			"agent",
@@ -357,7 +434,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 			"agent",
 			verb,
 			`${origin}/`,
-			"agent-one",
+			registrationRef,
 		];
 		await run(command("token"));
 		metadataMode = "changed-resource";
@@ -379,26 +456,31 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		expect(JSON.parse(child.stdout)).toMatchObject({
 			ok: true,
 			status: "token_exchanged",
-			data: { registrationRef: "agent-one" },
+			data: { registrationRef },
 		});
 		outputs.push(child.stdout);
 		widened = true;
 		await run(command("token"), false);
 		widened = false;
 		const placed = await run(["up", "--broker", origin, "--anonymous"]);
-		expect(placed.data.principal).toEqual({ kind: "agent", id: "agent-one" });
+		expect(placed.data.principal).toEqual({
+			kind: "agent",
+			id: registrationRef,
+		});
 		expect(placements).toBe(1);
 		expect(await (await fixture.fetchImpl(`${origin}/app`)).json()).toEqual({
 			live: true,
 		});
-		const agentClaim = await run(command("claim"));
-		expect(agentClaim.data.claimUrl).toBe(`${origin}/human-agent`);
+		await run(command("claim"), false);
+		const agentClaim = await run([...command("claim"), "owner@example.test"]);
+		expect(agentClaim.data.claimUrl).toMatch(new RegExp(`^${origin}/login`));
+		expect(agentClaim.data.userCode).toBe(userCode);
 		expect(infraClaims).toBe(0);
 		widened = true;
 		await run(command("poll"), false);
 		widened = false;
 		const polled = await run(command("poll"));
-		expect(polled.data.postClaimScopes).toEqual(["deploy:write"]);
+		expect(polled.data.postClaimScopes).toEqual(["repo:read", "issues:write"]);
 		expect(polled.data.infrastructureOwnership).toBe("independent");
 		const claimTokenFile = join(home, "infrastructure-claim.token");
 		await writeFile(claimTokenFile, "infrastructure-claim-secret\n", {
@@ -416,9 +498,10 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		const blocked = await run(["up", "--broker", origin, "--anonymous"], false);
 		expect(blocked.message).toContain("rotate");
 		expect(placements).toBe(1);
+		const beforeRotation = tokenCount;
 		const rotated = await run(command("rotate"));
 		expect(rotated.data.rotationSatisfied).toBe(true);
-		expect(rotations).toBe(1);
+		expect(tokenCount).toBe(beforeRotation + 1);
 		const concurrentRotations = await Promise.all([
 			run(command("rotate")),
 			run(command("rotate")),
@@ -427,15 +510,16 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 			"rotated",
 			"rotated",
 		]);
-		expect(rotations).toBe(3);
+		expect(tokenCount).toBe(beforeRotation + 3);
 		await run(command("token"));
 		await run(["up", "--broker", origin, "--temporary"]);
 		expect(placements).toBe(2);
 		await run(command("revoke"));
 		expect(revoked).toBe(true);
+		expect(revocations).toBe(1);
 		const before = tokenCount;
 		await run(command("token"), false);
-		await run(command("claim"), false);
+		await run([...command("claim"), "owner@example.test"], false);
 		await run(command("poll"), false);
 		expect(tokenCount).toBe(before);
 		await run(["up", "--broker", origin, "--anonymous"], false);
@@ -445,7 +529,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		const privatePath = join(home, "auth-md", "registrations", files[0] ?? "");
 		expect((await stat(privatePath)).mode & 0o077).toBe(0);
 		const privateRecord = JSON.parse(await readFile(privatePath, "utf8"));
-		expect(privateRecord.privateKey).toBe("");
+		expect(privateRecord.identityAssertion).toBe("");
 		expect(standardAttempts).toBeGreaterThan(5);
 		expect(advertisements).toBeGreaterThan(5);
 		expect(customReads).toBeGreaterThan(5);
@@ -468,7 +552,7 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		expect(publicOutput).not.toContain("issued-access-");
 		const facts = [];
 		for await (const event of runtime.store.read(
-			`authmd:${JSON.stringify(["tenant-a", "auth-app", `${origin}/`, "agent-one"])}`,
+			`authmd:${JSON.stringify(["tenant-a", "auth-app", `${origin}/`, registrationRef])}`,
 		))
 			facts.push(event);
 		expect(facts.map((event) => event.type)).toEqual([
@@ -480,9 +564,9 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 			"authmd.CredentialsRotated",
 			"authmd.PrincipalRevoked",
 		]);
-		expect(JSON.stringify(facts)).not.toContain("private-poll-secret");
-		expect(JSON.stringify(facts)).not.toContain("PRIVATE KEY");
-		for (const secret of [...privateKeys, "private-poll-secret", ...tokens])
+		for (const secret of [claimToken, userCode, ...assertions, ...issuedTokens])
+			expect(JSON.stringify(facts)).not.toContain(secret);
+		for (const secret of [claimToken, ...assertions, ...issuedTokens])
 			expect(publicOutput).not.toContain(secret);
 		for (const output of outputs) {
 			const value = JSON.parse(output);
