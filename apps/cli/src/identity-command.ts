@@ -99,7 +99,11 @@ export function createIdentityCommand(
 				};
 			}
 
-			const tenant = resolveTenant(hoboHome, flags, env);
+			const tenant = resolveTenant(
+				hoboHome,
+				flags.subcommandOptions ?? {},
+				env,
+			);
 			const dual = createContractAssertedDualFixtures({ tenant });
 			const dualOracle = dualVerifyClaims({
 				mapping: dual.mapping,
