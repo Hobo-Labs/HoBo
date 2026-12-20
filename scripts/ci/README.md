@@ -429,6 +429,26 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The ref listing can miss a live queue branch: at 04:32Z on 2026-12-20 it
+returned 11 branches while 12 entries were queued, and the reaper cancelled
+three live entries' runs (#6094's among them). Nothing re-runs a cancelled
+merge-group run, so each entry waited for the 45-minute `CI_TIMEOUT`. A run
+whose branch the listing lacks is therefore cancelled only once its entry has
+left the queue: its pull request is closed, a `removed_from_merge_queue`
+event follows the run's creation, or a newer merge-group run exists for the
+same pull request. Otherwise the reaper logs `keeping run <id> … still in the
+merge queue`. It reads the pull request and its events, hence `issues: read`
+and `pull-requests: read`.
+`scripts/test/merge-queue-reaper.property.test.ts` drives the reaper through
+random queue states, including ref listings that miss live branches and
+entries dequeued before the run started, and requires that no still-queued
+entry's run is cancelled and every unlisted run of a departed entry is.
+
+`pnpm run actions:lint` refuses `cancel-in-progress` on any concurrency group
+of a workflow the merge queue runs unless the group names `github.ref`,
+`github.sha`, `github.run_id` or the merge group's head, so one queue entry
+can never cancel another's run (`scripts/test/merge-group-concurrency.test.ts`).
+
 The stranded-run sweep also starts when HoBo CI Fabric completes or when
 a merge-group run is requested. An event-triggered sweep skips its five-minute
 window after an earlier eligible run in that window succeeds. Scheduled and
