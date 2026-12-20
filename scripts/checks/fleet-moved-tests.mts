@@ -515,11 +515,15 @@ export function gitBaseReader(
 	ref: string = BASE_REF,
 ): (path: string) => string | undefined {
 	return (path) => {
-		const result = spawnSync("git", ["show", `${ref}:${path}`], {
-			cwd: root,
-			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024,
-		});
+		const result = spawnSync(
+			"git",
+			["show", "--end-of-options", `${ref}:${path}`],
+			{
+				cwd: root,
+				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024,
+			},
+		);
 		return result.status === 0 ? result.stdout : undefined;
 	};
 }

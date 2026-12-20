@@ -56,6 +56,25 @@ const journals: [string, () => AgentJournal][] = [
 ];
 
 describe.each(journals)("%s journal", (_name, open) => {
+	it("counts spend and recent events by instant, not by text", async () => {
+		const journal = open();
+		await journal.append(settled("e1", "2026-11-10T00:00:00Z", "k1", 100n));
+		await journal.append(
+			settled("e2", "2026-11-10T00:30:00+01:00", "k2", 200n),
+		);
+		expect(await journal.tokensSince("2026-11-10T00:00:00.5Z")).toBe(0);
+		expect(await journal.tokensSince("2026-11-09T23:30:00Z")).toBe(320);
+		expect(
+			(
+				await journal.recent(
+					"hobo-labs/hobo",
+					"ci.agent.ResolutionSettled",
+					"2026-11-10T00:00:00.000Z",
+				)
+			).map((event) => event.id),
+		).toEqual(["e1"]);
+	});
+
 	it("answers what was attempted, what was spent, and the latest plan", async () => {
 		const journal = open();
 		await journal.append(

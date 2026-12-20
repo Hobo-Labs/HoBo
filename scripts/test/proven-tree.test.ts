@@ -553,6 +553,8 @@ it("verifies independent settings on Git without --no-lazy-fetch only outside a 
 	assert.deepEqual(localObjectsOnlyGit(), []);
 	git("config", "remote.origin.promisor", "true");
 	assert.equal(localObjectsOnlyGit(), undefined);
+	git("config", "remote.origin.promisor", "invalid");
+	assert.equal(localObjectsOnlyGit(), undefined);
 	git("config", "--unset", "remote.origin.promisor");
 	git("config", "extensions.partialClone", "origin");
 	assert.equal(localObjectsOnlyGit(), undefined);

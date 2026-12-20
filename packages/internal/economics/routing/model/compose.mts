@@ -2,7 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyExpansion } from "./expansion.mts";
-import { verifyFrontier } from "./frontier.mts";
+import { staleGate, verifyFrontier } from "./frontier.mts";
 import { read } from "./syntax.mts";
 
 let verified: ((rows?: string) => string) | undefined;
@@ -276,6 +276,25 @@ export function verifyComposition() {
 		.replace("(set-logic ALL)", "")
 		.replace(/\(push\)\(assert \(not empty\)\).*\(pop\)/, "");
 	ok(!prefixEvent.includes("check-sat"));
+	const room = prefixEvent + read("WeightedCap.smt2");
+	strictEqual(run(room), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(=> ok (<= c (* budget m)))", "true"],
+		["(* passed (flag rules) withinBudget)", "(* passed (flag rules))"],
+		["(* passed (flag rules) withinBudget)", "(* (flag rules) withinBudget)"],
+		["(+ spent weighted)", "spent"],
+		["(+ mass weight)", "mass"],
+		["(or (= weight 0) (= eventRoom 0))", "(= eventRoom 0)"],
+		["(and (= priorRoom 0) (or", "(and true (or"],
+		["(* budget 10000)", "(* budget 9999)"],
+	] as const) {
+		const mutant = room.replaceAll(from, to);
+		ok(mutant !== room, from);
+		strictEqual(run(mutant).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Weighted cost stays within the hard cap and exhausts it exactly when all positive-weight bills do",
+	);
 	const eventNames = new Set(
 		Array.from(
 			prefixEvent.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),
@@ -363,6 +382,119 @@ export function verifyComposition() {
 		strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
 	console.log(
 		"An arbitrary event can be isolated across every subsequent event without changing feasibility or any objective",
+	);
+	const freshness =
+		declarations +
+		read("StaleResources.smt2")
+			.replace("@stale", term("stale"))
+			.replace("@gate", staleGate());
+	strictEqual(run(freshness), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(distinct emitted 0)", "(> emitted 1)"],
+		["(ite stale (+ count 1) count)", "(+ count 1)"],
+		["(store filtered count processed)", "(store filtered count count)"],
+		["(<= observed now)", "true"],
+		["(<= now (+ observed age))", "(< now (+ observed age))"],
+		["(= allFresh (= count 0))", "true"],
+		["(< (select filtered (- probe 1)) processed)", "true"],
+	] as const)
+		strictEqual(run(freshness.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"The ordered stale resource receipt blocks search exactly on future or expired observations",
+	);
+
+	const threshold =
+		declarations +
+		"\n" +
+		read("BudgetThreshold.smt2")
+			.replace("@price", term("scenario"))
+			.replace("@priced", term("budget", ["bill", "price"]));
+	strictEqual(run(threshold), "unsat" + "\nsat".repeat(3));
+	const expansion = solverContext + read("BudgetRoute.smt2");
+	strictEqual(run(expansion), "unsat" + "\nsat".repeat(5));
+	for (const [source, from, to] of [
+		[threshold, "(bill price)", "(bill cash)"],
+		[threshold, "(gate rule)", "1"],
+		[threshold, "(* accepted", "(* 1"],
+		[threshold, "(> largest price)", "(< largest price)"],
+		[
+			threshold,
+			"(gate rule) priced",
+			"(gate rule) (ite (= weight 0) 1 priced)",
+		],
+		[expansion, "(<= required cap)", "(< required cap)"],
+		[expansion, "(<= 0 oldVisits visits)", "(<= 0 oldVisits exact)"],
+		[expansion, "(possible currentBudget)", "false"],
+		[
+			expansion,
+			"(and found (le f rival) (<= (value chosen) (value f)))",
+			"(and found (le f rival))",
+		],
+	] as const) {
+		ok(source.includes(from), from);
+		strictEqual(run(source.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"The peak scenario bill is the exact hard budget threshold and relaxing it preserves the visited objective bound",
+	);
+
+	const discounted =
+		declarations +
+		"\n" +
+		read("QuoteDiscount.smt2").replace(
+			/@(scenario|fixed|expected|budget)/g,
+			(_, id: string) => term(id),
+		);
+	strictEqual(run(discounted), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(takeAt reduced)", "(takeAt rent)"],
+		["(+ saved (ite", "(+ 0 (ite"],
+		["(ite (= reserved 1) (- rent reduced) 0)", "(- rent reduced)"],
+		["(billAt discounted)", "cash"],
+		["(<= oldBill (+ budget delta))", "(< oldBill (+ budget delta))"],
+		["(payAt discounted)", "(payAt original)"],
+		["(* mass delta)", "(* totalMass delta)"],
+		["(* 10000 delta)", "delta"],
+	] as const) {
+		ok(discounted.includes(from), from);
+		strictEqual(run(discounted.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Fixed quote savings reduce every scenario bill equally and enter normalized expected cost exactly once",
+	);
+
+	const peakTerm = threshold.match(
+		/\(define-fun threshold \(\) Int (.+)\)/,
+	)?.[1];
+	ok(peakTerm);
+	const peakShift =
+		discounted.split("(push)")[0] +
+		read("QuotePeak.smt2").replace("@peak", peakTerm);
+	const repriced = solverContext + read("QuoteRoute.smt2");
+	strictEqual(run(peakShift), "unsat" + "\nsat".repeat(3));
+	strictEqual(run(repriced), "unsat" + "\nsat".repeat(5));
+	for (const [source, from, to] of [
+		[peakShift, "(peak currentPeak newBill)", "(peak currentPeak oldBill)"],
+		[peakShift, "(+ currentPeak delta)", "currentPeak"],
+		[peakShift, "(= currentPeak 0)", "true"],
+		[peakShift, "(> largest price)", "(< largest price)"],
+		[repriced, "(- oldPeak savings)", "oldPeak"],
+		[repriced, "(<= newPeak newLimit)", "(< newPeak newLimit)"],
+		[repriced, "(- oldLimit savings)", "(- oldLimit savings 1)"],
+		[repriced, "(+ (cash rival) gain)", "(cash rival)"],
+		[repriced, "(delay rival) (risk rival)", "(risk rival) (delay rival)"],
+		[repriced, "(< rank visits)", "(< rank exact)"],
+		[
+			repriced,
+			"(and found (le f rival) (<= (value chosen) (value f)))",
+			"(and found (le f rival))",
+		],
+	] as const) {
+		ok(source.includes(from), from);
+		strictEqual(run(source.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Fixed quote savings can fund an equal cap reduction while retaining the visited objective bound",
 	);
 	verified = eventRanking;
 	return verified;

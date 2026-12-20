@@ -70,7 +70,7 @@ Binary bodies (packfiles, blobs, packages) are read as latin1 from the
 transport (one char per byte); a transport that returns wider characters is
 refused with `source-transport-not-binary-safe`.
 
-The Git fixtures in `test/sources/fixtures/git.json` are recorded from a real
+The Git fixtures in `src/testing/sources/git.json` are recorded from a real
 `git upload-pack` by `test/sources/fixtures/generate-git.ts`.
 
 ## Resolve a pinned artifact

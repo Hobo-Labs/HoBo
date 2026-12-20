@@ -12,6 +12,7 @@ import {
 	canonicalJson,
 	type JsonValue,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	ReconcilerModeRecord,
 	type ResolverComponentManifestRecord,
@@ -196,7 +197,9 @@ function parseClasses(
 		});
 	});
 	return Object.freeze(
-		classes.sort((left, right) => compare(left.productId, right.productId)),
+		classes.sort((left, right) =>
+			compareCodeUnits(left.productId, right.productId),
+		),
 	);
 }
 
@@ -286,7 +289,7 @@ function parseEgress(
 		});
 	});
 	return Object.freeze(
-		hosts.sort((left, right) => compare(left.host, right.host)),
+		hosts.sort((left, right) => compareCodeUnits(left.host, right.host)),
 	);
 }
 
@@ -365,10 +368,5 @@ export function componentManifestDigest(manifest: ComponentManifest): string {
 }
 
 function sortedUnique(values: readonly string[]): readonly string[] {
-	return Object.freeze([...new Set(values)].sort(compare));
-}
-
-/** Code-unit comparison: locale-independent so ordering is reproducible. */
-export function compare(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
+	return Object.freeze([...new Set(values)].sort(compareCodeUnits));
 }

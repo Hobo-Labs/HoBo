@@ -58,13 +58,14 @@ async function run(
 	} = {},
 ) {
 	progress.length = 0;
+	const { target, ...subcommandOptions } = options.flags ?? {};
 	const command = createTrailsCommand({
 		env: options.env ?? {},
 		hoboHome: options.hoboHome ?? home(),
 	});
 	return command.run({
 		context: { cwd: "/" } as never,
-		flags: (options.flags ?? {}) as never,
+		flags: { target, subcommandOptions } as never,
 		args: [...args],
 		emitProgress: (line: string) => {
 			progress.push(line);

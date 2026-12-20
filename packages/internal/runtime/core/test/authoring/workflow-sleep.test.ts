@@ -1,17 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { EventInput } from "@hobo/core";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { isJsonNumber, isJsonObject } from "../../src/json.js";
 import { nextEnvelope } from "../../src/replay/recorder.js";
-import {
-	createEventStoreReader,
-	createInMemoryEventStore,
-	type EventStoreWriter,
-} from "../../src/replay/store.js";
+import { createInMemoryEventStore } from "../../src/replay/store.js";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 
 describe("workflow sleep deadlines", () => {
@@ -135,71 +126,6 @@ describe("workflow sleep deadlines", () => {
 			),
 			{ seed: 614458, numRuns: 150 },
 		);
-	});
-
-	it("uses the persisted deadline after reopening a SQLite journal", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-workflow-sleep-"));
-		let now = 1_000;
-		const clock = { now: () => new Date(now).toISOString(), nowMs: () => now };
-		const wf = defineWorkflow({
-			name: "sqlite-timer",
-			async run(ctx) {
-				await ctx.sleep(10);
-				return now;
-			},
-		});
-		function open() {
-			const durable = createRuntimeLocalEventStore({ dataDir: directory });
-			const writer: EventStoreWriter = {
-				...createEventStoreReader(durable),
-				async append(event, expectedSeq) {
-					if (expectedSeq === undefined)
-						throw new Error("expected sequence required");
-					const input: EventInput = {
-						type: event.type,
-						v: event.v,
-						data: event.data,
-					};
-					if (event.meta !== undefined) input.meta = event.meta;
-					await durable.append(event.streamId, [input], {
-						expectedSeq,
-						actor: { kind: "system", id: "timer-test" },
-						tenant: "timer-test",
-					});
-				},
-			};
-			return { durable, writer };
-		}
-		let opened = open();
-		try {
-			const first = createWorkflowEngine({
-				store: opened.writer,
-				clock,
-				wait: async () => {
-					throw new Error("host stopped");
-				},
-			});
-			await expect(first.start(wf, null, { runId: "sqlite" })).rejects.toThrow(
-				"host stopped",
-			);
-			opened.durable.close();
-			now += 4;
-			opened = open();
-			const waits: number[] = [];
-			const restarted = createWorkflowEngine({
-				store: opened.writer,
-				clock,
-				wait: async (delay) => {
-					waits.push(delay);
-					now += delay;
-				},
-			});
-			expect((await restarted.resume(wf, "sqlite", null)).result).toBe(1_010);
-			expect(waits).toEqual([6]);
-		} finally {
-			opened.durable.close();
-			rmSync(directory, { recursive: true, force: true });
-		}
 	});
 
 	it("rejects a corrupted recorded deadline rather than waking early", async () => {

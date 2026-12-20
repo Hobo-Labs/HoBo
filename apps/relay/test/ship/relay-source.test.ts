@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	importerClosure,
@@ -21,9 +21,16 @@ import {
 	readRelaySource,
 } from "../../src/ship/relay-source.js";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+const root = repoRoot(import.meta.url);
+
+let stagedCommitSha: string | undefined;
 
 function stagedCommit(): string {
+	stagedCommitSha ??= writeStagedCommit();
+	return stagedCommitSha;
+}
+
+function writeStagedCommit(): string {
 	const git = (args: readonly string[]) =>
 		execFileSync("git", args, {
 			cwd: root,

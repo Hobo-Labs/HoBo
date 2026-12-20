@@ -1,3 +1,4 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	durableMessagingOperation,
 	parseIsoInstant,
@@ -8,13 +9,11 @@ import {
 	createRivetJobActor,
 	createRivetSchedulerActor,
 } from "@hobo/runtime-rivet";
+import { createSqliteBusConformanceHost } from "@hobo/runtime-rivet/testing";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import { createRivetBindleMessagingApplication } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
 import {

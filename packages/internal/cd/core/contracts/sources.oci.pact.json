@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "4.0.0"
 		},
-		"evidence": "Hand-authored OCI distribution-spec v1.1 exchanges (tags list with Link pagination, WWW-Authenticate bearer token, HEAD manifest digest, manifest by digest, referrers API with tag-schema fallback, blob). Generated from test/sources/oci-fixtures.ts and verified by contracts/sources.consumer.test.ts."
+		"evidence": "Hand-authored OCI distribution-spec v1.1 exchanges (tags list with Link pagination, WWW-Authenticate bearer token, HEAD manifest digest, manifest by digest, referrers API with tag-schema fallback, blob). Generated from src/testing/sources/oci-fixtures.ts and verified by contracts/sources.consumer.test.ts."
 	},
 	"interactions": [
 		{

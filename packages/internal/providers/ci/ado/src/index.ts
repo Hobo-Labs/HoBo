@@ -1,6 +1,8 @@
 export { verifyArtifactBundle } from "./artifacts.js";
 export { createAdoBackend } from "./backend.js";
 export {
+	ADO_LIVE_CREDENTIAL_SCOPE,
+	adoAuthorizationHeader,
 	type ParsedAdoLiveTarget,
 	parseAdoLiveTarget,
 	verifyLiveAdoPipeline,

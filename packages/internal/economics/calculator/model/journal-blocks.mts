@@ -64,6 +64,10 @@ for (const [from, to] of [
 	["blocks.pop()", "blocks.shift()"],
 	["yield* left;", "yield* right;"],
 	["<= 0", "< 0"],
+	["yield a.value;", "yield b.value;"],
+	["yield b.value;", "yield a.value;"],
+	["a = left.next();", "a = right.next();"],
+	["b = right.next();", "b = left.next();"],
 	["left: root, right: block.tree", "left: block.tree, right: root"],
 	["log.length + 1n", "log.length"],
 ] as const) {
@@ -121,10 +125,33 @@ for (const [from, to] of [
 	["(<= 0 resultHeight 141)", "(<= 0 resultHeight 140)"],
 ] as const)
 	strictEqual(check(blocks.replace(from, to)).split("\n")[7], "sat", from);
-const merge = read("MeterRuns.smt2").replace(
-	"@pick",
-	"(or (= right 0) (and (distinct left 0) (<= (- a b) 0)))",
-);
+const pick = "(or (= right 0) (and (distinct left 0) (<= (- a b) 0)))";
+const merge = read("MeterRuns.smt2").replace("@pick", pick);
+const identities = read("JournalMerge.smt2")
+	.replace("@pick", pick)
+	.replace("@more", "(or (distinct left 0) (distinct right 0))");
+strictEqual(check(identities), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite (precedes appended) 1 0)", "0"],
+	["(<= prior appended)", "true"],
+	["(ite (= position n) appended key)", "key"],
+] as const)
+	strictEqual(check(identities.replace(from, to)).split("\n")[0], "sat", from);
+for (const [from, to] of [
+	["(or (distinct left 0)", "(and (distinct left 0)"],
+	["(<= (- a b)", "(< (- a b)"],
+	["(= right 0)", "false"],
+	["(and (distinct left 0)", "(and true"],
+	["(ite pick 1 0)", "0"],
+	["(ite pick 0 1)", "1"],
+	["(= pick fromLeft)", "true"],
+	["(+ hits (ite hit 1 0))", "hits"],
+	[
+		"(ite fromLeft (< b probe) (<= a probe))",
+		"(ite fromLeft (<= b probe) (< a probe))",
+	],
+] as const)
+	strictEqual(check(identities.replace(from, to)).split("\n")[2], "sat", from);
 strictEqual(check(merge), "unsat\nunsat\nsat\nsat\nsat");
 strictEqual(
 	check(merge.replace("(<= (- a b)", "(< (- a b)")).split("\n")[1],

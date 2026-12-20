@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { GithubTransport } from "../../../../packages/internal/providers/ci/gh-actions/src/github.js";
+import type { GithubTransport } from "@hobo/ci-gh-actions";
 import {
 	createRelayAnswerer,
 	RELAY_CONFIG_PATH,
 	type RelayAnswerer,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/relay-answer/index.js";
+	testJitConfig,
+} from "@hobo/ci-gh-actions";
 import {
 	createRelayChecks,
 	GithubRelayCheckSource,
@@ -14,8 +15,7 @@ import {
 	type LintSandbox,
 	type RelayArchiveAccess,
 	type RelayCheckCompleted,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/relay-checks/index.js";
-import { testJitConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-protocol/port.js";
+} from "@hobo/ci-gh-actions/relay-checks";
 import {
 	GithubSimulator,
 	SimulatedRunnerService,

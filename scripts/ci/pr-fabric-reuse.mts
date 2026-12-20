@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -312,51 +312,54 @@ export type ProvenTreeDecision = Readonly<{
 	laneCheckpoint?: string;
 }>;
 
-function gitOutput(args: readonly string[]): string | undefined {
-	try {
-		return execFileSync("git", args, { stdio: "pipe", encoding: "utf8" });
-	} catch {
-		return;
-	}
-}
+const localGit = (args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
+	execFileSync("git", args, {
+		stdio: "pipe",
+		encoding: "utf8",
+		env: { ...process.env, ...env, GIT_NO_LAZY_FETCH: "1" },
+	});
 
 export function localObjectsOnlyGit(): readonly string[] | undefined {
-	if (gitOutput(["--no-lazy-fetch", "--version"]) !== undefined)
+	const probe = (...args: string[]) =>
+		spawnSync("git", args, {
+			encoding: "utf8",
+			env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+		});
+	if (probe("--no-lazy-fetch", "--version").status === 0)
 		return ["--no-lazy-fetch"];
-	if (gitOutput(["rev-parse", "--git-dir"]) === undefined) return;
-	if (gitOutput(["config", "--get", "extensions.partialClone"]) !== undefined)
+	if (probe("rev-parse", "--git-dir").status !== 0) return;
+	if (probe("config", "--get", "extensions.partialClone").status !== 1) return;
+	const promisors = probe(
+		"config",
+		"--type=bool",
+		"--get-regexp",
+		"^remote\\..*\\.promisor$",
+	);
+	if (promisors.status === 1) return [];
+	if (
+		promisors.status !== 0 ||
+		promisors.stdout.split("\n").some((line) => line.endsWith(" true"))
+	)
 		return;
-	const promisors =
-		gitOutput([
-			"config",
-			"--type=bool",
-			"--get-regexp",
-			"^remote\\..*\\.promisor$",
-		]) ?? "";
-	if (promisors.split("\n").some((line) => line.endsWith(" true"))) return;
 	return [];
 }
 
 function changedTestSettings(
-	localGit: readonly string[],
+	flags: readonly string[],
 	from: string,
 	to: string,
 ) {
-	const raw = execFileSync(
-		"git",
-		[
-			...localGit,
-			"diff",
-			"--raw",
-			"--no-renames",
-			"--no-abbrev",
-			"-z",
-			"--end-of-options",
-			from,
-			to,
-		],
-		{ stdio: "pipe", encoding: "utf8" },
-	);
+	const raw = localGit([
+		...flags,
+		"diff",
+		"--raw",
+		"--no-renames",
+		"--no-abbrev",
+		"-z",
+		"--end-of-options",
+		from,
+		to,
+	]);
 	const fields = raw.split("\0");
 	if (fields.pop() !== "" || fields.length === 0 || fields.length % 2) return;
 	const paths: string[] = [];
@@ -388,20 +391,19 @@ export function independentSettingsBase(
 		headTree === testedTree
 	)
 		return;
-	const localGit = localObjectsOnlyGit();
-	if (!localGit) return;
+	const flags = localObjectsOnlyGit();
+	if (!flags) return;
 	try {
-		const parent = execFileSync(
-			"git",
-			[...localGit, "rev-parse", "--verify", "--end-of-options", `${base}^1`],
-			{
-				stdio: "pipe",
-				encoding: "utf8",
-			},
-		).trim();
+		const parent = localGit([
+			...flags,
+			"rev-parse",
+			"--verify",
+			"--end-of-options",
+			`${base}^1`,
+		]).trim();
 		if (!SHA.test(parent)) return;
-		const advanced = changedTestSettings(localGit, parent, base);
-		const queued = changedTestSettings(localGit, base, headTree);
+		const advanced = changedTestSettings(flags, parent, base);
+		const queued = changedTestSettings(flags, base, headTree);
 		if (
 			!advanced ||
 			!queued ||
@@ -411,10 +413,8 @@ export function independentSettingsBase(
 		const scratch = mkdtempSync(join(tmpdir(), "hobo-receipt-"));
 		try {
 			const git = (...args: string[]) =>
-				execFileSync("git", [...localGit, ...args], {
-					stdio: "pipe",
-					encoding: "utf8",
-					env: { ...process.env, GIT_INDEX_FILE: join(scratch, "index") },
+				localGit([...flags, ...args], {
+					GIT_INDEX_FILE: join(scratch, "index"),
 				}).trim();
 			git("read-tree", headTree);
 			git("restore", "--staged", `--source=${parent}`, "--", ...advanced.paths);
@@ -565,7 +565,7 @@ export async function decideProvenTreeDelta(
 	if (differentTrees || differentBases) {
 		const unverifiable =
 			differentTrees && input.allowIndependentSettings && !localObjectsOnlyGit()
-				? ", independent settings unverifiable: a partial clone needs Git 2.44 or newer to refuse lazy fetches"
+				? ", independent settings unverifiable: cannot establish local-only Git access without --no-lazy-fetch"
 				: "";
 		return refuse(
 			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}${unverifiable}`,

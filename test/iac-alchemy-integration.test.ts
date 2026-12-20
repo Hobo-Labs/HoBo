@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Providers } from "@alchemy.run/rivet";
 import { RunnerPool } from "@alchemy.run/rivet/Cloud";
 import { create } from "@bufbuild/protobuf";
+import { bindle } from "@hobo/bindles";
 import {
 	type IacProgram as CloudIacProgram,
 	createInProcessCredentialBroker,
@@ -14,21 +15,8 @@ import {
 	iacProgramFor,
 	reconcileResource,
 } from "@hobo/control-plane";
-import { inMemoryState, Resource, Stack } from "alchemy";
-import { layer } from "alchemy/Alchemist";
-import { map } from "alchemy/Output";
-import {
-	type Provider as AlchemyProvider,
-	collection,
-	succeed,
-} from "alchemy/Provider";
-import { gen, isEffect, sync } from "effect/Effect";
-import { effect, provide } from "effect/Layer";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindle } from "../packages/internal/core/bindles/dist/index.js";
-import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
-import { createInMemoryActorHost } from "../packages/internal/data/cqrs/src/actor-host.js";
-import type { IacUnpricedAuthorizer } from "../packages/internal/economics/broker/src/iac-unpriced.js";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import type { IacUnpricedAuthorizer } from "@hobo/economics-broker";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -41,19 +29,30 @@ import {
 	IacTargetLiabilityEvidenceSchema,
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
-} from "../packages/internal/economics/broker/src/index.js";
+} from "@hobo/economics-broker";
 import {
 	createDirectRoutePort,
-	type IacRoutePermit,
-} from "../packages/internal/economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../packages/internal/economics/dispatcher/src/iac-route-sqlite.js";
-import {
 	executeRankedIacTargets,
+	executeUnpricedIacTarget,
+	type IacRoutePermit,
 	type IacRoutingAdmission,
 	type IacRoutingExpectation,
 	rankIacTargets,
-} from "../packages/internal/economics/dispatcher/src/iac-target-routing.js";
-import { executeUnpricedIacTarget } from "../packages/internal/economics/dispatcher/src/iac-unpriced-routing.js";
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { inMemoryState, Resource, Stack } from "alchemy";
+import { layer } from "alchemy/Alchemist";
+import { map } from "alchemy/Output";
+import {
+	type Provider as AlchemyProvider,
+	collection,
+	succeed,
+} from "alchemy/Provider";
+import { gen, isEffect, sync } from "effect/Effect";
+import { effect, provide } from "effect/Layer";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeObservation,
@@ -71,7 +70,6 @@ import {
 	mapBindleToAlchemy,
 } from "../packages/internal/providers/iac/alchemy/src/index.js";
 import type { FinancialDecision } from "../packages/internal/providers/iac/alchemy-contracts/src/port.js";
-import { createRuntimeLocalEventStore } from "../packages/internal/runtime/local/src/eventstore/eventstore.js";
 import {
 	makeScenario,
 	perUnitCharge,

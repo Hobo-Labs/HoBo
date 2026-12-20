@@ -1,7 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { admissionContext } from "../../internal/economics/backend-routing/model/check-admission.mts";
+import {
+	admissionContext,
+	fleetProjection,
+} from "../../internal/economics/backend-routing/model/check-admission.mts";
 import { dispatchContext } from "./mailbox.mts";
 
 ok(admissionContext);
@@ -12,14 +15,7 @@ const guards = admissionContext
 		/\b(first|second|cost|minimum|ceiling|resource|provider)\b/g,
 		"fleet_$1",
 	);
-const candidate = guards.match(
-	/^\(define-fun impl_candidate \(\) Bool (.*)\)$/m,
-)?.[1];
-ok(candidate);
-const witness = readFileSync(
-	new URL("FleetWitness.smt2", import.meta.url),
-	"utf8",
-).replace("@candidate", candidate);
+const witness = fleetProjection.replaceAll(/\bearliest\b/g, "fleetEarliest");
 const proof = [
 	dispatchContext,
 	guards,
@@ -32,42 +28,45 @@ const verify = (body: string) =>
 		encoding: "utf8",
 	}).trim();
 const scan = [dispatchContext, guards, witness].join("\n");
-strictEqual(verify(scan), "unsat\nunsat\nsat\nsat\nunsat");
-for (const [from, to, index] of [
-	["(and measuredLagPresent reportedLossSafe)", "measuredLagPresent", 1],
-	["(and measuredLagPresent reportedLossSafe)", "reportedLossSafe", 1],
-	["(= measuredLag loss)", "true", 1],
-
-	["(or witnessed (acceptsAt fleetSize))", "witnessed", 1],
-	["(or witnessed (acceptsAt fleetSize))", "(acceptsAt fleetSize)", 1],
-	["eligible (select candidateEligible i))", "eligible true)", 1],
+strictEqual(verify(scan), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and reportedLossSafe (measuredAt k)", "(and true (measuredAt k)"],
+	["(measuredAt k)", "true"],
+	["(= (lagAt k) loss)", "true"],
 	[
-		"measuredLag (select candidateLag i)))",
-		"measuredLag (select candidateLag (+ i 1))))",
-		1,
+		"(and witnessed (= (targetAt fleetPick) chosenTarget))",
+		"(= (targetAt fleetPick) chosenTarget)",
 	],
-	[
-		"(and witnessed (select candidateMatches fleetPick))",
-		"(select candidateMatches fleetPick)",
-		4,
-	],
-	[
-		"(select candidateLag fleetPick)",
-		"(select candidateLag (+ fleetPick 1))",
-		4,
-	],
+	["(lagAt fleetPick)", "(lagAt (+ fleetPick 1))"],
 ] as const)
-	strictEqual(
-		verify(scan.replaceAll(from, to)).split("\n")[index],
-		"sat",
-		from,
-	);
+	strictEqual(verify(scan.replace(from, to)).split("\n")[0], "sat", from);
 strictEqual(
 	verify(proof),
-	"unsat\nunsat\nsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
+	"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
 	["(= tick observed)", "true"],
+	["(= admitted admission)", "(= admitted false)"],
+	["(and reserved (not expired))", "false"],
+	["(and settled (not expired) success)", "false"],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live pathsNamed targetAuthorized",
+	],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live encodable targetAuthorized",
+	],
+	["fleetReady accepted fresh)", "fleetReady accepted)"],
+	["fleetReady accepted fresh)", "fleetReady fresh)"],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh confirmed (= result 1)",
+	],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh committed (= result 1)",
+	],
 	["(= admitted admission)", "true"],
 	["(not impl_epoch)", "true"],
 	["(not impl_unsafeLoss)", "true"],
@@ -81,7 +80,7 @@ for (const [from, to] of [
 	["impl_candidate (not impl_current)", "true (not impl_current)"],
 	["impl_exact))", "true))"],
 ] as const)
-	strictEqual(verify(proof.replace(from, to)).split("\n")[5], "sat", from);
+	strictEqual(verify(proof.replace(from, to)).split("\n")[4], "sat", from);
 console.log(
 	"Fleet guards authorize the same target, observation, loss window and writer epoch at dispatch",
 );

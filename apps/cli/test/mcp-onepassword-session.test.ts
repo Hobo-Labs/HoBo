@@ -6,9 +6,9 @@ import {
 	type OnePasswordAccessOptions,
 	provisionOnePasswordAccess,
 } from "@hobo/ci";
+import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci/testing/onepassword-service-account";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ONE_PASSWORD_TEST_TOKEN } from "../../ci/test/support/onepassword-service-account.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { handleMcpMessage, localOperatorAuth } from "../src/mcp-stdio.js";

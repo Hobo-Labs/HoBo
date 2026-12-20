@@ -128,7 +128,13 @@ const detail = summary.extend({
 		})
 		.optional(),
 	bindings: z
-		.array(z.object({ key: label, freightId: id, evidenceRefs: z.array(id) }))
+		.array(
+			z.object({
+				key: label,
+				freightId: id.or(z.literal("")),
+				evidenceRefs: z.array(id),
+			}),
+		)
 		.optional(),
 	trails: z.array(z.custom<ReleaseTrail>(isReleaseTrail)).max(200).optional(),
 	timeline: z
@@ -313,7 +319,19 @@ function readResult(
 			releaseId(parsed.value) !== value.releaseId
 		)
 			return failure("UNAVAILABLE", json);
-	}
+		const { members } = parsed.value;
+		if (
+			value.bindings &&
+			(value.bindings.length !== members.length ||
+				value.bindings.some(
+					({ key, freightId }, i) =>
+						key !== members[i]?.key ||
+						(freightId === "") !== (members[i]?.subject.case === "revision"),
+				))
+		)
+			return failure("UNAVAILABLE", json);
+	} else if (value.bindings?.some(({ freightId }) => !freightId))
+		return failure("UNAVAILABLE", json);
 	const [, , , group, requested] = path.split("/");
 	if (
 		group === "plans"

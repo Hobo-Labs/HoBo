@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
@@ -30,6 +31,7 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - Repository-wide data-model catalogs stay forbidden; CUE-backed data models
   live beside the package/project that owns the type.
 - No tracked file depends on or runs the tsx runner.
+- No manifest lists one dependency twice in a section.
 - No tracked file downloads a file and then executes, extracts or installs it
   without checking a pinned sha256 digest.`);
 		process.exit(0);
@@ -65,10 +67,14 @@ function run(command: string, args: string[]): string {
 
 function refAvailable(ref: string): boolean {
 	return (
-		spawnSync("git", ["rev-parse", "--verify", `${ref}^{commit}`], {
-			shell: false,
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
+			{
+				shell: false,
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 
@@ -100,10 +106,14 @@ function existsAtBase(file: string): boolean {
 		return false;
 	}
 	return (
-		spawnSync("git", ["cat-file", "-e", `${effectiveBase()}:${file}`], {
-			shell: false,
-			stdio: "ignore",
-		}).status === 0
+		spawnSync(
+			"git",
+			["cat-file", "-e", "--end-of-options", `${effectiveBase()}:${file}`],
+			{
+				shell: false,
+				stdio: "ignore",
+			},
+		).status === 0
 	);
 }
 
@@ -218,14 +228,18 @@ const OUT_OF_BAND_HOOKS = ["build", "prebuild", "pretest"] as const;
 const SELF_BUILD_TEST_HOOKS = ["pretest", "test"] as const;
 const outOfBandBuilds: string[] = [];
 const selfBuildingTests: string[] = [];
+const duplicateDependencies: string[] = [];
 for (const file of run("git", ["ls-files", "**/package.json"])
 	.split(/\r?\n/)
 	.map((line) => line.trim())
 	.filter(Boolean)
 	.filter((file) => !file.includes("node_modules") && existsSync(file))) {
 	let manifest: { scripts?: Record<string, string> };
+	const text = readFileSync(file, "utf8");
+	for (const { field, name } of duplicateManifestKeys(text))
+		duplicateDependencies.push(`${file} :: ${field} :: ${name}`);
 	try {
-		manifest = JSON.parse(readFileSync(file, "utf8")) as typeof manifest;
+		manifest = JSON.parse(text) as typeof manifest;
 	} catch {
 		continue;
 	}
@@ -253,6 +267,15 @@ if (outOfBandBuilds.length > 0) {
 		[
 			"Package scripts must not build other workspace packages; turbo's `^build` already does, and these run uncached underneath it. Delete the segment, or use `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts` if the package needs its own output before tests:",
 			...outOfBandBuilds.map((entry) => `- ${entry}`),
+		].join("\n"),
+	);
+}
+
+if (duplicateDependencies.length > 0) {
+	fail(
+		[
+			"A dependency is listed twice in one manifest section; JSON keeps only the last entry, so remove the duplicate:",
+			...duplicateDependencies.map((entry) => `- ${entry}`),
 		].join("\n"),
 	);
 }

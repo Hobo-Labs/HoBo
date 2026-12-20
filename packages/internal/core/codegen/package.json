@@ -26,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^24.13.2",

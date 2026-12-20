@@ -22,6 +22,8 @@ actor state across an engine restart, and fail if the engine or an actor action
 fails. Journal reopen tests cover persisted-state replay and in-flight commands.
 They also exercise the distributed journal against the pinned upstream engine,
 including lease contention, durable appends, replay, actor sleep and wake.
+The live component test reads the WIT package, and `vitest.config.ts` the
+repository SQLite provider setup, through `repoPath` from `@hobo/repo-root`.
 
 Register `createRivetDistributedJournalActor(verifier)` in a RivetKit registry,
 and pass its client namespace, tenant, Camp and capability issuer to
@@ -40,6 +42,8 @@ journal does not yet implement the local host's durable inbox and outbox.
 The actor rejects a clock earlier than any time it has persisted; lease expiry
 also relies on the host's clock not moving backward between observations.
 
+Its tests and live fixtures import `@hobo/runtime-core` by name, never through `../` into its files.
+
 ## Fidelity
 
 - `local-sqlite` keeps the local HoBo journal in a database opened through the
@@ -57,10 +61,33 @@ also relies on the host's clock not moving backward between observations.
   to 127.0.0.1, admin-token auth); that process boundary is not a security
   sandbox. Untrusted actor code requires a real sandbox before executing with
   credentials.
-- The live fixture reserves its engine, peer, metrics and HTTP ports, then
-  re-reserves a fresh set (up to three attempts) when a reserved port is
-  stolen between reservation and bind; any other failure fails the test with
-  the captured engine log.
+- Every live fixture starts its engine through
+  `test/fixtures/isolated-rivet-engine.mts`. It picks the engine, peer,
+  metrics and HTTP ports at random below the kernel's ephemeral range, so no
+  `listen(0)` call or outbound connection on the host is handed them, and
+  gives each engine its own admin token. A fixture uses its engine only after
+  that engine answers an authenticated request. An engine that exits during
+  startup, or a guard port that answers with another engine's token, is a port
+  collision: the helper starts again with fresh ports (up to three attempts).
+  Any other failure fails the test with the captured engine log. Without the
+  token check, an engine whose guard port is taken keeps retrying the bind
+  while the fixture's registry joins the other engine, and later fails with
+  `pool.not_found` when the other engine stops.
+- Live engine tests run in the vitest `live` project, which takes every
+  `test/**/*live*.test.ts` file. It starts after the `unit` project finishes,
+  runs one test at a time per worker, and runs at most one worker per CPU
+  (lowered by `HOBO_TEST_MAX_WORKERS`). So the package never runs more live
+  engines than the host has CPUs, and a fixture's time budget is spent on its
+  own engine, not on waiting for others. Each engine test has its own file so
+  the workers share them evenly. Start a live fixture through
+  `runLiveFixture` or `expectRivetEngineFixturePasses` in
+  `test/support/live-fixture.ts`. They refuse to start outside the `live`
+  project, so an engine test in a file named outside that pattern fails
+  instead of running unbounded.
+- A live fixture exits as soon as it reports success. RivetKit 3.1.3 releases
+  its native callbacks only when V8 collects the registry, so a finished
+  fixture otherwise stays alive until the next idle garbage collection, which
+  takes 8 seconds alone and over 50 seconds on a loaded host.
 - The Rivet 3.1.3 engine CLI ships platform packages for darwin (arm64, x64)
   and linux (arm64, x64 — static musl binaries that also run on glibc hosts);
   Rivet 2's win32 package has no 3.1.3 successor. `loadRivetkit()` and the
@@ -251,6 +278,17 @@ dispatch because it lacks the required process/fault controls or configurable
 profile. Its in-memory stores and test credentials do not prove deployment
 isolation, process recovery or a host fence.
 
+Other packages import that fixture from `@hobo/runtime-rivet/testing`, which
+exports `createSqliteBusConformanceHost`,
+`createSqliteBusConformanceHostWithStorage`, `signFixtureClaim` and the
+`RivetMessagingConformanceHost` type from
+`src/testing/durable-topic-bus-conformance.ts`. It opens its stores with
+`openSqlite` from `@hobo/core/sqlite`, so the caller installs a SQLite provider
+first, as the root `test/setup/install-sqlite-provider.ts` does for Vitest and
+the child-process worker does before it opens its stores.
+`test/fixtures/durable-topic-bus-conformance.ts` re-exports the entry for
+consumers that still import the fixture by path.
+
 A separate fixture hosts the same actor and client in a child process, checks
 that the process exits on termination, and reopens the same SQLite files. It
 also drops selected replies only after a committed response. The generic test
@@ -362,3 +400,8 @@ The client uses the runtime topic codec for bounded fields and deliveries. Rivet
 ## Durable topic actor HTTP contract
 
 `contracts/durable-topic-actor-http.pact.json` is a hand-authored pact between `HoboRivetDurableTopicClient` and the HoBo-authored durable topic actor. The client reaches the actor through RivetKit's low-level `handle.fetch`, which the actor serves from `onRequest` ([request handler](https://www.rivet.dev/docs/actors/request-handler)), so the routes and bodies come from the actor's own handlers in this package. No provider has verified this pact. `test/durable-topic-actor-http.provider.test.ts` replays each interaction against the in-repo actor over in-memory SQLite, and `test/durable-topic-client.test.ts` drives the client through `pactBackedTransport`, asserting no unmatched requests and no fidelity violations, with a negative control for an unrecorded proof header.
+
+Its tests import other packages through their exports
+(`@hobo/runtime-core/durable-messaging-host`), never through `../` paths.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

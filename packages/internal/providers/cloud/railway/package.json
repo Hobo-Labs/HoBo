@@ -29,6 +29,9 @@
 	},
 	"description": "HoBo Railway CloudProvider — equivalence + temporary/agent Environment Station contract.",
 	"devDependencies": {
-		"@hobo/repo-root": "workspace:*"
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	}
 }

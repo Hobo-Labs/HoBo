@@ -17,6 +17,7 @@ test files as fixture inputs.
 - `test/gateway.test.ts`, `test/orchestrator.test.ts`, `test/recovery.test.ts` and `test/pending-operations.test.ts` cover deploy commands, orchestration, crash resume, compensation and uncertain provider effects.
 - `test/desired-state.test.ts`, `test/deployment-transition.test.ts`, `test/operation-generation.test.ts`, `test/hosting-transition.test.ts` and `test/hosting-budget-gateway.test.ts` cover desired state, deployment modes and budgeted hosting transitions.
 - `test/credential-audit.test.ts` and `test/topology-view.test.ts` cover the credential audit and topology projections.
+- The suites read the control-plane fixtures, pacts and `cloud.cue` through `repoPath` from [`@hobo/repo-root`](../repo-root), and `test/planner.test.ts` vets `#MatchDecided` (encoded with `MatchDecidedSchema` from the `@hobo/control-plane` export) with its `cueBinary()` (the pinned cue v0.18.0; the test fails when that cue is missing).
 - `data-models/routing_failover.proto` and `data-models/routing_failover.cue` model the routing failover scenario: the unavailable providers and the chosen provider ID.
 
 ## Scripts

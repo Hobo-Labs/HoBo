@@ -13,7 +13,15 @@ export {
 export { backoffDelayMs, jitterFraction } from "./backoff.js";
 export * from "./drivers/index.js";
 export { SOURCE_CREDENTIAL_SCOPE } from "./http.js";
-export { field, list, parseJson, text } from "./json.js";
+export {
+	encode,
+	field,
+	isRecord,
+	isText,
+	list,
+	parseJson,
+	text,
+} from "./json.js";
 export {
 	MAX_DISCOVERY_LIMIT,
 	MAX_SUBSCRIPTIONS,

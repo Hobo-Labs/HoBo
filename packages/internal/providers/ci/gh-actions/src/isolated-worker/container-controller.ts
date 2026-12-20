@@ -12,6 +12,7 @@ import {
 	route,
 } from "@hobo/ci-core";
 import { ciQueueDeadlineOpen } from "@hobo/ci-core/store";
+import { accessEnded } from "@hobo/core/revocation";
 import { z } from "zod";
 import { runnerDownloadFor } from "../bootstrap.js";
 import { INTERNAL_EVENTS, PULL_REQUEST_EVENTS } from "../fleet-work/origin.js";
@@ -391,6 +392,7 @@ export function createIsolatedContainerController(options: {
 			| "hobo_ci_jit_settle_deferred_active_custody"
 			| "hobo_ci_jit_idle_listener_release"
 			| "hobo_ci_jit_runner_deregistered"
+			| "hobo_ci_jit_runner_deregister_unconfirmed"
 			| "hobo_ci_jit_runner_ghost_released"
 			| "hobo_ci_work_dir_retired"
 			| "hobo_ci_work_dir_removed"
@@ -455,14 +457,23 @@ export function createIsolatedContainerController(options: {
 			lease.repository,
 			lease.runnerId,
 		);
-		options.log?.("hobo_ci_jit_runner_deregistered", {
+		const fields = {
 			leaseId: lease.id,
 			jobId: lease.jobId,
 			runnerId: lease.runnerId,
 			runnerName: lease.runnerName,
 			reason,
-			outcome,
-		});
+		};
+		if (accessEnded(outcome))
+			options.log?.("hobo_ci_jit_runner_deregistered", {
+				...fields,
+				outcome: outcome.kind,
+			});
+		else
+			options.log?.("hobo_ci_jit_runner_deregister_unconfirmed", {
+				...fields,
+				unconfirmed: outcome.reason,
+			});
 	};
 
 	const detectOrphanJob = async (lease: Lease) => {
