@@ -197,3 +197,7 @@ with no unmatched call and no fidelity violation. A recorded `PUT` of the server
 the world to the relabelled read, and the two responses the documented API never sends (a list
 holding `null` and a pinned read answering another id) replace only the body of a call that
 first matched the pact.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.
