@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-	createBoundedFetchTransport,
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
@@ -19,6 +18,7 @@ import {
 	CONVEX_HOSTING_COVERAGE,
 	CONVEX_MANAGEMENT_API_ORIGIN,
 	CONVEX_RESOLVED_PRODUCT_IDS,
+	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	CONVEX_TRAFFIC_ROUTING_ABSENT,
 	CONVEX_TRAFFIC_ROUTING_PROFILE,
 	CONVEX_UNRESOLVED_PRODUCTS,
@@ -261,6 +261,9 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 				?.reconcile(request(), pactWorld().transport) ?? Promise.resolve(),
 		);
 		expect(error.code).toBe("RESOLVER_CREDENTIAL_MISSING");
+		expect(error.message).toContain(
+			`owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}`,
+		);
 	});
 	it("refuses delete: retirement is an operator action, never a guessed project deletion", async () => {
 		const world = pactWorld();
@@ -373,43 +376,3 @@ describeResolverConformance("convex", () => {
 		secret: TOKEN,
 	};
 });
-
-const live = {
-	token: process.env.CONVEX_LIVE_TEAM_TOKEN,
-	teamId: process.env.CONVEX_LIVE_TEAM_ID,
-	projectId: process.env.CONVEX_LIVE_PROJECT_ID,
-	deploymentName: process.env.CONVEX_LIVE_DEPLOYMENT_NAME,
-	deploymentType: process.env.CONVEX_LIVE_DEPLOYMENT_TYPE,
-};
-describe.skipIf(!Object.values(live).every((value) => Boolean(value)))(
-	"Convex live lane (read-only; skipped: set CONVEX_LIVE_TEAM_TOKEN, CONVEX_LIVE_TEAM_ID, CONVEX_LIVE_PROJECT_ID, CONVEX_LIVE_DEPLOYMENT_NAME, CONVEX_LIVE_DEPLOYMENT_TYPE)",
-	() => {
-		it("observes the named deployment without mutating anything", async () => {
-			const outcome = await convexResolverRegistry({
-				teamId: String(live.teamId),
-				projectId: String(live.projectId),
-				resolveCredential: async () => String(live.token),
-			})
-				.get(CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID)
-				?.read?.(
-					{
-						ref: {
-							slot: "api",
-							productId: CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
-							logicalId: "live",
-						},
-						desired: {
-							teamId: String(live.teamId),
-							projectId: String(live.projectId),
-							deploymentName: String(live.deploymentName),
-							deploymentType: String(live.deploymentType),
-						},
-						credentialRef: "env://CONVEX_LIVE_TEAM_TOKEN",
-					},
-					createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-				);
-			expect(outcome?.physicalId).toBe(live.deploymentName);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);

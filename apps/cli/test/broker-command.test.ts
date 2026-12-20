@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgv } from "@hobo/commands";
 import type { BrokerCatalog } from "@hobo/economics-broker";
 import { initStation } from "@hobo/stations";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -55,11 +56,11 @@ function stationFlags(hoboHome: string) {
 		name: "local",
 		tenant: "t1",
 	});
-	return { home: hoboHome, station: stationId };
+	return { home: hoboHome, subcommandOptions: { station: stationId } };
 }
 
 function runContext(
-	flags: Record<string, string>,
+	flags: Record<string, string | boolean>,
 	args: string[] = ["resolve"],
 ) {
 	// SAFETY: assertion required at this I/O or test boundary.
@@ -102,6 +103,48 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		const receipt = (result.data as { receipt: { placements: unknown[] } })
 			.receipt;
 		expect(receipt.placements).toHaveLength(1);
+	});
+
+	it("resolves at the Station --station names", async () => {
+		const home = await mkdtemp(join(tmpdir(), "hobo-broker-two-stations-"));
+		initStation({ hoboHome: home, name: "first", tenant: "t1" });
+		initStation({ hoboHome: home, name: "second", tenant: "t1" });
+		const requestPath = join(home, "request.json");
+		await writeFile(
+			requestPath,
+			JSON.stringify({
+				schemaVersion: "hobo.broker/v1",
+				requestId: "req-cli-station",
+				scope: { bindleId: "bindle:site" },
+				requirements: [{ resourceId: "api", port: "hobo:http-service" }],
+				spendEstimateUsd: 5,
+			}),
+		);
+		const parsed = parseArgv([
+			"broker",
+			"resolve",
+			"--policies",
+			policiesPath,
+			"--request",
+			requestPath,
+			"--station",
+			"station:second",
+			"--home",
+			home,
+		]);
+		const result = await createBrokerCommand({
+			catalog,
+			trustCallerEstimates: true,
+		}).run({
+			args: parsed.args,
+			flags: parsed.flags,
+			context: { cwd: home },
+			emitProgress: () => {},
+		} as never);
+		expect(result.ok).toBe(true);
+		expect(JSON.stringify(result.data)).toContain(
+			'"stationId":"station:second"',
+		);
 	});
 
 	it("surfaces cataloged rejections with remediations and ok=false", async () => {

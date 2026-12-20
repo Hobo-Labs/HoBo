@@ -114,7 +114,7 @@ describe("Claude Desktop extensions", () => {
 		expect(hobo.user_config.store_password?.sensitive).toBe(true);
 		expect(hobo.user_config.credentials?.default).toBe("");
 		expect(hobo.server.mcp_config.env).toEqual({
-			HOBO_CREDENTIALS: "${user_config.credentials}",
+			HOBO_MCP_HANDSHAKE: "${user_config.credentials}",
 			OPENSESAME_STORE_PASSWORD: "${user_config.store_password}",
 		});
 	});

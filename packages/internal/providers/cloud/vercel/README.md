@@ -438,7 +438,7 @@ setting is a deployment that does not match what was asked for.
   `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
   `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
   API cannot produce: a lost deployment response, an incomplete deployment
-  inventory, a malformed project link, a Global Config without an owner, a
+  inventory, a malformed project link (served after the project read matched), a Global Config without an owner, a
   stalled body, and the GitHub contents reads, which are not Vercel's API. No
   provider has verified this pact.
 - `contracts/provider-vercel-project-transfer-api.pact.json` — the consumer
