@@ -1847,6 +1847,24 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
+the complete `previewUri` from `announce` privately. Treat the link like
+the one-time code. The preview displays the code and opens a standalone
+tab with it filled in. Both pages remove their fragment from browser
+history. Only the introduction can appear inside ChatGPT. The owner must
+still select **Pair browser** and review the requested operation.
+Do not log, publish or forward these links.
+
+On a private desktop running the owner process, set `localDesktop: true`
+and use exactly `http://127.0.0.1:<port>` with the same unprivileged port.
+This mode binds exclusively to IPv4 loopback. Keep the browser on the same
+machine. Never forward or publish this listener. Both pages refuse framing.
+With both options and an `invite` callback, opening the private desktop
+invitation starts no timer until the owner selects **Start pairing**.
+The same tab then receives the prefilled code. Keep the invitation private
+and disable HTTP header logging.
+The browser treats loopback as a secure context for Web Crypto.
+
 For a standalone browser, pass an optional `invite(url)` callback to
 `runOwnerDevice`. Deliver that private link to the owner outside an iframe.
 Opening it does not issue a code. The first same-origin **Start pairing**

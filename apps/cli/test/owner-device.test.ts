@@ -138,6 +138,73 @@ it.each([
 	expect(announce).not.toHaveBeenCalled();
 });
 
+it.each([
+	"http://127.0.0.1:4142",
+	"http://0.0.0.0:4141",
+	"http://localhost:4141",
+	"http://127.0.0.1:4141/other",
+	"https://example.test",
+])("refuses mismatched local desktop origin %s", async (origin) => {
+	const announce = vi.fn();
+	await expect(
+		withOwnerDevice(
+			{ origin, port: 4141, scope: "test", localDesktop: true, announce },
+			vi.fn(),
+		),
+	).rejects.toThrow();
+	expect(announce).not.toHaveBeenCalled();
+});
+it("restricts desktop pairing to the explicit loopback host", async () => {
+	const listener = createServer().listen(0, "127.0.0.1");
+	await once(listener, "listening");
+	const address = listener.address();
+	listener.close();
+	await once(listener, "close");
+	if (!address || isJsonString(address)) throw Error();
+	const port = address.port;
+	const origin = `http://127.0.0.1:${port}`;
+	const abort = new AbortController();
+	const ready = Promise.withResolvers<string>();
+	const task = withOwnerDevice(
+		{
+			origin,
+			port,
+			scope: "test",
+			chatgptPreview: true,
+			localDesktop: true,
+			signal: abort.signal,
+			invite: ready.resolve,
+			announce: vi.fn(),
+		},
+		vi.fn(),
+	);
+	try {
+		const url = await ready.promise;
+		const intro = await fetch(url);
+		expect(await intro.text()).toContain("fill in your one-time code");
+		const start = await fetch(url, {
+			method: "POST",
+			headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+			redirect: "manual",
+		});
+		expect(start.status).toBe(303);
+		const location = start.headers.get("location");
+		if (!location) throw Error();
+		expect(new URL(location).hash).toMatch(/^#[A-F0-9]{10}$/);
+		const response = await fetch(location);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("x-frame-options")).toBe("DENY");
+		await response.text();
+		const landing = await fetch(origin);
+		expect(landing.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
+		await landing.text();
+	} finally {
+		abort.abort();
+		await expect(task).rejects.toThrow("authorization ended");
+	}
+});
 it.skipIf(!supportsOwnerGuard())(
 	"resumes only the selected family and closes on refusal before invoking a second operation",
 	async () => {
@@ -311,7 +378,11 @@ it.skipIf(!supportsOwnerGuard())(
 	},
 );
 
-it("starts the countdown only on a single same-origin invitation submission", async () => {
+it.each([true, false])(
+	"starts on a single same-origin invitation with chatgptPreview=%s",
+	checkInvitation,
+);
+async function checkInvitation(chatgptPreview: boolean) {
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
 	const address = listener.address();
@@ -331,6 +402,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 			port,
 			scope: "test",
 			invite: invite.resolve,
+			chatgptPreview,
 			announce,
 			signal: abort.signal,
 		},
@@ -339,6 +411,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 	const get = (path: string, source?: string) =>
 		new Promise<{
 			status: number | undefined;
+			headers: import("node:http").IncomingHttpHeaders;
 			body: string;
 			location: string | undefined;
 		}>((resolve, reject) => {
@@ -365,6 +438,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 					res.on("end", () =>
 						resolve({
 							status: res.statusCode,
+							headers: res.headers,
 							body,
 							location: res.headers.location,
 						}),
@@ -388,12 +462,37 @@ it("starts the countdown only on a single same-origin invitation submission", as
 		const page = await get(new URL(notice.verificationUri).pathname);
 		expect(page.body).toContain("Code expires in");
 		expect(page.body).not.toContain(notice.userCode);
+		expect(page.headers["x-frame-options"]).toBe("DENY");
+		const preview = await get("/");
+		if (chatgptPreview) {
+			expect(notice.previewUri).toBe(
+				origin +
+					"/#" +
+					new URL(notice.verificationUri).pathname.slice(1) +
+					"." +
+					notice.userCode,
+			);
+			expect(preview.status).toBe(200);
+			expect(preview.body).not.toContain(notice.userCode);
+			expect(preview.body).not.toContain(
+				new URL(notice.verificationUri).pathname.slice(1),
+			);
+			expect(preview.body).toContain("Open in browser");
+			expect(preview.headers["content-security-policy"]).toContain(
+				"frame-ancestors https://chatgpt.com",
+			);
+			expect(preview.headers["cache-control"]).toBe("no-store");
+			expect((await get("/?code=invalid")).status).toBe(403);
+		} else {
+			expect(preview.status).toBe(403);
+			expect(notice.previewUri).toBeUndefined();
+		}
 		expect(run).not.toHaveBeenCalled();
 	} finally {
 		abort.abort();
 		await expect(task).rejects.toThrow("authorization ended");
 	}
-});
+}
 it("preserves the public store refusal through shutdown", () => {
 	const d = createOwnerDevice("test");
 	const c = client(d);
