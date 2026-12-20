@@ -55,9 +55,9 @@ const laneFile = (name: string): string =>
 		"utf8",
 	);
 const pullRequestSecretScan = laneFile("secret-scan.sh");
-const laneBuckets =
-	readFileSync(".github/workflows/lane-bucket.yml", "utf8")
-		.split("\n  lane:\n")[1]
+const validateJob =
+	readFileSync(".github/workflows/hobo-ci.yml", "utf8")
+		.split("\n  validate:\n")[1]
 		?.split(/\n {2}[a-z0-9_-]+:\n/u)[0] ?? "";
 
 describe("planMainBetterleaksScan", () => {
@@ -615,7 +615,7 @@ describe("pull request secret scan wiring", () => {
 	it("prefetches the PR range before betterleaks so a reused partial clone cannot scan zero bytes", () => {
 		assert.match(
 			pullRequestSecretScan,
-			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_STACK_BASE:-\$\{PR_BASE_SHA:-\$\{MERGE_GROUP_BASE_SHA:\?missing scan base\}\}\}\.\.\$\(git rev-parse HEAD\)"/u,
+			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_BASE_SHA:-\$\{MERGE_GROUP_BASE_SHA:\?missing scan base\}\}\.\.\$\(git rev-parse HEAD\)"/u,
 		);
 		assert.equal(pullRequestSecretScan.includes("betterleaks git"), false);
 		assert.ok(
@@ -623,7 +623,7 @@ describe("pull request secret scan wiring", () => {
 				pullRequestSecretScan.indexOf("betterleaks-main-scan.mts"),
 		);
 		assert.match(
-			laneBuckets,
+			validateJob,
 			/^ {6}PR_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/mu,
 		);
 		const lane = JSON.parse(laneFile("secret-scan.json"));

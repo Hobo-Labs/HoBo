@@ -182,16 +182,15 @@ export function createInfisicalCaptureConnector(options: {
 
 	async function end(): Promise<"ended" | "none"> {
 		const held = session;
-		session = undefined;
 		if (held === undefined) return "none";
 		try {
-			// One token serves both clients; revoking either ends it.
 			await held.runtime.revoke();
 		} catch (error) {
 			throw new SecretStoreConnectorError(
 				error instanceof InfisicalError ? error.code : "unavailable",
 			);
 		}
+		if (session === held) session = undefined;
 		return "ended";
 	}
 
