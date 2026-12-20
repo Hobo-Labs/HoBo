@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * No-silent-widening.
  *
@@ -47,9 +48,9 @@ export function sortWidenings(
 ): readonly WideningNotice[] {
 	return [...notices].sort(
 		(a, b) =>
-			a.kind.localeCompare(b.kind) ||
-			(a.placementId ?? "").localeCompare(b.placementId ?? "") ||
-			a.detail.localeCompare(b.detail),
+			compareCodeUnits(a.kind, b.kind) ||
+			compareCodeUnits(a.placementId ?? "", b.placementId ?? "") ||
+			compareCodeUnits(a.detail, b.detail),
 	);
 }
 

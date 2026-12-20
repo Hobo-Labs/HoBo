@@ -1,4 +1,4 @@
-import type { OwnerStore } from "@hobo/ci";
+import type { OwnerStore, StoreSignOut } from "@hobo/ci";
 import {
 	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 	hostingerResolverRegistry,
@@ -20,6 +20,7 @@ import {
 	createOwnerStoreSessions,
 	OwnerCredentialUnavailable,
 	type OwnerSignIn,
+	OwnerStoreSignOutUnconfirmed,
 	ownerChannelSignIn,
 	withRelaySession,
 } from "../src/owner-store-session.js";
@@ -33,6 +34,7 @@ function ownerStoreFor(input: {
 	readonly chosen: boolean;
 	readonly id?: OwnerStore["id"];
 	readonly port?: SecretsPort;
+	readonly signOut?: () => Promise<StoreSignOut>;
 }): OwnerStore {
 	const id = input.id ?? "infisical";
 	return {
@@ -48,6 +50,9 @@ function ownerStoreFor(input: {
 						port: input.port,
 						reference: (name) =>
 							`infisical://${PRIVATE_PROJECT}/prod/hobo-cd/${name}`,
+						...(input.signOut === undefined
+							? undefined
+							: { signOut: input.signOut }),
 					},
 		infisicalFolder: undefined,
 		unopened: undefined,
@@ -318,6 +323,35 @@ describe("owner store session", () => {
 		expect(await pending).toMatchObject({ code: "HOBO_OWNER_SESSION_CHANGED" });
 		expect(sessions.status(CWD)).toEqual({ established: false });
 		await sessions.close();
+	});
+
+	it("revokes a dropped session's store token and reports one Infisical has not confirmed at close", async () => {
+		const answers: StoreSignOut[] = [
+			{ signedOut: false, code: "forbidden" },
+			{ signedOut: false, code: "forbidden" },
+		];
+		let signOuts = 0;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(
+				ownerStoreFor({
+					chosen: true,
+					port: await storeHolding({}),
+					async signOut() {
+						signOuts++;
+						return answers.shift() ?? { signedOut: true };
+					},
+				}),
+			),
+		});
+		await sessions.establish(CWD, "ci");
+		sessions.invalidate?.(CWD, "ci");
+		await expect(sessions.close()).rejects.toEqual(
+			new OwnerStoreSignOutUnconfirmed(["forbidden"]),
+		);
+		await sessions.close();
+		expect(signOuts).toBe(3);
+		await sessions.close();
+		expect(signOuts).toBe(3);
 	});
 
 	it("does not return a credential after its family session is invalidated", async () => {

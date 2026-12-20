@@ -136,6 +136,9 @@ provider state — provider state is always re-read (`read`), never cached.
 | `component.guest-rejected` | The provider refused the desired state. | Fix the desired state named in the message. |
 | `component.output-unparseable` / `component.trap` | The component broke the WIT contract or threw. | Run the conformance kit locally; fix the guest. |
 
+A call times out once the clock passes its deadline instant. Manifest lists
+and reconcile output sort by UTF-16 code units through `compareCodeUnits`.
+
 Folder READMEs: [`src/`](src/README.md), [`src/guest/`](src/guest/README.md),
 [`src/build/`](src/build/README.md), [`src/conformance/`](src/conformance/README.md),
 [`src/components/`](src/components/README.md).
