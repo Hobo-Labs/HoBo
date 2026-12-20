@@ -1,0 +1,546 @@
+{
+	"consumer": {
+		"name": "HoboIdentityAuthMd"
+	},
+	"provider": {
+		"name": "AuthMdService"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": "auth.md agentic registration: discovery, anonymous registration, claim ceremony, assertion exchange, revocation",
+		"spec": "contracts/spec/AUTH.md pinned in contracts/spec/pin.json",
+		"note": "Hand-authored from the published auth.md spec; no provider has verified it. Every assertion, claim token, user code and access token is a fixture value."
+	},
+	"interactions": [
+		{
+			"description": "publishes protected resource metadata naming its authorization server",
+			"providerStates": [
+				{
+					"name": "the service accepts anonymous registration"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/oauth-protected-resource",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"resource": "https://api.example.test/",
+					"resource_name": "Example Service",
+					"authorization_servers": [
+						"https://auth.example.test/"
+					],
+					"scopes_supported": [
+						"repo:read",
+						"issues:write"
+					],
+					"bearer_methods_supported": [
+						"header"
+					]
+				}
+			}
+		},
+		{
+			"description": "publishes authorization server metadata with its agent_auth block",
+			"providerStates": [
+				{
+					"name": "the service accepts anonymous registration"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/oauth-authorization-server",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"resource": "https://api.example.test/",
+					"authorization_servers": [
+						"https://auth.example.test/"
+					],
+					"scopes_supported": [
+						"repo:read",
+						"issues:write"
+					],
+					"bearer_methods_supported": [
+						"header"
+					],
+					"issuer": "https://auth.example.test",
+					"token_endpoint": "https://auth.example.test/oauth2/token",
+					"revocation_endpoint": "https://auth.example.test/oauth2/revoke",
+					"grant_types_supported": [
+						"urn:ietf:params:oauth:grant-type:jwt-bearer",
+						"urn:workos:agent-auth:grant-type:claim"
+					],
+					"agent_auth": {
+						"skill": "https://api.example.test/auth.md",
+						"identity_endpoint": "https://auth.example.test/agent/identity",
+						"claim_endpoint": "https://auth.example.test/agent/identity/claim",
+						"events_endpoint": "https://auth.example.test/agent/event/notify",
+						"identity_types_supported": [
+							"anonymous",
+							"identity_assertion",
+							"service_auth"
+						],
+						"identity_assertion": {
+							"assertion_types_supported": [
+								"urn:ietf:params:oauth:token-type:id-jag"
+							]
+						},
+						"events_supported": [
+							"https://schemas.workos.com/events/agent/auth/identity/assertion/revoked"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "publishes protected resource metadata for a service without anonymous identities",
+			"providerStates": [
+				{
+					"name": "the service offers no anonymous identities"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/oauth-protected-resource",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"resource": "https://api.example.test/",
+					"resource_name": "Example Service",
+					"authorization_servers": [
+						"https://auth.example.test/"
+					],
+					"scopes_supported": [
+						"repo:read",
+						"issues:write"
+					],
+					"bearer_methods_supported": [
+						"header"
+					]
+				}
+			}
+		},
+		{
+			"description": "publishes authorization server metadata whose agent_auth block offers no anonymous identities",
+			"providerStates": [
+				{
+					"name": "the service offers no anonymous identities"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/oauth-authorization-server",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"resource": "https://api.example.test/",
+					"authorization_servers": [
+						"https://auth.example.test/"
+					],
+					"scopes_supported": [
+						"repo:read",
+						"issues:write"
+					],
+					"bearer_methods_supported": [
+						"header"
+					],
+					"issuer": "https://auth.example.test",
+					"token_endpoint": "https://auth.example.test/oauth2/token",
+					"revocation_endpoint": "https://auth.example.test/oauth2/revoke",
+					"grant_types_supported": [
+						"urn:ietf:params:oauth:grant-type:jwt-bearer",
+						"urn:workos:agent-auth:grant-type:claim"
+					],
+					"agent_auth": {
+						"skill": "https://api.example.test/auth.md",
+						"identity_endpoint": "https://auth.example.test/agent/identity",
+						"claim_endpoint": "https://auth.example.test/agent/identity/claim",
+						"events_endpoint": "https://auth.example.test/agent/event/notify",
+						"identity_types_supported": [
+							"identity_assertion",
+							"service_auth"
+						],
+						"identity_assertion": {
+							"assertion_types_supported": [
+								"urn:ietf:params:oauth:token-type:id-jag"
+							]
+						},
+						"events_supported": [
+							"https://schemas.workos.com/events/agent/auth/identity/assertion/revoked"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "registers an anonymous agent",
+			"providerStates": [
+				{
+					"name": "the service accepts anonymous registration"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/agent/identity",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "anonymous"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"registration_id": "reg_01H8XABCDEF",
+					"registration_type": "anonymous",
+					"identity_assertion": "fixture-identity-assertion-v1-not-a-real-credential",
+					"assertion_expires": "2026-08-08T13:00:00.000Z",
+					"pre_claim_scopes": [
+						"repo:read"
+					],
+					"claim_url": "https://auth.example.test/agent/identity/claim",
+					"claim_token": "fixture-claim-token-not-a-real-credential",
+					"claim_token_expires": "2026-08-09T12:00:00.000Z",
+					"post_claim_scopes": [
+						"repo:read",
+						"issues:write"
+					]
+				}
+			}
+		},
+		{
+			"description": "refuses anonymous registration when the service opted out",
+			"providerStates": [
+				{
+					"name": "the service does not accept anonymous registration"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/agent/identity",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "anonymous"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "anonymous_not_enabled",
+					"error_description": "Anonymous registration is disabled."
+				}
+			}
+		},
+		{
+			"description": "registers a replacement agent after the previous one was revoked",
+			"providerStates": [
+				{
+					"name": "a previous anonymous registration was revoked"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/agent/identity",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "anonymous"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"registration_id": "reg_02NEWREGISTRATION",
+					"registration_type": "anonymous",
+					"identity_assertion": "fixture-replacement-identity-assertion-not-a-real-credential",
+					"assertion_expires": "2026-08-08T13:00:00.000Z",
+					"pre_claim_scopes": [
+						"repo:read"
+					],
+					"claim_url": "https://auth.example.test/agent/identity/claim",
+					"claim_token": "fixture-replacement-claim-token-not-a-real-credential",
+					"claim_token_expires": "2026-08-09T12:00:00.000Z",
+					"post_claim_scopes": [
+						"repo:read",
+						"issues:write"
+					]
+				}
+			}
+		},
+		{
+			"description": "starts a claim ceremony bound to the human's email",
+			"providerStates": [
+				{
+					"name": "an anonymous registration awaits its claim"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/agent/identity/claim",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"claim_token": "fixture-claim-token-not-a-real-credential",
+					"email": "owner@example.test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"registration_id": "reg_01H8XABCDEF",
+					"claim_attempt_id": "cla_01H8XABCDEF",
+					"status": "initiated",
+					"expires_at": "2026-08-08T12:10:00.000Z",
+					"claim_attempt": {
+						"user_code": "123456",
+						"expires_in": 600,
+						"interval": 5,
+						"verification_uri": "https://auth.example.test/login?return_to=%2Fclaim%3Fclaim_attempt_token%3Dfixture"
+					}
+				}
+			}
+		},
+		{
+			"description": "reports a claim ceremony the human has not finished",
+			"providerStates": [
+				{
+					"name": "the claim ceremony is pending"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aworkos%3Aagent-auth%3Agrant-type%3Aclaim&claim_token=fixture-claim-token-not-a-real-credential"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "authorization_pending",
+					"error_description": "The user has not yet completed the ceremony."
+				}
+			}
+		},
+		{
+			"description": "completes a claim ceremony with a post-claim token and identity assertion",
+			"providerStates": [
+				{
+					"name": "the human completed the claim ceremony"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aworkos%3Aagent-auth%3Agrant-type%3Aclaim&claim_token=fixture-claim-token-not-a-real-credential"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "fixture-access-token-not-a-real-credential",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"scope": "repo:read issues:write",
+					"identity_assertion": "fixture-identity-assertion-v2-not-a-real-credential",
+					"assertion_expires": "2026-08-08T14:00:00.000Z"
+				}
+			}
+		},
+		{
+			"description": "reports a closed claim window",
+			"providerStates": [
+				{
+					"name": "the claim window has closed"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aworkos%3Aagent-auth%3Agrant-type%3Aclaim&claim_token=fixture-expired-claim-token-not-a-real-credential"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "expired_token",
+					"error_description": "The claim ceremony window has closed."
+				}
+			}
+		},
+		{
+			"description": "exchanges an identity assertion for an access token",
+			"providerStates": [
+				{
+					"name": "an anonymous registration is active"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=fixture-identity-assertion-v1-not-a-real-credential&resource=https%3A%2F%2Fapi.example.test%2F"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "fixture-access-token-not-a-real-credential",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"scope": "repo:read"
+				}
+			}
+		},
+		{
+			"description": "exchanges the post-claim identity assertion for an access token with the claimed scopes",
+			"providerStates": [
+				{
+					"name": "a claimed registration is active"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=fixture-identity-assertion-v2-not-a-real-credential&resource=https%3A%2F%2Fapi.example.test%2F"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "fixture-post-claim-access-token-not-a-real-credential",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"scope": "repo:read issues:write"
+				}
+			}
+		},
+		{
+			"description": "refuses an expired or revoked identity assertion",
+			"providerStates": [
+				{
+					"name": "the registration was revoked"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/token",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=fixture-identity-assertion-revoked-not-a-real-credential&resource=https%3A%2F%2Fapi.example.test%2F"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": "invalid_grant",
+					"error_description": "The identity assertion was revoked."
+				}
+			}
+		},
+		{
+			"description": "revokes an access token",
+			"providerStates": [
+				{
+					"name": "an anonymous registration is active"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/oauth2/revoke",
+				"headers": {
+					"accept": "application/json",
+					"content-type": "application/x-www-form-urlencoded"
+				},
+				"body": "token=fixture-access-token-not-a-real-credential&token_type_hint=access_token"
+			},
+			"response": {
+				"status": 200
+			}
+		}
+	]
+}

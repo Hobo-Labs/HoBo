@@ -37,16 +37,24 @@ export {
 	toAgentPrincipalClaimRef,
 } from "./claim.js";
 export {
+	type AgentAuthMetadata,
 	AUTH_MD_PATH,
+	AUTHORIZATION_SERVER_METADATA_PATH,
 	type AuthMdDiscovery,
 	type AuthMdDocument,
+	type AuthorizationServerMetadata,
+	assertGrantTypeSupported,
 	authMdDocumentUrl,
+	authorizationServerMetadataUrl,
+	CLAIM_GRANT_TYPE,
 	type DiscoveryOptions,
 	discoverAuthMd,
+	JWT_BEARER_GRANT_TYPE,
 	type MetadataProseConflict,
 	PROTECTED_RESOURCE_METADATA_PATH,
 	type ProtectedResourceMetadata,
 	parseAuthMdDocument,
+	parseAuthorizationServerMetadata,
 	parseProtectedResourceMetadata,
 	protectedResourceMetadataUrl,
 	reconcileDiscovery,
@@ -80,9 +88,11 @@ export {
 	type HttpPort,
 	type HttpRequestOptions,
 	type HttpResponseView,
+	type JsonOutcome,
 	MAX_SAME_HOST_REDIRECTS,
 	requestBounded,
 	requestJson,
+	requestJsonOutcome,
 } from "./http.js";
 export {
 	createSensitive,
@@ -101,17 +111,19 @@ export {
 } from "./redaction.js";
 export {
 	type AgentRegistration,
+	type ClaimGrant,
+	type IdentityCredential,
+	identityCredential,
 	materialHandle,
 	type RegisterAnonymousAgentOptions,
 	registerAnonymousAgent,
 } from "./registration.js";
 export {
+	type AccessTokenRotation,
 	type AgentPrincipal,
 	assertManagementAccess,
-	type KeyRotation,
 	type RevokedAgentPrincipal,
 	type RotationOutcome,
-	type RotationPort,
 	type RotationReason,
 	requiresRotation,
 	reRegisterAfterRevocation,
@@ -134,9 +146,10 @@ export {
 } from "./state-machines.js";
 export {
 	type AgentAccessToken,
-	discoverAgentTokenEndpoint,
 	exchangeAgentAccessToken,
+	revokeAgentAccessToken,
 } from "./token-exchange.js";
+export { parseTokenGrant, type TokenGrant } from "./token-response.js";
 export {
 	type Audience,
 	type HttpsUrl,
