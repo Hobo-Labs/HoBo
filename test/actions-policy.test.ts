@@ -189,7 +189,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	);
 });
 
-test("every Fabric job after another states its status condition, so a skipped ancestor never skips it", async () => {
+test("every Fabric job after another states its status condition, so a skipped upstream job never skips it", async () => {
 	const jobs = asObject(
 		workflowDocument(
 			await readFile(

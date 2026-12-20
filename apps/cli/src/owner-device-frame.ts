@@ -18,6 +18,8 @@ label{font-weight:650;display:block;margin-top:1rem}
 label small{font-weight:400;display:block}
 input,select,button{border-radius:.25rem;border:2px solid var(--ink);font:inherit;background:var(--paper);color:inherit;max-width:100%}
 input:not([type=checkbox]),select{padding:.65rem .8rem;width:100%;margin-top:.4rem;display:block;font-weight:400}
+output{display:block;margin:.4rem 0;font:700 1.5rem/1.4 ui-monospace,monospace;letter-spacing:.12em}
+.hobo-actions a{display:inline-block;background:var(--ink);color:var(--paper);font-weight:700;text-decoration:none;border-radius:.25rem;padding:.75rem 1rem}
 input[name=pin]{font:600 clamp(1.15rem,5vw,1.45rem)/1.4 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
 input[type=checkbox]{width:1.2rem;height:1.2rem;accent-color:var(--ink);margin:0 .6rem 0 0;vertical-align:middle}
 .hobo-actions{margin-top:1.4rem}
@@ -47,15 +49,53 @@ export function deviceFrame(
 <h1 id="heading" tabindex="-1">${title}</h1>${content}<aside>${notice}</aside></main>`;
 }
 
-export function ownerDeviceStartView(nonce: string) {
+export function ownerDeviceStartView(nonce: string, prefill = false) {
 	return (
 		deviceFrame(
 			nonce,
 			"Connect your browser",
-			`<p>Start when you have this tab and your HoBo conversation open. You’ll have 10 minutes to enter the code sent in chat.</p>
+			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you have this tab and your HoBo conversation open. You’ll have 10 minutes to enter the code sent in chat."}</p>
 <form method="post"><div class="hobo-actions"><button>Start pairing</button></div></form>`,
 			"Pairing connects this browser only. You’ll review the deployment before signing in.",
 		) +
 		`<script nonce="${nonce}">document.querySelector('form').onsubmit=()=>{const button=document.querySelector('button');button.disabled=true;button.textContent='Starting…'}</script></html>`
+	);
+}
+
+export function ownerDevicePreview(
+	nonce: string,
+	fingerprintDigest: string,
+	expires: number,
+) {
+	return (
+		deviceFrame(
+			nonce,
+			"Open your private session",
+			`<p id="hint">Open the complete private preview link from HoBo.</p>
+<section hidden><label for="pair-code">Pairing code</label><output id="pair-code"></output><time></time>
+<div class="hobo-actions"><a target="_blank" rel="noopener noreferrer">Open in browser</a></div></section>`,
+			"Keep this link and code private. Pair only a session you requested. Review deployment and store access in the new tab.",
+		) +
+		`<script nonce="${nonce}">
+const fragment=location.hash;
+history.replaceState(null,'',location.pathname);
+const match=/^#([A-Za-z0-9_-]{87})[.]([A-F0-9]{10})$/.exec(fragment);
+if(match&&isSecureContext)crypto.subtle.digest('SHA-256',new TextEncoder().encode(match[1])).then(buffer=>{
+ const digest=Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
+ if(digest!==${JSON.stringify(fingerprintDigest)})return;
+ const panel=document.querySelector('section'),hint=document.getElementById('hint'),code=document.querySelector('output'),link=document.querySelector('a');
+ code.textContent=match[2];
+ link.href='/'+match[1]+'#'+match[2];
+ hint.textContent='Your code will be filled in. Select Pair browser in the new tab to continue.';
+ panel.hidden=false;
+ function tick(){
+  const left=Math.ceil((${expires}-Date.now())/1000);
+  if(left<=0){panel.remove();hint.textContent='Pairing expired. Request a fresh link from HoBo.';return}
+  document.querySelector('time').textContent='Expires in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  setTimeout(tick,1000)
+ }
+ tick()
+})
+</script></html>`
 	);
 }

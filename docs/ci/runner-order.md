@@ -145,8 +145,8 @@ aws-emulator:
 - A relay that `needs` another job starts its `if` with `!cancelled()` and
   checks the result of each job it needs. Without a status function GitHub
   adds `success()`, which skips the relay, and the job behind it, whenever any
-  job upstream was skipped. A skipped stack-position job once stopped every
-  split validation this way. `pnpm run actions:lint` rejects a relay with `needs`
+  job upstream was skipped. A skipped upstream job once stopped every split
+  validation this way. `pnpm run actions:lint` rejects a relay with `needs`
   whose `if` lacks the guard.
 - HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
   ask the relay for `os: linux`. A box pool may answer that request, so the

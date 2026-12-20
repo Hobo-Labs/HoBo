@@ -14,6 +14,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as deviceStore from "../src/owner-device-store.js";
 import { ownerGrant } from "../src/owner-grant.js";
 import { startOwnerService } from "../src/owner-service.js";
 import { ownerTransport } from "../src/owner-transport.js";
@@ -45,6 +46,7 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 			await writeFile(config, JSON.stringify(binding));
 		});
 		afterEach(async () => {
+			vi.restoreAllMocks();
 			vi.unstubAllEnvs();
 			await rm(root, { recursive: true, force: true });
 		});
@@ -116,7 +118,9 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 			}
 		});
 		it("keeps MCP private and reconnectable with an unconfigured reader across restarts", async () => {
+			const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
 			for (let i = 0; i < 2; i++) {
+				restore.mockClear();
 				const stop = await startOwnerService(root, config, runtime, state);
 				try {
 					const path = join(runtime, "control.sock");
@@ -132,6 +136,7 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 								`${JSON.stringify({ jsonrpc: "2.0", id: j + 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } })}\n`,
 							);
 							const [data] = await once(sock, "data");
+							expect(restore).toHaveBeenCalledTimes(j + 2);
 							expect(JSON.parse(data.toString())).toMatchObject({
 								id: j + 1,
 								result: { serverInfo: {} },
