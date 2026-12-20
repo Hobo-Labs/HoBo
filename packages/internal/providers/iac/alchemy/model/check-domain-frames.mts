@@ -137,7 +137,7 @@ for (const [name, list, item, key] of [
 	projection(
 		fleet,
 		implementation,
-		"fleet",
+		"station",
 		name,
 		[list],
 		`new Set(state.${list}.map((${item})=>${item}.${key})).size===state.${list}.length`,
@@ -146,7 +146,7 @@ for (const [name, list, item, key] of [
 projection(
 	fleet,
 	implementation,
-	"fleet",
+	"station",
 	"payerBalance",
 	["exposureMicros", "payerExposure"],
 	"state.exposureMicros===state.payerExposure.reduce((sum,entry)=>sum+entry.exposureMicros,0)",
@@ -154,7 +154,7 @@ projection(
 projection(
 	fleet,
 	implementation,
-	"fleet",
+	"station",
 	"fundedReservations",
 	["payerExposure", "reservations"],
 	`{
@@ -171,7 +171,7 @@ projection(
 projection(
 	fleet,
 	implementation,
-	"fleet",
+	"station",
 	"poolOccupancy",
 	["reservations", "pools"],
 	`{

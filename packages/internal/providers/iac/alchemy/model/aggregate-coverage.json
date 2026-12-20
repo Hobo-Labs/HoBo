@@ -949,8 +949,8 @@
 			"a duration an input holds is a whole number of milliseconds",
 			"code between two waits takes no time: a time limit never stops a computation that does not wait",
 			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed",
-			"fleetFundedReservations, fleetPayerBalance, fleetPoolOccupancy, fleetUniqueJobs, fleetUniquePayers, fleetUniquePools, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
-			"fleetFundedReservations, fleetPayerBalance, fleetUniqueJobs, fleetUniquePayers, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"stationFundedReservations, stationPayerBalance, stationPoolOccupancy, stationUniqueJobs, stationUniquePayers, stationUniquePools, stationUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"stationFundedReservations, stationPayerBalance, stationUniqueJobs, stationUniquePayers, stationUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
 			"compareCandidates is a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
 		],
 		"groups": [
@@ -961,7 +961,7 @@
 				"compared": 2,
 				"uncompared": 0,
 				"assumptions": [
-					"fleetFundedReservations, fleetPayerBalance, fleetPoolOccupancy, fleetUniqueJobs, fleetUniquePayers, fleetUniquePools, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+					"stationFundedReservations, stationPayerBalance, stationPoolOccupancy, stationUniqueJobs, stationUniquePayers, stationUniquePools, stationUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
 				]
 			},
 			{
@@ -972,7 +972,7 @@
 				"compared": 24,
 				"uncompared": 0,
 				"assumptions": [
-					"fleetFundedReservations, fleetPayerBalance, fleetUniqueJobs, fleetUniquePayers, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+					"stationFundedReservations, stationPayerBalance, stationUniqueJobs, stationUniquePayers, stationUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
 				]
 			},
 			{

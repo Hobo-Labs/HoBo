@@ -1010,6 +1010,8 @@ The frame checks pin the predicate bodies and inputs. Commands that change
 a collection must establish its rules on the updated contents. The checker
 requires every command exactly once and accounts for each group's events.
 Review `model/aggregate-coverage.json` when changing commands or rules.
+The StationFleet predicates use the `station` prefix. For example, the
+`uniqueSlots` rule delegates to `stationUniqueSlots` on the reservation list.
 A single result applies to the state schema and every rule. Mixed results
 list the schema first, then the named invariants and transitions in order.
 The checker rejects counterexamples, crashes, replay disagreements, missing

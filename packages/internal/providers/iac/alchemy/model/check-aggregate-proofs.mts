@@ -36,18 +36,22 @@ type Group = { tags: readonly string[]; opaque: readonly string[] };
 const retryChecks = ["relayDistinctDeliveries", "relayUniqueRetryJobs"];
 const orderChecks = ["relayUniqueOrders"];
 const accountingChecks = [
-	"fleetFundedReservations",
-	"fleetPayerBalance",
-	"fleetUniqueJobs",
-	"fleetUniquePayers",
-	"fleetUniqueSlots",
+	"stationFundedReservations",
+	"stationPayerBalance",
+	"stationUniqueJobs",
+	"stationUniquePayers",
+	"stationUniqueSlots",
 ];
 const groups = new Map<string, readonly Group[]>(
 	Object.entries({
 		StationFleet: [
 			{
 				tags: ["ConfigureStationBudget"],
-				opaque: [...accountingChecks, "fleetPoolOccupancy", "fleetUniquePools"],
+				opaque: [
+					...accountingChecks,
+					"stationPoolOccupancy",
+					"stationUniquePools",
+				],
 			},
 			{
 				tags: ["RegisterRunnerPool", "SetRunnerPoolHealth"],
