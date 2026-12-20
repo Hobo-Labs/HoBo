@@ -71,7 +71,9 @@ export function createSqliteJournal(
 		},
 		async tokensSince(since) {
 			const row = db
-				.prepare("SELECT SUM(tokens) AS tokens FROM agent_events WHERE at >= ?")
+				.prepare(
+					"SELECT SUM(tokens) AS tokens FROM agent_events WHERE unixepoch(at, 'subsec') >= unixepoch(?, 'subsec')",
+				)
 				.get(since);
 			return Total.parse(row).tokens ?? 0;
 		},
@@ -91,7 +93,7 @@ export function createSqliteJournal(
 		async recent(repository, type, since) {
 			return db
 				.prepare(
-					"SELECT body FROM agent_events WHERE repository = ? AND type = ? AND at >= ? ORDER BY position",
+					"SELECT body FROM agent_events WHERE repository = ? AND type = ? AND unixepoch(at, 'subsec') >= unixepoch(?, 'subsec') ORDER BY position",
 				)
 				.all(repository, type, since)
 				.map((row) => decode(Row.parse(row)));

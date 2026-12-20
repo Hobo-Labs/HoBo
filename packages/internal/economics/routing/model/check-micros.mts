@@ -95,7 +95,7 @@ console.log(
 
 const grammar =
 	parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 export function quoteNetwork(network, request) {
     const n = parseNetwork(network);
     const charges = new Map();
