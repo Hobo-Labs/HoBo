@@ -12,14 +12,6 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./decimal": {
-			"types": "./dist/decimal.d.ts",
-			"default": "./dist/decimal.js"
-		},
-		"./generated/parse": {
-			"types": "./dist/_generated/cue/data_models/parse.d.ts",
-			"default": "./dist/_generated/cue/data_models/parse.js"
-		},
 		"./model/array-shape": "./model/array-shape.mts",
 		"./model/bind": "./model/bind.mts",
 		"./model/check-decimal": "./model/check-decimal.mts",
