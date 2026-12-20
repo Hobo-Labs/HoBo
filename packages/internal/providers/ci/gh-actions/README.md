@@ -270,7 +270,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. The install runs without a terminal and passes `--config.confirmModulesPurge=false`, so a node_modules purge prompt cannot abort the update. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -2511,3 +2511,6 @@ promotion, restore the previous revision and configuration through the same
 deployment journal, revoke the pilot grant and repeat the read check. On 401
 refresh the account grant, on 403 verify account membership and read scope,
 and on 404 verify the host mounted /mcp. A timeout is inconclusive.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
