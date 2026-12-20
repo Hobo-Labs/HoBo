@@ -30,6 +30,7 @@ import path from "node:path";
 
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import { deploymentIdFor } from "@hobo/commands";
+import type { ClaimActionOpener } from "@hobo/identity-secret-store-claim";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -119,6 +120,7 @@ async function ceremony(
 		readonly env?: NodeJS.ProcessEnv;
 		/** Seed the one-time action store so `open` has something to redeem. */
 		readonly seedAction?: boolean;
+		readonly claimActionOpeners?: Readonly<Record<string, ClaimActionOpener>>;
 	} = {},
 ) {
 	const runtime = createDefaultYardRuntime();
@@ -163,6 +165,7 @@ async function ceremony(
 			...(options.verifyOwnership !== undefined && {
 				verifyOwnership: options.verifyOwnership,
 			}),
+			claimActionOpeners: options.claimActionOpeners ?? {},
 		},
 	});
 	return { result, cwd, deploymentRef };
@@ -326,6 +329,45 @@ describe("status", () => {
 });
 
 describe("open", () => {
+	const codeAt: ClaimActionOpener = async ({ nowMs }) => ({
+		verificationUri: "https://auth.example.test/claim",
+		userCode: `CODE-${nowMs}`,
+		expiresAtMs: nowMs + 600_000,
+	});
+
+	it("presents the verification URI and a fresh user code with its own expiry", async () => {
+		const { result } = await ceremony("open", ["item-db"], {
+			seedAction: true,
+			claimActionOpeners: { neon: codeAt },
+		});
+		expect(result.ok).toBe(true);
+		expect(result.data?.action).toEqual({
+			verificationUri: "https://auth.example.test/claim",
+			userCode: `CODE-${NOW}`,
+			expiresAt: NOW + 600_000,
+		});
+		expect(result.data?.actionUrl).toBeUndefined();
+	});
+
+	it("refuses a provider code that has already expired", async () => {
+		const { result } = await ceremony("open", ["item-db"], {
+			seedAction: true,
+			claimActionOpeners: {
+				neon: async ({ nowMs }) => ({
+					verificationUri: "https://auth.example.test/claim",
+					userCode: "CODE-OLD",
+					expiresAtMs: nowMs,
+				}),
+			},
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			status: "expired",
+			code: "SECRET_STORE_CLAIM_EXPIRED",
+		});
+		expect(JSON.stringify(result)).not.toContain("CODE-OLD");
+	});
+
 	it("returns the bearer action url for the operator to visit", async () => {
 		const { result } = await ceremony("open", ["item-db"], {
 			seedAction: true,

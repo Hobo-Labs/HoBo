@@ -149,7 +149,7 @@ export interface ComposedHoboCliOptions {
 	readonly ownerChannel?: OwnerChannel;
 	readonly ownerSession?: Pick<
 		OwnerStoreSessions,
-		"credentials" | "status" | "entries" | "agentVault"
+		"credentials" | "status" | "entries" | "agentVault" | "reuseCdStore"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
@@ -500,8 +500,28 @@ export function createComposedHoboCli(
 					runtime.deployment.kind === "cd" || runtime.hostingExecution
 						? cdUnavailableResult("up")
 						: undefined,
-				prepare: (input) => {
-					const cdOwner = familyOwner("cd", input.run.context.cwd);
+				prepare: async (input) => {
+					const cwd = input.run.context.cwd;
+					const shared = await ownerSession?.reuseCdStore?.(cwd);
+					if (shared && shared.status !== "established") {
+						return {
+							kind: "refused",
+							result: {
+								ok: false,
+								status: "needs-connection",
+								code:
+									shared.status === "sign-in-needed"
+										? shared.code
+										: "HOBO_CD_STORE_CHOICE",
+								message: "The connected owner store is unavailable for CD.",
+								remediation: [
+									"Check the connected store or select a separate CD store with choose_secret_store.",
+								],
+								data: { command: "cd", connection: "vercel" },
+							},
+						};
+					}
+					const cdOwner = familyOwner("cd", cwd);
 					return prepareVercelConnection(input, {
 						journalProvisioners: defaultJournalProvisioners(),
 						runCommand: machineRunner(),
