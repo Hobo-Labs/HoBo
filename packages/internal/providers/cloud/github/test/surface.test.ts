@@ -92,6 +92,7 @@ describe("protobuf wire view", () => {
 		expect(() =>
 			fromJson(GithubPagesSiteOutputsSchema, { ...outcome?.outputs, extra: 1 }),
 		).toThrow();
+		world.assertPactHonoured();
 	});
 });
 
@@ -185,10 +186,6 @@ describe("GitHub data models vet real records", () => {
 		).toThrow();
 
 		const workflow = githubWorld({ buildType: "workflow" });
-		workflow.artifacts.set(42, {
-			digest: `sha256:${"a".repeat(64)}`,
-			expired: false,
-		});
 		const deploymentRequest = request({
 			publishMode: "pages-deployment",
 			branch: undefined,
@@ -219,6 +216,8 @@ describe("GitHub data models vet real records", () => {
 				pagesLiveBuildVersion: "f".repeat(40),
 			}),
 		).toThrow();
+		world.assertPactHonoured();
+		workflow.assertPactHonoured();
 	});
 
 	it("names every refusal reason the code can raise", () => {

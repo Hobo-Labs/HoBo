@@ -175,6 +175,7 @@ export default defineConfig({
 				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
+				"anti-slop-hobo/no-unstripped-header-forward": "error",
 			},
 		},
 		{

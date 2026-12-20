@@ -185,8 +185,8 @@ Honest limits: the branch compare-and-swap has the re-read-to-`PATCH` window
 above; the live deployment is found among the newest 30 github-pages
 environment deployments, and its `sha` is assumed to be the
 `pages_build_version` it was created with (as GitHub documents for Pages
-deployment ids) — neither is provider-verified, since the pact is recorded
-from the offline world; the realizer never reconfigures the Pages source (a
+deployment ids) — neither is provider-verified, since the pact is
+hand-authored from GitHub's REST API documentation; the realizer never reconfigures the Pages source (a
 mismatch is a refusal, not a repair).
 
 ## Architecture notes
@@ -203,9 +203,10 @@ mismatch is a refusal, not a repair).
   store; GitHub is the only state this package reads, so recovery needs no
   snapshot.
 - **Contracts and data models.** `contracts/provider-github-pages.pact.json`
-  (consumer `HoBoCdReconciler`, provider `GitHubRestApi`) is verified by
-  `test/contract.test.ts` in both directions and against the offline world's
-  responses — status, GitHub's response headers and error bodies. It records
+  (consumer `HoBoCdReconciler`, provider `GitHubRestApi`) is hand-authored
+  from the GitHub REST API documentation each interaction links, not
+  provider-verified, and `test/contract.test.ts` checks it in both directions
+  — status, GitHub's response headers and error bodies. It records
   every refusal the realizer types (401 bad credentials, 404 invisible
   repository, primary and secondary rate-limit 403s, a 403 without
   `contents: write`, 404 Pages disabled, 422 non-fast-forward), and each is
@@ -214,10 +215,14 @@ mismatch is a refusal, not a repair).
 
 ## Tests
 
-`pnpm --filter @hobo/cloud-github test` runs offline against a recorded
-GitHub world (`test/support/world.ts`) that builds real git object ids
-independently of `src/`; the git ids are also pinned to known answers recorded
-from `git hash-object`/`git write-tree`. The CUE lane resolves the pinned `cue`
+`pnpm --filter @hobo/cloud-github test` runs offline. The test world
+(`test/support/world.ts`) replays `contracts/provider-github-pages.pact.json`
+through `pactBackedTransport`, so every response body comes from the pact,
+and each test ends by asserting that no request went unmatched and none broke
+the contract; the release asset tests replay
+`contracts/provider-github-releases.pact.json` the same way, as "Reading
+release assets" describes. The pact's git object ids are the ones
+`git hash-object` and `git mktree` give for the fixture files. The CUE lane resolves the pinned `cue`
 v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
 The live lane is `apps/cli/test/live-github-pages.test.ts` in `@hobo/cli`: it
 reads with an installation token of HoBo's GitHub App, minted through the
@@ -226,7 +231,6 @@ from the environment. It is read-only and skips visibly until HoBo MCP's
 `choose_secret_store` has established that session and
 `HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO` and
 `HOBO_GITHUB_PAGES_LIVE_BRANCH` name the site.
-`HOBO_PACT_RECORD=1` rewrites the pact from the recorded lifecycle.
 
 ## Runbook
 

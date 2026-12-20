@@ -67,6 +67,14 @@ The private host checks repository access even when the owner store is unavailab
 
 A personal account may register the App for an organization repository. The editor separates the registering account from the repository owner. Earlier pull requests can identify a registration whose homepage matches the relay. They never prove current access or enable deployment. The optional organization runner profile verifies the exact existing permission set and cannot request more permissions. Missing public App identifiers can be resolved from a selected registration only after signing with the saved key, verifying the webhook and checking the installation and account policy. Credentials are never reconstructed from public data.
 
+## Wake recovery
+
+A saved preview port can outlive its listener. Before launch, check the service command, checkout, dependency links, owner profile and journal from the preview sandbox. Keep the command, trusted release, private home, state and journal on persistent storage. A temporary build directory is safe only when the launcher can recreate it at the same canonical path from a verified release on every cold start. Reject a changed checkout or an unverified archive. Never copy a sign-in to another project.
+
+Run `node manual/wake.mts` from the built skill in Codex Cloud with a writable `/workspace/work`. Three isolated processes use a synthetic credential and a private fixture directory. Between processes the test removes and recreates the project directory. It checks the selected repository, owner scope, revocation and protection against repeating an unresolved deployment. It never contacts a store. Keep this check out of CI and CD.
+
+For a manual cold start, keep the production journal intact. Use an isolated release copy with no active session. Recreate disposable build files, restart through the same launcher and verify both preview routes, the controller state and a read-only recovery check. A listening port alone does not establish persistence.
+
 ## Run on an authorized private preview
 
 Only launch on a private ChatGPT preview under the owner's access controls. The host and forwarding headers must come from the configured private proxy. Never serve this listener on a public interface outside that isolation. Run with a clean checkout at the approved main revision and a stable, owner-only journal directory outside the checkout. Use an existing authorized profile. Do not start a new login.
