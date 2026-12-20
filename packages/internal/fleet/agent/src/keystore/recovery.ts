@@ -5,7 +5,8 @@ import {
 	type KeyObject,
 	randomBytes,
 } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import type { KeyStore, SignedEnvelope } from "@hobo/fleet-core";
 import { parseWorkerRecoveryPoint } from "../_generated/cue/data_models/parse.js";
 import type { WorkerRecoveryPoint } from "../_generated/cue/data_models/types.js";
