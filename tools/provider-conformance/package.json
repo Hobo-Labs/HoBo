@@ -20,6 +20,7 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/iac-pulumi": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",

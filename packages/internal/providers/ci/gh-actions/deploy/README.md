@@ -1,10 +1,17 @@
 # Deploy a HoBo CI relay partition
 
-The image runs the actual GitHub App relay as UID/GID 1000 on Node 24. It builds
-only the relay's workspace dependency closure with the committed frozen pnpm
-lockfile and filtered Turbo build, then copies production dependencies into the
-runtime image. The digest-pinned base includes `flock`; the service holds an OS
-lock beside its database for its process lifetime.
+The relay runs as `hobo ci serve` from the HoBo CLI image
+(`ghcr.io/hobo-labs/hobo/hobo-cli`), as UID/GID 1000. `hobo ci serve` opens the
+owner's secret store and hands the relay its GitHub App key and webhook secret in
+memory; the manifests mount no key or secret file and set no secret environment
+variable. The relay started any other way, such as `node dist/main.js`, refuses
+to start with an error that names `hobo ci serve`.
+
+This directory's `Dockerfile` builds the relay operations image
+(`node dist/ops.js`) for the backup and restore commands below. It builds only
+the relay's workspace dependency closure with the committed frozen pnpm lockfile
+and filtered Turbo build, then copies production dependencies into the runtime
+image.
 
 One partition has one process and one SQLite directory. Compose uses a persistent
 named volume; Kubernetes uses one replica, `Recreate`, a `ReadWriteOnce` PVC and
@@ -15,24 +22,29 @@ capacity; reconcile active leases before moving budget ownership.
 
 ## Configuration and secrets
 
-Create an account configuration using [`../examples/config.json`](../examples/config.json)
-and the [relay setup contract](../README.md). The sample offers are deliberately
-disabled. Set real repository, App and provider bindings and fresh allocation
-evidence before admitting jobs. Mount these files; do not bake credentials into
-an image or commit them:
+The relay's credentials live only in the owner's secret store. Connect GitHub
+with `hobo ci up` first: it stores the App's `HOBO_CI_GITHUB_APP_ID`,
+`HOBO_CI_GITHUB_APP_PRIVATE_KEY` and `HOBO_CI_WEBHOOK_SECRET` and the CI account
+token there. When the container starts, `hobo ci serve` opens the store through
+the owner's hand-off (see the `hobo-setup` guide) and keeps what it reads in
+memory until the relay stops. The store locator and serve state persist in the
+HoBo home volume, so a restart asks for the sign-in again but nothing else.
 
 | Setting | Container path or value |
 | --- | --- |
-| `HOBO_CI_CONFIG` | `/etc/hobo-ci/config.json` |
-| `HOBO_CI_DB` | `/var/lib/hobo-ci/relay.sqlite` |
-| `HOBO_CI_PUBLIC_URL` | Public HTTPS origin, without a path; local HTTP requires the explicit loopback-only mode below |
-| `HOBO_CI_GITHUB_APP_ID` | GitHub App identifier |
-| `HOBO_CI_GITHUB_APP_KEY_FILE` | `/run/secrets/github-app-key.pem` |
-| `HOBO_CI_WEBHOOK_SECRET_FILE` | `/run/secrets/webhook-secret` |
-| `HOBO_CI_CONTROL_TOKENS_FILE` | `/run/secrets/control-tokens.json` |
-| `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` | Optional; required when a central ingress forwards webhooks with `X-Hobo-Ingress-Forward` |
-| `HOBO_CI_TRUST_PROXY` | Set `1` when TLS terminates at a reverse proxy that sets `X-Forwarded-Proto` |
-| `HOBO_CI_HOST` / `HOBO_CI_PORT` | `0.0.0.0` / `8787` inside the container |
+| Project directory | The directory holding the relay's `.hobo/ci.json`, bound read-only at `/srv/hobo-ci` (the working directory) |
+| `--db` | `/var/lib/hobo-ci/relay.sqlite` on the data volume |
+| `--home` / `HOBO_HOME` | `/home/hobo/.hobo` on the HoBo home volume |
+| `XDG_CONFIG_HOME` | `/home/hobo/.hobo/config`, so the store locator persists with the home |
+| `--origin` | `HOBO_CI_PUBLIC_URL`, the public HTTPS origin without a path |
+| `--host` / `--port` | `0.0.0.0` / `8787` inside the container |
+
+Do not set `HOBO_CI_GITHUB_APP_ID`, a `*_FILE` variable or any secret in the
+container environment: the deployment check refuses them. Add `--trust-proxy`
+to the command when TLS terminates at a reverse proxy that sets
+`X-Forwarded-Proto`. Account policy changes go through the authenticated account
+policy API described in the [relay README](../README.md), with its current
+ETag/`If-Match` revision.
 
 Box-worker resource settings are resolved once at daemon startup. The class limits, aggregate admission
 budget, distinct-merge-group cap, job-side caps and storage-pressure settings are documented with the other
@@ -40,30 +52,19 @@ non-secret worker settings below. Jobs in an already admitted merge group share 
 merge groups remain queued without blocking push jobs, and each waiting job logs
 `hobo_ci_merge_group_cap_wait` once with its `groupKey`.
 
-`HOBO_CI_CONFIG` seeds a new empty partition. An existing database retains its
-revisioned configuration; replacing the seed file does not override it on restart.
-Use the authenticated account policy API described in the [relay README](../README.md)
-for later changes, with its current ETag/`If-Match` revision.
-
-The account-token file holds token SHA-256 digests, account IDs, permitted
-installation IDs and scopes; its plaintext bearer tokens stay with the authorized
-clients. The GitHub App private key and webhook secret remain secrets even when
-the account-token file contains only hashes. Ensure mounted files are readable by
-UID/GID 1000. On Compose hosts, file-backed secrets are bind mounts: ownership and
-mode must be set on the source files. Use mode `0400` with owner 1000, or `0440`
-with group 1000. Kubernetes projects secrets with mode `0440` and `fsGroup: 1000`.
-After rotating source files, recreate the Compose relay or restart the Kubernetes
-deployment so the process reads the new credentials. Keep the old credentials
-valid until the replacement is ready, then revoke them with their issuer.
+To rotate the App key or webhook secret, update it in the owner's secret store
+with `hobo ci` and restart the relay (recreate the Compose service or restart the
+Kubernetes deployment) so `hobo ci serve` reads the new values. Keep the old
+credentials valid until the replacement is ready, then revoke them with their
+issuer.
 
 Repository environment profiles can declare required secret names for deployment
 and execution, without embedding values. Use the `check-secrets` preflight in
 the [repository environment guide](../README.md#repository-and-organization-environments)
 with a trusted secret directory for the selected environment and phase. The
 preflight checks only the declared files; it does not provision them, configure
-these container mounts, or automatically gate deployment. Configure the actual
-relay bindings above independently, and include all credentials needed by your
-chosen backend in your declarations.
+the relay's credentials, or automatically gate deployment. Include all
+credentials needed by your chosen backend in your declarations.
 
 ## Build and start with Compose
 
@@ -71,15 +72,17 @@ Run from the repository root:
 
 ```sh
 pnpm --filter @hobo/ci-gh-actions deploy:check
-docker build -f packages/internal/providers/ci/gh-actions/deploy/Dockerfile -t hobo-ci-relay:local .
+docker build -f packages/internal/providers/ci/gh-actions/deploy/Dockerfile -t hobo-ci-relay-ops:local .
 ```
+
+The second command builds the operations image; the relay itself runs from the
+published HoBo CLI image.
 
 In a managed build environment with a TLS proxy, add
 `--secret id=proxy_ca,src="$CODEX_PROXY_CERT"` to the build command. The certificate
 is an ephemeral build mount and is not copied into the image.
 Keep certificate verification enabled. Runtime proxy deployments must separately
-mount their CA read-only and set `NODE_EXTRA_CA_CERTS` to that file. Node uses
-`--use-env-proxy` so the configured proxy environment is honored.
+mount their CA read-only and set `NODE_EXTRA_CA_CERTS` to that file.
 
 The build stages keep rebuilds small. `turbo prune --docker` reduces the context to
 the relay's workspace closure. Dependencies install from its manifests and pruned
@@ -100,17 +103,14 @@ such as the peer-dependency copies of one package, are hardlinked and stored
 once.
 
 Store these non-secret selectors in a private deployment environment file, using
-absolute host paths. The secret file contents stay out of this file:
+absolute host paths:
 
 ```dotenv
 HOBO_CI_PUBLIC_URL=https://ci.example.com
-HOBO_CI_GITHUB_APP_ID=12345
-HOBO_CI_CONFIG_FILE=/srv/hobo-ci/config.json
-HOBO_CI_GITHUB_APP_KEY_PATH=/srv/hobo-ci/secrets/private-key.pem
-HOBO_CI_WEBHOOK_SECRET_PATH=/srv/hobo-ci/secrets/webhook-secret
-HOBO_CI_CONTROL_TOKENS_PATH=/srv/hobo-ci/secrets/control-tokens.json
+HOBO_CI_PROJECT_DIR=/srv/hobo-ci/project
 HOBO_CI_DATA_VOLUME=hobo-ci-data
-HOBO_CI_IMAGE=hobo-ci-relay:local
+HOBO_CI_HOME_VOLUME=hobo-ci-home
+HOBO_CLI_IMAGE=ghcr.io/hobo-labs/hobo/hobo-cli@sha256:...
 ```
 
 For an isolated box worker, class limits and admission share one budget. The worker refuses to start unless every
@@ -129,7 +129,7 @@ non-secret settings:
 | `HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB` | `4096` | Unmeasured heavy and trunk reservation; integer 512 through the heavy class limit |
 | `HOBO_CI_WORKER_MEMORY_LEARN` | `1` | `0` disables unmeasured and learned reservations, restoring full class admission |
 | `HOBO_CI_WORKER_MEMORY_HOL_MS` | `60000` | Time smaller same-rank jobs may backfill behind a non-fitting head job |
-| `HOBO_CI_JOB_POLL_MS` | `2000` | GitHub list-poll interval; minimum 2000, maximum 300000; every list uses its cached ETag and unchanged 304 responses do not consume primary rate limit |
+| `HOBO_CI_JOB_POLL_MS` | `2000` | GitHub list-poll interval; minimum 2000, maximum 300000 (unset or empty takes the default, any other value outside the range stops the worker at start); every list uses its cached ETag and unchanged 304 responses do not consume primary rate limit |
 | `HOBO_CI_WORKER_WORK_ROOT` | `${XDG_STATE_HOME:-~/.local/state}/hobo-ci/work` | Host per-job work mounts, teardown and pressure checks; same filesystem as pnpm store |
 | `HOBO_CI_WORKER_WORKDIR_INODES` | `200000` | Host-workdir inode growth reserved per job; digits only, `0` disables this root's reservation |
 | `HOBO_CI_WORKER_CONTAINER_INODES` | `170000` | Docker-writable-layer inode growth reserved per job; digits only, `0` disables this root's reservation |
@@ -245,9 +245,8 @@ both roots share a device and reduced by observed consumption. Insufficient rese
 rate-limited GC/recheck, then logs `hobo_ci_inode_reserve_wait` once per episode while the job waits.
 See [the runner queue guide](../../../../ci/core/RUNNER-QUEUE.md) for operations and admission logs.
 
-For a release, publish the tested image to your registry and replace
-`HOBO_CI_IMAGE` with its immutable `registry/image@sha256:...` reference. The local
-tag is for building and checking these assets, not a moving production release.
+Set `HOBO_CLI_IMAGE` to the tested HoBo CLI release by its immutable
+`registry/image@sha256:...` reference, not a moving tag.
 
 ```sh
 docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml config --quiet
@@ -295,9 +294,9 @@ private repositories. It does not provide the Vercel adapter's isolated Sandbox
 host for public-repository or pull-request jobs. Use the hosted isolated relay
 for those jobs; changing the control endpoint does not add a runner backend.
 
-A relay process bound directly to loopback can instead opt into an HTTP public
-origin by setting `HOBO_CI_PUBLIC_URL=http://127.0.0.1:8787`,
-`HOBO_CI_HOST=127.0.0.1`, and `HOBO_CI_ALLOW_INSECURE_LOOPBACK=1`. This mode
+A relay bound directly to loopback can instead opt into an HTTP public origin
+with `hobo ci serve --host 127.0.0.1 --origin http://127.0.0.1:8787` and
+`allowInsecureLoopback` in the selected `.hobo/ci.json` environment. This mode
 rejects wildcard and non-loopback listeners and binds `localhost` to numeric
 loopback without DNS resolution. Use the listener's port in the public URL
 unless a local proxy maps it separately. This mode works in a container with
@@ -309,16 +308,15 @@ address, so use the public HTTPS tunnel mode for real GitHub traffic.
 
 Use an existing namespace and a storage class that supports local SQLite locking
 and durable filesystem writes. Avoid network filesystems with incompatible
-locking. Create the configuration and secret bindings from files without printing
-their contents:
+locking. Create the non-secret configuration; no Kubernetes secret is needed:
 
 ```sh
-kubectl create configmap hobo-ci-config --from-file=config.json=/srv/hobo-ci/config.json --from-literal=public-url=https://ci.example.com
-kubectl create secret generic hobo-ci-secrets --from-literal=app-id=12345 --from-file=private-key.pem=/srv/hobo-ci/secrets/private-key.pem --from-file=webhook-secret=/srv/hobo-ci/secrets/webhook-secret --from-file=control-tokens.json=/srv/hobo-ci/secrets/control-tokens.json
+kubectl create configmap hobo-ci-config --from-file=ci.json=/srv/hobo-ci/project/.hobo/ci.json --from-literal=public-url=https://ci.example.com
 ```
 
-Replace the manifest's `hobo-ci-relay:local` image with your tested immutable
-registry digest before applying it:
+The one claim holds the SQLite directory (`subPath: relay`) and the HoBo home
+(`subPath: home`). Replace the manifest's `hobo-cli:candidate` image with your
+tested immutable registry digest before applying it:
 
 ```sh
 kubectl apply -f packages/internal/providers/ci/gh-actions/deploy/kubernetes.yaml
@@ -326,18 +324,37 @@ kubectl rollout status deployment/hobo-ci
 kubectl get pods -l app=hobo-ci
 ```
 
+The container requests 384Mi and is limited to 1Gi. Measured on Linux x64 with Node 24, a
+loopback fixture App, a box configuration of one account and one connection,
+and no jobs: `hobo ci serve` from the staged `hobo-ci-serve` bundle held
+238.5 MiB at P50 and 259.1 MiB at P95 (5 runs of 60 s, 1,200 samples), and
+`hobo ci serve --with-worker` from a checkout, relay and isolated worker
+together, held 547.2 MiB at P50 and 548.9 MiB at P95, with short-lived child
+processes reaching 767.6 MiB. 1Gi leaves 87% over that P95 and 33% over the
+largest sample. The manifest runs `hobo ci serve` without `--with-worker`, whose
+P95 was 259.1 MiB from the bundle and 325.4 MiB from a checkout, so the 384Mi
+request is 18% over the larger. Those runs had no Docker daemon, so the worker's Docker calls
+were answered by a stand-in and no job ran; jobs add the supervisor's
+per-container state, while each container's own memory is outside the pod.
+
 The Service is `ClusterIP` on port 8787. Configure your cluster's existing TLS
 Ingress or Gateway to route the public origin to that Service, using its managed
 certificate. There is no NodePort or plaintext public LoadBalancer in this
 manifest. `/healthz` checks process liveness; `/readyz` reports partition readiness
 and becomes unavailable while draining. Recreate updates deliberately incur a
-brief availability gap. Kubernetes secrets, ingress/certificate provisioning,
+brief availability gap. Ingress/certificate provisioning,
 registry access and storage lifecycle remain operator-managed infrastructure.
 
 ## Box worker deps image
 
-Run `scripts/isolated-worker-daemon.mts` from a checkout that tracks HoBo's default
-branch. The daemon reads that checkout's head on startup and every
+Start the box worker with `hobo ci serve --with-worker` from a checkout that
+tracks HoBo's default branch; it runs `scripts/isolated-worker-daemon.mts` and
+hands it the App key over `HOBO_CI_WORKER_SECRETS_FD`. The daemon started on its
+own refuses to start and names `hobo ci serve --with-worker`. Before it starts,
+the daemon builds `@hobo/ci-gh-actions` with turbo (skip this with
+`HOBO_CI_WORKER_BUILD=0`), passing `HOBO_TURBO_CONCURRENCY` as a single
+`--concurrency=<value>` argument (default `100%`), so a value starting with `-`
+is never read as another turbo flag. The daemon reads that checkout's head on startup and every
 `HOBO_CI_DEPS_POLL_MS` (default `300000`), recomputing the deps key only when the
 head changes. The checkout defaults to the repository containing the daemon script,
 independent of the service manager's working directory; set `HOBO_CI_DEPS_ROOT` to
@@ -532,18 +549,18 @@ there after the first pull.
 ## Backup, restore and stop
 
 The SQLite database, WAL and shared-memory files live together in the persistent
-directory. Do not copy only a live database file. The shipped operations CLI uses
-SQLite's consistent online backup and refuses an existing output path:
+directory. Do not copy only a live database file. The operations image uses
+SQLite's consistent online backup and refuses an existing output path. Run it
+against the relay's data volume on the same host:
 
 ```sh
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml exec -T relay node dist/ops.js backup --database /var/lib/hobo-ci/relay.sqlite --output /var/lib/hobo-ci/backup-20261027.sqlite
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml cp relay:/var/lib/hobo-ci/backup-20261027.sqlite /srv/hobo-ci/backups/backup-20261027.sqlite
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --mount type=volume,src=hobo-ci-data,dst=/var/lib/hobo-ci --mount type=bind,src=/srv/hobo-ci/backups,dst=/backups hobo-ci-relay-ops:local backup --database /var/lib/hobo-ci/relay.sqlite --output /backups/backup-20261027.sqlite
 ```
 
 Choose a new backup filename each time. Keep enough volume space for the snapshot,
 copy completed snapshots to encrypted off-host storage, and test restoration.
-For Kubernetes, use the same backup command through `kubectl exec` and copy the
-completed snapshot with `kubectl cp`.
+For Kubernetes, run the operations image as a one-shot pod on the node that
+mounts the claim and copy the completed snapshot with `kubectl cp`.
 
 Restore only while the relay is stopped, into a fresh empty volume. Keep the old
 volume and its journal for investigation. The restore command refuses an existing
@@ -556,15 +573,15 @@ does not establish current free allocation or budget headroom. This is an offlin
 data restore, not automatic failover.
 
 For Compose, stop the service, create a new named volume and mount it
-into a one-shot container using the same image and nonroot identity:
+into a one-shot operations container with the nonroot identity:
 
 ```sh
 docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml stop relay
 docker volume create hobo-ci-restored
-docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --mount type=volume,src=hobo-ci-restored,dst=/var/lib/hobo-ci --mount type=bind,src=/srv/hobo-ci/backups/backup-20261027.sqlite,dst=/run/restore.sqlite,readonly --entrypoint node hobo-ci-relay:local dist/ops.js restore --database /var/lib/hobo-ci/relay.sqlite --input /run/restore.sqlite
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --mount type=volume,src=hobo-ci-restored,dst=/var/lib/hobo-ci --mount type=bind,src=/srv/hobo-ci/backups/backup-20261027.sqlite,dst=/run/restore.sqlite,readonly hobo-ci-relay-ops:local restore --database /var/lib/hobo-ci/relay.sqlite --input /run/restore.sqlite
 ```
 
-Use the same immutable image reference used by the service. Make the backup
+Use an operations image built from the same commit as the CLI release. Make the backup
 readable by UID/GID 1000. Set `HOBO_CI_DATA_VOLUME=hobo-ci-restored` in the
 deployment environment file. After the activity and budget reconciliation above,
 run Compose `up --no-build -d` again and restore webhook delivery. On
@@ -580,3 +597,11 @@ its process lock. Both manifests allow 90 seconds before forced termination.
 After a forced kill, the worker tick marks a launch that was in flight uncertain
 once it is two minutes old rather than blindly retrying it. A healthy readiness response is service evidence; it does
 not certify vendor runner availability or final invoices.
+
+To restart the box worker, drain it with `deploy/restart-worker.sh`, which sends
+SIGTERM in drain mode and waits until every running job has finished, then
+start it again with `hobo ci serve --with-worker` from the same checkout. The
+daemon started on its own refuses to start, so a service unit that runs
+`scripts/isolated-worker-daemon.mts` directly must run `hobo ci serve
+--with-worker` instead: it opens the owner's secret store and hands the worker
+its App key over `HOBO_CI_WORKER_SECRETS_FD`.

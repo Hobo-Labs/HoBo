@@ -34,10 +34,10 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
 | Outbound `wasi:http` reaches only the signed allowlist (exact host, port, path prefix; at most 32 hosts). Relay-proof SSRF rules: no IP literals, no metadata endpoints by name or address, every resolved address checked, private ranges refused unless agent mode and the host's registered local addresses, no redirects. | `src/egress.ts` |
 | Credentials are resolved and attached **by the host**, only for the call's own `credentialRef` and only to hosts in the signed credential binding. Host-owned headers (`authorization`, `cookie`, …) set by a component are dropped. | `src/runtime.ts` |
 | A component never sees secret material: upstream responses are redacted before the component reads them, and every request, log line and result is scanned for the injected values in raw, base64/base64url (any alignment), hex, percent, JSON and reversed forms. A hit fails the call with `component.secret-exfiltration` and withholds the result. | `src/secrets.ts` |
-| Limits: 128 MiB, 30 s, 10⁹ fuel per call (CD_DEFAULTS caps; a manifest may only lower them). Fuel and memory are charged at host-observable points, so a limit trips at the same point on every run; time is read from the injected clock at every boundary and backstopped by an injected timer. A trapped instance is torn down and the next call gets a fresh one. | `src/limits.ts` |
+| Limits: 128 MiB, 30 s, 10⁹ fuel per call (CD_DEFAULTS caps; a manifest may only lower them). Fuel and memory are charged at host-observable points, so a limit trips at the same point on every run; time is read from the injected clock at every boundary and backstopped by an injected timer. A trapped instance is torn down and the next call gets a fresh one; an outbound request whose host or credential was still resolving when the call timed out is never sent. | `src/limits.ts` |
 | `describe()` runs once per (wasm digest, manifest digest) through a shared cache and must equal the signed manifest's classes. | `src/runtime.ts` |
 | Any denial during a call fails the call closed, even if the component swallowed the error. | `src/runtime.ts` |
-| `read` attributes are trimmed to the class's `observe_fields` ∩ the Camp's `observe_fields`, bounded to 16 KiB; retained fields (D22) are reported in `retained` and never as drift. | `src/resolver.ts` |
+| `read` attributes are trimmed to the class's `observe_fields` ∩ the Camp's `observe_fields`, bounded to 16 KiB and built from entries so a `__proto__` field stays data; retained fields (D22) are reported in `retained` and never as drift. | `src/resolver.ts` |
 | Drift compares only keys the component reported as own properties of the observed attributes, so a desired key named like an `Object.prototype` member never matches an inherited value. | `src/resolver.ts` |
 
 ## Authoring a component
@@ -139,3 +139,10 @@ provider state — provider state is always re-read (`read`), never cached.
 Folder READMEs: [`src/`](src/README.md), [`src/guest/`](src/guest/README.md),
 [`src/build/`](src/build/README.md), [`src/conformance/`](src/conformance/README.md),
 [`src/components/`](src/components/README.md).
+
+## Testing
+
+`pnpm --filter @hobo/cd-resolver-components test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

@@ -30,8 +30,11 @@ with its reason.
   bundled by HoBo into a build at `BUNDLED_SECRET_STORE_BINDING_FILE`; parse,
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
-  scoped the way `hobo claim open` redeems.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`.
+  bound to the owner principal `hobo claim open` redeems with.
+- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`. Provisioning takes
+  the email of the human who claims the agent and seals the claim attempt's
+  `verification_uri`; its tests answer from the `@hobo/identity-auth-md` pact
+  (`test/support/auth-md-service.ts`).
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
@@ -58,9 +61,11 @@ skill.
 ## Bearer material
 
 A claim URL, a sealed sign-in and HoBo's bootstrap token are bearer
-credentials. They go only into a `OneTimeActionStore` (encrypted, bound to
-tenant, project, session and audience, with an expiry; single-use for the
-owner's action). Nothing this package returns, throws, or puts in a bundle or
+credentials. They go only into an `OwnedOneTimeActionStore` (encrypted, bound to
+the owner principal and audience, with an expiry; single-use for the
+owner's action). The provisioning and finalize functions take a
+`ClaimActionCustody`: an `OwnedOneTimeActionStore` with the owner's
+`OwnerPrincipal` (`owner`), which only that principal can redeem. Nothing this package returns, throws, or puts in a bundle or
 binding carries one; the tests assert it. The owner reveals their action with
 `hobo claim open secret-store` in their own terminal.
 

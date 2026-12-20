@@ -370,13 +370,13 @@ export function extractComponentSurface(
 	return toComponentSurface(manifest);
 }
 
-export function compareSurfaces(
+export function surfaceParityReport(
 	forward: ComponentSurface,
 	reverse: ComponentSurface,
 ): SurfaceParityReport {
-	const importDrift = compareInterfaceLists(forward.imports, reverse.imports);
-	const exportDrift = compareInterfaceLists(forward.exports, reverse.exports);
-	const signatureDrift = compareImportedSignatures(forward, reverse);
+	const importDrift = interfaceListDrift(forward.imports, reverse.imports);
+	const exportDrift = interfaceListDrift(forward.exports, reverse.exports);
+	const signatureDrift = importedSignatureDrift(forward, reverse);
 	const driftedImports = [...importDrift.missing, ...importDrift.extra];
 	const driftedExports = [...exportDrift.missing, ...exportDrift.extra];
 	const driftedSignatures = signatureDrift.map((entry) => entry.interface);
@@ -405,7 +405,7 @@ export function buildComponentManifest(
 	});
 }
 
-export function compareForwardReverse(
+export function forwardReverseParity(
 	declaredContract: ReturnType<typeof extractWitContract>,
 	extractedManifest: ReturnType<typeof extractWitContract>,
 ) {
@@ -413,15 +413,15 @@ export function compareForwardReverse(
 	const extracted = normalizeContract(extractedManifest);
 	const forward = toComponentSurface(declared);
 	const reverse = toComponentSurface(extracted);
-	const report = compareSurfaces(forward, reverse);
+	const report = surfaceParityReport(forward, reverse);
 
 	return {
 		ok: report.parity === "matched",
 		declared: surfaceDigest(declared),
 		extracted: surfaceDigest(extracted),
-		imports: compareInterfaceLists(declared.imports, extracted.imports),
-		exports: compareInterfaceLists(declared.exports, extracted.exports),
-		signatureDrift: compareSignatureRecords(forward, reverse),
+		imports: interfaceListDrift(declared.imports, extracted.imports),
+		exports: interfaceListDrift(declared.exports, extracted.exports),
+		signatureDrift: importedSignatureDrift(forward, reverse),
 		report,
 	};
 }
@@ -606,7 +606,7 @@ function toComponentSurface(
 	});
 }
 
-function compareSignatureRecords(
+function importedSignatureDrift(
 	forward: ComponentSurface,
 	reverse: ComponentSurface,
 ) {
@@ -635,13 +635,6 @@ function compareSignatureRecords(
 		}
 	}
 	return drift;
-}
-
-function compareImportedSignatures(
-	forward: ComponentSurface,
-	reverse: ComponentSurface,
-) {
-	return compareSignatureRecords(forward, reverse);
 }
 
 function parseWorldEntries(worldBody: string) {
@@ -682,7 +675,7 @@ function parseParams(params: string) {
 	});
 }
 
-function compareInterfaceLists(
+function interfaceListDrift(
 	declared: readonly string[],
 	extracted: readonly string[],
 ) {
@@ -713,30 +706,31 @@ function normalizeContract(contract: {
 function normalizeInterfaces(
 	interfaces: Record<string, { name: string; functions: FunctionSignature[] }>,
 ) {
-	const normalized: Record<
+	const normalized: [
 		string,
-		{ name: string; functions: FunctionSignature[] }
-	> = {};
+		{ name: string; functions: FunctionSignature[] },
+	][] = [];
 	for (const [name, details] of Object.entries(interfaces)) {
-		normalized[name] = {
+		normalized.push([
 			name,
-			functions: [...details.functions]
-				.map((fn) => ({
-					name: fn.name,
-					async: fn.async,
-					params: fn.params.map((param) => ({
-						name: param.name,
-						type: normalizeType(param.type),
-					})),
-					result: normalizeType(fn.result),
-				}))
-				.sort((a, b) => a.name.localeCompare(b.name)),
-		};
+			{
+				name,
+				functions: [...details.functions]
+					.map((fn) => ({
+						name: fn.name,
+						async: fn.async,
+						params: fn.params.map((param) => ({
+							name: param.name,
+							type: normalizeType(param.type),
+						})),
+						result: normalizeType(fn.result),
+					}))
+					.sort((a, b) => a.name.localeCompare(b.name)),
+			},
+		]);
 	}
 
-	return Object.fromEntries(
-		Object.entries(normalized).sort(([a], [b]) => a.localeCompare(b)),
-	);
+	return Object.fromEntries(normalized.sort(([a], [b]) => a.localeCompare(b)));
 }
 
 function surfaceDigest(contract: ReturnType<typeof normalizeContract>) {

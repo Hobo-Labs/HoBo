@@ -24,14 +24,22 @@ start (30 s by default) passes. Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 
+Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
+The digest covers the resource name and the guest bytes, not the temporary path
+the guest was bundled to, so an unchanged guest reuses its component.
+`jco componentize` gets its WIT directory and output bound to their options
+(`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
+gets the component after `--`, so a path starting with `-` is never read as a
+flag.
+
 ## Toolchain resolution
 
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,
 `$HOBO_HOME/tools/wasmtime`, `PATH`, then downloads the pinned release into
 `$HOBO_HOME/tools` (atomic temp-file + rename, so concurrent ensures never see a
-partial binary). `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
-`WASMTIME_ARCHIVES` pins the sha256 of the release archive for
-each supported platform (`x86_64`/`aarch64` on Linux and macOS). The download is
+partial binary). `WASMTIME_ARCHIVES` pins the sha256 of the release archive for
+each supported platform (`x86_64`/`aarch64` on Linux and macOS). The download goes
+through `fetchPinned` from `@hobo/core/fetch-pinned` and is
 refused before extraction when its digest differs, and on any platform without
 a pin; there, install Wasmtime yourself and set `HOBO_WASMTIME_BIN`.
 `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
@@ -54,6 +62,11 @@ binaryen closure) is a HoBo plugin. `resolveJcoTool` uses
 plugin is installed and otherwise `@hobo/cli`'s own `@bytecodealliance/jco`
 dependency, and reports which (`source: "plugin" | "package"`). Release images
 that leave the toolchain out read it from the plugin directory.
+
+The vendored `wit/wasi-http` interface is read from this package's own
+`wit/` directory, next to `dist/` or `src/`. Tests that need repository files
+outside the package, such as `examples/hello-bindle`, reach them through
+`repoPath` from `@hobo/repo-root`.
 
 ## Architecture rules
 

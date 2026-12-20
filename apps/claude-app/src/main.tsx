@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
-import type { ActionCaller } from "./actions.js";
 import { Setup } from "./app.js";
+import { type CommandCaller, HOBO_SERVER } from "./command-run.js";
+import type { SettingsStore } from "./command-settings.js";
 import type { Sampler } from "./compose-request.js";
 import { MONITOR_SERVER, type ObservationWatcher } from "./connector.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
@@ -15,7 +16,7 @@ type ListedServers = Readonly<{
 }>;
 
 type McpNamespace = ObservationWatcher &
-	ActionCaller &
+	CommandCaller &
 	Readonly<{ listTools(): Promise<ListedServers> }>;
 
 type DesktopNamespace = Partial<DesktopBridge> &
@@ -31,7 +32,7 @@ type DesktopNamespace = Partial<DesktopBridge> &
 type Capabilities = Readonly<{
 	mcp: McpNamespace;
 	sample: Sampler;
-	db: PinStore;
+	db: PinStore & SettingsStore;
 	user: Readonly<{ id(): Promise<string | null> }>;
 	desktop: DesktopNamespace;
 }>;
@@ -83,7 +84,10 @@ function bridgeOf(desktop: DesktopNamespace | null): DesktopBridge | null {
 		: null;
 }
 
-async function pinAccess(): Promise<PinAccess | null> {
+type StoreAccess = PinAccess &
+	Readonly<{ db: PinStore & SettingsStore; userId: string }>;
+
+async function storeAccess(): Promise<StoreAccess | null> {
 	const [db, user] = await Promise.all([
 		window.claude?.use("db"),
 		window.claude?.use("user"),
@@ -92,13 +96,18 @@ async function pinAccess(): Promise<PinAccess | null> {
 	return db && userId ? { db, userId } : null;
 }
 
-async function servedBy(mcp: McpNamespace): Promise<readonly string[]> {
+async function servedBy(
+	mcp: McpNamespace,
+): Promise<ReadonlyMap<string, readonly string[]>> {
 	const listed = await mcp
 		.listTools()
 		.catch((): ListedServers => ({ servers: [] }));
-	return listed.servers
-		.filter((entry) => entry.server === MONITOR_SERVER)
-		.flatMap((entry) => entry.tools.map((tool) => tool.name));
+	return new Map(
+		listed.servers.map((entry) => [
+			entry.server,
+			entry.tools.map((tool) => tool.name),
+		]),
+	);
 }
 
 const host = document.getElementById("root");
@@ -109,20 +118,24 @@ if (host) {
 	else {
 		const [sample, pins, desktop] = await Promise.all([
 			window.claude?.use("sample") ?? null,
-			pinAccess().catch(() => null),
+			storeAccess().catch(() => null),
 			window.claude?.use("desktop") ?? null,
 		]);
 		const appIcon = drawMark(256, token("--ink"), token("--paper"));
 		if (appIcon) void desktop?.app?.dock.setIcon(appIcon).catch(() => {});
 		const trayIcon = drawMark(36, "black");
 		const show = async () => {
-			const servedTools = await servedBy(mcp);
+			const served = await servedBy(mcp);
+			const servedTools = served.get(MONITOR_SERVER) ?? [];
+			const commandTools = served.get(HOBO_SERVER) ?? [];
 			root.render(
 				<Workspace
-					key={servedTools.join(",")}
+					key={[...servedTools, "|", ...commandTools].join(",")}
 					mcp={mcp}
-					caller={mcp}
+					runner={mcp}
 					servedTools={servedTools}
+					commandTools={commandTools}
+					settings={pins}
 					sample={sample ?? null}
 					pins={pins}
 					desktop={bridgeOf(desktop ?? null)}

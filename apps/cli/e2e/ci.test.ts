@@ -16,17 +16,20 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { parseConfiguration } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import type { OnboardingGithubPort } from "@hobo/ci-gh-actions";
+import {
+	createControlAuthenticator,
+	createHostedControlPlane,
+	HostedRelay,
+} from "@hobo/ci-gh-actions";
 import {
 	RELAY_OWNER_CREDENTIALS_PATH,
 	RELAY_OWNER_DEVICE_PATH,
 	RELAY_OWNER_TOKEN_PATH,
 } from "@hobo/ci-gh-actions/owner-login";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
+import { repoPath } from "@hobo/repo-root";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createControlAuthenticator } from "../../../packages/internal/providers/ci/gh-actions/src/control-auth.js";
-import { createHostedControlPlane } from "../../../packages/internal/providers/ci/gh-actions/src/hosted-control.js";
-import { HostedRelay } from "../../../packages/internal/providers/ci/gh-actions/src/hosted-relay.js";
-import type { OnboardingGithubPort } from "../../../packages/internal/providers/ci/gh-actions/src/onboarding.js";
 import { isJsonObject, isJsonString } from "../src/json.js";
 
 // A separate integration lane: shipped process, real TLS and the relay's own
@@ -100,9 +103,9 @@ async function compose() {
 	});
 	const configuration = parseConfiguration(
 		await readFile(
-			new URL(
-				"../../../packages/internal/ci/core/data-models/fixtures/valid/configuration.json",
+			repoPath(
 				import.meta.url,
+				"packages/internal/ci/core/data-models/fixtures/valid/configuration.json",
 			),
 			"utf8",
 		),

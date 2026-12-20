@@ -21,6 +21,7 @@ import {
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { secretArgumentFindings } from "./secret-arguments.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -536,11 +537,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
-	],
-	[
-		"hobo-ci.yml:stack-top",
-		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
+		"always() && needs.validate.outputs.gates-nothing != 'true' && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -947,6 +944,7 @@ function relayOnly(file: string): boolean {
 const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
+	"hobo-ci.yml:relay-validate-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
@@ -955,6 +953,14 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
 	"runner-cache-prewarm.yml:relay-hosted-store",
+	"ci-deps-publish.yml:relay-publish",
+	"ci-deps-publish.yml:relay-runner-image",
+	"cloudflare-container.yml:relay-cloudflare-container",
+	"dev-env-smoke.yml:relay-docker-bootstrap",
+	"fleet-enrollment.yml:relay-strict-store",
+	"release-hobo.yml:relay-release-toolchain-image",
+	"release-hobo.yml:relay-release-oci-build-tag",
+	"release-hobo.yml:relay-release-oci-build-cli",
 ]);
 
 function allowedRelayRequest(
@@ -994,7 +1000,6 @@ const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
 	["ci-health.yml:merge-flow", []],
 	["merge-queue-reaper.yml:recovery", []],
-	["hobo-ci.yml:stack-top", []],
 	[
 		"hobo-ci.yml:required-checks",
 		[
@@ -1002,12 +1007,19 @@ const recoveryJobs = new Map<string, string[]>([
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"stack-top",
+			"validate-docker",
 		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
-		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
+		[
+			"validate",
+			"validate-parts",
+			"validate-docker",
+			"relay-validate",
+			"relay-validate-parts",
+			"relay-validate-docker",
+		],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
@@ -1019,7 +1031,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
-			"stack-top",
+			"validate-docker",
 		],
 	],
 ]);
@@ -1096,6 +1108,38 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	}
 }
 
+function lintSecretArguments(
+	errors: string[],
+	file: string,
+	text: string,
+	kind: "workflow" | "shell",
+): void {
+	for (const finding of secretArgumentFindings(text, kind))
+		errors.push(`${file}:${finding.line}: ${finding.message}`);
+}
+
+function lintRepositoryShellScripts(errors: string[], repoRoot: string): void {
+	const walk = (directory: string): void => {
+		if (!existsSync(directory)) return;
+		for (const name of readdirSync(directory)) {
+			if (name === "node_modules" || name === "fixtures") continue;
+			const path = join(directory, name);
+			if (statSync(path).isDirectory()) {
+				walk(path);
+				continue;
+			}
+			if (!name.endsWith(".sh")) continue;
+			lintSecretArguments(
+				errors,
+				relative(repoRoot, path).replaceAll("\\", "/"),
+				readFileSync(path, "utf8"),
+				"shell",
+			);
+		}
+	};
+	walk(join(repoRoot, "scripts"));
+}
+
 export const REQUIRED_CHECK_GATES: ReadonlySet<string> = new Set([
 	"hobo-ci.yml:required-checks",
 ]);
@@ -1150,6 +1194,7 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	lintSecretArguments(errors, file, text, "workflow");
 	if (!requireDisabledJobs && file !== acceptanceFile)
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
@@ -1374,6 +1419,7 @@ function lintCompositeActions(errors: string[], githubRoot: string): void {
 			lintPinnedActionRefs(errors, rel, text);
 			lintRouting(errors, rel, text);
 			lintCompositeStepFields(errors, rel, text);
+			lintSecretArguments(errors, rel, text, "workflow");
 		}
 	};
 	walk(actionsRoot);
@@ -1441,6 +1487,7 @@ export async function lintActionsRepository(
 
 	lintCompositeActions(errors, githubRoot);
 	lintTemplates(errors, repoRoot);
+	lintRepositoryShellScripts(errors, repoRoot);
 
 	const verifyTargets: { file: string; text: string }[] = [];
 	for (const file of recognizedFiles) {

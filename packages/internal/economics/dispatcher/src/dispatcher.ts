@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
+import {
+	type ActiveSvidRecord,
+	authorizeUse,
+	type Capability,
+	type CapabilityDenial,
+	createCapabilityMint,
+	type SvidAuthority,
+} from "@hobo/identity-core";
 import {
 	addAvailable,
 	addUpper,
@@ -11,7 +20,6 @@ import {
 	subtractAvailable,
 	subtractUpper,
 } from "./money.js";
-import { compareCodeUnits } from "./order.js";
 
 export const DISPATCHER_SCHEMA_VERSION = "hobo.dispatcher/credit";
 
@@ -80,8 +88,62 @@ export interface CreditLedgerView {
 	reservations?: DispatchReservation[];
 }
 
+export type ReservationOwner = Readonly<{
+	subject: string;
+	tenant: string;
+	namespace: string;
+}>;
+
+export type ReservationCapability = Capability<"dispatch-reservation"> &
+	Readonly<{ reservationId: string }>;
+
+export type ReservationDenial =
+	| CapabilityDenial
+	| "capability-not-minted"
+	| "principal-not-current";
+
+export type Principal = ActiveSvidRecord;
+
+export type PrincipalAt = Readonly<{ principal: Principal; now: string }>;
+
+export type ReservationLedgerOptions = Readonly<{ identity: SvidAuthority }>;
+
+export type ReservationUse = PrincipalAt &
+	Readonly<{ reservation: ReservationCapability }>;
+
+export type ReserveRequest = PrincipalAt &
+	Readonly<{
+		providerId: string;
+		dimension: string;
+		reservationId: string;
+		expectedSeq: LedgerSequence;
+		units?: number;
+		expiresAt?: string | null;
+		unitCost?: number;
+		switchingCost?: number;
+		estimatedCost?: number;
+		dispatchRequestHash?: string;
+		decisionInputJson?: string;
+	}>;
+
+export type StartRequest = ReservationUse &
+	Readonly<{ committedSeq?: LedgerSequence }>;
+
+export type ConfirmRequest = ReservationUse &
+	Readonly<{
+		actualCost?: number;
+		usageFinalized?: boolean;
+		usageEvidenceRef?: string;
+		providerUsageSeq?: number;
+	}>;
+
+export type ReleaseRequest = ReservationUse & Readonly<{ reason?: string }>;
+
+export type ReclaimRequest = PrincipalAt & Readonly<{ reservationId: string }>;
+
 export interface DispatchReservation {
 	reservationId: string;
+	owner: ReservationOwner;
 	providerId: string;
 	dimension: string;
 	units: number;
@@ -298,9 +360,98 @@ function replayLedgerView(ledgerView: CreditLedgerView): CreditLedgerView {
 	};
 }
 
-export function createReservationLedger(initialLedgerView) {
+function requirePrincipal(value: Principal, label: string): Principal {
+	if (!isJsonObject(value) || !isJsonObject(value.authority))
+		throw new TypeError(`${label} must be the caller's current principal`);
+	return value;
+}
+
+function ownerOf(principal: Principal): ReservationOwner {
+	return {
+		subject: principal.authority.subject,
+		tenant: principal.authority.tenant,
+		namespace: principal.authority.namespace,
+	};
+}
+
+function requireReservationOwner(value, label: string): ReservationOwner {
+	assertObject(value, label);
+	return {
+		subject: requireString(value.subject, `${label}.subject`),
+		tenant: requireString(value.tenant, `${label}.tenant`),
+		namespace: requireString(value.namespace, `${label}.namespace`),
+	};
+}
+
+export function createReservationLedger(
+	initialLedgerView,
+	options: ReservationLedgerOptions,
+) {
+	if (!(options?.identity?.isCurrent instanceof Function))
+		throw new TypeError(
+			"options.identity must say which principals are current",
+		);
+	const identity = options.identity;
 	let current = parseCreditLedgerView(initialLedgerView);
 	const eventLog: DispatchFact[] = [];
+	const reservationMint = createCapabilityMint("dispatch-reservation");
+
+	function mintCapability(
+		owner: ReservationOwner,
+		reservationId: string,
+		principal: Principal,
+	): ReservationCapability {
+		return reservationMint.mint(
+			{ ...owner, scope: [], expiresAt: principal.authority.expiresAt },
+			{ reservationId },
+		);
+	}
+
+	function ownerVerdict(
+		owner: ReservationOwner,
+		reservationId: string,
+		principal: Principal,
+		now: string,
+	): "authorized" | ReservationDenial {
+		if (!identity.isCurrent(principal, now)) return "principal-not-current";
+		return authorizeUse(
+			mintCapability(owner, reservationId, principal),
+			principal,
+			now,
+		);
+	}
+
+	function authorizeHolder(request: ReservationUse):
+		| { ok: true; reservationId: string; now: string }
+		| {
+				ok: false;
+				status: "not-authorized";
+				reason: ReservationDenial;
+				reservationId: string | undefined;
+				ledgerView: CreditLedgerView;
+		  } {
+		const capability: ReservationCapability = request.reservation;
+		const principal = requirePrincipal(request.principal, "request.principal");
+		const now = requireInstant(request.now, "request.now");
+		const reason: "authorized" | ReservationDenial = !(
+			isJsonObject(capability) && reservationMint.owns(capability)
+		)
+			? "capability-not-minted"
+			: !identity.isCurrent(principal, now)
+				? "principal-not-current"
+				: authorizeUse(capability, principal, now);
+		if (reason !== "authorized")
+			return {
+				ok: false,
+				status: "not-authorized",
+				reason,
+				reservationId: isJsonObject(capability)
+					? capability.reservationId
+					: undefined,
+				ledgerView: clone(current),
+			};
+		return { ok: true, reservationId: capability.reservationId, now };
+	}
 
 	function releaseReservation({ reservationId, reason, eventType }) {
 		const next = clone(current);
@@ -365,7 +516,7 @@ export function createReservationLedger(initialLedgerView) {
 		events() {
 			return clone(eventLog);
 		},
-		reserve(request) {
+		reserve(request: ReserveRequest) {
 			assertObject(request, "request");
 			const providerId = requireString(
 				request.providerId,
@@ -376,6 +527,11 @@ export function createReservationLedger(initialLedgerView) {
 				request.reservationId,
 				"request.reservationId",
 			);
+			const principal = requirePrincipal(
+				request.principal,
+				"request.principal",
+			);
+			const now = requireInstant(request.now, "request.now");
 			const units = requirePositiveNumber(request.units ?? 1, "request.units");
 			const expectedSeq = requireLedgerSequence(
 				request.expectedSeq,
@@ -421,6 +577,20 @@ export function createReservationLedger(initialLedgerView) {
 				expiresAt,
 			});
 			const existing = findReservation(current, reservationId);
+			const verdict = ownerVerdict(
+				existing?.owner ?? ownerOf(principal),
+				reservationId,
+				principal,
+				now,
+			);
+			if (verdict !== "authorized")
+				return {
+					ok: false as const,
+					status: "not-authorized",
+					reason: verdict,
+					reservationId,
+					ledgerView: clone(current),
+				};
 			if (existing) {
 				if (existing.commandHash !== commandHash)
 					return {
@@ -459,6 +629,7 @@ export function createReservationLedger(initialLedgerView) {
 					expectedSeq: existing.expectedSeq,
 					committedSeq: existing.committedSeq,
 					reservation: clone(existing),
+					capability: mintCapability(existing.owner, reservationId, principal),
 					ledgerView: clone(current),
 				};
 			}
@@ -604,6 +775,7 @@ export function createReservationLedger(initialLedgerView) {
 			const committedSeq = advanceLedgerSequence(next.seq);
 			const reservation: DispatchReservation = {
 				reservationId,
+				owner: ownerOf(principal),
 				providerId,
 				dimension,
 				units,
@@ -650,15 +822,44 @@ export function createReservationLedger(initialLedgerView) {
 				expectedSeq,
 				committedSeq,
 				reservation: clone(reservation),
+				capability: mintCapability(reservation.owner, reservationId, principal),
 				ledgerView: clone(current),
 			};
 		},
-		start(request) {
+		reclaim(request: ReclaimRequest) {
 			assertObject(request, "request");
 			const reservationId = requireString(
 				request.reservationId,
 				"request.reservationId",
 			);
+			const principal = requirePrincipal(
+				request.principal,
+				"request.principal",
+			);
+			const now = requireInstant(request.now, "request.now");
+			const reservation = findReservation(current, reservationId);
+			const reason: "authorized" | ReservationDenial | "unknown-reservation" =
+				reservation
+					? ownerVerdict(reservation.owner, reservationId, principal, now)
+					: "unknown-reservation";
+			if (reason !== "authorized")
+				return {
+					ok: false as const,
+					status: "not-authorized",
+					reason,
+					reservationId,
+				};
+			return {
+				ok: true as const,
+				reservationId,
+				capability: mintCapability(reservation.owner, reservationId, principal),
+			};
+		},
+		start(request: StartRequest) {
+			assertObject(request, "request");
+			const holder = authorizeHolder(request);
+			if (!holder.ok) return holder;
+			const reservationId = holder.reservationId;
 			const reservation = findReservation(current, reservationId);
 			if (
 				!reservation ||
@@ -717,12 +918,11 @@ export function createReservationLedger(initialLedgerView) {
 				ledgerView: clone(current),
 			};
 		},
-		confirm(request) {
+		confirm(request: ConfirmRequest) {
 			assertObject(request, "request");
-			const reservationId = requireString(
-				request.reservationId,
-				"request.reservationId",
-			);
+			const holder = authorizeHolder(request);
+			if (!holder.ok) return holder;
+			const reservationId = holder.reservationId;
 			const next = clone(current);
 			const reservation = findReservation(next, reservationId);
 			if (
@@ -830,12 +1030,11 @@ export function createReservationLedger(initialLedgerView) {
 				ledgerView: clone(current),
 			};
 		},
-		release(request) {
+		release(request: ReleaseRequest) {
 			assertObject(request, "request");
-			const reservationId = requireString(
-				request.reservationId,
-				"request.reservationId",
-			);
+			const holder = authorizeHolder(request);
+			if (!holder.ok) return holder;
+			const reservationId = holder.reservationId;
 			const reason = requireString(
 				request.reason ?? "released",
 				"request.reason",
@@ -901,7 +1100,8 @@ export function decideAndReserveDispatch(request) {
 	if (
 		!reservationLedger ||
 		!(reservationLedger.snapshot instanceof Function) ||
-		!(reservationLedger.reserve instanceof Function)
+		!(reservationLedger.reserve instanceof Function) ||
+		!(reservationLedger.reclaim instanceof Function)
 	) {
 		throw new TypeError(
 			"request.reservationLedger must be a reservation ledger",
@@ -950,6 +1150,16 @@ export function decideAndReserveDispatch(request) {
 		request.reservationId ?? `reserve-${request.dispatchId}`,
 	);
 	if (existing) {
+		const reclaimed = reservationLedger.reclaim({
+			reservationId: existing.reservationId,
+			principal: request.principal,
+			now: request.now,
+		});
+		if (!reclaimed.ok)
+			return failedDecision({
+				objective: request.objective ?? DEFAULT_OBJECTIVE,
+				reason: `reservation-not-authorized: ${reclaimed.reason}`,
+			});
 		if (
 			existing.dispatchRequestHash !== requestHash ||
 			!existing.decisionInputJson
@@ -990,6 +1200,7 @@ export function decideAndReserveDispatch(request) {
 				reservationId: existing.reservationId,
 				committedSeq: existing.committedSeq,
 				reservation: existing,
+				capability: reclaimed.capability,
 				ledgerView: existingSnapshot,
 			},
 			attempts: [],
@@ -1054,6 +1265,8 @@ export function decideAndReserveDispatch(request) {
 			dimension,
 		)?.listUnitCost;
 		const reservation = reservationLedger.reserve({
+			principal: request.principal,
+			now: request.now,
 			providerId: decision.selectedProvider,
 			dimension,
 			units: request.units ?? 1,
@@ -1655,7 +1868,7 @@ function budgetHeadroomFor(account: CreditAccount) {
 	return remainingMoney(budgetCap, spendToDate, reservedCost);
 }
 
-function compareRankedCandidates(
+export function compareRankedCandidates(
 	left,
 	right,
 	compareStrings: (left: string, right: string) => number,
@@ -1681,7 +1894,7 @@ function compareRankedCandidates(
 	return 0;
 }
 
-function compareDecisionVector(left, right) {
+export function compareDecisionVector(left, right) {
 	for (
 		let index = 0;
 		index < Math.max(left.decisionVector.length, right.decisionVector.length);
@@ -1896,6 +2109,7 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 		);
 		if (reservationIds.has(id)) throw new TypeError("duplicate reservation id");
 		reservationIds.add(id);
+		requireReservationOwner(reservation.owner, "reservation.owner");
 		const providerId = requireString(
 			reservation.providerId,
 			"reservation.providerId",

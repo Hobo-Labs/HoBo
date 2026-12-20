@@ -10,6 +10,7 @@ import {
 	MemberKind,
 	MemberState,
 } from "@hobo/fleet-core";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	parseRunnerHosts,
@@ -32,9 +33,8 @@ import {
 	runnerHostReferenceParameter,
 } from "../src/runner-fleet-delivery.js";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
-const deployDir = join(
-	root,
+const deployDir = repoPath(
+	import.meta.url,
 	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet",
 );
 
@@ -63,7 +63,7 @@ function readProto(): Readonly<{
 	enums: Map<string, Set<string>>;
 }> {
 	const text = readFileSync(
-		join(root, "packages/internal/cd/core/data-models/cd.proto"),
+		repoPath(import.meta.url, "packages/internal/cd/core/data-models/cd.proto"),
 		"utf8",
 	);
 	const messages = new Map<string, Map<string, ProtoField>>();
@@ -577,6 +577,19 @@ describe("fleet health and membership signals feed Camp inventory conditions", (
 			conditions(target, `${RUNNER_FLEET_YARD}/box`)
 				.CAMP_CONDITION_TYPE_REACHABLE,
 		).toEqual(["CONDITION_STATUS_UNKNOWN", "member-missing"]);
+	});
+
+	it("one device member reported twice reads once, and two different members with one name are refused", () => {
+		expect(
+			runnerFleetCampObservations(hosts(), [member(), member()], now),
+		).toEqual(runnerFleetCampObservations(hosts(), [member()], now));
+		expect(() =>
+			runnerFleetCampObservations(
+				hosts(),
+				[member(), member({ availability: Availability.LOST })],
+				now,
+			),
+		).toThrow(/share the key box/u);
 	});
 
 	it("the labels a member reports are claims, so a host that stopped serving a declared label reads as inconsistent", () => {

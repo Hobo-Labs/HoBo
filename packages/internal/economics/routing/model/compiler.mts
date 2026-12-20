@@ -16,7 +16,8 @@ export function verifyCompiler() {
 	if (verified) return verified();
 	const holes = new Map<string, ts.Node>();
 	bind(
-		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+		parse(`import { compareInstants, instant } from "@hobo/core/order";
+import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";
@@ -25,8 +26,10 @@ function unique(ids) {
         throw new RangeError("duplicate routing identifier");
 }
 function parseResourceIndex(n) {
-    const resources = new Map(n.resources.map((r) => [r.id, r]));
     unique(n.resources.map((r) => r.id));
+    const resources = new Map();
+    for (const r of n.resources)
+        resources.set(r.id, r);
     unique(n.demands.map((d) => d.id));
     unique(n.events.map((e) => e.id));
     if ($baseline)
@@ -244,6 +247,15 @@ const latency = $latency;
 		const [a, b] = n.arguments;
 		ok(a);
 		const op = n.expression.getText();
+		if (op === "instant") {
+			deepStrictEqual(n.arguments.length, 1);
+			return emit(a);
+		}
+		if (op === "compareInstants") {
+			const [left, right] = n.arguments.map(emit);
+			deepStrictEqual(n.arguments.length, 2);
+			return `(ite (< ${left} ${right}) (- 1) (ite (> ${left} ${right}) 1 0))`;
+		}
 		if (op === "lit" || op === "p.not" || op === "p.all") {
 			deepStrictEqual(n.arguments.length, 1);
 			if (op === "lit") return emit(a);

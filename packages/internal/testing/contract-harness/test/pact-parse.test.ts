@@ -155,4 +155,18 @@ describe("parsePactDocument", () => {
 			expect(issues.length).toBeGreaterThanOrEqual(4);
 		}
 	});
+
+	it("keeps a __proto__ header as a header", () => {
+		const pact = parsePactDocument(
+			JSON.parse(
+				'{"consumer":{"name":"CoreReferenceConsumer"},"provider":{"name":"CoreContractSurface"},"interactions":[{"description":"ok","request":{"method":"GET","path":"/x","headers":{"__proto__":"a","accept":"b"}},"response":{"status":200}}],"metadata":{"pactSpecification":{"version":"3.0.0"}}}',
+			),
+		);
+		const headers = pact.interactions[0]?.request.headers ?? {};
+		expect(Object.entries(headers)).toEqual([
+			["__proto__", "a"],
+			["accept", "b"],
+		]);
+		expect(Object.getPrototypeOf(headers)).toBe(Object.prototype);
+	});
 });

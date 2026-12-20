@@ -64,7 +64,7 @@ those imports through their host.
 - `wit/deps/hobo-*` — first-party interface packages (`hobo:runtime`, queue, scheduler, blob-events).
 - `wit/deps/wasi-*` — vendored `wasi:*` WIT sources with SHA-256 pins recorded in `wit-lock.json`.
 - `wit-lock.json` — schema `hobo.wit-toolchain-lock/v1`; exact toolchain floor per ADR-0085.
-- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`).
+- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`). A generated file with no import or export ends in an `export {};` line so it stays a module.
 - A staged `local-services` world generates type-only package exports for the pinned
   `@hobo/runtime-wit/wasi-keyvalue-store` and `@hobo/runtime-wit/wasi-blobstore` subsets used by
   local test services. These are the vendored interfaces, not the full WASI APIs.
@@ -84,12 +84,16 @@ pnpm --filter @hobo/runtime-wit run roundtrip            # forward↔reverse sur
 pnpm --filter @hobo/runtime-wit test
 ```
 
+The named-bindings integrity test runs generated drivers through the repository
+TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
+
 ## Lock ceremony
 
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.
 2. `wit-lock.json` records each pin as `namespace:package/interface@semver@stability` plus `sha256:` digest.
 3. `verifyVendoredWit` fails closed on digest mismatch before any pin can be used.
 4. jco `@bytecodealliance/jco@1.43.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
+5. `wit:gen` and the component round trip run jco as `node -- <jco> <command>`, with option values bound (`--out-dir=<dir>`, `--output=<file>`) and WIT or Wasm paths after `--`, so a path starting with `-` is never read as a flag. A relative `outDir` resolves against the caller's working directory.
 
 ## Parse, don't validate
 
@@ -99,7 +103,11 @@ roundtrip parity check likewise parses generated binding surfaces into derived c
 records rather than validating raw text. Wire forms for the lock, pins, surfaces, and parity
 reports live in `data-models/` as protobuf with CUE constraints. Compat-floor
 versions are read as own properties of the lock, so an inherited name never
-counts as a pinned version.
+counts as a pinned version. `extractWitContract` and `buildComponentManifest` build the
+normalized interface map with `Object.fromEntries`, so an interface name stays data.
+
+`surfaceParityReport` and `forwardReverseParity` report drift between two surfaces; they
+are not orderings, so they no longer carry a `compare` name.
 
 ## Position in the event architecture
 

@@ -16,13 +16,12 @@
  * Bound: these pacts are hand-authored consumer expectations. This proves the
  * drivers honour the contract the repo agreed on, not that the live API matches.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseRoutingPlan, parseTenantId } from "@hobo/core";
 import {
 	createCloudflareDnsProvider,
 	createCloudflareTrafficRouting,
 } from "@hobo/fleet-connectivity";
+import { repoPath } from "@hobo/repo-root";
 import type { PactDocument } from "@hobo/testing-contract-harness";
 import {
 	createMockProviderFromPact,
@@ -41,9 +40,9 @@ import {
 } from "@hobo/testing-core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const CONTRACTS_DIR = path.join(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../../packages/internal/providers/runtime/connectivity/contracts/pacts",
+const CONTRACTS_DIR = repoPath(
+	import.meta.url,
+	"packages/internal/providers/runtime/connectivity/contracts/pacts",
 );
 
 const ZONE = "example.com";

@@ -35,12 +35,12 @@ export function parseDepsBuildTelemetry(
 		return undefined;
 	}
 	if (!isObject(value)) return undefined;
-	const telemetry: { [field in TelemetryField]?: number } = {};
+	const telemetry: [TelemetryField, number][] = [];
 	for (const [key, entry] of Object.entries(value)) {
 		if (!isTelemetryField(key) || !isNonNegativeInt(entry)) return undefined;
-		telemetry[key] = entry;
+		telemetry.push([key, entry]);
 	}
-	return telemetry;
+	return Object.fromEntries(telemetry);
 }
 
 function parsePositiveInt(
@@ -108,14 +108,16 @@ export type DockerHeadroomSample = Readonly<{
 
 export function sampleDockerHeadroom(samplePath: string): DockerHeadroomSample {
 	const iavail = Number(
-		execFileSync("df", ["--output=iavail", samplePath], { encoding: "utf8" })
+		execFileSync("df", ["--output=iavail", "--", samplePath], {
+			encoding: "utf8",
+		})
 			.trim()
 			.split("\n")
 			.at(-1)
 			?.trim(),
 	);
 	const avail = Number(
-		execFileSync("df", ["-B1", "--output=avail", samplePath], {
+		execFileSync("df", ["-B1", "--output=avail", "--", samplePath], {
 			encoding: "utf8",
 		})
 			.trim()
@@ -124,7 +126,9 @@ export function sampleDockerHeadroom(samplePath: string): DockerHeadroomSample {
 			?.trim(),
 	);
 	const itotal = Number(
-		execFileSync("df", ["--output=itotal", samplePath], { encoding: "utf8" })
+		execFileSync("df", ["--output=itotal", "--", samplePath], {
+			encoding: "utf8",
+		})
 			.trim()
 			.split("\n")
 			.at(-1)

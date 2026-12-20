@@ -302,6 +302,12 @@ emulator only when sequences matter, and keep its scope narrower than the
 service it imitates. A green fake or local emulator is not live-provider
 verification.
 
+`pactBackedTransport` with a lifecycle names recorded interactions by
+description. A pact that records one description twice with identical content
+is accepted; two different interactions sharing a description are refused with
+`PactLifecycleError`, because a lifecycle answer would otherwise serve
+whichever was recorded last.
+
 The optional schedule driver builds on the local scheduler's `registerJob` and
 `advance` methods:
 
@@ -431,6 +437,8 @@ outlives the run that earned it.
 
 - `data-models/test_harness.proto` / `.cue` — handle, fidelity report,
   deployed-graph and refusal records, plus the invariants above.
+  `test/fidelity-schema.test.ts` vets fidelity reports with the cue v0.18.0
+  that `cueBinary()` from `@hobo/repo-root` resolves.
 - `contracts/pacts/app-test-harness.pact.json` covers the suite and harness.
   Its Camp cases exercise a missing Yard, an ID-only declaration, a pasted
   credential and an imported Yard that reaches the provisioning gate.

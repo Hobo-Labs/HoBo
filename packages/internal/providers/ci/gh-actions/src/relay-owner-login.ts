@@ -1,4 +1,6 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
+import type { ControlCredential } from "@hobo/ci-core";
+import { compareInstants, type Instant, instant } from "@hobo/core/order";
 import { parseGithubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import { z } from "zod";
 import {
@@ -16,6 +18,7 @@ import {
 	RELAY_OWNER_DEVICE_PATH,
 	RELAY_OWNER_INSTALLATION_TOKEN_SECONDS,
 	RELAY_OWNER_SESSION_SECONDS,
+	RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
 	RELAY_OWNER_TOKEN_PATH,
 	RelayOwnerCredentialRequestSchema,
 	RelayOwnerCredentialSchema,
@@ -23,11 +26,51 @@ import {
 	RelayOwnerLoginErrorSchema,
 	type RelayOwnerRefusal,
 	RelayOwnerSessionSchema,
+	RelayOwnerSignOutRequestSchema,
+	RelayOwnerSignOutSchema,
 	RelayOwnerTokenRequestSchema,
 } from "./relay-owner-login-protocol.js";
 import { createRelaySealer } from "./relay-sealing.js";
 
-export type RelayOwnerAccount = ControlPrincipal;
+export type RelayOwnerAccount = ControlPrincipal &
+	Readonly<Partial<Pick<ControlCredential, "sessionsIssuedBeforeMs">>>;
+
+export type RelaySessionGrantKind = "code" | "refresh";
+
+export type RelaySessionFamilies = Readonly<{
+	spend(
+		grant: RelaySessionGrantKind,
+		id: string,
+		expiresAt: number,
+	): Promise<"first" | "replayed">;
+	revoke(family: string): Promise<void>;
+	revoked(family: string): Promise<boolean>;
+}>;
+
+export type RelayOwnerGrant = Readonly<{
+	accountId: string;
+	signedInAt: number;
+	family?: string;
+}>;
+
+export type RelayOwnerWriter = Readonly<{
+	clientId: string;
+	clientSecret: string;
+}>;
+
+export type RelayOwnerSignOutRefusal = "writer_refused" | "store_unavailable";
+
+export class RelayOwnerSignOutError extends Error {
+	constructor(readonly refusal: RelayOwnerSignOutRefusal) {
+		super(`sign-out refused: ${refusal}`);
+		this.name = "RelayOwnerSignOutError";
+	}
+}
+
+export type RelayOwnerSignOutEverywhere = (
+	account: RelayOwnerAccount,
+	writer: RelayOwnerWriter,
+) => Promise<number>;
 
 export type RelayOwnerIdentity = Readonly<{
 	accountId: string;
@@ -44,8 +87,32 @@ export type RelayOwnerLogin = Readonly<{
 	authenticate: ControlAuthenticator;
 	signIn(userToken: string): Promise<RelayOwnerSignIn>;
 	recheck(identity: RelayOwnerIdentity): Promise<RelayOwnerAccount | undefined>;
-	accountCredential(accountId: string, seconds: number): string;
+	admits(grant: RelayOwnerGrant): Promise<RelayOwnerAccount | undefined>;
+	accountCredential(grant: RelayOwnerGrant, seconds: number): string;
+	families: RelaySessionFamilies;
 }>;
+
+function processSessionFamilies(now: () => number): RelaySessionFamilies {
+	const spent = new Map<string, Instant>();
+	const revokedFamilies = new Set<string>();
+	return {
+		async spend(grant, id, expiresAt) {
+			const at = instant(now());
+			for (const [key, expiry] of spent)
+				if (compareInstants(expiry, at) <= 0) spent.delete(key);
+			const key = `${grant}:${id}`;
+			if (spent.has(key)) return "replayed";
+			spent.set(key, instant(expiresAt));
+			return "first";
+		},
+		async revoke(family) {
+			revokedFamilies.add(family);
+		},
+		async revoked(family) {
+			return revokedFamilies.has(family);
+		},
+	};
+}
 
 const SEALING_INFO = "hobo-ci-owner-login/v1";
 const MAX_BODY_BYTES = 4096;
@@ -61,6 +128,11 @@ const AccountPayload = z
 	.object({
 		a: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/u),
 		e: z.number().int(),
+		s: z.number().int().nonnegative(),
+		f: z
+			.string()
+			.regex(/^[A-Za-z0-9_-]{22}$/u)
+			.optional(),
 	})
 	.strict();
 
@@ -139,6 +211,8 @@ export function createRelayOwnerLogin(options: {
 	readonly github: OnboardingGithubPort;
 	readonly installationToken: (installationId: number) => Promise<string>;
 	readonly account: () => Promise<RelayOwnerAccount | undefined>;
+	readonly families?: RelaySessionFamilies;
+	readonly signOutEverywhere?: RelayOwnerSignOutEverywhere;
 	readonly fetch?: typeof fetch;
 	readonly now?: () => number;
 }): RelayOwnerLogin {
@@ -152,6 +226,7 @@ export function createRelayOwnerLogin(options: {
 	});
 	const send = options.fetch ?? fetch;
 	const now = options.now ?? Date.now;
+	const families = options.families ?? processSessionFamilies(now);
 
 	function seal(kind: SealedKind, payload: Record<string, string | number>) {
 		return sealer.seal(kind, payload);
@@ -161,26 +236,55 @@ export function createRelayOwnerLogin(options: {
 		return sealer.unseal(kind, sealed);
 	}
 
+	async function admits(
+		grant: RelayOwnerGrant,
+	): Promise<RelayOwnerAccount | undefined> {
+		const account = await options.account();
+		if (
+			account?.accountId !== grant.accountId ||
+			grant.signedInAt < (account.sessionsIssuedBeforeMs ?? 0)
+		)
+			return undefined;
+		if (grant.family !== undefined && (await families.revoked(grant.family)))
+			return undefined;
+		return account;
+	}
+
+	function grantOf(payload: z.infer<typeof AccountPayload>): RelayOwnerGrant {
+		return payload.f === undefined
+			? { accountId: payload.a, signedInAt: payload.s }
+			: { accountId: payload.a, signedInAt: payload.s, family: payload.f };
+	}
+
 	async function controlAccount(
 		token: string | undefined,
 	): Promise<RelayOwnerAccount | undefined> {
 		if (token === undefined) return undefined;
 		const payload = AccountPayload.safeParse(unseal("control", token));
 		if (!payload.success || payload.data.e <= now()) return undefined;
-		const account = await options.account();
-		return account?.accountId === payload.data.a ? account : undefined;
+		return admits(grantOf(payload.data));
 	}
 
-	function sessionIdentity(
+	async function ownerSession(
 		token: string | undefined,
-	): RelayOwnerIdentity | undefined {
-		if (token === undefined) return undefined;
+	): Promise<
+		| { account: RelayOwnerAccount; grant: RelayOwnerGrant }
+		| "session_required"
+		| "not_owner"
+	> {
+		if (token === undefined) return "session_required";
 		const payload = SessionPayload.safeParse(unseal("session", token));
-		if (!payload.success || payload.data.e <= now()) return undefined;
-		return {
-			accountId: payload.data.a,
-			github: { id: payload.data.u, login: payload.data.l },
-		};
+		if (!payload.success || payload.data.e <= now()) return "session_required";
+		const { u, l, ...account } = payload.data;
+		const grant = grantOf(account);
+		if ((await admits(grant)) === undefined) return "session_required";
+		const rechecked = await recheck({
+			accountId: grant.accountId,
+			github: { id: u, login: l },
+		});
+		return rechecked === undefined
+			? "not_owner"
+			: { account: rechecked, grant };
 	}
 
 	async function github(url: string, body: URLSearchParams) {
@@ -267,8 +371,14 @@ export function createRelayOwnerLogin(options: {
 		return undefined;
 	}
 
-	function accountCredential(accountId: string, seconds: number): string {
-		return seal("control", { a: accountId, e: now() + seconds * 1000 });
+	function accountCredential(grant: RelayOwnerGrant, seconds: number): string {
+		const a = grant.accountId;
+		const e = now() + seconds * 1000;
+		const s = grant.signedInAt;
+		return seal(
+			"control",
+			grant.family === undefined ? { a, e, s } : { a, e, s, f: grant.family },
+		);
 	}
 
 	async function device(): Promise<Response> {
@@ -350,6 +460,7 @@ export function createRelayOwnerLogin(options: {
 							u: signedIn.github.id,
 							l: signedIn.github.login,
 							e: now() + RELAY_OWNER_SESSION_SECONDS * 1000,
+							s: now(),
 						}),
 						expiresIn: RELAY_OWNER_SESSION_SECONDS,
 					}),
@@ -410,12 +521,12 @@ export function createRelayOwnerLogin(options: {
 	}
 
 	async function credentials(request: Request): Promise<Response> {
-		const identity = sessionIdentity(
+		const session = await ownerSession(
 			bearer(request.headers.get("authorization")),
 		);
-		if (identity === undefined) return refuse(401, "session_required");
-		const account = await recheck(identity);
-		if (account === undefined) return refuse(403, "not_owner");
+		if (session === "session_required") return refuse(401, "session_required");
+		if (session === "not_owner") return refuse(403, "not_owner");
+		const { account, grant } = session;
 		const body = await boundedJson(request);
 		let ref: string;
 		try {
@@ -430,7 +541,7 @@ export function createRelayOwnerLogin(options: {
 					RelayOwnerCredentialSchema,
 					create(RelayOwnerCredentialSchema, {
 						token: accountCredential(
-							account.accountId,
+							grant,
 							RELAY_OWNER_ACCOUNT_CREDENTIAL_SECONDS,
 						),
 						expiresIn: RELAY_OWNER_ACCOUNT_CREDENTIAL_SECONDS,
@@ -440,6 +551,49 @@ export function createRelayOwnerLogin(options: {
 		if (parseGithubAppInstallationRef(ref) !== undefined)
 			return installationToken(account, ref);
 		return refuse(404, "not_resolvable");
+	}
+
+	async function signOut(request: Request): Promise<Response> {
+		const session = await ownerSession(
+			bearer(request.headers.get("authorization")),
+		);
+		if (session === "session_required") return refuse(401, "session_required");
+		if (session === "not_owner") return refuse(403, "not_owner");
+		if (options.signOutEverywhere === undefined)
+			return refuse(409, "not_configured");
+		const body = await boundedJson(request);
+		let writer: RelayOwnerWriter;
+		try {
+			const parsed = fromJson(RelayOwnerSignOutRequestSchema, body ?? null);
+			writer = {
+				clientId: parsed.writerClientId,
+				clientSecret: parsed.writerClientSecret,
+			};
+		} catch {
+			return refuse(400, "invalid_request");
+		}
+		if (writer.clientId === "" || writer.clientSecret === "")
+			return refuse(400, "invalid_request");
+		try {
+			const sessionsIssuedBeforeMs = await options.signOutEverywhere(
+				session.account,
+				writer,
+			);
+			return reply(
+				200,
+				toJson(
+					RelayOwnerSignOutSchema,
+					create(RelayOwnerSignOutSchema, { sessionsIssuedBeforeMs }),
+				),
+			);
+		} catch (error) {
+			if (error instanceof RelayOwnerSignOutError)
+				return refuse(
+					error.refusal === "writer_refused" ? 403 : 502,
+					error.refusal,
+				);
+			throw error;
+		}
 	}
 
 	return Object.freeze({
@@ -452,7 +606,9 @@ export function createRelayOwnerLogin(options: {
 						? token
 						: url.pathname === RELAY_OWNER_CREDENTIALS_PATH
 							? credentials
-							: undefined;
+							: url.pathname === RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH
+								? signOut
+								: undefined;
 			if (route === undefined) return undefined;
 			const browser = request.headers.get("origin");
 			if (request.method !== "POST" || (browser !== null && browser !== origin))
@@ -468,6 +624,8 @@ export function createRelayOwnerLogin(options: {
 		},
 		signIn,
 		recheck,
+		admits,
 		accountCredential,
+		families,
 	});
 }

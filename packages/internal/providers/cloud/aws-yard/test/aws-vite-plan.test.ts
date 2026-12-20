@@ -12,6 +12,7 @@ import {
 import { Providers } from "@alchemy.run/aws/Providers";
 import { Bucket } from "@alchemy.run/aws/S3";
 import { AssetDeployment } from "@alchemy.run/aws/Website";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyCompositeGuard,
 	alchemyTarget,
@@ -28,8 +29,6 @@ import { Server } from "alchemy/Website/Server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
 	awsViteApp,
 	awsViteBindleMappers,

@@ -7,6 +7,12 @@ This package owns Station aggregates, Rails (content-addressed profiles), local
 Station client under `HOBO_HOME/stations/`, and StationService fold/events.
 The client creates a missing HoBo home through `ensureHoboHome`
 (`@hobo/core/hobo-home`), owner-only; a home that exists keeps its mode.
+`parseRail` and the StationService fold build records from entries, so a key
+such as `__proto__` in Rail metadata, a guardrail envelope or the rails map stays data.
+
+## Test support
+
+`@hobo/stations/testing` exports `observation(input, healthy)`, which builds a cutover health observation for a `CutoverHealthGate` call. Packages that test the traffic-routing cutover import it by package name; `test/fixtures/cutover-health.ts` re-exports it for this package's own tests.
 
 ## Install / consume
 
@@ -175,7 +181,11 @@ offering", and nothing stronger.
 
 `applyRoutingObservations` merges provider `observe.health` / `observe.location`
 signals into a topology before synthesis. Missing signals stay best-effort
-(degraded notes); confirmed health/location can yield a non-degraded plan.
+(degraded notes); confirmed health/location can yield a non-degraded plan. Two identical
+readings of one backend are accepted; two different readings throw
+`DuplicateKeyConflict`, and the routing control loop denies such a health signal
+with `health-observations-invalid`. `createRoutingControlLoop` throws when its
+cost model gives one backend two different costs.
 
 `synthesizeRoutingPlan` is the pure Station-side bridge from a portable topology
 snapshot plus an existing `PolicyDecision` to a parsed `RoutingPlan`. Missing
@@ -297,3 +307,7 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   incumbents/challengers and out-of-range weights or TTLs unrepresentable at
   compile time and verified via `await Effect.runPromise(story())` plus executable
   `@alchemy.run/domain/Story` BDD scenarios.
+
+## Ordering
+
+Capability offerings sort by Yard, product, connectivity and provider as one key tuple, using UTF-16 code-unit order.

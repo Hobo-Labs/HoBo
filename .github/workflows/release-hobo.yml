@@ -362,7 +362,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-toolchain-image:
     name: Resolve the release toolchain OCI image once
@@ -419,7 +419,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-oci-build-tag:
     name: Build all OCI images on tag (gate publish)
@@ -538,7 +538,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-oci-build-cli:
     name: Build all OCI images on tag (gate publish) (hobo-cli)
@@ -752,7 +752,9 @@ jobs:
           HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -887,7 +889,9 @@ jobs:
           HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # HoBo releases itself through HoBo: the release Freight steps run the
       # `hobo deploy` composition of @hobo/cd from the hobo package
       # release-hobo-cli built for this commit.

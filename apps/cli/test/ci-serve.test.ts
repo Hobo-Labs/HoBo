@@ -25,8 +25,8 @@ import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { importGithubKey } from "../src/ci-github-keys.js";
 import {
+	ciServeConfiguration,
 	ciWorkerEnvironment,
 	codexAgentHost,
 	resolveCiServePlan,
@@ -170,6 +170,8 @@ function fakeAppFetch(ownerId = 42): typeof fetch {
 				permissions: manifest.defaultPermissions,
 				events: manifest.defaultEvents,
 			});
+		if (path === "/users/octo")
+			return Response.json({ id: ownerId, type: "User", login: "octo" });
 		if (path === "/app/hook/config")
 			return Response.json({
 				url: `${githubRelay}/ci/github/webhooks`,
@@ -177,6 +179,17 @@ function fakeAppFetch(ownerId = 42): typeof fetch {
 				insecure_ssl: "0",
 			});
 		return new Response(null, { status: 404 });
+	};
+}
+
+function storedApp(privateKey: string, webhookSecret: string) {
+	return {
+		HOBO_CI_SETTINGS: githubSettings,
+		HOBO_CI_GITHUB_APP_PRIVATE_KEY: privateKey,
+		HOBO_CI_WEBHOOK_SECRET: webhookSecret,
+		HOBO_CI_GITHUB_APP_CLIENT_SECRET: "client-secret",
+		HOBO_CI_GITHUB_APP_CLIENT_ID: "Iv1.client",
+		HOBO_CI_GITHUB_APP_ID: "4242",
 	};
 }
 
@@ -196,33 +209,57 @@ async function testPort(): Promise<number> {
 
 describe("hobo ci serve multi-engine", () => {
 	it.each([
-		{ HOBO_CI_GITHUB_APP_ID: "123" },
-		{ HOBO_CI_GITHUB_APP_ID_FILE: "app-id" },
-		{ HOBO_CI_GITHUB_APP_KEY_FILE: "missing-key.pem" },
+		["HOBO_CI_GITHUB_APP_KEY_FILE", "HOBO_CI_GITHUB_APP_PRIVATE_KEY"],
+		["HOBO_CI_GITHUB_APP_PRIVATE_KEY_FILE", "HOBO_CI_GITHUB_APP_PRIVATE_KEY"],
+		["HOBO_CI_GITHUB_APP_ID_FILE", "HOBO_CI_GITHUB_APP_ID"],
+		["HOBO_CI_WEBHOOK_SECRET_FILE", "HOBO_CI_WEBHOOK_SECRET"],
+		["HOBO_CI_ACCOUNT_TOKEN_FILE", "HOBO_CI_ACCOUNT_TOKEN"],
+		["HOBO_CI_INGRESS_FORWARD_SECRET_FILE", "HOBO_CI_INGRESS_FORWARD_SECRET"],
 	])(
-		"refuses incomplete App configuration instead of starting with fixture credentials",
-		async (env) => {
+		"refuses %s and points the operator to the owner's store entry",
+		async (variable, entry) => {
 			const cwd = await projectRoot();
-			const home = await mkdtemp(join(tmpdir(), "hobo-ci-incomplete-app-"));
+			const home = await mkdtemp(join(tmpdir(), "hobo-ci-retired-file-"));
 			directories.push(home);
-			await expect(
-				startCiServe({
-					cwd,
-					options: {
-						environment: "local",
-						port: "31234",
-						home,
-						installationId: "1",
-					},
-					env,
-					git,
-					openStore: noStore,
-				}),
-			).rejects.toThrow(
-				"GitHub App configuration requires a readable HOBO_CI_GITHUB_APP_KEY_FILE",
+			const path = join(home, "fixture-credential-path");
+			let opened = false;
+			const started = startCiServe({
+				cwd,
+				options: {
+					environment: "local",
+					port: "31234",
+					home,
+					installationId: "1",
+				},
+				env: { [variable]: path },
+				git,
+				openStore: async () => {
+					opened = true;
+					return undefined;
+				},
+			});
+			await expect(started).rejects.toThrow(
+				`${variable} is set in the environment and not read: hobo ci serve reads its credentials only from your secret store. Unset it and keep ${entry} in your secret store; hobo ci up connects GitHub there.`,
 			);
+			await expect(started).rejects.not.toThrow(path);
+			expect(opened).toBe(false);
 		},
 	);
+
+	it("refuses an App id in the environment: the owner's store names the App", async () => {
+		const cwd = await projectRoot();
+		await expect(
+			startCiServe({
+				cwd,
+				options: { environment: "local", port: "31234" },
+				env: { HOBO_CI_GITHUB_APP_ID: "123" },
+				git,
+				openStore: noStore,
+			}),
+		).rejects.toThrow(
+			"HOBO_CI_GITHUB_APP_ID is set in the environment and not read. Keep it in your secret store; hobo ci up connects GitHub there.",
+		);
+	});
 
 	it("never reads a secret value from the environment, and names it without its value", async () => {
 		const cwd = await projectRoot();
@@ -238,7 +275,7 @@ describe("hobo ci serve multi-engine", () => {
 			openStore: noStore,
 		});
 		await expect(started).rejects.toThrow(
-			/HOBO_CI_GITHUB_APP_PRIVATE_KEY, HOBO_CI_ACCOUNT_TOKEN in the environment are not read/,
+			/HOBO_CI_GITHUB_APP_PRIVATE_KEY, HOBO_CI_ACCOUNT_TOKEN are set in the environment and not read/,
 		);
 		await expect(started).rejects.not.toThrow(value);
 	});
@@ -435,16 +472,8 @@ describe("hobo ci serve multi-engine", () => {
 			privateKeyEncoding: { type: "pkcs8", format: "pem" },
 			publicKeyEncoding: { type: "spki", format: "pem" },
 		}).privateKey;
-		const secret = "test-webhook-secret-for-imported-app";
-		await writeFile(join(home, "source.pem"), key);
-		await writeFile(join(home, "source-secret"), secret);
-		await importGithubKey({
-			home,
-			appId: "123",
-			keyFile: join(home, "source.pem"),
-			webhookSecretFile: join(home, "source-secret"),
-			fetch: async () => Response.json({ id: 123 }),
-		});
+		const secret = "test-webhook-secret-for-stored-app";
+		const app = storedApp(key, secret);
 		const port = String(
 			await new Promise<number>((resolve, reject) => {
 				import("node:net").then(({ createServer }) => {
@@ -468,13 +497,19 @@ describe("hobo ci serve multi-engine", () => {
 			git,
 		};
 		await expect(
-			startCiServe({ ...serveInput, env: {}, openStore: noStore }),
+			startCiServe({
+				...serveInput,
+				env: githubOwnerEnv,
+				fetch: fakeAppFetch(),
+				openStore: memoryStore(app),
+			}),
 		).rejects.toThrow("real App credentials require a CI account token");
 		const accountToken = "test-account-token-0123456789abcdef";
 		const handle = await startCiServe({
 			...serveInput,
-			env: {},
-			openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+			env: githubOwnerEnv,
+			fetch: fakeAppFetch(),
+			openStore: memoryStore({ ...app, HOBO_CI_ACCOUNT_TOKEN: accountToken }),
 		});
 		try {
 			const control = await readFile(
@@ -539,30 +574,18 @@ describe("hobo ci serve with a CI agent", () => {
 		],
 	};
 	const accountToken = "test-account-token-0123456789abcdef";
-	/** A project (optionally with an agent block), an imported App key and a free port. */
+	const appEntries = storedApp(
+		generateKeyPairSync("rsa", {
+			modulusLength: 2048,
+			privateKeyEncoding: { type: "pkcs8", format: "pem" },
+			publicKeyEncoding: { type: "spki", format: "pem" },
+		}).privateKey,
+		"test-webhook-secret-for-stored-app",
+	);
 	async function serveInput(project: z.infer<ReturnType<typeof z.json>>) {
 		const cwd = await projectRoot(JSON.stringify(project));
 		const home = await mkdtemp(join(tmpdir(), "hobo-ci-serve-home-"));
 		directories.push(home);
-		await writeFile(
-			join(home, "source.pem"),
-			generateKeyPairSync("rsa", {
-				modulusLength: 2048,
-				privateKeyEncoding: { type: "pkcs8", format: "pem" },
-				publicKeyEncoding: { type: "spki", format: "pem" },
-			}).privateKey,
-		);
-		await writeFile(
-			join(home, "source-secret"),
-			"test-webhook-secret-for-imported-app",
-		);
-		await importGithubKey({
-			home,
-			appId: "123",
-			keyFile: join(home, "source.pem"),
-			webhookSecretFile: join(home, "source-secret"),
-			fetch: async () => Response.json({ id: 123 }),
-		});
 		const { createServer } = await import("node:net");
 		const port = await new Promise<number>((resolve, reject) => {
 			const server = createServer();
@@ -583,6 +606,7 @@ describe("hobo ci serve with a CI agent", () => {
 					installationId: "1",
 				},
 				git,
+				fetch: fakeAppFetch(),
 			},
 		};
 	}
@@ -601,7 +625,10 @@ describe("hobo ci serve with a CI agent", () => {
 		const handle = await startCiServe({
 			...input,
 			env: { TEST_MODEL_KEY: "not-real" },
-			openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+			openStore: memoryStore({
+				...appEntries,
+				HOBO_CI_ACCOUNT_TOKEN: accountToken,
+			}),
 			emitProgress: (message) => events.push(message),
 		});
 		try {
@@ -628,7 +655,10 @@ describe("hobo ci serve with a CI agent", () => {
 		const common = {
 			...input,
 			env: { HOBO_SESSION_MODE: "required" },
-			openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+			openStore: memoryStore({
+				...appEntries,
+				HOBO_CI_ACCOUNT_TOKEN: accountToken,
+			}),
 		};
 		await expect(startCiServe(common)).rejects.toThrow("approved agent host");
 		const { parseAgentConfig } = await import("@hobo/ci-agent/config");
@@ -689,7 +719,10 @@ describe("hobo ci serve with a CI agent", () => {
 				startCiServe({
 					...input,
 					env: { HOBO_SESSION_MODE: "required" },
-					openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+					openStore: memoryStore({
+						...appEntries,
+						HOBO_CI_ACCOUNT_TOKEN: accountToken,
+					}),
 					agentHost:
 						kind === "codex"
 							? codexAgentHost({
@@ -741,7 +774,10 @@ describe("hobo ci serve with a CI agent", () => {
 			startCiServe({
 				...input,
 				env: { HOBO_SESSION_MODE: "required" },
-				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				openStore: memoryStore({
+					...appEntries,
+					HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				}),
 				agentHost: codexAgentHost({
 					trustedConfig: parseAgentConfig(JSON.stringify(config)),
 					profile: "unused",
@@ -792,7 +828,10 @@ describe("hobo ci serve with a CI agent", () => {
 				agentHost: async () => {
 					throw new Error("deterministic CI must not need a host");
 				},
-				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				openStore: memoryStore({
+					...appEntries,
+					HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				}),
 			});
 			try {
 				expect(
@@ -823,7 +862,10 @@ describe("hobo ci serve with a CI agent", () => {
 			const handle = await startCiServe({
 				...input,
 				env,
-				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				openStore: memoryStore({
+					...appEntries,
+					HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				}),
 			});
 			try {
 				const origin = `http://127.0.0.1:${handle.plan.port}`;
@@ -843,7 +885,10 @@ describe("hobo ci serve with a CI agent", () => {
 			startCiServe({
 				...input,
 				env: {},
-				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				openStore: memoryStore({
+					...appEntries,
+					HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				}),
 			}),
 		).rejects.toThrow("CI agent credential is not set: env:TEST_MODEL_KEY");
 	});
@@ -987,8 +1032,132 @@ describe("hobo ci serve with the owner's secret store", () => {
 	});
 });
 
+function boxConfiguration() {
+	return {
+		accounts: [
+			{
+				id: "local-dev",
+				maxRuntimeMinutes: 30,
+				startupMinutes: 5,
+				offers: [
+					{
+						id: "box",
+						provider: "github",
+						providerAccountId: "box-github-account",
+						runsOn: "ubuntu-24.04",
+						priceMicrosPerMinute: 10000,
+						concurrency: 1,
+						observedAt: "2000-01-01T00:00:00Z",
+						validUntil: "2000-01-02T00:00:00Z",
+						sourceUrl: "https://example.invalid/usage",
+						backend: "gh-actions",
+					},
+				],
+			},
+		],
+		connections: [
+			{
+				accountId: "local-dev",
+				repository: "example/project",
+				repositoryId: 100,
+				installationId: 1,
+				bridgeWorkflow: "hobo-ci-host.yml",
+				bridgeSha: "0000000000000000000000000000000000000000",
+				dispatcherActorId: 1,
+				runnerGroupId: 1,
+				allowedEvents: ["push", "workflow_dispatch"],
+				allowedRefs: ["refs/heads/main"],
+				trustedRepositoryAcknowledged: true,
+				bridgeRef: "hobo-ci-v1",
+			},
+		],
+	};
+}
+
+describe("hobo ci serve box configuration", () => {
+	async function stateDir() {
+		const directory = await mkdtemp(join(tmpdir(), "hobo-ci-serve-state-"));
+		directories.push(directory);
+		return directory;
+	}
+
+	it("seeds an empty configuration when the box names none", async () => {
+		const directory = await stateDir();
+		const path = await ciServeConfiguration({}, directory);
+		expect(JSON.parse(await readFile(path, "utf8"))).toEqual({});
+	});
+
+	it("keeps the box's inline configuration as the file the relay and worker read", async () => {
+		const directory = await stateDir();
+		const path = await ciServeConfiguration(
+			{ HOBO_CI_CONFIG_JSON: JSON.stringify(boxConfiguration()) },
+			directory,
+		);
+		expect(JSON.parse(await readFile(path, "utf8"))).toEqual(
+			boxConfiguration(),
+		);
+	});
+
+	const held = "box-held-credential-value";
+	const configuration = boxConfiguration();
+	const [account] = configuration.accounts;
+	const [connection] = configuration.connections;
+	it.each([
+		["token", { ...configuration, accounts: [{ ...account, token: held }] }],
+		[
+			"privateKey",
+			{ ...configuration, connections: [{ ...connection, privateKey: held }] },
+		],
+		["webhookSecret", { ...configuration, webhookSecret: held }],
+	])("refuses a %s field", async (field, carrying) => {
+		const refusal = ciServeConfiguration(
+			{ HOBO_CI_CONFIG_JSON: JSON.stringify(carrying) },
+			await stateDir(),
+		);
+		await expect(refusal).rejects.toThrow(
+			new RegExp(`HOBO_CI_CONFIG_JSON carries "${field}"`, "u"),
+		);
+		await expect(refusal).rejects.not.toThrow(new RegExp(held, "u"));
+	});
+
+	it("names no value when a field holds the wrong shape", async () => {
+		const configuration = boxConfiguration();
+		const refusal = ciServeConfiguration(
+			{
+				HOBO_CI_CONFIG_JSON: JSON.stringify({
+					...configuration,
+					accounts: [
+						{ ...configuration.accounts[0], budgetMicros: "box-held-value" },
+					],
+				}),
+			},
+			await stateDir(),
+		);
+		await expect(refusal).rejects.toThrow(
+			/HOBO_CI_CONFIG_JSON is not a CI configuration/u,
+		);
+		await expect(refusal).rejects.not.toThrow(/box-held-value/u);
+	});
+
+	it("refuses both configuration variables at once", async () => {
+		const directory = await stateDir();
+		await expect(
+			ciServeConfiguration(
+				{
+					HOBO_CI_CONFIG: join(directory, "config.json"),
+					HOBO_CI_CONFIG_JSON: "{}",
+				},
+				directory,
+			),
+		).rejects.toThrow(/not both/u);
+	});
+});
+
 describe("hobo ci serve --with-worker", () => {
-	async function serveWithWorker(workerSource: string) {
+	async function serveWithWorker(
+		workerSource: string,
+		boxEnv: NodeJS.ProcessEnv = {},
+	) {
 		const cwd = await projectRoot();
 		const home = await mkdtemp(join(tmpdir(), "hobo-ci-serve-worker-"));
 		directories.push(home);
@@ -1024,6 +1193,7 @@ describe("hobo ci serve --with-worker", () => {
 						...githubOwnerEnv,
 						WORKER_REPORT: report,
 						HOBO_CI_WORKER_START_TIMEOUT_MS: "20000",
+						...boxEnv,
 					},
 					git,
 					fetch: fakeAppFetch(),
@@ -1069,6 +1239,51 @@ setInterval(() => {}, 1000);
 		} finally {
 			await handle.stop();
 		}
+	});
+
+	it("hands the box's accounts and connections to the relay and the worker", async () => {
+		const box = await mkdtemp(join(tmpdir(), "hobo-ci-serve-box-"));
+		directories.push(box);
+		const boxConfig = join(box, "config.json");
+		await writeFile(boxConfig, JSON.stringify(boxConfiguration()));
+		const { report, start } = await serveWithWorker(
+			`
+import { readFileSync, writeFileSync } from "node:fs";
+writeFileSync(process.env.WORKER_REPORT, JSON.stringify({
+	path: process.env.HOBO_CI_CONFIG,
+	configuration: JSON.parse(readFileSync(process.env.HOBO_CI_CONFIG, "utf8")),
+}));
+console.error(JSON.stringify({ event: "hobo_ci_isolated_worker_started" }));
+setInterval(() => {}, 1000);
+`,
+			{ HOBO_CI_CONFIG: boxConfig },
+		);
+		const handle = await start();
+		try {
+			expect(JSON.parse(await readFile(report, "utf8"))).toEqual({
+				path: boxConfig,
+				configuration: boxConfiguration(),
+			});
+		} finally {
+			await handle.stop();
+		}
+	});
+
+	it("refuses a box configuration that carries a credential, naming the field and not its value", async () => {
+		const configuration = boxConfiguration();
+		const { start } = await serveWithWorker("process.exit(9);\n", {
+			HOBO_CI_CONFIG_JSON: JSON.stringify({
+				...configuration,
+				accounts: [
+					{ ...configuration.accounts[0], token: "box-held-token-value" },
+				],
+			}),
+		});
+		const refused = start();
+		await expect(refused).rejects.toThrow(
+			/HOBO_CI_CONFIG_JSON carries "token".*secret store/u,
+		);
+		await expect(refused).rejects.not.toThrow(/box-held-token-value/u);
 	});
 
 	it("does not report serving when the worker exits before it starts", async () => {

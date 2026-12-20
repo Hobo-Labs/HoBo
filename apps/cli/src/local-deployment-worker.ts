@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	type LocalDeploymentLaunch,
 	LocalDeploymentLaunchSchema,
@@ -15,6 +16,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { readLocalControlToken } from "./local-control-token.js";
 import {
 	clearLocalDeployment,
 	LOCAL_DEPLOYMENT_SCHEMA,
@@ -27,8 +29,7 @@ import {
 import { staticSiteBindle } from "./static-site-bindle.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
-const token = process.env.HOBO_LOCAL_CONTROL_TOKEN;
-delete process.env.HOBO_LOCAL_CONTROL_TOKEN;
+const token = readLocalControlToken();
 let receipt: LocalDeploymentReceipt | undefined;
 let closeServe: (() => Promise<void>) | undefined;
 let control: Server | undefined;
@@ -172,55 +173,57 @@ process.on("message", (message) => {
 			throw new Error(
 				`Local HTTP server failed its readiness probe (HTTP ${served.probe.status})`,
 			);
-		control = createServer((request, response) => {
-			if (!authorize(request.headers.authorization)) {
-				response.writeHead(401).end();
-				return;
-			}
-			if (!receipt) {
-				response.writeHead(404).end();
-				return;
-			}
-			const path = `/lease/${launch.leaseId}`;
-			const identity = {
-				leaseId: receipt.leaseId,
-				pid: receipt.pid,
-				primaryUrl: receipt.primaryUrl,
-				projectDir: receipt.projectDir,
-			};
-			if (request.method === "GET" && request.url === path && !closing) {
-				const expected = request.headers["x-hobo-local-container-digest"];
-				if (expected !== undefined && expected !== localContainerDigest) {
-					response.writeHead(409).end();
+		control = createServer(
+			guardLoopbackRequests((request, response) => {
+				if (!authorize(request.headers.authorization)) {
+					response.writeHead(401).end();
 					return;
 				}
-				void checkServing(check).then((healthy) => {
-					if (!healthy || closing) {
-						response.writeHead(503).end();
+				if (!receipt) {
+					response.writeHead(404).end();
+					return;
+				}
+				const path = `/lease/${launch.leaseId}`;
+				const identity = {
+					leaseId: receipt.leaseId,
+					pid: receipt.pid,
+					primaryUrl: receipt.primaryUrl,
+					projectDir: receipt.projectDir,
+				};
+				if (request.method === "GET" && request.url === path && !closing) {
+					const expected = request.headers["x-hobo-local-container-digest"];
+					if (expected !== undefined && expected !== localContainerDigest) {
+						response.writeHead(409).end();
 						return;
 					}
-					response
-						.writeHead(200, { "content-type": "application/json" })
-						.end(JSON.stringify({ ...identity, localContainerDigest }));
-				});
-				return;
-			}
-			if (request.method !== "POST" || request.url !== `${path}/shutdown`) {
-				response.writeHead(404).end();
-				return;
-			}
-			void stop("down").then(
-				() => {
-					response
-						.writeHead(200, { "content-type": "application/json" })
-						.end(JSON.stringify(identity));
-					control?.close(() => process.exit(0));
-				},
-				() => {
-					response.writeHead(500).end();
-				},
-			);
-		});
+					void checkServing(check).then((healthy) => {
+						if (!healthy || closing) {
+							response.writeHead(503).end();
+							return;
+						}
+						response
+							.writeHead(200, { "content-type": "application/json" })
+							.end(JSON.stringify({ ...identity, localContainerDigest }));
+					});
+					return;
+				}
+				if (request.method !== "POST" || request.url !== `${path}/shutdown`) {
+					response.writeHead(404).end();
+					return;
+				}
+				void stop("down").then(
+					() => {
+						response
+							.writeHead(200, { "content-type": "application/json" })
+							.end(JSON.stringify(identity));
+						control?.close(() => process.exit(0));
+					},
+					() => {
+						response.writeHead(500).end();
+					},
+				);
+			}),
+		);
 		await new Promise<void>((resolve, reject) => {
 			control?.once("error", reject);
 			control?.listen(0, "127.0.0.1", resolve);

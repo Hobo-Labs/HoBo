@@ -6,6 +6,12 @@ import { verifyRouteTraversal } from "./route-traversal.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified: string | undefined;
+let gate: string | undefined;
+export function staleGate() {
+	verifyFrontier();
+	ok(gate);
+	return gate;
+}
 export function verifyFrontier() {
 	if (verified) return verified;
 	verifyRouteTraversal();
@@ -15,7 +21,7 @@ export function verifyFrontier() {
 		parse(`function covers(x,y){return dominates(...x.values,...y.values);}
 export function route(network){
 const m=compile(network);
-if(m.stale.length)return {status:"unknown",stale:m.stale};
+if($staleGate)return {status:"unknown",stale:m.stale};
 const frontier=[];const rejected=new Tape();let visits=0n;
 let size=1n;
 for(const width of m.p.widths) if(size<=BigInt(m.limit))size*=BigInt(width);
@@ -73,6 +79,10 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		ok(Object.hasOwn(table, key), key);
 		return table[key];
 	}
+	gate = lookup("staleGate", {
+		"m.stale.length": "(distinct emitted 0)",
+		"!m.stale.length": "(= emitted 0)",
+	});
 	const skip = lookup("skip", {
 		"covers(f,candidate)": "(le f y)",
 		"covers(candidate,f)": "(le y f)",
@@ -196,7 +206,8 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 			from,
 		);
 	}
-	const insertion = prefix + read("Witness.smt2");
+	const witnessProof = read("Witness.smt2");
+	const insertion = prefix + witnessProof;
 	deepStrictEqual(
 		run(insertion),
 		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
@@ -397,6 +408,68 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"Reverse splicing preserves the order of surviving ranks, their membership and the next scan position",
 	);
+	const dense =
+		prefix +
+		read("Witness.smt2").split("(push)")[0] +
+		read("Reduction.smt2").split("(push)")[0] +
+		read("DenseMinimum.smt2").replace(
+			"@first",
+			String(lookup("take", identity)),
+		);
+	deepStrictEqual(run(dense), "unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to, index] of [
+		[
+			"(replaceBest (price row) (price bestRank)) true",
+			"(replaceBest (price row) (price bestRank)) false",
+			1,
+		],
+		[
+			"(replaceBest (price row) (price bestRank))",
+			"(<= (price row) (price bestRank))",
+			1,
+		],
+		["(= (slot row) cursor)", "true", 1],
+		["(= (= (slot rank) cursor) (= rank row))", "true", 1],
+		["(=> found (< bestRank row))", "true", 1],
+		["(packedAt rank)", "true", 5],
+		["(packedAt bestRank)", "true", 5],
+		["(assert (= cursor total))", "", 5],
+	] as const)
+		deepStrictEqual(
+			run(dense.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Dense frontier reduction yields the earliest minimum over surviving search ranks",
+	);
+	const some =
+		prefix +
+		witnessProof.split("(push)")[0] +
+		witnessProof.slice(
+			witnessProof.indexOf("(define-fun matchAt"),
+			witnessProof.indexOf("(define-fun suffix"),
+		) +
+		read("DenseBlocker.smt2");
+	deepStrictEqual(run(some), "unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(skip (pointAt row) candidate)", "(skip candidate (pointAt row))", 1],
+		["(member row)", "true", 1],
+		["(soundAt row k)", "true", 1],
+		["(= (= (slot i) cursor) (= i row))", "true", 1],
+		["(assert (clear cursor))", "", 1],
+		["(clear (+ cursor 1))", "(clear (+ cursor 2))", 1],
+		["(- total 1)", "total", 5],
+		["(assert (= cursor total))", "", 5],
+	] as const)
+		deepStrictEqual(
+			run(some.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"The first dense blocker or exhaustion supplies the sparse frontier scan invariant",
+	);
 	verified = solverContext;
 	return verified;
 }
@@ -466,7 +539,10 @@ function verifyRejectionRank(run: (body: string) => string) {
 			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
 		) {
 			ok(!width);
-			deepStrictEqual(node.initializer?.getText(), "model.checks.length");
+			deepStrictEqual(
+				node.initializer?.getText(),
+				"BigInt(model.checks.length)",
+			);
 			width = true;
 		}
 		if (

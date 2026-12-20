@@ -7,6 +7,10 @@ typed, event-sourced port-suite harness under `packages/internal/testing/conform
 
 Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
+## Cloud provider suites
+
+`@hobo/testing-conformance/cloud` exports the shared suites that cloud provider packages run in their own tests: `testStack`, the Yard event fold, resolver, default-Yard and cloud-declaration suites. A provider imports them by package name; the files under `test/` with the same names re-export them for this package's own tests.
+
 ## Requirements Source
 
 - Golden-IR equivalence + replay (ADR-0072)
@@ -21,10 +25,17 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `evaluateSdkParity(input)` — SDK parity report boundary
 - `firstDiff(expected, actual)` — JSON-path first difference; a key present on
   only one side (including a `null`-valued key) differs at the enclosing object
+- `runDeliveryRecordsConformance(subject, module)` — delivery-as-code checks
+  (`hobo.cd.delivery-records/v1`). A pipeline that repeats a node name fails
+  `nodeNamesAreUnique` and every graph assertion, because its upstream graph
+  is ambiguous; no node is silently dropped from the closure.
+- The provider-lifecycle suite sorts resource ids and canonical JSON keys with
+  `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
-  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter).
+  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
+  which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so
@@ -370,3 +381,5 @@ contracts. The calculator has no workspace dependencies. The network
 planner consumes calculator quotes and returns decisions. Provider I/O,
 health collection, and lease enforcement belong outside these libraries.
 The outward dependency check also applies to both libraries.
+
+`checksFromReports` and `aggregateChecks` build their check records from entries, so a check named `__proto__` or `constructor` is kept as data.

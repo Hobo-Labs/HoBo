@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import {
@@ -393,6 +395,22 @@ function stringArg(
 	return isJsonString(value) ? value : undefined;
 }
 
+function specsByName(
+	specs: readonly ParsedSecretCaptureSpec[],
+): ReadonlyMap<string, ParsedSecretCaptureSpec> {
+	const collected = collectUnique(
+		specs,
+		(spec) => spec.name,
+		(first, second) => isDeepStrictEqual(first, second),
+	);
+	if (collected.kind === "conflict")
+		throw new SecretCaptureError(
+			"SECRET_CAPTURE_INVALID_INPUT",
+			`two different secret capture specs share the name ${collected.error.key}`,
+		);
+	return collected.entries;
+}
+
 export function createSecretCaptureApp(
 	options: CreateSecretCaptureAppOptions,
 ): SecretCaptureApp {
@@ -400,7 +418,7 @@ export function createSecretCaptureApp(
 	const ttlMs = options.ttlMs ?? 10 * 60_000;
 	const maxOpen = options.maxOpen ?? 8;
 	const maxAttempts = options.maxAttempts ?? 5;
-	const specs = new Map(options.specs.map((spec) => [spec.name, spec]));
+	const specs = specsByName(options.specs);
 	const writerSpecs = options.specs.filter((spec) => spec.target === "writer");
 	const tickets = new Map<string, Ticket>();
 	const log: SecretCaptureEvent[] = [];
@@ -963,7 +981,24 @@ export function createSecretCaptureApp(
 				});
 				sweep();
 				if (ticket.state !== "awaiting-owner") {
-					await options.connector.endWriterSession().catch(() => "none");
+					try {
+						await options.connector.endWriterSession();
+					} catch (error) {
+						const code =
+							error instanceof SecretStoreConnectorError
+								? error.code
+								: "unavailable";
+						return failed(
+							ticket,
+							new SecretCaptureError(
+								"SECRET_STORE_WRITER_NOT_ENDED",
+								`${ticket.spec.name}'s capture closed while its writer session was being authorized, and the secret store did not confirm that session ended (${code}).`,
+								`Call ${END_SECRET_CAPTURE_TOOL} to end the writer session.`,
+							),
+							"secret.CaptureRefused",
+							code,
+						);
+					}
 					return closed();
 				}
 				state = "authorized";

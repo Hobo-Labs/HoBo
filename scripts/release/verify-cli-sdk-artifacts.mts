@@ -23,10 +23,38 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { z } from "zod";
+import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
 import { distributionNames } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 const exec = promisify(execFile);
+const pnpmOverridesSchema = z.looseObject({
+	pnpm: z
+		.looseObject({ overrides: z.record(z.string(), z.string()).optional() })
+		.optional(),
+});
+
+function npmOverridesFromPnpm(pnpmOverrides: Readonly<Record<string, string>>) {
+	const pinned: Record<string, string> = {};
+	const underParent = new Map<string, Record<string, string>>();
+	for (const [selector, version] of Object.entries(pnpmOverrides)) {
+		if (version === "-" || version.startsWith("workspace:")) continue;
+		const [parent, child, ...deeper] = selector.split(">");
+		if (parent === undefined || deeper.length > 0) continue;
+		if (child === undefined) pinned[parent] = version;
+		else
+			underParent.set(parent, { ...underParent.get(parent), [child]: version });
+	}
+	return { ...pinned, ...Object.fromEntries(underParent) };
+}
+
+async function workspaceNpmOverrides(workspace: string) {
+	const manifest = pnpmOverridesSchema.parse(
+		JSON.parse(await readFile(join(workspace, "package.json"), "utf8")),
+	);
+	return npmOverridesFromPnpm(manifest.pnpm?.overrides ?? {});
+}
+
 const packageSchema = z.looseObject({
 	name: z.string().min(1),
 	version: z.string().min(1),
@@ -155,13 +183,10 @@ export async function verifyCliProvenance(
 	provenance: CompleteProvenance,
 ): Promise<void> {
 	const [head, sibling] = await Promise.all([
-		exec("git", ["-C", workspace, "rev-parse", "HEAD"]),
-		exec("git", [
-			"-C",
-			join(workspace, "external/ts-autocode"),
-			"rev-parse",
-			"HEAD",
-		]),
+		exec("git", ["rev-parse", "HEAD"], { cwd: workspace }),
+		exec("git", ["rev-parse", "HEAD"], {
+			cwd: join(workspace, "external/ts-autocode"),
+		}),
 	]);
 	if (
 		head.stdout.trim() !== provenance.revisions.hobo ||
@@ -235,9 +260,13 @@ function addPackage(index: RegistryIndex, entry: RegistryPackage): void {
 }
 
 async function manifestFromArchive(file: string): Promise<Package> {
-	const result = await exec("tar", ["-xOzf", file, "package/package.json"], {
-		maxBuffer: 32 * 1024 * 1024,
-	});
+	const result = await exec(
+		"tar",
+		["-xOz", `--file=${file}`, "package/package.json"],
+		{
+			maxBuffer: 32 * 1024 * 1024,
+		},
+	);
 	return packageSchema.parse(JSON.parse(result.stdout));
 }
 
@@ -346,15 +375,11 @@ async function packOfflineBatch(
 				"pack",
 				"--json",
 				"--ignore-scripts",
-				"--userconfig",
-				userConfig,
-				"--globalconfig",
-				globalConfig,
+				`--userconfig=${userConfig}`,
+				`--globalconfig=${globalConfig}`,
 				"--offline",
-				"--cache",
-				cacheDir,
-				"--pack-destination",
-				dir,
+				`--cache=${cacheDir}`,
+				`--pack-destination=${dir}`,
 				...sources,
 			],
 			{
@@ -515,20 +540,22 @@ export async function registry(
 			JSON.stringify({ name, versions: Object.fromEntries(versionEntries) }),
 		);
 	};
-	const server = createServer((request, response) => {
-		const work = serve(request, response).catch(() => {
-			if (response.headersSent) response.destroy();
-			else {
-				response.writeHead(500);
-				response.end();
-			}
-		});
-		pending.add(work);
-		void work.then(
-			() => pending.delete(work),
-			() => pending.delete(work),
-		);
-	});
+	const server = createServer(
+		guardLoopbackRequests((request, response) => {
+			const work = serve(request, response).catch(() => {
+				if (response.headersSent) response.destroy();
+				else {
+					response.writeHead(500);
+					response.end();
+				}
+			});
+			pending.add(work);
+			void work.then(
+				() => pending.delete(work),
+				() => pending.delete(work),
+			);
+		}),
+	);
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	const address = z
 		.object({ port: z.number().int().positive() })
@@ -568,13 +595,13 @@ async function verifyArchiveBytes(
 	workspace: string,
 	temp: string,
 ): Promise<void> {
-	const listing = await exec("tar", ["-tvzf", archive], {
+	const listing = await exec("tar", ["-tvz", `--file=${archive}`], {
 		maxBuffer: 16 * 1024 * 1024,
 	});
 	for (const line of listing.stdout.split("\n").filter(Boolean))
 		if (!line.startsWith("-") && !line.startsWith("d"))
 			throw new Error("CLI archive contains a link or unsupported entry");
-	const names = await exec("tar", ["-tzf", archive], {
+	const names = await exec("tar", ["-tz", `--file=${archive}`], {
 		maxBuffer: 16 * 1024 * 1024,
 	});
 	for (const name of names.stdout.split("\n").filter(Boolean))
@@ -582,7 +609,7 @@ async function verifyArchiveBytes(
 			throw new Error("CLI archive contains an unsafe path");
 	const unpacked = await mkdtemp(join(temp, "archive-"));
 
-	await exec("tar", ["-xzf", archive, "-C", unpacked]);
+	await exec("tar", ["-xz", `--file=${archive}`, `--directory=${unpacked}`]);
 	const pkg = join(unpacked, "package");
 	const provenance = provenanceSchema.parse(
 		JSON.parse(await readFile(join(pkg, "BUNDLE-PROVENANCE.json"), "utf8")),
@@ -677,7 +704,10 @@ export async function verifyCliSdkArtifacts(
 			join(consumer, "package.json"),
 			JSON.stringify({
 				name: "cli-sdk-consumer",
-				overrides: { "effect@~4.1.7": "4.2.1" },
+				overrides: {
+					...(await workspaceNpmOverrides(workspace)),
+					"effect@~4.1.7": "4.2.1",
+				},
 				version: "1.0.0",
 				private: true,
 				type: "module",
@@ -698,14 +728,10 @@ export async function verifyCliSdkArtifacts(
 		const server = await registry(index, packs, cache, undefined, required);
 		try {
 			const npm = [
-				"--registry",
-				server.url,
-				"--cache",
-				cache,
-				"--userconfig",
-				userConfig,
-				"--globalconfig",
-				globalConfig,
+				`--registry=${server.url}`,
+				`--cache=${cache}`,
+				`--userconfig=${userConfig}`,
+				`--globalconfig=${globalConfig}`,
 				"--fetch-timeout=600000",
 				"--fetch-retries=2",
 				"--fetch-retry-mintimeout=100",
@@ -747,6 +773,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "acceptance.mts"),
 					workspace,
 				],
@@ -776,6 +803,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "financial-acceptance.mts"),
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
@@ -792,6 +820,7 @@ export async function verifyCliSdkArtifacts(
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
+					"--",
 					join(consumer, "iac-acceptance.mts"),
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
@@ -831,6 +860,7 @@ export async function verifyCliSdkArtifacts(
 			await exec(
 				process.execPath,
 				[
+					"--",
 					join(consumer, "node_modules/typescript/bin/tsc"),
 					"-p",
 					"tsconfig.json",
@@ -853,6 +883,7 @@ export async function verifyCliSdkArtifacts(
 			await exec(
 				process.execPath,
 				[
+					"--",
 					join(consumer, "node_modules/typescript/bin/tsc"),
 					"-p",
 					"iac-tsconfig.json",

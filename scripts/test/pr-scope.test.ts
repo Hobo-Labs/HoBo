@@ -154,6 +154,72 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	it("keeps a folded layer isolated after the parent below it is squash-merged", () => {
+		const { cwd, git, write } = fixture();
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "parent");
+		git("branch", "parent");
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "layer");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		git("merge", "--squash", "parent");
+		git("commit", "-qm", "squash");
+		git("switch", "-q", "layer");
+		git("merge", "--no-commit", "main");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "update base");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("skips a bottom layer already squash-merged into the base under a folded stack", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("branch", "contract");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-qc", "upper");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "site");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		git("merge", "--squash", "contract");
+		git("commit", "-qm", "squash");
+		git("switch", "-q", "layer");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("merge", "--no-commit", "main");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "update base");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still counts a bottom layer whose squash on the base differs from it", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-qc", "upper");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "site");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		write("packages/core/src/file.ts", "other");
+		git("commit", "-qam", "unrelated core change");
+		git("switch", "-q", "layer");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer HEAD changes span 2 workspace packages/u,
+		);
+	});
+
 	it("accepts a stack folded top-down when each layer changes one package", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
@@ -170,6 +236,74 @@ describe("lint:pr-scope", () => {
 		git("switch", "-q", "layer");
 		git("merge", "-q", "--no-ff", "--no-edit", "upper");
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("accepts a lower layer merged up into a layer that already holds a fold", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "contract");
+		git("switch", "-qc", "middle");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "consumer");
+		git("switch", "-qc", "top");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "surface");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		git("switch", "-q", "layer");
+		write("packages/core/src/other.ts");
+		git("add", ".");
+		git("commit", "-qm", "contract fix");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-edit", "layer");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("accepts a staged fold merge of a one-package layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+	});
+
+	it("rejects a staged fold merge of a layer that changes two packages", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("counts a staged fold merge's own resolution against the lower layer", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "upper");
+		write("apps/site/src/file.ts");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
 	});
 
 	it("accepts three layers that stack:land merges top down with merge commits", () => {
@@ -202,6 +336,198 @@ describe("lint:pr-scope", () => {
 		assert.match(
 			checkPrScope(false, "main", cwd) ?? "",
 			/changes span 2 workspace packages/u,
+		);
+	});
+
+	it("treats pull requests squash-merged into a stack branch as layers", () => {
+		const { cwd, write } = fixture();
+		const squash = (subject: string) =>
+			execFileSync("git", ["commit", "-qam", subject], {
+				cwd,
+				env: { ...env, GIT_COMMITTER_EMAIL: "noreply@github.com" },
+			});
+		write("packages/core/src/file.ts");
+		squash("test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		squash("test(cli): consumer (#2)");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		write("apps/site/src/file.ts");
+		write("apps/cli/src/file.ts", "again");
+		squash("test(site): mixed (#3)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("still counts a pull request's own commits together", () => {
+		const { cwd, git, write } = fixture();
+		write("packages/core/src/file.ts");
+		git("commit", "-qam", "test(core): contract (#1)");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "test(cli): consumer (#2)");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/PR changes span 2 workspace packages/u,
+		);
+	});
+
+	it("counts only what a merge changes beyond git's automatic merge", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		const lines = (top: string, bottom: string) =>
+			`${top}\nb\nc\nd\n${bottom}\n`;
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "e"));
+		git("commit", "-qam", "lines");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "main");
+		for (const file of files) write(file, lines("A", "e"));
+		git("commit", "-qam", "layer edits");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, lines("a", "E"));
+		git("commit", "-qam", "main edits");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-commit", "main");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		for (const file of files) write(file, lines("A", "X"));
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
+		);
+	});
+
+	it("splits layers folded into the bottom pull request in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("checks the bottom layer of a fold the same way under CI's merge into main", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`);
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-qc", "side", "main");
+		write(`${first}/src/side.ts`);
+		git("add", ".");
+		git("commit", "-qm", "side");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "side");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "--detach", "main");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still rejects a two-package layer folded in one merge", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write(`${second}/src/file.ts`);
+		write("apps/site/src/file.ts");
+		git("commit", "-qam", "middle");
+		git("switch", "-qc", "top");
+		write("apps/cli/src/file.ts");
+		git("commit", "-qam", "top");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		git("switch", "-q", "top");
+		git("merge", "-q", "--no-ff", "--no-edit", "middle");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "top");
+		assert.match(
+			checkPrScope(false, "main", cwd) ?? "",
+			/Folded layer .* 2 workspace packages/u,
+		);
+	});
+
+	it("checks a base merge's resolution of files both sides changed on its own", () => {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`, "bottom");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(`${second}/src/file.ts`, "upper");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		write(`${second}/src/file.ts`, "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		write(`${second}/src/file.ts`, "upper and trunk");
+		git("add", ".");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		write(`${first}/src/file.ts`, "bottom again");
+		write("apps/cli/src/file.ts", "slipped in");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/changes span 2 workspace packages/u,
+		);
+	});
+
+	it("checks the conflicts of a base merge one package at a time", () => {
+		const { cwd, git, write } = fixture();
+		const files = [`${first}/src/file.ts`, `${second}/src/file.ts`];
+		write(files[0] ?? "", "bottom");
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "upper");
+		write(files[1] ?? "", "upper");
+		git("commit", "-qam", "upper");
+		git("switch", "-q", "layer");
+		git("merge", "-q", "--no-ff", "--no-edit", "upper");
+		git("switch", "-q", "main");
+		for (const file of files) write(file, "trunk");
+		git("commit", "-qam", "trunk");
+		git("switch", "-q", "layer");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		for (const file of files) write(file, "layer and trunk");
+		write(`${first}/src/caller.ts`, "follows the merged contract");
+		git("add", ".");
+		assert.equal(checkPrScope(true, undefined, cwd), undefined);
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "merge main");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "--detach", "main");
+		git("merge", "-q", "--no-ff", "--no-edit", "layer");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+		git("switch", "-q", "layer");
+		git("reset", "-q", "--hard", "HEAD~1");
+		spawnSync("git", ["merge", "-q", "--no-commit", "main"], { cwd, env });
+		for (const file of files) write(file, "layer and trunk");
+		write("apps/cli/src/file.ts", "slipped in");
+		write("apps/site/src/file.ts", "slipped in");
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, undefined, cwd) ?? "",
+			/Staged changes span 2 workspace packages/u,
 		);
 	});
 

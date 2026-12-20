@@ -2,7 +2,9 @@
 
 The **auth.md agent-principal / delegated-authorization plane**: discovery of a
 protected resource's agent policy, anonymous agent registration, identity
-assertion verification, human claim, and the rotation/revocation that follows.
+assertion exchange, human claim, and the rotation/revocation that follows. The
+client speaks the wire format of the [auth.md specification](contracts/spec/AUTH.md)
+pinned at commit `3a61c3c`.
 
 > **auth.md is agent identity, not infrastructure ownership.** Everything in
 > this package exists to keep those two apart.
@@ -18,8 +20,8 @@ hobo identity agent register agent.json
 hobo identity agent status https://broker.example/ <registration-ref>
 hobo identity agent token https://broker.example/ <registration-ref>
 hobo up --broker https://broker.example --anonymous
-hobo identity agent claim https://broker.example/ <registration-ref>
-# Approve the returned claim URL in a human browser, then poll.
+hobo identity agent claim https://broker.example/ <registration-ref> owner@example.com
+# Sign in at the returned URL and enter the returned code, then poll.
 hobo identity agent poll https://broker.example/ <registration-ref>
 hobo claim <account> --broker https://broker.example --token-file infrastructure-claim.token
 hobo identity agent rotate https://broker.example/ <registration-ref>
@@ -53,27 +55,39 @@ advertisement and follow its same-origin HTTPS `resourceMetadataUrl`. Malformed
 or denied standard metadata fails closed; a changed registered resource is
 refused. The HTTPS product test exposes only the custom metadata endpoint.
 
-The authorization server must advertise `private_key_jwt` and a supported
-signing algorithm in its OAuth authorization-server metadata. The CLI signs a
-short-lived, unique, token-endpoint-bound assertion with the registered key,
-then sends the server-issued scoped access token to placement. Private keys
-are never used as bearer tokens. `token` verifies the exchange and returns only
-references and expiry. TLS and redirect checks remain enabled.
+The protected resource metadata names the authorization server. Its
+`/.well-known/oauth-authorization-server` metadata must carry an `agent_auth`
+block whose `identity_endpoint` accepts `{"type":"anonymous"}`. Registration
+returns an identity assertion, which the client exchanges at the
+`token_endpoint` with the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant
+and the resource indicator. The server-issued scoped access token goes to
+placement; the assertion is never used as a bearer token. `token` verifies the
+exchange and returns only references and expiry. TLS and redirect checks remain
+enabled.
 
-Registrations, keys, and claim-poll material persist under
+The human claim posts the registration's `claim_token` and the human's email
+to `agent_auth.claim_endpoint`, shows the human the returned verification URL
+and one-time code, and polls the `token_endpoint` with the
+`urn:workos:agent-auth:grant-type:claim` grant. `authorization_pending` and
+`slow_down` keep the ceremony pending; `expired_token` closes it. A completed
+claim returns the post-claim access token and a fresh identity assertion.
+
+Identity assertions, claim tokens, and claim user codes persist under
 `$HOBO_HOME/auth-md/registrations` in owner-only files. Public results and durable
 `authmd.*` facts contain references, scopes, and binding information, without
 credential material. Human login and infrastructure ownership do not change
 when an agent registers or completes its principal claim. After a recorded
 infrastructure claim, management requires a human-bound agent and any required
-key rotation. Rotation and revocation use the endpoints advertised by the
-registration; rotation proves the replacement key through a fresh token
-exchange before reporting success. Revoked references cannot be reused by a
-new local registration.
+rotation. Rotation revokes the current access token at the RFC 7009
+`revocation_endpoint` and exchanges the post-claim assertion for a fresh one
+before reporting success. The specification defines no agent-initiated
+registration revocation: revoking the principal revokes its live access token
+and discards the local assertion, and the service revokes the registration
+itself. Revoked references cannot be reused by a new local registration.
 
-`apps/cli/test/auth-md-https.test.ts` proves discovery, registration,
-actual signed-key token exchange, protected broker placement, independent
-claims, scope refusals, rotation, and revocation against a local HTTPS server.
+`apps/cli/test/auth-md-https.test.ts` proves discovery, registration, token
+exchange, protected broker placement, independent claims, scope refusals,
+rotation, and revocation against a local HTTPS server.
 
 ## Three independent state machines
 
@@ -102,11 +116,16 @@ What that rules out, concretely:
 
 ## Metadata beats prose
 
-Discovery reads two documents:
+Discovery reads three documents:
 
 1. `/.well-known/oauth-protected-resource` — OAuth Protected Resource Metadata.
    **Machine-authoritative.**
-2. `/auth.md` — the agent-readable companion document. **Advisory.**
+2. The authorization server's `/.well-known/oauth-authorization-server`
+   metadata, whose issuer must equal the resource's named authorization server
+   and whose endpoints must stay on that issuer's origin.
+   **Machine-authoritative.**
+3. The `agent_auth.skill` document, or `/auth.md` on the resource — the
+   agent-readable companion. **Advisory.**
 
 When they disagree, the structured metadata wins. That is enforced structurally,
 not by convention: every effective field on `AuthMdDiscovery`
@@ -117,11 +136,13 @@ anonymous registration changes nothing about what this package will do.
 
 ## Security properties (all covered by tests)
 
-- **No material in returned values, errors, or fixtures.** Assertions, claim
-  tokens, private keys, and access tokens live in a `SensitiveRef` whose
+- **No material in returned values, errors, or fixtures.** Identity assertions,
+  claim tokens, claim user codes, and access tokens live in a `SensitiveRef` whose
   material is held in a module-private `WeakMap` — never an own-property — so
   `JSON.stringify` yields `"[redacted]"`. `formatRedacted` is the defence-in-depth
-  formatter for everything else; `AuthMdError` scrubs its own message and details.
+  formatter for everything else, and it rebuilds objects from entries, so a
+  `__proto__` field is redacted and kept like any other; `AuthMdError` scrubs
+  its own message and details.
   `redactText` keeps line breaks and length; its private-key and JWT patterns are
   the shared linear ones from `@hobo/redaction`.
 - **Pre-claim authorization is bound to four things at once**: session, tenant/project,
@@ -154,15 +175,24 @@ The library's agent-principal actor appends refs-only `authmd.*` facts to an
 event store; `foldAgentPrincipalEvents` materializes their public view. The
 composed CLI uses the same registration, claim, token, and lifecycle primitives
 and appends those facts to a stream scoped by tenant, project, resource, and
-registration reference. Its owner-only custody record persists the keys and
-claim-poll material required across CLI processes, together with the parsed
-principal and deployment bindings. Status reads that private record through
-the domain parsers. Public event replay never reconstructs key material.
+registration reference. Its owner-only custody record persists the identity
+assertion, claim token, and claim user code required across CLI processes,
+together with the parsed principal and deployment bindings. Status reads that
+private record through the domain parsers. Public event replay never
+reconstructs credential material.
 
 Wire forms and their constraints live in
 [`data-models/auth_md.proto`](data-models/auth_md.proto) and
-[`data-models/auth_md.cue`](data-models/auth_md.cue); the boundary is pinned by
-[`contracts/pacts/auth-md-protected-resource.pact.json`](contracts/pacts/auth-md-protected-resource.pact.json).
+[`data-models/auth_md.cue`](data-models/auth_md.cue), which the consumer contract vets with
+the pinned cue from `cueBinary()` in `@hobo/repo-root`. The service boundary is
+pinned by [`contracts/pacts/auth-md-service.pact.json`](contracts/pacts/auth-md-service.pact.json).
+[`contracts/consumer/auth-md-service.test.ts`](contracts/consumer/auth-md-service.test.ts)
+drives every interaction through the client and checks, with
+`specDocumentPactFailures` from `@hobo/testing-contract-harness`, that each
+route and field in the pact appears in the pinned spec copy
+[`contracts/spec/AUTH.md`](contracts/spec/AUTH.md) (WorkOS, MIT,
+[`contracts/spec/LICENSE`](contracts/spec/LICENSE)), whose SHA-256 is pinned in
+[`contracts/spec/pin.json`](contracts/spec/pin.json).
 
 ## Ports you must inject
 
@@ -170,7 +200,6 @@ Wire forms and their constraints live in
 |---|---|
 | `HttpPort.fetchImpl` | production paths never close over global fetch; tests run fully offline |
 | `AssertionVerifier` | this package invents no cryptography and ships no JWT/JWKS dependency (the repo has none). Bind a real verifier in deployment; `createFixtureAssertionVerifier` is the offline HMAC stand-in for tests |
-| `RotationPort` | credential lifecycle belongs to the identity plane, not here |
 
 ## Usage
 
@@ -204,10 +233,10 @@ const registration = await registerAnonymousAgent({
 const initiation = await initiateHumanClaim({
   port,
   registration,
+  email: "owner@example.com",
   requestedPostClaimScopes: parseScopes(["repo:read"]),
 });
-// show initiation.claimUrl to the human, then poll
-const result = await pollHumanClaim({ port, initiation, registration });
+const result = await pollHumanClaim({ port, discovery, initiation, registration });
 if (result.status === "claimed") {
   const claimRef = toAgentPrincipalClaimRef(result.principal);
 }
@@ -220,18 +249,24 @@ pnpm --filter @hobo/identity-auth-md run build
 pnpm --filter @hobo/identity-auth-md run test
 ```
 
+The CLI state schema contract vets its public and private fixtures with the
+pinned cue from `cueBinary()` in `@hobo/repo-root`, which fails with the
+remedy when cue v0.18.0 is missing.
+
 Transport deadlines remain active while reading the response body. The stalled-body
 regression checks cancellation after headers, alongside successful streaming reads.
 
-Tests include bounded transport fixtures and real self-hosted HTTPS exchanges
-with Ed25519, ES256, and RS256 assertions. The composed CLI lifecycle proof is
+Every provider exchange in the tests is answered by an interaction of the
+pact, selected by its provider state (`test/fixtures.ts` `pactWorld`); a
+request the pact does not declare is recorded as unmatched and fails the test.
+Transport-guard tests use bounded fetch stubs. The composed CLI lifecycle proof is
 `apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 
 ## Sources
 
 The protocol semantics above were taken from the official auth.md material,
-**checked 2026-08-08**:
+**checked 2026-12-19** against commit `3a61c3c08e7677681bbaa61786111adce4065424`:
 
 - <https://workos.com/auth-md/docs/flows/claimed> — claimed (human-bound) flow
 - <https://workos.com/auth-md/docs/flows/anonymous> — anonymous agent flow

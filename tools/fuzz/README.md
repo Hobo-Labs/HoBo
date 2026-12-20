@@ -13,7 +13,9 @@ The in-process API surface is described by
 ## Lanes
 
 The extended gate runs both categories in one Vitest process. The simulator
-suites keep test-home isolation and omit the Wasmtime download. The manifest
+suites keep test-home isolation and omit the Wasmtime download. The
+package's `vitest.config.ts` loads the repository's test-home setup through
+`repoPath` from [`@hobo/repo-root`](../repo-root). The manifest
 hash check covers all six orders of its three resource IDs.
 
 [HoBo fuzz nightly](../../.github/workflows/fuzz-nightly.yml) runs the bounded
@@ -51,6 +53,8 @@ and is reserved for nightly.
 Schemathesis runs only when the binary is on `PATH` **and**
 `HOBO_FUZZ_API_URL` points at an ephemeral local control plane
 (`@hobo/ui-control-api` serves `GET /v1/openapi.json`). Missing tools skip.
+The URL goes to Schemathesis as `--url=<value>` and the schema location after
+`--`, so a value starting with `-` is never read as an option.
 `HOBO_FUZZ_DOCKER=0` disables Toxiproxy / Testcontainers / RESTler.
 
 ## Invariants

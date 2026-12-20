@@ -46,6 +46,10 @@ recipe. Historical recipe terms remain available for inspecting prior offers.
   give up, and how a downgrade is detected.
 - `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
+`pnpm test` uses `vitest.config.ts`, which extends the root config, installs the
+SQLite provider from `test/setup` through `repoPath` from `@hobo/repo-root`, and
+leaves `*.deep.test.ts` to `pnpm test:deep`.
+
 ## The compiler is pure
 
 `compileRecipe` reads no clock, network, environment, or filesystem. `nowMs`,
@@ -55,6 +59,12 @@ declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
 value of the offer. That test rebuilds inputs with reversed keys into
 null-prototype records, so every key it reorders stays data.
+
+The evidence snapshot holds at most one record per product. The same record
+handed over twice counts once; two different records for one product raise
+`RecipeCompileError` (`INVALID_COMPILE_INPUT`), so the compiler never trusts
+whichever was listed last. The snapshot is collected with `collectUnique`
+from `@hobo/core/collect-unique`, so `@hobo/core` is a runtime dependency.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,

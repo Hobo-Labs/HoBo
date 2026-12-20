@@ -736,7 +736,11 @@ group and waits for runnable members to exit. It refuses to confirm shutdown if
 that cannot be established within the deadline; on Linux, unreaped zombies do
 not count as runnable processes. The Linux check reads at most 32 kernel process
 records before yielding to the event loop. A process disappearing during the
-scan is harmless. Other read failures prevent shutdown confirmation.
+scan is harmless. Other read failures prevent shutdown confirmation. The check
+refuses a group id below 2, because kill(2) reads 0 as the caller's own process
+group and -1 as every process it may signal. The group id is a branded
+`GroupLeaderPid` that only `parseGroupLeaderPid` produces from the spawned
+command's pid.
 
 ## Runner routing
 
@@ -814,6 +818,10 @@ credential and records nothing in CD. Deliverables the workflow does not build
 `skipped <id>: not built by this run`; nothing is invented for them. Reading
 GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
 source reads the `@hobo/ci-core` store.
+
+When `HOBO_CI_OUTPUT` names an output file, the CLI appends `ci-result` and
+`freight-bindles` lines to it. An `--out` holding a line break exits 2 before
+anything is written, since it would add an output line of its own.
 
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 

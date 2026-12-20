@@ -58,6 +58,9 @@ to recover a sign-in.
 secret-shaped values, but that heuristic cannot identify every possible secret.
 The browser opener receives only an allowlist of desktop and process-location
 variables; loader hooks and arbitrary application variables are excluded.
+It opens only `http:` and `https:` addresses, passed as one argument that
+always starts with the scheme, and refuses any other URL. The isolated owner
+fetch starts its child script after `node --`.
 Filtered environments are built from entries and keep keys such as `__proto__` as data.
 Other CI paths still read credentials from the environment. The store is found through
 a locator in the owner's HoBo settings
@@ -79,7 +82,10 @@ locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
-even if another credential is available. Owner-selection currency is checked
+even if another credential is available. Its loopback redirect listener answers
+through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
+a non-loopback `Host`, another port or a foreign `Origin` cannot complete the
+sign-in. Owner-selection currency is checked
 again after reading the locator. A selection change immediately after a store
 mutation marks that write uncertain instead of hiding its committed outcome.
 A failed write is marked uncertain only when the provider may have taken it
@@ -115,7 +121,11 @@ The intended relay connection reads credentials with its own workload identity
 For a remote owner hand-off, an existing 1Password service account can be
 connected through the private owner form. Its credential stays in the scoped
 owner session and is used by the in-process SDK; the remote path does not run
-the 1Password CLI with owner information in its arguments. Provisioning and
+the 1Password CLI with owner information in its arguments. When `op` is
+missing on Linux or Windows, HoBo downloads 1Password's official zip through its
+egress proxy with `fetchPinned` from `@hobo/core/fetch-pinned`, against the
+sha256 in `ONE_PASSWORD_CLI_SHA256`, and unzips it only when the digest matches;
+a platform with no pin is refused. Provisioning and
 every reuse authenticate the token and verify that its only accessible vault is
 the configured vault. HoBo also bounds reuse to 24 hours after provisioning;
 missing, expired, or later-dated reuse leases are refused before the SDK client
@@ -134,7 +144,8 @@ chosen in that form, and a refusal names neither the organizations nor a
 self-hosted server address.
 
 When updating an existing 1Password item, HoBo preserves its other metadata and
-refuses the update if the item changed since it was read. Displayed 1Password
+refuses the update if the item changed since it was read or names one field
+(id and section) twice, even with the same value. Displayed 1Password
 references point to the item's `password` field.
 
 Configuration is a **ceremony**, not a list of environment variables, and it
@@ -246,3 +257,8 @@ for Infisical. Not yet run against live GitHub or a live store from this
 repository. `hobo ci up` plans the relay but the plan is rejected until a
 provider for its queues, cache and config service is registered (the CD
 project's Vercel junction).
+
+The secret-custody test and the hobo-deploy skill eval read repository files
+(`scripts/lib/ts-loader.mts`, the lifecycle sources, both skill mirrors)
+through `@hobo/repo-root`, from the repository root rather than by counting
+`..` from the test file.

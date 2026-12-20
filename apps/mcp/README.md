@@ -26,7 +26,16 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
-after the handshake.
+after the handshake. Started from a source checkout, it first runs the
+locked install when `node_modules/.pnpm/lock.yaml` differs from
+`pnpm-lock.yaml`. A host starts it without a TTY, so the install passes
+`--config.confirmModulesPurge=false`; otherwise pnpm refuses to replace
+`node_modules` installed from another store
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`). Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
+environment to have the launcher take provider credentials from OpenSesame
+(`HOBO_MCP_HANDSHAKE` and `OPENSESAME_CREDENTIALS` in `src/handshake.ts` are
+the name and the value; import them from `@hobo/mcp/handshake` instead of
+spelling either one).
 
 ## Inspect a failed deployment and request review
 
@@ -291,6 +300,16 @@ used zero network requests and zero model tokens. Measure transport and
 collector charges separately at onboarding. For rollback, revoke the grant,
 remove these projections and retain deterministic HoBo CD checks and alerts.
 
+## Source checkout start
+
+Started from a source checkout, the server installs the locked dependencies
+when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
+`@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
+store recorded in `node_modules/.modules.yaml` through `npm_config_store_dir`.
+A host environment that names another store, or none, would otherwise make
+pnpm ask to purge `node_modules`, and with no terminal to answer that prompt
+the install fails with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
@@ -331,10 +350,18 @@ ends the writer session. Each ticket delivers at most one value: submissions
 that race are refused while one is in flight. Stored, authorized, closed and
 expired are final; a capture ended, replaced or expired while its value is
 being delivered stays ended, and the submission is refused with
-`SECRET_CAPTURE_CLOSED` even when the store already took the value. Ticket state and key cleanup, writer-session teardown and
+`SECRET_CAPTURE_CLOSED` even when the store already took the value. A writer
+session authorized after its capture ended is ended at once; when the store
+does not confirm that, the submission is refused with
+`SECRET_STORE_WRITER_NOT_ENDED` and a `secret.CaptureRefused` event, and
+`end_secret_capture` tries again. Ticket state and key cleanup, writer-session teardown and
 page closure complete even if a host cancellation or end callback throws. The
 resource is `text/html;profile=mcp-app` with
 empty CSP domain lists.
+
+**Specs.** `createSecretCaptureApp` keys its specs by name. The same spec
+listed twice is kept once; two different specs that share a name are refused
+with `SECRET_CAPTURE_INVALID_INPUT`.
 
 **Channels.** The host's `initialize` capabilities decide: an MCP Apps host
 renders the form; a client with `elicitation.url` gets
@@ -372,6 +399,11 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by
   `test/secret-capture-design-lint.test.ts` → `"loads nothing from the network:
   no external script, style, font or image"`.
+- **Loopback Host and Origin.** The loopback page answers through
+  `guardLoopbackRequests` from `@hobo/core/loopback`: a request whose `Host`
+  is not a loopback name on the page's port gets 421, and a foreign `Origin`
+  gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
+  Host, a foreign Origin and a wrong token"`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and

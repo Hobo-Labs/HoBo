@@ -1,5 +1,7 @@
 import { clone, create } from "@bufbuild/protobuf";
 import type { EventPosition } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -112,7 +114,13 @@ function normalized(
 	bindings: readonly ReleaseBindingRecord[],
 ) {
 	if (bindings.length !== release.members.length) return;
-	const byKey = new Map(bindings.map((b) => [b.key, b]));
+	const collected = collectUnique(
+		bindings,
+		(b) => b.key,
+		() => false,
+	);
+	if (collected.kind !== "ok") return;
+	const byKey = collected.entries;
 	const result: ReleaseBindingRecord[] = [];
 	for (const member of release.members) {
 		const b = byKey.get(member.key);
@@ -338,7 +346,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 				]);
 				await store
 					.append(
-						"cd-release-duplicate-" + key,
+						`cd-release-duplicate-${key}`,
 						[
 							{
 								type: "telemetry.ReleaseDuplicateSuppressed",
@@ -401,7 +409,10 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 									selectionKind: selection.kind,
 									...(Number.isSafeInteger(intakeStartedAt) &&
 									intakeStartedAt >= 0 &&
-									intakeStartedAt <= deps.now()
+									compareInstants(
+										instant(intakeStartedAt),
+										instant(deps.now()),
+									) <= 0
 										? { intakeStartedAt }
 										: undefined),
 									selectionRef: selection.ref,

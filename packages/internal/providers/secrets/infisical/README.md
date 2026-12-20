@@ -44,7 +44,11 @@ take it explicitly.
   that index can produce.
 - **Sessions**: `signIn()` logs in now and says when the token expires;
   `revoke()` ends a token the client obtained by logging in (never one its
-  owner supplied); `forBinding(binding)` binds the same sign-in to another
+  owner supplied) and forgets it only after Infisical's documented 200, so a
+  failed revoke throws, keeps the token and sends the request again on the
+  next call (`test/revoke-retry.model.test.ts` checks every sequence of up to
+  three unconfirmed answers: 401, 403, 404, 429, 500, 503, a network error or a
+  timeout); `forBinding(binding)` binds the same sign-in to another
   project or folder on the same origin. The `hobo-mcp` secret capture uses all
   three for its one-use writer session: a Universal Auth client secret with
   `numUsesLimit: 1` spent by one login, writes to the relay's folder and the
@@ -160,7 +164,12 @@ echoes a token, JWT, or value contains none of them.
   `InfisicalIdentityId` exist only after the parser).
 - **PACT**: [`contracts/`](contracts/README.md): the consumer contract drives the
   client against the pact's mock over HTTP; the provider verification runs the
-  pact against the local Infisical stand-in every unit test uses.
+  pact against the local Infisical stand-in the stateful client and port tests
+  use. The Agent Vault, plan-observer and write-uncertainty unit tests replay
+  the pacts in process through `pactBackedTransport` from `@hobo/testing-core`
+  (`test/support/pact-world.ts`): each test fails when a request is one no
+  interaction records (`countUnmatched`, `fidelityViolations`), and
+  `chaosTransport` injects the transport faults.
 
 No test contacts Infisical. The owner's one-time setup is in
 [`apps/relay/CONFIG-SERVICE.md`](../../../../../apps/relay/CONFIG-SERVICE.md).

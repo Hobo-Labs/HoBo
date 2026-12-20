@@ -1503,7 +1503,7 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 			/peaceiris\/actions-gh-pages|git push|secrets\.GITHUB_TOKEN/u,
 		);
 		expect(scheduled).toMatch(
-			/"attestation",\s*"verify"[\s\S]*?"--source-digest",\s*revision[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
+			/"attestation",\s*"verify"[\s\S]*?`--source-digest=\$\{revision\}`,\s*"--",\s*manifest,[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
 		);
 	});
 
@@ -1515,5 +1515,25 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(publish).toContain("    timeout-minutes: 45");
 		expect(publish).toContain("        timeout-minutes: 38");
 		expect(publish).toContain('HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"');
+	});
+});
+
+describe("releaseSource repository", () => {
+	const env = { HOBO_RELEASE_REVISION: COMMIT };
+
+	it("defaults only a missing repository", () => {
+		expect(releaseSource(env).repository).toBe("Hobo-Labs/HoBo");
+		expect(releaseSource({ ...env, GITHUB_REPOSITORY: "" }).repository).toBe(
+			"Hobo-Labs/HoBo",
+		);
+		expect(
+			releaseSource({ ...env, GITHUB_REPOSITORY: "octo/fork" }).repository,
+		).toBe("octo/fork");
+	});
+
+	it("refuses a blank repository instead of releasing the default one", () => {
+		expect(() => releaseSource({ ...env, GITHUB_REPOSITORY: "  " })).toThrow(
+			/GITHUB_REPOSITORY is invalid/,
+		);
 	});
 });

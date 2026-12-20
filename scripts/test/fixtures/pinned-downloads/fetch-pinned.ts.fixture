@@ -1,0 +1,7 @@
+import { chmodSync, writeFileSync } from "node:fs";
+import { fetchPinned } from "@hobo/core/fetch-pinned";
+
+export async function install(url: string, sha256: string, target: string): Promise<void> {
+	writeFileSync(target, await fetchPinned(url, sha256));
+	chmodSync(target, 0o755);
+}

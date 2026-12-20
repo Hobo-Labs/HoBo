@@ -1,10 +1,12 @@
-import { createWidgetLibrary } from "@hobo/ui-widgets";
+import type { ParsedAction } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ActionCaller } from "./actions.js";
-import { HoboApp, Setup } from "./app.js";
+import { HoboApp, Setup, widgetLibrary } from "./app.js";
+import type { CommandCaller } from "./command-run.js";
+import type { SettingsAccess } from "./command-settings.js";
+import { type CommandFocus, Commands } from "./commands.js";
 import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
-import type { ObservationWatcher } from "./connector.js";
+import { type ObservationWatcher, observationSources } from "./connector.js";
 import { DEFAULT_TITLE, defaultDashboard } from "./default-dashboard.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import { InstallOffer } from "./install-offer.js";
@@ -16,8 +18,11 @@ import {
 	removePin,
 	savePin,
 } from "./pins.js";
+import { VERBS } from "./verb-catalog.js";
 
 export type PinAccess = Readonly<{ db: PinStore; userId: string }>;
+
+type View = "overview" | "commands";
 
 type Shown = Readonly<{
 	program: string;
@@ -34,33 +39,53 @@ export function dashboardTitle(program: string): string {
 export function Workspace({
 	mcp,
 	servedTools,
+	commandTools = [],
+	runner = null,
+	settings = null,
 	sample = null,
 	pins = null,
 	desktop = null,
 	installer = null,
 	trayIcon,
-	caller = null,
 	onRetry,
 	now = Date.now,
 }: Readonly<{
 	mcp: ObservationWatcher;
 	servedTools: readonly string[];
+	commandTools?: readonly string[];
+	runner?: CommandCaller | null;
+	settings?: SettingsAccess | null;
 	sample?: Sampler | null;
 	pins?: PinAccess | null;
 	desktop?: DesktopBridge | null;
 	installer?: AppInstaller | null;
 	trayIcon?: string;
-	caller?: ActionCaller | null;
 	onRetry?: () => void;
 	now?: () => number;
 }>) {
 	const overview = useMemo(() => defaultDashboard(servedTools), [servedTools]);
+	const verbs = useMemo(
+		() => VERBS.filter((verb) => commandTools.includes(verb.name)),
+		[commandTools],
+	);
+	const [view, setView] = useState<View>(
+		overview === undefined && verbs.length > 0 ? "commands" : "overview",
+	);
+	const [focus, setFocus] = useState<CommandFocus | null>(null);
+	const actionTools = useMemo(() => verbs.map((verb) => verb.name), [verbs]);
+	const composeTools = useMemo(
+		() => ({ sources: observationSources(servedTools), commands: actionTools }),
+		[servedTools, actionTools],
+	);
+	const openCommand = useCallback((action: ParsedAction) => {
+		setFocus({ verb: action.tool });
+		setView("commands");
+	}, []);
 	const [shown, setShown] = useState<Shown | null>(null);
 	const [composing, setComposing] = useState(false);
 	const [offline, setOffline] = useState(false);
 	const [saved, setSaved] = useState<readonly PinnedDashboardRecord[]>([]);
 	const [pinNote, setPinNote] = useState("");
-	const library = useMemo(() => createWidgetLibrary(() => new Map()), []);
 	const reload = useCallback(async () => {
 		if (!pins) return;
 		setSaved(await listPins(pins.db, pins.userId));
@@ -100,11 +125,27 @@ export function Workspace({
 		<div data-slot="workspace" data-tabbed={tabbed || undefined}>
 			<header data-slot="app-bar">
 				<h1>HoBo</h1>
+				<nav data-slot="views" aria-label="Views">
+					<button
+						type="button"
+						aria-current={view === "overview" ? "page" : undefined}
+						onClick={() => setView("overview")}
+					>
+						Monitor
+					</button>
+					<button
+						type="button"
+						aria-current={view === "commands" ? "page" : undefined}
+						onClick={() => setView("commands")}
+					>
+						Commands
+					</button>
+				</nav>
 				<div data-slot="app-bar-actions">
 					{installer && !desktop ? (
 						<InstallOffer installer={installer} />
 					) : null}
-					{sample && current && !offline ? (
+					{view === "overview" && sample && current && !offline ? (
 						<button
 							type="button"
 							aria-expanded={composing}
@@ -116,94 +157,110 @@ export function Workspace({
 					) : null}
 				</div>
 			</header>
-			{sample && current && composing && !offline ? (
-				<Composer
-					sample={sample}
-					library={library}
-					servedTools={servedTools}
-					onComposed={(request, program) => {
-						setComposing(false);
-						setShown({ program, request, pinned: false });
-					}}
-				/>
+			{view === "commands" ? (
+				runner && verbs.length > 0 ? (
+					<Commands
+						caller={runner}
+						verbs={verbs}
+						sample={sample}
+						access={settings}
+						focus={focus}
+					/>
+				) : (
+					<Setup reason="commands" {...(onRetry ? { onRetry } : {})} />
+				)
 			) : null}
-			{tabbed && current ? (
-				<nav data-slot="dashboards" aria-label="Dashboards">
-					{overview === undefined ? null : (
-						<button
-							type="button"
-							aria-pressed={current.program === overview}
-							onClick={() => setShown(null)}
-						>
-							{DEFAULT_TITLE}
-						</button>
-					)}
-					{saved.map((record) => (
-						<span data-slot="pin" key={record.id}>
+			<div data-slot="overview" hidden={view !== "overview"}>
+				{sample && current && composing && !offline ? (
+					<Composer
+						sample={sample}
+						library={widgetLibrary}
+						tools={composeTools}
+						onComposed={(request, program) => {
+							setComposing(false);
+							setShown({ program, request, pinned: false });
+						}}
+					/>
+				) : null}
+				{tabbed && current ? (
+					<nav data-slot="dashboards" aria-label="Dashboards">
+						{overview === undefined ? null : (
 							<button
 								type="button"
-								aria-pressed={current.program === record.program}
-								title={record.request}
-								onClick={() =>
-									setShown({
-										program: record.program,
-										request: record.request,
-										pinned: true,
-									})
-								}
+								aria-pressed={current.program === overview}
+								onClick={() => setShown(null)}
 							>
-								{record.title}
+								{DEFAULT_TITLE}
 							</button>
-							<button
-								type="button"
-								data-slot="unpin"
-								aria-label={`Unpin ${record.title}`}
-								onClick={() => unpin(record.id)}
-							>
-								<svg viewBox="0 0 16 16" aria-hidden="true">
-									<path
-										d="M4 4l8 8M12 4l-8 8"
-										stroke="currentColor"
-										strokeWidth="2.5"
-										strokeLinecap="round"
-									/>
-								</svg>
-							</button>
-						</span>
-					))}
-					{current.pinned ? null : (
-						<>
-							<button type="button" aria-pressed="true">
-								{dashboardTitle(current.program)}
-							</button>
-							{pins ? (
-								<button type="button" data-slot="pin-current" onClick={pin}>
-									Pin
+						)}
+						{saved.map((record) => (
+							<span data-slot="pin" key={record.id}>
+								<button
+									type="button"
+									aria-pressed={current.program === record.program}
+									title={record.request}
+									onClick={() =>
+										setShown({
+											program: record.program,
+											request: record.request,
+											pinned: true,
+										})
+									}
+								>
+									{record.title}
 								</button>
-							) : null}
-						</>
-					)}
-				</nav>
-			) : null}
-			{pinNote ? (
-				<p data-slot="notice" role="status">
-					{pinNote}
-				</p>
-			) : null}
-			{current ? (
-				<HoboApp
-					key={current.program}
-					mcp={mcp}
-					servedTools={servedTools}
-					program={current.program}
-					desktop={desktop}
-					caller={caller}
-					onOffline={setOffline}
-					{...(trayIcon === undefined ? {} : { trayIcon })}
-				/>
-			) : (
-				<Setup reason="offline" {...(onRetry ? { onRetry } : {})} />
-			)}
+								<button
+									type="button"
+									data-slot="unpin"
+									aria-label={`Unpin ${record.title}`}
+									onClick={() => unpin(record.id)}
+								>
+									<svg viewBox="0 0 16 16" aria-hidden="true">
+										<path
+											d="M4 4l8 8M12 4l-8 8"
+											stroke="currentColor"
+											strokeWidth="2.5"
+											strokeLinecap="round"
+										/>
+									</svg>
+								</button>
+							</span>
+						))}
+						{current.pinned ? null : (
+							<>
+								<button type="button" aria-pressed="true">
+									{dashboardTitle(current.program)}
+								</button>
+								{pins ? (
+									<button type="button" data-slot="pin-current" onClick={pin}>
+										Pin
+									</button>
+								) : null}
+							</>
+						)}
+					</nav>
+				) : null}
+				{pinNote ? (
+					<p data-slot="notice" role="status">
+						{pinNote}
+					</p>
+				) : null}
+				{current ? (
+					<HoboApp
+						key={current.program}
+						mcp={mcp}
+						servedTools={servedTools}
+						program={current.program}
+						desktop={desktop}
+						actionTools={actionTools}
+						onAction={openCommand}
+						onOffline={setOffline}
+						{...(trayIcon === undefined ? {} : { trayIcon })}
+					/>
+				) : (
+					<Setup reason="offline" {...(onRetry ? { onRetry } : {})} />
+				)}
+			</div>
 		</div>
 	);
 }

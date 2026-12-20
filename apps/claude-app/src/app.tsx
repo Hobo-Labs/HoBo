@@ -3,11 +3,10 @@ import {
 	createWidgetLibrary,
 	type ParsedAction,
 	type ParsedWidgetView,
+	WidgetDataProvider,
 } from "@hobo/ui-widgets";
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
-import { ActionConfirm } from "./action-confirm.js";
-import type { ActionCaller } from "./actions.js";
 import {
 	MONITOR_SERVER,
 	type ObservationWatcher,
@@ -19,6 +18,8 @@ import type { DesktopBridge } from "./desktop.js";
 import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
 
+export const widgetLibrary = createWidgetLibrary();
+
 type Tracked = Readonly<{
 	status: SourceUpdate["status"];
 	page: SourceUpdate["page"] | undefined;
@@ -27,7 +28,9 @@ type Tracked = Readonly<{
 
 type Updates = ReadonlyMap<string, Tracked>;
 
-const SERVER_CONFIG = `{
+const NO_ACTIONS: readonly string[] = [];
+
+const MONITOR_CONFIG = `{
   "mcpServers": {
     "hobo-monitor": {
       "command": "hobo-mcp",
@@ -35,6 +38,31 @@ const SERVER_CONFIG = `{
     }
   }
 }`;
+
+const HOBO_CONFIG = `{
+  "mcpServers": {
+    "hobo": {
+      "command": "hobo-mcp"
+    }
+  }
+}`;
+
+export type SetupReason = "no-mcp" | "offline" | "commands";
+
+const SETUP_COPY = {
+	offline: {
+		title: "Connect HoBo Monitor",
+		lead: "The overview reads one project through the hobo-monitor server on your computer. It only reads, and needs no credentials.",
+		extension: "HoBo Monitor",
+		config: MONITOR_CONFIG,
+	},
+	commands: {
+		title: "Connect HoBo",
+		lead: "Commands run through the hobo server on your computer, with the credentials of your own secret store.",
+		extension: "HoBo",
+		config: HOBO_CONFIG,
+	},
+} as const;
 
 const NOTICES = {
 	invalid:
@@ -56,36 +84,35 @@ function noticeOf(
 export function Setup({
 	reason,
 	onRetry,
-}: Readonly<{ reason: "no-mcp" | "offline"; onRetry?: () => void }>) {
-	return (
-		<section data-slot="setup" aria-labelledby="setup-title">
-			<h2 id="setup-title">Connect HoBo</h2>
-			{reason === "no-mcp" ? (
+}: Readonly<{ reason: SetupReason; onRetry?: () => void }>) {
+	if (reason === "no-mcp")
+		return (
+			<section data-slot="setup" aria-labelledby="setup-title">
+				<h2 id="setup-title">Open HoBo in Claude Desktop</h2>
 				<p>
 					This page reads HoBo running on your computer, which only the Claude
 					desktop app can reach. Open it there.
 				</p>
-			) : (
-				<>
-					<p>
-						This page reads one project through the <code>hobo-monitor</code>{" "}
-						server on your computer. It only reads, and needs no credentials.
-					</p>
-					<ol>
-						<li>
-							In the Claude desktop app, open Settings, then Developer, then
-							Edit Config, and add:
-							<pre>{SERVER_CONFIG}</pre>
-						</li>
-						<li>Restart Claude.</li>
-					</ol>
-					{onRetry ? (
-						<button type="button" onClick={onRetry}>
-							Check again
-						</button>
-					) : null}
-				</>
-			)}
+			</section>
+		);
+	const copy = SETUP_COPY[reason];
+	return (
+		<section data-slot="setup" aria-labelledby="setup-title">
+			<h2 id="setup-title">{copy.title}</h2>
+			<p>{copy.lead}</p>
+			<ol>
+				<li>
+					In Claude Desktop, install the {copy.extension} extension. Or open
+					Settings, then Developer, then Edit Config, and add:
+					<pre>{copy.config}</pre>
+				</li>
+				<li>Restart Claude.</li>
+			</ol>
+			{onRetry ? (
+				<button type="button" onClick={onRetry}>
+					Check again
+				</button>
+			) : null}
 		</section>
 	);
 }
@@ -97,7 +124,8 @@ export function HoboApp({
 	server = MONITOR_SERVER,
 	desktop = null,
 	trayIcon,
-	caller = null,
+	actionTools = NO_ACTIONS,
+	onAction,
 	onOffline,
 }: Readonly<{
 	mcp: ObservationWatcher;
@@ -106,21 +134,16 @@ export function HoboApp({
 	server?: string;
 	desktop?: DesktopBridge | null;
 	trayIcon?: string;
-	caller?: ActionCaller | null;
+	actionTools?: readonly string[];
+	onAction?: (action: ParsedAction) => void;
 	onOffline?: (offline: boolean) => void;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
-	const [pending, setPending] = useState<ParsedAction | null>(null);
 	const [attempt, setAttempt] = useState(0);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
-		() =>
-			composeDashboard(
-				createWidgetLibrary(() => new Map()),
-				program,
-				tools,
-			),
-		[program, tools],
+		() => composeDashboard(widgetLibrary, program, tools, actionTools),
+		[program, tools, actionTools],
 	);
 	useEffect(() => {
 		if (!composition.ok) return;
@@ -159,10 +182,6 @@ export function HoboApp({
 				);
 		return map;
 	}, [updates]);
-	const library = useMemo(
-		() => createWidgetLibrary(() => views, caller ? setPending : undefined),
-		[views, caller],
-	);
 	const statuses = [...updates.values()].map((update) => update.status);
 	const offline =
 		statuses.length > 0 &&
@@ -172,11 +191,18 @@ export function HoboApp({
 		return (
 			<section data-slot="problems">
 				<h2>This dashboard cannot be shown</h2>
-				<ul>
-					{composition.problems.map((problem) => (
-						<li key={problem}>{problem}</li>
-					))}
-				</ul>
+				<p>
+					It reads or acts through tools that this HoBo does not serve now.
+					Unpin it and ask for the dashboard again.
+				</p>
+				<details>
+					<summary>What HoBo refused</summary>
+					<ul>
+						{composition.problems.map((problem) => (
+							<li key={problem}>{problem}</li>
+						))}
+					</ul>
+				</details>
 			</section>
 		);
 	if (offline)
@@ -197,16 +223,12 @@ export function HoboApp({
 					{notice}
 				</p>
 			) : null}
-			<Renderer library={library} response={program} />
-			{pending && caller ? (
-				<ActionConfirm
-					key={pending.id}
-					action={pending}
-					caller={caller}
-					server={server}
-					onClose={() => setPending(null)}
-				/>
-			) : null}
+			<WidgetDataProvider
+				views={views}
+				{...(onAction === undefined ? {} : { onAction })}
+			>
+				<Renderer library={widgetLibrary} response={program} />
+			</WidgetDataProvider>
 			{desktop ? (
 				<DesktopAlerts
 					desktop={desktop}

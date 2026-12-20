@@ -27,6 +27,9 @@ CLI version gate).
 **Out:** wRPC cross-process transport, fuel/epoch limits, real `.wasm` byte execution,
 OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 
+Wire-version negotiation orders versions by SemVer precedence, so a shared
+release wins over its prerelease and a prerelease of the floor is below it.
+
 ## Usage
 
 ```ts
@@ -118,6 +121,9 @@ released lease with `LeaseExpiredError`.
 pnpm --filter @hobo/runtime-local test
 ```
 
+`vitest.config.ts` installs the repository SQLite provider setup, found with
+`repoPath` from `@hobo/repo-root`.
+
 ## Provenance
 
 Component host landed in S1-02 (HOBO-591). wRPC link layer added in S1-03
@@ -137,6 +143,9 @@ Subscriptions expose renewal and explicit release through the journal.
 Release a partition when the worker drains so a replacement can claim it
 immediately. The replacement receives a higher fence token. A released
 worker cannot renew or checkpoint with its previous token.
+
+The storage worker client rebuilds each result object with `Object.fromEntries`
+when it revives `$bigint` values, so a key such as `__proto__` stays data.
 
 The crash recovery test starts a child process with the SQLite installer.
 The test build explicitly builds `@hobo/data-node-sqlite` so the child can

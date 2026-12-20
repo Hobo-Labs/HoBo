@@ -135,8 +135,9 @@ remediation text because provider selection belongs on a Yard.
 The agent config view reads supplied values by own property only, so a field named
 `constructor` with no value renders its default rather than an inherited member.
 
-`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
-the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
+`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with the cue that
+`cueBinary()` from `@hobo/repo-root` resolves: `HOBO_CUE_BIN`, the root `.tools/cue/v0.18.0/`
+cache populated by `pnpm run test:schema`, or `cue` on `PATH`, failing unless it is cue v0.18.0.
 `test` and `test:schema` build the package first only when run outside turbo
 (`scripts/dev/ensure-built.mts`); under turbo the test task never rewrites `dist/`
 while dependent suites import it.
@@ -159,3 +160,4 @@ are checked with their own `typecheck` scripts as well as runtime tests.
 This adjusts the TypeScript behavior surface, not the manifest Protobuf/CUE
 records; the existing SDK-lowering PACT tests remain the manifest boundary.
 Declared component constructors accept ordinary class instances; entrypoint result typing remains unchanged.
+Records built from entries (`env()`, `features()`, config fields, connectors, manifest resources) keep keys such as `__proto__` as data.

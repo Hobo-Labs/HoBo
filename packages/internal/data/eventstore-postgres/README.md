@@ -94,6 +94,8 @@ goes through `parseEventEnvelope`).
 `createPostgresFleetEventStore({ members, witnesses, plan, decidedBy })` is a
 store on several PostgreSQL backends: one writer, standbys on other vendors.
 Member names do not verify independent vendors.
+Every member and witness needs its own id: a repeated id is refused with
+`invalid-config`, naming the id, before any pool is opened.
 
 - Calls use a time-limited cached writer resolved from the assignment register
   (`@hobo/data-postgres`, decided by majority across members and witnesses).
@@ -140,7 +142,9 @@ Member names do not verify independent vendors.
 ## Defaults
 
 Mirrors `CD_DEFAULTS` (PostgreSQL 16 or newer; statement timeout 5 s;
-pool 10). A unit test holds the parity.
+pool 10). A unit test holds the parity: it reads
+`packages/internal/cd/core/src/events.ts` through `repoPath` from
+`@hobo/repo-root`.
 
 | Setting | Env | Default | Range |
 |---|---|---|---|

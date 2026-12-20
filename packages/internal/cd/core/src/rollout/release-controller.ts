@@ -1,4 +1,6 @@
 import type { DurableEventStore } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../freight/canonical.js";
@@ -134,7 +136,13 @@ function schedule(
 	const seen = new Set<string>();
 	const lanes = new Map<string, Step[]>();
 	const ordered = [];
-	const assignments = new Map(plan.assignments.map((s) => [s.stepId, s]));
+	const collected = collectUnique(
+		plan.assignments,
+		(step) => step.stepId,
+		() => false,
+	);
+	if (collected.kind !== "ok") return;
+	const assignments = collected.entries;
 	for (const id of plan.stepOrder) {
 		const step = assignments.get(id);
 		const policy = policies.get(id);
@@ -304,7 +312,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		if (
 			!order ||
 			plan.projectedMinor > plan.ceilingMinor ||
-			plan.expiresAt <= ctx.now()
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
 		)
 			return invalid();
 		try {
@@ -315,7 +323,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 			const active = async () => {
 				if (
 					ctx.signal?.aborted ||
-					ctx.now() >= plan.expiresAt ||
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 					!(await d.current(plan, ctx))
 				)
 					return false;

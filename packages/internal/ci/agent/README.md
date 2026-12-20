@@ -2,6 +2,8 @@
 
 The planner orders merge-queue entries and trials changes in a Git workspace. An integration supplies the queue, resolution engines and credential references. The [GitHub CI agent](../../providers/ci/queue-agent/README.md) connects these ports to a running relay.
 
+A pair of entries reported twice with the same verdict and paths is read once; two different verdicts for one pair, or a resolution that lists one path twice, are refused with `DuplicateKeyConflict` instead of one silently replacing the other.
+
 Use `agentConfigBoundary` to register the integration’s supported engines, credential-reference format, protected paths and commit identity. Its parser applies the queue, resolution and budget limits before a worker can start a merge.
 
 ## Advisory review
@@ -27,6 +29,8 @@ Pass one workflow and job variant per call to `compareJobHistory`. Supply one ob
 ## Offline qualification
 
 From this package run `pnpm exec vitest run test/quality.test.ts test/review.test.ts test/readiness.test.ts test/workflows.test.ts test/resolver.test.ts test/agent.test.ts`. The v1 regression cases include seeded and clean changes, ignored repository instructions, workflow and cache anomalies, resolver conflicts and infrastructure failures. Exercise provider publication failures separately with the queue agent’s publication and improvement tests.
+
+The Vitest config installs the repository's SQLite provider setup file, which it finds through `@hobo/repo-root` from the repository root.
 
 The v2 held-out regression in `test/fixtures/review-v2.ts` separates TypeScript authorization and Python reliability defects from a clean refactor. Two scripted response paths and a silent baseline exercise citation failures, false positives and missed defects. An empty answer with a valid findings array counts as a completed review. Record an explicit abstention separately and include any missed seeded defects in the judgments. Abstentions consume latency and tokens but cannot pad the clean sample or lower its false-positive rate.
 

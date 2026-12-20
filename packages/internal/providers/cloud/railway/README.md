@@ -106,6 +106,7 @@ bad case:
 - `parseRailwayBindings` refuses a deploy output that is a document rather than
   a locator: keys must be identifiers, values a single printable line of at most
   2048 characters. A multi-line value is how a credential arrives by accident.
+  An identifier key such as `__proto__` stays an own binding.
 - Rejections are one type, `RailwayInputRejectedError`, carrying the code
   `HOBO_RAILWAY_INPUT_REJECTED` and the offending field.
 
@@ -197,7 +198,20 @@ Gates protecting this package: TypeScript (`strict`,
 contract in `contracts/provider-railway-yard-boundary.pact.json` — replayed
 interaction by interaction against the real provider in
 `test/boundary.contract.test.ts` — and the protobuf + CUE boundary shapes in
-`data-models/`.
+`data-models/`. The CUE tests run the pinned cue v0.18.0 from `cueBinary()` in
+`@hobo/repo-root` and fail when it is missing.
+
+`contracts/provider-railway-hosting.pact.json` is a hand-authored pact of the
+Railway public GraphQL operations the deployment client sends (project token
+scope, service ownership, service instance, deployment read, deploy, stop),
+written from Railway's public API guides and the CLI's published schema. No
+provider has verified this pact. `test/resolvers.test.ts` drives the client
+through `pactBackedTransport` and requires every request to match a recorded
+interaction by token header and GraphQL document; each deployment state it
+reads (every `DeploymentStatus`, stopped instances, null or other-commit
+metadata, pruned history, no public URL) is a recorded deployment id. Payloads
+Railway does not produce (a foreign identity, an unsafe URL, a non-SHA commit,
+partial data) and lost replies stay inline in that file.
 
 ## Host forms for self-hosted data stores
 

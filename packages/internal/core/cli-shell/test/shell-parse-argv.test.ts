@@ -194,11 +194,11 @@ describe("verb-scoped flags", () => {
 	});
 
 	it("refuses a claim token on the command line", () => {
-		expect(() => parse(["claim", "acme", "--token", "secret"])).toThrow(
+		expect(() => parse(["claim", "acme", "--token", "tok-value"])).toThrow(
 			/never goes on a command line/u,
 		);
-		expect(() => parse(["claim", "acme", "--token", "secret"])).not.toThrow(
-			/secret/u,
+		expect(() => parse(["claim", "acme", "--token", "tok-value"])).not.toThrow(
+			/tok-value/u,
 		);
 	});
 
@@ -211,6 +211,12 @@ describe("verb-scoped flags", () => {
 		expect(parse(["claim", "acme", "--token-file", "-"]).flags).toMatchObject({
 			tokenFile: "-",
 		});
+	});
+
+	it("refuses a claim token file that is not a path or -", () => {
+		expect(() =>
+			parse(["claim", "acme", "--token-file", "claim\ntoken"]),
+		).toThrow(/takes a file path, or - to read standard input/u);
 	});
 
 	it("refuses a scoped flag with no verb at all", () => {
@@ -252,6 +258,61 @@ describe("verb-scoped flags", () => {
 		expect(flags.config).toBe("c.json");
 		expect(flags.policies).toBe("p.json");
 		expect(flags.request).toBe("r.json");
+	});
+});
+
+describe("options command handlers read", () => {
+	it.each([
+		[["access", "request", "production", "--reason", "x"], { reason: "x" }],
+		[
+			["access", "request", "--env", "production", "--from", "staging"],
+			{ env: "production", from: "staging" },
+		],
+		[
+			["access", "break-glass", "production", "--approver", "sec"],
+			{ approver: "sec" },
+		],
+		[["access", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["connection", "authorize", "work", "--installation-id", "42"],
+			{ "installation-id": "42" },
+		],
+		[
+			["connection", "create", "asana", "--alias", "work", "--station", "s"],
+			{ alias: "work", station: "s" },
+		],
+		[["identity", "status", "--tenant", "acme"], { tenant: "acme" }],
+		[["trails", "plan", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["replay", "list", "--error", "e", "--station", "s"],
+			{ error: "e", station: "s" },
+		],
+		[
+			["station", "init", "--name", "edge", "--id", "station:edge"],
+			{ name: "edge", id: "station:edge" },
+		],
+		[["station", "up", "--station", "s"], { station: "s" }],
+		[["broker", "up", "--station", "s"], { station: "s" }],
+		[["offer", "recipe/v1", "--at", "1000"], { at: "1000" }],
+	] as const)("passes %j to the handler", (argv, options) => {
+		expect(parse(argv).flags.subcommandOptions).toEqual(options);
+	});
+
+	it.each(["connection", "offer", "broker"])(
+		"reads --home for hobo %s",
+		(verb) => {
+			expect(parse([verb, "--home", "/h"]).flags.home).toBe("/h");
+		},
+	);
+
+	it.each([
+		["access", "request", "staging", "--approver", "sec"],
+		["access", "status", "--reason", "x"],
+		["connection", "list", "--alias", "work"],
+		["replay", "doctor", "--error", "e"],
+		["station", "status", "--name", "edge"],
+	])("refuses an option the subcommand does not read: %j", (...argv) => {
+		expect(() => parse(argv)).toThrow(/Unknown option/u);
 	});
 });
 

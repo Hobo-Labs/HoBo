@@ -200,11 +200,9 @@ function reviveBigints(value: JsonValue): RevivedValue {
 		) {
 			return BigInt(value.$bigint);
 		}
-		const out: RevivedBag = {};
-		for (const [k, v] of Object.entries(value)) {
-			out[k] = reviveBigints(v);
-		}
-		return out;
+		return Object.fromEntries(
+			Object.entries(value).map(([k, v]) => [k, reviveBigints(v)]),
+		);
 	}
 	return value;
 }

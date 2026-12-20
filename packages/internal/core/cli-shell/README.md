@@ -13,8 +13,8 @@ implementations. `@hobo/commands` builds the CLI on it, `@hobo/app-loader`,
 
 - `parseArgv(argv, options)` parses global flags, the verb and its arguments into a `CliRequest`; `parseCliRequest` wraps it and returns help text or a rendered error instead of throwing.
 - `assertKnownVerb` rejects a verb outside the canonical list; `unknownVerbMessage` formats that error.
-- `CANONICAL_VERBS`, `verbNames`, `projectScopedVerbs` and `GLOBAL_FLAGS` describe the verb surface; `helpText()` and `verbHelpText()` render help.
-- `VERB_SUBCOMMANDS`, `DEPLOY_SUBCOMMANDS`, `INCIDENT_SUBCOMMANDS`, `SERVE_SUBCOMMANDS`, `resolveSubcommand` and `acceptedOptions` define per-verb subcommands and their accepted options.
+- `CANONICAL_VERBS`, `verbNames`, `projectScopedVerbs` and `GLOBAL_FLAGS` describe the verb surface; each verb may carry `usage` lines and runnable `examples`. `helpText()` and `verbHelpText()` render help, with a `Usage:` and an `Examples:` section per verb.
+- `VERB_SUBCOMMANDS`, `DEPLOY_SUBCOMMANDS`, `INCIDENT_SUBCOMMANDS`, `SERVE_SUBCOMMANDS`, `resolveSubcommand` and `acceptedOptions` define per-verb subcommands and their accepted options. Tables cover `deploy`, `feature`, `incident`, `serve`, `access`, `connection`, `identity`, `trails`, `replay`, `station`, `broker` and `offer`; a declared option reaches the handler in `flags.subcommandOptions` under its dashed name, and one a subcommand does not list is refused before dispatch.
 - `defaultContextFactory(request)` builds a `CliContext`, locating the project directory from Bindle markers such as `hobo.bindle.json`, `app.ts` or `.hobo`, and throws `NoBindleError` when a project-scoped verb has none.
 - `buildEnvelope` and `publicContext` produce the `CliEnvelope` (`ok`, `verb`, `status`, `code`, `message`, `remediation`, `context`, `data`); a failed result without a code gets `HOBO_CLI_ERROR`.
 - `renderSuccess`, `renderError` and `envelopeToRunResult` turn results and errors into a `CliRunResult` (`exitCode`, `stdout`, `stderr`).

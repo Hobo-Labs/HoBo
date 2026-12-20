@@ -7,12 +7,23 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonObject } from "@hobo/core";
+import { cloneAsJson } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { createIdentityAssertionVerifier } from "../../src/identity/assertions.js";
+import {
+	PROVIDER_STATES,
+	pactWorld,
+	trackPactWorlds,
+} from "../support/pact-worlds.js";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE = "https://authority.example";
 const NOW = Date.parse("2026-11-13T10:00:00Z");
+const githubActions = trackPactWorlds();
+const publishing = (keys: readonly JsonWebKey[]) => ({
+	states: [PROVIDER_STATES.signingKeys],
+	params: { keys: cloneAsJson(keys) },
+});
 
 function jwt(
 	header: JsonObject,
@@ -36,24 +47,16 @@ function provider() {
 	const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
 	const ed = generateKeyPairSync("ed25519");
 	const p384 = generateKeyPairSync("ec", { namedCurve: "P-384" });
-	const fetched: string[] = [];
 	const keys = [
 		{ ...rsa.publicKey.export({ format: "jwk" }), kid: "rsa-1", alg: "RS256" },
 		{ ...ec.publicKey.export({ format: "jwk" }), kid: "ec-1", alg: "ES256" },
 		{ ...ed.publicKey.export({ format: "jwk" }), kid: "ed-1", alg: "EdDSA" },
 		{ ...p384.publicKey.export({ format: "jwk" }), kid: "p384-1" },
 	];
-	const fakeFetch: typeof fetch = async (input) => {
-		const url = String(input);
-		fetched.push(url);
-		if (url === `${ISSUER}/.well-known/openid-configuration`)
-			return Response.json({
-				issuer: ISSUER,
-				jwks_uri: `${ISSUER}/.well-known/jwks`,
-			});
-		if (url === `${ISSUER}/.well-known/jwks`) return Response.json({ keys });
-		return new Response("missing", { status: 404 });
-	};
+	const world = githubActions(
+		"github-actions-oidc.pact.json",
+		publishing(keys),
+	);
 	const claims = {
 		iss: ISSUER,
 		aud: AUDIENCE,
@@ -64,7 +67,7 @@ function provider() {
 		nbf: NOW / 1000 - 10,
 		exp: NOW / 1000 + 300,
 	};
-	return { rsa, ec, ed, p384, fetched, fakeFetch, claims };
+	return { rsa, ec, ed, p384, world, claims };
 }
 
 describe("OIDC assertions", () => {
@@ -72,7 +75,7 @@ describe("OIDC assertions", () => {
 		const p = provider();
 		const verifier = createIdentityAssertionVerifier({
 			issuers: [{ issuer: ISSUER }],
-			fetch: p.fakeFetch,
+			fetch: p.world.fetchImpl,
 			now: () => NOW,
 		});
 		const rs = await verifier.verifyOidc(
@@ -96,14 +99,61 @@ describe("OIDC assertions", () => {
 			AUDIENCE,
 		);
 		expect(es.ok).toBe(true);
-		expect(p.fetched).toHaveLength(2);
+		expect(p.world.calls).toHaveLength(2);
+	});
+
+	it("keeps a claim named __proto__ as text", async () => {
+		const p = provider();
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER }],
+			fetch: p.world.fetchImpl,
+			now: () => NOW,
+		});
+		const claims = JSON.parse(
+			JSON.stringify(p.claims).replace("{", '{"__proto__":"x",'),
+		);
+		const result = await verifier.verifyOidc(
+			jwt({ alg: "RS256", kid: "rsa-1" }, claims, p.rsa.privateKey),
+			AUDIENCE,
+		);
+		expect(
+			result.ok && Object.entries(result.value.claims).slice(0, 1),
+		).toEqual([["__proto__", "x"]]);
+	});
+
+	it("refuses one issuer pinned twice with different key sets", () => {
+		const p = provider();
+		expect(() =>
+			createIdentityAssertionVerifier({
+				issuers: [
+					{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` },
+					{ issuer: `${ISSUER}/`, jwksUri: "https://keys.example/jwks" },
+				],
+				fetch: p.world.fetchImpl,
+				now: () => NOW,
+			}),
+		).toThrow(`issuer ${ISSUER} is pinned twice with different key sets`);
+	});
+
+	it("accepts one issuer pinned twice with the same key set", async () => {
+		const p = provider();
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER }, { issuer: `${ISSUER}/` }],
+			fetch: p.world.fetchImpl,
+			now: () => NOW,
+		});
+		const verified = await verifier.verifyOidc(
+			jwt({ alg: "RS256", kid: "rsa-1" }, p.claims, p.rsa.privateKey),
+			AUDIENCE,
+		);
+		expect(verified.ok).toBe(true);
 	});
 
 	it("refuses an unpinned issuer, another audience, an expired token, a forged signature and alg none", async () => {
 		const p = provider();
 		const verifier = createIdentityAssertionVerifier({
 			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
-			fetch: p.fakeFetch,
+			fetch: p.world.fetchImpl,
 			now: () => NOW,
 		});
 		const forged = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -135,7 +185,7 @@ describe("OIDC assertions", () => {
 		const p = provider();
 		const verifier = createIdentityAssertionVerifier({
 			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
-			fetch: p.fakeFetch,
+			fetch: p.world.fetchImpl,
 			now: () => NOW,
 		});
 		const head = (header: JsonObject) =>
@@ -169,7 +219,8 @@ describe("OIDC assertions", () => {
 		];
 		const verifier = createIdentityAssertionVerifier({
 			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
-			fetch: async () => Response.json({ keys }),
+			fetch: githubActions("github-actions-oidc.pact.json", publishing(keys))
+				.fetchImpl,
 			now: () => NOW,
 		});
 		const claims = provider().claims;
@@ -193,7 +244,7 @@ describe("OIDC assertions", () => {
 		let now = NOW;
 		const verifier = createIdentityAssertionVerifier({
 			issuers: [{ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks` }],
-			fetch: p.fakeFetch,
+			fetch: p.world.fetchImpl,
 			now: () => now,
 		});
 		const unknown = jwt(
@@ -203,10 +254,22 @@ describe("OIDC assertions", () => {
 		);
 		await verifier.verifyOidc(unknown, AUDIENCE);
 		await verifier.verifyOidc(unknown, AUDIENCE);
-		expect(p.fetched).toHaveLength(1);
+		expect(p.world.calls).toHaveLength(1);
 		now += 61_000;
 		await verifier.verifyOidc(unknown, AUDIENCE);
-		expect(p.fetched).toHaveLength(2);
+		expect(p.world.calls).toHaveLength(2);
+	});
+});
+
+describe("the GitHub Actions issuer pact", () => {
+	it("reports a key-set request that does not ask for JSON", async () => {
+		const world = pactWorld("github-actions-oidc.pact.json", publishing([]));
+		await world.fetchImpl(`${ISSUER}/.well-known/jwks`, {
+			headers: { accept: "text/html" },
+		});
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch"]);
 	});
 });
 

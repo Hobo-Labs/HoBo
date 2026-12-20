@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 import {
 	asList,
 	asNumber,
 	asObject,
 	asText,
 	createHttp,
+	githubApiAccess,
 	type Http,
 	ISSUE_LABEL,
 	type JsonValue,
@@ -216,12 +222,21 @@ export function buildStacks(
 	open: readonly OpenPull[],
 	nowIso: string,
 ): Stack[] {
-	const byHead = new Map(open.map((pull) => [pull.head, pull]));
+	const pullsByHead = new Map<string, OpenPull[]>();
+	for (const pull of open) {
+		const sharing = pullsByHead.get(pull.head) ?? [];
+		if (!sharing.some((other) => other.number === pull.number))
+			pullsByHead.set(pull.head, [...sharing, pull]);
+	}
+	const unambiguousParent = (base: string): OpenPull | undefined => {
+		const candidates = pullsByHead.get(base);
+		return candidates?.length === 1 ? candidates[0] : undefined;
+	};
 	const children = new Map<number, OpenPull[]>();
 	const bottoms: OpenPull[] = [];
 	for (const pull of open) {
 		const parent =
-			pull.base === MAIN_BRANCH ? undefined : byHead.get(pull.base);
+			pull.base === MAIN_BRANCH ? undefined : unambiguousParent(pull.base);
 		if (parent === undefined || parent.number === pull.number) {
 			bottoms.push(pull);
 			continue;
@@ -612,7 +627,7 @@ export function exportThresholds(
 ): Thresholds {
 	const text = execFileSync(
 		cueBinary,
-		["export", cueFile, "-e", "thresholds", "--out", "json"],
+		["export", resolve(cueFile), "-e", "thresholds", "--out", "json"],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
 	);
 	return parseThresholds(parseJson(text));
@@ -1010,10 +1025,15 @@ export function ghCliHttp(): Http {
 		raw: () => Promise.reject(new Error("gh api transport reads no raw URLs")),
 		async github(path, request) {
 			count += 1;
-			const args = ["api", "-X", request?.method ?? "GET", path.slice(1)];
 			const child = execFileAsync(
 				"gh",
-				request ? [...args, "--input", "-"] : args,
+				[
+					"api",
+					`--method=${request?.method ?? "GET"}`,
+					...(request ? ["--input=-"] : []),
+					"--",
+					path.slice(1),
+				],
 				{
 					encoding: "utf8",
 					maxBuffer: 64 * 1024 * 1024,
@@ -1048,7 +1068,14 @@ const defaultIo = (env: NodeJS.ProcessEnv): MainIo => ({
 	fetch,
 	now: Date.now,
 	log: (line) => console.log(line),
-	thresholds: () => exportThresholds(env.HOBO_CUE_BIN || "cue"),
+	thresholds: () =>
+		exportThresholds(
+			inputOrDefault(
+				"HOBO_CUE_BIN",
+				readEnvironment(env, "HOBO_CUE_BIN", checkInputText),
+				"cue",
+			),
+		),
 });
 
 export async function main(
@@ -1064,11 +1091,12 @@ export async function main(
 	const replay = option(argv, "--replay");
 	const record = option(argv, "--record");
 	const repository = replay ? "" : repositoryFrom(env);
+	const access = githubApiAccess(env);
 	const http =
-		env.GITHUB_TOKEN || replay
+		access.token !== undefined || replay
 			? createHttp({
-					token: env.GITHUB_TOKEN || "",
-					apiUrl: env.GITHUB_API_URL || "https://api.github.com",
+					token: access.token ?? "",
+					apiUrl: access.apiUrl,
 					fetch: io.fetch,
 				})
 			: ghCliHttp();

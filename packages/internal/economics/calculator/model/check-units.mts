@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { kernelTerms } from "./check-kernel.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -17,14 +18,14 @@ function wireDecimal(value) {
         throw new Error("invalid allocation quantity");
     const [coefficient = "", exponentText = "0"] = value.toString().split("e");
     const [whole = "", fraction = ""] = coefficient.split(".");
-    const scale = fraction.length - Number(exponentText);
+    const scale = $shift;
     return {
-        coefficient: BigInt(\`\${whole}\${fraction}\`) * 10n ** BigInt(Math.max(0, -scale)),
-        scale: Math.max(scale, 0),
+        coefficient: BigInt(\`\${whole}\${fraction}\`) * $mantissa ** BigInt($zeros),
+        scale: $places,
     };
 }
 function units(value, scale) {
-    return value.coefficient * 10n ** BigInt($exponent);
+    return value.coefficient * $alignment ** BigInt($exponent);
 }
 function project(bound, divisor = 1n) {
     const view = new DataView(new ArrayBuffer(8));
@@ -34,20 +35,20 @@ function project(bound, divisor = 1n) {
     };
     const fits = (number) => {
         const value = wireDecimal(number);
-        const scale = Math.max(bound.scale, value.scale);
+        const scale = $normal;
         return affordable(units(value, scale), divisor, units(bound, scale));
     };
     if (divisor === 1n) {
         const exact = Number(formatDecimal(bound));
         if (Number.isFinite(exact)) {
             const value = wireDecimal(exact);
-            const scale = Math.max(value.scale, bound.scale);
-            if (units(value, scale) === units(bound, scale))
+            const scale = $fast;
+            if ($equal)
                 return exact;
         }
     }
     let low = 0n;
-    let high = 0x7ff0000000000000n;
+    let high = $start;
     while ($guard) {
         const mid = midpoint(low, high);
         if ($chosen)
@@ -56,7 +57,7 @@ function project(bound, divisor = 1n) {
             high = mid;
     }
     const result = read(low);
-    if (!fits(result) || (high < 0x7ff0000000000000n && fits(read(high))))
+    if (!fits(result) || (high < $limit && fits(read(high))))
         throw new RangeError("invalid allocation projection");
     return result;
 }
@@ -70,8 +71,8 @@ export function divideDecimalAtMost(value, divisor) {
     return project(wireDecimal(value), BigInt(divisor));
 }
 function allocate(available, consumed, duration) {
-    const scale = consumed.reduce((max, item) => Math.max(max, item.scale), Math.max(available.scale, duration.scale));
-    const used = consumed.reduce((sum, item) => $used, 0n);
+    const scale = consumed.reduce((max, item) => $next, $first);
+    const used = consumed.reduce((sum, item) => $used, $zero);
     const free = freeRemaining(units(available, scale), used);
     return {
         free: { coefficient: free, scale },
@@ -82,7 +83,7 @@ function allocate(available, consumed, duration) {
     };
 }
 function bill(duration, reserved, rate) {
-    const scale = Math.max(duration.scale, reserved.scale);
+    const scale = $billingScale;
     const divisor = 10n ** BigInt(scale);
     return payable(units(duration, scale), units(reserved, scale), rate, divisor);
 }
@@ -108,9 +109,13 @@ export function allocationQuote(available, consumed, minutes, price) {
     const { free, reserved } = allocate(wireDecimal(available), consumed.map(wireDecimal), duration);
     const reservedFree = project(reserved);
     const paid = bill(duration, wireDecimal(reservedFree), BigInt(price));
-    if (paid > BigInt(Number.MAX_SAFE_INTEGER))
+    if ($unsafe)
         throw new RangeError("unsafe settlement cost");
-    return { free: project(free), reservedFree, paid: Number(paid) };
+    return {
+        free: project(free),
+        reservedFree,
+        paid: Number(paid),
+    };
 }
 `),
 	parse(read("../dist/allocation.js")),
@@ -124,6 +129,11 @@ export function difference(candidate, baseline, clamp = false) {
 }
 export function prorate(consumed, acquisition, face) {
     return divideDecimal(multiplyDecimal(consumed, acquisition), face);
+}
+export function prorateSlice(consumedBefore, consumed, acquisition, face) {
+    const through = prorate(addDecimal(consumedBefore, consumed), acquisition, face);
+    const before = prorate(consumedBefore, acquisition, face);
+    return through && before && subtractDecimal(through, before);
 }
 export function settle(line, available, basis = zero) {
     const consumed = $consumed;
@@ -258,6 +268,108 @@ function emit(n: ts.Node): string {
 	else strictEqual(n.arguments.length, 2);
 	return `(${op} ${emit(a)} ${emit(b)})`;
 }
+const wireAtoms = new Map(
+	Object.entries({
+		"fraction.length": "fraction",
+		"Number(exponentText)": "exp",
+		scale: "shift",
+		"-scale": "(- shift)",
+		"0": "0",
+	}),
+);
+function scaleTerm(node: ts.Node): string {
+	const atom = wireAtoms.get(node.getText());
+	if (atom) return atom;
+	if (ts.isBinaryExpression(node)) {
+		strictEqual(node.operatorToken.kind, ts.SyntaxKind.MinusToken);
+		return `(- ${scaleTerm(node.left)} ${scaleTerm(node.right)})`;
+	}
+	ok(
+		ts.isCallExpression(node) &&
+			!node.questionDotToken &&
+			node.expression.getText() === "Math.max",
+	);
+	const [a, b] = node.arguments;
+	ok(a && b && node.arguments.length === 2);
+	return `(greatest ${scaleTerm(a)} ${scaleTerm(b)})`;
+}
+const exponent = holes.get("$exponent");
+ok(exponent);
+let scientific = read("WireScale.smt2").replace("@align", emit(exponent));
+for (const id of ["shift", "zeros", "places", "mantissa", "alignment"]) {
+	const key = `$${id}`;
+	const node = holes.get(key);
+	ok(node, key);
+	let term: string;
+	if (id === "mantissa" || id === "alignment") {
+		ok(ts.isBigIntLiteral(node) && /^[0-9]+n$/.test(node.getText()));
+		term = node.getText().slice(0, -1);
+	} else term = scaleTerm(node);
+	scientific = scientific.replace(`@${id}`, term);
+	holes.delete(key);
+}
+function sentinel(key: string) {
+	const literal = holes.get(key);
+	ok(literal && ts.isBigIntLiteral(literal));
+	holes.delete(key);
+	return BigInt(literal.text.slice(0, -1)).toString();
+}
+const start = sentinel("$start");
+const limit = sentinel("$limit");
+wireAtoms.set("value.scale", "a");
+wireAtoms.set("bound.scale", "b");
+const normal = holes.get("$normal");
+const fast = holes.get("$fast");
+const equal = holes.get("$equal");
+ok(normal && fast && equal && ts.isBinaryExpression(equal));
+strictEqual(equal.operatorToken.kind, ts.SyntaxKind.EqualsEqualsEqualsToken);
+strictEqual(equal.left.getText(), "units(value, scale)");
+strictEqual(equal.right.getText(), "units(bound, scale)");
+const wireComparison = read("WireCompare.smt2")
+	.replace("@normal", scaleTerm(normal))
+	.replace("@fast", scaleTerm(fast))
+	.replace("@equal", "(= x y)");
+for (const key of ["$normal", "$fast", "$equal"]) holes.delete(key);
+wireAtoms.set("available.scale", "supply");
+wireAtoms.set("duration.scale", "duration");
+wireAtoms.set("max", "previous");
+wireAtoms.set("item.scale", "places");
+const firstScale = holes.get("$first");
+const nextScale = holes.get("$next");
+const initial = holes.get("$zero");
+const usedTerm = holes.get("$used");
+const remaining = kernelTerms.get("freeRemaining");
+const take = kernelTerms.get("takeAvailable");
+ok(
+	firstScale &&
+		nextScale &&
+		initial &&
+		ts.isBigIntLiteral(initial) &&
+		usedTerm &&
+		remaining &&
+		take,
+);
+const allocation = read("AllocationFold.smt2")
+	.replace("@first", scaleTerm(firstScale))
+	.replace("@next", scaleTerm(nextScale))
+	.replace("@zero", BigInt(initial.text.slice(0, -1)).toString())
+	.replace("@used", emit(usedTerm))
+	.replace("@free", remaining)
+	.replace("@take", take);
+for (const key of ["$first", "$next", "$zero"]) holes.delete(key);
+wireAtoms.set("reserved.scale", "held");
+atoms.set("paid", "paid");
+atoms.set("BigInt(Number.MAX_SAFE_INTEGER)", "limit");
+const common = holes.get("$billingScale");
+const unsafe = holes.get("$unsafe");
+const payable = kernelTerms.get("payable");
+ok(common && unsafe && payable);
+const billing = read("AllocationBill.smt2")
+	.replace("@common", scaleTerm(common))
+	.replace("@payable", payable)
+	.replace("@guard", emit(unsafe));
+holes.delete("$billingScale");
+holes.delete("$unsafe");
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -365,3 +477,127 @@ for (const [from, to] of [
 	["(= target 1)", "true"],
 ] as const)
 	strictEqual(check(lookupProof.replace(from, to)).split("\n")[0], "sat", from);
+const affordable = kernelTerms.get("affordable");
+const guard = holes.get("$guard");
+ok(affordable && guard);
+const order = read("WireOrder.smt2")
+	.replace("@affordable", affordable)
+	.replace("@guard", emit(guard));
+strictEqual(check(order), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(< a b)", "true", 0],
+	["(<= (distance x a) (distance x b))", "true", 0],
+	["(<= (distance y b) (distance y a))", "true", 0],
+	["(=> (= x y) (= a b))", "true", 0],
+	["(= (printed 0) 0)", "true", 1],
+	[affordable, "(< (* wire divisor) bound)", 1],
+	[emit(guard), "false", 2],
+	["(= divisor 1)", "true", 2],
+	["(= (printed low) bound)", "true", 2],
+	["(not (canPay high))", "true", 2],
+	["(roundTrips high rival)", "true", 2],
+	["(assert (roundTrips low rival))", "(assert true)", 2],
+] as const)
+	strictEqual(check(order.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Nearest round trips preserve wire order and the compiled allocation guard selects the greatest affordable value",
+);
+strictEqual(check(scientific), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(- fraction exp)", "(+ fraction exp)", 0],
+	["(greatest 0 (- shift))", "0", 0],
+	["(greatest shift 0)", "0", 0],
+	["(- scale original)", "scale", 0],
+	["(* units 10)", "(* units 2)", 1],
+	["(* 10 units)", "units", 1],
+	["(+ index 1)", "index", 1],
+	["(holds 1 digits)", "(holds 0 digits)", 1],
+] as const)
+	strictEqual(
+		check(scientific.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Allocation wire exponents and both emitted radix powers preserve decimal value at every common scale",
+);
+const midpoint = kernelTerms.get("midpoint");
+const chosen = holes.get("$chosen");
+ok(midpoint && chosen);
+const capacity = 1n << 63n;
+let width = capacity;
+for (let step = 0; step < 63; step++) {
+	strictEqual(width % 2n, 0n);
+	width /= 2n;
+}
+strictEqual(width, 1n);
+const search = read("WireSearch.smt2")
+	.replaceAll("@start", start)
+	.replaceAll("@limit", limit)
+	.replace("@capacity", capacity.toString())
+	.replace("@guard", emit(guard))
+	.replace("@mid", midpoint)
+	.replace("@chosen", emit(chosen));
+strictEqual(check(search), "unsat\nunsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[`(= ${start} end)`, "(= 0 end)", 0],
+	[capacity.toString(), "1", 0],
+	[midpoint, "lo", 1],
+	[`(let ((fits (pay mid))) ${emit(chosen)})`, "false", 1],
+	["(ite choose mid low)", "mid", 1],
+	["(ite choose high mid)", "mid", 1],
+	[emit(guard), "false", 2],
+	[emit(guard), "true", 3],
+] as const)
+	strictEqual(check(search.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Allocation preserves the affordable bracket and stops within 63 midpoint steps",
+);
+const aligned = wireComparison.replace("@affordable", affordable);
+strictEqual(check(aligned), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(normal), "b", 0],
+	[scaleTerm(fast), "a", 0],
+	[affordable, "(< (* wire divisor) bound)", 1],
+	["(= x y)", "(<= x y)", 1],
+	["(> radix 0)", "(>= radix 0)", 1],
+	["(fits (* radix wire) (* radix bound))", "(fits wire (* radix bound))", 1],
+	["(exact (* radix wire) (* radix bound))", "(exact (* radix wire) bound)", 1],
+] as const)
+	strictEqual(check(aligned.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Both emitted allocation scale choices preserve exact equality and affordability",
+);
+strictEqual(check(allocation), "unsat\nunsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(firstScale), "duration", 0],
+	[scaleTerm(nextScale), "previous", 0],
+	["(invariant 0 total)", "(invariant 1 total)", 1],
+	[emit(usedTerm), "sum", 1],
+	[emit(usedTerm), "item", 1],
+	[remaining, "(- a used)", 2],
+	[take, "a", 2],
+	[take, "b", 2],
+] as const)
+	strictEqual(
+		check(allocation.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Allocation scale and consumption folds preserve every prefix and the final reservation",
+);
+strictEqual(check(billing), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(common), "duration", 0],
+	[scaleTerm(common), "held", 0],
+	[payable, "(div raw scale)", 1],
+	[payable, "(+ 1 (div raw scale))", 1],
+	[emit(unsafe), "(>= paid limit)", 2],
+	[emit(unsafe), "false", 2],
+	["(>= (* rival scale) raw)", "true", 2],
+] as const)
+	strictEqual(check(billing.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Compiled billing selects the least covering charge and rejects exactly unsafe projections",
+);

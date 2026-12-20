@@ -40,6 +40,10 @@ jobs:
           sparse-checkout: |
             ${{ runner.environment == 'github-hosted' && '/*' || '' }}
             .github/actions/pnpm-store/action.yml
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
             patches/
             pnpm-lock.yaml
             pnpm-workspace.yaml
@@ -51,6 +55,7 @@ jobs:
             scripts/ci/lane-checkpoints.mts
             scripts/ci/merge-group-classifier.mts
             scripts/ci/pnpm-install.mts
+            scripts/ci/pricing-check.mts
             scripts/ci/pr-fabric-reuse.mts
             scripts/ci/prewarm-runner-store.mts
             scripts/ci/proven-tree.mts
@@ -62,12 +67,15 @@ jobs:
             scripts/ci/workspace-test-durations.mts
             scripts/dev/build-workspace.mts
             scripts/dev/relevant-check-policy.ts
+            scripts/lib/input-schemas.mts
             scripts/lib/manual-verification-tests.mts
+            scripts/lib/nbgv-toolchain.mts
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
+            scripts/release/ensure-nbgv-toolchain.mts
       - uses: $/.github/actions/ci-runner-preflight
         if: runner.environment == 'github-hosted'
         with:

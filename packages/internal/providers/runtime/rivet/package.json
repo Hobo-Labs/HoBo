@@ -29,9 +29,11 @@
 		"rivetkit": "3.1.3"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
-		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
 		"@types/node": ">=24.0.0",
 		"esbuild": "0.28.2"
 	},

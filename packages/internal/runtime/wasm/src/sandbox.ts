@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
@@ -152,16 +153,6 @@ function meetsFloor(version: string, floor = PINNED_WASMTIME_VERSION): boolean {
 	return true;
 }
 
-async function downloadBytes(url: string): Promise<Buffer> {
-	const response = await fetch(url, {
-		redirect: "follow",
-		signal: AbortSignal.timeout(120_000),
-	});
-	if (!response.ok)
-		throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
-	return Buffer.from(await response.arrayBuffer());
-}
-
 export async function ensureWasmtimeBinary(
 	options: {
 		readonly hoboHome?: string;
@@ -249,20 +240,16 @@ export async function ensureWasmtimeBinary(
 		emit(
 			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
-		let archiveBytes: Buffer;
+		let archiveBytes: Uint8Array;
 		try {
-			archiveBytes = await downloadBytes(url);
+			archiveBytes = await fetchPinned(url, archive.sha256);
 		} catch (error) {
+			if (error instanceof PinnedFetchError && error.code === "DIGEST_MISMATCH")
+				throw new Error(
+					`wasmtime ${version} archive sha256 digest mismatch: ${error.message}`,
+				);
 			throw new Error(
 				`failed to download wasmtime ${version} from ${url}: ${error instanceof Error ? error.message : String(error)}`,
-			);
-		}
-		const actualSha256 = createHash("sha256")
-			.update(archiveBytes)
-			.digest("hex");
-		if (actualSha256 !== archive.sha256) {
-			throw new Error(
-				`wasmtime ${version} archive sha256 digest mismatch for ${url}: expected ${archive.sha256}, got ${actualSha256}`,
 			);
 		}
 		writeFileSync(archivePath, archiveBytes);
@@ -314,14 +301,9 @@ export async function ensureWasmtimeBinary(
 
 function packageRoot(): string {
 	const here = dirname(fileURLToPath(import.meta.url));
-	if (existsSync(join(here, "wit", "wasi-http", "proxy.wit"))) return here;
-	if (existsSync(join(here, "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..");
-	}
-	if (existsSync(join(here, "..", "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..", "..");
-	}
-	return join(here, "..");
+	return existsSync(join(here, "wit", "wasi-http", "proxy.wit"))
+		? here
+		: join(here, "..");
 }
 
 function wasiHttpWitDir(): string {
@@ -656,8 +638,6 @@ export async function componentizePrivateGuest(options: {
 	const hash = createHash("sha256")
 		.update(options.resourceName)
 		.update("\0")
-		.update(options.guestSourcePath)
-		.update("\0")
 		.update(guestBytes)
 		.digest("hex")
 		.slice(0, 16);
@@ -687,17 +667,15 @@ export async function componentizePrivateGuest(options: {
 		`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 	);
 	const args = [
+		"--",
 		jco,
 		"componentize",
+		`--wit=${witDir}`,
+		"--world-name=proxy",
+		`--out=${wasmPath}`,
+		"--disable=stdio",
+		"--",
 		guestSourcePath,
-		"-w",
-		witDir,
-		"-n",
-		"proxy",
-		"-o",
-		wasmPath,
-		"--disable",
-		"stdio",
 	];
 	const result = spawnSync(process.execPath, args, {
 		encoding: "utf8",
@@ -860,6 +838,7 @@ export async function bootWasmtimeSandbox(options: {
 		"-Sallow-ip-name-lookup=n",
 		"-Stcp=n",
 		"-Sudp=n",
+		"--",
 		options.wasmPath,
 	];
 

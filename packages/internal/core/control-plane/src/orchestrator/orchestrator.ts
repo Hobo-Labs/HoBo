@@ -5,6 +5,7 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import { emit } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	CLOUD_EVENTS,
 	type DeploymentTransitionData,
@@ -14,6 +15,7 @@ import {
 	deploymentTransitionStarted,
 } from "../events.js";
 import type { CredentialBroker, Executor } from "../executor/executor.js";
+import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
 import { currentFenceToken } from "../store/index.js";
 import { type CompensationResult, runCompensation } from "./compensation.js";
@@ -128,7 +130,7 @@ function resourceStates(
 function depsProvisioned(
 	resource: ResourcePlan,
 	snapshots: Map<string, ResourceActorSnapshot>,
-	resources: Map<string, ResourcePlan>,
+	resources: ReadonlyMap<string, ResourcePlan>,
 ): boolean {
 	return resource.deps.every((dep) => {
 		const snapshot = snapshots.get(dep);
@@ -461,9 +463,7 @@ export async function runOrchestrator(
 			blockedProviderMoves,
 		};
 	}
-	const resources = new Map(
-		plan.resources.map((resource) => [resource.name, resource]),
-	);
+	const resources = resourcesByName(plan.resources);
 	const attempted = new Set<string>();
 	let lateBlocked: BlockedProviderMove | undefined;
 
@@ -489,7 +489,7 @@ export async function runOrchestrator(
 
 		const failed = events.find(
 			(e) =>
-				e.seq > epochStart &&
+				compareSequences(sequence(e.seq), sequence(epochStart)) > 0 &&
 				e.type === CLOUD_EVENTS.ResourceFailed &&
 				(e.data as { crossedNoGoThreshold?: boolean }).crossedNoGoThreshold,
 		);
@@ -548,7 +548,8 @@ export async function runOrchestrator(
 
 	if (triggeringFailure) {
 		const beforeEpoch = initialEvents.filter(
-			(event) => event.seq <= epochStart,
+			(event) =>
+				compareSequences(sequence(event.seq), sequence(epochStart)) <= 0,
 		);
 		const previousStates = resourceStates(beforeEpoch, plan, deploymentId);
 		if (

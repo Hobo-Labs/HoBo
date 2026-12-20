@@ -13,6 +13,7 @@ import {
 	packByMeasuredTime,
 	partQueueSeconds,
 	passedWorkspaceSuites,
+	scopeLanes,
 	validateReceipt,
 	validateWorker,
 	validationGroups,
@@ -68,10 +69,11 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"stack-top",
+			"validate-docker",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
+			/needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'/u,
 			/needs\.validate\.outputs\.groups != ''/u,
 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
 			/needs\.validate-parts\.result == 'success'/u,
@@ -295,7 +297,7 @@ describe("Broad verification", () => {
 		);
 		assert.match(
 			source,
-			/!yields && keepsSplit\(selected\.planned, planned, workerEvidence, queued\)/,
+			/!yields && keepsSplit\(shared, planned, workerEvidence, queued\)/,
 		);
 	});
 	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
@@ -317,7 +319,7 @@ describe("Broad verification", () => {
 		};
 		try {
 			Object.assign(process.env, {
-				GH_TOKEN: "token",
+				GITHUB_TOKEN: "token",
 				GITHUB_API_URL: "https://api.example",
 				GITHUB_REPOSITORY: "owner/repo",
 			});
@@ -478,6 +480,30 @@ describe("Broad verification", () => {
 			["pr-affected"],
 		]);
 	});
+	it("gives the Docker job exactly the planned Docker lanes and every other job the rest", () => {
+		const planned = [
+			"pr-affected",
+			"data-live",
+			"aws-emulator",
+			"pricing-gate:0/2",
+		];
+		const docker = ["data-live", "aws-emulator"];
+		const only = {
+			HOBO_CI_DOCKER: "only",
+			HOBO_CI_DOCKER_LANES: JSON.stringify(docker),
+		};
+		assert.deepEqual(scopeLanes(planned, only), docker);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "exclude" }), [
+			"pr-affected",
+			"pricing-gate:0/2",
+		]);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "all" }), planned);
+		for (const lanes of ["", "[]", '["data-live"]', '{"data-live":1}'])
+			assert.throws(() =>
+				scopeLanes(planned, { ...only, HOBO_CI_DOCKER_LANES: lanes }),
+			);
+		assert.throws(() => scopeLanes(["pr-affected"], only));
+	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];
 		const groups = validationGroups(planned);
@@ -555,6 +581,23 @@ describe("Broad verification", () => {
 			);
 		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
 		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
+	});
+	it("refuses conflicting results for one workspace lane", () => {
+		const group = ["workspace-tests:0/1"];
+		const passed = { id: "workspace-tests:0/1", status: "passed" };
+		assert.deepEqual(
+			passedWorkspaceSuites(group, [passed, { ...passed }], ["@hobo/a"]),
+			["@hobo/a"],
+		);
+		assert.throws(
+			() =>
+				passedWorkspaceSuites(
+					group,
+					[{ id: "workspace-tests:0/1", status: "failed" }, passed],
+					["@hobo/a"],
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
 	});
 	it("counts workspace suites from mixed groups only when workspace lanes passed", () => {
 		const mixed = ["workspace-tests:0/1", "pr-affected"];
