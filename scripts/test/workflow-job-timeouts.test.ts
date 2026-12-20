@@ -64,6 +64,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
+		"verification.yml:verify-docker",
+		{
+			minutes: 60,
+			why: "Manual verification on main runs one selected Docker suite on a GitHub-hosted runner with the same checkout, tool install and cache restore as verify; the live OCI candidate lane alone is documented at 40 minutes",
+		},
+	],
+	[
 		"fleet-integration.yml:fleet-verify",
 		{
 			minutes: 60,

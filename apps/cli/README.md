@@ -85,6 +85,16 @@ promote that exact version with `hobo deploy promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
+## Command options
+
+`hobo access`, `connection`, `identity`, `trails`, `replay`, `station`,
+`broker` and `offer` read their options from `flags.subcommandOptions`, which
+`@hobo/cli-shell` fills from each verb's subcommand table under the option's
+dashed name, so `--installation-id` arrives as `installation-id`. `--home`
+arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
+anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+address and return. Each verb's `--help` lists the options it reads.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -1116,6 +1126,9 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+When the server exits before it answers, the failure quotes the last 4000
+characters of its stderr, so a CI run names the reason, such as that refusal when
+the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1677,7 +1690,7 @@ cleanup. Check ownership and file integrity before retrying.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer the issuer retries the sign-out, then the command returns the same code, keeps the cookie, and says the session may still be live; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -1936,3 +1949,6 @@ reads. Expiry, a change of vault or process loss also requires a fresh
 qualification. Keep the reader available throughout production service.
 Transient pairing pages and delegated CD processes cannot host it. See
 [reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -939,6 +939,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
 	"hobo-ci.yml:relay-validate-docker",
+	"verification.yml:relay-verify-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",

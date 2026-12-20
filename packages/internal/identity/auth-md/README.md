@@ -242,6 +242,8 @@ if (result.status === "claimed") {
 }
 ```
 
+`initiateHumanClaim` takes a `ClaimableRegistration`: the registration reference, the post-claim scopes offered and the claim grant. A caller that sealed those at registration, such as a secret-store claim opened later, starts a fresh claim attempt from them without keeping the whole `AgentRegistration`.
+
 ## Testing
 
 ```bash
