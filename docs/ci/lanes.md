@@ -36,6 +36,10 @@ tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
 Bindle test reaches the same example only through a path it assembles, so it
 declares `@hobo/example-hello-bindle#build` in
 `scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
+`lint:test-deps` fails on an entry whose file no longer reaches another
+package, so remove the entry in the change that removes the reach. The composed
+Rivet fixture has no entry: it fences the bundle it deploys rather than workspace
+`dist/` files.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
