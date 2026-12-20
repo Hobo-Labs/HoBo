@@ -896,6 +896,10 @@ event committed leaves the command's result as committed, logs a warning naming
 the target with the failure's cause, and keeps its `domain_outbox` row, which the
 next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
 
+Each drain reads the greatest staged ID for its model and visits rows in increasing ID order through that boundary. Busy or failed deliveries stay staged without blocking later rows. New rows wait for a later drain or their original delivery. A successful delivery removes only its own row. A crash after delivery and before deletion can repeat an effect, so consumers still need idempotent handling.
+
+Run `node model/sqlite-outbox.mts` after building. OutboxCursor checks the compiled SQLite range and delivery guards against an arbitrary outstanding row. Every step reduces the remaining ID interval. This assumes SQLite autoincrement and ordered reads, safe positive row IDs, cooperating callers sharing the in-flight set, and callbacks that return. Interrupts and database errors can end a pass early.
+
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
 The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.
