@@ -1,8 +1,11 @@
 import { Buffer } from "node:buffer";
+import { type EpochMs, epochMs, epochMsFromUtc } from "@hobo/core/measure";
 import { parseScopes, parseSessionBinding } from "@hobo/identity-auth-md";
+import { openOwnedClaimAction } from "@hobo/identity-secret-store-claim";
 import { describe, expect, it } from "vitest";
 import {
 	AUTH_MD_PROVIDER_ID,
+	authMdClaimActionOpener,
 	probeAuthMdStore,
 	provisionAuthMdStore,
 } from "../src/index.js";
@@ -46,15 +49,20 @@ describe("any store that publishes auth.md", () => {
 	});
 
 	it("is unavailable when nothing answers", async () => {
+		const { port, matched, unmatched } = authMdService([]);
 		const probe = await probeAuthMdStore({
-			port: { fetchImpl: async () => new Response("", { status: 404 }) },
+			port,
 			resource: AUTH_MD_RESOURCE,
 		});
+		expect(matched).toEqual([]);
+		expect(unmatched).toContain(
+			`GET ${AUTH_MD_RESOURCE}/.well-known/oauth-protected-resource`,
+		);
 		expect(probe.evidence.available).toBe(false);
 		expect(probe.evidence.detail).toMatch(/^no usable auth\.md metadata/u);
 	});
 
-	it("registers anonymously and seals the human claim link", async () => {
+	it("registers anonymously and seals a claim that opens a fresh, unexpired code", async () => {
 		const { port, matched, unmatched } = authMdService([
 			AUTH_MD_STATES.accepting,
 			AUTH_MD_STATES.awaitingClaim,
@@ -79,24 +87,35 @@ describe("any store that publishes auth.md", () => {
 			now: NOW,
 		});
 		expect(registration.registrationRef).toBe("reg_01H8XABCDEF");
-		expect(unmatched).toEqual([]);
 		expect(matched).toContain("registers an anonymous agent");
-		expect(matched).toContain(CLAIM_STARTED);
+		expect(matched).not.toContain(CLAIM_STARTED);
 		const [item] = bundle.items;
 		expect(item).toMatchObject({
 			providerId: AUTH_MD_PROVIDER_ID,
 			mode: "account-claim",
-			deadline: Date.parse("2026-08-08T12:10:00.000Z"),
+			deadline: Date.parse("2026-08-09T12:00:00.000Z"),
 			verificationRef: "authmd-registration:reg_01H8XABCDEF",
 		});
-		expect(VERIFICATION_URI).not.toBe("");
-		expect(JSON.stringify(bundle)).not.toContain("claim_attempt_token");
-		const opened = await store.redeem({
-			id: item?.oneTimeActionRef ?? "",
-			principal: owner,
-			audience: AUTH_MD_PROVIDER_ID,
-			now: NOW.getTime() + 1000,
+		expect(JSON.stringify(bundle)).not.toContain("fixture-claim-token");
+		const open = (nowMs: EpochMs) =>
+			openOwnedClaimAction({
+				store,
+				principal: owner,
+				id: item?.oneTimeActionRef ?? "",
+				audience: AUTH_MD_PROVIDER_ID,
+				nowMs,
+				opener: authMdClaimActionOpener(port),
+			});
+		const opened = await open(epochMs(NOW.getTime() + 1000));
+		expect(matched).toContain(CLAIM_STARTED);
+		expect(unmatched).toEqual([]);
+		expect(opened).toMatchObject({
+			verificationUri: VERIFICATION_URI,
+			userCode: "123456",
+			expiresAtMs: Date.parse("2026-08-08T12:10:00.000Z"),
 		});
-		expect(opened.value).toBe(VERIFICATION_URI);
+		await expect(
+			open(epochMsFromUtc("2026-08-08T12:20:00.000Z")),
+		).rejects.toMatchObject({ code: "SECRET_STORE_CLAIM_EXPIRED" });
 	});
 });

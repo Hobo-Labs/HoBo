@@ -577,9 +577,8 @@ export function githubApiProbeTransport(
 			...request,
 			headers: {
 				...request.headers,
-				accept: request.headers.accept ?? "application/vnd.github+json",
-				"x-github-api-version":
-					request.headers["x-github-api-version"] ?? "2022-11-28",
+				accept: "application/vnd.github+json",
+				"x-github-api-version": "2022-11-28",
 			},
 		};
 		if (token)
