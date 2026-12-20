@@ -1,11 +1,8 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { CueConstraintError } from "@hobo/core/cue";
+import type { ParsedCommercialRequest } from "../dist/_generated/cue/data_models/parse.js";
 import { compareDecimal } from "../dist/decimal.js";
-import type {
-	CommercialPlan,
-	CommercialRequest,
-	optimizeCommercialPlan,
-} from "../dist/index.js";
+import type { CommercialPlan, optimizeCommercialPlan } from "../dist/index.js";
 import { journal } from "../dist/journal.js";
 import { observations } from "../dist/measurement.js";
 import { amount } from "../dist/rates.js";
@@ -13,7 +10,7 @@ import { assess, type ScenarioResult, signed } from "../dist/risk.js";
 import { historyIndex } from "./history-index.mts";
 import { problem } from "./terms.mts";
 
-function collapsed(r: CommercialRequest, plan: CommercialPlan) {
+function collapsed(r: ParsedCommercialRequest, plan: CommercialPlan) {
 	if (
 		r.scenarios.length !== 1 ||
 		r.outcome ||
@@ -51,7 +48,7 @@ function collapsed(r: CommercialRequest, plan: CommercialPlan) {
 	return true;
 }
 
-export function searchError(error: Error, r: CommercialRequest) {
+export function searchError(error: Error, r: ParsedCommercialRequest) {
 	if (
 		error.message === "invalid rounding multiple" ||
 		error.message === "rounding requires a multiple"
@@ -101,7 +98,7 @@ export function searchError(error: Error, r: CommercialRequest) {
 	);
 }
 
-function replaySelection(r: CommercialRequest) {
+function replaySelection(r: ParsedCommercialRequest) {
 	type Candidate = {
 		numerator: bigint;
 		weight: bigint;
@@ -148,7 +145,7 @@ function replaySelection(r: CommercialRequest) {
 	return { record, confirm };
 }
 
-export function replayVisits(r: CommercialRequest, error?: Error) {
+export function replayVisits(r: ParsedCommercialRequest, error?: Error) {
 	const extend = historyIndex();
 	const frames = r.scenarios.map((s) => {
 		let prefix = 0n;
@@ -308,7 +305,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 	return { visits, checks: 0, pending, leaves, selection };
 }
 export function verifyVisits(
-	r: CommercialRequest,
+	r: ParsedCommercialRequest,
 	report: ReturnType<typeof optimizeCommercialPlan>,
 ) {
 	const { visits, pending, leaves, selection } = replayVisits(r);

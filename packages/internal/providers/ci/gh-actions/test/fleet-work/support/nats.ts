@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { parseTenantId } from "@hobo/core";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import {
 	type AuthorityBus,
 	type DeviceKeys,
@@ -199,8 +200,9 @@ export async function startNatsTenant(): Promise<NatsTenant> {
 		);
 	const dir = mkdtempSync(join(tmpdir(), "hobo-l16-nats-"));
 	const tls = await writeCaSignedLocalhostCertificate(dir);
-	const previousCa = process.env.HOBO_FLEET_NATS_CA;
-	process.env.HOBO_FLEET_NATS_CA = tls.ca;
+	const caEnvironment = environmentOverlay().open({
+		HOBO_FLEET_NATS_CA: tls.ca,
+	});
 	const operator = nkey(ROLE.operator, randomBytes(32));
 	const signingRaw = randomBytes(32);
 	const operatorSigningSeed = encodeSeed(ROLE.operator, signingRaw);
@@ -282,8 +284,7 @@ export async function startNatsTenant(): Promise<NatsTenant> {
 			await exited;
 		}
 		rmSync(dir, { recursive: true, force: true });
-		if (previousCa === undefined) delete process.env.HOBO_FLEET_NATS_CA;
-		else process.env.HOBO_FLEET_NATS_CA = previousCa;
+		caEnvironment.close();
 	};
 	try {
 		const tenant = parseTenantId(TENANT);

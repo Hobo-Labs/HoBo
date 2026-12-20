@@ -5,15 +5,16 @@ import { Writable } from "node:stream";
 import { promisify } from "node:util";
 import { applyEgressToProcess } from "@hobo/ci";
 import { capabilityForTool, scopeAuthorizesCapability } from "@hobo/mcp";
-import { isJsonObject } from "./json.js";
+import { isJsonObject, isJsonString } from "./json.js";
 import { composeHoboMcp } from "./mcp-serve.js";
 import { localOperatorAuth } from "./mcp-stdio.js";
 import {
 	CHOOSE_SECRET_STORE_TOOL,
 	type ClientRequest,
 } from "./mcp-store-choice.js";
-import { recoverOwnerApp } from "./owner-app-recovery.js";
-import { lookupOwnerApp, verifyOwnerApp } from "./owner-app-verify.js";
+import { checkOwnerAppAccess } from "./owner-app-access.js";
+import { type AppChecks, recoverOwnerApp } from "./owner-app-recovery.js";
+import { diagnoseOwnerApp, lookupOwnerApp } from "./owner-app-verify.js";
 import {
 	deliverPaired,
 	preflightRelay,
@@ -66,7 +67,8 @@ type Invocation = { cwd: string; family: Family };
 const relayChecks = {
 	target: ownerRelayTarget,
 	lookup: lookupOwnerApp,
-	verify: verifyOwnerApp,
+	verify: diagnoseOwnerApp,
+	access: checkOwnerAppAccess,
 };
 export async function runPairedOperations(
 	server: ReturnType<typeof composeHoboMcp>,
@@ -77,7 +79,7 @@ export async function runPairedOperations(
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
 	storePolicy?: DeviceStorePolicy,
-	checks = relayChecks,
+	checks: AppChecks & { target: typeof ownerRelayTarget } = relayChecks,
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
@@ -118,6 +120,30 @@ export async function runPairedOperations(
 		description:
 			"Use only on a private, trusted host. Access lasts until you forget it or the provider expires or revokes it.",
 	};
+	const rotateGithub = {
+		type: "string",
+		title: "GitHub App credentials",
+		default: "reuse",
+		oneOf: [
+			{
+				const: "reuse",
+				title: "Reuse verified entries and repair missing ones",
+			},
+			{
+				const: "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+				title: "Replace the signing key",
+			},
+			{ const: "HOBO_CI_WEBHOOK_SECRET", title: "Replace the webhook secret" },
+			{
+				const: "HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+				title: "Replace the OAuth client secret",
+			},
+			{ const: "all", title: "Replace all three secrets" },
+		],
+	};
+	const properties = offerRetention
+		? { approved, rememberStore, rotateGithub }
+		: { approved, rotateGithub };
 	const consent = await request("elicitation/create", {
 		mode: "form",
 		message:
@@ -128,7 +154,7 @@ export async function runPairedOperations(
 					: "Review the relay targets and revision above.",
 		requestedSchema: {
 			type: "object",
-			properties: offerRetention ? { approved, rememberStore } : { approved },
+			properties,
 			required: ["approved"],
 		},
 	});
@@ -152,7 +178,7 @@ export async function runPairedOperations(
 				() => hasDeviceStore(scope.cwd),
 				signal,
 			);
-			if (present) reusable = await server.resumePairedStore();
+			if (present) reusable = await server.resumePairedStore(signal);
 			checkOwnerSignal(signal);
 			if (!reusable && (present || storePolicy === "reuse-only"))
 				throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
@@ -227,6 +253,9 @@ export async function runPairedOperations(
 	checkOwnerSignal(signal);
 	report("connected");
 	if (server.sessions.status(scope.cwd, scope.family).store === "Bitwarden") {
+		let rotation = isJsonString(consent.content.rotateGithub)
+			? consent.content.rotateGithub
+			: undefined;
 		const setup = server.sessions.relaySetup?.(scope.cwd);
 		if (!setup) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 		for (;;) {
@@ -240,7 +269,9 @@ export async function runPairedOperations(
 					signal,
 					target,
 					checks,
+					rotation,
 				);
+				rotation = undefined;
 				await recoverRelaySettings(
 					setup,
 					request,

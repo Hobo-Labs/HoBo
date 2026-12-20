@@ -16,7 +16,8 @@
 		"./network": {
 			"types": "./dist/network.d.ts",
 			"default": "./dist/network.js"
-		}
+		},
+		"./model/check-admission": "./model/check-admission.mts"
 	},
 	"publishConfig": {
 		"access": "public"

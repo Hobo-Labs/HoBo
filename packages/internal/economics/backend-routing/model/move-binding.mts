@@ -1,4 +1,4 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
 export const parse = (body: string) =>
 	ts.createSourceFile(
@@ -81,6 +81,32 @@ const operators = new Map(
 		"+": "+",
 	}),
 );
+function instantOperands(
+	n: ts.BinaryExpression,
+): readonly [ts.Expression, ts.Expression] | undefined {
+	const call = n.left;
+	if (
+		!ts.isCallExpression(call) ||
+		call.expression.getText() !== "compareInstants"
+	)
+		return undefined;
+	ok(!call.questionDotToken);
+	ok(["<", "<=", ">", ">=", "===", "!=="].includes(n.operatorToken.getText()));
+	strictEqual(n.right.getText(), "0");
+	const operands = call.arguments.map((argument) => {
+		ok(
+			ts.isCallExpression(argument) &&
+				!argument.questionDotToken &&
+				argument.expression.getText() === "instant" &&
+				argument.arguments.length === 1,
+			argument.getText(),
+		);
+		return argument.arguments[0];
+	});
+	const [left, right] = operands;
+	ok(operands.length === 2 && left && right);
+	return [left, right];
+}
 export function translate(vars: Record<string, string>) {
 	const names = new Map(Object.entries(vars));
 	const intermediate = new Set<string>();
@@ -107,6 +133,8 @@ export function translate(vars: Record<string, string>) {
 		ok(ts.isBinaryExpression(n), n.getText());
 		const op = operators.get(n.operatorToken.getText());
 		ok(op);
+		const instants = instantOperands(n);
+		if (instants) return `(${op} ${lift(instants[0])} ${lift(instants[1])})`;
 		const term = `(${op} ${lift(n.left)} ${lift(n.right)})`;
 		if (op === "+" || op === "-") intermediate.add(term);
 		return term;
@@ -116,6 +144,20 @@ export function translate(vars: Record<string, string>) {
 			`(and true ${Array.from(intermediate, (x) => `(<= (- 9007199254740991) ${x} 9007199254740991)`).join(" ")})`,
 	});
 }
+const translateClock = translate({ now: "now", at: "at" });
+for (const source of [
+	"compareInstants(instant(now), instant(at)) + 0",
+	"compareInstants(instant(now), instant(at)) && 0",
+	"compareInstants?.(instant(now), instant(at)) < 0",
+	"compareInstants(instant?.(now), instant(at)) < 0",
+]) {
+	const [statement] = parse(source).statements;
+	ok(statement && ts.isExpressionStatement(statement));
+	throws(() => translateClock(statement.expression), {
+		name: "AssertionError",
+	});
+}
+
 export function solve(source: string, expected: string) {
 	strictEqual(
 		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {

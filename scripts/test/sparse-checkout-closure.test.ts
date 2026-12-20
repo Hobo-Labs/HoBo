@@ -37,6 +37,7 @@ describe("sparse-checkout closure", () => {
 		for (const job of [
 			".github/workflows/ci-health.yml#ci-health",
 			".github/workflows/ci-health.yml#merge-flow",
+			".github/workflows/ci-health.yml#main-red",
 			".github/workflows/hobo-ci.yml#required-checks",
 			".github/workflows/hobo-ci.yml#validation-probe",
 			".github/workflows/merge-queue-reaper.yml#recovery",

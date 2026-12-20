@@ -73,6 +73,7 @@ jobs:
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
+            scripts/lib/repo-scan-tests.ts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
             scripts/release/ensure-nbgv-toolchain.mts
