@@ -9,7 +9,7 @@ import {
 	runAttemptSpanId,
 	runAttemptTraceId,
 } from "@hobo/ci-gh-actions";
-import { verifyWebhookSignature } from "../../../../packages/internal/providers/ci/gh-actions/src/webhook-signature.js";
+import { verifyWebhookSignature } from "@hobo/ci-gh-actions/webhook-signature";
 import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 
 type ExportedSpan = Readonly<{
