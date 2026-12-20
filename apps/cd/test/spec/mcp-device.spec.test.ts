@@ -6,12 +6,12 @@ import {
 	type OwnerStoreDeps,
 	openSecretStore,
 } from "@hobo/ci";
+import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci/testing/onepassword-service-account";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import type { SavedSettings } from "@hobo/ui-connect";
 import { describe, expect, it } from "vitest";
-import { ONE_PASSWORD_TEST_TOKEN } from "../../../ci/test/support/onepassword-service-account.js";
 
 import {
 	prepareVercelConnection,

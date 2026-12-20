@@ -23,7 +23,7 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-derived-lifetimes
 ```
 
-The runner checks the model with the pinned checker through `scripts/lib/model-check.mts` with `-workers 1`.
+The runner checks the model with the pinned checker through `@hobo/model-check` with `-workers 1`.
 
 ## Model and evidence
 

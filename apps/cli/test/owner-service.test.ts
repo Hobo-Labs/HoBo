@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OwnerDeviceFailure } from "../src/owner-device-failure.js";
 import * as deviceStore from "../src/owner-device-store.js";
 import { ownerGrant } from "../src/owner-grant.js";
 import { startOwnerService } from "../src/owner-host.js";
@@ -151,6 +152,15 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 						expect(stop.pair(options)).rejects.toMatchObject(busy),
 					]);
 					await expect(stop.pair(options)).rejects.toMatchObject(missing);
+					const restore = vi
+						.spyOn(deviceStore, "restoreDeviceStore")
+						.mockImplementation(() => {
+							throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_EXPIRED");
+						});
+					await expect(stop.pair(options)).rejects.toMatchObject({
+						code: "HOBO_OWNER_SESSION_EXPIRED",
+					});
+					expect(restore).toHaveBeenCalledTimes(1);
 					expect(await read()).toBe(401);
 				} finally {
 					await stop();
@@ -161,6 +171,20 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 				expect(options.announce).not.toHaveBeenCalled();
 			} finally {
 				await rm(project, { recursive: true, force: true });
+			}
+		});
+		it("retries a busy saved selection on startup without a control connection", async () => {
+			const restore = vi
+				.spyOn(deviceStore, "restoreDeviceStore")
+				.mockImplementationOnce(() => {
+					throw Object.assign(Error("transient"), { code: "EAGAIN" });
+				});
+			const stop = await startOwnerService(root, config, runtime, state);
+			try {
+				expect(restore).toHaveBeenCalledTimes(2);
+				expect(await read()).toBe(401);
+			} finally {
+				await stop();
 			}
 		});
 		it("keeps MCP private and reconnectable with an unconfigured reader across restarts", async () => {

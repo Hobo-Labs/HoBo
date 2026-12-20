@@ -168,6 +168,7 @@
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3",

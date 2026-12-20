@@ -359,9 +359,15 @@ export function verifyModules(
 ) {
 	const read = (url: URL) => readFileSync(url, "utf8");
 	const manifest = JSON.parse(read(new URL("package.json", root)));
-	deepStrictEqual(manifest.exports, {
-		".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+	const { ".": main, ...models } = manifest.exports;
+	deepStrictEqual(main, {
+		types: "./dist/index.d.ts",
+		default: "./dist/index.js",
 	});
+	for (const [subpath, target] of Object.entries(models)) {
+		ok(subpath.startsWith("./model/"), subpath);
+		strictEqual(target, `${subpath}.mts`);
+	}
 	strictEqual(manifest.type, "module");
 	const entry = new URL(manifest.exports["."].default, root);
 	const expected = parse(surface);

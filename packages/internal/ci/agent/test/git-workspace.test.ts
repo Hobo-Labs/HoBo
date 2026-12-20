@@ -8,7 +8,7 @@ import { gitRepositoryEnvironment } from "../src/git-workspace.js";
 import {
 	createRepositories,
 	type Repositories,
-} from "./fixtures/repository.js";
+} from "../src/testing/repository.js";
 
 const BASE = "one\ntwo\nthree\nfour\nfive\n";
 

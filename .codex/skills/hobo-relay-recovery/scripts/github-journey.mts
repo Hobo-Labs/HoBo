@@ -243,21 +243,37 @@ function bind(input: Input, target: GithubTarget) {
 	}
 	const abort = () => void close();
 	signal.addEventListener("abort", abort, { once: true });
-	async function readOnly(issue: string) {
+	async function readOnly(
+		issue: "REPORTED" | "STORE" | "PARTIAL",
+		records?: ReadonlyMap<string, string>,
+	) {
 		const result = await input
 			.inventory?.({ ...target }, signal)
 			.catch(() => undefined);
+		const id = records?.get("HOBO_CI_GITHUB_APP_ID");
+		const client = records?.get("HOBO_CI_GITHUB_APP_CLIENT_ID");
 		if (
-			result?.state === "installed" &&
+			(result?.state === "installed" ||
+				result?.state === "suspended" ||
+				result?.state === "needs-access") &&
 			result.app &&
 			result.installationId &&
+			(id === undefined || result.app.id === id) &&
+			(client === undefined || result.app.clientId === client) &&
 			(!target.slug ||
 				result.app.slug.toLowerCase() === target.slug.toLowerCase())
 		) {
-			present("installed", idle, "INVENTORY");
+			if (result.state === "installed") present("installed", idle, "INVENTORY");
+			else
+				present(
+					result.state === "needs-access" ? "limited" : "suspended",
+					idle,
+					result.code,
+				);
 			view.observed = result.app.slug;
 			return;
 		}
+		if (issue === "PARTIAL") return present("partial", idle, issue);
 		present("locked", idle, issue);
 		view.previous = result?.previous;
 		if (result?.state === "unconfigured" && result.candidates?.length)
@@ -482,7 +498,9 @@ function bind(input: Input, target: GithubTarget) {
 				!privateKey ||
 				!/^\d{1,16}$/.test(id)
 			) {
-				present("partial", idle, "PARTIAL");
+				if (!prior && (input.existingApp || target.slug || target.appOwner))
+					await readOnly("PARTIAL", records);
+				else present("partial", idle, "PARTIAL");
 				return;
 			}
 			const registration = target.appOwner

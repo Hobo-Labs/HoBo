@@ -9,13 +9,7 @@ function run(input: string) {
 		encoding: "utf8",
 	}).trim();
 }
-const source = ts.createSourceFile(
-	"quote.mts",
-	read("quote.mts"),
-	ts.ScriptTarget.ES2022,
-	true,
-	ts.ScriptKind.TS,
-);
+const source = parse(read("quote.mts"));
 const functions = source.statements.filter(
 	(s): s is ts.FunctionDeclaration =>
 		ts.isFunctionDeclaration(s) && s.name?.text === "fraction",

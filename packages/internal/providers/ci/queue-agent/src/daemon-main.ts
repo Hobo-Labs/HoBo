@@ -9,10 +9,13 @@ import { z } from "zod";
 import {
 	type AgentEnginePorts,
 	createConfiguredEngines,
-	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
 import type { EvidenceScheduler } from "./evidence-scheduler.js";
+import {
+	type OwnerStorePorts,
+	ownerStoreCredentials,
+} from "./owner-credentials.js";
 import {
 	createRelayAgent,
 	type RelayConnection,
@@ -50,14 +53,15 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
  */
 export async function startAgentDaemonFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
-	ports: AgentEnginePorts & {
-		readonly evidence?: EvidenceScheduler;
-		github?: AgentGithubApp;
-		fetch?: typeof fetch;
-		remoteUrl?: (repository: string) => string;
-		/** Log one line per event; errors never carry repository or model text. */
-		log?: (entry: Readonly<Record<string, string | number>>) => void;
-	} = {},
+	ports: AgentEnginePorts &
+		OwnerStorePorts & {
+			readonly evidence?: EvidenceScheduler;
+			github?: AgentGithubApp;
+			fetch?: typeof fetch;
+			remoteUrl?: (repository: string) => string;
+			/** Log one line per event; errors never carry repository or model text. */
+			log?: (entry: Readonly<Record<string, string | number>>) => void;
+		} = {},
 ) {
 	const block = parseCiAgentBlock(
 		readFileSync(required(env, "HOBO_CI_AGENT_CONFIG"), "utf8"),
@@ -78,7 +82,7 @@ export async function startAgentDaemonFromEnvironment(
 	const seconds = Number(env.HOBO_CI_AGENT_INTERVAL_SECONDS ?? "60");
 	if (!Number.isInteger(seconds) || seconds < 10 || seconds > 86_400)
 		throw new Error("invalid agent interval");
-	const credential = environmentCredentials(env);
+	const credential = ownerStoreCredentials(ports);
 	const engines = await createConfiguredEngines(
 		config,
 		{
@@ -95,7 +99,7 @@ export async function startAgentDaemonFromEnvironment(
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference
-		? credential(signingReference)
+		? await credential(signingReference)
 		: undefined;
 	if (signingReference && !signingText)
 		throw new Error(`CI agent credential is not set: ${signingReference}`);

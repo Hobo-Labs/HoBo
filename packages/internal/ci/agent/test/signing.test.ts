@@ -8,7 +8,7 @@ import {
 import {
 	createRepositories,
 	type Repositories,
-} from "./fixtures/repository.js";
+} from "../src/testing/repository.js";
 
 const pem = () =>
 	generateKeyPairSync("ed25519")

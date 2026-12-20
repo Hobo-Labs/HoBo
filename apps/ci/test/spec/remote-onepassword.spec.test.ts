@@ -4,7 +4,7 @@ import {
 	ONE_PASSWORD_SERVICE_ACCOUNT_CAPTURE,
 	provisionOnePasswordAccess,
 } from "../../src/index.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "../support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../../src/testing/onepassword-service-account.js";
 import { driveRemoteOwner, heldOwnerChannel } from "../support/remote-owner.js";
 
 const TOKEN = ONE_PASSWORD_TEST_TOKEN;

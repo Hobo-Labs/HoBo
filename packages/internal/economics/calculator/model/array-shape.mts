@@ -8,7 +8,7 @@ const source = readFileSync(
 	"utf8",
 );
 const expected =
-	parse(`import { parseCommercialRequest as commercial, parseComparisonRequest as comparison, } from "./_generated/cue/data_models/parse.js";
+	parse(`import { parseCommercialRequest as commercial, parseComparisonRequest as comparison, parsePlacementComparison as placement, } from "./_generated/cue/data_models/parse.js";
 export function withJsonArrays(parser) {
  return (input) => {
   const active = new Set();
@@ -28,7 +28,8 @@ export function withJsonArrays(parser) {
  };
 }
 export const parseCommercialRequest = withJsonArrays(commercial);
-export const parseComparisonRequest = withJsonArrays(comparison);`);
+export const parseComparisonRequest = withJsonArrays(comparison);
+export const parsePlacementComparison = withJsonArrays(placement);`);
 const verify = (text: string) => bind(expected, parse(text), new Map());
 verify(source);
 for (const [from, to] of [
@@ -40,6 +41,7 @@ for (const [from, to] of [
 	["visit(input);", ""],
 	["withJsonArrays(commercial)", "commercial"],
 	["withJsonArrays(comparison)", "comparison"],
+	["withJsonArrays(placement)", "placement"],
 ] as const) {
 	ok(source.includes(from), from);
 	throws(() => verify(source.replace(from, to)), { name: "AssertionError" });

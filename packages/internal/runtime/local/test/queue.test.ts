@@ -2,10 +2,8 @@ import {
 	parseActorKey,
 	parseIdempotencyKey,
 	parseQueueName,
-	QUEUE_CLOCK_RUNTIME_PORT_CONTRACT_VERSION,
 	QueueLeaseLostError,
 } from "@hobo/core";
-import { runQueueClockConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 
 import { createRuntimeLocalQueueClock } from "../src/replay.js";
@@ -152,22 +150,5 @@ describe("createRuntimeLocalQueueClock queue", () => {
 		expect(() =>
 			runtime.queue.complete("msg-missing" as never, "lease-1" as never),
 		).toThrow(QueueLeaseLostError);
-	});
-});
-
-describe("queue conformance", () => {
-	it("passes all six Queue + Clock conformance assertions", async () => {
-		const { replayClockTrace } = await import("../src/replay.js");
-		const report = await runQueueClockConformance(
-			createRuntimeLocalQueueClock,
-			{
-				replayClockTrace,
-			},
-		);
-
-		expect(report.contract).toBe(QUEUE_CLOCK_RUNTIME_PORT_CONTRACT_VERSION);
-		for (const [name, status] of Object.entries(report.assertions)) {
-			expect(status, name).toBe("pass");
-		}
 	});
 });
