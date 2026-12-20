@@ -178,7 +178,7 @@ export async function runPairedOperations(
 				() => hasDeviceStore(scope.cwd),
 				signal,
 			);
-			if (present) reusable = await server.resumePairedStore();
+			if (present) reusable = await server.resumePairedStore(signal);
 			checkOwnerSignal(signal);
 			if (!reusable && (present || storePolicy === "reuse-only"))
 				throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");

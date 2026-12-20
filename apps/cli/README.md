@@ -242,6 +242,25 @@ Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
 
+### Choose a sign-in provider
+
+With a federated issuer, run `hobo login providers` to list the configured choices or
+`hobo login providers --json` to read `data.providers`. Use a listed name, for
+example `hobo login google` or `hobo login github`. With named providers configured,
+bare `hobo login` lists the choices and waits for an explicit selection in a new
+invocation. A denial ends that attempt. HoBo never switches identity providers
+after a failed login.
+
+Operators configure the HTTPS `HOBO_OIDC_ISSUER`, a shared `HOBO_OIDC_AUDIENCE`
+and `HOBO_OIDC_PROVIDER_CLIENTS`, a JSON object mapping each lowercase name to a
+distinct public device client ID. For example, `{"google":"web-google","github":"web-github"}`
+requires two registered clients. The issuer must enforce the named upstream for
+each client and issue HoBo-compatible identity claims for the same audience.
+Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
+that route. Never put secrets or inference credentials in this map. Selecting an
+identity does not choose an inference harness or confer GitHub App permissions.
+Omit the map to retain the single-issuer or relay flow.
+
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
@@ -1867,6 +1886,12 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For standalone pairing on the trusted owner HTTPS origin, set `privatePreview: true`.
+Deliver the private `previewUri` directly to the owner. The page supports code
+copy and prefill and refuses framing. This mode also works in local desktop mode.
+A ChatGPT-hosted preview requires its own gateway login and explicit opt-in.
+Keep it disabled when the owner wants independent sign-in.
+
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
 the one-time code. Select **Copy code** to copy it or **Open in browser**
@@ -1923,7 +1948,11 @@ By default HoBo reuses an existing paired sign-in for this project and CI
 family. For a fresh sign-in, select **Remember this project’s store sign-in
 on this host** during deployment review to allow reuse across restarts.
 Leave it unchecked to keep the connection in memory for this session.
-An unreadable or rejected saved session stops delivery before a new login.
+When a saved session read fails transiently, the owner host tries up to
+three times, including at startup. It discards partial results between
+attempts. Expiry, a changed selection or provider rejection stops recovery.
+The retry covers only the saved selection read. It cannot repeat a provider
+sign-in, approval or deployment.
 Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
 Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
@@ -1968,7 +1997,7 @@ A working workload reader and Vercel connection are still required to deploy.
 | Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
 | Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
 | Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
-| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If device flow is disabled the owner can select signed verification. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. After five installation checks, expiry or a temporary error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
 | Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
 | Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
 | Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |

@@ -62,7 +62,7 @@ export function ownerDeviceStartView(nonce: string, prefill = false) {
 		deviceFrame(
 			nonce,
 			"Connect your browser",
-			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you have this tab and your HoBo conversation open. You’ll have 10 minutes to enter the code sent in chat."}</p>
+			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you can access your private HoBo invitation. You’ll have 10 minutes to enter the code from HoBo."}</p>
 <form method="post"><div class="hobo-actions"><button>Start pairing</button></div></form>`,
 			"Pairing connects this browser only. You’ll review the deployment before signing in.",
 		) +
@@ -195,6 +195,18 @@ function showRecovery(params,allowCheck=false){
   const hint=document.createElement('small');
   hint.textContent='Keep this tab open. Return here to check your progress.';
   panel.append(hint)
+ }
+ if(params.ownerApp===true&&(action.alternative==='device'||action.alternative==='signed')){
+  const choice=document.createElement('button'),ticket=id;
+  choice.type='button';choice.className='secondary';
+  choice.textContent=action.alternative==='device'?'I enabled Device Flow · Get code':'Use a signing key';
+  choice.onclick=()=>{
+   if(!choice.isConnected||ticket!==id||!key||stopped||submit.disabled||submit.hidden)return;
+   submit.disabled=true;submit.hidden=true;back.hidden=true;
+   outgoing={answer:{id,action:'accept',content:{ownerAccessMethod:action.alternative}}};
+   clearActions();$('message').textContent='Checking the selected method…';cycle()
+  };
+  panel.append(choice)
  }
  if(panel.childElementCount)fields.append(panel)
 }

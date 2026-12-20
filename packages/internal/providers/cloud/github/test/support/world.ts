@@ -13,6 +13,7 @@ import {
 	isJsonString,
 	type JsonObject,
 } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type PactDocument,
 	type PactInteraction,
@@ -154,6 +155,14 @@ const byStatus = (status: number) => (interaction: PactInteraction) =>
 
 interface Snapshot {
 	readonly [selector: string]: string;
+}
+
+export function snapshotKey(state: Snapshot): string {
+	return JSON.stringify(
+		Object.entries(state).sort(([left], [right]) =>
+			compareCodeUnits(left, right),
+		),
+	);
 }
 
 function answering(snapshot: Snapshot, selector: string): PactInteraction {
@@ -515,7 +524,7 @@ export function githubWorld(options: WorldOptions = {}) {
 	};
 
 	function nameOf(state: Snapshot): string {
-		const key = JSON.stringify(Object.entries(state).sort());
+		const key = snapshotKey(state);
 		const known = names.get(key);
 		if (known !== undefined) return known;
 		const name = `state-${names.size}`;

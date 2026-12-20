@@ -1346,6 +1346,8 @@ CPU (545 tests, load 16.5 → 12.5); after these changes 316 s wall, 303 s CPU (
 - **Release sparse cones.** `scripts/test/release-sparse-cone.test.ts` pins the exports in
   `scripts/lib/release-sparse-cone.mts` (for example `hoboReleaseSparseCones` and
   `filePathsRequiredByReleaseOciContractTests`) so release workflows do not drift from the cone list.
+  The toolchain resolver runs before dependency installation. Its sparse checkout includes the kernel input validators.
+  The release test follows the resolver’s runtime imports. The prewarm workflow also needs the repository test selector imported by the relevant-check policy.
 
 ### Worker image downloads retry
 

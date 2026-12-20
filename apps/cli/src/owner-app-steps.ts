@@ -15,6 +15,7 @@ type Prompt = {
 	links: { label: string; href: string }[];
 	autocheck?: boolean;
 	code?: string;
+	alternative?: "device" | "signed";
 };
 type PromptOptions = { recovery?: Prompt };
 export type AppForm = (
@@ -43,6 +44,16 @@ export function ownerAppForm(
 			},
 		});
 		checkOwnerSignal(signal);
+		if (
+			recovery?.alternative &&
+			isJsonObject(reply) &&
+			reply.action === "accept" &&
+			isJsonObject(reply.content) &&
+			Object.keys(reply.content).length === 1 &&
+			Object.hasOwn(reply.content, "ownerAccessMethod") &&
+			reply.content.ownerAccessMethod === recovery.alternative
+		)
+			return reply.content;
 		if (
 			!isJsonObject(reply) ||
 			reply.action !== "accept" ||
@@ -170,10 +181,10 @@ export function appRecoveryStep(
 			);
 		case "unsupported":
 			return step(
-				"Enable device authorization",
-				"Enable Device Flow in the App settings, save and retry. If device authorization is unavailable, verify installation using the App signing key.",
+				"Verify with a signing key",
+				"GitHub Device Flow is off. Choose the existing App’s PEM file or generate one under Private keys. HoBo will verify the App and repository before saving. Keep previous keys until deployment is verified. To use a code instead, enable Device Flow in GitHub and save.",
 				[manage],
-				"Continue",
+				"Verify signing key",
 			);
 		case "denied":
 			return step(
