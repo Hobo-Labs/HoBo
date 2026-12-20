@@ -10,6 +10,7 @@ import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
 } from "@hobo/ci-core/runner-order/testing";
+import { createHoboCli } from "@hobo/commands";
 import { CI_ACTIVITY_COMMAND } from "../../../../apps/cli/src/ci-activity.js";
 import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
 import { CI_PERFORMANCE_COMMAND } from "../../../../apps/cli/src/ci-performance.js";
@@ -24,7 +25,6 @@ import {
 	fakeOwnerCredentials,
 	fakeReadApiFetch,
 } from "../../../../apps/cli/test/support/ci-read-api-fake.js";
-import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
 const DAY = 86_400_000;

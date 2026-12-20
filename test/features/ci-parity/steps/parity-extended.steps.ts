@@ -86,6 +86,7 @@ import {
 	testMachineAdvert,
 	testRelayJobMessage,
 } from "@hobo/ci-gh-actions/runner-order-testing";
+import { createHoboCli } from "@hobo/commands";
 import * as Effect from "effect/Effect";
 import { z } from "zod";
 import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
@@ -94,7 +95,6 @@ import { CI_MACHINE_COMMAND } from "../../../../apps/cli/src/ci-machine.js";
 import { CI_PROVIDER_HEALTH_COMMAND } from "../../../../apps/cli/src/ci-provider-health.js";
 import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
 import { createCiRunnersCommand } from "../../../../apps/cli/src/ci-runners.js";
-import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
 import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,
