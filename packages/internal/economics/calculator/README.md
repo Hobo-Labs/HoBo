@@ -1263,7 +1263,7 @@ Decimal comparison is a total order by value: the same amount at different scale
 The routing, backend-routing and engine proofs reuse this package's model
 helpers through package exports, so turbo and impact selection see the edge:
 `./model/array-shape`, `./model/bind`, `./model/check-decimal`,
-`./model/check-wallet`, `./model/language`, `./model/modules`,
+`./model/check-parser`, `./model/check-wallet`, `./model/language`, `./model/modules`,
 `./model/month`, `./model/parser`, `./model/schema`, `./model/traversal` and
 `./model/verify-comparison` resolve to the `.mts` sources, which Node runs with
 type stripping. `verifyModules` still requires `.` to be the only runtime
