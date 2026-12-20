@@ -218,3 +218,43 @@ it("reads a local key without exposing its contents in the document, preserves C
 		win.close();
 	}
 });
+it("switches methods once without sending partial key input", () => {
+	const { doc, win, show } = page();
+	try {
+		show({
+			ownerApp: true,
+			recovery: { ...recovery, alternative: "device", autocheck: false },
+			requestedSchema: {
+				properties: {
+					HOBO_CI_GITHUB_APP_PRIVATE_KEY: {
+						type: "string",
+						title: "Private key",
+						maxLength: 32768,
+					},
+				},
+				required: ["HOBO_CI_GITHUB_APP_PRIVATE_KEY"],
+			},
+		});
+		const button = Array.from(doc.querySelectorAll("button")).find((b) =>
+			b.textContent?.includes("I enabled Device Flow"),
+		);
+		const input = doc.querySelector<HTMLInputElement>("input[type=password]");
+		if (!input || !button) throw Error("Missing recovery controls");
+		input.value = "partial";
+		const answer = vi.fn();
+		doc.addEventListener("result", (e) => {
+			if (e instanceof win.CustomEvent) answer(e.detail);
+		});
+		button.click();
+		expect(button.isConnected).toBe(false);
+		button.click();
+		doc.dispatchEvent(new win.Event("inspectAnswer"));
+		expect(answer).toHaveBeenCalledWith({
+			action: "accept",
+			id: 1,
+			content: { ownerAccessMethod: "device" },
+		});
+	} finally {
+		win.close();
+	}
+});

@@ -45,24 +45,26 @@ export async function confirmOwnerAccess(
 		);
 		checkOwnerSignal(signal);
 		if (result === "authorized") return result;
+		if (result === "unsupported") return "disabled" as const;
 		const step = appRecoveryStep(result, actions, repository);
-		if (result === "unsupported") {
-			const response = await form(
-				step.message,
-				{
-					method: {
-						type: "string",
-						title: "Verification method",
-						default: "retry",
-						oneOf: [
-							{ const: "retry", title: "Retry device authorization" },
-							{ const: "signed", title: "Check with the App signing key" },
-						],
-					},
-				},
-				step.recovery,
-			);
-			if (response.method === "signed") return "signed";
-		} else await form(step.message, {}, step.recovery);
+		if (result === "denied") {
+			await form(step.message, {}, step.recovery);
+			continue;
+		}
+		const exhausted =
+			result === "install" || result === "authorize" || result === "suspended";
+		const choice = await form(
+			exhausted
+				? `${step.message} The previous access check ended. Request a new code or verify with a signing key.`
+				: step.message,
+			{},
+			{
+				...step.recovery,
+				autocheck: false,
+				alternative: "signed",
+				submit: exhausted ? "Request new code" : step.recovery.submit,
+			},
+		);
+		if (choice.ownerAccessMethod === "signed") return "signed" as const;
 	}
 }

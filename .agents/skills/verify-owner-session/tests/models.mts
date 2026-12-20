@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OWNER_INSTALLATION_CHECKS } from "../../../../apps/cli/src/owner-app-access.js";
 import { OWNER_READ_ATTEMPTS } from "../../../../apps/cli/src/owner-device-failure.js";
 import { createModelCheck } from "@hobo/model-check";
 
@@ -143,6 +144,73 @@ try {
 		"answers < 2 /\\ answers'",
 	);
 	handoff.witness("NoRecoveredRotation");
+
+	const access = model("OwnerAppAccess");
+ assert.equal(Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),OWNER_INSTALLATION_CHECKS);
+	access.mutate(
+		"AutomaticRenewal",
+		"ExplicitRetry",
+		'THEN "inspect" ELSE "decide"',
+		'THEN "inspect" ELSE "request"',
+	);
+	access.mutate(
+		"RetryRejectedReplacement",
+		"ExplicitRetry",
+		'THEN "request" ELSE "signed"',
+		'THEN "request" ELSE "request"',
+	);
+	access.mutate(
+		"DisabledStall",
+		"DisabledFallback",
+		'"disabled" THEN "signed"',
+		'"disabled" THEN "decide"',
+	);
+	access.mutate(
+		"IgnoreDenial",
+		"DenialRespected",
+		'reason # "denied"',
+		"TRUE",
+	);
+	access.mutate(
+		"ExtraGrantCheck",
+		"BoundedGrant",
+		"checks' < Limit",
+		"checks' <= Limit",
+	);
+	access.mutate(
+		"SkipAppVerification",
+		"SignedAuthority",
+		"IF app' /\\ repo'",
+		"IF repo'",
+	);
+	access.mutate(
+		"SkipRepositoryCheck",
+		"SignedAuthority",
+		"IF app' /\\ repo'",
+		"IF app'",
+	);
+	access.mutate(
+		"SkipSaveConsent",
+		"SaveConsent",
+		"approved' = TRUE",
+		"approved' = FALSE",
+	);
+	access.mutate(
+		"LoseExpiryFence",
+		"SessionFence",
+		"active' = FALSE /\\ phase' = \"stopped\"",
+		"active' = FALSE /\\ phase' = phase",
+	);
+	for (const invariant of [
+		"NoRejectedRecovery",
+		"NoDisabledSuccess",
+		"NoExplicitRetry",
+		"NoLastSuccess",
+		"NoExhaustedFallback",
+		"NoExpiredFallback",
+		"NoTransientFallback",
+	])
+		access.witness(invariant);
 
 	const delivery = model("PairedDelivery");
 	delivery.mutate(

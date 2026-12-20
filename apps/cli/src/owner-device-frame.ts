@@ -196,6 +196,18 @@ function showRecovery(params,allowCheck=false){
   hint.textContent='Keep this tab open. Return here to check your progress.';
   panel.append(hint)
  }
+ if(params.ownerApp===true&&(action.alternative==='device'||action.alternative==='signed')){
+  const choice=document.createElement('button'),ticket=id;
+  choice.type='button';choice.className='secondary';
+  choice.textContent=action.alternative==='device'?'I enabled Device Flow · Get code':'Use a signing key';
+  choice.onclick=()=>{
+   if(!choice.isConnected||ticket!==id||!key||stopped||submit.disabled||submit.hidden)return;
+   submit.disabled=true;submit.hidden=true;back.hidden=true;
+   outgoing={answer:{id,action:'accept',content:{ownerAccessMethod:action.alternative}}};
+   clearActions();$('message').textContent='Checking the selected method…';cycle()
+  };
+  panel.append(choice)
+ }
  if(panel.childElementCount)fields.append(panel)
 }
 const pemValues=new WeakMap();
