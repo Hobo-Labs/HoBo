@@ -257,6 +257,11 @@ for a selected branch. Its artifact records the actual self-hosted runner name,
 repository, ref and checked-out SHA. Match its `hobo-<lease UUID>` runner to the
 account lease API's actual job attribution to inspect routing and settlement.
 
+`contracts/backend-swap.consumer.test.ts` runs one pipeline on the Actions,
+Cloudflare and Dagger backends. It takes the Cloudflare native context from
+`@hobo/ci-cf/testing` and the local Dagger engine from `@hobo/ci-dagger/testing`,
+both declared dependencies, never through a relative path into their tests.
+
 ## Follow HoBo platform budgets
 
 For an owned development machine, see [local CI and the default dev container](LOCAL-DEVELOPMENT.md).
