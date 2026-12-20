@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { trackedManifestDuplicateKeys } from "./duplicate-json-keys.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
@@ -29,6 +30,7 @@ Enforces HoBo's compile-time-first technical standards on changed files:
   and PACT guidance present.
 - Repository-wide data-model catalogs stay forbidden; CUE-backed data models
   live beside the package/project that owns the type.
+- No workspace manifest repeats a key in one object.
 - No tracked file depends on or runs the tsx runner.
 - No tracked file downloads a file and then executes, extracts or installs it
   without checking a pinned sha256 digest.`);
@@ -286,6 +288,18 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as {
 if (packageJson.scripts?.["contracts:data-models"]) {
 	fail(
 		"package.json must not define contracts:data-models; do not regenerate a central data-model catalog",
+	);
+}
+
+const duplicateKeyFindings = trackedManifestDuplicateKeys();
+if (duplicateKeyFindings.length > 0) {
+	fail(
+		[
+			"Workspace manifests must not repeat a key in one object: JSON.parse keeps the last value silently, and readers that reject duplicates refuse the manifest. Remove the repeated entry:",
+			...duplicateKeyFindings.map(
+				(finding) => `- ${finding.file}:${finding.line}: ${finding.key}`,
+			),
+		].join("\n"),
 	);
 }
 
