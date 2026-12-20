@@ -1,28 +1,23 @@
-/**
- * Human claim of a pre-claim agent principal.
- *
- * Two rules carry the weight here:
- *
- * - Post-claim scopes may never silently widen past the pre-claim set. Extra
- *   scopes require an explicit `HumanAuthorization` that names them; without
- *   it the claim is refused with AUTHMD_SCOPE_WIDENING_DENIED, even if the
- *   service happily granted them.
- * - A claim is bound to the same session + tenant/project + audience + exact
- *   service as the registration. A claim polled under a different binding is
- *   not the same authorization.
- */
+import type { AuthMdDiscovery } from "./discovery.js";
+import { assertGrantTypeSupported, CLAIM_GRANT_TYPE } from "./discovery.js";
 import { authMdError } from "./errors.js";
 import type { HttpPort } from "./http.js";
-import { requestJson } from "./http.js";
+import { requestJsonOutcome } from "./http.js";
 import {
+	type AuthMdJsonObject,
 	authMdJsonNumber,
 	authMdJsonObject,
 	authMdJsonString,
 } from "./json.js";
 import type { SensitiveRef } from "./redaction.js";
 import { createSensitive, discloseSensitive } from "./redaction.js";
-import type { AgentRegistration } from "./registration.js";
-import { materialHandle } from "./registration.js";
+import type {
+	AgentRegistration,
+	ClaimGrant,
+	IdentityCredential,
+} from "./registration.js";
+import { identityCredential, materialHandle } from "./registration.js";
+import { parseTokenGrant } from "./token-response.js";
 import type {
 	HttpsUrl,
 	Instant,
@@ -34,7 +29,6 @@ import {
 	instantFrom,
 	parseHttpsUrl,
 	parseInstant,
-	parseScopes,
 	scopesAddedBy,
 	scopesSubsetOf,
 	sessionBindingMismatches,
@@ -63,11 +57,10 @@ export interface HumanAuthorization {
 
 export interface ClaimInitiation {
 	readonly registrationRef: RegistrationRef;
-	/** Where the human goes to approve. Safe to show and log. */
+	readonly claimAttemptRef: string;
 	readonly claimUrl: HttpsUrl;
-	/** Poll credential; renders as `"[redacted]"`. */
-	readonly pollToken: SensitiveRef<"claim-token">;
-	readonly pollEndpoint: HttpsUrl;
+	readonly userCode: SensitiveRef<"claim-user-code">;
+	readonly humanSubject: string;
 	readonly expiresAt: Instant;
 	readonly intervalSeconds: number;
 	readonly requestedPostClaimScopes: readonly Scope[];
@@ -82,79 +75,157 @@ export interface ClaimedAgentPrincipal {
 	readonly postClaimScopes: readonly Scope[];
 	readonly claimedAt: Instant;
 	readonly rotateAfterInfrastructureClaim: boolean;
-	/** False until `rotateAgentCredentials` runs; gates management access. */
 	readonly rotationSatisfied: boolean;
 }
 
 export type ClaimPollResult =
 	| { readonly status: "pending"; readonly retryAfterSeconds: number }
-	| { readonly status: "claimed"; readonly principal: ClaimedAgentPrincipal };
+	| {
+			readonly status: "claimed";
+			readonly principal: ClaimedAgentPrincipal;
+			readonly credential: IdentityCredential;
+	  };
 
 export interface InitiateHumanClaimOptions {
 	readonly port: HttpPort;
 	readonly registration: AgentRegistration;
+	readonly email: string;
 	readonly requestedPostClaimScopes: readonly Scope[];
-	/** Overrides `registration.claimEndpoint`; one of the two is required. */
-	readonly claimEndpoint?: string;
 	readonly now?: () => Date;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/u;
+const DEFAULT_POLL_INTERVAL_SECONDS = 5;
+const SLOW_DOWN_INCREMENT_SECONDS = 5;
+
+function requireClaim(registration: AgentRegistration): ClaimGrant {
+	if (registration.claim === undefined)
+		throw authMdError(
+			"AUTHMD_REGISTRATION_UNSUPPORTED",
+			"the registration carries no claim_url and claim_token",
+			{ registrationRef: registration.registrationRef },
+		);
+	return registration.claim;
+}
+
+function positiveSeconds(value: AuthMdJsonObject[string] | undefined) {
+	return authMdJsonNumber(value) && Number.isFinite(value) && value > 0
+		? value
+		: undefined;
 }
 
 export async function initiateHumanClaim(
 	options: InitiateHumanClaimOptions,
 ): Promise<ClaimInitiation> {
-	const endpoint = options.claimEndpoint ?? options.registration.claimEndpoint;
-	if (endpoint === undefined) {
-		throw authMdError(
-			"AUTHMD_REGISTRATION_UNSUPPORTED",
-			"no claim endpoint was advertised for this registration",
-			{ registrationRef: options.registration.registrationRef },
-		);
-	}
-
-	const raw = await requestJson(options.port, endpoint, {
-		method: "POST",
-		jsonBody: {
-			registration_ref: options.registration.registrationRef,
-			session_id: options.registration.binding.sessionId,
-			tenant_id: options.registration.binding.tenantId,
-			project_id: options.registration.binding.projectId,
-			audience: options.registration.binding.audience,
-			service: options.registration.binding.service,
-			requested_scopes: [...options.requestedPostClaimScopes],
-		},
-	});
-
-	const record = authMdJsonObject(raw, "claim initiation response");
-	const pollToken = record.poll_token;
-	if (!authMdJsonString(pollToken) || pollToken.length === 0) {
+	const { registration } = options;
+	const claim = requireClaim(registration);
+	if (!EMAIL_PATTERN.test(options.email))
 		throw authMdError(
 			"AUTHMD_METADATA_INVALID",
-			"claim initiation response carried no poll token",
+			"a claim ceremony needs the email of the human who will claim the agent",
+			{ registrationRef: registration.registrationRef },
 		);
-	}
-	const expiresAt = parseInstant(record.expires_at, "expires_at");
+	if (
+		!scopesSubsetOf(
+			options.requestedPostClaimScopes,
+			registration.postClaimScopesOffered,
+		)
+	)
+		throw authMdError(
+			"AUTHMD_SCOPE_WIDENING_DENIED",
+			"requested post-claim scopes exceed the post_claim_scopes the service offered",
+			{
+				requested: options.requestedPostClaimScopes.join(" "),
+				offered: registration.postClaimScopesOffered.join(" "),
+			},
+		);
+
+	const outcome = await requestJsonOutcome(options.port, claim.claimEndpoint, {
+		method: "POST",
+		rejectRedirects: true,
+		jsonBody: {
+			claim_token: discloseSensitive(claim.claimToken),
+			email: options.email,
+		},
+	});
+	if (!outcome.ok)
+		throw authMdError(
+			outcome.error === "claimed_or_in_flight"
+				? "AUTHMD_REGISTRATION_UNSUPPORTED"
+				: outcome.error === "invalid_claim_token" ||
+						outcome.error === "claim_expired"
+					? "AUTHMD_CLAIM_EXPIRED"
+					: "AUTHMD_DISCOVERY_FAILED",
+			`claim initiation was refused with ${outcome.error}`,
+			{
+				registrationRef: registration.registrationRef,
+				error: outcome.error,
+			},
+		);
+
+	const record = authMdJsonObject(outcome.body, "claim initiation response");
+	if (record.registration_id !== registration.registrationRef)
+		throw authMdError(
+			"AUTHMD_ASSERTION_INVALID",
+			"claim initiation answered for another registration",
+			{ registrationRef: registration.registrationRef },
+		);
+	if (record.status !== "initiated")
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"claim initiation did not report status initiated",
+			{ registrationRef: registration.registrationRef },
+		);
+	const attempt = authMdJsonObject(record.claim_attempt, "claim_attempt");
+	const userCode = attempt.user_code;
+	if (!authMdJsonString(userCode) || userCode.length === 0)
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"claim_attempt carried no user_code",
+			{ registrationRef: registration.registrationRef },
+		);
+	const claimAttemptRef = record.claim_attempt_id;
+	if (!authMdJsonString(claimAttemptRef) || claimAttemptRef.length === 0)
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"claim initiation carried no claim_attempt_id",
+			{ registrationRef: registration.registrationRef },
+		);
+	const now = (options.now ?? (() => new Date()))();
+	const attemptExpiry = parseInstant(record.expires_at, "expires_at");
+	const userCodeSeconds = positiveSeconds(attempt.expires_in);
+	const expiresAt =
+		userCodeSeconds === undefined
+			? attemptExpiry
+			: instantFrom(
+					new Date(
+						Math.min(
+							Date.parse(attemptExpiry),
+							now.getTime() + userCodeSeconds * 1000,
+						),
+					),
+				);
 
 	return Object.freeze({
-		registrationRef: options.registration.registrationRef,
-		claimUrl: parseHttpsUrl(record.claim_url, "claim_url"),
-		pollToken: createSensitive(
-			"claim-token",
-			pollToken,
-			materialHandle(options.registration.registrationRef, expiresAt),
+		registrationRef: registration.registrationRef,
+		claimAttemptRef,
+		claimUrl: parseHttpsUrl(attempt.verification_uri, "verification_uri"),
+		userCode: createSensitive(
+			"claim-user-code",
+			userCode,
+			materialHandle(registration.registrationRef, claimAttemptRef),
 		),
-		pollEndpoint: parseHttpsUrl(record.poll_endpoint, "poll_endpoint"),
+		humanSubject: options.email,
 		expiresAt,
 		intervalSeconds:
-			authMdJsonNumber(record.interval_seconds) &&
-			Number.isFinite(record.interval_seconds)
-				? record.interval_seconds
-				: 5,
+			positiveSeconds(attempt.interval) ?? DEFAULT_POLL_INTERVAL_SECONDS,
 		requestedPostClaimScopes: options.requestedPostClaimScopes,
 	});
 }
 
 export interface PollHumanClaimOptions {
 	readonly port: HttpPort;
+	readonly discovery: AuthMdDiscovery;
 	readonly initiation: ClaimInitiation;
 	readonly registration: AgentRegistration;
 	readonly humanAuthorization?: HumanAuthorization;
@@ -164,97 +235,83 @@ export interface PollHumanClaimOptions {
 export async function pollHumanClaim(
 	options: PollHumanClaimOptions,
 ): Promise<ClaimPollResult> {
+	const { registration, initiation } = options;
+	const claim = requireClaim(registration);
 	const now = instantFrom((options.now ?? (() => new Date()))());
-	if (Date.parse(now) >= Date.parse(options.initiation.expiresAt)) {
+	if (Date.parse(now) >= Date.parse(initiation.expiresAt))
 		throw authMdError(
 			"AUTHMD_CLAIM_EXPIRED",
 			"the human claim window closed before the claim completed",
 			{
-				registrationRef: options.initiation.registrationRef,
-				expiresAt: options.initiation.expiresAt,
+				registrationRef: initiation.registrationRef,
+				expiresAt: initiation.expiresAt,
 			},
 		);
-	}
+	const authorizationServer = options.discovery.authorizationServer;
+	assertGrantTypeSupported(authorizationServer, CLAIM_GRANT_TYPE);
 
-	const raw = await requestJson(options.port, options.initiation.pollEndpoint, {
-		method: "POST",
-		jsonBody: {
-			registration_ref: options.initiation.registrationRef,
-			poll_token: discloseSensitive(options.initiation.pollToken),
+	const outcome = await requestJsonOutcome(
+		options.port,
+		authorizationServer.tokenEndpoint,
+		{
+			method: "POST",
+			rejectRedirects: true,
+			formBody: {
+				grant_type: CLAIM_GRANT_TYPE,
+				claim_token: discloseSensitive(claim.claimToken),
+			},
 		},
-	});
-
-	const record = authMdJsonObject(raw, "claim poll response");
-	const status = record.status;
-
-	if (status === "pending") {
-		return {
-			status: "pending",
-			retryAfterSeconds: authMdJsonNumber(record.interval_seconds)
-				? record.interval_seconds
-				: options.initiation.intervalSeconds,
-		};
-	}
-
-	if (status === "expired") {
+	);
+	if (!outcome.ok) {
+		if (outcome.error === "authorization_pending")
+			return {
+				status: "pending",
+				retryAfterSeconds: initiation.intervalSeconds,
+			};
+		if (outcome.error === "slow_down")
+			return {
+				status: "pending",
+				retryAfterSeconds:
+					initiation.intervalSeconds + SLOW_DOWN_INCREMENT_SECONDS,
+			};
 		throw authMdError(
-			"AUTHMD_CLAIM_EXPIRED",
-			"the service reports the claim window has closed",
-			{ registrationRef: options.initiation.registrationRef },
+			outcome.error === "expired_token"
+				? "AUTHMD_CLAIM_EXPIRED"
+				: outcome.error === "invalid_grant"
+					? "AUTHMD_REVOKED"
+					: "AUTHMD_DISCOVERY_FAILED",
+			`claim polling ended with ${outcome.error}`,
+			{ registrationRef: initiation.registrationRef, error: outcome.error },
 		);
 	}
 
-	if (status === "revoked") {
-		throw authMdError(
-			"AUTHMD_REVOKED",
-			"the agent principal was revoked before the claim completed",
-			{ registrationRef: options.initiation.registrationRef },
-		);
-	}
-
-	if (status !== "claimed") {
-		throw authMdError(
-			"AUTHMD_METADATA_INVALID",
-			`unrecognized claim status: ${authMdJsonString(status) ? status : "non-string"}`,
-		);
-	}
-
-	const humanSubject = record.human_subject;
-	if (!authMdJsonString(humanSubject) || humanSubject.length === 0) {
-		throw authMdError(
-			"AUTHMD_METADATA_INVALID",
-			"claimed response names no human subject",
-		);
-	}
-
-	const grantedScopes = parseScopes(record.granted_scopes, "granted_scopes");
+	const record = authMdJsonObject(outcome.body, "claim token response");
+	const grant = parseTokenGrant(record, registration.postClaimScopesOffered);
 	const postClaimScopes = resolveClaimScopes({
-		preClaimScopes: options.registration.preClaimScopes,
-		grantedScopes,
+		preClaimScopes: registration.preClaimScopes,
+		grantedScopes: grant.scopes,
 		...(options.humanAuthorization !== undefined && {
 			humanAuthorization: options.humanAuthorization,
 		}),
 	});
-
-	const claimedAt =
-		record.claimed_at === undefined
-			? now
-			: parseInstant(record.claimed_at, "claimed_at");
-
 	return {
 		status: "claimed",
 		principal: Object.freeze({
-			registrationRef: options.registration.registrationRef,
+			registrationRef: registration.registrationRef,
 			phase: "human-bound" as const,
-			humanSubject,
-			binding: options.registration.binding,
-			preClaimScopes: options.registration.preClaimScopes,
+			humanSubject: initiation.humanSubject,
+			binding: registration.binding,
+			preClaimScopes: registration.preClaimScopes,
 			postClaimScopes,
-			claimedAt,
-			rotateAfterInfrastructureClaim:
-				record.rotate_after_infrastructure_claim !== false,
+			claimedAt: now,
+			rotateAfterInfrastructureClaim: true,
 			rotationSatisfied: false,
 		}),
+		credential: identityCredential(
+			registration.registrationRef,
+			record.identity_assertion,
+			record.assertion_expires,
+		),
 	};
 }
 
