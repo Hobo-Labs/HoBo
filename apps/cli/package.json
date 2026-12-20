@@ -163,7 +163,6 @@
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
-		"@hobo/repo-root": "workspace:*",
 		"@hobo/secrets-bitwarden": "workspace:*",
 		"@hobo/secrets-1password": "workspace:*",
 		"@hobo/testing-core": "workspace:*",

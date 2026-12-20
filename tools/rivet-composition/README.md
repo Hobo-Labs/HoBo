@@ -55,3 +55,6 @@ runs it in the `runtime` suite of `.github/workflows/pricing-ci.yml`, and
 - [`@hobo/runtime-core`](../../packages/internal/runtime/core)
 - [`@hobo/runtime-wit`](../../packages/internal/runtime/wit)
 - [`@hobo/bindles`](../../packages/internal/core/bindles)
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

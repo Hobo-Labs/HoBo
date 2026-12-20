@@ -682,6 +682,9 @@ stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
 
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
 ## Test profile
 
 `test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for

@@ -2517,3 +2517,6 @@ promotion, restore the previous revision and configuration through the same
 deployment journal, revoke the pilot grant and repeat the read check. On 401
 refresh the account grant, on 403 verify account membership and read scope,
 and on 404 verify the host mounted /mcp. A timeout is inconclusive.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
