@@ -253,6 +253,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(revokeResult.data).toMatchObject({
 			authMethod: "alchemy-revoke",
 			revoked: true,
+			revocation: "revoked",
 			sessionId: "sess-hobo-prod-1",
 			reason: "signed-out-from-box-2",
 		});
@@ -316,6 +317,51 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(resumeAfterRotate.code).toBe(
 			"HOBO_AUTH_BETTER_AUTH_SESSION_INVALID",
 		);
+	});
+
+	it("reports an unconfirmed sign-out, not a revoke, when HoBo holds no Better Auth session cookie", async () => {
+		const home = makeTempDir("hobo-alchemy-unconfirmed-");
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: {
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET"
+						? "unconfirmed-signing-secret-value-at-least-32-chars"
+						: undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+				},
+			},
+		});
+		const setup = await cli.run(
+			makeLoginInput(
+				{
+					setup: true,
+					home,
+					workspace: "ws-unconfirmed",
+					session: "sess-unconfirmed",
+					email: "unconfirmed@hobo.localhost",
+					box: "box-unconfirmed-1",
+				},
+				home,
+			),
+		);
+		expect(setup.ok).toBe(true);
+		heldCookieHeader = null;
+		const revoke = await cli.run(makeLoginInput({ revoke: true, home }, home));
+		expect(revoke.ok).toBe(false);
+		expect(revoke.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		expect(revoke.message).not.toContain("Revoked");
+		expect(revoke.data).toMatchObject({
+			authMethod: "alchemy-revoke",
+			revoked: false,
+			revocation: "unknown",
+			sessionId: "sess-unconfirmed",
+		});
 	});
 
 	it("supports idempotent re-setup refresh, post-revoke re-establishment, and rejects unknown flags fail-closed", async () => {
