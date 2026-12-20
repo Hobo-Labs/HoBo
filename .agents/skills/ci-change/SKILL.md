@@ -89,17 +89,10 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   in the gate saves a second runner wait after the last group. The gate
   passes when `validate-retry` succeeded, or `validate-direct` or `validate`
   did, together with `validate-docker` when the plan has Docker lanes and,
-  for `validate`, every group and that evidence check. It posts that
-  result under the five legacy required check names.
-- When `validate` runs the whole plan itself, with no Docker lanes, and passes, its last step
-  (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
-  the five legacy names for merge groups and same-repository PRs, then sets
-  the `reported` output. `required-checks` then skips
-  (`needs.validate.outputs.reported != 'true'`), so a passing focused run
-  needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. It also skips when the preflight found the merge group gone
-  (`needs.validate.outputs.gates-nothing`). Both jobs share the `&report-gate` script. Only `validate`
-  has `checks: write`; the other validation jobs use `&validation-permissions`.
+  for `validate`, every group and that evidence check. It is the only check
+  the `main` ruleset requires; no job posts check runs through the API. It
+  skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`).
 
 `validate`, `validate-parts`, `validate-docker`, `validate-direct` and
 `validate-retry` share one step list (`&validation-steps`), so a step change
@@ -359,11 +352,8 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` validates every ready layer of a stack. A layer into another
-  branch plans and checks from its merge base with `main` (`PR_STACK_BASE`),
-  covering itself and the layers below it, and the gate posts the required
-  checks on its head. GitHub's stacked merge needs those checks on every
-  layer it lands. Land stacks with
+- `hobo-ci.yml` runs on every ready pull request, including each layer of a
+  stack, against its own base. Land stacks with
   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them

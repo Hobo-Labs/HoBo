@@ -40,3 +40,6 @@ through the same entry point the adapter calls.
 Generated-application tests link workspace packages, `@types` and the repository test
 setup into scratch projects through `repoPath` from `@hobo/repo-root`, and the CUE
 contract test runs the cue v0.18.0 that its `cueBinary()` resolves.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
