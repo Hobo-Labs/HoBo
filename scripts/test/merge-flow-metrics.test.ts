@@ -43,7 +43,7 @@ const thresholds: Thresholds = {
 	maxStackLayers: 20,
 	maxStackAgeHours: 6,
 	maxQueueDwellP90Minutes: 60,
-	maxRunlessEntryMinutes: 20,
+	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
 	maxRequests: 600,
 };
@@ -478,7 +478,7 @@ describe("merge flow workflow", () => {
 			);
 	});
 
-	it("runs after merge-group Fabric runs, on schedule and on dispatch", () => {
+	it("runs after every Fabric run, on schedule and on dispatch, so a queue that builds nothing is still measured", () => {
 		const workflow = read(".github/workflows/ci-health.yml");
 		assert.match(
 			workflow,
@@ -486,7 +486,7 @@ describe("merge flow workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/github\.event_name == 'workflow_run' && github\.event\.workflow_run\.event == 'merge_group'/,
+			/github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch' \|\|\n {6}github\.event_name == 'workflow_run'\n {4}name: Merge flow/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/merge-flow-metrics\.mts$/m);
 		assert.match(
@@ -541,13 +541,13 @@ describe("merge flow M4: a queue entry without a run", () => {
 		}).signals.M4;
 
 	it("replays 2026-12-20: #6316 queued at 05:43 gets no run while #6317 behind it runs green", () => {
-		const result = m4(stalled("06:04"));
+		const result = m4(stalled("05:54", "05:40"));
 		assert.equal(result.state, "breach");
 		assert.match(result.summary, /#6316/u);
 		assert.doesNotMatch(result.summary, /#6293/u);
 		assert.match(
 			result.evidence.join("\n"),
-			/#6316 joined the merge queue at 2026-12-20T05:43:00Z and has had no merge_group run for 21 min, while #6317/u,
+			/#6316 joined the merge queue at 2026-12-20T05:43:00Z and has had no merge_group run for 11 min, while #6317/u,
 		);
 		assert.match(result.evidence.join("\n"), /--pr=6316/u);
 		assert.match(
@@ -590,11 +590,42 @@ describe("merge flow M4: a queue entry without a run", () => {
 	});
 
 	it("waits the threshold before calling an entry stalled", () => {
-		assert.equal(m4(stalled("06:03")).state, "clear");
+		assert.equal(m4(stalled("05:53", "05:40")).state, "clear");
 	});
 
-	it("does not call a slot wait a stall: no entry queued after it has a run", () => {
-		assert.equal(m4({ ...stalled("06:30", "06:20"), runs: [] }).state, "clear");
+	it("does not call a slot wait a stall: the head has a run and nothing queued after the entry has one", () => {
+		assert.equal(
+			m4({ ...stalled("06:30", "06:20"), runs: [queueRun(6316, "05:50")] })
+				.state,
+			"clear",
+		);
+	});
+
+	it("replays 05:58Z to 07:12Z on 2026-12-20: #6293 heads the queue with no run and nothing behind it runs", () => {
+		const headless = (now: string): Recorded => ({
+			...stalled(now, "05:57"),
+			open: [6293, 6322].map((number) => ({
+				number,
+				base: "main",
+				head: `b${number}`,
+				draft: false,
+				createdAt: at("04:00"),
+			})),
+			enqueues: [
+				{ number: 6293, at: at("05:58") },
+				{ number: 6322, at: at("06:05") },
+			],
+			runs: [],
+		});
+		const result = m4(headless("06:09"));
+		assert.equal(result.state, "breach");
+		assert.match(result.summary, /#6293/u);
+		assert.doesNotMatch(result.summary, /#6322/u);
+		assert.match(
+			result.evidence.join("\n"),
+			/#6293 joined the merge queue at 2026-12-20T05:58:00Z and has had no merge_group run for 11 min, while it heads the queue, which builds nothing past it; close #6293/u,
+		);
+		assert.equal(m4(headless("06:08")).state, "clear");
 	});
 
 	it("clears once the entry runs or leaves the queue", () => {
@@ -678,7 +709,7 @@ describe("merge flow M4: a queue entry without a run", () => {
 		),
 	});
 
-	it("reports every stalled entry within the threshold once a later entry has run, and never one that ran or left", () => {
+	it("reports every stalled entry within the threshold once it heads the queue or a later entry has run, and never one that ran or left", () => {
 		fc.assert(
 			fc.property(
 				entries,
@@ -706,10 +737,21 @@ describe("merge flow M4: a queue entry without a run", () => {
 								other.addedMinute > entry.addedMinute &&
 								ran(other),
 						);
+						const queuedNow = all.filter(
+							(other) => other.addedMinute <= nowMinute && !left(other),
+						);
+						const heads =
+							queuedNow.length > 0 &&
+							queuedNow.every(
+								(other) => other.addedMinute >= entry.addedMinute,
+							) &&
+							queuedNow.filter(
+								(other) => other.addedMinute === entry.addedMinute,
+							).length === 1;
 						if (
 							!ran(entry) &&
 							!left(entry) &&
-							overtaken &&
+							(overtaken || heads) &&
 							nowMinute - entry.addedMinute > thresholds.maxRunlessEntryMinutes
 						)
 							assert.ok(reported.has(entry.number), `missed #${entry.number}`);

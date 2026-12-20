@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after merge-group runs, their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -119,8 +119,9 @@ draining or a queue that stops landing opens an issue within hours. On 2026-12-1
 been open for two days and main had 16 landing gaps over 30 minutes (610 minutes in all) in 24 hours,
 and nothing reported either.
 
-**When it runs.** After every `HoBo CI Fabric` run for a `merge_group` completes (`workflow_run`; runs for
-other events skip the job), on the two-hour schedule and on dispatch. GitHub starts schedules unreliably on
+**When it runs.** After every `HoBo CI Fabric` run completes (`workflow_run`, for pull requests and pushes as
+well as merge groups, because a stuck queue starts no merge-group runs at all: on 2026-12-20 #6293 headed the
+queue with no run from 05:58Z to 07:12Z), on the two-hour schedule and on dispatch. GitHub starts schedules unreliably on
 this repository (2 of 288 five-minute schedules in one day), so the schedule is only a backstop for a queue
 that is empty because nothing is landing. A run started by `workflow_run` skips itself when the newest
 `merge-flow-report` artifact is younger than `minIntervalMinutes`, which bounds it to a few full runs an
@@ -149,7 +150,7 @@ environment.
 | **M1** stack not draining | The deepest open stack has more than `maxStackLayers` (20) layers, or a stack of two or more layers has a ready layer open more than `maxStackAgeHours` (6) | Land the stack as one unit (the `gh-stack` skill): merge the layers top-down into their bases, then queue the bottom pull request once |
 | **M2** landing stalled | Nothing landed for more than `maxLandingGapMinutes` (60) while a ready pull request opened more than that long ago targets `main` | The merge queue page and the newest `merge_group` Fabric run: an evicted group, a runner shortage or auto-merge left off |
 | **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | The slowest jobs of recent `merge_group` runs and the evictions in the evidence |
-| **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (20) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one, so the queue built past it. Without that later run the entry is waiting for a build slot and is not reported | Close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, nothing has landed on `main` for more than `maxQueueStallMinutes` (30) while a queued entry has a green `merge_group` run: the evidence names the oldest queued entry as the likely blocker, while main sat at the 05:57Z landing. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
+| **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while it heads the queue or a pull request queued after it has one. The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, nothing has landed on `main` for more than `maxQueueStallMinutes` (30) while a queued entry has a green `merge_group` run: the evidence names the oldest queued entry as the likely blocker, while main sat at the 05:57Z landing. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads

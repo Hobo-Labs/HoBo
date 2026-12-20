@@ -21,7 +21,7 @@ thresholds: #MergeFlowThresholds & {
 	maxStackLayers:          20
 	maxStackAgeHours:        6
 	maxQueueDwellP90Minutes: 60
-	maxRunlessEntryMinutes:  20
+	maxRunlessEntryMinutes:  10
 	maxQueueStallMinutes:    30
 	maxRequests:             600
 }
