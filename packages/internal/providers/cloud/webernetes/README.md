@@ -146,6 +146,10 @@ Fully offline.
 pnpm --filter @hobo/cloud-webernetes test
 ```
 
+`test/pod-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), two consumer-driven
 contracts — `contracts/provider-webernetes-yard-boundary.pact.json` replayed
@@ -155,8 +159,9 @@ against the real provider in `test/boundary.contract.test.ts`, and
 protobuf + CUE boundary shapes in `data-models/`.
 `test/endpoint-cue.test.ts` runs the actual CUE validator against loopback,
 IPv6, private-network and overlay records, and rejects public locators labelled
-local, mismatched authority fields and invalid IPv4 ranges. The CUE tests use `HOBO_CUE_BIN`, then the
-repository `.tools/cue/v0.18.0` binary, then `cue` on `PATH`. The temporary station
+local, mismatched authority fields and invalid IPv4 ranges. The CUE tests resolve the pinned cue v0.18.0
+through `cueBinary()` from `@hobo/repo-root`: `HOBO_CUE_BIN`, then the
+repository `.tools/cue/v0.18.0` binary, then `cue` on `PATH`, each version-checked. The temporary station
 test also serves and probes a real loopback HTTP endpoint through the injected host.
 
 ## Delivery coverage (ADR-0182: I14)
@@ -179,9 +184,15 @@ private-network or overlay HTTP station is reported without a
 HTTP. A digest change on a running station is refused: deliver the new version
 to a new station id. Outputs: `#WebernetesPodOutputs`
 (`data-models/pod_resolver.cue`). PACT:
-`contracts/provider-webernetes-station-host.pact.json`. The local lane needs no
-credential and always runs: a real loopback server probed through the bounded
-fetch transport.
+`contracts/provider-webernetes-station-host.pact.json` for the in-process host
+seam, and `contracts/provider-webernetes-station-probe.pact.json`, a
+hand-authored pact of the readiness probe written from the Examples dev
+server's anonymous host route (the station page while the host is live, a
+`host-not-found` 404 once it has expired). `test/pod-resolver.test.ts` replays
+the probe pact through `pactBackedTransport` and requires every probe to match
+a recorded interaction. No provider has verified this pact. The local lane
+needs no credential and always runs: a real loopback server probed through the
+bounded fetch transport.
 
 ## Runbook
 
@@ -192,3 +203,5 @@ fetch transport.
 | Outputs `lifecycleStatus: pending`, `probeStatus: 0` or non-2xx | The station exists but does not answer. | Check the station process; verification fails closed at its deadline. |
 | `RESOLVER_PROVIDER_REJECTED` "serves another artifact" | A new version was aimed at a running station. | Deliver it to a new station id and shift traffic in-process. |
 | `RESOLVER_PROVIDER_REJECTED` "release is not confirmed" | The host still reports the station running after release. | Stop it on the host, then reconcile the retirement again. |
+
+`parseWebernetesBindings` builds the binding record from entries, so a binding named `__proto__` stays data.

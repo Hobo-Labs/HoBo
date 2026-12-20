@@ -55,7 +55,7 @@ it("dates an empty page by when it was received", () => {
 	expect(observationView(empty, 9000)).toMatchObject({
 		observedAtMs: 9000,
 		tone: "neutral",
-		headline: "No observations",
+		headline: "None reported",
 		value: 0,
 	});
 });

@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuditEntry,
 	AuditEntrySchema,
@@ -96,7 +97,9 @@ export function createAuditLogDouble(): AuditLogDouble {
 		},
 		async entries(from, to) {
 			return entries.filter(
-				(entry) => entry.sequence >= from && entry.sequence <= to,
+				(entry) =>
+					compareSequences(sequence(entry.sequence), sequence(from)) >= 0 &&
+					compareSequences(sequence(entry.sequence), sequence(to)) <= 0,
 			);
 		},
 		onWitnessed: (handler) => witnessed.subscribe(handler),

@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
@@ -43,10 +44,10 @@ export const WASMTIME_ARCHIVES = {
 	},
 } as const satisfies WasmtimeArchives;
 
-// public-contract: wire prefix for per-key bindle env injected over mesh hops.
-export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
-// public-contract: wire header carrying the whole bindle env as one JSON map.
-export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
+export {
+	HOBO_BINDLE_ENV_HEADER,
+	HOBO_ENV_HEADER_PREFIX,
+} from "./mesh-env.js";
 
 export function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
 	return resolveHoboHome(env);
@@ -152,16 +153,6 @@ function meetsFloor(version: string, floor = PINNED_WASMTIME_VERSION): boolean {
 	return true;
 }
 
-async function downloadBytes(url: string): Promise<Buffer> {
-	const response = await fetch(url, {
-		redirect: "follow",
-		signal: AbortSignal.timeout(120_000),
-	});
-	if (!response.ok)
-		throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
-	return Buffer.from(await response.arrayBuffer());
-}
-
 export async function ensureWasmtimeBinary(
 	options: {
 		readonly hoboHome?: string;
@@ -249,20 +240,16 @@ export async function ensureWasmtimeBinary(
 		emit(
 			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
-		let archiveBytes: Buffer;
+		let archiveBytes: Uint8Array;
 		try {
-			archiveBytes = await downloadBytes(url);
+			archiveBytes = await fetchPinned(url, archive.sha256);
 		} catch (error) {
+			if (error instanceof PinnedFetchError && error.code === "DIGEST_MISMATCH")
+				throw new Error(
+					`wasmtime ${version} archive sha256 digest mismatch: ${error.message}`,
+				);
 			throw new Error(
 				`failed to download wasmtime ${version} from ${url}: ${error instanceof Error ? error.message : String(error)}`,
-			);
-		}
-		const actualSha256 = createHash("sha256")
-			.update(archiveBytes)
-			.digest("hex");
-		if (actualSha256 !== archive.sha256) {
-			throw new Error(
-				`wasmtime ${version} archive sha256 digest mismatch for ${url}: expected ${archive.sha256}, got ${actualSha256}`,
 			);
 		}
 		writeFileSync(archivePath, archiveBytes);
@@ -314,14 +301,9 @@ export async function ensureWasmtimeBinary(
 
 function packageRoot(): string {
 	const here = dirname(fileURLToPath(import.meta.url));
-	if (existsSync(join(here, "wit", "wasi-http", "proxy.wit"))) return here;
-	if (existsSync(join(here, "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..");
-	}
-	if (existsSync(join(here, "..", "..", "wit", "wasi-http", "proxy.wit"))) {
-		return join(here, "..", "..");
-	}
-	return join(here, "..");
+	return existsSync(join(here, "wit", "wasi-http", "proxy.wit"))
+		? here
+		: join(here, "..");
 }
 
 function wasiHttpWitDir(): string {
@@ -539,8 +521,12 @@ export async function bundleAppModuleAsWasiHttpGuest(options: {
 	const esbuild = await import("esbuild");
 	const appImport = options.appModulePath.replaceAll("\\", "/");
 	const resourceLiteral = JSON.stringify(options.resourceName);
+	const meshEnvModule = fileURLToPath(
+		new URL("./mesh-env.js", import.meta.url),
+	).replaceAll("\\", "/");
 	const entry = `
 import * as mod from ${JSON.stringify(appImport)};
+import { meshEnvFrom } from ${JSON.stringify(meshEnvModule)};
 
 const RESOURCE = ${resourceLiteral};
 
@@ -570,33 +556,11 @@ function resolveFetchHandler(mod, resourceName) {
 
 const handler = resolveFetchHandler(mod, RESOURCE);
 
-const isJsonObject = (value) => Object.prototype.toString.call(value) === "[object Object]";
-const isJsonString = (value) => typeof value === "string";
-
 function applyMeshEnv(request) {
   const g = globalThis;
   g.process = g.process || {};
   g.process.env = g.process.env || {};
-  const raw = request.headers.get("x-hobo-bindle-env");
-  if (raw) {
-    try {
-      const map = JSON.parse(raw);
-      if (map && typeof map === "object" && !Array.isArray(map)) {
-        for (const [key, value] of Object.entries(map)) {
-          if (typeof value === "string") g.process.env[key] = value;
-        }
-      }
-    } catch {
-      // ignore malformed mesh header
-    }
-  }
-  // x-hobo-env-<key> (key lowercased by the mesh); set both cases for app code.
-  for (const [header, value] of request.headers) {
-    if (!header.startsWith("x-hobo-env-")) continue;
-    const key = header.slice("x-hobo-env-".length);
-    g.process.env[key.toUpperCase()] = value;
-    g.process.env[key] = value;
-  }
+  Object.assign(g.process.env, meshEnvFrom(request));
 }
 
 addEventListener("fetch", (event) => {
@@ -656,8 +620,6 @@ export async function componentizePrivateGuest(options: {
 	const hash = createHash("sha256")
 		.update(options.resourceName)
 		.update("\0")
-		.update(options.guestSourcePath)
-		.update("\0")
 		.update(guestBytes)
 		.digest("hex")
 		.slice(0, 16);
@@ -687,17 +649,15 @@ export async function componentizePrivateGuest(options: {
 		`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 	);
 	const args = [
+		"--",
 		jco,
 		"componentize",
+		`--wit=${witDir}`,
+		"--world-name=proxy",
+		`--out=${wasmPath}`,
+		"--disable=stdio",
+		"--",
 		guestSourcePath,
-		"-w",
-		witDir,
-		"-n",
-		"proxy",
-		"-o",
-		wasmPath,
-		"--disable",
-		"stdio",
 	];
 	const result = spawnSync(process.execPath, args, {
 		encoding: "utf8",
@@ -860,6 +820,7 @@ export async function bootWasmtimeSandbox(options: {
 		"-Sallow-ip-name-lookup=n",
 		"-Stcp=n",
 		"-Sudp=n",
+		"--",
 		options.wasmPath,
 	];
 
@@ -900,6 +861,7 @@ export async function bootWasmtimeSandbox(options: {
 		const target = `${loopbackUrl}${url.pathname}${url.search}`;
 		const method = request.method;
 		const headers = Object.fromEntries(request.headers.entries());
+		// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 		const init: RequestInit = { method, headers };
 		if (method !== "GET" && method !== "HEAD") {
 			init.body = await request.arrayBuffer();

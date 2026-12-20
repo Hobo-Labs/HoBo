@@ -2,6 +2,7 @@ import type { composeDashboard } from "@hobo/ui-widgets";
 import { useEffect, useRef, useState } from "react";
 import {
 	type ComposeOutcome,
+	type ComposeTools,
 	MAX_REQUEST_RUNES,
 	requestDashboard,
 	type Sampler,
@@ -28,12 +29,12 @@ function failureNote(code: string): string {
 export function Composer({
 	sample,
 	library,
-	servedTools,
+	tools,
 	onComposed,
 }: Readonly<{
 	sample: Sampler;
 	library: WidgetLibrary;
-	servedTools: readonly string[];
+	tools: ComposeTools;
 	onComposed: (request: string, program: string) => void;
 }>) {
 	const [request, setRequest] = useState("");
@@ -54,7 +55,9 @@ export function Composer({
 			setNote("");
 			onComposed(asked, outcome.program);
 		} else {
-			setNote("Claude's layout did not fit HoBo's widgets:");
+			setNote(
+				"Claude's layout still did not fit HoBo's widgets after one correction. Ask for it in other words.",
+			);
 			setProblems(outcome.composition.problems);
 		}
 	};
@@ -65,9 +68,10 @@ export function Composer({
 		control.current = ctl;
 		setBusy(true);
 		setNote("Thinking...");
-		void requestDashboard(sample, library, asked, servedTools, {
+		void requestDashboard(sample, library, asked, tools, {
 			signal: ctl.signal,
 			onText: () => setNote("Laying out widgets..."),
+			onRepair: () => setNote("Correcting the layout..."),
 		}).then((outcome) => settle(outcome, asked));
 	};
 	return (
@@ -100,11 +104,14 @@ export function Composer({
 			</div>
 			{note ? <p data-slot="composer-note">{note}</p> : null}
 			{problems.length > 0 ? (
-				<ul data-slot="composer-problems">
-					{problems.map((problem) => (
-						<li key={problem}>{problem}</li>
-					))}
-				</ul>
+				<details data-slot="composer-problems">
+					<summary>What HoBo refused</summary>
+					<ul>
+						{problems.map((problem) => (
+							<li key={problem}>{problem}</li>
+						))}
+					</ul>
+				</details>
 			) : null}
 		</form>
 	);

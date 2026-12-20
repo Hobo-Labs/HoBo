@@ -137,7 +137,7 @@ const azureKeyVault: ChaosSubject = {
 				logicalId: "vault",
 			},
 			desired: { location: "westeurope", tenantId: "t-1", sku: "standard" },
-			credentialRef: "env://AZURE_TOKEN",
+			credentialRef: "owner://AZURE_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -168,7 +168,7 @@ const gcpBucket: ChaosSubject = {
 				logicalId: "assets",
 			},
 			desired: { location: "US" },
-			credentialRef: "env://GCP_TOKEN",
+			credentialRef: "owner://GCP_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -255,7 +255,7 @@ const azureRedisCache: ChaosSubject = {
 				logicalId: "cache",
 			},
 			desired: { capacity: 1, location: "westeurope", skuName: "Standard" },
-			credentialRef: "env://AZURE_TOKEN",
+			credentialRef: "owner://AZURE_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -285,7 +285,7 @@ const gcpMemorystore: ChaosSubject = {
 				logicalId: "session-cache",
 			},
 			desired: { location: "us-central1", memoryGb: 1, tier: "basic" },
-			credentialRef: "env://GCP_TOKEN",
+			credentialRef: "owner://GCP_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -389,7 +389,7 @@ const digitaloceanDatabase: ChaosSubject = {
 				logicalId: "ledger",
 			},
 			desired: { region: "nyc3", size: "db-s-1vcpu-1gb" },
-			credentialRef: "env://DIGITALOCEAN_TOKEN",
+			credentialRef: "owner://DIGITALOCEAN_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -433,7 +433,7 @@ const hetznerServer: ChaosSubject = {
 				serverType: "cx22",
 				image: "ubuntu-24.04",
 			},
-			credentialRef: "env://HCLOUD_TOKEN",
+			credentialRef: "owner://HCLOUD_TOKEN",
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),

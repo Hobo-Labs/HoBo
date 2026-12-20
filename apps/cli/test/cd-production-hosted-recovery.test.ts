@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
@@ -8,7 +9,7 @@ import {
 	FreightOrigin,
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
-import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	parseRelease,
@@ -23,23 +24,29 @@ import { planIdentity } from "@hobo/cd-core/promotion";
 import { expect, it, onTestFinished } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { openProductionController } from "../src/cd-production-controller.js";
+import { openProductionInputs } from "../src/cd-production-inputs.js";
+import { runCdReleaseCommand } from "../src/cd-release-cli.js";
 import { readHostedReceipt } from "../src/cd-release-hosts.js";
 import {
 	type ApplicationSources,
 	stageReleaseApplication,
 } from "../src/cd-release-sources.js";
-import { openCdRuntime } from "../src/cd-runtime.js";
+import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
+import { isJsonObject, parseJsonObject } from "../src/json.js";
 import {
 	reviewedRead,
 	reviewedWorker,
 } from "./support/cd-controller-review.js";
 import { configuration } from "./support/cd-production-controller.js";
+import { profile } from "./support/cd-production-profile.js";
+import { operatorFixture } from "./support/cd-release-operator.js";
 import { activateYardGate } from "./support/cd-reviewed-gate.js";
 import { cases, routes } from "./support/release-host-fixtures.js";
 
 const hash = (s: string) => sha256Digest(Buffer.from(s));
 const tenant = "local";
 const app = "shop";
+const issued = Date.UTC(2026, 10, 1);
 function revision(provider: "vercel" | "netlify", id: string, version: string) {
 	const target: ManagedRelease["target"] =
 		provider === "netlify"
@@ -104,6 +111,145 @@ function revision(provider: "vercel" | "netlify", id: string, version: string) {
 	};
 }
 
+async function stagedSources(
+	home: string,
+	remote: ReturnType<typeof routes>,
+	first: ReturnType<typeof revision>,
+	second: ReturnType<typeof revision>,
+) {
+	const { path, body } = await profile("https", home);
+	const credentialRef = "owner://HOBO_CD_SOURCE_STAGED";
+	const candidates = [first, second].map((entry) => ({
+		kind: "vercel",
+		source: entry.revision,
+		domain: entry.target.resourceId,
+		previousDeploymentId: entry === first ? "dpl_old" : first.revision,
+		credentialRef,
+		releaseJson: toJsonString(ReleaseRecordSchema, entry.release),
+	}));
+	await writeFile(path, JSON.stringify({ ...body, candidates }));
+	const token = randomUUID();
+	const signal = new AbortController().signal;
+	let fault = "";
+	let withdrawn = false;
+	const inputs = await openProductionInputs(
+		home,
+		{
+			async resolve(ref, scope) {
+				if (
+					ref !== credentialRef ||
+					scope !== "source:vercel:team_owned:prj_owned" ||
+					fault === "revoked"
+				)
+					throw new Error("Source unavailable");
+				return { token };
+			},
+		},
+		undefined,
+		{
+			async grant(request) {
+				if (request !== signal || withdrawn) return;
+				return {
+					actor: "author",
+					role: fault === "role" ? "reader" : "proposal-agent",
+					apps: [app],
+					sessionDigest: hash("operator"),
+					issuedAt: issued,
+					expiresAt: issued + 900000,
+				};
+			},
+			async http(request) {
+				const response = await remote.http(request);
+				if (request.url.includes("/aliases/")) {
+					if (fault === "route")
+						return {
+							...response,
+							body: response.body.replace("dpl_old", "dpl_moved"),
+						};
+					if (fault === "authority") await chmod(path, 0o644);
+					if (fault === "grant") withdrawn = true;
+				}
+				if (
+					fault === "identity" &&
+					request.url.includes("/deployments/dpl_first")
+				)
+					return {
+						...response,
+						body: response.body.replace("prj_owned", "prj_other"),
+					};
+				return response;
+			},
+		},
+	);
+	if (!inputs) throw new Error("Missing staged enrollment");
+	return {
+		runtime: inputs.runtime,
+		async adopt(runtime: CdRuntime, entry: typeof first) {
+			const { cd } = runtime;
+			const principal = { kind: "user", id: "author" } as const;
+			const ctx = { ...runtime.ctx, principal, signal };
+			const writes = remote.writes.length;
+			const pin = await inputs.inspect(app, entry.revision, ctx);
+			if (!pin || pin.releaseId !== entry.id)
+				throw new Error("Missing staged revision");
+			const adopt = () =>
+				inputs.adopt(runtime, app, entry.revision, pin.candidateId, ctx);
+			if (entry === first) {
+				expect(remote.calls.length).toBeGreaterThan(0);
+				const reads = remote.calls.length;
+				for (const denied of [
+					{ ...ctx, signal: new AbortController().signal },
+					{ ...ctx, principal: { ...principal, id: "other" } },
+					{ ...ctx, principal: { ...principal, delegatedBy: principal } },
+					{ ...ctx, principal: { ...principal, kind: "agent" as const } },
+				]) {
+					expect(
+						await inputs.inspect(app, entry.revision, denied),
+					).toBeUndefined();
+					expect(
+						(
+							await inputs.adopt(
+								runtime,
+								app,
+								entry.revision,
+								pin.candidateId,
+								denied,
+							)
+						).ok,
+					).toBe(false);
+				}
+				expect(remote.calls).toHaveLength(reads);
+				for (fault of [
+					"route",
+					"identity",
+					"revoked",
+					"role",
+					"grant",
+					"authority",
+				]) {
+					expect((await adopt()).ok, fault).toBe(false);
+					expect(await cd.releases.get(entry.id, ctx)).toBeUndefined();
+					withdrawn = false;
+				}
+				await chmod(path, 0o600);
+				fault = "";
+			}
+			expect(await adopt()).toEqual({
+				ok: true,
+				value: { releaseId: entry.id },
+			});
+			const record = await cd.releases.get(entry.id, ctx);
+			const binding = record?.bindings[0];
+			const proof = parseDigest(binding?.evidenceRefs[0] ?? "");
+			if (!proof) throw new Error("Missing Vercel evidence");
+			entry.evidence = proof;
+			expect(binding).toMatchObject({ key: "web", freightId: "" });
+			expect(JSON.stringify(record)).not.toContain(token);
+			expect(remote.writes).toHaveLength(writes);
+		},
+	};
+}
+
 it.each(["vercel", "netlify"] as const)(
 	"restores the approved former %s deployment from persisted reviewed operations after a controller restart",
 	async (provider) => {
@@ -112,6 +258,10 @@ it.each(["vercel", "netlify"] as const)(
 		const first = revision(provider, "dpl_first", "1.0.0");
 		const second = revision(provider, "dpl_second", "2.0.0");
 		const remote = routes(provider === "netlify" ? cases[0] : cases[1]);
+		const staged =
+			provider === "vercel"
+				? await stagedSources(home, remote, first, second)
+				: undefined;
 		const origin = hash("source");
 		const sources: ApplicationSources = {
 			policy: {
@@ -168,7 +318,7 @@ it.each(["vercel", "netlify"] as const)(
 				},
 			},
 		};
-		let now = Date.UTC(2026, 10, 1);
+		let now = issued;
 		const options = {
 			home,
 			cwd: home,
@@ -176,7 +326,7 @@ it.each(["vercel", "netlify"] as const)(
 			simulate: false,
 			now: () => now,
 			http: remote.http,
-			applicationSources: sources,
+			...(staged?.runtime ?? { applicationSources: sources }),
 		};
 		const opened = await openCdRuntime(options);
 		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
@@ -213,7 +363,7 @@ it.each(["vercel", "netlify"] as const)(
 				);
 				expect(freight.ok).toBe(true);
 				remote.drafts.set(item.revision, item.bytes);
-			}
+			} else continue;
 			const result = await runtime.cd.releases.record(
 				{
 					release,
@@ -259,6 +409,7 @@ it.each(["vercel", "netlify"] as const)(
 			generation: number,
 			restore?: { priorOperationId: string; currentOperationId: string },
 		) {
+			if (staged && !restore) await staged.adopt(runtime, entry);
 			const issuedAt = ++now;
 			const active: ManagedRelease = {
 				...configuration(entry.id, entry.evidence, issuedAt),
@@ -463,10 +614,44 @@ it.each(["vercel", "netlify"] as const)(
 				denominator: 4,
 			}));
 			await tick();
-			expect(await reviewedRead(runtime, { operationId })).toMatchObject({
+			const value = await reviewedRead(runtime, { operationId });
+			expect(value).toMatchObject({
 				state: "accepted",
 				reasons: [],
 				desired: [{ rolloutStatus: "READY" }],
+			});
+			if (!isJsonObject(value)) throw new Error("Missing operation view");
+			const read = (page: typeof value) =>
+				runCdReleaseCommand(["operations", "show", operationId, "--json"], {
+					...operatorFixture().client,
+					cwd: home,
+					env: {},
+					fetch: async () => Response.json({ ok: true, value: page }),
+				});
+			expect(parseJsonObject((await read(value)).stdout)).toMatchObject({
+				ok: true,
+				value: {
+					bindings: [
+						{
+							key: "web",
+							freightId: entry.freightId,
+							evidenceRefs: [entry.evidence],
+						},
+					],
+				},
+			});
+			const wrong = await read({
+				...value,
+				bindings: [
+					{
+						key: "web",
+						freightId: entry.freightId ? "" : hash("unexpected"),
+						evidenceRefs: [entry.evidence],
+					},
+				],
+			});
+			expect(parseJsonObject(wrong.stdout)).toMatchObject({
+				reason: "UNAVAILABLE",
 			});
 			expect(remote.writes).toHaveLength(generation + 1);
 			return operationId;

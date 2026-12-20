@@ -6,9 +6,9 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { fromJsonString } from "@bufbuild/protobuf";
 import { PipelineResultSchema } from "@hobo/ci-core/execution";
+import { repoPath } from "@hobo/repo-root";
 import { LocalRunReceiptSchema } from "../src/_generated/readiness_pb.js";
 import {
 	CI_CF_ROOT,
@@ -18,8 +18,9 @@ import {
 import { freeLocalPort, ownedContainers } from "../src/local-runtime.js";
 import { proveLocalSafety } from "./proof.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 // Opt-in Linux/local Docker acceptance. Every pipeline uses the actual pinned
@@ -33,7 +34,8 @@ console.log(`Native acceptance evidence: ${work}`);
 const source = join(work, "source");
 await mkdir(join(source, "vendor/fixture"), { recursive: true });
 const git = (...args: string[]) =>
-	execFileSync("git", ["-C", source, ...args], {
+	execFileSync("git", args, {
+		cwd: source,
 		encoding: "utf8",
 		env: Object.fromEntries(
 			Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
@@ -151,14 +153,13 @@ function launch(
 	const child = spawn(
 		process.execPath,
 		[
-			"--import",
-			TYPESCRIPT_LOADER,
+			`--import=${TYPESCRIPT_LOADER}`,
+			"--",
 			join(CI_CF_ROOT, "scripts/local.ts"),
 			"run",
-			"--directory",
-			directory,
+			`--directory=${directory}`,
 			"--json",
-			...(resume ? ["--resume", resume] : []),
+			...(resume ? [`--resume=${resume}`] : []),
 		],
 		{ cwd: CI_CF_ROOT, env, stdio: ["ignore", "pipe", "pipe"] },
 	);
@@ -253,6 +254,7 @@ try {
 	execFileSync(
 		process.execPath,
 		[
+			"--",
 			join(CI_CF_ROOT, "../../../../../node_modules/typescript/bin/tsc"),
 			"-p",
 			join(CI_CF_ROOT, "../core/tsconfig.json"),
@@ -358,7 +360,16 @@ try {
 	assert.ok(proxy);
 	const rules = execFileSync(
 		"docker",
-		["exec", proxy, "/usr/sbin/iptables", "-t", "mangle", "-S", "PREROUTING"],
+		[
+			"exec",
+			"--",
+			proxy,
+			"/usr/sbin/iptables",
+			"-t",
+			"mangle",
+			"-S",
+			"PREROUTING",
+		],
 		{ encoding: "utf8" },
 	);
 	assert.ok(rules.includes("TPROXY"));
@@ -366,6 +377,7 @@ try {
 		"docker",
 		[
 			"exec",
+			"--",
 			proxy,
 			"/usr/local/sbin/iptables",
 			"-t",

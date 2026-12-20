@@ -30,6 +30,10 @@ import {
 } from "../src/index.js";
 import { isJsonObject } from "../src/json.js";
 import { ownerKeys, PULUMI_STATE_KEY } from "../src/owner-key-vault.js";
+import {
+	RUNNING_LOCAL_DEPLOYMENT,
+	writeRunningLocalDeployment,
+} from "./helpers/local-deployment-receipt.js";
 
 // `hobo drift` — REAL drift detection: the declared bindle manifest's desired
 // resources are compared against the state the IaC backend actually holds.
@@ -405,9 +409,29 @@ describe("createDriftCommand", () => {
 		});
 	});
 
+	it("reports a running local deployment as local, with nothing for IaC drift to compare", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd);
+			const result = await createComposedHoboCli().run(["drift", "--json"], {
+				cwd,
+			});
+			expect(JSON.parse(result.stdout)).toMatchObject({
+				ok: true,
+				status: "local",
+				code: "HOBO_OK",
+				data: {
+					command: "drift",
+					checked: 0,
+					mode: "local",
+					primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+				},
+			});
+		});
+	});
+
 	it("ignores ambient cloud credentials when choosing the drift backend", async () => {
 		vi.stubEnv("HOBO_PULUMI_LIVE", undefined);
-		vi.stubEnv("HOBO_CREDENTIALS", undefined);
+		vi.stubEnv("HOBO_MCP_HANDSHAKE", undefined);
 		vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
 		vi.stubEnv("VERCEL_TOKEN", undefined);
 		vi.stubEnv("CLOUDFLARE_API_TOKEN", "ambient-test-token");

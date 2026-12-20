@@ -3,7 +3,14 @@ import { PromotionRecordSchema, PromotionState } from "@hobo/cd-core";
 import { createHoboCli } from "@hobo/commands";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { expect, it } from "vitest";
-import { LocalDeploymentReceiptSchema } from "../src/_generated/composition_pb.js";
+import {
+	type LocalDeploymentReceipt,
+	LocalDeploymentReceiptSchema,
+} from "../src/_generated/composition_pb.js";
+import {
+	createDeploymentRecords,
+	type DeploymentRecordSources,
+} from "../src/deployment-records.js";
 import {
 	createLocalObservationProjections,
 	type LocalObservationHost,
@@ -25,23 +32,39 @@ const promotions = [
 	[PromotionState.PROMOTED, "not a time", "p-4"],
 ] as const;
 
-function host(overrides: Partial<LocalObservationHost> = {}) {
-	return createLocalObservationProjections({
+interface Sources {
+	readonly yard?: DeploymentRecordSources["yard"];
+	readonly deployment?: () => Promise<LocalDeploymentReceipt | undefined>;
+	readonly alive?: (pid: number) => boolean;
+	readonly promotions?: DeploymentRecordSources["promotions"];
+}
+
+function host(overrides: Sources = {}) {
+	return createLocalObservationProjections(hostDeps(overrides));
+}
+
+function hostDeps(overrides: Sources = {}): LocalObservationHost {
+	return {
 		projectDir,
+		deploymentId: "shop",
 		now: () => 1_800_000_000_000,
-		deployment: async () => receipt,
-		alive: (pid) => pid === 4242,
-		promotions: async () =>
-			promotions.map(([state, requestedAt, promotionId]) =>
-				create(PromotionRecordSchema, {
-					state,
-					requestedAt,
-					promotionId,
-					freightId: `f-${promotionId}`,
-				}),
-			),
-		...overrides,
-	});
+		records: createDeploymentRecords({
+			yard: overrides.yard ?? (async () => undefined),
+			local: overrides.deployment ?? (async () => receipt),
+			alive: overrides.alive ?? ((pid) => pid === 4242),
+			promotions:
+				overrides.promotions ??
+				(async () =>
+					promotions.map(([state, requestedAt, promotionId]) =>
+						create(PromotionRecordSchema, {
+							state,
+							requestedAt,
+							promotionId,
+							freightId: `f-${promotionId}`,
+						}),
+					)),
+		}),
+	};
 }
 
 function request(after = 0, limit = 25) {
@@ -93,6 +116,83 @@ it("orders releases by request time, pages them and keeps only failures as incid
 	]);
 });
 
+it("lists the running local lease among the deployments by its start time", async () => {
+	const started = create(LocalDeploymentReceiptSchema, {
+		...receipt,
+		startedAt: "2026-12-17T10:02:30Z",
+	});
+	const releases = await host({ deployment: async () => started })[
+		"monitoring-releases"
+	]?.(request());
+	expect(releases?.rows.map((row) => [row.seq, row.state])).toEqual([
+		[1, "healthy"],
+		[2, "failed"],
+		[3, "healthy"],
+		[4, "running"],
+	]);
+	expect(releases?.rows[2]).toMatchObject({
+		metric: "deployment",
+		observedAtMs: Date.parse("2026-12-17T10:02:30Z"),
+	});
+	const stopped = await host({
+		deployment: async () => started,
+		alive: () => false,
+	})["monitoring-releases"]?.(request());
+	expect(stopped?.rows[2]?.state).toBe("unhealthy");
+	const incidents = await host({ deployment: async () => started })[
+		"monitoring-incidents"
+	]?.(request());
+	expect(incidents?.rows).toHaveLength(1);
+});
+
+function yardHistory(
+	status: "deployed" | "rejected",
+	lifecycle: "provisioned" | "destroyed",
+): DeploymentRecordSources["yard"] {
+	return async (deploymentId) => ({
+		recordedAt: "2026-12-17T10:00:30Z",
+		view: {
+			deploymentId,
+			status,
+			decisions: [],
+			resources: { service: lifecycle },
+		},
+		topology: undefined,
+	});
+}
+
+it("lists a Yard deployment among the releases and a rejected one as an incident", async () => {
+	const none = {
+		promotions: async () => [],
+		deployment: async () => undefined,
+	};
+	const deployed = await host({
+		...none,
+		yard: yardHistory("deployed", "provisioned"),
+	})["monitoring-releases"]?.(request());
+	expect(deployed?.rows).toEqual([
+		expect.objectContaining({
+			seq: 1,
+			state: "healthy",
+			metric: "deployment",
+			observedAtMs: Date.parse("2026-12-17T10:00:30Z"),
+		}),
+	]);
+	const destroyed = await host({
+		...none,
+		yard: yardHistory("deployed", "destroyed"),
+	})["monitoring-releases"]?.(request());
+	expect(destroyed?.rows[0]?.state).toBe("resolved");
+	const rejected = host({
+		...none,
+		yard: yardHistory("rejected", "provisioned"),
+	});
+	expect((await rejected["monitoring-incidents"]?.(request()))?.rows).toEqual([
+		expect.objectContaining({ state: "failed", severity: "error" }),
+	]);
+	expect((await rejected["monitoring-health"]?.(request()))?.rows).toEqual([]);
+});
+
 it("refuses reads for another project and surfaces an unavailable journal", async () => {
 	const projections = host({
 		promotions: async () => {
@@ -109,16 +209,6 @@ it("refuses reads for another project and surfaces an unavailable journal", asyn
 		createLocalObservationProjections({ ...hostDeps(), projectDir: "shop" }),
 	).toThrow("absolute");
 });
-
-function hostDeps(): LocalObservationHost {
-	return {
-		projectDir,
-		now: Date.now,
-		deployment: async () => undefined,
-		alive: () => false,
-		promotions: async () => [],
-	};
-}
 
 it("serves only read-only monitoring tools to the monitor grant", async () => {
 	const server = createHoboMcpServer({

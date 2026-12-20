@@ -22,6 +22,7 @@ import {
 	type FeedResponse,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { FEED_ROUTES } from "@hobo/cd-core/feed";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type CdListenerAccess,
@@ -364,6 +365,8 @@ describe("CD listener", () => {
 			for (const [path, method] of [
 				["/v1/cd/enrollments", "POST"],
 				["/v1/cd/svid/refresh", "POST"],
+				[FEED_ROUTES.contentGrant, "POST"],
+				[FEED_ROUTES.contentRead, "POST"],
 				["/v1/cd/feed/../feed", "GET"],
 			] as const)
 				expect(
@@ -1013,6 +1016,16 @@ describe("composed CD server", () => {
 				).status,
 			).toBe(200);
 			expect((await call(server.port, "/v1/cd/feed")).status).toBe(401);
+			for (const path of [FEED_ROUTES.contentGrant, FEED_ROUTES.contentRead]) {
+				expect(await call(server.port, path, {}, "POST", "{}")).toEqual({
+					status: 404,
+					body: "",
+				});
+				expect((await call(server.port, path)).status).toBe(401);
+				expect(
+					(await call(server.port, `${path}?x=1`, {}, "POST")).status,
+				).toBe(401);
+			}
 			expect((await call(server.port, "/readyz")).status).toBe(200);
 		} finally {
 			await Promise.all([server.close(), server.close()]);
@@ -1222,6 +1235,27 @@ describe("composed CD server", () => {
 			expect(server.refusals).toEqual(["cd-host-refused"]);
 		} finally {
 			await server.close();
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses a blank or space-padded HOBO_TENANT instead of serving the local tenant", async () => {
+		const { serveProductionCd } = await import("../src/cd-production-host.js");
+		const home = mkdtempSync(join(tmpdir(), "hobo-cd-tenant-"));
+		try {
+			for (const tenant of ["   ", " acme "])
+				await expect(
+					serveProductionCd({
+						env: { HOBO_TENANT: tenant },
+						hoboHome: home,
+						cwd: home,
+						simulate: false,
+						host: "127.0.0.1",
+						port: 0,
+						log: () => {},
+					}),
+				).rejects.toThrow("HOBO_TENANT is invalid");
+		} finally {
 			rmSync(home, { recursive: true, force: true });
 		}
 	});

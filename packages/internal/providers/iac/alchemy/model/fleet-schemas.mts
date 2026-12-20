@@ -165,7 +165,8 @@ function verify(source: string, projection: string) {
 					return value;
 				}
 				if (expr.startsWith("state.") && expr !== "state._tag") {
-					const [, key, mark] = expr.split(".");
+					const [, key, mark, extra] = expr.split(".");
+					strictEqual(extra, undefined, expr);
 					ok(key);
 					const types = new Set(possible.map((i) => states[i]?.get(key)));
 					strictEqual(types.size, 1, expr);
@@ -237,10 +238,28 @@ const source = read(
 	),
 	view = read("../dist/domain/backend-routing/model.js");
 const checked = verify(source, view);
+const root = parse(source).statements.find(
+	(s) => ts.isClassDeclaration(s) && s.name?.text === "FleetAssignment",
+);
+ok(root && ts.isClassDeclaration(root));
+const insertion = root.members.pos;
+const override =
+	source.slice(0, insertion) +
+	"static get commands(){return []}" +
+	source.slice(insertion);
+throws(() => verify(override, view));
 for (const [from, to] of [
 	['Domain.Event("FleetSwitchCompleted"', 'Domain.Event("FleetSwitchSealed"'],
+	[
+		"requiredUtilization: state.marks.switchAt,",
+		"requiredUtilization: state.marks.switchAt.extra,",
+	],
 	["requiredUtilization: UnitFraction", "requiredUtilization: EpochMs"],
 	["active: state.active", "active: state.target"],
+	["export class FleetAssignment extends", "class FleetAssignment extends"],
+	["const FleetAssignmentState =", "let FleetAssignmentState ="],
+	["description: ", "description: compute() + "],
+	["description: ", "commands: [], description: "],
 	["nowMs: EpochMs", "nowMs: FleetId"],
 	["target: FleetMemberName", "target: EpochNumber"],
 	["events: [FleetSwitchAborted]", "events: [FleetSwitchCompleted]"],

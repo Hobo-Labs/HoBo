@@ -14,6 +14,7 @@ import {
 	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
+	SecretStoreConnectorError,
 	SUBMIT_SECRET_VALUE_TOOL,
 	secretCaptureSpec,
 	URL_ELICITATION_REQUIRED,
@@ -864,6 +865,57 @@ describe("the writer session", () => {
 		});
 	});
 
+	it("refuses the submission when a writer session authorized after the capture ended is not confirmed ended", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
+			async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			},
+		);
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const submitted = app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: writer.ticketId,
+				formToken: writer.formToken,
+				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
+			},
+			APPS,
+		);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		vi.spyOn(store.connector, "endWriterSession").mockRejectedValueOnce(
+			new SecretStoreConnectorError("forbidden"),
+		);
+		release?.();
+		const refused = result(await submitted);
+		expect(refused.isError).toBe(true);
+		expect(refused.structuredContent).toMatchObject({
+			code: "SECRET_STORE_WRITER_NOT_ENDED",
+		});
+		expect(app.events().at(-1)).toMatchObject({
+			type: "secret.CaptureRefused",
+			code: "forbidden",
+		});
+		expect(
+			result(await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS))
+				.structuredContent,
+		).toMatchObject({ writerSession: "ended" });
+	});
+
 	it("ends a writer session authorized after the capture was ended", async () => {
 		const { app, store } = setup({ writable: false });
 		let release: (() => void) | undefined;
@@ -1239,5 +1291,51 @@ describe("CapturedSecret redaction", () => {
 		answer?.({ action: "accept", content: { value: WRITER_SECRET } });
 		expect(result(await form).isError).toBe(true);
 		expect(authorize).not.toHaveBeenCalled();
+	});
+});
+
+describe("secret capture specs", () => {
+	const webhook = {
+		name: "HOBO_CI_WEBHOOK_SECRET",
+		target: "runtime",
+		label: "Webhook signing secret",
+		purpose: "The source signs every webhook delivery to the relay with it.",
+		minBytes: 32,
+		maxBytes: 1024,
+		charset: "printable-line",
+	} as const;
+
+	it("accepts the same spec listed twice", () => {
+		const store = memoryConnector();
+		const app = createSecretCaptureApp({
+			specs: [secretCaptureSpec(webhook), secretCaptureSpec(webhook)],
+			connector: store.connector,
+		});
+		apps.push(app);
+		const capture = app
+			.tools(APPS)
+			.find((tool) => tool.name === CAPTURE_SECRET_TOOL);
+		expect(JSON.stringify(capture)).toContain(
+			'"enum":["HOBO_CI_WEBHOOK_SECRET"]',
+		);
+	});
+
+	it("refuses two different specs that share a name", () => {
+		const store = memoryConnector();
+		expect(() =>
+			createSecretCaptureApp({
+				specs: [
+					secretCaptureSpec(webhook),
+					secretCaptureSpec({ ...webhook, maxBytes: 2048 }),
+				],
+				connector: store.connector,
+			}),
+		).toThrow(
+			expect.objectContaining({
+				code: "SECRET_CAPTURE_INVALID_INPUT",
+				message:
+					"two different secret capture specs share the name HOBO_CI_WEBHOOK_SECRET",
+			}),
+		);
 	});
 });

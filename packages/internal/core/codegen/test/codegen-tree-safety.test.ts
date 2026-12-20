@@ -13,8 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { runCodegen } from "../src/run-codegen.js";
 import { compareGeneratedTree, writeGeneratedTree } from "../src/tree.js";
@@ -88,6 +88,16 @@ describe("generated tree safety", () => {
 				writeGeneratedTree(
 					root,
 					[artifact("generated/a.ts"), artifact("generated/a.ts")],
+					["generated"],
+				),
+			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
+			await expect(
+				compareGeneratedTree(
+					root,
+					[
+						artifact("generated/a.ts", "one"),
+						artifact("generated/a.ts", "two"),
+					],
 					["generated"],
 				),
 			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
@@ -226,19 +236,9 @@ describe("generated tree safety", () => {
 					process.execPath,
 					[
 						"--import",
-						fileURLToPath(
-							new URL(
-								"../../../../../scripts/lib/ts-loader.mts",
-								import.meta.url,
-							),
-						),
+						repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 						"--import",
-						fileURLToPath(
-							new URL(
-								"../../../../../test/setup/install-sqlite-provider.ts",
-								import.meta.url,
-							),
-						),
+						repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 						"--input-type=module",
 						"-e",
 						`

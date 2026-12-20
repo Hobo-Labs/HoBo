@@ -1,9 +1,19 @@
+import "./budget-unique.mts";
+import "./continuity.mts";
+import "./fleet-inputs.mts";
+import "./billing-month.mts";
+import "./fleet-action.mts";
+import "./fleet-duration.mts";
+import "./fleet-forecast.mts";
+import "./fleet-order.mts";
+import "./meter-lookup.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { verifySimulation } from "@hobo/economics-routing/model/check-simulation";
 import ts from "typescript";
-import { bind, parse } from "../../calculator/model/bind.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -45,16 +55,16 @@ export function selectNetworkTarget(network, offers) {
         }),
     });
     const decision = route(priced);
-    if (decision.status !== "optimal")
+    if ($omit)
         return { decision, selected: undefined, contingencies: undefined };
     const contingencies = decision.plan.scenarios.map((e) => {
         const path = e.routes[0]?.path;
         return {
             event: e.event,
-            offer: path === undefined ? undefined : offers.get(path),
+            offer: $empty ? undefined : offers.get(path),
         };
     });
-    return { decision, selected: contingencies[0]?.offer, contingencies };
+    return { decision, selected: contingencies[$primary]?.offer, contingencies };
 }
 export function admitFleetTransition(network, decision) {
     const n = single(network);
@@ -89,7 +99,8 @@ export function admitFleetTransition(network, decision) {
 	holes,
 );
 bind(
-	parse(`export class BudgetRouterError extends Error {
+	parse(`import {collectUnique} from "@hobo/core/collect-unique";
+export class BudgetRouterError extends Error {
     _tag = "BudgetRouterError";
     reason;
     constructor(input) {
@@ -102,15 +113,16 @@ export function selectBudgetTarget(input) {
     requireMicros(input.budgetCeilingMicros, "budgetCeilingMicros");
     const minSavings = input.minSavingsToSwitchMicros ?? 0;
     requireMicros(minSavings, "minSavingsToSwitchMicros");
-    const prices = new Map(input.offers.map((offer) => [offer, netOfferMicros(offer)]));
-    const healthy = input.offers.filter((offer) => offer.healthy);
+    const offers = collectUnique(input.offers.map((offer) => ({
+        offer,
+        netCostMicros: netOfferMicros(offer),
+    })), (entry) => entry.offer.target, (first, second) => first.offer === second.offer);
+    if (offers.kind === "conflict")
+        throw new TypeError("budget offers must declare each target once", {
+            cause: offers.error,
+        });
+    const healthy = [...offers.entries.values()].filter((entry) => $live);
     const scored = healthy
-        .map((offer) => {
-        const netCostMicros = prices.get(offer);
-        if (netCostMicros === undefined)
-            throw new RangeError("unpriced offer");
-        return { offer, netCostMicros };
-    })
         .filter((entry) => $eligible)
         .sort((left, right) => {
         if (left.netCostMicros !== right.netCostMicros) {
@@ -119,8 +131,8 @@ export function selectBudgetTarget(input) {
         return ($tie);
     });
     const best = scored[0];
-    if (best === undefined) {
-        if (healthy.length === 0) {
+    if ($noOffers) {
+        if ($noneLive) {
             throw new BudgetRouterError({
                 reason: "no-healthy-offers",
                 message: "No hosting offer is healthy",
@@ -132,7 +144,7 @@ export function selectBudgetTarget(input) {
         });
     }
     const incumbent = input.incumbent !== undefined
-        ? scored.find((entry) => entry.offer.target === input.incumbent)
+        ? scored.find((entry) => $matches)
         : undefined;
     if (incumbent !== undefined &&
         incumbent.offer.target !== best.offer.target &&
@@ -144,7 +156,7 @@ export function selectBudgetTarget(input) {
             reason: "incumbent-held-hysteresis",
         };
     }
-    const fallback = scored[1];
+    const fallback = scored.find((entry) => $fallback);
     return {
         selected: best.offer,
         fallback: fallback?.offer,
@@ -155,7 +167,7 @@ export function selectBudgetTarget(input) {
     };
 }
 function requireMicros(value, field) {
-    if (!Number.isSafeInteger(value) || value < 0)
+    if ($invalidMicros)
         throw new TypeError(\`\${field} must be a non-negative safe integer in micros\`);
 }
 export function netOfferMicros(offer) {
@@ -257,6 +269,59 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const invalid = holes.get("$invalidMicros");
+ok(invalid && ts.isBinaryExpression(invalid));
+holes.delete("$invalidMicros");
+function moneyTerm(node: ts.Node): string {
+	if (ts.isPrefixUnaryExpression(node)) {
+		strictEqual(node.operator, ts.SyntaxKind.ExclamationToken);
+		return `(not ${moneyTerm(node.operand)})`;
+	}
+	if (ts.isCallExpression(node)) {
+		strictEqual(node.getText(), "Number.isSafeInteger(value)");
+		return "safe";
+	}
+	ok(ts.isBinaryExpression(node));
+	if (node.operatorToken.kind === ts.SyntaxKind.LessThanToken) {
+		strictEqual(node.left.getText(), "value");
+		strictEqual(node.right.getText(), "0");
+		return "negative";
+	}
+	const op = node.operatorToken.getText();
+	ok(op === "||" || op === "&&");
+	return `(${op === "||" ? "or" : "and"} ${moneyTerm(node.left)} ${moneyTerm(node.right)})`;
+}
+const moneyProof = read("MoneyAdmission.smt2").replace(
+	"@reject",
+	moneyTerm(invalid),
+);
+const fallback = holes.get("$fallback");
+ok(fallback);
+holes.delete("$fallback");
+names.set("entry.offer.target", "(select targets cursor)");
+names.set("best.offer.target", "head");
+const primary = holes.get("$primary");
+ok(primary && ts.isNumericLiteral(primary));
+holes.delete("$primary");
+const omit = holes.get("$omit"),
+	empty = holes.get("$empty");
+ok(omit && empty);
+holes.delete("$omit");
+holes.delete("$empty");
+names.set('decision.status !== "optimal"', "(not optimal)");
+names.set("path === undefined", "(= routeCount 0)");
+const scanGuards = new Map<string, ts.Node>();
+for (const key of ["live", "matches", "noOffers", "noneLive"]) {
+	const node = holes.get(`$${key}`);
+	ok(node);
+	scanGuards.set(key, node);
+	holes.delete(`$${key}`);
+}
+names.set("entry.offer.healthy", "(select health cursor)");
+names.set("input.incumbent", "incumbent");
+names.set("best === undefined", "(= next missing)");
+names.set("healthy.length === 0", "(not anyLive)");
+ops.set("===", "=");
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
 	const term =
@@ -275,12 +340,30 @@ const proof = read("Admission.smt2").replace(
 	definitions.map((d) => d.actual).join("\n"),
 );
 export const admissionContext = proof.split("(define-fun preferred")[0];
-ok(admissionContext?.includes("(define-fun admission"));
+ok(admissionContext);
+ok(admissionContext.includes("(define-fun admission"));
 const run = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
 		input,
 		encoding: "utf8",
 	}).trim();
+strictEqual(run(moneyProof), "unsat\nsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(or (not safe) negative)", "(not safe)"],
+	["(or (not safe) negative)", "negative"],
+	["(or (not safe) negative)", "(and (not safe) negative)"],
+	["(fp.lt x zero)", "(fp.leq x zero)"],
+	["(fp.leq (fp.abs x) limit)", "(fp.lt (fp.abs x) limit)"],
+	["(and integral ", "(and true "],
+	["(bvule power (_ bv1075 11))", "(bvule power (_ bv1076 11))"],
+	["(bvshl fraction places)", "fraction"],
+] as const) {
+	ok(moneyProof.includes(from));
+	strictEqual(run(moneyProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Compiled micro amount admission matches nonnegative 53-bit integers across all binary64 encodings",
+);
 strictEqual(run(proof), "sat\nunsat");
 for (const { actual, bad } of definitions)
 	strictEqual(run(proof.replace(actual, bad)), "sat\nsat", actual);
@@ -297,6 +380,58 @@ for (const [from, to] of [
 	["(=> hit (not priorFound))", "true"],
 ] as const)
 	strictEqual(run(scan.replace(from, to)).split("\n")[1], "sat", from);
+const contextEnd = scan.indexOf("(assert (and (= matching");
+ok(contextEnd > 0);
+const admissionStart = admissionContext.indexOf("(define-fun admission");
+ok(admissionStart > 0);
+const allows = admissionContext
+	.slice(admissionStart)
+	.replace("admission ()", "allows ((matched Bool))")
+	.replace("impl_candidate", "matched");
+const indexed = read("FleetWitness.smt2");
+const induction = indexed.indexOf("(define-fun selected");
+ok(induction > 0);
+export const fleetProjection = [
+	"(declare-const chosenTarget Int)",
+	indexed.slice(0, induction),
+	read("FleetProjection.smt2"),
+].join("\n");
+const projection = [
+	admissionContext.replace("QF_LIA", "QF_UFLIA"),
+	fleetProjection,
+].join("\n");
+strictEqual(run(projection), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[
+		"(and witnessed (= (targetAt fleetPick) chosenTarget))",
+		"(= (targetAt fleetPick) chosenTarget)",
+	],
+	["(eligibleAt fleetPick)", "(eligibleAt fleetProbe)"],
+	["(measuredAt fleetPick)", "(measuredAt fleetProbe)"],
+	["(lagAt fleetPick)", "(lagAt (+ fleetPick 1))"],
+	["(earliest fleetSize witnessed fleetPick fleetProbe)", "true"],
+] as const)
+	strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
+const witness = [
+	scan.slice(0, contextEnd).replace("QF_LIA", "QF_UFLIA"),
+	allows,
+	indexed,
+].join("\n");
+strictEqual(run(witness), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite priorMatch priorIndex index)", "index"],
+	["(or priorMatch impl_candidate)", "priorMatch"],
+	["(or priorMatch impl_candidate)", "impl_candidate"],
+	["(= eligible (eligibleAt index))", "true"],
+	["(= matching (= (targetAt index) chosenTarget))", "true"],
+	["(= measuredLag (lagAt index))", "true"],
+	["(= measuredLagPresent (measuredAt index))", "true"],
+	["(allows candidateAfter)", "(allows impl_candidate)"],
+] as const)
+	strictEqual(run(witness.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Fleet admission retains the first eligible target and its own failover evidence",
+);
 const budget = read("BudgetOrder.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
@@ -314,3 +449,130 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
+const uniqueTargets = read("BudgetUnique.smt2");
+strictEqual(
+	run(uniqueTargets),
+	"sat\nunsat" + "\nsat".repeat(4) + "\nunsat" + "\nsat".repeat(3),
+);
+for (const [from, to] of [
+	["(store rows count target)", "(store rows (+ count 1) target)"],
+	["(store rows count target)", "(store rows count probe)"],
+	["(ite fresh (store rows count target) rows)", "(store rows 0 target)"],
+] as const) {
+	ok(uniqueTargets.includes(from));
+	strictEqual(run(uniqueTargets.replace(from, to)).split("\n")[6], "sat", from);
+}
+for (const [from, to] of [
+	["(not (= old offer))", "true"],
+	[
+		"(ite fresh (store first target offer) first)",
+		"(store first target offer)",
+	],
+	["(store rankAt target count)", "(store rankAt target 0)"],
+	["(+ count (ite fresh 1 0))", "(+ count 1)"],
+] as const)
+	strictEqual(run(uniqueTargets.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Target conflicts stop before ranking and repeated handles retain the first offer and rank",
+);
+const scanBudget =
+	budget.split("(declare-const a Int)")[0]?.replace("QF_LIA", "QF_AUFLIA") +
+	"\n(declare-const limit Int)\n" +
+	read("BudgetScan.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const node = scanGuards.get(key);
+		ok(node, key);
+		return emit(node);
+	});
+strictEqual(run(scanBudget), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite live witness cursor)", "cursor"],
+	["(< score 0)", "(<= score 0)"],
+	["(< score 0)", "(> score 0)"],
+	["(and present (= (select targets cursor) incumbent))", "true"],
+	["(and (select health cursor) (affordable", "(and true (affordable"],
+	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
+	["(or live (select health cursor))", "(select health cursor)"],
+	["(= next missing)", "(= next 0)"],
+	["(not anyLive)", "anyLive"],
+	["(- rightCredit leftCredit)", "(- leftCredit rightCredit)"],
+] as const) {
+	ok(scanBudget.includes(from), from);
+	strictEqual(run(scanBudget.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Stable budget scoring finds the first optimum and matching incumbent across arbitrary prefixes and distinguishes both empty outcomes",
+);
+const backup = read("BudgetFallback.smt2").replace("@fallback", emit(fallback));
+strictEqual(run(backup), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(distinct (select targets cursor) head)", "(= cursor 1)"],
+	["(distinct (select targets cursor) head)", "false"],
+	["(and (= found missing) hit)", "hit"],
+	["(ite held 0 after)", "after"],
+	["(different incumbentRank 0)", "true"],
+	["(ite held incumbentRank 0)", "0"],
+] as const) {
+	ok(backup.includes(from), from);
+	strictEqual(run(backup.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Budget fallback is the first affordable healthy alternative to the selected target in stable score order",
+);
+const { baselineProjection } = verifySimulation();
+const rows = baselineProjection.split("(check-sat)")[0];
+const price = budget.match(/^\(define-fun net .*$/m)?.[0];
+const health = holes.get("$healthy");
+ok(rows && price && health);
+ok(rows.includes("(not invalid)"));
+const adapter =
+	rows
+		.replace(
+			"(ite (< pick position) 1 0)",
+			"(ite (and (= served 1) (< pick position)) 1 0)",
+		)
+		.replace("(not invalid)", "(=> baseline (not invalid))")
+		.replace(
+			"(declare-const required Bool)",
+			"(declare-const baseline Bool)(declare-const required Bool)",
+		) +
+	price +
+	"\n" +
+	read("OfferProjection.smt2")
+		.replace("@index", primary.text)
+		.replace("@healthy", emit(health))
+		.replace("@omit", emit(omit))
+		.replace("@empty", emit(empty));
+strictEqual(
+	run(adapter),
+	("unsat" + "\nsat".repeat(4) + "\n").repeat(2).trim(),
+);
+for (const [from, to] of [
+	["(store prices pathKey", "(store prices watched"],
+	["(quote pathKey)", "(quote picked)"],
+	["(select ids position)", "(select ids 0)"],
+	["(and resource provider)", "resource"],
+	["(not (not optimal))", "true"],
+	["(= routeCount 0)", "false"],
+	["(select offers plannedPath)", "(select offers priorPath)"],
+	["(=> baseline (not invalid))", "true"],
+] as const) {
+	ok(adapter.includes(from), from);
+	strictEqual(run(adapter.replace(from, to)).split("\n")[0], "sat", from);
+}
+
+for (const [from, to] of [
+	["(select report 0)", "(select report current)"],
+	["(store reported current", "(store reported 0"],
+	["(row (select events current) result)", "(row (select events 0) result)"],
+	[
+		"(row (select events current) result)",
+		"(row (select events current) offered)",
+	],
+	["(ite publish (store reported", "(ite true (store reported"],
+] as const) {
+	ok(adapter.includes(from), from);
+	strictEqual(run(adapter.replace(from, to)).split("\n")[5], "sat", from);
+}
+console.log(
+	"Network offer pricing and projection preserve the selected handle across required and optional events",
+);

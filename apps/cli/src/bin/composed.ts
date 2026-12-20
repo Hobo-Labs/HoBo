@@ -1,6 +1,6 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { join, resolve } from "node:path";
-import { applyEgressToProcess } from "@hobo/ci";
+import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
 import { createCommandShell } from "@hobo/commands/shell";
@@ -9,7 +9,6 @@ import {
 	HoboHomeUnavailable,
 	prepareHoboHome,
 } from "@hobo/core/hobo-home";
-import { openBrowser } from "../ci-github-connect.js";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { runsAVerb, workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
@@ -31,9 +30,9 @@ const relaySessions = createRelayOwnerSessions({
 
 async function presentRelayConfirmation(confirmation: RelayConfirmation) {
 	process.stderr.write(
-		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode}\n`,
+		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode} within ${confirmation.expiresInSeconds} seconds. The pending command will resume automatically.\n`,
 	);
-	if (process.stderr.isTTY) openBrowser(confirmation.verificationUri);
+	if (process.stderr.isTTY) openInBrowser(confirmation.verificationUri);
 }
 
 function relayOwnerSessionFor() {
@@ -90,18 +89,29 @@ async function runNamingHome(
 		fetch,
 	});
 	if (admission === "denied") {
+		const state = relaySessions.state();
+		const failure = state.status === "failed" ? state.error : undefined;
 		const message =
-			"A verified HoBo session is required. Retry interactively or configure workload sign-in for CI.";
+			failure?.message ??
+			"A verified HoBo session is required. Sign in with hobo login for the configured issuer, retry interactively, or configure workload sign-in for CI.";
 		if (parsed?.flags.json || (!parsed && args.includes("--json")))
 			process.stdout.write(
 				`${JSON.stringify({
 					ok: false,
 					status: "error",
 					code: "HOBO_SESSION_REQUIRED",
+					...(failure && {
+						reason: failure.code,
+						remediation: failure.remediation,
+					}),
 					message,
 				})}\n`,
 			);
-		else process.stderr.write(`hobo: ${message} (HOBO_SESSION_REQUIRED)\n`);
+		else
+			process.stderr.write(
+				`hobo: ${message} (${failure?.code ?? "HOBO_SESSION_REQUIRED"})\n` +
+					(failure?.remediation.map((step) => `${step}\n`).join("") ?? ""),
+			);
 		return 1;
 	}
 	const relayOwnerSession =

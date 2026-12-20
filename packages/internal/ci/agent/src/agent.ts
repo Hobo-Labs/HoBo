@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import {
 	AgentEventSchema,
 	type PairVerdict,
@@ -74,14 +76,27 @@ type TickProgress = {
 
 const sha256 = (value: readonly (string | number)[]) =>
 	createHash("sha256").update(JSON.stringify(value)).digest("hex");
+type ResolvedFileDigest = Readonly<{ path: string; contentSha256: string }>;
+function filesByPath(files: readonly ResolvedFileDigest[]) {
+	const collected = collectUnique(
+		files,
+		(file) => file.path,
+		() => false,
+	);
+	if (collected.kind === "conflict") throw collected.error;
+	return collected.entries;
+}
 function sameFiles(
-	a: readonly Readonly<{ path: string; contentSha256: string }>[],
-	b: readonly Readonly<{ path: string; contentSha256: string }>[],
+	a: readonly ResolvedFileDigest[],
+	b: readonly ResolvedFileDigest[],
 ): boolean {
-	const content = new Map(b.map((file) => [file.path, file.contentSha256]));
+	const ours = filesByPath(a);
+	const theirs = filesByPath(b);
 	return (
-		a.length === b.length &&
-		a.every((file) => content.get(file.path) === file.contentSha256)
+		ours.size === theirs.size &&
+		[...ours].every(
+			([path, file]) => theirs.get(path)?.contentSha256 === file.contentSha256,
+		)
 	);
 }
 const quoted = (path: string) => `\`${path.replace(/[`\r\n]/g, "'")}\``;
@@ -213,7 +228,10 @@ export function createCiAgent(options: {
 		});
 		if (result.outcome !== "resolved" && result.reason === "daily-budget") {
 			const last = await journal.latest(repository, "ci.agent.BudgetExhausted");
-			if (!last || last.at < day)
+			if (
+				!last ||
+				compareInstants(parseInstant(last.at), parseInstant(day)) < 0
+			)
 				await record(repository, "ci.agent.BudgetExhausted", {});
 			return undefined;
 		}
@@ -429,7 +447,10 @@ export function createCiAgent(options: {
 				mode = "suggest";
 				report.applyWithheld = true;
 				const last = await journal.latest(repository, "ci.agent.ApplyWithheld");
-				if (!last || last.at < startOfDay())
+				if (
+					!last ||
+					compareInstants(parseInstant(last.at), parseInstant(startOfDay())) < 0
+				)
 					await record(repository, "ci.agent.ApplyWithheld", {});
 			}
 

@@ -1,12 +1,12 @@
+import { bindle } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { describeAwsPrimitiveSupport } from "../src/aws.js";
 import {
 	awsRolloutStrategyMappers,

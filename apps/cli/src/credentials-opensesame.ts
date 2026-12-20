@@ -1,7 +1,4 @@
 /**
- * `HOBO_CREDENTIALS=opensesame` (ADR-0170): the composed `hobo` takes its
- * provider credentials from OpenSesame, not from its own environment.
- *
  * The parent `hobo` composes nothing. It reads `hobo.credentials.json`
  * (references only: an OpenSesame connection and the scope a surrogate may
  * reach; never a token), relaunches itself once as
@@ -24,7 +21,10 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CANONICAL_VERBS, parseArgv } from "@hobo/commands/argv";
 import { isAmbientCredentialKey } from "@hobo/control-plane/ambient-credential";
-import { OPENSESAME_CREDENTIALS } from "@hobo/mcp/handshake";
+import {
+	HOBO_MCP_HANDSHAKE,
+	OPENSESAME_CREDENTIALS,
+} from "@hobo/mcp/handshake";
 import {
 	CHILD_MARKER,
 	exitCodeOf,
@@ -45,19 +45,7 @@ export { OPENSESAME_CREDENTIALS };
 // public-contract: the bindings file, read from the directory hobo works in, its --cwd or else the working directory (references only).
 export const CREDENTIAL_BINDINGS_FILE = "hobo.credentials.json";
 
-/**
- * The names, beyond the adapter's allowlist, passed to OpenSesame as they are:
- * the store passphrase (OpenSesame strips it from the command), where the store
- * is, and HOBO_CREDENTIALS itself, which the allowlist keeps back because its
- * name looks like a credential's. The relaunched hobo does not need it to refuse
- * a placeholder (the run's HOBO_OPENSESAME_CHILD=1 alone turns the guard on); it
- * is passed so the command runs in the mode its parent was started in, for
- * whatever reads HOBO_CREDENTIALS there. Fixed here, in operator code, never read
- * from the environment or a repository file: a list a checkout controls could
- * pass on what the allowlist keeps back.
- */
 export const OPENSESAME_PASS_ENV = [
-	"HOBO_CREDENTIALS",
 	"OPENSESAME_STORE_PASSWORD",
 	"OPENSESAME_STORE_DIR",
 ] as const;
@@ -87,7 +75,8 @@ export class OpenSesameCredentialsError extends Error {
 /** Whether this process should relaunch itself under OpenSesame: asked to, and not already its child. */
 export function wantsOpenSesameRelaunch(env: NodeJS.ProcessEnv): boolean {
 	return (
-		env.HOBO_CREDENTIALS === OPENSESAME_CREDENTIALS && env[CHILD_MARKER] !== "1"
+		env[HOBO_MCP_HANDSHAKE] === OPENSESAME_CREDENTIALS &&
+		env[CHILD_MARKER] !== "1"
 	);
 }
 
@@ -95,13 +84,6 @@ const VERBS: ReadonlySet<string> = new Set(
 	CANONICAL_VERBS.map((verb) => verb.name),
 );
 
-/**
- * Whether `args` run a verb, decided by the CLI's own parser and verb list. The
- * CLI answers help (`--help` or `-h`, with or without a verb, and no verb at
- * all), an unknown verb and a usage error (`hobo status`, `hobo --version`)
- * without running one, so none of them needs a credential, and under
- * HOBO_CREDENTIALS=opensesame they are answered without starting OpenSesame.
- */
 export function runsAVerb(args: readonly string[]): boolean {
 	let request: ReturnType<typeof parseArgv>;
 	try {
@@ -124,17 +106,10 @@ const refusingAdapter: PulumiAutomationAdapter = Object.freeze({
 function refuseUnrelaunched(): never {
 	throw new OpenSesameCredentialsError(
 		"OPENSESAME_NOT_RELAUNCHED",
-		`HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS}, but this invocation runs no verb, so it was not run under OpenSesame and holds no credential: nothing was deployed`,
+		`${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS}, but this invocation runs no verb, so it was not run under OpenSesame and holds no credential: nothing was deployed`,
 	);
 }
 
-/**
- * What an invocation that runs no verb is composed with under
- * HOBO_CREDENTIALS=opensesame: no environment to take a credential from, and an
- * IaC adapter that refuses every call, so that a verb run on it all the same
- * (were `runsAVerb` ever to disagree with the CLI) fails rather than deploys
- * without OpenSesame.
- */
 export function withoutCredentials(): DefaultYardRuntimeOptions {
 	return { env: {}, iacAdapter: refusingAdapter };
 }
@@ -146,7 +121,8 @@ export function withoutCredentials(): DefaultYardRuntimeOptions {
  */
 export function usesOpenSesameCredentials(env: NodeJS.ProcessEnv): boolean {
 	return (
-		env.HOBO_CREDENTIALS === OPENSESAME_CREDENTIALS || env[CHILD_MARKER] === "1"
+		env[HOBO_MCP_HANDSHAKE] === OPENSESAME_CREDENTIALS ||
+		env[CHILD_MARKER] === "1"
 	);
 }
 
@@ -155,23 +131,18 @@ export function requireOpenSesameSurrogate(env: NodeJS.ProcessEnv): void {
 	if (token === undefined || !surrogateRe.test(token)) {
 		throw new OpenSesameCredentialsError(
 			"OPENSESAME_PLACEHOLDERS_ONLY",
-			`credentials come from OpenSesame (HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but VERCEL_TOKEN holds ${token === undefined || token === "" ? "nothing" : "a placeholder or a plain token"}, not an OpenSesame surrogate: nothing was deployed. Run hobo under OpenSesame (it relaunches itself when HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS}) with the surrogate-proxy plugin installed and on, and the token sealed with \`opensesame pass insert\``,
+			`credentials come from OpenSesame (${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but VERCEL_TOKEN holds ${token === undefined || token === "" ? "nothing" : "a placeholder or a plain token"}, not an OpenSesame surrogate: nothing was deployed. Run hobo under OpenSesame (it relaunches itself when ${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS}) with the surrogate-proxy plugin installed and on, and the token sealed with \`opensesame pass insert\``,
 		);
 	}
 	const beside = Object.keys(env).filter((name) => {
-		if (
-			name === "VERCEL_TOKEN" ||
-			name === "HOBO_CREDENTIALS" ||
-			!isAmbientCredentialKey(name)
-		)
-			return false;
+		if (name === "VERCEL_TOKEN" || !isAmbientCredentialKey(name)) return false;
 		const value = env[name];
 		return value !== undefined && value !== "" && !surrogateRe.test(value);
 	});
 	if (beside.length > 0) {
 		throw new OpenSesameCredentialsError(
 			"OPENSESAME_CREDENTIALS_BESIDE_SURROGATE",
-			`credentials come from OpenSesame (HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but this process also holds ${beside.join(", ")}: a credential beside the surrogate would be used outside OpenSesame, so nothing was deployed. Unset ${beside.length === 1 ? "it" : "them"} where hobo is started, or leave HOBO_CREDENTIALS unset to deploy with ${beside.length === 1 ? "it" : "them"}`,
+			`credentials come from OpenSesame (${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but this process also holds ${beside.join(", ")}: a credential beside the surrogate would be used outside OpenSesame, so nothing was deployed. Unset ${beside.length === 1 ? "it" : "them"} where hobo is started, or leave ${HOBO_MCP_HANDSHAKE} unset to deploy with ${beside.length === 1 ? "it" : "them"}`,
 		);
 	}
 }
@@ -189,7 +160,7 @@ export function refuseUnbrokeredLane(env: NodeJS.ProcessEnv): void {
 	if (!usesOpenSesameCredentials(env)) return;
 	throw new OpenSesameCredentialsError(
 		"OPENSESAME_LANE_NOT_BROKERED",
-		`credentials come from OpenSesame (HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but HOBO_PULUMI_LIVE selects the live Pulumi lane, which OpenSesame does not broker: it would deploy with whatever credentials Pulumi finds outside OpenSesame, so nothing was deployed. Unset HOBO_PULUMI_LIVE, or leave HOBO_CREDENTIALS unset to use the live lane`,
+		`credentials come from OpenSesame (${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS}, or a proxied run's command), but HOBO_PULUMI_LIVE selects the live Pulumi lane, which OpenSesame does not broker: it would deploy with whatever credentials Pulumi finds outside OpenSesame, so nothing was deployed. Unset HOBO_PULUMI_LIVE, or leave ${HOBO_MCP_HANDSHAKE} unset to use the live lane`,
 	);
 }
 
@@ -288,7 +259,7 @@ function readBindings(cwd: string): RunInput["bindings"] {
 	} catch (cause) {
 		throw new OpenSesameCredentialsError(
 			"OPENSESAME_BINDINGS_UNREADABLE",
-			`HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS} needs ${path}: the connections and scopes to run under (references only, never a token) (${cause instanceof Error && "code" in cause ? String(cause.code) : "unreadable"})`,
+			`${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS} needs ${path}: the connections and scopes to run under (references only, never a token) (${cause instanceof Error && "code" in cause ? String(cause.code) : "unreadable"})`,
 		);
 	}
 	return parseCredentialBindings(parseJsonValue(text));
@@ -352,7 +323,7 @@ export async function relaunchMcpUnderOpenSesame(
 	const passphrase = input.env.OPENSESAME_STORE_PASSWORD;
 	if (passphrase === undefined || passphrase === "") {
 		(input.stderr ?? process.stderr).write(
-			`hobo: OPENSESAME_STORE_PASSWORD_REQUIRED: hobo-mcp under HOBO_CREDENTIALS=${OPENSESAME_CREDENTIALS} needs OPENSESAME_STORE_PASSWORD in its environment, because its stdin carries the MCP stream and OpenSesame would read the store passphrase from it; nothing was started. Set it in the MCP server's environment, or leave HOBO_CREDENTIALS unset\n`,
+			`hobo: OPENSESAME_STORE_PASSWORD_REQUIRED: hobo-mcp under ${HOBO_MCP_HANDSHAKE}=${OPENSESAME_CREDENTIALS} needs OPENSESAME_STORE_PASSWORD in its environment, because its stdin carries the MCP stream and OpenSesame would read the store passphrase from it; nothing was started. Set it in the MCP server's environment, or leave ${HOBO_MCP_HANDSHAKE} unset\n`,
 		);
 		return 1;
 	}

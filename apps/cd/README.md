@@ -220,6 +220,14 @@ the fleet; independent failure domains are not proven. A reported policy
 shortfall does not prevent the fleet from serving, and the absence of a
 shortfall does not establish current replication or backup health.
 
+## Resource names
+
+`src/resources.ts` holds the Bindle's resource names (`CD_RESOURCES`) and the
+tick's schedule (`CD_TICK_SCHEDULE`). The Bindle declaration is loaded by the
+Bindle loader and not compiled, so these names live in a compiled module and
+are exported from `@hobo/cd`. Other packages, such as the Vercel CD provider
+that checks its cron against the tick, import them by package name.
+
 ## Architecture rules (AGENTS.md)
 
 - **PACT**: `contracts/pacts/vercel-integration.pact.json` (exchange,
@@ -240,7 +248,9 @@ shortfall does not establish current replication or backup health.
 
 Tested end to end through the real connect page with a scripted browser and a
 pact-driven Vercel fake; the in-memory `SecretsPort` stands in for the store.
-Not yet run against live Vercel. `hobo cd plan` places CD on its own Yards,
+Not yet run against live Vercel. The Vitest config loads the repository's
+SQLite provider setup through `repoPath` from
+[`@hobo/repo-root`](../../tools/repo-root). `hobo cd plan` places CD on its own Yards,
 whatever this machine has registered:
 
 - `cd-api` and `cd-tick` go on CD's Vercel Yard (`packages/internal/providers/cd/vercel`).
@@ -258,3 +268,9 @@ bundles them as `deploy/secret-store.binding.json`, removed once the build is
 staged. They are never Vercel variables and are never committed. Without the
 owner's store session `hobo cd up` stops with
 `HOBO_CD_UP_STORE_SESSION_REQUIRED`.
+
+## Shared test fixtures
+
+The device-flow spec takes the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account`, a declared dependency, never
+through a relative path into another package.

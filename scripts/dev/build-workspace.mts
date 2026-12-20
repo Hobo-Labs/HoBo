@@ -9,6 +9,7 @@ import {
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	REPO_ROOT,
 	readWorkspaceInventory,
@@ -102,6 +103,16 @@ export type WorkspacePackage = Readonly<{
 	steps: BuildSteps;
 }>;
 
+export function packagesByName(
+	packages: readonly WorkspacePackage[],
+): Map<string, WorkspacePackage> {
+	return uniqueEntries(
+		packages,
+		(pkg) => pkg.name,
+		(first, second) => first.dir === second.dir,
+	);
+}
+
 export function turboBuildEdges(turboJson: string): Map<string, string[]> {
 	const tasks = (
 		JSON.parse(turboJson) as {
@@ -155,7 +166,7 @@ export function selectBuild(
 	requested: readonly string[],
 	includePackagesWithoutBuild = false,
 ): WorkspacePackage[] {
-	const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
+	const byName = packagesByName(packages);
 	const seeds =
 		requested.length === 0
 			? packages.filter((pkg) =>
@@ -308,7 +319,10 @@ export function planBuild(
 	resolveFn: (path: string) => ResolvedConfig = resolveConfig,
 ): BuildPlan {
 	const projects = new Map(
-		packages.map((pkg) => [pkg.name, projectsFor(root, pkg, resolveFn)]),
+		[...packagesByName(packages).values()].map((pkg) => [
+			pkg.name,
+			projectsFor(root, pkg, resolveFn),
+		]),
 	);
 	const emitting = (name: string): Project[] =>
 		(projects.get(name) ?? []).filter((project) => !project.resolved.noEmit);
@@ -416,7 +430,7 @@ export function dependencyClosure(
 	name: string,
 	workspace: readonly WorkspacePackage[] = plan.packages,
 ): Project[] {
-	const byName = new Map(workspace.map((pkg) => [pkg.name, pkg]));
+	const byName = packagesByName(workspace);
 	const seen = new Set<string>();
 	const walk = (current: string): void => {
 		for (const dep of byName.get(current)?.dependencies ?? []) {
@@ -441,7 +455,7 @@ export function pipelinePlan(
 	plan: BuildPlan,
 	workspace: readonly WorkspacePackage[],
 ): Pipeline {
-	const byName = new Map(workspace.map((pkg) => [pkg.name, pkg]));
+	const byName = packagesByName(workspace);
 	const closureNames = (name: string): Set<string> => {
 		const seen = new Set<string>();
 		const walk = (current: string): void => {
@@ -583,6 +597,7 @@ export function parseArgs(argv: readonly string[]): BuildArguments {
 	let builders: number | undefined;
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
+		if (arg === "--") continue;
 		if (arg === "--clean") clean = true;
 		else if (arg === "--no-check") noCheck = true;
 		else if (arg === "--verify-generated") verifyGenerated = true;

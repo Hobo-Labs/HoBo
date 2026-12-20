@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type {
 	RecipeCompilation,
 	RecipeCompilationAccepted,
@@ -67,7 +68,7 @@ export function compareRankedRecipes(a: RankedRecipe, b: RankedRecipe): number {
 		b.compilation.portability.exportMissingPlacements.length;
 	if (exportGap !== 0) return exportGap;
 
-	return a.recipe.id.localeCompare(b.recipe.id);
+	return compareCodeUnits(a.recipe.id, b.recipe.id);
 }
 
 export function chooseRecipe(input: ChooseRecipeInput): RecipeChoice {
@@ -76,7 +77,7 @@ export function chooseRecipe(input: ChooseRecipeInput): RecipeChoice {
 	const ranked: RankedRecipe[] = [];
 
 	for (const recipe of [...candidates].sort((a, b) =>
-		a.id.localeCompare(b.id),
+		compareCodeUnits(a.id, b.id),
 	)) {
 		const compilation = compileRecipe({ ...shared, recipe });
 		outcomes.push({ recipeId: recipe.id, compilation });

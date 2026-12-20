@@ -16,6 +16,42 @@ export function digestPoolSources(paths: readonly string[]) {
 	}
 	return `sha256:${hash.digest("hex")}`;
 }
+export function trackPoolSources(paths: readonly string[]) {
+	const read = (path: string) => {
+		try {
+			return digestPoolSources([path]);
+		} catch (error) {
+			return `unreadable: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	};
+	const recorded = paths.map((path) => [path, read(path)] as const);
+	const digest = digestPoolSources(paths);
+	const changed = () =>
+		recorded
+			.filter(([path, before]) => read(path) !== before)
+			.map(([path]) => path);
+	const unchanged = () => {
+		try {
+			return digestPoolSources(paths) === digest;
+		} catch {
+			return false;
+		}
+	};
+	return {
+		digest,
+		changed,
+		unchanged,
+		verifyClaim: (checks: Readonly<Record<string, boolean>>) => {
+			const unverified = Object.entries(checks)
+				.filter(([, holds]) => !holds)
+				.map(([check]) => check);
+			if (!unchanged()) unverified.push(`sources ${JSON.stringify(changed())}`);
+			if (unverified.length > 0)
+				console.error(`rivet-source-unverified: ${unverified.join(", ")}`);
+			return unverified.length === 0;
+		},
+	};
+}
 export function capturePoolHost() {
 	let main: string | undefined;
 	return {

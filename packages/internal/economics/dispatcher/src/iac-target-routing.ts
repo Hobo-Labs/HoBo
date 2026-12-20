@@ -1,3 +1,5 @@
+import { collectUnique } from "@hobo/core/collect-unique";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	areBoundedPricingInputs,
 	compareDecimal,
@@ -22,7 +24,6 @@ import {
 	ownDataFields,
 	uninspectable,
 } from "./iac-untrusted.js";
-import { compareCodeUnits } from "./order.js";
 
 export interface IacPricingCandidate {
 	readonly workloadRef: string;
@@ -300,11 +301,21 @@ async function executeClaimedIacTargets(
 			budget: notEvaluated,
 			attempts,
 		};
-	const targets = new Map(
-		input.candidates.map((candidate) => [candidate.targetId, candidate]),
+	const collected = collectUnique(
+		input.candidates,
+		(candidate) => candidate.targetId,
+		() => false,
 	);
+	if (collected.kind !== "ok")
+		return {
+			status: "denied",
+			code: "ROUTING_INPUT_INVALID",
+			coverage,
+			budget: notEvaluated,
+			attempts,
+		};
+	const targets = collected.entries;
 	if (
-		targets.size !== input.candidates.length ||
 		targets.size !== ranking.ranking.length ||
 		new Set(ranking.ranking.map((entry) => entry.targetId)).size !==
 			ranking.ranking.length

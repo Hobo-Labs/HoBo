@@ -13,7 +13,10 @@ append-only credential-audit event stream, and a per-deploy token broker.
   OIDC `discovery()` / `jwks()`. TTL defaults to 900s, renewal grace 300s.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
-  / `token.Revoked`.
+  / `token.Revoked`. Its `federation` option pairs a provider STS with an
+  `OidcAssertionSigner`: `mintOidcFederationAssertion` signs an RS256 JWT with a
+  KMS key, and `createInMemoryProviderStsExchange` accepts it only through
+  `verifyJwt` against the trusted `issuer` and `jwks`.
 - **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
   and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
   only their issuer can mint; each carries a frozen `authority` of subject,
@@ -40,7 +43,7 @@ append-only credential-audit event stream, and a per-deploy token broker.
   by issuing, rotating or revoking.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. Development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
+  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. `resolveConfigSchema` builds its records from entries, and development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
 - Every identity and token event carries the never-compact
   `CREDENTIAL_AUDIT_RETENTION` descriptor.
 - **Continuous Identity Migration Plane**
@@ -129,7 +132,8 @@ Gateway-weighted rollouts emit `domain.RoutingChanged` via
 `concludeExperiment` use the built-in baseline analysis/export. The baseline
 counts assignments and exposures but returns `inconclusive`: allocation counts
 are not outcome evidence. Supply an `analysis` adapter to make an evidence-based
-release decision.
+release decision. The baseline refuses an experiment that declares one variant
+twice with a `TypeError` instead of merging the two counts.
 
 `assign` and `getAssignment` report the subject's sticky allocation, while
 `expose` and `evaluateAndExpose` evaluate the current flag and record that
@@ -158,6 +162,9 @@ existing fractional flag with a percentage below 100 is refused before any
 mutation because fractional flags previously ignored that percentage. Set it to
 100 before attaching, then change the experiment's ramp explicitly. Unrelated
 fractional flags retain their existing behavior.
+Each fractional weight must be a non-negative integer: `define` and
+`pickFractionalVariant` refuse a `NaN`, negative, fractional or infinite weight
+with a `TypeError` rather than counting it as zero.
 An attached allocation, its sticky key, and its fractional key and weights are
 immutable; use a new experiment and flag to change them. Assignment is deterministic across restarts only while its
 definition and subject key remain unchanged. This allocation algorithm changes
@@ -261,7 +268,9 @@ svc.start({
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
-  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks`.
+  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
+  through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
+  `kid`, `alg` and `use`).
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through
@@ -280,7 +289,7 @@ svc.start({
 
 ## Connection revocation
 
-Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection.
+Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection. Replay never moves a connection back: it ignores a line whose `seq` is not newer than the connection's, so a redelivered or stale line cannot restore an older credential reference, and a health report can only mark a connection `needs-reauth` or `expired`. Authorization or rotation makes it active again.
 
 Connection IDs and aliases share the lookup namespace. Creation and replay
 reject a new connection when its alias conflicts with an existing ID or alias,
@@ -370,3 +379,6 @@ The table lists review inputs. It grants no permission. Never forward
 provider credentials into a sandbox or relay. A sandbox must acquire its own
 approved workload identity. No delegated, unattended or multi-tenant task
 may use an owner's personal subscription.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

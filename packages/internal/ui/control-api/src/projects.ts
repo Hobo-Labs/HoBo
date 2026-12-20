@@ -3,6 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isPromise } from "node:util/types";
 import type { JsonObject } from "@hobo/core";
 import {
+	compareInstants,
+	compareSequences,
+	instant,
+	sequence,
+} from "@hobo/core/order";
+import {
 	type IncidentStream,
 	type OperationalFact,
 	type OperationsView,
@@ -363,9 +369,9 @@ export async function handleProject(
 			let observed = parseProjectTime(selected.at);
 			for (const fact of history) {
 				if (
-					fact.seq >= selected.seq &&
-					fact.seq < following.seq &&
-					fact.at > observed
+					compareSequences(sequence(fact.seq), sequence(selected.seq)) >= 0 &&
+					compareSequences(sequence(fact.seq), sequence(following.seq)) < 0 &&
+					compareInstants(instant(fact.at), instant(observed)) > 0
 				)
 					observed = parseProjectTime(fact.at);
 			}

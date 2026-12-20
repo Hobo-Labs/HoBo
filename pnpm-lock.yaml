@@ -7,10 +7,14 @@ settings:
 overrides:
   '@agentv/core>@github/copilot-sdk': '-'
   '@agentv/core>@openai/codex-sdk': '-'
+  '@bufbuild/protoplugin>typescript': 5.9.3
+  '@bytecodealliance/jco>componentize-qjs': 0.6.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   '@types/node': 24.19.5
   '@vercel/gatsby-plugin-vercel-builder>esbuild': 0.27.7
   '@vercel/node>esbuild': 0.27.7
+  miniflare>sharp: 0.35.5
+  wrangler>esbuild: 0.28.2
   '@vercel/node>path-to-regexp': 6.3.0
   '@vercel/node>undici': 5.29.0
   '@vercel/queue>@vercel/oidc': 3.2.0
@@ -70,9 +74,42 @@ importers:
       '@hobo/agent-skills':
         specifier: workspace:*
         version: link:tools/agent-skills
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:packages/internal/core/bindles
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:packages/internal/ci/core
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:packages/internal/providers/ci/gh-actions
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:packages/internal/core/cli-shell
+      '@hobo/commands':
+        specifier: workspace:*
+        version: link:packages/internal/core/commands
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/data-cqrs':
+        specifier: workspace:*
+        version: link:packages/internal/data/cqrs
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:packages/internal/economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:packages/internal/economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:packages/internal/economics/pricing
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:packages/internal/runtime/local
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:packages/internal/testing/conformance
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
@@ -245,6 +282,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/vercel-yard
@@ -315,6 +355,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -334,6 +377,9 @@ importers:
 
   apps/claude-app:
     dependencies:
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
@@ -446,6 +492,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../packages/internal/core/claims
+      '@hobo/cli-shell':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/cli-shell
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/aws
@@ -563,6 +612,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/internal/identity/core
+      '@hobo/identity-secret-store-claim':
+        specifier: workspace:*
+        version: link:../../packages/internal/identity/secret-store-claim
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
@@ -717,6 +769,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/internal/providers/runners/agent37
@@ -774,6 +829,9 @@ importers:
       pg:
         specifier: 8.22.0
         version: 8.22.0
+      selfsigned:
+        specifier: ^5.5.0
+        version: 5.5.0
       undici:
         specifier: 7.29.0
         version: 7.29.0
@@ -911,6 +969,9 @@ importers:
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/provider
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/internal/providers/runners/agent37
@@ -935,6 +996,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       jose:
         specifier: 6.2.4
         version: 6.2.4
@@ -1005,9 +1069,21 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.12
         version: 0.9.12(prettier@3.9.6)(typescript@6.0.3)
+      '@hobo/cloud-lakebed':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/lakebed
+      '@hobo/cloud-netlify':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/netlify
+      '@hobo/cloud-webernetes':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/webernetes
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -1116,6 +1192,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -1160,6 +1239,9 @@ importers:
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../packages/internal/core/commands
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       hono:
         specifier: ^4.6.14
         version: 4.12.27
@@ -1294,6 +1376,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1387,6 +1472,9 @@ importers:
         specifier: workspace:*
         version: link:../internal/providers/policy/opa
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1451,6 +1539,9 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -1488,6 +1579,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../identity/core
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -1512,6 +1606,10 @@ importers:
       zod:
         specifier: ^4.1.13
         version: 4.6.7
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
 
   packages/internal/ci/core:
     dependencies:
@@ -1546,6 +1644,9 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@tanstack/oracles':
         specifier: ^0.0.1
         version: 0.0.1(fast-check@4.9.0)(vitest@5.1.2)
@@ -1583,6 +1684,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1643,6 +1747,9 @@ importers:
         specifier: workspace:*
         version: link:../../providers/secrets/locators
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1665,6 +1772,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../redaction
@@ -1678,6 +1788,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.9.0
+        version: 4.9.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -1725,6 +1838,9 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../runtime/core
@@ -1786,6 +1902,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../runtime/componentize
@@ -1857,6 +1976,9 @@ importers:
         specifier: workspace:*
         version: link:../../manifest/request
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -1897,6 +2019,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -1947,6 +2072,9 @@ importers:
       '@cedar-policy/cedar-wasm':
         specifier: 4.15.0
         version: 4.15.0
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -1996,6 +2124,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.9.0
+        version: 4.9.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2030,6 +2161,9 @@ importers:
       '@hobo/camps':
         specifier: workspace:*
         version: link:../camps
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../runtime/core
@@ -2115,6 +2249,12 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../economics/broker
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../economics/pricing
       '@hobo/runners-github':
         specifier: workspace:*
         version: link:../../providers/runners/github
@@ -2177,6 +2317,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../data/sqlite
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -2224,6 +2367,9 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -2284,6 +2430,9 @@ importers:
         specifier: 8.22.0
         version: 8.22.0
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
@@ -2315,6 +2464,9 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2377,6 +2529,9 @@ importers:
 
   packages/internal/data/postgres:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../core
@@ -2393,6 +2548,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -2433,6 +2591,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../routing
@@ -2501,6 +2662,9 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../core/yards
@@ -2525,10 +2689,19 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
     devDependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2544,10 +2717,19 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../pricing
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
     devDependencies:
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../broker
       '@hobo/fleet-connectivity':
         specifier: workspace:*
         version: link:../../providers/runtime/connectivity
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../core/stations
@@ -2572,10 +2754,16 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/economics-calculator':
         specifier: workspace:*
         version: link:../calculator
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -2597,10 +2785,16 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/economics-calculator':
         specifier: workspace:*
         version: link:../calculator
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2626,6 +2820,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2672,6 +2869,9 @@ importers:
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../agent
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2722,6 +2922,9 @@ importers:
         specifier: 3.4.0
         version: 3.4.0
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2795,12 +2998,15 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../testing/contract-harness
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
-      selfsigned:
-        specifier: ^5.5.0
-        version: 5.5.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2829,6 +3035,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -2856,6 +3065,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2869,6 +3081,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2878,6 +3093,9 @@ importers:
 
   packages/internal/manifest/matrix:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles
@@ -2900,6 +3118,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2965,6 +3186,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../core/claims
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../bindings
@@ -2987,15 +3211,15 @@ importers:
       '@hobo/cloud-defaults':
         specifier: workspace:*
         version: link:../../providers/cloud/defaults
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -3018,6 +3242,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3027,6 +3254,9 @@ importers:
 
   packages/internal/manifest/trust:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles
@@ -3087,6 +3317,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -3218,6 +3451,9 @@ importers:
         specifier: workspace:*
         version: link:../../../runtime/core
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3284,6 +3520,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -3311,6 +3550,16 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/kube-fleet:
     dependencies:
@@ -3326,6 +3575,16 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../../fleet/core
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cd/npm-signer:
     dependencies:
@@ -3358,6 +3617,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3383,6 +3645,9 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3405,6 +3670,12 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3427,6 +3698,9 @@ importers:
       '@hobo/cd-package-registries':
         specifier: workspace:*
         version: link:../package-registries
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/cd/vercel:
     dependencies:
@@ -3476,6 +3750,9 @@ importers:
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../../core/junctions
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
@@ -3485,6 +3762,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
@@ -3501,6 +3781,9 @@ importers:
       '@hobo/ci-runner-catalog':
         specifier: workspace:*
         version: link:../runner-catalog
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -3529,12 +3812,18 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3
       wrangler:
         specifier: 4.114.0
-        version: 4.114.0(@cloudflare/workers-types@5.20260730.1)
+        version: 4.114.0(@cloudflare/workers-types@5.20260730.1)(@types/node@24.19.5)
 
   packages/internal/providers/ci/dagger:
     dependencies:
@@ -3550,6 +3839,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/ci/gh-actions:
     dependencies:
@@ -3629,12 +3922,24 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../../data/kv
+      '@hobo/fleet-authority':
+        specifier: workspace:*
+        version: link:../../../fleet/authority
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@pact-foundation/pact':
         specifier: 17.1.4
         version: 17.1.4
@@ -3711,9 +4016,21 @@ importers:
       '@ai-sdk/sandbox-just-bash':
         specifier: 1.0.180
         version: 1.0.180(ws@8.21.0)(zod@4.6.7)
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       emulate:
         specifier: 0.14.0
         version: 0.14.0
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       graphql:
         specifier: 16.14.2
         version: 16.14.2
@@ -3755,6 +4072,15 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/aws-sigv4:
     dependencies:
@@ -3820,6 +4146,27 @@ importers:
       '@emulators/core':
         specifier: 0.15.0
         version: 0.15.0
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../../core/bindles
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../../economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/runtime-wit':
+        specifier: workspace:*
+        version: link:../../../runtime/wit
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -3847,6 +4194,16 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/browser-wasm:
     dependencies:
@@ -3860,6 +4217,18 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/catalog:
     dependencies:
@@ -3912,6 +4281,16 @@ importers:
       zod:
         specifier: ^4.1.13
         version: 4.6.7
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/providers/cloud/cloudflare-yard:
     dependencies:
@@ -3964,6 +4343,24 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../../core/bindles
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../../economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4074,6 +4471,19 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/flux:
     dependencies:
@@ -4081,6 +4491,18 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4096,6 +4518,16 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/github:
     dependencies:
@@ -4117,6 +4549,16 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/hetzner:
     dependencies:
@@ -4129,6 +4571,19 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/hostinger:
     dependencies:
@@ -4138,6 +4593,19 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/kafka:
     dependencies:
@@ -4164,12 +4632,34 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/lakebed:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/local:
     dependencies:
@@ -4217,6 +4707,15 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4232,12 +4731,35 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/oci-registry:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/railway:
     dependencies:
@@ -4247,6 +4769,19 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/cloud/ttl-sh:
     dependencies:
@@ -4297,15 +4832,18 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
-      '@emulators/core':
-        specifier: 0.15.0
-        version: 0.15.0
-      '@emulators/vercel':
-        specifier: 0.15.0
-        version: 0.15.0
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4355,6 +4893,19 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/data/convex:
     dependencies:
@@ -4368,6 +4919,18 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../../core/bindles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/data/drizzle:
     dependencies:
@@ -4445,6 +5008,15 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4480,6 +5052,12 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4545,6 +5123,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4634,6 +5215,15 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4730,6 +5320,15 @@ importers:
       '@hobo/packs-better-auth':
         specifier: workspace:*
         version: link:../../packs/better-auth
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4810,9 +5409,27 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../../core/bindles
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../../economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
+      '@hobo/runtime-wit':
+        specifier: workspace:*
+        version: link:../../../runtime/wit
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4840,6 +5457,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/providers/iac/pulumi:
     dependencies:
@@ -4930,6 +5551,12 @@ importers:
         specifier: workspace:*
         version: link:../../../fleet/core
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4961,6 +5588,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -4992,6 +5622,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
@@ -5091,6 +5724,12 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5144,6 +5783,12 @@ importers:
       '@hobo/runners-blacksmith':
         specifier: workspace:*
         version: link:../blacksmith
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
 
   packages/internal/providers/runners/github:
     dependencies:
@@ -5153,6 +5798,10 @@ importers:
       '@hobo/secrets-locators':
         specifier: workspace:*
         version: link:../../secrets/locators
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
 
   packages/internal/providers/runtime/celld:
     dependencies:
@@ -5163,6 +5812,9 @@ importers:
         specifier: workspace:*
         version: link:../../../fleet/core
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5203,9 +5855,15 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -5263,6 +5921,9 @@ importers:
         specifier: 3.1.3
         version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit
@@ -5272,6 +5933,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5294,6 +5958,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5319,6 +5986,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5344,6 +6014,12 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5371,6 +6047,9 @@ importers:
       '@hobo/identity-auth-md':
         specifier: workspace:*
         version: link:../../../identity/auth-md
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../../identity/core
       '@hobo/identity-secret-store-claim':
         specifier: workspace:*
         version: link:../../../identity/secret-store-claim
@@ -5443,6 +6122,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../../testing/core
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5584,6 +6266,9 @@ importers:
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5632,6 +6317,12 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
     devDependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../core/bindles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -5651,6 +6342,9 @@ importers:
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
@@ -5673,6 +6367,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.9.0
 
   packages/internal/runtime/wasm:
     dependencies:
@@ -5686,6 +6383,9 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5698,6 +6398,9 @@ importers:
       '@bytecodealliance/jco-transpile':
         specifier: 0.25.0
         version: 0.25.0
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5744,6 +6447,9 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@hobo/runtime-dapr':
         specifier: workspace:*
         version: link:../../providers/runtime/dapr
@@ -5793,6 +6499,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/yards
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../tools/repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -5905,6 +6614,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/management
     devDependencies:
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../cd/core
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -6128,10 +6840,17 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  tools/agent-skills: {}
+  tools/agent-skills:
+    devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
 
   tools/ci-guard:
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6165,6 +6884,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -6187,6 +6909,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6196,6 +6921,54 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  tools/iac-alchemy-integration:
+    devDependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/broker
+      '@hobo/economics-dispatcher':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/pricing
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/iac/alchemy
+      '@hobo/iac-alchemy-contracts':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/iac/alchemy-contracts
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
+      '@hobo/runtime-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/core
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      alchemy:
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -6218,6 +6991,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/profiles
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6272,6 +7048,9 @@ importers:
       '@hobo/iac-pulumi':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/pulumi
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -6333,6 +7112,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  tools/repo-root:
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../packages/internal/testing/contract-harness
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+
   tools/rivet-composition:
     devDependencies:
       '@alchemy.run/rivet':
@@ -6359,6 +7150,9 @@ importers:
       '@hobo/iac-alchemy-rivet':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy-rivet
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
@@ -6411,6 +7205,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6451,6 +7248,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/componentize
@@ -6945,22 +7745,10 @@ packages:
       alchemy: 2.0.0-beta.88
       effect: ~4.2.0
 
-  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.5.0':
-    resolution: {integrity: sha512-JuFOac1TF2uo8IVD49EiChvOgUiKjN9euXFcQPcPnqW12Yqp2dWmyW1GQSFVoxtHJEh6AnvkJbpq1yaR/pW9RA==}
-    engines: {node: '>=18.0.0'}
-    cpu: [arm64]
-    os: [darwin]
-
   '@andreiltd/componentize-qjs-binding-darwin-arm64@0.6.2':
     resolution: {integrity: sha512-WoGNMC4DhWJJ1wIzeSP5/2yb4/bctWjB7xB3N2soFqr/zXDf1VfPJ159n6atH+XgxYoEICaW4VQufFIizcOoXw==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
-    os: [darwin]
-
-  '@andreiltd/componentize-qjs-binding-darwin-x64@0.5.0':
-    resolution: {integrity: sha512-kvF5qv8WXsH0z3N7FkI8BiaPA52+/e6Mz6mDSMgOm0JDO7mNtvcuRZkENrTol38R+4R7fr2TOq06GOq1gLhIQA==}
-    engines: {node: '>=18.0.0'}
-    cpu: [x64]
     os: [darwin]
 
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
@@ -6969,26 +7757,12 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.5.0':
-    resolution: {integrity: sha512-7m4aCaM4eaPHO0/uI1nwSYcP9OwTiJBjw3IO6vle3ov3lipl+Jlqpu2nckxMM0tx5Q+RUnStIWWQhDsdJ35kmg==}
-    engines: {node: '>=18.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
     resolution: {integrity: sha512-J3mA6K7kDpB6LYgyvuCFiPqr0BWIiwtz73z3RS5Q+VpEJVZ1PmlWSzEU6GBpfB92UFuLzYIw5mIAJmglX4vSvg==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
-
-  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.5.0':
-    resolution: {integrity: sha512-+nWPAPfmjM4BPEt0axyEwQbG26BhkmnxdvEjkvUa+7kVeVjyWlw7B3By+N+257WYDhwaIhp2mFnWYaSR8deyDg==}
-    engines: {node: '>=18.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.6.2':
     resolution: {integrity: sha512-K2zvroJg3TyyEvUaJwTQ1n7DSg/KLfFhaqXZ8N9rqLco8nB7Mr0IKvjSCWsQQtJVfToLdPmV7jR62gdSb+9pGg==}
@@ -6997,26 +7771,12 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.5.0':
-    resolution: {integrity: sha512-eX+34TYDMRgKA1huyqax91PjG6HutJXcLqA+Dxa4hZEqL1xglHYUhhfVnVwgWrfMPejRTX8XiFKyvBqYP0DtqA==}
-    engines: {node: '>=18.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
     resolution: {integrity: sha512-/xHBNjHUc/ba/lWRCUxBwwBgk9Q68cpnbF2QscrWYA+dOR6dkVMwHCfVvUWBUWfThg2EprtLLCnwYrllrLi6ZQ==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
-
-  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.5.0':
-    resolution: {integrity: sha512-5lRm08zbY6Bu78yTTSRnvYs1m4yXKISmNxXEPQO262Chp4JPMqnb2bYIrSwEmTVZWAEbqZuEEhHkX9p8kBpAMA==}
-    engines: {node: '>=18.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
 
   '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.6.2':
     resolution: {integrity: sha512-8Vz9ZatYssanAuWu3DWFU+tiJUqcvXlJp+WvXxrTSSBrg7wzJwsW8HJN4JmCVbzqKHz1gQf1ExMQxPt5V4nnAg==}
@@ -7025,22 +7785,10 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.5.0':
-    resolution: {integrity: sha512-c8fXs5sc5dOUp+cCLzYFRNcae7v/nXll3+FEGD7alIBoHkboTcwGumAnEoZY325ko1y3wyV4d6FVSNkU6a8W8w==}
-    engines: {node: '>=18.0.0'}
-    cpu: [arm64]
-    os: [win32]
-
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
     resolution: {integrity: sha512-AS82gUOMdYqgj994c4Rn0SDS2NNxfCNPpdZBH4wedX3RNUBsXxU4hsKmB4c9PvYCC6j9tqRaytwmLlfchfWz1w==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
-    os: [win32]
-
-  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.5.0':
-    resolution: {integrity: sha512-xKxyDjKKpopKoEwY5lFjODqICv/LiPXtLsrSFB3TuXnF7XjcnzD2xhDCa2DnhjqNl7FOhOji19k6EO8H5nDB9A==}
-    engines: {node: '>=18.0.0'}
-    cpu: [x64]
     os: [win32]
 
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
@@ -8257,7 +9005,7 @@ packages:
     resolution: {integrity: sha512-ECxObrMfyTl5bhQf/lZCXwo5G6xX9IAUo+nDMKK4SZ8m4Jvvxp52vilxyySSWh2YTZz8+HQ07qGH/2rEom1vDw==}
     peerDependencies:
       unenv: 2.0.0-rc.24
-      workerd: 1.20261208.1
+      workerd: '>1.20260305.0 <2.0.0-0'
     peerDependenciesMeta:
       workerd:
         optional: true
@@ -8266,7 +9014,7 @@ packages:
     resolution: {integrity: sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ==}
     peerDependencies:
       unenv: 2.0.0-rc.24
-      workerd: 1.20261208.1
+      workerd: '>1.20260305.0 <2.0.0-0'
     peerDependenciesMeta:
       workerd:
         optional: true
@@ -8687,9 +9435,6 @@ packages:
   '@emulators/core@0.15.0':
     resolution: {integrity: sha512-mfAbjjwUBdi7KC7+YO5epdJtPP865A8wJjp3sk6Y31wlJjPe6jL2YeQNeT/m3vAGz9NBkjOnkqbQLElSFn/Ccw==}
 
-  '@emulators/vercel@0.15.0':
-    resolution: {integrity: sha512-1T9dBhL4OhX07siO8196RyoOM2E5ll0pmC/KF2hL/FDj8eootE7nna2k+FK2bAfVGv7IJyB6llEqTE/XOAwYkg==}
-
   '@erdos-ai/tla-next-darwin-arm64@0.5.0':
     resolution: {integrity: sha512-6T2KBpjJAyD+rgCGzvoTJyD2SRKAzQU7zHV/PwF9FQPI+Pu7nc9Abe4U4x+AdsJPK5HBN/HgADRK+Vb0y5oitQ==}
     cpu: [arm64]
@@ -8749,12 +9494,6 @@ packages:
     cpu: [ppc64]
     os: [aix]
 
-  '@esbuild/aix-ppc64@0.28.1':
-    resolution: {integrity: sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ==}
-    engines: {node: '>=18'}
-    cpu: [ppc64]
-    os: [aix]
-
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
     engines: {node: '>=18'}
@@ -8769,12 +9508,6 @@ packages:
 
   '@esbuild/android-arm64@0.27.7':
     resolution: {integrity: sha512-62dPZHpIXzvChfvfLJow3q5dDtiNMkwiRzPylSCfriLvZeq0a1bWChrGx/BbUbPwOrsWKMn8idSllklzBy+dgQ==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [android]
-
-  '@esbuild/android-arm64@0.28.1':
-    resolution: {integrity: sha512-34EGEbCIAgosYz6goLcopX6Mo7NyGv9tfwEM2/7Ce2VcVRk568iSvniGWcUXIy7wEDR1wzolcxcriFVrWYcwBg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [android]
@@ -8797,12 +9530,6 @@ packages:
     cpu: [arm]
     os: [android]
 
-  '@esbuild/android-arm@0.28.1':
-    resolution: {integrity: sha512-0k2F129Xdio1TdJfzJ8sy1Q47vUD2NnwdhiAf7drUN1EBTfPf4hsFCtmMgu/6m8JSzsBrlmVjudMBQqOfG8usQ==}
-    engines: {node: '>=18'}
-    cpu: [arm]
-    os: [android]
-
   '@esbuild/android-arm@0.28.2':
     resolution: {integrity: sha512-kXXoiPVVGQcnIYGOeaovwOURpniDBpSq4A03qkQ+BMQqtGG6HYap3xne9C1O1yo4TR3qxlCX5IqqmX6fFo2Lqg==}
     engines: {node: '>=18'}
@@ -8817,12 +9544,6 @@ packages:
 
   '@esbuild/android-x64@0.27.7':
     resolution: {integrity: sha512-x5VpMODneVDb70PYV2VQOmIUUiBtY3D3mPBG8NxVk5CogneYhkR7MmM3yR/uMdITLrC1ml/NV1rj4bMJuy9MCg==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [android]
-
-  '@esbuild/android-x64@0.28.1':
-    resolution: {integrity: sha512-dbwY7ltSMDWsRatcRpCnES4F+im88OCUgGZjy52shC7GqHRE/cYlxNbB4Z4UpJswpcc4Qxd2oE/ufM0p61IKng==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [android]
@@ -8845,12 +9566,6 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
-  '@esbuild/darwin-arm64@0.28.1':
-    resolution: {integrity: sha512-TZbWkQY7kvTAXbXUT7uVACR5cMHsDiSz9z7ZKAX/RTq/WJEk3QyRr0wZpNhBDX+/0CtdqUIJlOiodQcta6tY3Q==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [darwin]
-
   '@esbuild/darwin-arm64@0.28.2':
     resolution: {integrity: sha512-n4KqkOQrraxHJcgjM1RvwbigfQKIKJVpM7xp+KsxiyUSrRdIXnt73VhrPAx0fV44hgfmIVKjxMN9J1t5jySVkw==}
     engines: {node: '>=18'}
@@ -8865,12 +9580,6 @@ packages:
 
   '@esbuild/darwin-x64@0.27.7':
     resolution: {integrity: sha512-rYnXrKcXuT7Z+WL5K980jVFdvVKhCHhUwid+dDYQpH+qu+TefcomiMAJpIiC2EM3Rjtq0sO3StMV/+3w3MyyqQ==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@esbuild/darwin-x64@0.28.1':
-    resolution: {integrity: sha512-zfdzgK9ACBNZLI/CyHTOx81SyNbM6YXn7rxSgX97VjyiPl9W1i4Ka4fgKECEoFCKGpvBj5qArWIGgQjOwkgskQ==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [darwin]
@@ -8893,12 +9602,6 @@ packages:
     cpu: [arm64]
     os: [freebsd]
 
-  '@esbuild/freebsd-arm64@0.28.1':
-    resolution: {integrity: sha512-wG2EA8ENdEI0qhkSZMjfqrdY+ziCYCPMmtZjjIwOmXFjmyzEHn+UUxk5of+SYsjtfs3VpnlC7QLzSI5hY/rOAw==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [freebsd]
-
   '@esbuild/freebsd-arm64@0.28.2':
     resolution: {integrity: sha512-n+I0BTSRIoy+d6RPKnEVwql5UwBJolytvY4mAOIEJorKlqgPII8ix6slVVrfZ5Tnj7glIZvloylbB/EJPMWEXw==}
     engines: {node: '>=18'}
@@ -8913,12 +9616,6 @@ packages:
 
   '@esbuild/freebsd-x64@0.27.7':
     resolution: {integrity: sha512-jOBDK5XEjA4m5IJK3bpAQF9/Lelu/Z9ZcdhTRLf4cajlB+8VEhFFRjWgfy3M1O4rO2GQ/b2dLwCUGpiF/eATNQ==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@esbuild/freebsd-x64@0.28.1':
-    resolution: {integrity: sha512-i7dZ9vQgnvSCzi/rYCXNgtF/U+eKZNJBzu3eTQbRgHnM7tNSizLOkRFAl3qzVc/Op/u5YkHHa4pf/3DOYHthLQ==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [freebsd]
@@ -8941,12 +9638,6 @@ packages:
     cpu: [arm64]
     os: [linux]
 
-  '@esbuild/linux-arm64@0.28.1':
-    resolution: {integrity: sha512-yHs+0uc8+nvEAfAfxrWQKK5peSNzBc4PegcMO0EJ2hT71uA7vB8Ihg2e77R2P7SG5uYjPbHlLLmve4LLLRCf0g==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [linux]
-
   '@esbuild/linux-arm64@0.28.2':
     resolution: {integrity: sha512-pW4AC0P3it8c7do9MVM4p51FzHzdM/TZrerurgRcHJ2WTa1VQ1CIq18xncfpBJw4ojkiZZrKW2yIBWBP92j6Ug==}
     engines: {node: '>=18'}
@@ -8961,12 +9652,6 @@ packages:
 
   '@esbuild/linux-arm@0.27.7':
     resolution: {integrity: sha512-RkT/YXYBTSULo3+af8Ib0ykH8u2MBh57o7q/DAs3lTJlyVQkgQvlrPTnjIzzRPQyavxtPtfg0EopvDyIt0j1rA==}
-    engines: {node: '>=18'}
-    cpu: [arm]
-    os: [linux]
-
-  '@esbuild/linux-arm@0.28.1':
-    resolution: {integrity: sha512-qVXBOHQS+d5Y722GwJzJUtOLlX7km3CraOaGormF1pDtPd2C/l1SHRPgjLunLGe51Sh5YYWKMFDyV4SxgMQYTQ==}
     engines: {node: '>=18'}
     cpu: [arm]
     os: [linux]
@@ -8989,12 +9674,6 @@ packages:
     cpu: [ia32]
     os: [linux]
 
-  '@esbuild/linux-ia32@0.28.1':
-    resolution: {integrity: sha512-d1z4ZuP0ajrfz/FhGT4vv278rX8KnPPJx8i5+AtK7TYbx9Le9F1hyzurZpkEyjkGa9dUGhQow4C1NmeGvqxN2w==}
-    engines: {node: '>=18'}
-    cpu: [ia32]
-    os: [linux]
-
   '@esbuild/linux-ia32@0.28.2':
     resolution: {integrity: sha512-CYbnj78HsIeA+DhgUKgFCfvNsTHFhMMrinUrMZpDXJXKN8T3XViTZ/+wtHeVxEWY8ewSzTFN+nRmSwO2tZaLUQ==}
     engines: {node: '>=18'}
@@ -9009,12 +9688,6 @@ packages:
 
   '@esbuild/linux-loong64@0.27.7':
     resolution: {integrity: sha512-a4POruNM2oWsD4WKvBSEKGIiWQF8fZOAsycHOt6JBpZ+JN2n2JH9WAv56SOyu9X5IqAjqSIPTaJkqN8F7XOQ5Q==}
-    engines: {node: '>=18'}
-    cpu: [loong64]
-    os: [linux]
-
-  '@esbuild/linux-loong64@0.28.1':
-    resolution: {integrity: sha512-M5sRjUVZrkm1OAPR3dlOYzNmN+loZKGVi1VUQGrwuqLcbR6qeAz+famMhjASeH3YVKvZz+zT1jlh/keC3Rj/lg==}
     engines: {node: '>=18'}
     cpu: [loong64]
     os: [linux]
@@ -9037,12 +9710,6 @@ packages:
     cpu: [mips64el]
     os: [linux]
 
-  '@esbuild/linux-mips64el@0.28.1':
-    resolution: {integrity: sha512-mRObBZeHh2OxcBFPWE/FjylkRgZdYuiTR3vaTozquCGOH14iP9oN4x4Ge81CoIDYQrXmIxpFumJBu5MtZpnQJQ==}
-    engines: {node: '>=18'}
-    cpu: [mips64el]
-    os: [linux]
-
   '@esbuild/linux-mips64el@0.28.2':
     resolution: {integrity: sha512-ZVykbDyk7519VwiNb9Lcj9m8XM6v5V9uKPvrEMkkEedVewf+0itkhahp4HDpgERXhwLRpWFypsGbG/J8s0QjJA==}
     engines: {node: '>=18'}
@@ -9057,12 +9724,6 @@ packages:
 
   '@esbuild/linux-ppc64@0.27.7':
     resolution: {integrity: sha512-gRsL4x6wsGHGRqhtI+ifpN/vpOFTQtnbsupUF5R5YTAg+y/lKelYR1hXbnBdzDjGbMYjVJLJTd2OFmMewAgwlQ==}
-    engines: {node: '>=18'}
-    cpu: [ppc64]
-    os: [linux]
-
-  '@esbuild/linux-ppc64@0.28.1':
-    resolution: {integrity: sha512-slScBsMAb3GFDcdrCgLwZtPYRoH2H/youv10QiZyRjmsP48fznoveWytSgCI/R0ZcUgpc0ZhIUEx6LHts8yrfQ==}
     engines: {node: '>=18'}
     cpu: [ppc64]
     os: [linux]
@@ -9085,12 +9746,6 @@ packages:
     cpu: [riscv64]
     os: [linux]
 
-  '@esbuild/linux-riscv64@0.28.1':
-    resolution: {integrity: sha512-kw0owk1o0GFETUJyW0jc0G4Yzs0BHZn0JDZ8JRT088vjJYX777BAs1fDGxAC+q831qOs2DTC96mNsG2opdfyyQ==}
-    engines: {node: '>=18'}
-    cpu: [riscv64]
-    os: [linux]
-
   '@esbuild/linux-riscv64@0.28.2':
     resolution: {integrity: sha512-GeXCej4IQtU1B+QlDV8W/RRvbzI3O/Stss+/bCXv4lZls5WGRtu2a+3JkA3i4qIUlMXpcHebWpF8AkJhATowuA==}
     engines: {node: '>=18'}
@@ -9105,12 +9760,6 @@ packages:
 
   '@esbuild/linux-s390x@0.27.7':
     resolution: {integrity: sha512-2k8go8Ycu1Kb46vEelhu1vqEP+UeRVj2zY1pSuPdgvbd5ykAw82Lrro28vXUrRmzEsUV0NzCf54yARIK8r0fdw==}
-    engines: {node: '>=18'}
-    cpu: [s390x]
-    os: [linux]
-
-  '@esbuild/linux-s390x@0.28.1':
-    resolution: {integrity: sha512-/lAIjX8aYFRByhh6L5rYtPEDRqa9de/4V/juOXcta5frjvzXO4/sqEtyytse0g3zZFuWu5cDN0MkLz2qRDD2Ag==}
     engines: {node: '>=18'}
     cpu: [s390x]
     os: [linux]
@@ -9133,12 +9782,6 @@ packages:
     cpu: [x64]
     os: [linux]
 
-  '@esbuild/linux-x64@0.28.1':
-    resolution: {integrity: sha512-u/anNYF2mmVOEDwLtnQ1wOr3EZ9sTNGLWrsYGYwHWzGA3Si84IOkHXlbWTD1NB+9/1lcnweYKO54uhxZydNzfA==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [linux]
-
   '@esbuild/linux-x64@0.28.2':
     resolution: {integrity: sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==}
     engines: {node: '>=18'}
@@ -9153,12 +9796,6 @@ packages:
 
   '@esbuild/netbsd-arm64@0.27.7':
     resolution: {integrity: sha512-b6pqtrQdigZBwZxAn1UpazEisvwaIDvdbMbmrly7cDTMFnw/+3lVxxCTGOrkPVnsYIosJJXAsILG9XcQS+Yu6w==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [netbsd]
-
-  '@esbuild/netbsd-arm64@0.28.1':
-    resolution: {integrity: sha512-oks0DYbLwWMmaakTsCb+zL4E+aHRVLom9IJZOAthMQEPiQmydXHkziYEsGYRx0uNV/IjEKGAV941JzH02pflqw==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [netbsd]
@@ -9181,12 +9818,6 @@ packages:
     cpu: [x64]
     os: [netbsd]
 
-  '@esbuild/netbsd-x64@0.28.1':
-    resolution: {integrity: sha512-aeL6lAnN89Hz43Mlh1G8ARasbuoYvSITDEx0tHh5b7jJnHcssqgjy9Yx430GDpmCa6OyrKoS0aNRjKundRizGg==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [netbsd]
-
   '@esbuild/netbsd-x64@0.28.2':
     resolution: {integrity: sha512-lqnzCV+mM0gIADaKihiCg6ifgfU2L3h5E33rNQBN1Y4MaVGnzryzmvvf7UHxprpQdE8hpqLolJ9Rl+SkIRDpyw==}
     engines: {node: '>=18'}
@@ -9201,12 +9832,6 @@ packages:
 
   '@esbuild/openbsd-arm64@0.27.7':
     resolution: {integrity: sha512-AFuojMQTxAz75Fo8idVcqoQWEHIXFRbOc1TrVcFSgCZtQfSdc1RXgB3tjOn/krRHENUB4j00bfGjyl2mJrU37A==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [openbsd]
-
-  '@esbuild/openbsd-arm64@0.28.1':
-    resolution: {integrity: sha512-MEFJe5C3R8pwXdZ5Y21oo6m7ePiS0d9pWucn99O/wvyJZChoIQKrQDxKrGeW8F5+T0okTHesAmDeiHDTIq0V/Q==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [openbsd]
@@ -9229,12 +9854,6 @@ packages:
     cpu: [x64]
     os: [openbsd]
 
-  '@esbuild/openbsd-x64@0.28.1':
-    resolution: {integrity: sha512-i/ZLIOafE0Z8cI/XANJAixoJL/uRAoS2xOA3rb0xN+KK0K177cMAsQYkzHtBrtMXAKuAc7HGgcWiZ/sRC1Nxgw==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [openbsd]
-
   '@esbuild/openbsd-x64@0.28.2':
     resolution: {integrity: sha512-QtiuPytchRyC4rwUKhexJdQKvDuZ6hWloi3igqPQNUJCS1/v9EiO3UTOXR6A3FoMo4fnAKbWJdqaIwhOzh8qEw==}
     engines: {node: '>=18'}
@@ -9249,12 +9868,6 @@ packages:
 
   '@esbuild/openharmony-arm64@0.27.7':
     resolution: {integrity: sha512-+KrvYb/C8zA9CU/g0sR6w2RBw7IGc5J2BPnc3dYc5VJxHCSF1yNMxTV5LQ7GuKteQXZtspjFbiuW5/dOj7H4Yw==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [openharmony]
-
-  '@esbuild/openharmony-arm64@0.28.1':
-    resolution: {integrity: sha512-ge+Z7EXFNt2BO1oAMsVpiQ8EwndV9i1xXerAeTIK7AtPs3bKFXQM7nlRxDSIUIMeueR1CNXxqztLzdNeReKBJg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [openharmony]
@@ -9277,12 +9890,6 @@ packages:
     cpu: [x64]
     os: [sunos]
 
-  '@esbuild/sunos-x64@0.28.1':
-    resolution: {integrity: sha512-BEjgtECkL3vY+SaSQ6nzVfiALUeFxpawyp8Jmf5PtYhf1Ug40N1h/hxlhts+f1FvSvarEigdxS3BlSMI2PJLcQ==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [sunos]
-
   '@esbuild/sunos-x64@0.28.2':
     resolution: {integrity: sha512-GPMSkTOtMnv2U2F8gxe4Io6qmVs+YKyp832Etqqxr0hFngmXQ3rzwytelm3GIn7T4VviRUlf3sOgBOiTdvaf7g==}
     engines: {node: '>=18'}
@@ -9297,12 +9904,6 @@ packages:
 
   '@esbuild/win32-arm64@0.27.7':
     resolution: {integrity: sha512-7yRhbHvPqSpRUV7Q20VuDwbjW5kIMwTHpptuUzV+AA46kiPze5Z7qgt6CLCK3pWFrHeNfDd1VKgyP4O+ng17CA==}
-    engines: {node: '>=18'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@esbuild/win32-arm64@0.28.1':
-    resolution: {integrity: sha512-lCv9eK/H6ZJWbE7bh2nw54CZ9M2nupBxJcTsdk/QQnWkdSjKGuxmmH8/GWrlT1eMmZfn4dGcCjRte397WqfQXA==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [win32]
@@ -9325,12 +9926,6 @@ packages:
     cpu: [ia32]
     os: [win32]
 
-  '@esbuild/win32-ia32@0.28.1':
-    resolution: {integrity: sha512-zvb/mB2bSCoJOpoCBgYKKpX6YM6mJBlBUVUtVj41DlZJVEB6/0CKlRYxP5wWl1C1ILiCoAU5wZZ4q1P3qeS6Eg==}
-    engines: {node: '>=18'}
-    cpu: [ia32]
-    os: [win32]
-
   '@esbuild/win32-ia32@0.28.2':
     resolution: {integrity: sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA==}
     engines: {node: '>=18'}
@@ -9345,12 +9940,6 @@ packages:
 
   '@esbuild/win32-x64@0.27.7':
     resolution: {integrity: sha512-56hiAJPhwQ1R4i+21FVF7V8kSD5zZTdHcVuRFMW0hn753vVfQN8xlx4uOPT4xoGH0Z/oVATuR82AiqSTDIpaHg==}
-    engines: {node: '>=18'}
-    cpu: [x64]
-    os: [win32]
-
-  '@esbuild/win32-x64@0.28.1':
-    resolution: {integrity: sha512-bm4Mowrv+GXMlpWX++EcXw/iLyd1o3+bJkC2DkWXYVvgZCqD/bSj9ctZeAMC3cIxgjRVR2Dufaiu4YPxr5gW1A==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
@@ -9479,22 +10068,10 @@ packages:
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
     engines: {node: '>=18'}
 
-  '@img/sharp-darwin-arm64@0.35.2':
-    resolution: {integrity: sha512-eEieHsMksAW4IiO5NzauESRl2D2qz3J/kwUxUrSfV06A93eEaRfMpHXyUb1mAqrR7i8U9A0GRqE9pjn6u1Jjpg==}
-    engines: {node: '>=20.9.0'}
-    cpu: [arm64]
-    os: [darwin]
-
   '@img/sharp-darwin-arm64@0.35.5':
     resolution: {integrity: sha512-QRUlFQ0WxvdWyqqG/WtI3iupfD5rBzmCHXSdPsY91sAtVtTo7Q4cb6zOccZ3gqEqkr0f1As1ehLqmEpDsRf+lg==}
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
-    os: [darwin]
-
-  '@img/sharp-darwin-x64@0.35.2':
-    resolution: {integrity: sha512-BaktuGPCeHJMARpodR8jK4uKiZrPAy9WrfQW0sdI37clracq8Bp01AYS3SZgi5FS/y5twa9t4+LIuuxQjqRrWw==}
-    engines: {node: '>=20.9.0'}
-    cpu: [x64]
     os: [darwin]
 
   '@img/sharp-darwin-x64@0.35.5':
@@ -9503,29 +10080,14 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@img/sharp-freebsd-wasm32@0.35.2':
-    resolution: {integrity: sha512-YoAxdnd8hPUkvLHd3bWY+YA8nw3xM/RyRopYucNsWHVSan8NLVM3X2volsfoRDcXdUJPg6tXahSd7HXPK7lRnw==}
-    engines: {node: '>=20.9.0'}
-    os: [freebsd]
-
   '@img/sharp-freebsd-wasm32@0.35.5':
     resolution: {integrity: sha512-Y/z91nEZ4uIBX5X3nfTovjU9lHNKFYbL2lpHCLVNmXQK03VIZvXBBt0KxbPGp2SdGSF+2mQU4e+hQaWOt86iAw==}
     engines: {node: '>=20.9.0'}
     os: [freebsd]
 
-  '@img/sharp-libvips-darwin-arm64@1.3.1':
-    resolution: {integrity: sha512-4V/M3roRMTYjiwZY9IOVQOE8OyeCxFAkYmyZDrZl51uOKjibm3oeEJ4WAmLxutAfzFbC9jqUiPs2gbnGflH+7g==}
-    cpu: [arm64]
-    os: [darwin]
-
   '@img/sharp-libvips-darwin-arm64@1.3.4':
     resolution: {integrity: sha512-5R89nBYiRdUlSWJxPhO+GVtaXzXSxKnRu/xqMn3KTA3L9EB9Oy/P+Nn2f2vlhPuUdy/Zusb2DarbyTpGCfEDuw==}
     cpu: [arm64]
-    os: [darwin]
-
-  '@img/sharp-libvips-darwin-x64@1.3.1':
-    resolution: {integrity: sha512-c0/DxItpJv2+dGhgycJBBgotdqruGYDvA79drdh0MD1dFpy7JzJ/PlXwi1H4rFf0eTy8tgbI91aHDnZIceY3jQ==}
-    cpu: [x64]
     os: [darwin]
 
   '@img/sharp-libvips-darwin-x64@1.3.4':
@@ -9533,21 +10095,9 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@img/sharp-libvips-linux-arm64@1.3.1':
-    resolution: {integrity: sha512-JznefmcK9j1JKPz8AkQDh89kjojubyfOasWBPKfzMIhPwsgDy9evpE/naJTXXXmghS1iFwR8u/kTwh/I2/+GCw==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-libvips-linux-arm64@1.3.4':
     resolution: {integrity: sha512-Y3dgX/6lE2QhQb+Gxy0WZxfg9MEm/JBjamZpS2IklP7xIQoKN4hzAm7KcMVGtaVDt3neE9OKBC7vAfonA/Lr1A==}
     cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-libvips-linux-arm@1.3.1':
-    resolution: {integrity: sha512-aGGy9aWzXgHBG7HNyQPWorZthlp7+x6fDRoPAQbGO3ThcttuTyKIx3NuSHb6zb4gBNq6/yNn9f1cy9nFKS/Vmg==}
-    cpu: [arm]
     os: [linux]
     libc: [glibc]
 
@@ -9557,21 +10107,9 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-libvips-linux-ppc64@1.3.1':
-    resolution: {integrity: sha512-1EkwGNCZk6iWNCMWqrvdJ+r1j0PT1zIz60CNPhYnJlK/zyeWqlsPZIe+ocBVqPF8k/Ssee/NCk+tE9Ryrko6ng==}
-    cpu: [ppc64]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-libvips-linux-ppc64@1.3.4':
     resolution: {integrity: sha512-Le6boB8Tai0Nis+gIxIpKx68UDVVIqdR8Tin5Yf1z2LJJQLDJvCDRqRu+jC2qCoD+eIomonmOwB4smBRxfVpYQ==}
     cpu: [ppc64]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-libvips-linux-riscv64@1.3.1':
-    resolution: {integrity: sha512-Ilays+w2bXdnxzxtQdmXR62u8o8GYa3eL4+Gr+1KiE4xperMZUslRaVPJwwPkzlHEjGfXAfRVAa/7CYCtSqsBw==}
-    cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
@@ -9581,21 +10119,9 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-libvips-linux-s390x@1.3.1':
-    resolution: {integrity: sha512-VfBwVHQTbRoj4XlpA/KLZ7ltgMpz+4WSejFzQ+GnoImjo1PtEJ59QB2qR1xQEeRPYIkNrPIm2L4cICMvz4C2ew==}
-    cpu: [s390x]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-libvips-linux-s390x@1.3.4':
     resolution: {integrity: sha512-ra/mB6MikESDUO7Yg+Mi95bFBb9GsObURuhnOv3OqknjGe9sZrG8tCe9q0xSIGrtLgvgw0gKnFWcK4blSgQOuQ==}
     cpu: [s390x]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-libvips-linux-x64@1.3.1':
-    resolution: {integrity: sha512-+c8ukgwU62DS54nCAjw7keOfHUkmr0B5QHEdcOqRnodF/MNXJbVI8Eopoj4B/0H8Asr65I+A4Amrn7a85/md6A==}
-    cpu: [x64]
     os: [linux]
     libc: [glibc]
 
@@ -9605,21 +10131,9 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-libvips-linuxmusl-arm64@1.3.1':
-    resolution: {integrity: sha512-qlKb/pwbkAi1WMsJrYHk7CuDrd12s27U2QnRhFYUoJNrRCmkosMTttuRFat/DDB3IlDm5qE1TJgZ4JDnHX8Ldw==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
   '@img/sharp-libvips-linuxmusl-arm64@1.3.4':
     resolution: {integrity: sha512-hvulFwtjUcagsis6BBxHwGFwWoNZjgYmULGVrZcyfNbjA8hKILbRxGg15/7w5HDyXHXUos/j6baAWqnCyQ2DWA==}
     cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@img/sharp-libvips-linuxmusl-x64@1.3.1':
-    resolution: {integrity: sha512-yO21HwoUVLN8Qa+/SBjQLMYwBWAVJjeGPNe+hc0OUeMeifEtJqu5a1c4HayE1nNpDih9y3/KkoltfkDodmKAlg==}
-    cpu: [x64]
     os: [linux]
     libc: [musl]
 
@@ -9629,24 +10143,10 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@img/sharp-linux-arm64@0.35.2':
-    resolution: {integrity: sha512-af12Pnd0ZGu2HfP8NayB0kk6eC/lrfbQE6HlR4jD+34wdJ1Vw9TF6TMn6ZvffT+WgqVsl0hRbmNvz2u/23VmwA==}
-    engines: {node: '>=20.9.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-linux-arm64@0.35.5':
     resolution: {integrity: sha512-LYVx5JTsOM2CBzmxreh+nl64/3H6Xb09iSLknqH47z2T2DFFxDeFLP5y4dJwe6H7uGQlHPyEEtIqyo3DYsRwdQ==}
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-linux-arm@0.35.2':
-    resolution: {integrity: sha512-SE4kzF2mepn6z+6E7L6lsV8FzuLL6IPQdyX8ZiwROAG/G8td+hP/m7FsFPwidtrF19gvajuC9l6TxAVcsA4S7A==}
-    engines: {node: '>=20.9.0'}
-    cpu: [arm]
     os: [linux]
     libc: [glibc]
 
@@ -9657,24 +10157,10 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-linux-ppc64@0.35.2':
-    resolution: {integrity: sha512-hYSBm7zcNtDCozCxQHYZJiu63b/bXsgRZuOxCIBZsStMM9Vap47iFHdbX4kCvQsblPB/k+clhELpdQJHQLSHvg==}
-    engines: {node: '>=20.9.0'}
-    cpu: [ppc64]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-linux-ppc64@0.35.5':
     resolution: {integrity: sha512-QVxAAq8evVRI9ia2vqgwrmWucn5Dfv+JdWzj75pD8omHLPSP7f8p20O8jxzjCcuCEQEOtYOZUmX1hkiZ0kdevA==}
     engines: {node: '>=20.9.0'}
     cpu: [ppc64]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-linux-riscv64@0.35.2':
-    resolution: {integrity: sha512-qQt0Kc13+Hoan/Awq/qMSQw3L+RI1NCRPgD5cUJ/1WSSmIoysLOc72jlRM3E0OHN9Yr313jgeQ2T+zW+F03QFA==}
-    engines: {node: '>=20.9.0'}
-    cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
@@ -9685,24 +10171,10 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-linux-s390x@0.35.2':
-    resolution: {integrity: sha512-E4fLLfRPzDLlEeDaTzI98OFLcv++WL5ChLLMwPoVd0CIoZQqupBSNbOisPL5am9XsbQ9T84+iiMpUvbFtkunbA==}
-    engines: {node: '>=20.9.0'}
-    cpu: [s390x]
-    os: [linux]
-    libc: [glibc]
-
   '@img/sharp-linux-s390x@0.35.5':
     resolution: {integrity: sha512-UZasTOFiYzotTsGOCu42BfUzP6Tu6Do/947iRm1RsLKvlllxwGcn4RN27LibGWceix4Y+Pmw3jsnTcCQIgWjqA==}
     engines: {node: '>=20.9.0'}
     cpu: [s390x]
-    os: [linux]
-    libc: [glibc]
-
-  '@img/sharp-linux-x64@0.35.2':
-    resolution: {integrity: sha512-gi0zFJJRLswfCZmHtJdikXPOc5u7qamSOS3NHedLqLd4W8Q0NqjdBr6TTRIgsfFjqfTsHFgdfvJ9LwqSgcHiAA==}
-    engines: {node: '>=20.9.0'}
-    cpu: [x64]
     os: [linux]
     libc: [glibc]
 
@@ -9713,24 +10185,10 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@img/sharp-linuxmusl-arm64@0.35.2':
-    resolution: {integrity: sha512-siWbOW1u6HFnFLrp0waKyW7VEf7jYvcDWdrXEFa8AkdAQgEvuu5Fz8/Y70w9EeqAdwDtfU012BhEHHaDqvQNzg==}
-    engines: {node: '>=20.9.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
   '@img/sharp-linuxmusl-arm64@0.35.5':
     resolution: {integrity: sha512-9HbMclmI1zlNkFRs3z9/eBtDjfD0sGlrX1z6b1qwmiFY5ElDLh4BC0LPBdVp7z1DXFiKlIcznf+ZlsuZzLxQqg==}
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@img/sharp-linuxmusl-x64@0.35.2':
-    resolution: {integrity: sha512-YBqMMcjDi4QGYiSn4vNOYBhmlC4z5AXqkOUUqI2e0AFA4urNv4ESgOgwNl3K+4etQhha0twXlzeF20bbULm9Yg==}
-    engines: {node: '>=20.9.0'}
-    cpu: [x64]
     os: [linux]
     libc: [musl]
 
@@ -9741,29 +10199,14 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@img/sharp-wasm32@0.35.2':
-    resolution: {integrity: sha512-Mrv4JQNYVQ94xH+jzZ9r+gowleN8mv2FTgKT+PI6bx5C0G8TdNYndu161pg2i7uoBwxy2ImPMHrJOM2LZef7Bw==}
-    engines: {node: '>=20.9.0'}
-
   '@img/sharp-wasm32@0.35.5':
     resolution: {integrity: sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==}
     engines: {node: '>=20.9.0'}
-
-  '@img/sharp-webcontainers-wasm32@0.35.2':
-    resolution: {integrity: sha512-QNV27pxs9wpApEiCfvHM1RDoP1w1+2KrUWWDPEhEwg+latvOrfuhWrHWZKwdSFwU6jh3myjw/yOCRsUIuOft3g==}
-    engines: {node: '>=20.9.0'}
-    cpu: [wasm32]
 
   '@img/sharp-webcontainers-wasm32@0.35.5':
     resolution: {integrity: sha512-hfhF/FmoQyTUkA0bIKFOtw536BQSeBMe6BF6QyWlrPxT754+TFLaZ7sKKTfvvM0yJgKgaYTwnFCIZ/GuDw5SUA==}
     engines: {node: '>=20.9.0'}
     cpu: [wasm32]
-
-  '@img/sharp-win32-arm64@0.35.2':
-    resolution: {integrity: sha512-BiVRYc/t6/Vl3e1hBx0hugG4oN9Pydf4fgMSpxTQJmwGUg/YoXTWHiFeRymHfCZzifxu4F4rpk/I67D0LQ20wQ==}
-    engines: {node: '>=20.9.0'}
-    cpu: [arm64]
-    os: [win32]
 
   '@img/sharp-win32-arm64@0.35.5':
     resolution: {integrity: sha512-X4t7g+7ZA5DKblCBEXGjUqqemj4vczING/5viFwAL8h4N3qYeyjwdCvRLHi4EdOUI+2Z7UFlp1VM+p/AuEtm6Q==}
@@ -9771,22 +10214,10 @@ packages:
     cpu: [arm64]
     os: [win32]
 
-  '@img/sharp-win32-ia32@0.35.2':
-    resolution: {integrity: sha512-YYEhx9PImCC7T0tI8JDMi4DB9LwLCXCU5OWNYEXAxh5Q1ShKkyC6byxzoBJ3gEFDnH2lQckWuDe70G7mB2XJog==}
-    engines: {node: ^20.9.0}
-    cpu: [ia32]
-    os: [win32]
-
   '@img/sharp-win32-ia32@0.35.5':
     resolution: {integrity: sha512-5Zm82LoBc43nhwNybZlG7Y1KO//Zhsn306fQl29ZOuStHLGTo3BWL83q3cznX0poxSAMuYL1On/BHBxkBeKr6A==}
     engines: {node: ^20.9.0}
     cpu: [ia32]
-    os: [win32]
-
-  '@img/sharp-win32-x64@0.35.2':
-    resolution: {integrity: sha512-imoOyBcoM/iiUr4J6VPpCNjPnjvP/Gks95898yB8YqoGGYmHYbOyCuNv9FMhFgtaiHFGbHW8bxKqRV6VjtXThQ==}
-    engines: {node: '>=20.9.0'}
-    cpu: [x64]
     os: [win32]
 
   '@img/sharp-win32-x64@0.35.5':
@@ -14500,11 +14931,6 @@ packages:
     resolution: {integrity: sha512-dnN3ibLeoRf2HNC+OlCiNc5d2zxbLJXOtiZUudNFSXZrNSydxcCsSpRzXwfu7BBWCIfHPw+xTayeBvJCP/D8Ng==}
     engines: {node: '>= 18'}
 
-  componentize-qjs@0.5.0:
-    resolution: {integrity: sha512-vsuvlO1XZ+BwpaBXmwBBkrqY3eCXONG57cMn8EVJJ3o5R8yjnfMfbgtEMq8RaA4EO0BHVVXtb3ts+1UYaI/qdw==}
-    engines: {node: '>=18.0.0'}
-    hasBin: true
-
   componentize-qjs@0.6.2:
     resolution: {integrity: sha512-i00NX8QbASz0TLU1Ph6OnTzPqpLlubUVHcKsHH/JURBRzVqVR6eEkKL3CYBglJZYc5Ofrg23od01Ge4jfUz38Q==}
     engines: {node: '>=18.0.0'}
@@ -15188,11 +15614,6 @@ packages:
 
   esbuild@0.27.7:
     resolution: {integrity: sha512-IxpibTjyVnmrIQo5aqNpCgoACA/dTKLTlhMHihVHhdkxKyPO1uBBthumT0rdHmcsk9uMonIWS0m4FljWzILh3w==}
-    engines: {node: '>=18'}
-    hasBin: true
-
-  esbuild@0.28.1:
-    resolution: {integrity: sha512-HrJrvZv5ayxBzPfwphOoNzkzOIIlifzk0KJrGK2c8R4+LKpMtpYLQeUdjnwjWv/LZlkH2laZk+4w78pi99D4Vw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -18123,10 +18544,6 @@ packages:
   setprototypeof@1.2.0:
     resolution: {integrity: sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw==}
 
-  sharp@0.35.2:
-    resolution: {integrity: sha512-FVtFjtBCMiJS6yb5CX7Sop45WFMpeGw6oRKuJnXYgf/f1ms/D7LE/ZUSNxnW7rZ/dbslQWYkoqFHGPaDBtaK4w==}
-    engines: {node: '>=20.9.0'}
-
   sharp@0.35.5:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
@@ -18703,11 +19120,6 @@ packages:
 
   typescript-event-target@1.1.2:
     resolution: {integrity: sha512-TvkrTUpv7gCPlcnSoEwUVUBwsdheKm+HF5u2tPAKubkIGMfovdSizCTaZRY/NhR8+Ijy8iZZUapbVQAsNrkFrw==}
-
-  typescript@5.4.5:
-    resolution: {integrity: sha512-vcI4UpRgg81oIRUFwR0WSIHKt11nJ7SAVlYNIu+QpqeyXP+gpQJy/Z4+F0aGxSE4MqwjyXvW/TzgkLAx2AGHwQ==}
-    engines: {node: '>=14.17'}
-    hasBin: true
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -20193,49 +20605,25 @@ snapshots:
       - mysql2
       - pg
 
-  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.5.0':
-    optional: true
-
   '@andreiltd/componentize-qjs-binding-darwin-arm64@0.6.2':
-    optional: true
-
-  '@andreiltd/componentize-qjs-binding-darwin-x64@0.5.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
     optional: true
 
-  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.5.0':
-    optional: true
-
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
-    optional: true
-
-  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.5.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.6.2':
     optional: true
 
-  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.5.0':
-    optional: true
-
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
-    optional: true
-
-  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.5.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.6.2':
     optional: true
 
-  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.5.0':
-    optional: true
-
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
-    optional: true
-
-  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.5.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
@@ -21225,8 +21613,8 @@ snapshots:
   '@bufbuild/protoplugin@2.17.0':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
-      '@typescript/vfs': 1.6.4(typescript@5.4.5)
-      typescript: 5.4.5
+      '@typescript/vfs': 1.6.4(typescript@5.9.3)
+      typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
 
@@ -21237,9 +21625,6 @@ snapshots:
       '@bytecodealliance/wizer': 10.0.0
       es-module-lexer: 1.7.0
       oxc-parser: 0.76.0
-    transitivePeerDependencies:
-      - '@emnapi/core'
-      - '@emnapi/runtime'
 
   '@bytecodealliance/componentize-js@0.19.3(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
     dependencies:
@@ -21277,7 +21662,7 @@ snapshots:
 
   '@bytecodealliance/componentize-js@0.23.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
     dependencies:
-      '@bytecodealliance/jco': 1.43.0
+      '@bytecodealliance/jco': 1.43.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
       '@bytecodealliance/preview2-shim': 0.31.1
       '@bytecodealliance/weval': 0.5.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
       '@bytecodealliance/wizer': 10.0.0
@@ -21289,7 +21674,7 @@ snapshots:
 
   '@bytecodealliance/componentize-js@0.23.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
     dependencies:
-      '@bytecodealliance/jco': 1.43.0
+      '@bytecodealliance/jco': 1.43.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@bytecodealliance/preview2-shim': 0.31.1
       '@bytecodealliance/weval': 0.5.1(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@bytecodealliance/wizer': 10.0.0
@@ -21412,7 +21797,7 @@ snapshots:
       '@bytecodealliance/preview3-shim': 0.15.0
       binaryen: 132.0.0
       commander: 14.0.3
-      componentize-qjs: 0.5.0
+      componentize-qjs: 0.6.2
       mkdirp: 3.0.1
       regexpu-core: 6.4.0
       rolldown: 1.3.4(patch_hash=d0c1343d28c8c31a6fdb83ef0ad125379df8d916d57331e52abe975b2e3e7324)
@@ -21433,7 +21818,7 @@ snapshots:
       '@bytecodealliance/preview3-shim': 0.15.0
       binaryen: 132.0.0
       commander: 14.0.3
-      componentize-qjs: 0.5.0
+      componentize-qjs: 0.6.2
       mkdirp: 3.0.1
       regexpu-core: 6.4.0
       rolldown: 1.3.4(patch_hash=d0c1343d28c8c31a6fdb83ef0ad125379df8d916d57331e52abe975b2e3e7324)
@@ -21454,7 +21839,7 @@ snapshots:
       '@bytecodealliance/preview3-shim': 0.15.0
       binaryen: 132.0.0
       commander: 14.0.3
-      componentize-qjs: 0.5.0
+      componentize-qjs: 0.6.2
       mkdirp: 3.0.1
       regexpu-core: 6.4.0
       rolldown: 1.3.4(patch_hash=d0c1343d28c8c31a6fdb83ef0ad125379df8d916d57331e52abe975b2e3e7324)
@@ -22292,10 +22677,6 @@ snapshots:
     dependencies:
       jose: 6.2.4
 
-  '@emulators/vercel@0.15.0':
-    dependencies:
-      '@emulators/core': 0.15.0
-
   '@erdos-ai/tla-next-darwin-arm64@0.5.0':
     optional: true
 
@@ -22333,9 +22714,6 @@ snapshots:
   '@esbuild/aix-ppc64@0.27.7':
     optional: true
 
-  '@esbuild/aix-ppc64@0.28.1':
-    optional: true
-
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
 
@@ -22343,9 +22721,6 @@ snapshots:
     optional: true
 
   '@esbuild/android-arm64@0.27.7':
-    optional: true
-
-  '@esbuild/android-arm64@0.28.1':
     optional: true
 
   '@esbuild/android-arm64@0.28.2':
@@ -22357,9 +22732,6 @@ snapshots:
   '@esbuild/android-arm@0.27.7':
     optional: true
 
-  '@esbuild/android-arm@0.28.1':
-    optional: true
-
   '@esbuild/android-arm@0.28.2':
     optional: true
 
@@ -22367,9 +22739,6 @@ snapshots:
     optional: true
 
   '@esbuild/android-x64@0.27.7':
-    optional: true
-
-  '@esbuild/android-x64@0.28.1':
     optional: true
 
   '@esbuild/android-x64@0.28.2':
@@ -22381,9 +22750,6 @@ snapshots:
   '@esbuild/darwin-arm64@0.27.7':
     optional: true
 
-  '@esbuild/darwin-arm64@0.28.1':
-    optional: true
-
   '@esbuild/darwin-arm64@0.28.2':
     optional: true
 
@@ -22391,9 +22757,6 @@ snapshots:
     optional: true
 
   '@esbuild/darwin-x64@0.27.7':
-    optional: true
-
-  '@esbuild/darwin-x64@0.28.1':
     optional: true
 
   '@esbuild/darwin-x64@0.28.2':
@@ -22405,9 +22768,6 @@ snapshots:
   '@esbuild/freebsd-arm64@0.27.7':
     optional: true
 
-  '@esbuild/freebsd-arm64@0.28.1':
-    optional: true
-
   '@esbuild/freebsd-arm64@0.28.2':
     optional: true
 
@@ -22415,9 +22775,6 @@ snapshots:
     optional: true
 
   '@esbuild/freebsd-x64@0.27.7':
-    optional: true
-
-  '@esbuild/freebsd-x64@0.28.1':
     optional: true
 
   '@esbuild/freebsd-x64@0.28.2':
@@ -22429,9 +22786,6 @@ snapshots:
   '@esbuild/linux-arm64@0.27.7':
     optional: true
 
-  '@esbuild/linux-arm64@0.28.1':
-    optional: true
-
   '@esbuild/linux-arm64@0.28.2':
     optional: true
 
@@ -22439,9 +22793,6 @@ snapshots:
     optional: true
 
   '@esbuild/linux-arm@0.27.7':
-    optional: true
-
-  '@esbuild/linux-arm@0.28.1':
     optional: true
 
   '@esbuild/linux-arm@0.28.2':
@@ -22453,9 +22804,6 @@ snapshots:
   '@esbuild/linux-ia32@0.27.7':
     optional: true
 
-  '@esbuild/linux-ia32@0.28.1':
-    optional: true
-
   '@esbuild/linux-ia32@0.28.2':
     optional: true
 
@@ -22463,9 +22811,6 @@ snapshots:
     optional: true
 
   '@esbuild/linux-loong64@0.27.7':
-    optional: true
-
-  '@esbuild/linux-loong64@0.28.1':
     optional: true
 
   '@esbuild/linux-loong64@0.28.2':
@@ -22477,9 +22822,6 @@ snapshots:
   '@esbuild/linux-mips64el@0.27.7':
     optional: true
 
-  '@esbuild/linux-mips64el@0.28.1':
-    optional: true
-
   '@esbuild/linux-mips64el@0.28.2':
     optional: true
 
@@ -22487,9 +22829,6 @@ snapshots:
     optional: true
 
   '@esbuild/linux-ppc64@0.27.7':
-    optional: true
-
-  '@esbuild/linux-ppc64@0.28.1':
     optional: true
 
   '@esbuild/linux-ppc64@0.28.2':
@@ -22501,9 +22840,6 @@ snapshots:
   '@esbuild/linux-riscv64@0.27.7':
     optional: true
 
-  '@esbuild/linux-riscv64@0.28.1':
-    optional: true
-
   '@esbuild/linux-riscv64@0.28.2':
     optional: true
 
@@ -22511,9 +22847,6 @@ snapshots:
     optional: true
 
   '@esbuild/linux-s390x@0.27.7':
-    optional: true
-
-  '@esbuild/linux-s390x@0.28.1':
     optional: true
 
   '@esbuild/linux-s390x@0.28.2':
@@ -22525,9 +22858,6 @@ snapshots:
   '@esbuild/linux-x64@0.27.7':
     optional: true
 
-  '@esbuild/linux-x64@0.28.1':
-    optional: true
-
   '@esbuild/linux-x64@0.28.2':
     optional: true
 
@@ -22535,9 +22865,6 @@ snapshots:
     optional: true
 
   '@esbuild/netbsd-arm64@0.27.7':
-    optional: true
-
-  '@esbuild/netbsd-arm64@0.28.1':
     optional: true
 
   '@esbuild/netbsd-arm64@0.28.2':
@@ -22549,9 +22876,6 @@ snapshots:
   '@esbuild/netbsd-x64@0.27.7':
     optional: true
 
-  '@esbuild/netbsd-x64@0.28.1':
-    optional: true
-
   '@esbuild/netbsd-x64@0.28.2':
     optional: true
 
@@ -22559,9 +22883,6 @@ snapshots:
     optional: true
 
   '@esbuild/openbsd-arm64@0.27.7':
-    optional: true
-
-  '@esbuild/openbsd-arm64@0.28.1':
     optional: true
 
   '@esbuild/openbsd-arm64@0.28.2':
@@ -22573,9 +22894,6 @@ snapshots:
   '@esbuild/openbsd-x64@0.27.7':
     optional: true
 
-  '@esbuild/openbsd-x64@0.28.1':
-    optional: true
-
   '@esbuild/openbsd-x64@0.28.2':
     optional: true
 
@@ -22583,9 +22901,6 @@ snapshots:
     optional: true
 
   '@esbuild/openharmony-arm64@0.27.7':
-    optional: true
-
-  '@esbuild/openharmony-arm64@0.28.1':
     optional: true
 
   '@esbuild/openharmony-arm64@0.28.2':
@@ -22597,9 +22912,6 @@ snapshots:
   '@esbuild/sunos-x64@0.27.7':
     optional: true
 
-  '@esbuild/sunos-x64@0.28.1':
-    optional: true
-
   '@esbuild/sunos-x64@0.28.2':
     optional: true
 
@@ -22607,9 +22919,6 @@ snapshots:
     optional: true
 
   '@esbuild/win32-arm64@0.27.7':
-    optional: true
-
-  '@esbuild/win32-arm64@0.28.1':
     optional: true
 
   '@esbuild/win32-arm64@0.28.2':
@@ -22621,9 +22930,6 @@ snapshots:
   '@esbuild/win32-ia32@0.27.7':
     optional: true
 
-  '@esbuild/win32-ia32@0.28.1':
-    optional: true
-
   '@esbuild/win32-ia32@0.28.2':
     optional: true
 
@@ -22631,9 +22937,6 @@ snapshots:
     optional: true
 
   '@esbuild/win32-x64@0.27.7':
-    optional: true
-
-  '@esbuild/win32-x64@0.28.1':
     optional: true
 
   '@esbuild/win32-x64@0.28.2':
@@ -22757,19 +23060,9 @@ snapshots:
 
   '@img/colour@1.1.0': {}
 
-  '@img/sharp-darwin-arm64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-darwin-arm64': 1.3.1
-    optional: true
-
   '@img/sharp-darwin-arm64@0.35.5':
     optionalDependencies:
       '@img/sharp-libvips-darwin-arm64': 1.3.4
-    optional: true
-
-  '@img/sharp-darwin-x64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-darwin-x64': 1.3.1
     optional: true
 
   '@img/sharp-darwin-x64@0.35.5':
@@ -22777,79 +23070,39 @@ snapshots:
       '@img/sharp-libvips-darwin-x64': 1.3.4
     optional: true
 
-  '@img/sharp-freebsd-wasm32@0.35.2':
-    dependencies:
-      '@img/sharp-wasm32': 0.35.2
-    optional: true
-
   '@img/sharp-freebsd-wasm32@0.35.5':
     dependencies:
       '@img/sharp-wasm32': 0.35.5
     optional: true
 
-  '@img/sharp-libvips-darwin-arm64@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-darwin-arm64@1.3.4':
-    optional: true
-
-  '@img/sharp-libvips-darwin-x64@1.3.1':
     optional: true
 
   '@img/sharp-libvips-darwin-x64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-arm64@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-linux-arm64@1.3.4':
-    optional: true
-
-  '@img/sharp-libvips-linux-arm@1.3.1':
     optional: true
 
   '@img/sharp-libvips-linux-arm@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-ppc64@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-linux-ppc64@1.3.4':
-    optional: true
-
-  '@img/sharp-libvips-linux-riscv64@1.3.1':
     optional: true
 
   '@img/sharp-libvips-linux-riscv64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-s390x@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-linux-s390x@1.3.4':
-    optional: true
-
-  '@img/sharp-libvips-linux-x64@1.3.1':
     optional: true
 
   '@img/sharp-libvips-linux-x64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linuxmusl-arm64@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-linuxmusl-arm64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linuxmusl-x64@1.3.1':
-    optional: true
-
   '@img/sharp-libvips-linuxmusl-x64@1.3.4':
-    optional: true
-
-  '@img/sharp-linux-arm64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-arm64': 1.3.1
     optional: true
 
   '@img/sharp-linux-arm64@0.35.5':
@@ -22857,19 +23110,9 @@ snapshots:
       '@img/sharp-libvips-linux-arm64': 1.3.4
     optional: true
 
-  '@img/sharp-linux-arm@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-arm': 1.3.1
-    optional: true
-
   '@img/sharp-linux-arm@0.35.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-arm': 1.3.4
-    optional: true
-
-  '@img/sharp-linux-ppc64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-ppc64': 1.3.1
     optional: true
 
   '@img/sharp-linux-ppc64@0.35.5':
@@ -22877,19 +23120,9 @@ snapshots:
       '@img/sharp-libvips-linux-ppc64': 1.3.4
     optional: true
 
-  '@img/sharp-linux-riscv64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-riscv64': 1.3.1
-    optional: true
-
   '@img/sharp-linux-riscv64@0.35.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-riscv64': 1.3.4
-    optional: true
-
-  '@img/sharp-linux-s390x@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-s390x': 1.3.1
     optional: true
 
   '@img/sharp-linux-s390x@0.35.5':
@@ -22897,19 +23130,9 @@ snapshots:
       '@img/sharp-libvips-linux-s390x': 1.3.4
     optional: true
 
-  '@img/sharp-linux-x64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linux-x64': 1.3.1
-    optional: true
-
   '@img/sharp-linux-x64@0.35.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-x64': 1.3.4
-    optional: true
-
-  '@img/sharp-linuxmusl-arm64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linuxmusl-arm64': 1.3.1
     optional: true
 
   '@img/sharp-linuxmusl-arm64@0.35.5':
@@ -22917,19 +23140,9 @@ snapshots:
       '@img/sharp-libvips-linuxmusl-arm64': 1.3.4
     optional: true
 
-  '@img/sharp-linuxmusl-x64@0.35.2':
-    optionalDependencies:
-      '@img/sharp-libvips-linuxmusl-x64': 1.3.1
-    optional: true
-
   '@img/sharp-linuxmusl-x64@0.35.5':
     optionalDependencies:
       '@img/sharp-libvips-linuxmusl-x64': 1.3.4
-    optional: true
-
-  '@img/sharp-wasm32@0.35.2':
-    dependencies:
-      '@emnapi/runtime': 1.11.3
     optional: true
 
   '@img/sharp-wasm32@0.35.5':
@@ -22937,29 +23150,15 @@ snapshots:
       '@emnapi/runtime': 1.11.3
     optional: true
 
-  '@img/sharp-webcontainers-wasm32@0.35.2':
-    dependencies:
-      '@img/sharp-wasm32': 0.35.2
-    optional: true
-
   '@img/sharp-webcontainers-wasm32@0.35.5':
     dependencies:
       '@img/sharp-wasm32': 0.35.5
     optional: true
 
-  '@img/sharp-win32-arm64@0.35.2':
-    optional: true
-
   '@img/sharp-win32-arm64@0.35.5':
     optional: true
 
-  '@img/sharp-win32-ia32@0.35.2':
-    optional: true
-
   '@img/sharp-win32-ia32@0.35.5':
-    optional: true
-
-  '@img/sharp-win32-x64@0.35.2':
     optional: true
 
   '@img/sharp-win32-x64@0.35.5':
@@ -23481,14 +23680,6 @@ snapshots:
   '@napi-rs/lzma-linux-x64-musl@1.4.5':
     optional: true
 
-  '@napi-rs/lzma-wasm32-wasi@1.4.5':
-    dependencies:
-      '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)
-    transitivePeerDependencies:
-      - '@emnapi/core'
-      - '@emnapi/runtime'
-    optional: true
-
   '@napi-rs/lzma-wasm32-wasi@1.4.5(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
     dependencies:
       '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
@@ -23529,7 +23720,7 @@ snapshots:
       '@napi-rs/lzma-linux-s390x-gnu': 1.4.5
       '@napi-rs/lzma-linux-x64-gnu': 1.4.5
       '@napi-rs/lzma-linux-x64-musl': 1.4.5
-      '@napi-rs/lzma-wasm32-wasi': 1.4.5
+      '@napi-rs/lzma-wasm32-wasi': 1.4.5(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@napi-rs/lzma-win32-arm64-msvc': 1.4.5
       '@napi-rs/lzma-win32-ia32-msvc': 1.4.5
       '@napi-rs/lzma-win32-x64-msvc': 1.4.5
@@ -26125,10 +26316,10 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@typescript/vfs@1.6.4(typescript@5.4.5)':
+  '@typescript/vfs@1.6.4(typescript@5.9.3)':
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
-      typescript: 5.4.5
+      typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
 
@@ -27530,17 +27721,6 @@ snapshots:
 
   common-ancestor-path@2.0.0: {}
 
-  componentize-qjs@0.5.0:
-    optionalDependencies:
-      '@andreiltd/componentize-qjs-binding-darwin-arm64': 0.5.0
-      '@andreiltd/componentize-qjs-binding-darwin-x64': 0.5.0
-      '@andreiltd/componentize-qjs-binding-linux-arm64-gnu': 0.5.0
-      '@andreiltd/componentize-qjs-binding-linux-arm64-musl': 0.5.0
-      '@andreiltd/componentize-qjs-binding-linux-x64-gnu': 0.5.0
-      '@andreiltd/componentize-qjs-binding-linux-x64-musl': 0.5.0
-      '@andreiltd/componentize-qjs-binding-win32-arm64-msvc': 0.5.0
-      '@andreiltd/componentize-qjs-binding-win32-x64-msvc': 0.5.0
-
   componentize-qjs@0.6.2:
     optionalDependencies:
       '@andreiltd/componentize-qjs-binding-darwin-arm64': 0.6.2
@@ -28057,35 +28237,6 @@ snapshots:
       '@esbuild/win32-arm64': 0.27.7
       '@esbuild/win32-ia32': 0.27.7
       '@esbuild/win32-x64': 0.27.7
-
-  esbuild@0.28.1:
-    optionalDependencies:
-      '@esbuild/aix-ppc64': 0.28.1
-      '@esbuild/android-arm': 0.28.1
-      '@esbuild/android-arm64': 0.28.1
-      '@esbuild/android-x64': 0.28.1
-      '@esbuild/darwin-arm64': 0.28.1
-      '@esbuild/darwin-x64': 0.28.1
-      '@esbuild/freebsd-arm64': 0.28.1
-      '@esbuild/freebsd-x64': 0.28.1
-      '@esbuild/linux-arm': 0.28.1
-      '@esbuild/linux-arm64': 0.28.1
-      '@esbuild/linux-ia32': 0.28.1
-      '@esbuild/linux-loong64': 0.28.1
-      '@esbuild/linux-mips64el': 0.28.1
-      '@esbuild/linux-ppc64': 0.28.1
-      '@esbuild/linux-riscv64': 0.28.1
-      '@esbuild/linux-s390x': 0.28.1
-      '@esbuild/linux-x64': 0.28.1
-      '@esbuild/netbsd-arm64': 0.28.1
-      '@esbuild/netbsd-x64': 0.28.1
-      '@esbuild/openbsd-arm64': 0.28.1
-      '@esbuild/openbsd-x64': 0.28.1
-      '@esbuild/openharmony-arm64': 0.28.1
-      '@esbuild/sunos-x64': 0.28.1
-      '@esbuild/win32-arm64': 0.28.1
-      '@esbuild/win32-ia32': 0.28.1
-      '@esbuild/win32-x64': 0.28.1
 
   esbuild@0.28.2:
     optionalDependencies:
@@ -30054,15 +30205,16 @@ snapshots:
 
   mimic-response@3.1.0: {}
 
-  miniflare@4.20260722.0:
+  miniflare@4.20260722.0(@types/node@24.19.5):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
-      sharp: 0.35.2
+      sharp: 0.35.5(@types/node@24.19.5)
       undici: 7.28.0
       workerd: 1.20261208.1
       ws: 8.21.0
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
+      - '@types/node'
       - bufferutil
       - utf-8-validate
 
@@ -31941,38 +32093,6 @@ snapshots:
 
   setprototypeof@1.2.0: {}
 
-  sharp@0.35.2:
-    dependencies:
-      '@img/colour': 1.1.0
-      detect-libc: 2.1.2
-      semver: 7.8.5
-    optionalDependencies:
-      '@img/sharp-darwin-arm64': 0.35.2
-      '@img/sharp-darwin-x64': 0.35.2
-      '@img/sharp-freebsd-wasm32': 0.35.2
-      '@img/sharp-libvips-darwin-arm64': 1.3.1
-      '@img/sharp-libvips-darwin-x64': 1.3.1
-      '@img/sharp-libvips-linux-arm': 1.3.1
-      '@img/sharp-libvips-linux-arm64': 1.3.1
-      '@img/sharp-libvips-linux-ppc64': 1.3.1
-      '@img/sharp-libvips-linux-riscv64': 1.3.1
-      '@img/sharp-libvips-linux-s390x': 1.3.1
-      '@img/sharp-libvips-linux-x64': 1.3.1
-      '@img/sharp-libvips-linuxmusl-arm64': 1.3.1
-      '@img/sharp-libvips-linuxmusl-x64': 1.3.1
-      '@img/sharp-linux-arm': 0.35.2
-      '@img/sharp-linux-arm64': 0.35.2
-      '@img/sharp-linux-ppc64': 0.35.2
-      '@img/sharp-linux-riscv64': 0.35.2
-      '@img/sharp-linux-s390x': 0.35.2
-      '@img/sharp-linux-x64': 0.35.2
-      '@img/sharp-linuxmusl-arm64': 0.35.2
-      '@img/sharp-linuxmusl-x64': 0.35.2
-      '@img/sharp-webcontainers-wasm32': 0.35.2
-      '@img/sharp-win32-arm64': 0.35.2
-      '@img/sharp-win32-ia32': 0.35.2
-      '@img/sharp-win32-x64': 0.35.2
-
   sharp@0.35.5(@types/node@24.19.5):
     dependencies:
       '@img/colour': 1.1.0
@@ -32665,8 +32785,6 @@ snapshots:
 
   typescript-event-target@1.1.2: {}
 
-  typescript@5.4.5: {}
-
   typescript@5.9.3: {}
 
   typescript@6.0.3: {}
@@ -33172,13 +33290,13 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261208.1
       '@cloudflare/workerd-windows-64': 1.20261208.1
 
-  wrangler@4.114.0(@cloudflare/workers-types@5.20260730.1):
+  wrangler@4.114.0(@cloudflare/workers-types@5.20260730.1)(@types/node@24.19.5):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20261208.1)
       blake3-wasm: 2.1.5
-      esbuild: 0.28.1
-      miniflare: 4.20260722.0
+      esbuild: 0.28.2
+      miniflare: 4.20260722.0(@types/node@24.19.5)
       path-to-regexp: 6.3.0
       unenv: 2.0.0-rc.24
       workerd: 1.20261208.1
@@ -33186,6 +33304,7 @@ snapshots:
       '@cloudflare/workers-types': 5.20260730.1
       fsevents: 2.3.3
     transitivePeerDependencies:
+      - '@types/node'
       - bufferutil
       - utf-8-validate
 

@@ -22,20 +22,15 @@ import {
 	verifyIdentityAssertion,
 } from "../src/index.js";
 import {
-	AGREEING_AUTH_MD,
-	AUTH_MD_URL,
 	binding,
-	CLAIM_URL,
-	createFetchFixture,
-	FAKE_KEY_MATERIAL,
-	FAKE_POLL_TOKEN,
+	FAKE_CLAIM_TOKEN,
+	FAKE_IDENTITY_ASSERTION,
 	FIXTURE_SIGNING_KEY,
 	ISSUER,
-	METADATA_URL,
-	metadataBody,
-	POLL_URL,
-	REGISTRATION_URL,
+	OWNER_EMAIL,
+	pactWorld,
 	RESOURCE,
+	STATES,
 	scopes,
 } from "./fixtures.js";
 
@@ -86,6 +81,12 @@ describe("the redacting formatter", () => {
 		node.self = node;
 		expect(formatRedacted(node)).toContain("[circular]");
 	});
+
+	it("keeps a __proto__ field in the redacted output", () => {
+		expect(formatRedacted(JSON.parse('{"__proto__":{"note":"kept"}}'))).toBe(
+			'{"__proto__":{"note":"kept"}}',
+		);
+	});
 });
 
 describe("errors carry no material", () => {
@@ -104,41 +105,21 @@ describe("errors carry no material", () => {
 
 describe("no returned value leaks material", () => {
 	it("holds for registration, claim initiation, and verified assertions", async () => {
-		const fixture = createFetchFixture({
-			[`GET ${METADATA_URL}`]: { json: metadataBody() },
-			[`GET ${AUTH_MD_URL}`]: { text: AGREEING_AUTH_MD },
-			[`POST ${REGISTRATION_URL}`]: {
-				json: {
-					registration_ref: "reg_01H8XABCDEF",
-					granted_scopes: ["repo:read"],
-					private_key: FAKE_KEY_MATERIAL,
-					issued_at: "2026-08-08T12:00:00.000Z",
-					claim_endpoint: CLAIM_URL,
-				},
-			},
-			[`POST ${CLAIM_URL}`]: {
-				json: {
-					claim_url: `${RESOURCE}/claim/human`,
-					poll_endpoint: POLL_URL,
-					poll_token: FAKE_POLL_TOKEN,
-					expires_at: "2026-08-08T12:10:00.000Z",
-				},
-			},
-		});
-
+		const world = pactWorld([STATES.accepting, STATES.awaitingClaim]);
 		const discovery = await discoverAuthMd({
-			port: fixture.port,
+			port: world.port,
 			resource: RESOURCE,
 		});
 		const registration = await registerAnonymousAgent({
-			port: fixture.port,
+			port: world.port,
 			discovery,
 			binding: binding(),
 			requestedScopes: scopes("repo:read"),
 		});
 		const initiation = await initiateHumanClaim({
-			port: fixture.port,
+			port: world.port,
 			registration,
+			email: OWNER_EMAIL,
 			requestedPostClaimScopes: scopes("repo:read"),
 		});
 
@@ -170,8 +151,9 @@ describe("no returned value leaks material", () => {
 
 		for (const value of [registration, initiation, verified]) {
 			const serialized = `${JSON.stringify(value)}${formatRedacted(value)}`;
-			expect(serialized).not.toContain(FAKE_KEY_MATERIAL);
-			expect(serialized).not.toContain(FAKE_POLL_TOKEN);
+			expect(serialized).not.toContain(FAKE_IDENTITY_ASSERTION);
+			expect(serialized).not.toContain(FAKE_CLAIM_TOKEN);
+			expect(serialized).not.toContain("123456");
 			expect(serialized).not.toContain(FIXTURE_SIGNING_KEY);
 		}
 	});

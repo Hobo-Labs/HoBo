@@ -8,7 +8,12 @@
  * presented to somebody else's service.
  */
 import { authMdError } from "./errors.js";
-import { type AuthMdJsonValue, parseAuthMdJson } from "./json.js";
+import {
+	type AuthMdJsonValue,
+	authMdJsonString,
+	isAuthMdJsonObject,
+	parseAuthMdJson,
+} from "./json.js";
 import type { HttpsUrl } from "./types.js";
 import { parseHttpsUrl } from "./types.js";
 
@@ -37,7 +42,21 @@ export interface HttpRequestOptions {
 	readonly formBody?: Readonly<Record<string, string>>;
 	readonly rejectRedirects?: boolean;
 	readonly headers?: Readonly<Record<string, string>>;
+	readonly readErrorBody?: boolean;
 }
+
+export type JsonOutcome =
+	| {
+			readonly ok: true;
+			readonly status: number;
+			readonly body: AuthMdJsonValue;
+	  }
+	| {
+			readonly ok: false;
+			readonly status: number;
+			readonly error: string;
+			readonly body: AuthMdJsonValue;
+	  };
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -72,7 +91,11 @@ export async function requestBounded(
 			continue;
 		}
 
-		if (response.status < 200 || response.status >= 300) {
+		const clientError = response.status >= 400 && response.status < 500;
+		if (
+			(response.status < 200 || response.status >= 300) &&
+			!(options.readErrorBody === true && clientError)
+		) {
 			throw authMdError(
 				"AUTHMD_DISCOVERY_FAILED",
 				`request to ${currentUrl} returned HTTP ${response.status}`,
@@ -93,6 +116,38 @@ export async function requestBounded(
 		`too many redirects starting at ${originalUrl}`,
 		{ url: originalUrl },
 	);
+}
+
+export async function requestJsonOutcome(
+	port: HttpPort,
+	target: string,
+	options: HttpRequestOptions = {},
+): Promise<JsonOutcome> {
+	const response = await requestBounded(port, target, {
+		accept: "application/json",
+		...options,
+		readErrorBody: true,
+	});
+	const ok = response.status >= 200 && response.status < 300;
+	let body: AuthMdJsonValue;
+	try {
+		body = response.body.length === 0 ? {} : parseAuthMdJson(response.body);
+	} catch {
+		throw authMdError(
+			ok ? "AUTHMD_METADATA_INVALID" : "AUTHMD_DISCOVERY_FAILED",
+			`response from ${response.url} returned HTTP ${response.status} without a JSON body`,
+			{ url: response.url, status: String(response.status) },
+		);
+	}
+	if (ok) return { ok, status: response.status, body };
+	const error = isAuthMdJsonObject(body) ? body.error : undefined;
+	if (!authMdJsonString(error) || error.length === 0)
+		throw authMdError(
+			"AUTHMD_DISCOVERY_FAILED",
+			`request to ${response.url} returned HTTP ${response.status} without an error code`,
+			{ url: response.url, status: String(response.status) },
+		);
+	return { ok, status: response.status, error, body };
 }
 
 export async function requestJson(
@@ -152,7 +207,12 @@ async function fetchOnce(
 						: null,
 		});
 		// Keep the request deadline active through the last response byte.
-		if (response.status >= 200 && response.status < 300)
+		const readable =
+			(response.status >= 200 && response.status < 300) ||
+			(options.readErrorBody === true &&
+				response.status >= 400 &&
+				response.status < 500);
+		if (readable)
 			return {
 				response,
 				body: await readBounded(response, maxBytes, url, controller.signal),

@@ -1,0 +1,918 @@
+{
+	"consumer": {
+		"name": "HoboKubernetesResolvers"
+	},
+	"provider": {
+		"name": "KubernetesApiServer"
+	},
+	"interactions": [
+		{
+			"description": "read a Deployment that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Deployment the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/shop/deployments",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"replicas": 2
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4101",
+						"generation": 1,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 2
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read the Deployment it created",
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4101",
+						"generation": 1,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 2
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "merge-patch a changed Deployment spec",
+			"request": {
+				"method": "PATCH",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/merge-patch+json"
+				},
+				"body": {
+					"spec": {
+						"replicas": 3
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001",
+						"resourceVersion": "4102",
+						"generation": 2,
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"replicas": 3
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "delete the Deployment",
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000001"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete a Deployment that is already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/apis/apps/v1/namespaces/shop/deployments/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "read a Service that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/services/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "services \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"kind": "services"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Service the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/services",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"ports": [
+							{
+								"port": 80
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000003",
+						"resourceVersion": "4230",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"ports": [
+							{
+								"port": 80,
+								"protocol": "TCP",
+								"targetPort": 80
+							}
+						],
+						"type": "ClusterIP",
+						"clusterIP": "10.96.12.34"
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a Job that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/jobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "jobs.batch \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "batch",
+						"kind": "jobs"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Job the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/batch/v1/namespaces/shop/jobs",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:1.0.0"
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000004",
+						"resourceVersion": "4240",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:1.0.0"
+									}
+								]
+							}
+						},
+						"backoffLimit": 6,
+						"completions": 1,
+						"parallelism": 1
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a CronJob that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/cronjobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "cronjobs.batch \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"group": "batch",
+						"kind": "cronjobs"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the CronJob the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/apis/batch/v1/namespaces/shop/cronjobs",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "CronJob",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"schedule": "*/5 * * * *",
+						"jobTemplate": {
+							"spec": {
+								"template": {
+									"spec": {
+										"restartPolicy": "Never",
+										"containers": [
+											{
+												"name": "api",
+												"image": "registry.example/shop/api:1.0.0"
+											}
+										]
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "CronJob",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000005",
+						"resourceVersion": "4250",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"schedule": "*/5 * * * *",
+						"jobTemplate": {
+							"spec": {
+								"template": {
+									"spec": {
+										"restartPolicy": "Never",
+										"containers": [
+											{
+												"name": "api",
+												"image": "registry.example/shop/api:1.0.0"
+											}
+										]
+									}
+								}
+							}
+						},
+						"concurrencyPolicy": "Allow",
+						"suspend": false
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a PersistentVolumeClaim that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "persistentvolumeclaims \"api\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api",
+						"kind": "persistentvolumeclaims"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the PersistentVolumeClaim the request authored",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000006",
+						"resourceVersion": "4260",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						},
+						"volumeMode": "Filesystem"
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "read a Secret that is not there",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "secrets \"api-credentials\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "create the Secret from the host's custody",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/shop/secrets",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4201",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "read the Secret it created",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4201",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "read a Secret whose type is not the one requested",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4199",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "kubernetes.io/dockerconfigjson",
+					"data": {
+						"password": "YzBycmVjdC1ob3JzZS1iYXR0ZXJ5LXN0YXBsZQ=="
+					}
+				}
+			}
+		},
+		{
+			"description": "merge-patch a rotated Secret's data",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/merge-patch+json"
+				},
+				"body": {
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YS1jb21wbGV0ZWx5LWRpZmZlcmVudC1zZWNyZXQ="
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Secret",
+					"metadata": {
+						"name": "api-credentials",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007",
+						"resourceVersion": "4202",
+						"creationTimestamp": "2026-12-19T12:00:00Z"
+					},
+					"type": "Opaque",
+					"data": {
+						"note": "bmHDr3ZlLWNhZsOpLfCfmIA=",
+						"password": "YS1jb21wbGV0ZWx5LWRpZmZlcmVudC1zZWNyZXQ="
+					}
+				}
+			}
+		},
+		{
+			"description": "delete the Secret",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Success",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000007"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete a Secret that is already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/shop/secrets/api-credentials",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "secrets \"api-credentials\" not found",
+					"reason": "NotFound",
+					"details": {
+						"name": "api-credentials",
+						"kind": "secrets"
+					},
+					"code": 404
+				}
+			}
+		},
+		{
+			"description": "read a Job created from an earlier pod template",
+			"request": {
+				"method": "GET",
+				"path": "/apis/batch/v1/namespaces/shop/jobs/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "batch/v1",
+					"kind": "Job",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000008",
+						"resourceVersion": "3900",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"template": {
+							"spec": {
+								"restartPolicy": "Never",
+								"containers": [
+									{
+										"name": "api",
+										"image": "registry.example/shop/api:0.9.0"
+									}
+								]
+							}
+						},
+						"backoffLimit": 6,
+						"completions": 1,
+						"parallelism": 1
+					},
+					"status": {
+						"succeeded": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "read a PersistentVolumeClaim bound at a smaller size",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/shop/persistentvolumeclaims/api",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "PersistentVolumeClaim",
+					"metadata": {
+						"name": "api",
+						"namespace": "shop",
+						"uid": "5b7f0c2e-0000-4000-8000-000000000009",
+						"resourceVersion": "3910",
+						"creationTimestamp": "2026-12-18T09:00:00Z"
+					},
+					"spec": {
+						"accessModes": [
+							"ReadWriteOnce"
+						],
+						"resources": {
+							"requests": {
+								"storage": "1Gi"
+							}
+						},
+						"volumeMode": "Filesystem"
+					},
+					"status": {
+						"phase": "Bound"
+					}
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"source": {
+			"url": "https://kubernetes.io/docs/reference/kubernetes-api/",
+			"apiVersions": [
+				"v1",
+				"apps/v1",
+				"batch/v1"
+			],
+			"checkedAt": "2026-12-19"
+		}
+	}
+}

@@ -178,7 +178,7 @@ export function parseRailwayResourcePlan(
  */
 export function parseRailwayBindings(value: JsonValue): RailwayBindings {
 	const raw = record(value, "bindings");
-	const parsed: { [key: string]: string } = {};
+	const parsed: [string, string][] = [];
 	for (const [key, entry] of Object.entries(raw)) {
 		if (!BINDING_KEY.test(key)) {
 			throw new RailwayInputRejectedError(
@@ -192,7 +192,7 @@ export function parseRailwayBindings(value: JsonValue): RailwayBindings {
 				"expected a printable single-line string of at most 2048 characters",
 			);
 		}
-		parsed[key] = entry;
+		parsed.push([key, entry]);
 	}
-	return Object.freeze(parsed);
+	return Object.freeze(Object.fromEntries(parsed));
 }

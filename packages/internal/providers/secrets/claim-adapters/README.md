@@ -30,8 +30,16 @@ with its reason.
   bundled by HoBo into a build at `BUNDLED_SECRET_STORE_BINDING_FILE`; parse,
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
-  scoped the way `hobo claim open` redeems.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`.
+  bound to the owner principal `hobo claim open` redeems with.
+- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`,
+  `authMdClaimActionOpener`. Provisioning registers the agent and seals the
+  claim grant (`#AuthMdSealedClaim`: claim URL, claim token and its expiry,
+  the claiming human's email and the post-claim scopes) in a reusable owned
+  action that lasts until the claim token expires. Each `hobo claim open`
+  passes it to `authMdClaimActionOpener`, which starts a fresh
+  `/agent/identity/claim` attempt and returns its `verification_uri`,
+  `user_code` and the code's own expiry. Its tests answer from the
+  `@hobo/identity-auth-md` pact (`test/support/auth-md-service.ts`).
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
@@ -58,9 +66,11 @@ skill.
 ## Bearer material
 
 A claim URL, a sealed sign-in and HoBo's bootstrap token are bearer
-credentials. They go only into a `OneTimeActionStore` (encrypted, bound to
-tenant, project, session and audience, with an expiry; single-use for the
-owner's action). Nothing this package returns, throws, or puts in a bundle or
+credentials. They go only into an `OwnedOneTimeActionStore` (encrypted, bound to
+the owner principal and audience, with an expiry; single-use for the
+owner's action). The provisioning and finalize functions take a
+`ClaimActionCustody`: an `OwnedOneTimeActionStore` with the owner's
+`OwnerPrincipal` (`owner`), which only that principal can redeem. Nothing this package returns, throws, or puts in a bundle or
 binding carries one; the tests assert it. The owner reveals their action with
 `hobo claim open secret-store` in their own terminal.
 
@@ -109,3 +119,7 @@ verification of Cloudflare and auth.md claims are designed, not built.
 pnpm --filter @hobo/secrets-claim-adapters run build
 pnpm --filter @hobo/secrets-claim-adapters run test
 ```
+
+## Test fixtures
+
+`@hobo/secrets-claim-adapters/testing/stub-infisical` exports `startStubInfisical`, a local stand-in for a freshly installed self-hosted Infisical. It serves the admin bootstrap and the provisioning calls of `@hobo/adapter-infisical`'s admin client, in the shapes of that package's `infisical-admin` pact. It keeps state, refuses a deleted identity's token with 401, and answers only loopback requests through `guardLoopbackRequests`. `test/support/stub-infisical.ts` re-exports it for the CLI test that still imports it by relative path.

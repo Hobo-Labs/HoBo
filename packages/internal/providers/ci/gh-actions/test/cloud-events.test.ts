@@ -1,13 +1,24 @@
 import type { CloudEvent } from "@hobo/core";
 import { FLEET_EVENT_TYPES, FLEET_LOG_EVENTS } from "@hobo/fleet-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	CI_INFRA_EVENT_TYPES,
 	ciEventSinkFromEnv,
+	ciEventsTenantFromEnv,
 	cloudEventsHttpSink,
 	createCiEventEmitter,
 	toCiCloudEvent,
 } from "../src/cloud-events.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
+
+const RECEIVER = loadPackagePact("cloudevents-http-sink.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
 
 const SOURCE = {
 	tenant: "hobo-ci",
@@ -33,6 +44,21 @@ function emitter(
 	});
 	return { ...created, batches, events: () => batches.flat() };
 }
+
+describe("ciEventsTenantFromEnv", () => {
+	it("defaults only an unset or empty tenant and refuses a blank one", () => {
+		expect(ciEventsTenantFromEnv({})).toBe("hobo-ci");
+		expect(ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "" })).toBe(
+			"hobo-ci",
+		);
+		expect(ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "acme" })).toBe(
+			"acme",
+		);
+		expect(() =>
+			ciEventsTenantFromEnv({ HOBO_CI_EVENTS_TENANT: "  " }),
+		).toThrow(/HOBO_CI_EVENTS_TENANT is invalid/u);
+	});
+});
 
 describe("toCiCloudEvent", () => {
 	it("maps a named fact to a CloudEvents 1.0 event with the platform's extensions", () => {
@@ -176,10 +202,11 @@ describe("createCiEventEmitter", () => {
 
 describe("CloudEvents HTTP binding", () => {
 	it("posts a batch in structured mode with the configured headers", async () => {
+		const receiver = worlds.open(RECEIVER);
 		const requests: { url: string; init: RequestInit | undefined }[] = [];
 		const send: typeof fetch = async (input, init) => {
 			requests.push({ url: `${input}`, init });
-			return new Response(null, { status: 202 });
+			return receiver.fetchImpl(input, init);
 		};
 		const { sink, target } = ciEventSinkFromEnv(
 			{
@@ -206,6 +233,20 @@ describe("CloudEvents HTTP binding", () => {
 			type: "ci.RelayStartFailed",
 			data: { stage: "application" },
 		});
+		expect(receiver.calls.map(requestLine)).toEqual(["POST /ingest?key=1"]);
+	});
+
+	it("is caught sending a batch the receiver's contract does not record", async () => {
+		const receiver = pactWorlds().open(RECEIVER);
+		const sink = cloudEventsHttpSink({
+			url: "https://events.example/ingest?key=1",
+			headers: { authorization: "Bearer unrecorded" },
+			fetch: receiver.fetchImpl,
+		});
+		await sink([]);
+		expect(receiver.fidelityViolations().map(({ kind }) => kind)).toEqual([
+			"header-mismatch",
+		]);
 	});
 
 	it("is off without a usable URL and fails the batch when the receiver refuses", async () => {

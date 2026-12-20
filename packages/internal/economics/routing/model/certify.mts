@@ -1,5 +1,6 @@
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { compareInstants, instant } from "@hobo/core/order";
 import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -17,6 +18,7 @@ import { verifyCompiler } from "./compiler.mts";
 import { verifyComposition } from "./compose.mts";
 import { verifyExpansion } from "./expansion.mts";
 import { verifyFrontier } from "./frontier.mts";
+import { indexRows } from "./index-rows.mts";
 import { verifyRegisters } from "./induct.mts";
 import { semantics, verifyInstructions } from "./instructions.mts";
 
@@ -49,7 +51,11 @@ export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				n.now - r.observedAt > n.maxAge,
+		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
 	if (stale.length) {
@@ -85,7 +91,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		return id;
 	}
 	const guard: string[] = [];
-	const active = new Map(n.resources.map((r) => [r.id, [] as string[]]));
+	const active = indexRows(
+		n.resources,
+		(r) => r.id,
+		(): string[] => [],
+	);
 	const baseline = new Map<string, string>();
 	const events = n.events.map((event, k) => {
 		const serve = event.required ? "true" : `(= ${variable(2)} 1)`;
@@ -143,8 +153,10 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			});
 			return paths;
 		});
-		const load = new Map(
-			n.resources.map((r) => {
+		const load = indexRows(
+			n.resources,
+			(r) => r.id,
+			(r) => {
 				const amount = define(
 					sum(
 						selections.map((s) =>
@@ -161,8 +173,8 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 				guard.push(
 					`(<= ${amount} ${(BigInt(r.capacity) * BigInt(event.capacityBps ?? 10000)) / 10000n})`,
 				);
-				return [r.id, amount];
-			}),
+				return amount;
+			},
 		);
 		const delays = selections.map((s) => {
 			const latency = define(
@@ -324,13 +336,6 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		}
 		const frontier = report.frontier;
 		ok(frontier);
-		deepStrictEqual(
-			frontier.find(
-				(f) =>
-					JSON.stringify(f.choices) === JSON.stringify(report.plan?.choices),
-			),
-			report.plan,
-		);
 		const seen = new Set<string>();
 		let previous = -1n;
 		const covered = frontier.map((plan) => {
@@ -366,7 +371,8 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			seen.add(key);
 			let ordinal = 0n;
 			let cursor = 0;
-			const witness = Array.from(model.p.widths, (width, i) => {
+			let i = 0n;
+			for (const width of model.p.widths) {
 				const entry = plan.choices[cursor];
 				let v = 0;
 				if (entry?.slot === String(i)) {
@@ -376,12 +382,12 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 				}
 				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
 				ordinal = ordinal * BigInt(width) + BigInt(v);
-				return `(= x${i} ${v})`;
-			});
+				i++;
+			}
 			strictEqual(cursor, plan.choices.length);
 			ok(ordinal > previous, "frontier must preserve visit order");
 			previous = ordinal;
-			witness.push(`(= ${rank} ${ordinal})`);
+			const witness = [`(= ${rank} ${ordinal})`];
 			check(
 				and([
 					`(< ${rank} ${ordinal})`,

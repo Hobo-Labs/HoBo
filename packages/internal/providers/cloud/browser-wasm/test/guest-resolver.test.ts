@@ -4,6 +4,7 @@
  * typed refusals, telemetry and resolver conformance on pact-recorded fixtures.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
@@ -12,8 +13,17 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	BROWSER_WASM_GUEST_PRODUCT_ID,
 	BROWSER_WASM_HOSTING_COVERAGE,
@@ -29,62 +39,83 @@ import {
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
 
-interface PactInteraction {
-	readonly description: string;
-	readonly request: { readonly path: string };
-	readonly response: { readonly status: number; readonly body?: unknown };
-}
-// SAFETY: checked-in pact fixture with the PactInteraction shape.
-const pact = JSON.parse(
-	readFileSync(
-		new URL(
-			"../contracts/provider-browser-wasm-host-origin.pact.json",
-			import.meta.url,
-		),
-		"utf8",
+const PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-browser-wasm-host-origin.pact.json",
+		import.meta.url,
 	),
-) as { readonly interactions: readonly PactInteraction[] };
-function recorded(description: string): PactInteraction {
-	const found = pact.interactions.find((entry) =>
-		entry.description.startsWith(description),
-	);
-	if (!found) throw new Error(`pact has no interaction ${description}`);
-	return found;
-}
+);
+const PACT: PactDocument = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
 
 const ORIGIN = "https://try-site.browser-wasm.hobo.localhost";
-const CAPABILITIES = recorded(
-	"report a cross-origin isolated context with durable storage",
-);
-const SMALL_CONTEXT = recorded("report a private-mode context");
-const MANIFEST = recorded("serve the guest manifest");
-const NOT_FOUND = recorded("report GUEST_NOT_FOUND");
+const CAPABILITIES_ROUTE = "GET /_hobo/host/capabilities";
+const MANIFEST_ROUTE = "GET /_hobo/guests/try-site/manifest.json";
 const DIGEST =
 	"sha256:24eaf3439a60c96764c4f2c92a0a81b52bd4fe5d5b91f090184a0f6486b1bf29";
 
+type HostState = "published" | "unpublished" | "private-context";
+
+function hostLifecycle(initial: HostState): PactLifecycle {
+	return {
+		initial,
+		created: "published",
+		creates: [],
+		identity: "client-supplied",
+		answers: {
+			published: {},
+			unpublished: {
+				[MANIFEST_ROUTE]:
+					"report GUEST_NOT_FOUND for try-site before the host page publishes it",
+			},
+			"private-context": {
+				[CAPABILITIES_ROUTE]:
+					"report a private-mode context with no durable storage and no isolation",
+			},
+		},
+		transitions: {},
+	};
+}
+
+const opened: PactWorld[] = [];
+
+afterEach(() => {
+	for (const world of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
 function host(
 	options: {
-		readonly manifest?: PactInteraction;
-		readonly capabilities?: PactInteraction;
+		readonly state?: HostState;
+		readonly manifestReply?: Readonly<{ status: number; body: string }>;
 	} = {},
 ) {
+	const world = pactBackedTransport(PACT, {
+		lifecycle: hostLifecycle(options.state ?? "published"),
+	});
+	opened.push(world);
 	const calls: TransportRequest[] = [];
 	const transport: HttpTransport = async (call) => {
 		calls.push(call);
-		const path = new URL(call.url).pathname;
-		const interaction =
-			path === "/_hobo/host/capabilities"
-				? (options.capabilities ?? CAPABILITIES)
-				: path === "/_hobo/guests/try-site/manifest.json"
-					? (options.manifest ?? MANIFEST)
-					: NOT_FOUND;
+		const served = await world.transport(call);
+		const substitute = options.manifestReply;
+		if (
+			substitute === undefined ||
+			new URL(call.url).pathname !== "/_hobo/guests/try-site/manifest.json"
+		)
+			return served;
 		return {
-			status: interaction.response.status,
+			status: substitute.status,
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify(interaction.response.body ?? null),
+			body: substitute.body,
 		};
 	};
 	return {
+		world,
 		transport,
 		calls,
 		mutations: () => calls.filter((call) => call.method !== "GET").length,
@@ -195,7 +226,7 @@ describe("Browser WASM guest resolver (observation only)", () => {
 	});
 
 	it("is pending, not failed, while the host page has not published the guest yet", async () => {
-		const fx = host({ manifest: NOT_FOUND });
+		const fx = host({ state: "unpublished" });
 		const outcome = await resolver().reconcile(request(), fx.transport);
 		expect(outcome.outputs.ready).toBe(false);
 		expect(outcome.outputs.lifecycleStatus).toBe("pending");
@@ -214,7 +245,7 @@ describe("Browser WASM guest resolver (observation only)", () => {
 	});
 
 	it("is not ready when the host context cannot hold the guest's memory or storage", async () => {
-		const fx = host({ capabilities: SMALL_CONTEXT });
+		const fx = host({ state: "private-context" });
 		const outcome = await resolver().reconcile(request(), fx.transport);
 		expect(outcome.outputs.ready).toBe(false);
 		expect(outcome.diagnostics.join(" ")).toContain("persistence");
@@ -235,9 +266,9 @@ describe("Browser WASM guest resolver (observation only)", () => {
 
 	it("maps a changed host contract to RESOLVER_OUTPUT_UNPARSEABLE", async () => {
 		const fx = host({
-			manifest: {
-				...MANIFEST,
-				response: { status: 200, body: { schemaVersion: "other/v9" } },
+			manifestReply: {
+				status: 200,
+				body: JSON.stringify({ schemaVersion: "other/v9" }),
 			},
 		});
 		await expect(
@@ -261,7 +292,7 @@ describe("Browser WASM guest resolver (observation only)", () => {
 		await expect(
 			resolver().delete(
 				request({}, PHYSICAL),
-				host({ manifest: NOT_FOUND }).transport,
+				host({ state: "unpublished" }).transport,
 			),
 		).resolves.toBeUndefined();
 	});

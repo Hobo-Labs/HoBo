@@ -16,6 +16,9 @@ and `hobo login`.
 - `FREIGHT_FILE`, `DECLARATION_MEDIA_TYPE`, `DECLARATION_ARTIFACT`, `ANONYMOUS_LABEL` and `DELIVERY_MAX_PASSES` are the delivery constants.
 - `campIdOf(value)` brands a string as a `CampId`.
 - Types for sessions, plans (`PlanRendered`), results (`UpResult`, `DownResult`), progress events, delivery options and receipts.
+- `@hobo/deployment-client/testing/cd-delivery-fakes` exports `createFakeDelivery`, in-process fakes of the CD ports `up`, `down` and `build` use. The ledger is idempotent per content id, promotions are idempotent per key, the reconciler converges through the real orchestrator, and every event lands on the runtime journal under its `CD_EVENTS` name, so a test can assert `freight.Recorded`, `set.Created`, `deployment.Converged` in order.
+- `@hobo/deployment-client/testing/hosting-fixture` exports `hostingFixture`, a Yard runtime with hosting budget and plan-binding authorities, and its `manifest` and `session`.
+- `test/cd-delivery-fakes.ts` and `test/support/hosting-fixture.ts` re-export both entries for tests in other packages that still import them by relative path.
 
 The fixture session request is modelled in
 `data-models/fixture_session_request.proto` and
@@ -26,7 +29,8 @@ The fixture session request is modelled in
 
 - `build` compiles with `tsrs`; `typecheck` uses `tsconfig.oracles.json`.
 - `test` runs Vitest; `pretest` ensures workspace dependencies are built.
-- `test:oracles` runs the oracle check for `src/hosting-custody.ts` with `vitest.oracle.config.ts`.
+- `test:oracles` runs the oracle check for `src/hosting-custody.ts` with `vitest.oracle.config.ts`,
+  which resolves `@hobo/policy` from that package's manifest found with `repoPath` from `@hobo/repo-root`.
 - `lint` runs the repository Biome lint on this package.
 
 ## Related
@@ -36,3 +40,6 @@ The fixture session request is modelled in
 - [`@hobo/bindles`](../bindles/README.md) defines the manifest being deployed.
 - [`@hobo/cli-shell`](../cli-shell/README.md) provides `CliError`.
 - [`@hobo/commands`](../commands/README.md) calls this client.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

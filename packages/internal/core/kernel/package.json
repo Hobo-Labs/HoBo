@@ -24,13 +24,33 @@
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./input": {
+			"types": "./dist/input.d.ts",
+			"default": "./dist/input.js"
+		},
+		"./input-schemas": {
+			"types": "./dist/input-schemas.d.ts",
+			"default": "./dist/input-schemas.js"
+		},
+		"./collect-unique": {
+			"types": "./dist/collect-unique.d.ts",
+			"default": "./dist/collect-unique.js"
+		},
 		"./decision": {
 			"types": "./dist/decision.d.ts",
 			"default": "./dist/decision.js"
 		},
+		"./revocation": {
+			"types": "./dist/revocation.d.ts",
+			"default": "./dist/revocation.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
+		},
+		"./scoped-overlay": {
+			"types": "./dist/scoped-overlay.d.ts",
+			"default": "./dist/scoped-overlay.js"
 		},
 		"./freshness": {
 			"types": "./dist/freshness.d.ts",
@@ -48,9 +68,17 @@
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
 		},
+		"./fetch-pinned": {
+			"types": "./dist/fetch-pinned.d.ts",
+			"default": "./dist/fetch-pinned.js"
+		},
 		"./measure": {
 			"types": "./dist/measure.d.ts",
 			"default": "./dist/measure.js"
+		},
+		"./reserved-headers": {
+			"types": "./dist/reserved-headers.d.ts",
+			"default": "./dist/reserved-headers.js"
 		},
 		"./loopback": {
 			"types": "./dist/loopback.d.ts",
@@ -131,6 +159,7 @@
 	},
 	"devDependencies": {
 		"@cedar-policy/cedar-wasm": "4.15.0",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@stryker-mutator/core": "^10.1.1",
 		"@stryker-mutator/vitest-runner": "^10.1.1",

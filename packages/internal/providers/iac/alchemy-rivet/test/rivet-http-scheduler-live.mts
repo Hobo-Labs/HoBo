@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { repoPath } from "@hobo/repo-root";
 import {
 	instantiateSchedulerAsync,
 	SCHEDULER_WIT_INTERFACE,
@@ -21,16 +23,12 @@ import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
-const witRoot = fileURLToPath(
-	new URL("../../../../runtime/wit/", import.meta.url),
-);
+const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const { componentize } = await import(
 	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href

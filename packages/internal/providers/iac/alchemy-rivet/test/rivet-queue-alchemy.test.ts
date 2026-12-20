@@ -2,7 +2,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Providers } from "@alchemy.run/rivet";
+import { bindle } from "@hobo/bindles";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import {
@@ -14,18 +26,6 @@ import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import {
 	bindRivetDurableQueueSource,
 	createRivetDurableQueueActor,

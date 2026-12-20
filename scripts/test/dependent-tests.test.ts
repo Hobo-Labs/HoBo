@@ -28,6 +28,7 @@ import {
 	planUnitLoadSeconds,
 	queueWorkspaceTests,
 	type Repo,
+	RIVET_ENGINE_MUTEX,
 	readRepo,
 	shardTestPlan,
 	sharedWorkspaceCommands,
@@ -200,6 +201,26 @@ describe("parallel workspace shards", () => {
 		assert.ok(commands?.tests[0]?.[0]?.args.includes("--no-file-parallelism"));
 		const regular = sharedWorkspaceCommands([plan("a.test.ts")], graph, "4");
 		assert.equal(regular?.tests[0]?.[0]?.exclusive, false);
+		assert.equal(regular?.tests[0]?.[0]?.mutex, undefined);
+	});
+	it("puts both Rivet engine suites under one mutex", () => {
+		for (const dir of [
+			"packages/internal/providers/iac/alchemy-rivet",
+			"packages/internal/providers/runtime/rivet",
+		]) {
+			const spec: TestPlan = {
+				mode: "scoped",
+				full: [dir],
+				subsets: new Map(),
+				skipped: [],
+			};
+			const tasks: TestGraph = () =>
+				graph([]).map((t) => ({ ...t, directory: dir, command: "vitest run" }));
+			const command = sharedWorkspaceCommands([spec], tasks, "4")
+				?.tests[0]?.[0];
+			assert.equal(command?.mutex, RIVET_ENGINE_MUTEX, dir);
+			assert.equal(command?.exclusive, false, dir);
+		}
 	});
 	it("prewarms Wasmtime only for a reachable runtime or an unknown build", () => {
 		const spec = plan("x.test.ts");
@@ -1306,10 +1327,10 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		const fast = { defaultSeconds: 1, seconds: new Map([["apps/cli", 310]]) };
 		for (const [count, selected, expected] of [
-			[4, 12, 8],
-			[6, 7, 6],
+			[4, 12, 7],
+			[6, 7, 5],
 			[8, 5, 3],
-			[2, 12, 4],
+			[2, 12, 7],
 		] as const) {
 			const subset = {
 				...plan,
@@ -2006,6 +2027,88 @@ describe("a package that imports another by relative path", () => {
 			["test/reach.test.ts"],
 		);
 	});
+
+	const helper = "tools/stage-gate/test/helpers/cue-binary.ts";
+	const importers = (withHelper: boolean): Repo => {
+		const files = new Map([
+			[
+				"tools/stage-gate/package.json",
+				manifest("@t/stage-gate", "vitest run"),
+			],
+			["tools/stage-gate/test/record-cue.test.ts", 'import "@t/repo-root";\n'],
+			["apps/cli/package.json", manifest("@t/cli", "vitest run")],
+			[
+				"apps/cli/test/auth-md-https.test.ts",
+				'import { cueBinary } from "../../../tools/stage-gate/test/helpers/cue-binary.js";\n',
+			],
+			["apps/cli/test/other.test.ts", 'import "node:assert";\n'],
+			[
+				"packages/internal/core/codegen/package.json",
+				manifest("@t/codegen", "vitest run"),
+			],
+			[
+				"packages/internal/core/codegen/test/codegen-schema-contract.test.ts",
+				'import { cueBinary } from "../../../../../tools/stage-gate/test/helpers/cue-binary.js";\n',
+			],
+			[
+				"packages/internal/core/codegen/test/other.test.ts",
+				'import "node:assert";\n',
+			],
+			...(withHelper
+				? [[helper, "export const cueBinary = 1;\n"] as const]
+				: []),
+		]);
+		return {
+			files: new Set(files.keys()),
+			read: (path) => files.get(path),
+			workspaces: [
+				{ dir: "tools/stage-gate", name: "@t/stage-gate", dependencies: [] },
+				{ dir: "apps/cli", name: "@t/cli", dependencies: [] },
+				{
+					dir: "packages/internal/core/codegen",
+					name: "@t/codegen",
+					dependencies: [],
+				},
+			],
+			laneGlobs: ["apps/*", "tools/*", "packages/internal/*/*"],
+		};
+	};
+
+	it("runs the importers of a file another package deletes (#5926)", () => {
+		const diff = [
+			"pnpm-lock.yaml",
+			"tools/stage-gate/README.md",
+			"tools/stage-gate/package.json",
+			"tools/stage-gate/scripts/hello-bindle-fixture.mts",
+			"tools/stage-gate/test/acceptance-real.test.ts",
+			"tools/stage-gate/test/ai-bdd-process.test.ts",
+			"tools/stage-gate/test/cue-binary.test.ts",
+			"tools/stage-gate/test/group-stop.test.ts",
+			helper,
+			"tools/stage-gate/test/helpers/release-gate.ts",
+			"tools/stage-gate/test/record-cue-refusal.test.ts",
+			"tools/stage-gate/test/record-cue.test.ts",
+		];
+		assert.deepEqual(scoped(planDependentTests(diff, importers(false))), {
+			full: ["tools/stage-gate"],
+			subsets: {
+				"apps/cli": ["test/auth-md-https.test.ts"],
+				"packages/internal/core/codegen": [
+					"test/codegen-schema-contract.test.ts",
+				],
+			},
+			skipped: [],
+		});
+	});
+
+	it("leaves the importers alone when the change keeps the file", () => {
+		assert.deepEqual(
+			scoped(
+				planDependentTests(["tools/stage-gate/README.md"], importers(true)),
+			),
+			{ full: ["tools/stage-gate"], subsets: {}, skipped: [] },
+		);
+	});
 });
 
 describe("a bare ./ or ../ literal", () => {
@@ -2478,6 +2581,26 @@ describe("planDependentTests", () => {
 			skipped: [],
 		});
 		assert.deepEqual(scoped(planDependentTests(["docs/other.md"], repo)), {
+			full: [],
+			subsets: {},
+			skipped: [],
+		});
+	});
+
+	it("reads repoPath arguments as a path from the repository root", () => {
+		const rooted = extend(repo, {
+			"packages/none/test/joined.test.ts":
+				'const guide = repoPath(import.meta.url, "docs/guide.md");\n',
+			"packages/none/test/split.test.ts":
+				'const guide = repoPath(new URL(".", import.meta.url), "docs", "guide.md");\n',
+		});
+		assert.deepEqual(
+			scoped(planDependentTests(["docs/guide.md"], rooted)).subsets[
+				"packages/none"
+			],
+			["test/joined.test.ts", "test/split.test.ts", "test/x.test.ts"],
+		);
+		assert.deepEqual(scoped(planDependentTests(["docs/other.md"], rooted)), {
 			full: [],
 			subsets: {},
 			skipped: [],
@@ -3234,7 +3357,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			change.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
 		);
 		assert.ok(
-			change.subsets["packages/internal/providers/iac/alchemy"]?.includes(
+			change.subsets["tools/iac-alchemy-integration"]?.includes(
 				"test/existing-connection.test.ts",
 			),
 		);
@@ -3263,6 +3386,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const merging = [
 		"tools/fuzz",
 		"tools/control-plane-integration",
+		"tools/iac-alchemy-integration",
 		"tools/provider-conformance",
 		"tools/provider-planning",
 		"tools/service-emulators",
@@ -3281,6 +3405,16 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/internal/providers/runners/agent37",
 		"packages/internal/identity/secret-store-claim",
 		"packages/internal/providers/secrets/claim-adapters",
+		"apps/claude-app",
+		"packages/internal/economics/dispatcher",
+		"packages/internal/ui/widgets",
+		"apps/relay",
+		"packages/internal/cd/core",
+		"packages/internal/core/trails",
+		"packages/internal/identity/core",
+		"packages/internal/providers/ci/gh-actions",
+		"packages/internal/providers/runtime/rivet",
+		"tools/rivet-composition",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],
@@ -3435,10 +3569,10 @@ describe("the repository's own plans", { concurrency: true }, () => {
 it("uses CLI file durations when a small selection carries most of the cost", () => {
 	const dir = "apps/cli";
 	const selected = [
-		"test/starter-deployment-end-to-end.test.ts",
-		"test/persistent-local-deployment.test.ts",
-		"test/ci-secret-store-connect.test.ts",
-		"test/wasm-host-parity.test.ts",
+		"test/evals/browser-pages.bombadil.eval.test.ts",
+		"test/cd-production-yard-graph.test.ts",
+		"test/cd-production-yard.test.ts",
+		"test/static-site.test.ts",
 	];
 	const other = Array.from({ length: 100 }, (_, i) => `test/${i}.test.ts`);
 	const repo = {
@@ -3460,4 +3594,29 @@ it("uses CLI file durations when a small selection carries most of the cost", ()
 	assert.ok(weight(selected) > 3 * 45);
 	assert.ok(weight(other.slice(0, 50)) >= 80);
 	assert.ok(weight(other.slice(0, 4)) < 45);
+});
+
+describe("createWalker workspace inventory", () => {
+	const repo = (workspaces: Repo["workspaces"]): Repo => ({
+		files: new Set(["packages/a/package.json"]),
+		read: () => undefined,
+		workspaces,
+	});
+	const a = { dir: "packages/a", name: "@hobo/a", dependencies: [] };
+
+	it("accepts one workspace listed twice", () => {
+		assert.ok(createWalker(repo([a, { ...a }])));
+	});
+
+	it("refuses two directories that claim one package name", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, dir: "packages/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
+
+	it("refuses two package names in one directory", () => {
+		assert.throws(() => createWalker(repo([a, { ...a, name: "@hobo/b" }])), {
+			name: "DuplicateKeyConflict",
+		});
+	});
 });

@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import {
 	createGithubOAuthSession,
 	type GithubOAuthSessionStore,
 } from "../src/github-oauth-session.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const OAUTH = loadPackagePact("github-oauth-session.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
 
 class MemoryStore implements GithubOAuthSessionStore {
 	states = new Map<
@@ -77,6 +83,7 @@ class MemoryStore implements GithubOAuthSessionStore {
 const bearer = "a".repeat(40);
 function setup(
 	trustedBootstrapControl?: (request: Request) => Promise<string | undefined>,
+	world = worlds.open(OAUTH),
 ) {
 	let current = 1_000_000,
 		enabled = true;
@@ -99,12 +106,7 @@ function setup(
 		fetch: async (url, init) => {
 			if (init) requests.push({ url: String(url), init });
 			else requests.push({ url: String(url) });
-			if (String(url).includes("access_token"))
-				return Response.json({
-					access_token: "github-secret",
-					token_type: "bearer",
-				});
-			return Response.json({ id: 42 });
+			return world.fetchImpl(url, init);
 		},
 	};
 	if (trustedBootstrapControl)
@@ -342,4 +344,20 @@ it("does not persist a session on failed authorization or token identity lookup"
 		)?.status,
 	).toBe(403);
 	expect(f.store.sessions.size).toBe(0);
+});
+
+it("reports an OAuth code exchange the pact does not record", async () => {
+	const world = pactWorlds().open(OAUTH);
+	const f = setup(undefined, world);
+	const { target, browser } = await start(f);
+	await f.oauth.handle(
+		new Request(
+			`https://ci.hobo.test/ci/app-registration/oauth/callback?state=${target.searchParams.get("state")}&code=unrecorded`,
+			{ headers: { cookie: browser } },
+		),
+	);
+	expect(world.fidelityViolations()[0]).toMatchObject({
+		kind: "body-mismatch",
+		path: "/login/oauth/access_token",
+	});
 });

@@ -118,5 +118,6 @@ export type RecordedRequest = Readonly<{
 	body: string;
 	status: number;
 	authorized: boolean;
+	route: string | undefined;
 	area: "rest" | "billing" | "logs" | "runner-service" | "unknown";
 }>;

@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
@@ -14,14 +15,13 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../core/bindles/src/bindle.ts";
 import { createRivetDurableQueueMapper } from "../src/index.ts";
 import { jobs, registry } from "./fixtures/rivet-queue-definition.mjs";
 import { testStateOwnership } from "./route-fixture.ts";
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -54,9 +54,8 @@ try {
 		.filter((name) => name.endsWith(".js"))
 		.sort()
 		.map((name) => join(coreDirectory, name));
-	const hashSources = () =>
-		digestPoolSources([main, definition, runtime, ...core]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([main, definition, runtime, ...core]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const source = {
@@ -68,7 +67,7 @@ try {
 			sourceDigest,
 			environmentDigest: jobs.semanticDigest,
 			proofRef: "host:source",
-			verify: () => hashSources() === sourceDigest,
+			verify: () => trackedSources.unchanged(),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
@@ -76,10 +75,11 @@ try {
 		registry,
 		binding: jobs,
 		verifySource: (claim) =>
-			claim.main === main &&
-			claim.registry === registry &&
-			claim.binding === jobs &&
-			hashSources() === sourceDigest,
+			trackedSources.verifyClaim({
+				main: claim.main === main,
+				registry: claim.registry === registry,
+				binding: claim.binding === jobs,
+			}),
 	};
 	const providers = Layer.effect(
 		Providers,

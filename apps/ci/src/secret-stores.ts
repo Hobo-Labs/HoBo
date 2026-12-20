@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
@@ -88,6 +89,10 @@ export type PreparedStoreWrite<P, T> =
 	| { readonly kind: "write"; readonly value: P };
 
 /** An opened store: the port, and how to name a stored entry without its value. */
+export type StoreSignOut =
+	| Readonly<{ signedOut: true }>
+	| Readonly<{ signedOut: false; code: string }>;
+
 export interface OpenedSecretStore {
 	readonly id: SecretStoreId;
 	readonly port: SecretsPort;
@@ -101,6 +106,7 @@ export interface OpenedSecretStore {
 		binding: ParsedInfisicalBinding,
 	) => Promise<Readonly<Record<string, string>>>;
 	readonly agentVault?: OwnerAgentVault;
+	readonly signOut?: () => Promise<StoreSignOut>;
 }
 
 export function withPreparedStoreWriteLock<P, T>(
@@ -268,14 +274,14 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 					throw new Error(
 						"1Password item changed or has an invalid password field",
 					);
-				const pending = new Map(
-					item.fields.map((field) => [
-						JSON.stringify([field.id, field.sectionId ?? null]),
-						field,
-					]),
+				const fieldsByKey = collectUnique(
+					item.fields,
+					(field) => JSON.stringify([field.id, field.sectionId ?? null]),
+					() => false,
 				);
-				if (pending.size !== item.fields.length)
+				if (fieldsByKey.kind === "conflict")
 					throw new Error("1Password item has ambiguous fields");
+				const pending = new Map(fieldsByKey.entries);
 				const fields = original.fields.map((field) => {
 					const key = JSON.stringify([field.id, field.sectionId ?? null]);
 					const updated = pending.get(key);
@@ -507,6 +513,12 @@ export async function openSecretStore(
 						agentVault: {
 							api: client.agentVault(),
 							siteUrl: binding.siteUrl,
+						},
+						async signOut() {
+							const ended = await client.signOut();
+							return ended.signedOut
+								? ended
+								: Object.freeze({ signedOut: false, code: ended.error.code });
 						},
 					},
 				};

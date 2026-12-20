@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
 import {
@@ -559,7 +560,7 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 	const schema = fileURLToPath(
 		new URL("../data-models/yard_placement.cue", import.meta.url),
 	);
-	const cue = process.env.HOBO_CUE_BIN ?? "cue";
+	const cue = cueBinary();
 	const vet = (value: JsonObject) => {
 		const file = join(directory, "receipt.json");
 		writeFileSync(file, JSON.stringify(value));

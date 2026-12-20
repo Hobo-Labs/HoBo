@@ -28,7 +28,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createConnectionCommand } from "../src/connection-command.js";
-import type { JsonValue } from "../src/json.js";
 
 const dirs: string[] = [];
 
@@ -47,7 +46,7 @@ function home(): string {
 async function run(
 	args: readonly string[],
 	options: {
-		flags?: Readonly<Record<string, JsonValue>>;
+		flags?: Readonly<Record<string, string>>;
 		env?: NodeJS.ProcessEnv;
 		hoboHome?: string;
 	} = {},
@@ -59,7 +58,7 @@ async function run(
 	} as never);
 	return command.run({
 		context: { cwd: hoboHome },
-		flags: { home: hoboHome, ...options.flags },
+		flags: { home: hoboHome, subcommandOptions: options.flags ?? {} },
 		args: [...args],
 		emitProgress: () => {},
 	} as never);
@@ -194,15 +193,6 @@ describe("station resolution", () => {
 		expect(JSON.stringify(result)).toContain("station:profile");
 	});
 
-	it("ignores a non-string --station", async () => {
-		const hoboHome = profileWithStation("station:profile");
-		const result = await run(["create", "asana"], {
-			hoboHome,
-			flags: { station: 7 },
-		});
-		expect(JSON.stringify(result)).toContain("station:profile");
-	});
-
 	it("refuses to create without station context, naming all three sources", async () => {
 		// Station occupancy is mandatory for a Connection (ADR-0131), and the
 		// resolver returns undefined rather than fabricating an id — so the
@@ -242,11 +232,6 @@ describe("flag parsing", () => {
 		expect(result).toBeDefined();
 	});
 
-	it("ignores a non-string scopes flag", async () => {
-		const result = await run(["create", "asana"], { flags: { scopes: 7 } });
-		expect(result).toBeDefined();
-	});
-
 	it("defaults a revoke reason rather than recording an empty one", async () => {
 		// The reason lands in an audit record. An empty one would leave a
 		// revocation nobody can explain later; `user-revoked` at least says it
@@ -275,19 +260,9 @@ describe("flag parsing", () => {
 		expect((await run(["list"])).ok).toBe(true);
 	});
 
-	it("ignores non-string list filters", async () => {
-		// `typeof === "string"`. A numeric provider would otherwise reach the
-		// query layer and match nothing, which reads as "no connections" rather
-		// than "bad filter".
-		const result = await run(["list"], {
-			flags: { provider: 7, status: {}, subject: null },
-		});
-		expect(result.ok).toBe(true);
-	});
-
 	it("accepts an authorize with granted scopes and an installation id", async () => {
 		const result = await run(["authorize", "work"], {
-			flags: { scopes: "tasks:read", installationId: "inst-1" },
+			flags: { scopes: "tasks:read", "installation-id": "inst-1" },
 		});
 		expect(result).toBeDefined();
 	});

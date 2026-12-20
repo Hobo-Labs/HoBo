@@ -11,8 +11,13 @@ export type EphemeralTtlMs = number
 export type PrincipalKind = ("user" | "agent" | "service" | "system")
 export type DuplicatePolicy = ("throw" | "replace")
 export type ExtensionPointId = string
+export type InputText = string
+export type PortNumber = number
+export type NonNegativeInteger = number
+export type PositiveInteger = number
 export type PortKind = ("runtime" | "provider" | "port")
 export type LeaseState = ("pending" | "leased" | "completed" | "released")
+export type ReservedHeaderName = string
 export type StreamerRunStatus = ("completed" | "closed" | "failed")
 /**
  * ADR-0143 provider-neutral routing constraints. Provider capability gaps are
@@ -74,12 +79,17 @@ ExtensionPointId?: ExtensionPointId
 PluginExtensionDeclaration?: PluginExtensionDeclaration
 PluginManifest?: PluginManifest
 PluginPackageManifest?: PluginPackageManifest
+InputText?: InputText
+PortNumber?: PortNumber
+NonNegativeInteger?: NonNegativeInteger
+PositiveInteger?: PositiveInteger
 PortKind?: PortKind
 PortDescriptor?: PortDescriptor
 LeaseState?: LeaseState
 EnqueueRequest?: EnqueueRequest
 QueueMessage?: QueueMessage
 QueueEventRecord?: QueueEventRecord
+ReservedHeaderName?: ReservedHeaderName
 ResourceMutationJournalEntry?: ResourceMutationJournalEntry
 ProviderResourceRecordEnvelope?: ProviderResourceRecordEnvelope
 SqliteOpenRequest?: SqliteOpenRequest

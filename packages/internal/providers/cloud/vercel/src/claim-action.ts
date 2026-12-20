@@ -11,8 +11,10 @@
 import type {
 	Instant,
 	OneTimeActionRef,
-	OneTimeActionStore,
+	OwnedOneTimeActionStore,
+	OwnerPrincipal,
 } from "@hobo/claims";
+import { compareInstants, instant } from "@hobo/core/order";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef, redactSecretRef } from "@hobo/secrets-locators";
 
@@ -74,12 +76,10 @@ export type StoredClaimAction = {
 };
 
 export type StoreClaimActionInput = {
-	readonly store: OneTimeActionStore;
+	readonly store: OwnedOneTimeActionStore;
 	readonly actionId: string;
 	readonly claimAction: SecretValue;
-	readonly tenantId: string;
-	readonly projectId: string;
-	readonly sessionId: string;
+	readonly owner: OwnerPrincipal;
 	readonly issuedAt: Instant;
 	/** Provider-reported deadline. Defaults to the documented 24 hour window. */
 	readonly deadline?: Instant;
@@ -96,7 +96,7 @@ export async function storeClaimAction(
 ): Promise<StoredClaimAction> {
 	const deadline =
 		input.deadline ?? input.issuedAt + PROJECT_TRANSFER_CODE_TTL_MS;
-	if (deadline <= input.issuedAt) {
+	if (compareInstants(instant(deadline), instant(input.issuedAt)) <= 0) {
 		throw new VercelProviderError(
 			"CLAIM_EXPIRED",
 			"claim action deadline is not in the future",
@@ -105,12 +105,11 @@ export async function storeClaimAction(
 	const ref = await input.store.put({
 		id: input.actionId,
 		value: input.claimAction.expose(),
-		tenantId: input.tenantId,
-		projectId: input.projectId,
-		sessionId: input.sessionId,
+		owner: input.owner,
 		audience: CLAIM_ACTION_AUDIENCE,
 		expiresAt: deadline,
 		singleUse: true,
+		now: input.issuedAt,
 	});
 	return {
 		ref,

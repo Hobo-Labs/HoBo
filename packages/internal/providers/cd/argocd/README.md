@@ -9,6 +9,9 @@ that reach Argo CD run against that pact through `pactBackedTransport` from
 and each test requires no unmatched request, no fidelity violation and the
 exact recorded request body. Tests of hostile responses the pact does not
 record, and tests that refuse before any request, keep their own transports.
+The `argocd-sync` runbook test runs the hook over the real client and that
+pact: a runbook with `manual: true` must send the recorded hook-strategy sync,
+and any other runbook the recorded default-strategy sync.
 
 The client follows the Argo CD REST API: it reads an Application with the
 `appNamespace` query parameter and sends `appNamespace` in the sync request
@@ -35,3 +38,9 @@ check convergence and health.
   store) carry reconcile status; reconciler **snapshots** checkpoint progress.
 - **ClusterSyncPort** is the neutral `@hobo/cd-core` boundary; Argo CD vocabulary
   stays in this package (I11).
+## Testing
+
+`pnpm --filter @hobo/cd-argocd test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

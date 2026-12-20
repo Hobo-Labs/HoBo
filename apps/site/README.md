@@ -8,6 +8,8 @@ Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
 Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation.
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting Examples
 
 GitHub Pages serves the picker, browser runtimes and GitHub App callback. The
@@ -148,7 +150,10 @@ Temporary/agent station stamps (zero permanent API tokens) under `astro
 dev`: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
-→ same-origin `/api/anon/host/*`. Replay mocks:
+→ same-origin `/api/anon/host/*`. The anonymous hosts never read a key from
+the process environment; Clawdship sends one only when its caller passes the
+`apiKey` it resolved from `owner://CLAWDSHIP_API_KEY` through the owner store
+session. Replay mocks:
 `HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
 if Deploy returns HTML. The Astro dev middleware adds the
@@ -203,26 +208,20 @@ data will transfer.
 
 ## Try an app in your browser
 
-On `/examples/`, choose **Try Hello World** or **Try the list**. Each button opens a
-separate sandboxed browser station with the same digest-verified WebAssembly
-guest used by the deployment console. Enter a name or task, then press Enter.
-Press Space on a task to change its status without moving keyboard focus.
-Reset the app or reload the page to
-clear its memory. Retry stays in the browser even when a runtime asset is
-missing. Trials leave saved stations and cloud destinations untouched.
+On `/examples/`, every example runs through one shared control. The intro links
+open **Hello World** and **Nod** in that control rather than in separate frames.
+Choose **This browser** for Hello World or the to-do list to run the
+digest-verified WebAssembly guest in this tab without an account. Nod is a
+reference entry that links to its app page, because it runs on a computer you
+control.
 
 Open **Developer console** to inspect the station pool,
-source and live preview. The trial and advanced console use the same catalog,
+source and live preview. The control and the console use the same catalog,
 placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
-after building to exercise the static artifact. The check drives both apps by
-keyboard with browser storage blocked, retries a missing WebAssembly download
-and verifies that resetting the list preserves the separate greeting.
-Opening **GitHub & keys** and closing it with Escape preserves both browser
-trials and returns keyboard focus to the button.
-The trial requires a unique catalog entry for the selected app. Unit tests
-exercise all 256 combinations of identity, placement and policy guards across
-the two supported trials. The page and the manifest must reference the same guest
-source digest. If they differ, rebuild the site and its browser runtime together.
+after building to exercise the static artifact. The check follows both intro
+links into the control and confirms that leaving Nod restores the previous
+example. The page and the manifest must reference the same guest source digest.
+If they differ, rebuild the site and its browser runtime together.
 
 Run `pnpm -C apps/site typecheck` for TypeScript and Astro. Run
 `pnpm -C apps/site test` to check generated Protobuf definitions, vet
@@ -243,6 +242,10 @@ the dev server. The site reads the apps and Yard modules in `@hobo/example-try-s
 it builds the Examples catalog, keeping the loaded app modules and catalogs of a bounded
 number of repository roots per process. Turbo builds the provider packages those modules import
 before Astro renders the pages.
+
+Each Yard has one deploy source and one module. The catalog keeps a source or module
+listed twice with the same content once, and refuses two different ones for the same
+Yard. The app directory refuses any repeated example id.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -299,6 +302,12 @@ tests for UI changes; raw CSS output is not its own approval.
   original dark fill in both modes. Source art for the walk lives in `src/assets/`.
   The four original clouds still come from `public/parallax/clouds/`.
 - **No new JS-family files:** repo policy (AGENTS.md) — config is `astro.config.ts`, not `.mjs`.
+- **Repository files:** the site's config, scripts and tests outside `src/` reach
+  files outside `apps/site` through `repoRoot` and `repoPath` from
+  [`@hobo/repo-root`](../../tools/repo-root), a dev dependency, and the Try-site
+  greeting handlers through the `@hobo/example-try-site` package, never by
+  counting `..` levels. Code under `src/` keeps its module-relative paths,
+  because the package boundary check refuses a runtime import of tooling.
 - **Single lockfile:** never add a `apps/site/pnpm-lock.yaml`; the architecture guard rejects
   nested lockfiles. Dependencies resolve through the root workspace lockfile.
 
@@ -555,6 +564,8 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
+  (request paths resolve inside `dist/` through `resolveInside` from
+  `@hobo/core/contained-path`; an escaping path is a 404)
   (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
   download, checks that no host frame remains, then retries and expects one
   live host. It rejects any broker or provider request or HTTP 404 in the
@@ -564,17 +575,22 @@ Notes:
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
   them through their built `dist/`.
-- To provision webernetes/lakebed stations for the Pool, start the optional
-  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
-  explicitly select Webernetes or Lakebed. Deployment checks the configured
-  bridge directly. If that station fails, the browser station remains usable.
+- To provision webernetes/lakebed stations for the Pool, build the site, start
+  the optional local bridge with `pnpm --filter @hobo/site run examples:bridge`,
+  then open `http://127.0.0.1:8787/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  The bridge serves the built site itself and answers only same-origin loopback
+  requests through `guardLoopbackRequests` from `@hobo/core/loopback`, so another
+  site cannot drive it. Choose a multi-host preset and explicitly select
+  Webernetes or Lakebed. Deployment checks the configured bridge directly. If
+  that station fails, the browser station remains usable.
+  Its Cloudflare station comes from `@hobo/cloud-cloudflare`'s built `dist/`, so
+  build the site's workspace dependencies first.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
 ## App directory
 
-The first published listing in `src/lib/examples/directory-source.ts` supplies the featured application on `/HoBo/examples/` and the first result on `/HoBo/apps/`. The shared app page renders each guide’s first task and any disclosures. The directory JSON excludes this presentation copy. Self-hosted listings link to the pinned upstream revision for reference. Keep deployment actions unavailable until the application Bindle has been verified through `hobo up`. The static page cannot start a server, open an installation from a query parameter or verify a hosting offer.
+The first published listing in `src/lib/examples/directory-source.ts` supplies the first result on `/HoBo/apps/`. Nod also appears as a reference entry in the `/HoBo/examples/` control. The shared app page renders each guide’s first task and any disclosures. The directory JSON excludes this presentation copy. Self-hosted listings link to the pinned upstream revision for reference. Keep deployment actions unavailable until the application Bindle has been verified through `hobo up`. The static page cannot start a server, open an installation from a query parameter or verify a hosting offer.
 
 The app directory CUE schema constrains repository paths to a single owner and project. The catalog supplies the reviewed repository and commit for each handoff. Run `pnpm -C apps/site codegen:check` for schema drift and `pnpm -C apps/site test` for the directory and review rules. Use `apps:verify-dist` to check disclosures, keyboard navigation, version links and network isolation. Check each application’s deployment independently.
 
@@ -615,3 +631,5 @@ From a build with current evidence, run `pnpm -C apps/site exec node scripts/app
 Omit an unverified journey. Remove its evidence and reopen its tracking issue immediately after a regression, charge, data exposure, unhandled negative test or incomplete teardown. A revision change requires fresh evidence for that journey. Reviews expire after 30 UTC days. Automated sessions and fixture results do not count toward the five-person minimum. Cold-start timing, monthly cost, recovery time and reliability need independent evidence before making further claims.
 
 Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible four-of-five release and `unsat` for a counterexample to the arithmetic and safety rule. The abstract model treats evidence eligibility as an input. Package tests cover actual review selection, independent failure, duplicate participants and the safety rule over bounded cohorts. The gate checks recorded outcomes. It cannot authenticate human observations.
+
+Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.

@@ -16,7 +16,13 @@ import {
 	resolveSourceArtifact,
 	type SourceResolutionPort,
 } from "../../src/sources/resolution.js";
-import { context, digestOf, MemoryEventStore, T0, TENANT } from "./support.js";
+import {
+	context,
+	digestOf,
+	MemoryEventStore,
+	T0,
+	TENANT,
+} from "../../src/testing/sources/support.js";
 
 const bytes = Uint8Array.of(0, 128, 255, 211, 89, 12);
 const digest = digestOf(bytes);

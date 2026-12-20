@@ -1,4 +1,5 @@
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { z } from "zod";
 import {
 	checkAction,
@@ -43,21 +44,45 @@ export type WidgetViews = ReadonlyMap<string, WidgetView>;
 
 export type ActionRequest = (action: ParsedAction) => void;
 
-export function createWidgetLibrary(
-	views: () => WidgetViews,
-	onAction?: ActionRequest,
-) {
+type WidgetData = Readonly<{ views: WidgetViews; onAction?: ActionRequest }>;
+
+const WidgetDataContext = createContext<WidgetData | null>(null);
+
+export function WidgetDataProvider({
+	views,
+	onAction,
+	children,
+}: Readonly<{
+	views: WidgetViews;
+	onAction?: ActionRequest;
+	children: ReactNode;
+}>) {
+	const data = useMemo(
+		() => (onAction === undefined ? { views } : { views, onAction }),
+		[views, onAction],
+	);
+	return (
+		<WidgetDataContext.Provider value={data}>
+			{children}
+		</WidgetDataContext.Provider>
+	);
+}
+
+const NO_VIEWS: WidgetViews = new Map();
+
+export function createWidgetLibrary() {
 	const Widget = defineComponent({
 		name: "Widget",
 		description:
 			"One read-only HoBo widget. kind is status, count, timeseries, table or log; source is the HoBo MCP observation tool it reads, such as monitoring-health; span is 1 to 4 grid columns.",
 		props: definitionProps("Widget"),
 		component: ({ props }) => {
+			const data = useContext(WidgetDataContext);
 			const widget = checkWidget(props);
 			return widget.ok ? (
 				<WidgetFrame
 					widget={widget.value}
-					view={views().get(widget.value.id)}
+					view={(data?.views ?? NO_VIEWS).get(widget.value.id)}
 				/>
 			) : null;
 		},
@@ -65,12 +90,13 @@ export function createWidgetLibrary(
 	const ToolAction = defineComponent({
 		name: "ToolAction",
 		description:
-			"A button that calls one HoBo MCP tool once, only after the person confirms. tool is the tool name, such as drift; summary says in plain words what the call will do; input holds the tool's arguments as strings, numbers or booleans.",
+			"A button for one HoBo MCP tool. The app asks the person before the tool runs. tool is the tool name, such as drift; summary says in plain words what the tool will do; input holds the tool's arguments as strings, numbers or booleans.",
 		props: definitionProps("Action"),
 		component: ({ props }) => {
+			const data = useContext(WidgetDataContext);
 			const action = checkAction(props);
 			return action.ok ? (
-				<ActionButton action={action.value} onAction={onAction} />
+				<ActionButton action={action.value} onAction={data?.onAction} />
 			) : null;
 		},
 	});

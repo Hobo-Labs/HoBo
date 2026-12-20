@@ -1,7 +1,10 @@
 import type { AgentVaultProxyRoute, OwnerStore } from "@hobo/ci";
 import { createHoboCli } from "@hobo/commands";
 import { createMemorySecretsPort } from "@hobo/identity-core";
-import type { InfisicalAgentVaultApi } from "@hobo/secrets-infisical";
+import {
+	type InfisicalAgentVaultApi,
+	InfisicalError,
+} from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import { createCiCommand } from "../src/ci-command.js";
@@ -23,6 +26,7 @@ type Options = Readonly<{
 	entries?: Readonly<Record<string, string>>;
 	projects?: readonly string[];
 	addedByProxy?: boolean;
+	revokeFails?: boolean;
 }>;
 
 async function setup(options: Options = {}) {
@@ -61,6 +65,10 @@ async function setup(options: Options = {}) {
 		}),
 		revokeSession: async () => {
 			log.push("revokeSession");
+			if (options.revokeFails === true)
+				throw new InfisicalError("revoke agent vault session", "not-found", {
+					status: 404,
+				});
 		},
 		sessionServices: async () => [
 			{
@@ -213,6 +221,31 @@ describe("hobo ci fleet through Infisical Agent Vault", () => {
 		expect(result.exitCode).toBe(0);
 		expect(run.sent[0]?.authorization).toBeNull();
 		await run.sessions.close();
+	});
+
+	it("rejects its close while Infisical answers the Agent Vault revoke with not-found, and revokes again on the next close", async () => {
+		const options = { revokeFails: true };
+		const run = await setup(options);
+		const result = await run.hoboCli.run(["ci", "fleet", "status", "--json"], {
+			cwd: CWD,
+		});
+		expect(result.exitCode).toBe(0);
+		await expect(run.sessions.close()).rejects.toMatchObject({
+			code: "revocation-unconfirmed",
+		});
+		expect(run.log.slice(-3)).toEqual([
+			"revokeSession",
+			"stop",
+			"revokeSession",
+		]);
+		options.revokeFails = false;
+		await run.sessions.close();
+		expect(run.log.at(-1)).toBe("revokeSession");
+		const revokes = run.log.filter((entry) => entry === "revokeSession").length;
+		await run.sessions.close();
+		expect(run.log.filter((entry) => entry === "revokeSession")).toHaveLength(
+			revokes,
+		);
 	});
 
 	it("keeps using the owner store entry when it exists", async () => {

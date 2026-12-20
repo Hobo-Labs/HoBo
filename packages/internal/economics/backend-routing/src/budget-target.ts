@@ -1,3 +1,5 @@
+import { collectUnique } from "@hobo/core/collect-unique";
+
 export interface BudgetServiceOffer<Target extends object = object> {
 	readonly target: Target;
 	readonly endpointUrl: string;
@@ -38,16 +40,22 @@ export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 	requireMicros(input.budgetCeilingMicros, "budgetCeilingMicros");
 	const minSavings = input.minSavingsToSwitchMicros ?? 0;
 	requireMicros(minSavings, "minSavingsToSwitchMicros");
-	const prices = new Map(
-		input.offers.map((offer) => [offer, netOfferMicros(offer)]),
+	const offers = collectUnique(
+		input.offers.map((offer) => ({
+			offer,
+			netCostMicros: netOfferMicros(offer),
+		})),
+		(entry) => entry.offer.target,
+		(first, second) => first.offer === second.offer,
 	);
-	const healthy = input.offers.filter((offer) => offer.healthy);
+	if (offers.kind === "conflict")
+		throw new TypeError("budget offers must declare each target once", {
+			cause: offers.error,
+		});
+	const healthy = [...offers.entries.values()].filter(
+		(entry) => entry.offer.healthy,
+	);
 	const scored = healthy
-		.map((offer) => {
-			const netCostMicros = prices.get(offer);
-			if (netCostMicros === undefined) throw new RangeError("unpriced offer");
-			return { offer, netCostMicros };
-		})
 		.filter((entry) => entry.netCostMicros <= input.budgetCeilingMicros)
 		.sort((left, right) => {
 			if (left.netCostMicros !== right.netCostMicros) {
@@ -89,7 +97,9 @@ export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 		};
 	}
 
-	const fallback = scored[1];
+	const fallback = scored.find(
+		(entry) => entry.offer.target !== best.offer.target,
+	);
 	return {
 		selected: best.offer,
 		fallback: fallback?.offer,

@@ -4,6 +4,11 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildWorkspace, readWorkspace } from "../dev/build-workspace.mts";
+import {
+	checkPositiveInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 
 import {
 	changedFiles,
@@ -138,7 +143,9 @@ if (
 		const base = process.env.PUSH_BASE ?? "";
 		if (!process.env.GITHUB_OUTPUT) throw new Error("Missing scope output");
 		const required = pricingPushRequired(changedFiles(base), (file) =>
-			execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8" }),
+			execFileSync("git", ["show", "--end-of-options", `${base}:${file}`], {
+				encoding: "utf8",
+			}),
 		);
 		appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
 		process.exit(0);
@@ -163,7 +170,16 @@ if (
 		1,
 		Math.min(
 			availableParallelism(),
-			Number(process.env.HOBO_TEST_MAX_WORKERS) || 1,
+			inputOrDefault(
+				"HOBO_TEST_MAX_WORKERS",
+				readEnvironment(
+					process.env,
+					"HOBO_TEST_MAX_WORKERS",
+					checkPositiveInteger,
+					"number",
+				),
+				1,
+			),
 		),
 	);
 	console.time("Pricing build");

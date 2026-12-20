@@ -1,14 +1,25 @@
 import { randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import type { PactLifecycle } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
 	createRelayOwnerLogin,
 	RELAY_OWNER_CREDENTIALS_PATH,
 	RELAY_OWNER_DEVICE_PATH,
 	RELAY_OWNER_SESSION_SECONDS,
+	RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
 	RELAY_OWNER_TOKEN_PATH,
 	type RelayOwnerAccount,
+	RelayOwnerSignOutError,
+	type RelayOwnerSignOutRefusal,
 } from "../src/index.js";
+import {
+	loadPackagePact,
+	type PactWorlds,
+	pactScenario,
+	pactWorlds,
+	replayingFetch,
+} from "./support/pact-world.js";
 
 const ORIGIN = "https://relay.example";
 const USER_TOKEN = "ghu_owner_user_token_never_leaves_the_relay";
@@ -19,73 +30,94 @@ const account: RelayOwnerAccount = {
 	accountId: "hobo-labs",
 	installationIds: [10],
 	scopes: ["policy:read", "repositories:write"],
+	sessionsIssuedBeforeMs: 0,
+};
+const WRITER = {
+	writer_client_id: "00000000-0000-0000-0000-000000000000",
+	writer_client_secret: "synthetic-writer-secret-0000",
 };
 
 type Owner = "user" | "org-admin" | "org-member" | "stranger";
+type Poll =
+	| "pending"
+	| "granted"
+	| "pending then granted"
+	| "slow down"
+	| "denied"
+	| "expired";
+
+type Revocation = "revocation" | "revocation not found" | "revocation refused";
+
+const SIGN_IN = loadPackagePact("github-relay-owner-sign-in.pact.json");
+const POLL = "POST /login/oauth/access_token";
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
+
+function described(prefix: string): string {
+	const found = SIGN_IN.interactions.find((interaction) =>
+		interaction.description.startsWith(`${prefix}: `),
+	);
+	if (found === undefined) throw new Error(`no interaction for ${prefix}`);
+	return found.description;
+}
+
+const PENDING_THEN_GRANTED: PactLifecycle = {
+	initial: "awaiting the owner",
+	created: "authorized",
+	creates: [],
+	answers: {
+		"awaiting the owner": { [POLL]: described("device poll pending") },
+		authorized: { [POLL]: described("device poll granted") },
+	},
+	transitions: { [POLL]: "authorized" },
+};
+
+const IDENTITY = {
+	user: ["owner"],
+	"org-admin": ["owner", "org admin"],
+	"org-member": ["owner", "org member"],
+	stranger: ["stranger"],
+} as const satisfies Readonly<Record<Owner, readonly string[]>>;
 
 function stand(
 	options: {
 		owner?: Owner;
-		answers?: readonly Readonly<Record<string, string | number>>[];
+		poll?: Poll;
 		deviceFlow?: boolean;
 		account?: RelayOwnerAccount | undefined;
+		store?: RelayOwnerSignOutRefusal;
+		unrecorded?: string;
+		revocation?: Revocation;
+		worlds?: PactWorlds;
 	} = {},
 ) {
 	let now = 1_800_000_000_000;
-	let owner = options.owner;
+	let configured = "account" in options ? options.account : account;
+	const revoked = new Set<string>();
 	let installationOwnerId = 42;
-	const answers = [
-		...(options.answers ?? [{ error: "authorization_pending" }]),
-	];
-	const calls: string[] = [];
-	const bodies: string[] = [];
+	const poll = options.poll ?? "pending";
+	const open = (owner: Owner) =>
+		(options.worlds ?? worlds).open(
+			pactScenario(
+				SIGN_IN,
+				...[
+					options.deviceFlow === false ? "device flow disabled" : "device flow",
+					...(poll === "pending then granted"
+						? ["device poll pending", "device poll granted"]
+						: [`device poll ${poll}`]),
+					...IDENTITY[owner],
+					options.revocation ?? "revocation",
+				].filter((group) => group !== options.unrecorded),
+			),
+			poll === "pending then granted" ? PENDING_THEN_GRANTED : undefined,
+		);
+	let world = open(options.owner ?? "user");
+	const replayed = replayingFetch(() => world);
 	const installationAccount = () =>
 		options.owner === "org-admin" || options.owner === "org-member"
 			? { id: 77, login: "Org", type: "Organization" }
 			: { id: installationOwnerId, login: "owner", type: "User" };
-	const fetch = async (
-		input: string | URL | Request,
-		init?: RequestInit,
-	): Promise<Response> => {
-		const url = new URL(String(input));
-		calls.push(`${init?.method ?? "GET"} ${url.origin}${url.pathname}`);
-		bodies.push(String(init?.body ?? ""));
-		if (url.href === "https://github.com/login/device/code")
-			return options.deviceFlow === false
-				? Response.json({ error: "device_flow_disabled" }, { status: 400 })
-				: Response.json({
-						device_code: GITHUB_DEVICE_CODE,
-						user_code: "ABCD-EFGH",
-						verification_uri: "https://github.com/login/device",
-						expires_in: 900,
-						interval: 5,
-					});
-		if (url.href === "https://github.com/login/oauth/access_token")
-			return Response.json(answers.shift() ?? { error: "expired_token" });
-		if (url.href === "https://api.github.com/user")
-			return Response.json({
-				id: options.owner === "stranger" ? 99 : 42,
-				login: options.owner === "stranger" ? "stranger" : "owner",
-			});
-		if (url.href === "https://api.github.com/user/memberships/orgs/Org")
-			return Response.json({
-				role: owner === "org-admin" ? "admin" : "member",
-				state: "active",
-			});
-		if (
-			url.href === "https://api.github.com/orgs/Org/memberships/owner" &&
-			new Headers(init?.headers).get("authorization") ===
-				`Bearer ${INSTALLATION_TOKEN}`
-		)
-			return Response.json({
-				role: owner === "org-admin" ? "admin" : "member",
-				state: "active",
-				user: { id: 42 },
-			});
-		if (url.pathname === "/applications/Iv1.relay/token")
-			return new Response(null, { status: 204 });
-		return new Response(null, { status: 404 });
-	};
 	const login = createRelayOwnerLogin({
 		publicOrigin: ORIGIN,
 		clientId: "Iv1.relay",
@@ -105,8 +137,30 @@ function stand(
 		},
 		installationToken: async (id) =>
 			id === 10 ? INSTALLATION_TOKEN : Promise.reject(new Error("no")),
-		account: async () => ("account" in options ? options.account : account),
-		fetch,
+		account: async () => configured,
+		families: {
+			spend: async () => "first",
+			revoke: async (family) => {
+				revoked.add(family);
+			},
+			revoked: async (family) => revoked.has(family),
+		},
+		signOutEverywhere: async (signedOut, writer) => {
+			if (options.store !== undefined)
+				throw new RelayOwnerSignOutError(options.store);
+			if (
+				writer.clientId !== WRITER.writer_client_id ||
+				writer.clientSecret !== WRITER.writer_client_secret
+			)
+				throw new RelayOwnerSignOutError("writer_refused");
+			const sessionsIssuedBeforeMs = Math.max(
+				signedOut.sessionsIssuedBeforeMs ?? 0,
+				now + 1,
+			);
+			configured = { ...signedOut, sessionsIssuedBeforeMs };
+			return sessionsIssuedBeforeMs;
+		},
+		fetch: replayed.fetch,
 		now: () => now,
 	});
 	const post = async (
@@ -134,14 +188,22 @@ function stand(
 	};
 	return {
 		login,
-		calls,
-		bodies,
+		get calls() {
+			return replayed.calls.map(
+				(call) => `${call.method} ${call.url.origin}${call.url.pathname}`,
+			);
+		},
+		get bodies() {
+			return replayed.calls.map((call) => call.body);
+		},
 		post,
+		world: () => world,
+		revoke: (family: string) => revoked.add(family),
 		advance: (ms: number) => {
 			now += ms;
 		},
 		demote: () => {
-			owner = "org-member";
+			world = open("org-member");
 			installationOwnerId = 43;
 		},
 	};
@@ -167,11 +229,6 @@ async function signIn(relay: ReturnType<typeof stand>) {
 	return { device, token };
 }
 
-const confirmed = [
-	{ error: "authorization_pending" },
-	{ access_token: USER_TOKEN, token_type: "bearer" },
-];
-
 describe("the relay's owner sign-in", () => {
 	it("hands out a sealed device code and keeps GitHub's code to itself", async () => {
 		const relay = stand();
@@ -190,7 +247,7 @@ describe("the relay's owner sign-in", () => {
 	});
 
 	it("binds the owner who administers the installation, then drops the user token", async () => {
-		const relay = stand({ answers: confirmed });
+		const relay = stand({ poll: "pending then granted" });
 		const device = Device.parse(
 			(await relay.post(RELAY_OWNER_DEVICE_PATH, {})).json,
 		);
@@ -221,7 +278,7 @@ describe("the relay's owner sign-in", () => {
 		] as const) {
 			const relay = stand({
 				owner,
-				answers: [{ access_token: USER_TOKEN, token_type: "bearer" }],
+				poll: "granted",
 			});
 			const { token } = await signIn(relay);
 			expect(token.status, owner).toBe(status);
@@ -232,22 +289,34 @@ describe("the relay's owner sign-in", () => {
 		}
 	});
 
-	it("passes GitHub's refusals on in RFC 8628 terms", async () => {
-		for (const [answer, expected] of [
-			[
-				{ error: "slow_down", interval: 10 },
-				{ error: "slow_down", interval: 10 },
-			],
-			[{ error: "access_denied" }, { error: "access_denied" }],
-			[{ error: "expired_token" }, { error: "expired_token" }],
+	it("refuses the sign-in when GitHub does not confirm the user token was revoked", async () => {
+		for (const revocation of [
+			"revocation not found",
+			"revocation refused",
 		] as const) {
-			const { token } = await signIn(stand({ answers: [answer] }));
+			const relay = stand({ poll: "granted", revocation });
+			const { token } = await signIn(relay);
+			expect(token).toMatchObject({
+				status: 502,
+				json: { error: "github_refused" },
+			});
+			expect(token.text).not.toContain(USER_TOKEN);
+		}
+	});
+
+	it("passes GitHub's refusals on in RFC 8628 terms", async () => {
+		for (const [poll, expected] of [
+			["slow down", { error: "slow_down", interval: 10 }],
+			["denied", { error: "access_denied" }],
+			["expired", { error: "expired_token" }],
+		] as const) {
+			const { token } = await signIn(stand({ poll }));
 			expect(token).toMatchObject({ status: 400, json: expected });
 		}
 	});
 
 	it("refuses a forged, foreign or expired device code", async () => {
-		const relay = stand({ answers: confirmed });
+		const relay = stand({ poll: "pending then granted" });
 		expect(
 			(
 				await relay.post(RELAY_OWNER_TOKEN_PATH, {
@@ -290,6 +359,22 @@ describe("the relay's owner sign-in", () => {
 		).toEqual({ error: "not_configured" });
 	});
 
+	it("reports a GitHub request the pact does not record", async () => {
+		const relay = stand({
+			poll: "granted",
+			unrecorded: "revocation",
+			worlds: pactWorlds(),
+		});
+		await signIn(relay);
+		expect(relay.world().fidelityViolations()).toMatchObject([
+			{
+				kind: "unmatched-path",
+				method: "DELETE",
+				path: "/applications/Iv1.relay/token",
+			},
+		]);
+	});
+
 	it("refuses browsers from other origins and other methods", async () => {
 		const relay = stand();
 		const foreign = await relay.login.handle(
@@ -311,7 +396,7 @@ describe("the relay's owner sign-in", () => {
 
 describe("credentials for a signed-in session", () => {
 	async function session(owner: Owner = "user") {
-		const relay = stand({ owner, answers: confirmed.slice(1) });
+		const relay = stand({ owner, poll: "granted" });
 		const { token } = await signIn(relay);
 		return {
 			relay,
@@ -380,6 +465,96 @@ describe("credentials for a signed-in session", () => {
 					)
 				).json,
 			).toEqual({ error: "not_resolvable" });
+	});
+
+	it("signs every earlier session and credential out everywhere, and a new sign-in works", async () => {
+		const relay = stand({ poll: "granted" });
+		const bearer = `Bearer ${Session.parse((await signIn(relay)).token.json).session_token}`;
+		const credential = Credential.parse(
+			(
+				await relay.post(
+					RELAY_OWNER_CREDENTIALS_PATH,
+					{ ref: "owner://HOBO_CI_ACCOUNT_TOKEN", scope: "s" },
+					bearer,
+				)
+			).json,
+		);
+		relay.advance(1000);
+		const signedOut = await relay.post(
+			RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+			WRITER,
+			bearer,
+		);
+		expect(signedOut).toMatchObject({
+			status: 200,
+			json: { sessions_issued_before_ms: 1_800_000_001_001 },
+		});
+		expect(
+			await relay.login.authenticate(`Bearer ${credential.token}`),
+		).toBeUndefined();
+		expect(
+			(
+				await relay.post(
+					RELAY_OWNER_CREDENTIALS_PATH,
+					{ ref: "github-app://Org/Repo", scope: "s" },
+					bearer,
+				)
+			).json,
+		).toEqual({ error: "session_required" });
+		relay.advance(1000);
+		const again = await signIn(relay);
+		expect(again.token.status).toBe(200);
+	});
+
+	it("refuses a sign-out without a session, with a bad body, a refused writer or no store", async () => {
+		const { relay, bearer } = await session();
+		expect(
+			await relay.post(RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH, WRITER),
+		).toMatchObject({
+			status: 401,
+			json: { error: "session_required" },
+		});
+		expect(
+			await relay.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				{ writer_client_id: WRITER.writer_client_id },
+				bearer,
+			),
+		).toMatchObject({ status: 400, json: { error: "invalid_request" } });
+		expect(
+			await relay.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				{ ...WRITER, writer_client_secret: "synthetic-wrong-secret-0000" },
+				bearer,
+			),
+		).toMatchObject({ status: 403, json: { error: "writer_refused" } });
+		const down = stand({
+			poll: "granted",
+			store: "store_unavailable",
+		});
+		const downSession = Session.parse((await signIn(down)).token.json);
+		expect(
+			await down.post(
+				RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
+				WRITER,
+				`Bearer ${downSession.session_token}`,
+			),
+		).toMatchObject({ status: 502, json: { error: "store_unavailable" } });
+	});
+
+	it("refuses an account credential whose sign-in family was revoked", async () => {
+		const { relay } = await session();
+		const grant = {
+			accountId: account.accountId,
+			signedInAt: 1_800_000_000_000,
+		};
+		const plain = relay.login.accountCredential(grant, 900);
+		const family = "AAAAAAAAAAAAAAAAAAAAAA";
+		const scoped = relay.login.accountCredential({ ...grant, family }, 900);
+		expect(await relay.login.authenticate(`Bearer ${scoped}`)).toEqual(account);
+		relay.revoke(family);
+		expect(await relay.login.authenticate(`Bearer ${scoped}`)).toBeUndefined();
+		expect(await relay.login.authenticate(`Bearer ${plain}`)).toEqual(account);
 	});
 
 	it("rechecks that the session's owner still administers the installation", async () => {

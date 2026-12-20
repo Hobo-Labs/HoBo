@@ -9,6 +9,7 @@ import {
 	isEnvType,
 	type SlotBinding,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type DefineYardConfig,
 	defineStation,
@@ -432,16 +433,11 @@ class StationDraft implements StationBuilder {
 function sortedRecord(
 	entries: ReadonlyMap<string, string>,
 ): Readonly<StringBag> {
-	const out: Record<string, string> = {};
-	for (const [key, value] of [...entries.entries()].sort(([a], [b]) =>
-		a === b ? 0 : a < b ? -1 : 1,
-	)) {
-		out[key] = value;
-	}
-	return out;
+	return Object.fromEntries(
+		[...entries.entries()].sort(([a], [b]) => compareCodeUnits(a, b)),
+	);
 }
 
-function compareCampIds(a: Camp, b: Camp): number {
-	if (a.id === b.id) return 0;
-	return a.id < b.id ? -1 : 1;
+export function compareCampIds(a: Camp, b: Camp): number {
+	return compareCodeUnits(a.id, b.id);
 }

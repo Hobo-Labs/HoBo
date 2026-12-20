@@ -29,7 +29,7 @@ The team-provider example implements an SDK Resource with `Provider.succeed`, ma
 
 Provider Yard mappings may return a binding without a primary resource when no new resource is created. The mapping still reports its bound dependencies and returns an empty resource list.
 
-`yardToContract` projects inventory to the topology wire format. `seedLocalhostYard` derives local inventory from capability observations. The catalog parser validates profile names, canonicalizes bindings and rejects duplicates or embedded credentials. Credential-like keys are refused at any depth of Yard, resolver default and binding properties, and Yard, resolver default and binding properties refuse `__proto__`, `constructor` and `prototype` keys at any depth. Canonical properties and labels are null-prototype records, so a label key such as `__proto__` stays data. [Yard binding contract](contracts/pacts/yard-binding-rows.pact.json)
+`yardToContract` projects inventory to the topology wire format. `seedLocalhostYard` derives local inventory from capability observations. The catalog parser validates profile names, canonicalizes bindings and rejects duplicates or embedded credentials. Credential-like keys are refused at any depth of Yard, resolver default and binding properties, and Yard, resolver default and binding properties refuse `__proto__`, `constructor` and `prototype` keys at any depth. Canonical properties and labels are null-prototype records, so a label key such as `__proto__` stays data. The Yard and Camp builders build their label records with `Object.fromEntries`, so a `__proto__` label set through `label()` is kept too. [Yard binding contract](contracts/pacts/yard-binding-rows.pact.json)
 
 ## Validate stage names
 
@@ -55,3 +55,7 @@ pnpm --filter @hobo/yards build
 - `@hobo/junctions` — cross-Yard federation topology (thin)
 - `@hobo/control-plane` — control-plane runtime (private)
 - `examples/self-host-yard` — disk-backed Yard composition example
+
+## Ordering
+
+Yard bindings, Camps and localhost seed rows sort by explicit key tuples of UTF-16 code-unit strings, so the order never depends on locale.

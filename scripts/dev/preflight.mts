@@ -41,11 +41,15 @@ function resolvesTypeScriptLoader(): boolean {
 }
 
 function runNode(loaderArgs: string[], script: string, args: string[]): number {
-	const result = spawnSync(process.execPath, [...loaderArgs, script, ...args], {
-		cwd: root,
-		stdio: "inherit",
-		env: process.env,
-	});
+	const result = spawnSync(
+		process.execPath,
+		[...loaderArgs, "--", script, ...args],
+		{
+			cwd: root,
+			stdio: "inherit",
+			env: process.env,
+		},
+	);
 	if (result.error) {
 		console.error(`fail  could not spawn node: ${result.error.message}`);
 		return 1;

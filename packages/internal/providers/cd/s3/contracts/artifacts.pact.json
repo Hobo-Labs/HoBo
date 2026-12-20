@@ -1,811 +1,1485 @@
 {
-  "consumer": {
-    "name": "HoboCdArtifactStore"
-  },
-  "provider": {
-    "name": "S3CompatibleObjectStore"
-  },
-  "metadata": {
-    "pactSpecification": {
-      "version": "4.0.0"
-    },
-    "evidence": "Hand-authored HTTP contract for the s3-compatible artifact store backend (path-style, SigV4, conditional create, base64 object bodies over the text HttpTransport, ListObjectsV2, multipart). Verified by contracts/artifacts.consumer.test.ts against the real backend."
-  },
-  "interactions": [
-    {
-      "type": "Synchronous/HTTP",
-      "description": "put a new blob with a conditional create",
-      "providerStates": [
-        {
-          "name": "no object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "PUT",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z",
-          "content-type": "text/plain; charset=utf-8",
-          "x-amz-meta-hobo-encoding": "base64",
-          "x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-          "x-amz-meta-hobo-size": "14",
-          "x-amz-meta-hobo-media-type": "application/wasm",
-          "if-none-match": "*"
-        },
-        "body": {
-          "contentType": "text/plain",
-          "encoded": false,
-          "content": "aGVsbG8gYXJ0aWZhY3Q="
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "etag": "\"9b2cf535f27731c974343645a3985328\""
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "put a blob that already exists",
-      "providerStates": [
-        {
-          "name": "an object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "PUT",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z",
-          "content-type": "text/plain; charset=utf-8",
-          "x-amz-meta-hobo-encoding": "base64",
-          "x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-          "x-amz-meta-hobo-size": "14",
-          "x-amz-meta-hobo-media-type": "application/wasm",
-          "if-none-match": "*"
-        },
-        "body": {
-          "contentType": "text/plain",
-          "encoded": false,
-          "content": "aGVsbG8gYXJ0aWZhY3Q="
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 412,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<Error><Code>PreconditionFailed</Code></Error>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "get a stored blob",
-      "providerStates": [
-        {
-          "name": "an object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "x-amz-meta-hobo-encoding": "base64",
-          "x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b"
-        },
-        "body": {
-          "contentType": "text/plain",
-          "encoded": false,
-          "content": "aGVsbG8gYXJ0aWZhY3Q="
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "get a missing blob",
-      "providerStates": [
-        {
-          "name": "no object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 404,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<Error><Code>NoSuchKey</Code></Error>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "check a missing blob",
-      "providerStates": [
-        {
-          "name": "no object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "HEAD",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 404
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "delete a blob",
-      "providerStates": [
-        {
-          "name": "an object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "DELETE",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 204
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "list blobs",
-      "providerStates": [
-        {
-          "name": "one object exists under blobs/sha256/"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/hobo-artifacts",
-        "query": {
-          "list-type": [
-            "2"
-          ],
-          "prefix": [
-            "blobs/sha256/"
-          ]
-        },
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<ListBucketResult><Name>hobo-artifacts</Name><Contents><Key>blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b</Key><Size>20</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "start a multipart upload",
-      "providerStates": [
-        {
-          "name": "no object exists at the digest key"
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "query": {
-          "uploads": [
-            ""
-          ]
-        },
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z",
-          "content-type": "text/plain; charset=utf-8",
-          "x-amz-meta-hobo-encoding": "base64",
-          "x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-          "x-amz-meta-hobo-size": "14",
-          "x-amz-meta-hobo-media-type": "application/wasm"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<InitiateMultipartUploadResult><Bucket>hobo-artifacts</Bucket><UploadId>VXBsb2FkIElE</UploadId></InitiateMultipartUploadResult>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "upload part 1",
-      "providerStates": [
-        {
-          "name": "a multipart upload is in progress"
-        }
-      ],
-      "request": {
-        "method": "PUT",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "query": {
-          "partNumber": [
-            "1"
-          ],
-          "uploadId": [
-            "VXBsb2FkIElE"
-          ]
-        },
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "body": {
-          "contentType": "text/plain",
-          "encoded": false,
-          "content": "aGVsbG8gYXJ0"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "etag": "\"part-1\""
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "upload part 2",
-      "providerStates": [
-        {
-          "name": "a multipart upload is in progress"
-        }
-      ],
-      "request": {
-        "method": "PUT",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "query": {
-          "partNumber": [
-            "2"
-          ],
-          "uploadId": [
-            "VXBsb2FkIElE"
-          ]
-        },
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z"
-        },
-        "body": {
-          "contentType": "text/plain",
-          "encoded": false,
-          "content": "aWZhY3Q="
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "etag": "\"part-2\""
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "complete a multipart upload conditionally",
-      "providerStates": [
-        {
-          "name": "a multipart upload is in progress"
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
-        "query": {
-          "uploadId": [
-            "VXBsb2FkIElE"
-          ]
-        },
-        "headers": {
-          "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-content-sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "x-amz-date": "20261112T120000Z",
-          "content-type": "application/xml",
-          "if-none-match": "*"
-        },
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;part-1&quot;</ETag></Part><Part><PartNumber>2</PartNumber><ETag>&quot;part-2&quot;</ETag></Part></CompleteMultipartUpload>"
-        },
-        "matchingRules": {
-          "header": {
-            "$.header.Authorization": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/[0-9]{8}/us-east-1/s3/aws4_request, SignedHeaders=[a-z0-9;-]+, Signature=[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-content-sha256']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-f]{64}$"
-                }
-              ]
-            },
-            "$.header['x-amz-date']": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9]{8}T[0-9]{6}Z$"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<CompleteMultipartUploadResult><Key>blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b</Key></CompleteMultipartUploadResult>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "list external release inputs",
-      "providerStates": [
-        {
-          "name": "the release prefix spans two pages"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/publisher-outputs",
-        "query": {
-          "list-type": [
-            "2"
-          ],
-          "prefix": [
-            "checkout/"
-          ]
-        },
-        "headers": {
-          "x-amz-expected-bucket-owner": "111122223333"
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>checkout/app.bin</Key></Contents><NextContinuationToken>next+/=&amp;</NextContinuationToken></ListBucketResult>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "continue listing external release inputs",
-      "providerStates": [
-        {
-          "name": "the release prefix spans two pages"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/publisher-outputs",
-        "query": {
-          "list-type": [
-            "2"
-          ],
-          "prefix": [
-            "checkout/"
-          ],
-          "continuation-token": [
-            "next+/=&"
-          ]
-        },
-        "headers": {
-          "x-amz-expected-bucket-owner": "111122223333"
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "contentType": "application/xml",
-          "encoded": false,
-          "content": "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>checkout/index.json</Key></Contents></ListBucketResult>"
-        }
-      }
-    },
-    {
-      "type": "Synchronous/HTTP",
-      "description": "read the approved release index version",
-      "providerStates": [
-        {
-          "name": "a versioned release index exists"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/publisher-outputs/checkout/index.json",
-        "query": {
-          "versionId": [
-            "v+/1"
-          ]
-        },
-        "headers": {
-          "x-amz-expected-bucket-owner": "111122223333"
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "x-amz-version-id": "v+/1",
-          "content-type": "application/json"
-        },
-        "body": {
-          "contentType": "application/json",
-          "encoded": false,
-          "content": {
-            "version": "2.4.0"
-          }
-        }
-      }
-    }
-  ]
+	"consumer": {
+		"name": "HoboCdArtifactStore"
+	},
+	"provider": {
+		"name": "S3CompatibleObjectStore"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"evidence": "Hand-authored HTTP contract for the s3-compatible artifact store backend (path-style, SigV4, conditional create, base64 object bodies over the text HttpTransport, ListObjectsV2, multipart). Request headers are the exact SigV4 values the backend signs at the fixed test clock; verified by contracts/artifacts.consumer.test.ts against the real backend and source reader through pactBackedTransport. Interactions signed with the session token are the shared cd-core store suite, the backend fault cases and the release source reader's pinned, refused, deleted, redirected and unversioned reads, replayed by test/store.test.ts. Response bodies follow the documented GetObject, ListObjectsV2 and error responses: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html, https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html, https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html."
+	},
+	"interactions": [
+		{
+			"description": "put a new blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size, Signature=987aa8757e795babf4c8d683eded35b3c033cb60e4f642331e90ccfcd1c88ffd",
+					"x-amz-content-sha256": "73eaf31c0a84de87c54008b30f2c0f179237860e8a163d753d392f1cdc63ab8d",
+					"x-amz-date": "20261112T120000Z",
+					"content-type": "text/plain; charset=utf-8",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+					"x-amz-meta-hobo-size": "14",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"if-none-match": "*"
+				},
+				"body": "aGVsbG8gYXJ0aWZhY3Q="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"9b2cf535f27731c974343645a3985328\""
+				}
+			}
+		},
+		{
+			"description": "put a blob that already exists",
+			"providerStates": [
+				{
+					"name": "an object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size, Signature=987aa8757e795babf4c8d683eded35b3c033cb60e4f642331e90ccfcd1c88ffd",
+					"x-amz-content-sha256": "73eaf31c0a84de87c54008b30f2c0f179237860e8a163d753d392f1cdc63ab8d",
+					"x-amz-date": "20261112T120000Z",
+					"content-type": "text/plain; charset=utf-8",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+					"x-amz-meta-hobo-size": "14",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"if-none-match": "*"
+				},
+				"body": "aGVsbG8gYXJ0aWZhY3Q="
+			},
+			"response": {
+				"status": 412,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>PreconditionFailed</Code></Error>"
+			}
+		},
+		{
+			"description": "get a stored blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=754540b5f6c7d241e001e700bf72f04c6017053c79444f5bfd7b91609a22a996",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+					"content-type": "text/plain"
+				},
+				"body": "aGVsbG8gYXJ0aWZhY3Q="
+			}
+		},
+		{
+			"description": "get a missing blob",
+			"providerStates": [
+				{
+					"name": "no object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=754540b5f6c7d241e001e700bf72f04c6017053c79444f5bfd7b91609a22a996",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>NoSuchKey</Code></Error>"
+			}
+		},
+		{
+			"description": "check a missing blob",
+			"providerStates": [
+				{
+					"name": "no object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=baa488c179efef1adde17447d3e4cac4c5eea9e1d487412268700bdfca1cbbb5",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 404
+			}
+		},
+		{
+			"description": "delete a blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f32a208735ffd35a95b9431f54726938027b3c73f8ca808a298befcd48ca0fd6",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "list blobs",
+			"providerStates": [
+				{
+					"name": "one object exists under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=d02a9391b0d3bd336ee7d7ec68b818093ad857303cc499e27c94a41a49b25583",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><Name>hobo-artifacts</Name><Contents><Key>blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b</Key><Size>20</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>"
+			}
+		},
+		{
+			"description": "start a multipart upload",
+			"providerStates": [
+				{
+					"name": "no object exists at the digest key"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b?uploads=",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size, Signature=4470a7435989fcba49e7779bc9d83f4290512d1797baa8eef5f12420d5d3e54d",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"content-type": "text/plain; charset=utf-8",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b",
+					"x-amz-meta-hobo-size": "14",
+					"x-amz-meta-hobo-media-type": "application/wasm"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<InitiateMultipartUploadResult><Bucket>hobo-artifacts</Bucket><UploadId>VXBsb2FkIElE</UploadId></InitiateMultipartUploadResult>"
+			}
+		},
+		{
+			"description": "upload part 1",
+			"providerStates": [
+				{
+					"name": "a multipart upload is in progress"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b?partNumber=1&uploadId=VXBsb2FkIElE",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=93b3cf607a2981b7c606f847249c69e88b05487aedb76051445d6ee0cce379c6",
+					"x-amz-content-sha256": "59f08a85424524c9c13b9483d0736b1b6cfa76b8432f0daac1f738b1160ba0a7",
+					"x-amz-date": "20261112T120000Z"
+				},
+				"body": "aGVsbG8gYXJ0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"part-1\""
+				}
+			}
+		},
+		{
+			"description": "upload part 2",
+			"providerStates": [
+				{
+					"name": "a multipart upload is in progress"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b?partNumber=2&uploadId=VXBsb2FkIElE",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0e7ecd7869138624675250baad442f07c878c9e7ca05233150990a789abbfa58",
+					"x-amz-content-sha256": "5d6dbd1cf88273af3fbd260db4f8d6d3a1f7c969cf86f2af24dafade85e87714",
+					"x-amz-date": "20261112T120000Z"
+				},
+				"body": "aWZhY3Q="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"part-2\""
+				}
+			}
+		},
+		{
+			"description": "complete a multipart upload conditionally",
+			"providerStates": [
+				{
+					"name": "a multipart upload is in progress"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/hobo-artifacts/blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b?uploadId=VXBsb2FkIElE",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date, Signature=172236cc36ed5ca2e7aeaa269286af8c8be92c345c449cb8f4fdfcafdec51882",
+					"x-amz-content-sha256": "d19f6b84e5a70914a9ce17fd5a9514f8adbb89e7508fc83f553f06dd66a477fc",
+					"x-amz-date": "20261112T120000Z",
+					"content-type": "application/xml",
+					"if-none-match": "*"
+				},
+				"body": "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;part-1&quot;</ETag></Part><Part><PartNumber>2</PartNumber><ETag>&quot;part-2&quot;</ETag></Part></CompleteMultipartUpload>"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<CompleteMultipartUploadResult><Key>blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b</Key></CompleteMultipartUploadResult>"
+			}
+		},
+		{
+			"description": "list external release inputs",
+			"providerStates": [
+				{
+					"name": "the release prefix spans two pages"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs?list-type=2&prefix=checkout%2F",
+				"headers": {
+					"x-amz-expected-bucket-owner": "111122223333",
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner, Signature=2b67eb83f94fd6d1bb7d2388e8d70bee748ee82c53ff0a0883fcc59ff406cf65",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>checkout/app.bin</Key></Contents><NextContinuationToken>next+/=&amp;</NextContinuationToken></ListBucketResult>"
+			}
+		},
+		{
+			"description": "continue listing external release inputs",
+			"providerStates": [
+				{
+					"name": "the release prefix spans two pages"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs?list-type=2&prefix=checkout%2F&continuation-token=next%2B%2F%3D%26",
+				"headers": {
+					"x-amz-expected-bucket-owner": "111122223333",
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner, Signature=eb8ec75b7707b1437d8b2d8294fc625d8e03e2f9def65bea1d55654a908a3770",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>checkout/index.json</Key></Contents></ListBucketResult>"
+			}
+		},
+		{
+			"description": "read the approved release index version",
+			"providerStates": [
+				{
+					"name": "a versioned release index exists"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/index.json?versionId=v%2B%2F1",
+				"headers": {
+					"x-amz-expected-bucket-owner": "111122223333",
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner, Signature=ad8a608bf8df745b0a75e7a7e05d84b63cf2e1383c89ef839df427b1e30b53cd",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "v+/1",
+					"content-type": "application/json"
+				},
+				"body": {
+					"version": "2.4.0"
+				}
+			}
+		},
+		{
+			"description": "put the component blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the component key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=b5798af7ff2647067c63b98fbe4a95465a8d56aeed2d282dd95764f068a4e367",
+					"x-amz-content-sha256": "7be22541063df7802241b0be5e344ff22eb5344bfaa951b56cbc560e45b23263",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "18"
+				},
+				"body": "Y29tcG9uZW50IGJ5dGVzIHYx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"65f81b4b1318464d491ea25f3cb52016\""
+				}
+			}
+		},
+		{
+			"description": "get the stored component blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the component key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=a6c35c095512380a17bbfb5ab3747e96c131fd54e372bd6a49c7647597e38a6e",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca",
+					"content-type": "text/plain"
+				},
+				"body": "Y29tcG9uZW50IGJ5dGVzIHYx"
+			}
+		},
+		{
+			"description": "check the stored component blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the component key"
+				}
+			],
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-artifacts/blobs/sha256/4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=669876e95f58c58f953cc64a348f9e96a08b9a3b8e5dfdf9943b3879230669b4",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "list the stored component blob",
+			"providerStates": [
+				{
+					"name": "only the component object exists under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=507245924a54060d78231360aaa94054d1052908e9d7b165ad1bcec94f03080b",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><Name>hobo-artifacts</Name><Contents><Key>blobs/sha256/4c0f5deb1b93ada6af5eae2df40887d43097fbee1305f2e1b0e9d3441f3c10ca</Key><Size>24</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>"
+			}
+		},
+		{
+			"description": "put the same blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the same key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=e8bed514f218b3de5845b7fd650441df8b95f7214d8cd655d490f382e6d0e1d5",
+					"x-amz-content-sha256": "fbeda4dd88a1a4147089c0532f594cd5083d42e9a697f1f7b60fd368ca03aa63",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "4"
+				},
+				"body": "c2FtZQ=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"5b67a07dfaf025fad5ed23fb92613193\""
+				}
+			}
+		},
+		{
+			"description": "put the same blob that already exists",
+			"providerStates": [
+				{
+					"name": "an object exists at the same key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=e8bed514f218b3de5845b7fd650441df8b95f7214d8cd655d490f382e6d0e1d5",
+					"x-amz-content-sha256": "fbeda4dd88a1a4147089c0532f594cd5083d42e9a697f1f7b60fd368ca03aa63",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "4"
+				},
+				"body": "c2FtZQ=="
+			},
+			"response": {
+				"status": 412,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>PreconditionFailed</Code></Error>"
+			}
+		},
+		{
+			"description": "get the stored same blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the same key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=9f94e041c5eaa2b6ab4a3d2d897d4b7044550a1b25250b40dbd9e01af11fac84",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+					"content-type": "text/plain"
+				},
+				"body": "c2FtZQ=="
+			}
+		},
+		{
+			"description": "put the pristine blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the pristine key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/9f2235c7754a56a9f0bc89dc2eb821ba0e52189db6dba93ee03d22337ae9739c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=fdf1727d2af0b8d7a9826c58696da0fe7337fcb3ed9af9315196c72bb6c0336b",
+					"x-amz-content-sha256": "ae781f02ab772e6fd7ad8e2f2d692dac219b975522e04e64f6ec85edc8f7df91",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:9f2235c7754a56a9f0bc89dc2eb821ba0e52189db6dba93ee03d22337ae9739c",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "8"
+				},
+				"body": "cHJpc3RpbmU="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"108cd988cc88a50b14ced4b51cd9c33b\""
+				}
+			}
+		},
+		{
+			"description": "get the pristine blob tampered with at rest",
+			"providerStates": [
+				{
+					"name": "the pristine object was tampered with at rest"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/9f2235c7754a56a9f0bc89dc2eb821ba0e52189db6dba93ee03d22337ae9739c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=8aaed86c20edc05e42c2b82d57c84c47283577d6dd4ef80d0323b65e57a48305",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:9f2235c7754a56a9f0bc89dc2eb821ba0e52189db6dba93ee03d22337ae9739c",
+					"content-type": "text/plain"
+				},
+				"body": "dGFtcGVyZWQgYXQgcmVzdA=="
+			}
+		},
+		{
+			"description": "put the repairable blob that already exists",
+			"providerStates": [
+				{
+					"name": "an object exists at the repairable key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=cff20c51d1f7ebd0d0a54b312a6e3618146acdccb3bfbe08b7eea45c5a792f7a",
+					"x-amz-content-sha256": "f458692479469a1131b3f0a11f425449323367d22c5dd320febc34d39d7b203b",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "10"
+				},
+				"body": "cmVwYWlyYWJsZQ=="
+			},
+			"response": {
+				"status": 412,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>PreconditionFailed</Code></Error>"
+			}
+		},
+		{
+			"description": "put the repairable blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the repairable key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=cff20c51d1f7ebd0d0a54b312a6e3618146acdccb3bfbe08b7eea45c5a792f7a",
+					"x-amz-content-sha256": "f458692479469a1131b3f0a11f425449323367d22c5dd320febc34d39d7b203b",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "10"
+				},
+				"body": "cmVwYWlyYWJsZQ=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"a761235c5ad27379d5bafcf1cf043b47\""
+				}
+			}
+		},
+		{
+			"description": "get the repairable blob tampered with at rest",
+			"providerStates": [
+				{
+					"name": "the repairable object was tampered with at rest"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=30c25c4cac780d49d164f5db3d34c092bf3c0bae199428b6d6afe71981fbf1e1",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+					"content-type": "text/plain"
+				},
+				"body": "dGFtcGVyZWQgYXQgcmVzdA=="
+			}
+		},
+		{
+			"description": "replace the repairable blob",
+			"providerStates": [
+				{
+					"name": "the repairable object was tampered with at rest"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=ba461d8e2cfdb1390ec80c67125c5e84474887c06a50b37d53a722a44d423537",
+					"x-amz-content-sha256": "f458692479469a1131b3f0a11f425449323367d22c5dd320febc34d39d7b203b",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"x-amz-meta-hobo-digest": "sha256:b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "10"
+				},
+				"body": "cmVwYWlyYWJsZQ=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"a761235c5ad27379d5bafcf1cf043b47\""
+				}
+			}
+		},
+		{
+			"description": "get the stored repairable blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the repairable key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=30c25c4cac780d49d164f5db3d34c092bf3c0bae199428b6d6afe71981fbf1e1",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-digest": "sha256:b87cf1a7cec39fefa3cf5c812c75458946aa4e68ae4a23e2366da4af19dddafe",
+					"content-type": "text/plain"
+				},
+				"body": "cmVwYWlyYWJsZQ=="
+			}
+		},
+		{
+			"description": "put the short-lived blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the short-lived key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/e63a3e594b0e0250c087d551fe9744f5141ad8145ae904dbcbe009139e00239c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=143ef1ab91cd93028e1cc3a45199cca5c8a3daed409736dc3a67429d1475139f",
+					"x-amz-content-sha256": "92aa2fb0daae1bf9a2cc12dc14f0089ecb5b7970256f5d3fb7802de806c5fe01",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:e63a3e594b0e0250c087d551fe9744f5141ad8145ae904dbcbe009139e00239c",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "11"
+				},
+				"body": "c2hvcnQtbGl2ZWQ="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"ed34bc39697cbb6fc66086a7c8df6a1d\""
+				}
+			}
+		},
+		{
+			"description": "delete the short-lived blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the short-lived key"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-artifacts/blobs/sha256/e63a3e594b0e0250c087d551fe9744f5141ad8145ae904dbcbe009139e00239c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=d6cb9fbddae117c506932d716a54e95fbb0fdaae02adc3a09337ca6ff45e4596",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "check the missing short-lived blob",
+			"providerStates": [
+				{
+					"name": "no object exists at the short-lived key"
+				}
+			],
+			"request": {
+				"method": "HEAD",
+				"path": "/hobo-artifacts/blobs/sha256/e63a3e594b0e0250c087d551fe9744f5141ad8145ae904dbcbe009139e00239c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=626f73d3286035c0c42c24bbc62987bfb3d30a8d48561c30a23983d2d10e0291",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 404
+			}
+		},
+		{
+			"description": "get the missing short-lived blob",
+			"providerStates": [
+				{
+					"name": "no object exists at the short-lived key"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts/blobs/sha256/e63a3e594b0e0250c087d551fe9744f5141ad8145ae904dbcbe009139e00239c",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=1e3a0b73db875f4477e1d3bdb2bb7fc94cfb09ef93360b181ab6b9dce020001e",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>NoSuchKey</Code></Error>"
+			}
+		},
+		{
+			"description": "list no blobs",
+			"providerStates": [
+				{
+					"name": "no object exists under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=507245924a54060d78231360aaa94054d1052908e9d7b165ad1bcec94f03080b",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><Name>hobo-artifacts</Name><IsTruncated>false</IsTruncated></ListBucketResult>"
+			}
+		},
+		{
+			"description": "put the x blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the x key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=6eec9d420d86875f35dc41c4eabee43f65701376a49dd82d3f903da88b306ffe",
+					"x-amz-content-sha256": "5e21d86b709b6aa2d5fff6d7cfed56ab73bf002020a6399a955c0b09791d4613",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "1"
+				},
+				"body": "eA=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"64fc83fc6acc4664eef9697d2228fa9c\""
+				}
+			}
+		},
+		{
+			"description": "put the audited blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the audited key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/b19b2022fbca5eebe2f23af94ff755f30bbd176d59e5e1c746e11b0adde61a7a",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=ecc8c06ce0ec15817ff47632ca1459e2e1ae272d69983e90cac808e68515ce95",
+					"x-amz-content-sha256": "72f9968a02c40e35eef4223deba2f0ae96032738e3492c6b1ff07d68c0ed0cfa",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:b19b2022fbca5eebe2f23af94ff755f30bbd176d59e5e1c746e11b0adde61a7a",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "7"
+				},
+				"body": "YXVkaXRlZA=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"fcf09d742bd16701a9f69fc89db2a9f0\""
+				}
+			}
+		},
+		{
+			"description": "delete the audited blob",
+			"providerStates": [
+				{
+					"name": "an object exists at the audited key"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-artifacts/blobs/sha256/b19b2022fbca5eebe2f23af94ff755f30bbd176d59e5e1c746e11b0adde61a7a",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=40e098715affed773d00001df7b534c47a87a2973d3a60396030db9e197b5bc7",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "refuse to put the refused blob without s3:PutObject",
+			"providerStates": [
+				{
+					"name": "the credential lacks s3:PutObject"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/83c874d33e8bff73caaa762c79cd1ed101d727c7f20fe4972c67e67978292f23",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=84f0f4593bb1f3a29801a4c2ba35406417c43814713c7eba5784205462e0381c",
+					"x-amz-content-sha256": "6681863b9d6319a6c884db8378eb487fcf12eb244a52fa153de1253264c7bc23",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:83c874d33e8bff73caaa762c79cd1ed101d727c7f20fe4972c67e67978292f23",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "7"
+				},
+				"body": "cmVmdXNlZA=="
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<Error><Code>AccessDenied</Code></Error>"
+			}
+		},
+		{
+			"description": "start a multipart upload of the large blob",
+			"providerStates": [
+				{
+					"name": "no object exists at the large key"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/hobo-artifacts/blobs/sha256/e51fa7bd8ee971739c0d1a1e33191adbe618c32b56267585be4e0761b9e3e9d5?uploads=",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=b98ac3199d7dcf8df623e06dabfd5173ae7c3abd48a40bd7709cde52f6a02228",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"x-amz-meta-hobo-digest": "sha256:e51fa7bd8ee971739c0d1a1e33191adbe618c32b56267585be4e0761b9e3e9d5",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "35"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<InitiateMultipartUploadResult><Bucket>hobo-artifacts</Bucket><UploadId>upload+1/x=</UploadId></InitiateMultipartUploadResult>"
+			}
+		},
+		{
+			"description": "upload part 1 of the large blob",
+			"providerStates": [
+				{
+					"name": "a multipart upload of the large blob is in progress"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/e51fa7bd8ee971739c0d1a1e33191adbe618c32b56267585be4e0761b9e3e9d5?partNumber=1&uploadId=upload%2B1%2Fx%3D",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=284651eb01ddeb5db8826f06ff9a65427962335c7f81e720b9f9b1924b4fb697",
+					"x-amz-content-sha256": "8579d20f51c585b494854c58e4cc81c0f24b763b0c412f46cdee103aeb6b5b97",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				},
+				"body": "YSBwYXls"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"part-1\""
+				}
+			}
+		},
+		{
+			"description": "abort the multipart upload of the large blob",
+			"providerStates": [
+				{
+					"name": "a multipart upload of the large blob is in progress"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/hobo-artifacts/blobs/sha256/e51fa7bd8ee971739c0d1a1e33191adbe618c32b56267585be4e0761b9e3e9d5?uploadId=upload%2B1%2Fx%3D",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=1ddab0739d54f5af912a374e91b4af135bf61c7d01c65fccc4698ed475597f2c",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "put the one blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the one key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=6585d175b926fe96c7961287acf0aaf772dcce0b7f635726208046a40e8a1024",
+					"x-amz-content-sha256": "69de54b8a59aaa4dbb19c680e38b6b88c7b5a56fde6bb2d63f1c51e4ed31189f",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "3"
+				},
+				"body": "b25l"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"569188fc6d4db145c94c2004233f6f60\""
+				}
+			}
+		},
+		{
+			"description": "put the two blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the two key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=ac2168d5662cb8213fab347f0c6a15e2586b2763d2513a5311a0521dee7707d8",
+					"x-amz-content-sha256": "cfcc7cbeff0f806fd82bee5bd7613120952ee7ce8e2544e5eebcc7efe9a444f4",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "3"
+				},
+				"body": "dHdv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"38a4018903d31425d2c533dd7e0b674c\""
+				}
+			}
+		},
+		{
+			"description": "put the three blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the three key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=17dfe0da4676c1346f6e87d4c650a8ac2b2095dd4092de07fcc40e84a66463b9",
+					"x-amz-content-sha256": "37e88ed3e4dc2d99c513e45a80e9caa7234ae3b1a025637eccc7e3c3cdface6e",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "5"
+				},
+				"body": "dGhyZWU="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"1ac815d73dc298f55475395b992a1e2c\""
+				}
+			}
+		},
+		{
+			"description": "put the four blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the four key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=e3f37150b098e1ec17c87e1f6b968746f2781e54340153486664b0bc19e335b5",
+					"x-amz-content-sha256": "c036cb0a4b2f0ea3f6fbf0f0e464be82445726b166ae164263271d3c20b4ceaf",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "4"
+				},
+				"body": "Zm91cg=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"18f9e0e9d1926fa4b94728959de4fbf3\""
+				}
+			}
+		},
+		{
+			"description": "put the five blob with a conditional create",
+			"providerStates": [
+				{
+					"name": "no object exists at the five key"
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"path": "/hobo-artifacts/blobs/sha256/222b0bd51fcef7e65c2e62db2ed65457013bab56be6fafeb19ee11d453153c80",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-hobo-digest;x-amz-meta-hobo-encoding;x-amz-meta-hobo-media-type;x-amz-meta-hobo-size;x-amz-security-token, Signature=0339085b64e679d0675ab9a81acb587ea4951dd9615db4a819898fc3c0d31d18",
+					"x-amz-content-sha256": "fa1cd7974429271ff35e0ac46e1f043418808a7e6023936921a3188e7fc6d1d0",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"content-type": "text/plain; charset=utf-8",
+					"if-none-match": "*",
+					"x-amz-meta-hobo-digest": "sha256:222b0bd51fcef7e65c2e62db2ed65457013bab56be6fafeb19ee11d453153c80",
+					"x-amz-meta-hobo-encoding": "base64",
+					"x-amz-meta-hobo-media-type": "application/wasm",
+					"x-amz-meta-hobo-size": "4"
+				},
+				"body": "Zml2ZQ=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"etag": "\"f7b98856f301f139d6f3a75b2209844e\""
+				}
+			}
+		},
+		{
+			"description": "list five blobs, first page",
+			"providerStates": [
+				{
+					"name": "five objects exist under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=507245924a54060d78231360aaa94054d1052908e9d7b165ad1bcec94f03080b",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>blobs/sha256/04efaf080f5a3e74e1c29d1ca6a48569382cbbcd324e8d59d2b83ef21c039f00</Key></Contents><Contents><Key>blobs/sha256/222b0bd51fcef7e65c2e62db2ed65457013bab56be6fafeb19ee11d453153c80</Key></Contents><NextContinuationToken>page+2/=</NextContinuationToken></ListBucketResult>"
+			}
+		},
+		{
+			"description": "list five blobs, second page",
+			"providerStates": [
+				{
+					"name": "five objects exist under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F&continuation-token=page%2B2%2F%3D",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=01fdd13f167e7889e6194ee4da0dcfd455669a683b1a42387ce3d090a76e976a",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>blobs/sha256/3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3</Key></Contents><Contents><Key>blobs/sha256/7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed</Key></Contents><NextContinuationToken>page+3/=</NextContinuationToken></ListBucketResult>"
+			}
+		},
+		{
+			"description": "list five blobs, last page",
+			"providerStates": [
+				{
+					"name": "five objects exist under blobs/sha256/"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/hobo-artifacts?list-type=2&prefix=blobs%2Fsha256%2F&continuation-token=page%2B3%2F%3D",
+				"headers": {
+					"Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=195f2ab69807e77064042eab50d3359660b2e367423401f62cd2fddde6ac06f6",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>blobs/sha256/8b5b9db0c13db24256c829aa364aa90c6d2eba318b9232a4ab9313b954d3555f</Key></Contents></ListBucketResult>"
+			}
+		},
+		{
+			"description": "read the pinned release binary version",
+			"providerStates": [
+				{
+					"name": "the release binary has a newer current version"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "old+/=",
+					"content-type": "application/octet-stream",
+					"etag": "\"3858f62230ac3c915f300c664312c11f-2\""
+				},
+				"body": "checkout app v1"
+			}
+		},
+		{
+			"description": "refuse the pinned release binary version without s3:GetObjectVersion",
+			"providerStates": [
+				{
+					"name": "the source grant lacks s3:GetObjectVersion"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied</Message><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "report the pinned release binary version as deleted",
+			"providerStates": [
+				{
+					"name": "the pinned version was permanently deleted"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchVersion</Code><Message>The specified version does not exist.</Message><Key>checkout/app.bin</Key><VersionId>old+/=</VersionId><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "redirect the pinned release binary version to another endpoint",
+			"providerStates": [
+				{
+					"name": "the bucket must be addressed through another endpoint"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/app.bin?versionId=old%2B%2F%3D",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=57a2560d93250e11cd36265f8d4218928a50b6de65890766657bf780abf113d5",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 301,
+				"headers": {
+					"content-type": "application/xml",
+					"x-amz-bucket-region": "eu-west-1"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>PermanentRedirect</Code><Message>The bucket you are attempting to access must be addressed using the specified endpoint. Please send all future requests to this endpoint.</Message><Endpoint>publisher-outputs.s3.eu-west-1.amazonaws.com</Endpoint><Bucket>publisher-outputs</Bucket><RequestId>4442587FB7D0A2F9</RequestId><HostId>c3ludGhldGljLWhvc3QtaWQ=</HostId></Error>"
+			}
+		},
+		{
+			"description": "read the unversioned release index",
+			"providerStates": [
+				{
+					"name": "the release index is stored without versioning"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/index.json",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=ecf0f59c60888ed6166c04c9c75ea36c39fcdf5880a763393153a57268f147b4",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "null",
+					"content-type": "application/json",
+					"etag": "\"0cc175b9c0f1b6a831c399e269772661\""
+				},
+				"body": "{\"version\":\"2.4.1\"}"
+			}
+		},
+		{
+			"description": "read the rebuilt unversioned release index",
+			"providerStates": [
+				{
+					"name": "the release index was rebuilt after it was signed"
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/publisher-outputs/checkout/rebuilt.json",
+				"headers": {
+					"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261112/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-expected-bucket-owner;x-amz-security-token, Signature=059148b72929bd34d4a889185a3c5008fdb0512eab944f691deedafa4052a0d3",
+					"x-amz-expected-bucket-owner": "111122223333",
+					"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+					"x-amz-date": "20261112T120000Z",
+					"x-amz-security-token": "session-token-never-logged",
+					"accept-encoding": "identity"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"x-amz-version-id": "null",
+					"content-type": "application/json",
+					"etag": "\"92eb5ffee6ae2fec3ad71c777531578f\""
+				},
+				"body": "{\"version\":\"2.4.2\"}"
+			}
+		}
+	]
 }

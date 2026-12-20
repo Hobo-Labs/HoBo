@@ -176,8 +176,11 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	assert.equal(
 		gate,
 		[
-			"${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||",
+			"${{ needs.validate-retry.result == 'success' ||",
+			"(needs.validate-direct.result == 'success' &&",
+			"(needs.validate-direct.outputs.docker-lanes == '' || needs.validate-docker.result == 'success')) ||",
 			"(needs.validate.result == 'success' &&",
+			"(needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') &&",
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
@@ -186,7 +189,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	);
 });
 
-test("every Fabric job after another states its status condition, so a skipped stack-top never skips it", async () => {
+test("every Fabric job after another states its status condition, so a skipped upstream job never skips it", async () => {
 	const jobs = asObject(
 		workflowDocument(
 			await readFile(
@@ -385,7 +388,6 @@ function withBlock(lines: readonly string[]): RegExp {
 test("CI and release jobs use their relay except independent Fabric recovery and reporting", async () => {
 	for (const file of [
 		"hobo-ci.yml",
-		"lane-bucket.yml",
 		"examples-e2e.yml",
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
@@ -424,7 +426,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					"direct-probe",
 					"required-checks",
 					"validate-retry",
-					"stack-top",
 				].includes(id)
 			) {
 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);
@@ -449,11 +450,20 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					[
 						"cd-site.yml:relay-candidate",
 						"cd-site.yml:relay-publish",
+						"hobo-ci.yml:relay-validate-docker",
 						"release-hobo.yml:relay-release-publish",
 						"release-hobo.yml:relay-release-publish-cli",
 						"release-hobo.yml:relay-release-service-images",
 						"release-hobo.yml:relay-release-npm",
 						"release-hobo.yml:relay-release-tag",
+						"ci-deps-publish.yml:relay-publish",
+						"ci-deps-publish.yml:relay-runner-image",
+						"cloudflare-container.yml:relay-cloudflare-container",
+						"dev-env-smoke.yml:relay-docker-bootstrap",
+						"fleet-enrollment.yml:relay-strict-store",
+						"release-hobo.yml:relay-release-toolchain-image",
+						"release-hobo.yml:relay-release-oci-build-tag",
+						"release-hobo.yml:relay-release-oci-build-cli",
 					].includes(at)
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
@@ -472,7 +482,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					);
 				} else if (
 					[
-						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
@@ -504,13 +513,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 						at,
 					);
 				}
-				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
-				continue;
-			}
-			if (
-				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/m.test(block)
-			) {
-				assert.equal(file, "hobo-ci.yml", at);
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}

@@ -104,6 +104,30 @@ check(
 console.log(
 	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
 );
+const partition =
+	tree.slice(0, tree.indexOf("(declare-const left Int)")) +
+	readFileSync(new URL("LeafPartition.smt2", import.meta.url), "utf8");
+check(partition, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< scanned index)", "(<= scanned index)"],
+	["(> scanned index)", "(>= scanned index)"],
+	["(= scanned index)", "false"],
+	["(= scanned (+ index 1))", "(= scanned index)"],
+	["childSize next)", "childSize 0)"],
+	["(+ accumulated childSize)", "accumulated"],
+	["(> childSize 0)", "(>= childSize 0)"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const) {
+	if (!partition.includes(from)) throw new Error(from);
+	check(
+		partition.slice(0, partition.indexOf("(check-sat)")).replace(from, to) +
+			"(check-sat)",
+		"sat",
+	);
+}
+console.log(
+	"Every child prefix establishes the leaf counts used by the compiled successor and tree rank proofs",
+);
 const [certificate, rootVisit] = readFileSync(
 	new URL("VisitCertificate.smt2", import.meta.url),
 	"utf8",
@@ -129,6 +153,36 @@ for (const [from, to] of [
 ] as const)
 	check(root.slice(0, root.indexOf("(pop)")).replace(from, to), "sat");
 check(certificate, "sat\nunsat\nsat\nsat\nsat");
+const selection =
+	certificate
+		.slice(0, certificate.indexOf("(check-sat)"))
+		.replace("QF_LIA", "QF_UFLIA") +
+	readFileSync(new URL("ConfigurationWinner.smt2", import.meta.url), "utf8")
+		.replace("@less", traversal("less"))
+		.replace("@replace", traversal("replace"));
+check(selection, "unsat\nunsat\nsat\nsat\nsat\nsat");
+const witnessStart = selection.indexOf(
+	"(push)(assert (and publish seen feasible",
+);
+if (witnessStart < 0) throw new Error("missing configuration witnesses");
+const obligations = selection.slice(0, witnessStart);
+for (const [from, to] of [
+	[traversal("less"), "(<= cost best)"],
+	[traversal("replace"), "(or (not seen) (less a b))"],
+	["(ite replaceWinner visits incumbent)", "visits"],
+	["(ite replaceWinner a savedCost)", "a"],
+	["(ite replaceWinner (payload visits) savedValue)", "savedValue"],
+	["(or seen feasible)", "feasible"],
+	["(and done found)", "found"],
+	["(and done found)", "false"],
+	[traversal("done"), "(<= latest 0)"],
+	["(< counted limit)", "(<= counted limit)"],
+] as const) {
+	check(obligations.replace(from, to), "unsat\nsat");
+}
+console.log(
+	"Search completion returns the earliest minimum and its value and hides every partial winner",
+);
 for (const [term, wrong] of [
 	["(< (+ digit 1) width)", "(<= (+ digit 1) width)"],
 	["(< latest 0)", "(<= latest 0)"],
@@ -180,6 +234,40 @@ for (const [from, to] of [
 	);
 console.log(
 	"Every finite configuration tree decomposes into visited leaves, one current leaf and the pending sibling subtrees",
+);
+const accounted = certificate.slice(
+	certificate.indexOf("(define-fun accounted"),
+	certificate.indexOf("(assert (accounted"),
+);
+if (!accounted.includes("(define-fun accounted"))
+	throw new Error("missing visit accounting");
+const descent =
+	pendingProof.slice(0, pendingProof.indexOf("(query bad)")) +
+	readFileSync(new URL("VisitDescent.smt2", import.meta.url), "utf8")
+		.replace("@accounted", accounted)
+		.replace("@continue", traversal("continue"));
+check(descent, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(leafRank total before latest)", "(leafRank total (+ before 1) latest)"],
+	["(leafRank total before latest)", "(leafRank total before (- 1))"],
+	["(walk total (+ before left)", "(walk total before"],
+	["size (+ pending r)", "size pending"],
+	[
+		"(+ pending r) (+ unseen (- right r))\n  (+ depth 1) (carryIndex",
+		"(+ pending r) unseen\n  (+ depth 1) (carryIndex",
+	],
+	["(carryIndex latest depth l (+ l r 1))", "latest"],
+	["(carryIndex latest depth l (+ l r 1))", "depth"],
+	["(remaining total before)", "pending"],
+	["(let ((visits (+ v 1)))", "(let ((visits v))"],
+	["(walk size 0 size 0 0 0 (- 1))", "(walk size 0 size 1 0 0 (- 1))"],
+] as const) {
+	const query = descent.slice(0, descent.indexOf("(query tiedLimit)"));
+	if (!query.includes(from)) throw new Error(from);
+	check(query.replace(from, to), "sat");
+}
+console.log(
+	"Descent through every finite child forest supplies visit accounting, completion and truncation at the exact limit",
 );
 const sparse = readFileSync(new URL("SparsePath.smt2", import.meta.url), "utf8")
 	.replace("@length", traversal("length").replace("depth", "advance"))

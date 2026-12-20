@@ -14,6 +14,9 @@ instructions and compares each with its SMT definition on arbitrary
 integers. A transition model checks majority intersection, monotonic
 fencing epochs, lag and dwell under a successful restore. It assumes
 the underlying store enforces fencing and membership.
+The parser proof checks that this package links the checkout's
+`@hobo/economics-calculator`, which it finds through `repoPath` from
+`@hobo/repo-root`.
 
 Call `route(network)` with a parsed Network. The executable Pact under
 `contracts/pacts` shows the full wire format. Each demand is indivisible.
@@ -136,6 +139,14 @@ ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at 
 
 ### Register induction
 
+Run `pnpm typecheck` to check the proof drivers and negative type cases.
+The compiler distinguishes register addresses from raw integers. Only
+binary choices, binary literals, comparisons and binary products can
+supply predicates for negation and rule admission. Z3 checks that these
+operations preserve the zero-or-one invariant, including the empty
+product. Register ownership and prefix order still rely on the builder
+and its append-only proof.
+
 The manual proof admits the emitted program builder and interpreter only
 when their syntax trees match the append-only register machine. Operator
 names, operands and fold seeds come from that tree. Instruction meanings
@@ -207,6 +218,9 @@ scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
 
 Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
+The parser, simulation, quote, traversal and syntax checks import calculator
+helpers through `@hobo/economics-calculator/model/<name>` so Turbo and impact
+selection can follow the declared workspace dependency.
 
 ### Simulation and projection
 
@@ -358,7 +372,7 @@ NormalizedMicros.smt2 checks the emitted quote conversion after calculator norma
 
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
 
-RejectionRank.smt2 connects first failures to the flattened order of configuration visits and rule checks. Empty check lists have no positions. For each nonempty list, the order is strict, starts at zero, and remains consecutive when the next visit starts. Position arithmetic uses bigint even when the product exceeds the safe number range.
+RejectionRank.smt2 connects first failures to the flattened order of configuration visits and rule checks. Empty check lists have no positions. For each nonempty list, the order is strict, starts at zero, and remains consecutive when the next visit starts. Position arithmetic uses bigint even when the product exceeds the safe number range. The certificate keeps the visit width as a bigint, and the frontier check reads the cursor assignment and failure term of the tape-based certificate. The resource index is built only after every resource identifier is known to be unique, and the formal models index resources the same way, so a repeated identifier is refused whether the second resource is identical or not.
 
 Witness.smt2 strengthens frontier coverage with a rank bound whenever the representative and represented point have identical scores. The routing certificate excludes earlier equal triples, requires increasing visit order, and selects the first minimum among surviving entries. A second route through the same resources exercises the equal-score substitution check.
 
@@ -421,3 +435,101 @@ BaselineProjection uses the emitted baseline rejection guard, path choice and pr
 DwellReplay binds the trace verifier and instantiates the emitted baseline choice at the last path of an arbitrary demand group. For any later scan state, reading one more snapshot and then its prefix recovers the same path and start time as the forward update. Empty histories, reset boundaries, skipped decisions, repeated assignments and external locks are covered.
 
 AdmissionReplay binds the independent network rejection scan to the nine emitted admission predicates. Prefix induction checks repeated identifiers, remaining probability, and the first failure. Integer majority by division agrees with the compiled doubled threshold even at the largest odd and even voter counts. The proof checks the nonempty identifier and positive quorum schema constraints.
+
+DenseMinimum uses the slot order and membership preserved by FrontierOrder to prove the emitted array reduction satisfies minimumAt for every surviving rank. The empty prefix has no winner. A first entry initializes the accumulator and subsequent ties retain the earlier search rank, including across gaps. At exhaustion the same minimum premise used by Pareto and Reduction follows. Five witnesses and eight mutations check membership, initialization, ties and exhaustion.
+
+DenseBlocker checks the emitted dominance predicate at each surviving array slot. Before each callback all earlier slots lack a covering member. A hit supplies the first such member and proves the sparse scan result immediately even when later matches exist. A miss decreases the remaining length. Exhaustion excludes every covering member, including on an empty frontier. Five witnesses and eight mutations check the two exits, order, membership and prefix coverage.
+
+SparseLookup relates the first matching choice in each appended prefix to the digit array used by the interpreter. A prior hit cannot recur, a new match carries the exact digit and every miss uses the default extracted from the emitted evaluator. Standard native bigint decimal conversion has a left inverse on nonnegative slots. Five witnesses and eight mutations cover earlier matches, omitted zeros, future positions, maximum digits and slots past the safe integer limit.
+
+InputWidths tracks both directions between each input instruction and its search slot. The reverse index exists only in the proof. Intervening literals and binary instructions leave prior pairs intact. Each input appends its exact width to both tapes, bounded by the binary service choice or a nonempty path array. Four witnesses and seven mutations exercise interleaving, the maximum array length and bigint addresses.
+
+StaleResources combines the emitted timestamp predicate and early return guard. Each filter step retains earlier positions, appends exactly future or expired observations and maps each retained position to its resource identifier in order. Search starts exactly when every admitted observation is fresh. Four witnesses and seven mutations include inclusive expiry, future observations, prior failures and the maximum resource count.
+
+WinnerAgreement instantiates the calculator bestAt invariant on routing scores, feasible ranks and choice identities. Over every visited prefix the scalar minimum and Pareto reduction agree on existence and objective value. They select the same rank exactly when the earliest scalar minimum survives. Otherwise a strictly dominating later rank ties its objective. Six witnesses and nine mutations cover full, empty and incomplete searches. Only exhaustive results certify global optimality.
+
+RejectionCount proves by prefix induction that each scan step changes the count of reported check slots by exactly the number of diagnostic appends. The empty tape and unreported checks start at zero. Consequently the receipt length never exceeds the compiled check count even for repeated rule descriptions. Four witnesses include lengths beyond the array limit. Six mutations exercise the prefix boundary, slot updates and append count.
+
+RejectionWitness connects the compiled validity product to the diagnostic scan. At every prefix with zero product on an invalid candidate, a retained check slot has both a zero term for that candidate and a diagnostic in the tape. This includes failures already recorded on earlier candidates. Five witnesses and nine mutations cover initialization, product, term identity, check retention and final validity.
+
+RejectionIndex tracks the check slot behind each receipt position and the inverse position for each reported slot. Both maps remain inverse after every scan step. Receipt payloads preserve the rule of that slot and first-failure times strictly increase, even for equal rule descriptions. Four witnesses and seven mutations exercise append, overwrite, duplication and identity errors.
+
+BudgetThreshold derives the minimum hard budget for a fixed assignment satisfying all other rules. It is the largest fixed plus variable scenario bill, including zero-weight events. BudgetRoute instantiates the solver invariant for any previously feasible rank under a raised or equal cap and an unchanged or longer search prefix. The chosen cost, latency or risk objective cannot worsen. This assumes unchanged scores, assignments, inputs other than budget and fresh observations. Only exhaustion entails global optimality. Eight witnesses and nine mutations cover the threshold and selection.
+
+QuoteDiscount applies the emitted rental, billing, hard cap and weighted cost terms to lower fixed quotes on an unchanged assignment. Only reserved resources contribute savings. Each event bill falls by exactly the cumulative savings. The passing set grows by exactly the newly covered bills, even for zero-weight events. Normalization counts the savings once across the complete distribution. Four witnesses and eight mutations exercise reservation, aggregation and boundary conditions.
+
+QuotePeak proves that a nonempty event fold shifts its hard budget threshold by the fixed savings, including zero-weight bills. QuoteRoute transfers the normalized cost reduction to any previously feasible rank still visited under the same assignments, rates and network constraints. A cap reduction up to those savings preserves feasibility. Cost improves strictly for positive savings on the cash objective. Delay and risk retain their respective bounds without promising cheaper routes. Eight witnesses and eleven mutations exercise these claims.
+
+Operand extends the interpreter induction with two operand modes. A literal appends a fresh register holding its value. A reference reads an existing address without writing. The compiler translator now distinguishes the two even when a literal is a valid address. It checks native clock expressions separately and rejects unsafe numeric tokens. Three witnesses, four memory mutations and seven invalid compiler expressions exercise the distinction.
+
+The compiler checker now matches register sources at all 21 arithmetic sites before passing terms to the solver. Five mutations swap local variables, captured fields and map reads that share symbolic names. Each produces the same arithmetic term as the emitted expression and fails the source check. This keeps the existing scalar obligations tied to their specific loop and projection inputs.
+
+The eligibility translator previously erased any BigInt call, including a conversion of a nonnumeric writer ID that could throw. It now accepts the eight emitted integer conversions at the promotion boundary, checks their operand sources and rejects conversions elsewhere. Eight omitted conversions and four misplaced or nested conversions are rejected before the eligibility and voter induction queries run. This uses standard BigInt conversion of admitted uint32 values, array counts and the missing lag sentinel.
+
+QuotePrecision binds fraction and price replay to the emitted quote guards. It checks that every accepted normalized coefficient has the same integer micro value, that a normalized finer scale has a nonzero remainder, and that appending a decimal zero preserves quotient and exactness. Negative prices are rejected before division.
+
+ResourceRows.smt2 checks that the compiled index builder keeps each resource at its original position, preserves unrelated rows and stops at the first duplicate key.
+
+QuoteWire checks the canonical decimal width against the Micros schema and tracks the earliest oversized resource through an arbitrary scan. It uses the bound charge for each resource independently of provider iteration order. The existing generated parser and quote key proofs supply traversal and coverage.
+
+CertificateScope checks the emitted order of unrestricted model comparison, rank cutoff, rejection evidence and feasible policy queries. The mixed radix induction proves that the cutoff includes exactly the visited prefix even when the running count saturates above the work limit. The routing batch reuses the calculator answer proof.
+
+FrontierQueries proves that the three score comparisons detect strict dominance, that the coverage fold includes exactly the points weakly dominated by a reported point, and that a minimum with no earlier equal score is first in visit order. The verifier binds these queries to the emitted certificate branch.
+
+OrdinalWitness proves equal ranks imply equal prefixes and final digits at every positive width. The certificate scans bigint slots and consumes exactly the positive choices in order, then constrains the solver by rank alone. This removes a dense per-plan witness array and preserves the earliest equal-score query.
+
+The rejection certificate tracks each compiled check by bigint slot and compares Tape receipts, including the tree representation above the array limit. RejectionQueries proves order by visit then slot, the first-position test and the saturation stop with the existing diagnostic index and count invariants.
+
+ReportEquivalence binds the public verifier to parsing, certificate execution and structural comparison with route. Equality with the first frontier point at the chosen objective already entails membership. Removing the serialized choice lookup accepts equivalent object field orders while preserving choice array order and the earlier tie rule.
+
+ScenarioWitness checks the ordered reservation filter by induction and the exact route and outage cases at each event. The certificate binds demand and path identity, recovery time, cash, latency, served flags and both percentile crossings to the emitted verifier.
+
+RegisterQueries instantiates the instruction semantics used by the certificate with arbitrary signed operands. Every register operation preserves equality with the compiled kernel, and each appended allocation contributes a discrepancy exactly when its selected flag or recovery differs. The emitted checker binds all score, budget and allocation comparisons.
+
+EventQueries binds the event and selection expressions of the certificate. The proof relates rejection guards to the eligibility specification, floor division to scaled capacity, and selected movement charges to the baseline and incumbent cases. Outages contribute probability mass without movement or path delay.
+
+Network parsing, quoting, compilation and simulation share the verified calculator array guard. The routing proof checks its import and rejects a direct validator call that bypasses the guard.
+
+RankProjection recovers an arbitrary choice by dividing the final rank by the product of subsequent widths and taking the remainder at the chosen width. The initial suffix has width one. Each emitted append extends the suffix and keeps its offset in range. The same digit selects the same path identifier even when a zero choice was omitted or the suffix product exceeds the safe integer range. This result assumes a fixed ordered sequence of widths and path identifiers for the search.
+
+DemandSlots checks the slot assigned by the compiler for each demand. Each earlier optional event contributes one service input, and an optional current event places its own service input before its demands. The input register and the search tape use the same path count, and later writes preserve the baseline widths even when a slot exceeds the safe integer range.
+
+OutageRank connects the compiled risk and availability rules to both ranks in summarize. Served mass and outage mass partition each event prefix. On a complete distribution, LatencyRank then gives an outage at p95 exactly above 500 unavailable basis points and at p99 exactly above 100. Equality still gives a served latency. These statements apply to plans projected from the same admitted network.
+
+DwellBinary checks directed binary64 conversions for every integer through 2^53 and distinguishes the next integer. For a valid dwell and timestamp, an accepted sum is its own representable nearest candidate. An overflowing sum has a representable candidate at the first excluded deadline, closer than every accepted value. The emitted guard therefore rejects even when rounding changes the sum. This uses standard nearest rounding for JavaScript addition.
+
+ReceiptRange checks one arbitrary rule position across the flat array and block representations. The proof uses the compiled tape midpoint, array cutoff and leaf lookup together with the calculator journal traversal checks. Each child occupies at most half the rounded-up parent width, so the rule count bound requires at most 98 splits. Reading the left child before the right preserves the original position even for an odd width.
+
+WriterEpoch composes the emitted promotion predicate with one conditional host commit per writer. With the current committed epoch supplied on every snapshot, each selected writer proposal exceeds every earlier committed epoch. Failed and unapplied attempts leave the committed epoch unchanged. Skipped epoch numbers reduce the remaining capacity and the final uint32 value admits no further promotion. The host must serialize commits, enforce fencing and provide truthful voter and lag data.
+
+Failover compares path eligibility before and after adding failed domains to the same event. All other snapshot fields and the event position stay fixed. A newly eligible path requires an incumbent failure that releases its lock and a surviving path that satisfies every other admission guard. Writer failover still requires fencing, a newer epoch, a strict quorum and acceptable lag. Capacity, recovery time, deadlines and budget are checked separately.
+
+FailureOptimum links the compiled eligibility guard to the arbitrary-rank frontier invariant. Compare admitted snapshots differing only by extra failed domains. For each surviving rank, the proof carries feasibility backwards through every selected path that did not benefit from lock release. Other rules and scores are unchanged at that rank. A complete search before the failures bounds every such surviving score for the chosen objective. A truncated search provides that bound only for visited ranks. Witnesses include a released writer lock that makes a previously empty search feasible and an unselected path whose lock release is irrelevant.
+
+SurvivingWinner compares two searches over identical scores, ranks and visited prefixes. If feasibility only shrinks and the previous winner remains feasible, it stays on the frontier and its objective value stays optimal within the prefix. A change of winner requires an earlier tied rank that was previously dominated by a different point which is now infeasible. The proof instantiates the same frontier membership, representation and minimum predicates for both searches. Four witnesses cover all three objectives and an unchanged winner. Eleven premise removals check the dependencies.
+
+WeightedCap strengthens the event fold with a bound on every passing prefix. Multiplying the budget by accumulated probability mass and subtracting weighted spending leaves exactly the prior difference plus the new weight times the unused event budget. At full mass the expected cost is within budget. Equality requires every positive-weight bill to exhaust the cap. Zero-weight events cannot change that average and still fail admission if they exceed the cap.
+
+Congestion uses the emitted charge, capacity, hop, latency and deadline expressions. With route choice and other inputs fixed, adding load to a resource increases cost by the added units times the rate. On a selected path the latency score increases by the added units times the queue coefficient, visit count and slowdown factor. The proof characterizes strict increases and both feasibility thresholds, with six mutation controls. It does not assume an optimizer will keep the route fixed.
+
+CongestionEvent connects the emitted resource charge to the scenario bill, weighted score and hard cap. Holding other charges fixed, the extra bill is the added load times the resource rate. The score increases by that amount times the event weight. Prior validity is lost exactly when the extra charge exceeds the remaining budget of a previously accepted event, even for a zero weight. Six mutations check the links and boundary.
+
+LoadLimit computes the maximum additional integer load on one shared resource for a fixed feasible route and event, keeping other loads and costs fixed. It proves that every increase up to and including the bound passes capacity, deadline and hard budget checks and every larger increase fails. A zero marginal cost or delay contributes no limit. Eight mutations check the compiled gates, boundary rounding and zero slopes.
+## Ordering
+
+The compiler and certificate both reject future observations and compare `now - observedAt` with `maxAge`. An observation exactly `maxAge` old remains fresh. The compiled model proof checks the instant comparison.
+
+ExpressionTranslation.smt2 checks each operation in the kernel, promotion and search expression translator on arbitrary integer or Boolean child values. Each emitted expression can reference only its own function parameters. The shared syntax checker rejects malformed compiler output and certificate sources. The proof uses the TypeScript syntax API, SMT integer arithmetic and JavaScript bigint and Boolean semantics.
+
+## Model entries
+
+The backend-routing and engine proofs reuse this package's model helpers
+through package exports. Turbo and impact selection can follow the declared
+workspace dependency.
+`./model/certify`, `./model/check-parser`, `./model/check-simulation`,
+`./model/compiler`, `./model/compose`, `./model/expansion`, `./model/frontier`,
+`./model/quote` and `./model/syntax` resolve to the `.mts` sources, which Node
+runs with type stripping.
+
+The parser proof checks the CUE runtime and verifies the compiled clock
+comparisons in `@hobo/core/order` against `dist/order.js`.

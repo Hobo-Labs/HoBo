@@ -9,9 +9,11 @@ import {
 	adjustedInvoice,
 	all,
 	arithmetic,
+	exactPrice,
 	invoiceBand,
 	packageInvoice,
 	recordMatches,
+	scaledPrice,
 	sum,
 } from "./terms.mts";
 import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
@@ -87,7 +89,7 @@ export function fund(usage, offer, at) {
 const funded = deficits(needed);
     const initial = deficits(balances);
     let frontier = new Map([
-        [initial, { cash: zero, assets: balances, purchases: [] }],
+        [initial, { cash: $seedCash, assets: $seedAssets, purchases: $seedOrders }],
     ]);
     let work = 0;
     const ids = new Set();
@@ -138,16 +140,16 @@ const funded = deficits(needed);
                 const best = next.get(state);
                 if ($missing || $replace)
                     next.set(state, {
-                        cash: cost,
+                        cash: $writtenPrice,
                         assets,
-                        purchases: [...wallet.purchases, purchase],
+                        purchases: $writtenOrders,
                     });
             }
         }
         frontier = next;
     }
     const best = frontier.get(funded);
-    if (!best)
+    if ($noReceipt)
         return { status: "insufficient-credits" };
     const remaining = new Map(best.assets);
     for (const [id, value] of usage)
@@ -243,10 +245,10 @@ export function incrementalRate(rate, quantity) {
 	holes,
 );
 bind(
-	parse(`import { parseComparisonRequest } from "./_generated/cue/data_models/parse.js";
-import { addDecimal, compareDecimal, formatDecimal, multiplyDecimal, parseDecimal, } from "./decimal.js";
+	parse(`import { addDecimal, compareDecimal, formatDecimal, multiplyDecimal, parseDecimal, } from "./decimal.js";
 import { accrue, active, amounts, fund } from "./funding.js";
 import { adjust as applyAdjustment } from "./interpreter.js";
+import { parseComparisonRequest } from "./manifest.js";
 import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 function adjust(value, steps, usage, at) {
@@ -272,9 +274,12 @@ function adjust(value, steps, usage, at) {
 }
 function estimate(request, offer, usage) {
     const state = { id: offer.id, currency: offer.currency };
-    const rates = new Map(offer.rates.map((r) => [r.dimension, r]));
-    if ($rates)
-        throw new RangeError("duplicate rate dimension");
+    const rates = new Map();
+    for (const rate of offer.rates) {
+        if ($rates)
+            throw new RangeError("duplicate rate dimension");
+        rates.set(rate.dimension, rate);
+    }
     let cash = amount(offer.fixed);
     const assets = new Map();
     const lines = [];
@@ -482,6 +487,8 @@ strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
 ok(/^\d$/.test(scale));
 const missing = captured("missing");
+const noReceipt = captured("noReceipt");
+ok(noReceipt === "!best" || noReceipt === "best");
 ok(missing === "!best" || missing === "best");
 const excluded = captured("excluded");
 const finished = captured("finished"),
@@ -490,11 +497,12 @@ ok(finished === "state === funded" || finished === "state !== funded");
 ok(deleted === "key" || deleted === "state");
 const rowLimit = workGuard("pendingLimit", "(+ work pending)");
 const rewardLimit = workGuard("rewardLimit", "(+ work pending rewards)");
+const replacementGuard = `(or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace)`;
 const purchase = read("Purchase.smt2").replace(
 	"; executable",
 	`
 (define-fun advanceStage () Bool (and successor (<= thresholdNext impl_history)))
-(define-fun replaceWallet () Bool (or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace))
+(define-fun replaceWallet () Bool ${replacementGuard})
 (define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
 (define-fun stop () Bool (or ${rowLimit} ${rewardLimit}))`,
 );
@@ -548,7 +556,7 @@ for (const [name, atoms] of Object.entries({
 		"compareDecimal(low, high)": "limits",
 		"0": "0",
 	},
-	rates: { "rates.size": "sizeAfter", "offer.rates.length": "(+ length 1)" },
+	rates: { "rates.has(rate.dimension)": "seen" },
 	usage: { "usage.size": "sizeAfter", "request.usage.length": "(+ length 1)" },
 	offers: {
 		"new Set(request.offers.map((x) => x.id)).size": "sizeAfter",
@@ -662,6 +670,33 @@ for (const [name, witnesses] of [
 	console.log(name, used.size, "emitted guards and negative controls passed");
 }
 strictEqual(admissionTerms.size, 0);
+const receiptTerms = new Map([
+	["zero", "0"],
+	["balances", "initialAssets"],
+	["[]", "emptyPurchases"],
+	["cost", "cost"],
+	["[...wallet.purchases, purchase]", "purchaseList"],
+	["assets", "assetMap"],
+]);
+function receiptTerm(field: string) {
+	const text = captured(field);
+	const term = receiptTerms.get(text);
+	ok(term, text);
+	return term;
+}
+const rowInputs = new Map(
+	["seedCash", "seedAssets", "seedOrders", "writtenPrice", "writtenOrders"].map(
+		(field) => [field, receiptTerm(field)] as const,
+	),
+);
+function projectRow(template: string) {
+	return template.replace(/@(\w+)/g, (_, slot: string) => {
+		const term = rowInputs.get(slot);
+		ok(term, slot);
+		return term;
+	});
+}
+
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
@@ -779,10 +814,7 @@ function keys(script: string) {
 	}).trim();
 }
 const deficitKeys = read("DeficitKeys.smt2");
-strictEqual(
-	keys(deficitKeys),
-	"unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
-);
+strictEqual(keys(deficitKeys), "unsat\nunsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(+ size 1)", "size"],
 	["(ite known (select links source) fresh)", "fresh"],
@@ -845,21 +877,20 @@ function collectWrites(node: ts.Node) {
 collectWrites(replayFunction);
 strictEqual(writes.length, 1);
 strictEqual(writes[0]?.getText(), "frontier.set(identity(target), target)");
-for (const [from, to] of [
-	["(- remaining increment)", "remaining"],
-	["(+ balance increment)", "balance"],
-	["(or oldUnpaid (> projected 0.0))", "(> projected 0.0)"],
-	["(> projected 0.0)", "(>= projected 0.0)"],
-] as const)
-	strictEqual(keys(deficitKeys.replace(from, to)).split("\n")[5], "sat", from);
-console.log(
-	"Deficit vector key equality reflects component equality for arbitrary asset counts",
-);
+
 const update = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun replaceWallet "));
 ok(update);
-const dictionary = read("FundingMap.smt2").replace("; replace", update);
+const membership = `
+(define-fun lookupAfter ((had Bool)(matches Bool)(written Bool)) Bool (or had (and matches written)))
+(define-fun somePaid ((had Bool)(queued Bool)(unpaid Bool)) Bool (or had (and queued (not unpaid))))
+(define-fun writeRow ((queued Bool)(matches Bool)(had Bool)(other Bool)(lower Bool)) Bool
+ (let ((incumbent (ite matches had other))(impl_replace lower))
+  (and queued ${replacementGuard})))`;
+const dictionary = read("FundingMap.smt2")
+	.replace("; replace", update)
+	.replace("@membership", membership);
 const mapProof = (body: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
@@ -883,6 +914,69 @@ for (const [from, to] of [
 console.log(
 	"Final asset signs determine refund rejection across posting and scan prefixes",
 );
+const orderedReceipts =
+	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
+	projectRow(read("FundingOrder.smt2"));
+const seedHeader = orderedReceipts.indexOf("(define-fun incoming () Receipt");
+ok(seedHeader > 0);
+const seed =
+	orderedReceipts.slice(0, seedHeader) + projectRow(read("FundingSeed.smt2"));
+strictEqual(mapProof(seed), expected + "unsat\nsat\nsat");
+for (const [from, to] of [
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 1 0 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 1 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 0 initialAssets emptyPurchases)",
+	],
+	["(= probe initialKey)", "true"],
+	["(= probe initialKey)", "false"],
+] as const) {
+	ok(seed.includes(from));
+	strictEqual(mapProof(seed.replace(from, to)), expected + "sat\nsat\nsat", to);
+}
+console.log(
+	"The initial balance row establishes the funding order invariant before any bundle is processed",
+);
+
+strictEqual(mapProof(orderedReceipts), expected + "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	[
+		"(and queued replaceWallet)",
+		"(and queued (or replaceWallet (= cost best)))",
+	],
+	["(store owners target incoming)", "(store owners probe incoming)"],
+	["(store owners target incoming)", "owners"],
+	[
+		"(receipt cursor cost purchaseList assetMap)",
+		"(receipt cursor cost assetMap purchaseList)",
+	],
+	["(ite queued (+ cursor 1) cursor)", "cursor"],
+	["(= (select keys cursor) target)", "true"],
+	["(= (select candidate cursor) incoming)", "true"],
+	[
+		"(ite write (store owners target incoming) owners)",
+		"(store owners target incoming)",
+	],
+] as const) {
+	ok(orderedReceipts.includes(from), from);
+	strictEqual(
+		mapProof(orderedReceipts.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Equal funding costs retain the first receipt and its asset map at every visited deficit key",
+);
 strictEqual(
 	mapProof(dictionary),
 	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,
@@ -891,6 +985,8 @@ for (const [from, to] of [
 	["(store prices target cost)", "(store prices probe cost)"],
 	["(store receipts target incomingReceipt)", "receipts"],
 	["(store old target true)", "old"],
+	["(store replayKeys target true)", "replayKeys"],
+	["(or had (and queued (not unpaid)))", "had"],
 	["(and queued replaceWallet)", "queued"],
 	["(and queued (not finished))", "queued"],
 	["(>= laterCash cash)", "true"],
@@ -957,6 +1053,36 @@ console.log(
 );
 const maximum = lines.find((term) => term.startsWith("(define-fun maximum "));
 ok(maximum);
+const edgeKernel = deficitKeys.split("(push)")[0];
+ok(edgeKernel);
+ok(edgeKernel.includes("(define-fun updated"));
+const identities =
+	edgeKernel.replace("(amount Int)", "(amount Real)") +
+	maximum +
+	"\n" +
+	read("DeficitIdentity.smt2").replace("@deficit", invoiceTerm("deficit"));
+strictEqual(keys(identities), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(- (owed wallet) increment)", "(owed wallet)"],
+	["(+ wallet increment)", "wallet"],
+	["(or oldUnpaid (> (residual balance) 0.0))", "(> (residual balance) 0.0)"],
+	["(> (residual balance) 0.0)", "(>= (residual balance) 0.0)"],
+	[
+		"replayParent replayRival prefixEqual",
+		"replayParent replayParent prefixEqual",
+	],
+	["(store replays fromReplay replayKey)", "replays"],
+	["(+ replaySize 1)", "replaySize"],
+	["(select updated probe)", "(select links probe)"],
+	["(valid links size probe source)", "true"],
+	["(valid replays replaySize otherReplay fromReplay)", "true"],
+] as const) {
+	ok(identities.includes(from), from);
+	strictEqual(keys(identities.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Runtime and replay deficit keys identify exactly the same wallet classes under independent allocation",
+);
 const settlement = `${maximum + invoiceKernel}\n${read("SettlementMap.smt2")
 	.replace("@credit", invoiceTerm("credit"))
 	.replace("@balance", invoiceTerm("balance"))
@@ -1146,6 +1272,33 @@ for (const [from, to] of [
 console.log(
 	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
 );
+const budgets =
+	providerOrder.slice(0, providerOrder.indexOf("(check-sat)")) +
+	read("BudgetPrefix.smt2").replace("@budget", invoiceTerm("budget"));
+strictEqual(
+	mapProof(budgets).slice(expected.length),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(ceiling raised)", "(ceiling ceiling)"],
+	["(or uncapped (<= rhs raised))", "(or uncapped (< rhs raised))"],
+	["(> rhs ceiling)", "(>= rhs ceiling)"],
+	["(increase expanded currentRaised)", "(increase expanded currentFit)"],
+	["(increase gained added)", "(increase gained currentRaised)"],
+	["(ite (= position rows) currentFit wasEligible)", "currentFit"],
+	["(< order 0)", "true"],
+	["(and estimated (or uncapped", "(and true (or uncapped"],
+] as const) {
+	ok(budgets.includes(from), from);
+	strictEqual(
+		mapProof(budgets.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Higher and removed provider caps expand the affordable prefix by exactly the newly eligible rows",
+);
 function tariffRow(mode: "volume" | "graduated", end?: string) {
 	return invoiceBand(mode, "q", "from", end, "flat", "price", "per");
 }
@@ -1334,6 +1487,37 @@ for (const [from, to, idx] of [
 	);
 console.log(
 	"Package counts survive normalization and half-up decimal division exactly",
+);
+const stagePartition =
+	arithmetic +
+	read("StagePartition.smt2")
+		.replace("@open", stageCount("start", "n", "low"))
+		.replace("@bounded", stageCount("start", "n", "low", "high"))
+		.replace("@fee", stageFee("n", "price", "bps"))
+		.replace("@reward", stageReward("n", "grant"));
+strictEqual(
+	verifyFold(stagePartition),
+	"unsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(span (+ bought left) right", "(span bought right", 0],
+	["(before hi)", "(before lo)", 0],
+	["(smaller (+ start n) high)", "(+ start n)", 0],
+	["(larger start low)", "start", 0],
+	["(+ paid owed (fee", "(+ paid (fee", 4],
+	["(* n grant)", "grant", 4],
+	["(- 10000.0 bps)", "10000.0", 4],
+	["ite active", "ite true", 4],
+] as const) {
+	ok(stagePartition.includes(from));
+	strictEqual(
+		verifyFold(stagePartition.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Progressive purchase splits preserve exact stage fees and active rewards at every history offset",
 );
 const installmentLine = purchase.match(/^\(define-fun installment .*$/m)?.[0];
 ok(installmentLine);
@@ -1626,18 +1810,44 @@ for (const [from, to] of [
 console.log(
 	"Funding replay preserves signed settlement balances, presence and final refund decisions",
 );
+const coverageProof = read("ReportCoverage.smt2");
+strictEqual(verifyFold(coverageProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store indexed key payload)", "indexed"],
+	["(store remaining key true)", "remaining"],
+	["(store remaining key false)", "remaining"],
+	["(store visited key true)", "visited"],
+	[
+		"accept () Bool (select remaining key)",
+		"accept () Bool (select offered key)",
+	],
+	["(= remaining empty)", "true"],
+] as const)
+	strictEqual(
+		verifyFold(coverageProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Every accepted provider report consumes each offer once and preserves its payload",
+);
 const reportVerifier = comparisonCode.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyReport",
 );
 ok(reportVerifier);
 bind(
 	parse(`function verifyReport(r,report){
-deepStrictEqual(report.map((x)=>x.id).sort(),r.offers.map((x)=>x.id).sort());
+const remaining=new Map();
+for(const offer of r.offers){
+ strictEqual(remaining.has(offer.id),false);
+ remaining.set(offer.id,offer);
+}
 let checks=0;
 const p=problem();
 for(const [i,result] of report.entries()){
- const o=r.offers.find((x)=>x.id===result.id);
+ const o=remaining.get(result.id);
  ok(o);
+ remaining.delete(result.id);
  checks+=verifyOffer(r,o,result);
  const prev=report[i-1];
  if(!prev)continue;
@@ -1645,6 +1855,7 @@ for(const [i,result] of report.entries()){
  p.check("offer ordering",\`(\${prev.id<result.id?"<=":"<"} \${decimal(prev.cash)} \${decimal(result.cash)})\`,"sat");
  }else if(prev.status!=="estimated")ok(result.status!=="estimated"&&prev.id<result.id);
 }
+strictEqual(remaining.size,0);
 return checks+p.prove();
 }`),
 	parse(reportVerifier.getText()),
@@ -1655,6 +1866,35 @@ const orderReplay =
 	read("OrderReplay.smt2");
 const pairs = (input: string) => run(input).slice(expected.length);
 strictEqual(pairs(orderReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+const identifiers =
+	orderReplay.slice(0, orderReplay.indexOf("(declare-const failed")) +
+	read("IdentifierOrder.smt2");
+strictEqual(
+	mapProof(identifiers).slice(expected.length),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["65537.0", "65536.0"],
+	["(+ (to_real unit) 1.0 rest)", "(+ (to_real unit) rest)"],
+	["(+ (to_real unit) 1.0 rest)", "(+ (to_real unit) 1.0)"],
+	["(< headA headB)", "(> headA headB)"],
+	["(compare suffixA suffixB)", "0"],
+	["(compare leftId rightId)", "(compare rightId leftId)"],
+	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
+	["(and (not b) (< i j))", "(not b)"],
+] as const) {
+	ok(identifiers.includes(from), from);
+	strictEqual(
+		mapProof(identifiers.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"UTF-16 provider identifiers preserve emitted tie order and adjacent replay at every suffix",
+);
 for (const [from, to] of [
 	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
 	["(<= x y) (< x y)", "(< x y) (< x y)"],
@@ -1754,4 +1994,417 @@ for (const [from, to] of [
 	);
 console.log(
 	"Receipt funding, reserve retention and remaining balances agree for arbitrary settlement keys",
+);
+const failureSource = parse(
+	ts.transpileModule(read("comparison-failure.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const failureVerifier = failureSource.statements.find(
+	(n) =>
+		ts.isFunctionDeclaration(n) && n.name?.text === "verifyComparisonFailure",
+);
+ok(
+	failureVerifier &&
+		ts.isFunctionDeclaration(failureVerifier) &&
+		failureVerifier.body,
+);
+const replayGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "guard",
+);
+ok(replayGuard);
+bind(
+	parse(`function guard(reason,bad,condition){
+if(!bad&&seen.has(condition))return;
+seen.add(condition);
+p.check(reason,condition,bad?"sat":"unsat");
+if(bad){strictEqual(reason,error.message);throw stop;}
+}`),
+	parse(replayGuard.getText()),
+	new Map(),
+);
+const rateReplaySource = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "rateChecks",
+);
+ok(rateReplaySource);
+bind(
+	parse(`function rateChecks(rate){
+const first=rate.bands[0],per=amount(rate.per);
+guard("expected positive rate basis and first band at zero",per.coefficient===0n||amount(first.from).coefficient!==0n,\`(or (= \${decimal(rate.per)} 0) (distinct \${decimal(first.from)} 0))\`);
+if(rate.mode==="package"){
+guard("package requires a single price",rate.bands.length!==1||amount(first.flat).coefficient!==0n,\`(or (distinct \${rate.bands.length} 1) (distinct \${decimal(first.flat)} 0))\`);
+return;
+}
+for(const [i,band] of rate.bands.entries()){
+const next=rate.bands[i+1];
+if(next) guard("bands must be strictly increasing",compareDecimal(amount(next.from),amount(band.from))<=0,\`(<= \${decimal(next.from)} \${decimal(band.from)})\`);
+const price=amount(band.price);
+const scaled=price.coefficient*${base}n**BigInt(${precision}+per.scale-price.scale);
+guard("unit price needs an exact decimal representation",scaled%per.coefficient!==0n,\`(not \${exactPrice(scaledPrice(decimal(band.price),decimal(rate.per)))})\`);
+}
+}`),
+	parse(rateReplaySource.getText()),
+	new Map(),
+);
+strictEqual(
+	scaledPrice("price", "basis"),
+	`(/ (* price ${10n ** BigInt(precision)}.0) basis)`,
+);
+const rateReplay = read("RateReplay.smt2")
+	.replace("@inexact", `(not ${exactPrice("(+ quotient fraction)")})`)
+	.replace(/@(\w+)/g, (_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	});
+strictEqual(verifyFold(rateReplay), `sat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(distinct first 0)", "false"],
+	["(distinct count 1)", "false"],
+	["(<= following here)", "(< following here)"],
+	["(and hasNext (<= following here))", "(<= following here)"],
+	["(ite disorder 3 (ite inexact 4 0))", "(ite inexact 4 (ite disorder 3 0))"],
+	["(ite (= prior 0) current prior)", "current"],
+	["current 0)) priorAt index", "current 0)) index index"],
+	["(is_int (+ quotient fraction))", "true"],
+] as const)
+	strictEqual(
+		verifyFold(rateReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled rate errors and rejection replay agree on the earliest failing band and reason",
+);
+const scaleBridge = read("RateScaleBridge.smt2")
+	.replace("@quotient", scaledPrice("price", "basis"))
+	.replace("@power", `${BigInt(base) ** BigInt(precision)}.0`);
+strictEqual(verifyFold(scaleBridge), "sat\nunsat");
+for (const [a, b] of [
+	["(* coefficient padding)", "coefficient"],
+	["(* padding priceScale)", "padding"],
+	["(* basis basisScale)", "basis"],
+] as const)
+	strictEqual(verifyFold(scaleBridge.replace(a, b)), "sat\nsat", a);
+const adjustmentReplaySource = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "adjustments",
+);
+ok(adjustmentReplaySource);
+bind(
+	parse(`function adjustments(steps=[],value=DECIMAL_ZERO){
+let result=value;
+for(const step of steps){
+const begin=step.starts??0,end=step.expires??4294967296;
+guard("empty pricing window",begin>=end,\`(>= \${begin} \${end})\`);
+if(!windowAt(step,r.at))continue;
+if(step.dimension!==undefined){
+const measured=r.usage.find((u)=>u.dimension===step.dimension);
+guard("missing adjustment condition",!measured||step.threshold===undefined,\`(not (and \${!!measured} \${step.threshold!==undefined}))\`);
+ok(measured&&step.threshold!==undefined);
+if(compareDecimal(amount(measured.quantity),amount(step.threshold))<0)continue;
+}else guard("threshold requires a dimension",step.threshold!==undefined,String(step.threshold!==undefined));
+const low=amount(step.minimum);
+const high=step.maximum===undefined?undefined:amount(step.maximum);
+if(high)guard("inverted adjustment limits",compareDecimal(low,high)>0,\`(> \${decimal(step.minimum)} \${decimal(step.maximum??"0")})\`);
+result=maxDecimal(low,subtractDecimal(multiplyDecimal(result,amount(step.factor)),amount(step.deduction)));
+if(high)result=minDecimal(result,high);
+}
+return result;
+}`),
+	parse(adjustmentReplaySource.getText()),
+	new Map(),
+);
+const adjustmentReplay =
+	invoiceKernel +
+	"\n" +
+	read("AdjustmentReplay.smt2")
+		.replace("@below", invoiceTerm("threshold"))
+		.replace(/@(\w+)/g, (_, name: string) => {
+			const term = grantTerms.get(name);
+			ok(term, name);
+			return term;
+		});
+strictEqual(verifyFold(adjustmentReplay), `sat\nunsat${"\nsat".repeat(7)}`);
+for (const [from, to] of [
+	["(<= start at)", "(< start at)"],
+	["(< at end)))", "(<= at end)))"],
+	["(>= quantity cutoff)", "(> quantity cutoff)"],
+	["(or (>= start end) eligible)", "eligible"],
+	["(ite required 2", "(ite (and required hit) 2"],
+	["(and hit hasMax (> low high))", "(and hasMax (> low high))"],
+	["(ite (= prior 0)", "(ite true"],
+	["(- (* value factor) deduction)", "(* value factor)"],
+	["high floored))", "low floored))"],
+] as const)
+	strictEqual(
+		verifyFold(adjustmentReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Adjustment replay preserves the first refusal and every accepted prefix value",
+);
+const offerIndex = failureVerifier.body.statements.findIndex(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "offer",
+);
+ok(offerIndex >= 0);
+bind(
+	parse(`function offer(o){
+offerId=o.id;
+unique(o.rates.map((rate)=>rate.dimension),"duplicate rate dimension");
+const needs=new Map();
+for(const item of r.usage){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+const q=rate&&convertUnits(item.quantity,item.unit,rate.unit);
+if(!rate||q===undefined)return;
+rateChecks(rate);
+const base=incrementalRate(rate,amount(q));
+p.check("earlier rate",equal(tariff(rate,decimal(q)),decimal(formatDecimal(base))),"sat");
+const value=adjustments(rate.adjustments,base);
+if(rate.settlement!=="cash")needs.set(rate.settlement,addDecimal(needs.get(rate.settlement)??DECIMAL_ZERO,value));
+}
+if([...needs.values()].some((x)=>x.coefficient<0n))return;
+if(replayWallet(r,o,needs,guard)==="funded")adjustments(o.adjustments);
+}
+try{
+unique(r.usage.map((u)=>u.dimension),"aggregate each dimension once");
+unique(r.offers.map((o)=>o.id),"duplicate offer");
+guard("incomparable currencies",r.offers.some((o)=>o.currency!==r.offers[0].currency),\`(distinct \${new Set(r.offers.map((o)=>o.currency)).size} 1)\`);
+for(const o of r.offers)offer(o);
+}catch(cause){
+if(cause!==stop)throw cause;
+return {checks:p.prove(),rejection:{status:"rejected",reason:error.message,offerId,},};
+}
+throw error;`),
+	parse(
+		failureVerifier.body.statements
+			.slice(offerIndex)
+			.map((n) => n.getText())
+			.join("\n"),
+	),
+	new Map(),
+);
+const certifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyComparison",
+);
+ok(certifier);
+bind(
+	parse(`export function certifyComparison(input,supplied){
+const r=parseComparisonRequest(input);
+let report;
+try{report=compareProviders(r);}
+catch(error){
+if(!(error instanceof RangeError)||supplied!==undefined)throw error;
+const failure=verifyComparisonFailure(r,error);
+const id=failure.rejection.offerId;
+let prefixChecks=0;
+if(id!==undefined){
+const index=r.offers.findIndex((o)=>o.id===id);
+const first=r.offers[index];
+ok(first);
+if(index>0){
+const prefix=parseComparisonRequest({...r,offers:r.offers.slice(0,index),});
+prefixChecks=verifyReport(prefix,compareProviders(prefix));
+}
+throws(()=>compareProviders({...r,offers:[first]}),{name:"RangeError",message:failure.rejection.reason,});
+}
+return {...failure,prefixChecks,checks:failure.checks+prefixChecks};
+}
+if(supplied)deepStrictEqual(supplied,report);
+return {checks:verifyReport(r,report),report};
+}`),
+	parse(certifier.getText()),
+	new Map(),
+);
+function scopeDefinitions(proof: string, scope: string) {
+	const end = proof.indexOf("(check-sat)");
+	ok(end > 0);
+	const definitions = proof.slice(0, end).replace("(set-logic QF_LIRA)", "");
+	const symbols = new Set(
+		Array.from(
+			definitions.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
+			(m) => m[1],
+		),
+	);
+	return definitions.replace(/\b\w+\b/g, (key) =>
+		symbols.has(key) ? `${scope}_${key}` : key,
+	);
+}
+const workEnd = workReplay.indexOf("(check-sat)");
+ok(workEnd > 0);
+const workExit = workReplay
+	.slice(0, workEnd)
+	.replace("(set-logic QF_LIA)", "")
+	.replace("(define-fun outcome ", "(define-fun workExit ");
+const compareCash = lines.find((line) =>
+	line.startsWith("(define-fun compare "),
+);
+ok(compareCash);
+const failureReplay = read("FailureReplay.smt2")
+	.replace("@compareCash", compareCash)
+	.replace("@candidate", invoiceTerm("cost"))
+	.replace("@cheaper", invoiceTerm("replace"))
+	.replace("@workExit", workExit)
+	.replace("@membership", membership)
+	.replace("@bundleGuard", scopeDefinitions(grantReplay, "bundle"))
+	.replace("@grantGuard", scopeDefinitions(grantReplay, "credit"))
+	.replace("@noReceipt", noReceipt === "!best" ? "(not receipt)" : "receipt")
+	.replace(/@(\w+)/g, (_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	});
+const exitBoundary = failureReplay.indexOf("(assert (not advancePurchase))");
+ok(exitBoundary > 0);
+const countStart = workModel.indexOf("(define-fun kept ");
+const countEnd = workModel.indexOf("(define-fun afterSize ");
+ok(countStart > 0 && countEnd > countStart);
+const continuation =
+	failureReplay.slice(0, exitBoundary) +
+	read("FundingContinuation.smt2").replace(
+		"@counts",
+		workModel.slice(countStart, countEnd),
+	);
+strictEqual(verifyFold(continuation), "sat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and running (not stop) (not invalidBundle))", "(and running (not stop))"],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and running (not invalidBundle))",
+	],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and (not stop) (not invalidBundle))",
+	],
+	["(- pending deleted)", "pending"],
+	["(ite finished 1 0)", "(ite finished 0 1)"],
+	["(ite finished 0 1)", "1"],
+	["(ite running nextRemoved 0)", "0"],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work pending)",
+	],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work rewards)",
+	],
+	["nextCount () Int (+ count 1)", "nextCount () Int count"],
+	["(<= nextCount impl_limit)", "(< nextCount impl_limit)"],
+	["(> nextPending 0)", "(>= nextPending 0)"],
+] as const) {
+	ok(continuation.includes(from), from);
+	strictEqual(
+		verifyFold(continuation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Only valid purchases continue, consuming work and advancing history before the next funding guard",
+);
+export const offerContext = scopeDefinitions(failureReplay, "offer");
+strictEqual(
+	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
+	"sat",
+);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(35)}`);
+for (const [from, to] of [
+	["(= probe 1)", "false"],
+	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
+	["(= workExit 3)", "true"],
+	["(<= 1 credit_grant 2)", "(= credit_grant 1)"],
+	["(and running stop)", "stop"],
+	["(and running stop)", "(and running rowLimit)"],
+	["(ite (not receipt) 1 0)", "(ite receipt 1 0)"],
+	["(ite replayReceipt 0 1)", "0"],
+	[invoiceTerm("cost"), "prior"],
+	[invoiceTerm("replace"), "(> cost best)"],
+	[invoiceTerm("replace"), "(<= cost best)"],
+	["(and paidRow writeReceipt)", "writeReceipt"],
+	["candidate previousCash)", "previousCash previousCash)"],
+	["(< incoming previousEvidence)", "false"],
+	["(and matches written)", "written"],
+	["(or had (and matches written))", "(and matches written)"],
+	["(and queued (not unpaid))", "(not unpaid)"],
+	["(ite matches had other)", "other"],
+	["(ite invalidBundle 3", "(ite invalidBundle 1"],
+	["(and rate converted)", "rate"],
+	["(ite badUsage 1 (ite badOffers 2", "(ite badOffers 2 (ite badUsage 1"],
+	["(= preflight 0)", "true"],
+	["(= first (- 1))", "true"],
+	["(not laterFailed)", "true"],
+	["(and returned charge)", "returned"],
+	["(and returned charge)", "charge"],
+	["(and complete checkWallet (= funding 2))", "false"],
+	[
+		"(ite invalidRate 2 (ite badStep 3 0))",
+		"(ite badStep 3 (ite invalidRate 2 0))",
+	],
+	["(>= amount 0)", "(> amount 0)"],
+	["(not refund)", "true"],
+	["(and checkWallet (= replayFunding 3))", "(= replayFunding 3)"],
+	[
+		"(and checkWallet (= replayFunding 0) finalError)",
+		"(and checkWallet finalError)",
+	],
+	["(>= stopped 0)", "false"],
+	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
+	["(< sizeAfter (+ length 1))", "false"],
+	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
+] as const)
+	strictEqual(
+		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Rejection replay preserves the earliest failing offer and the exact successful prefix",
+);
+const uniqueGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "unique",
+);
+ok(uniqueGuard);
+bind(
+	parse(`function unique(keys,message){
+const ids=keys.map((key)=>keys.lastIndexOf(key));
+guard(message,ids.some((id,i)=>id!==i),keys.length<2?"false":\`(not (distinct \${ids.join(" ")}))\`);
+}`),
+	parse(uniqueGuard.getText()),
+	new Map(),
+);
+const identityReplay = read("IdentityReplay.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	},
+);
+strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(8)}`);
+for (const [from, to] of [
+	["(ite (= incoming needle) length prior)", "prior"],
+	["(ite (= incoming needle) length prior)", "length"],
+	["(ite (= probe length) incoming probeKey)", "probeKey"],
+	["(ite (= x incoming) length old)", "old"],
+	["(ite (= x incoming) length old)", "length"],
+	["(distinct (write key old) index)", "(< (write key old) index)"],
+	["(or bad seen)", "bad"],
+	["(or bad seen)", "seen"],
+	["(ite seen 0 1)", "1"],
+	["(or mismatch (distinct currency firstCurrency))", "mismatch"],
+	[
+		"(or mismatch (distinct currency firstCurrency))",
+		"(distinct currency firstCurrency)",
+	],
+] as const)
+	strictEqual(
+		verifyFold(identityReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Last positions preserve distinct keys and every earlier duplicate or currency mismatch",
 );

@@ -1416,6 +1416,100 @@ test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () =
 	}
 });
 
+const isPackageBoundaries = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:boundaries";
+
+test("workspace imports, manifests and the boundary checker select lint:boundaries", () => {
+	for (const file of [
+		"packages/internal/providers/runtime/rivet/package.json",
+		"packages/internal/providers/runtime/rivet/test/bindle-topic-runtime.test.ts",
+		"apps/cli/src/index.ts",
+		"tools/repo-root/src/index.mts",
+		"scripts/checks/package-boundaries.mts",
+		"scripts/lib/package-boundaries-scan.mts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isPackageBoundaries),
+			`lint:boundaries for ${file}`,
+		);
+	}
+	for (const file of [
+		"docs/index.md",
+		"packages/internal/core/kernel/README.md",
+	]) {
+		assert.ok(
+			!plan([file]).checks.some(isPackageBoundaries),
+			`no lint:boundaries for ${file}`,
+		);
+	}
+});
+
+const isTestWorkspaceDeps = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:test-deps";
+
+test("the files of #6281 select lint:test-deps, which owner-service.test.ts failed", () => {
+	const files = [
+		"apps/cli/deploy/owner-host/README.md",
+		"apps/cli/src/ci-relay-deploy.ts",
+		"apps/cli/src/ci-relay-preflight.ts",
+		"apps/cli/src/mcp-serve.ts",
+		"apps/cli/src/owner-device-delivery.ts",
+		"apps/cli/src/owner-device-operations.ts",
+		"apps/cli/src/owner-host.ts",
+		"apps/cli/src/owner-service.ts",
+		"apps/cli/src/owner-store-session.ts",
+		"apps/cli/test/ci-relay-prebuilt.test.ts",
+		"apps/cli/test/owner-host-resume.test.ts",
+		"apps/cli/test/owner-service.test.ts",
+		"apps/cli/test/owner-store-session.test.ts",
+	];
+	assert.ok(plan(files).checks.some(isTestWorkspaceDeps));
+	assert.ok(plan(files, { staged: true }).checks.some(isTestWorkspaceDeps));
+});
+
+test("test sources, manifests, the reach registry and the checker select lint:test-deps", () => {
+	for (const file of [
+		"apps/cli/test/owner-service.test.ts",
+		"apps/cli/test/support/relay-project.ts",
+		"packages/internal/runtime/core/test/websocket-wit-component.test.ts",
+		"tools/provider-conformance/test/chaos-conformance.test.ts",
+		"examples/hello-bindle/test/hello.test.ts",
+		"packages/internal/core/kernel/vitest.config.ts",
+		"apps/cli/package.json",
+		"apps/cli/src/owner-device-operations.ts",
+		"apps/cli/turbo.json",
+		"apps/cli/tsconfig.build.json",
+		"pnpm-workspace.yaml",
+		"turbo.json",
+		"tsconfig.json",
+		"external/ts-autocode",
+		"scripts/checks/test-deps-runtime-reaches.json",
+		"scripts/checks/test-workspace-deps.mts",
+		"scripts/checks/test-workspace-deps-cached.mts",
+		"scripts/lib/test-runtime-reaches.mts",
+		"scripts/lib/test-import-specifiers.mts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isTestWorkspaceDeps),
+			`lint:test-deps for ${file}`,
+		);
+	}
+	for (const file of [
+		"docs/index.md",
+		"apps/cli/README.md",
+		"test/cli-docs.test.ts",
+	]) {
+		assert.ok(
+			!plan([file]).checks.some(isTestWorkspaceDeps),
+			`no lint:test-deps for ${file}`,
+		);
+	}
+});
+
 test("UI discovery manifest changes select the visual-token gate", () => {
 	for (const file of [
 		"packages/internal/ui/connect/package.json",
@@ -1445,4 +1539,36 @@ test("leaves formatting and the plugin check to the CI lane that already ran the
 	assert.ok(
 		!covered.some((c) => c.args.join(" ") === "run agent-plugin:check"),
 	);
+});
+
+const PR_6264_FILES = [
+	"packages/internal/providers/ci/gh-actions/README.md",
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/cli-docker-driver.ts",
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/docker-process.ts",
+	"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
+];
+
+const scanVitest = "exec vitest run test/fixture-paths-at-root.test.ts";
+const scanNode =
+	"--test scripts/test/lint-scope.test.ts test/run-tests-node-test-exclusion.test.ts";
+
+test("runs the repository-wide guard tests for #6264's package-only diff, which broke one unseen", () => {
+	for (const promotion of [false, true]) {
+		const commands = plan(PR_6264_FILES, {
+			promotion,
+			workspacePackageExists: () => true,
+		}).checks.map((check) => check.args.join(" "));
+		assert.ok(commands.includes(scanVitest), `promotion=${promotion}`);
+		assert.ok(commands.includes(scanNode), `promotion=${promotion}`);
+		assert.ok(!commands.includes("run test:root"), `promotion=${promotion}`);
+	}
+});
+
+test("leaves the vitest guard to test:root when root tests already run", () => {
+	const commands = plan(["test/doc-links.test.ts"]).checks.map((check) =>
+		check.args.join(" "),
+	);
+	assert.ok(commands.includes("run test:root"));
+	assert.ok(!commands.includes(scanVitest));
+	assert.ok(commands.includes(scanNode));
 });

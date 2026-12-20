@@ -29,6 +29,7 @@ import {
 	EntitlementClaimSchema,
 	ProviderAccountExposureSchema,
 } from "@hobo/economics-broker";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -419,9 +420,9 @@ describe("durable core hosting financial authority composition", () => {
 			HostingTransitionPlanSchema,
 			JSON.parse(
 				readFileSync(
-					new URL(
-						"../../../packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
+					repoPath(
 						import.meta.url,
+						"packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
 					),
 					"utf8",
 				),

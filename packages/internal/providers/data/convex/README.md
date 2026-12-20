@@ -3,7 +3,7 @@
 Thin Convex deploy-target `CloudProvider` (ADR-0144 thin-adapter rule): the
 reactive TypeScript BaaS realized behind HoBo's agnostic ports with
 honest-partial capability verdicts, typed impedance limits, and a
-credential-gated Management API client.
+credential-gated cloud-deployment resolver over the Convex Management API.
 
 ## What it provides
 
@@ -27,9 +27,21 @@ credential-gated Management API client.
   (1 s query/mutation, 1 MiB documents, 10 min actions, transaction caps),
   the `document` paradigm fact, and `convexImpedanceFindings()` producing
   plan-time evidence for the PortabilityReport (ADR-0024).
-- **Management API client** (`src/management-api.ts`): injected-`fetch`,
-  presence-only credential gating, fails closed with remediation when no
-  broker-minted key is present.
+- **Cloud-deployment resolver** (`src/cloud-deployment-resolver.ts`): the
+  package's only Management API caller; the package has no separate
+  management client. It reads `GET /v1/token_details` and
+  `GET /v1/projects/{id}/list_deployments`, adopts a deployment by name, and
+  never creates or deletes one. The Management API takes a Convex team access
+  token as `Authorization: Bearer <token>`; the resolver gets it through the
+  host's `resolveCredential`, and its owner store entry is
+  `owner://CONVEX_TEAM_ACCESS_TOKEN` (`CONVEX_TEAM_ACCESS_TOKEN_ENTRY`). A
+  deploy key cannot call the Management API: it only pushes function code
+  through `deployConvexApp` (`owner://CONVEX_DEPLOY_KEY`,
+  `ConvexDeployCredentialsError`). Its tests replay
+  `contracts/provider-convex-management.pact.json` through
+  `pactBackedTransport` and fail on any request the pact does not declare.
+  The pact is hand-authored from docs.convex.dev/management-api, not
+  provider-verified.
 - **Capability profile** (`src/capability-profile.ts`): `data.convex/v1` as
   frozen data — see below.
 - **Hosting forms** (`src/hosting-forms.ts`): the three distinct ways a Convex
@@ -196,8 +208,8 @@ attestation by Convex, and nothing here implies affiliation or endorsement.
 
 This package follows parse, don't validate: untrusted manifest documents,
 Management API payloads, and emitted driver programs become parsed derived
-types (or structured errors) at the boundary — `parsePublishedManifest`,
-`parseDeployment`, `assertDriverProgram`. It emits no events itself: the
+types (or structured errors) at the boundary — `parsePublishedManifest`, the
+resolver's deployment-list parser, `assertDriverProgram`. It emits no events itself: the
 provisioning lifecycle rides the platform's command → event pipeline, where
 the Orchestrator's actors append `resource.*` facts to the event store and
 projections / materialized views (with snapshots feeding read stores) expose
@@ -206,18 +218,20 @@ capability documents those flows consume.
 
 ## Honesty scope
 
-Realize/IR paths are deterministic and offline. The Management API lane is
-**credential-gated**: without `CONVEX_DEPLOY_KEY` (see
-`describeConvexTarget`) every live call throws `ConvexCredentialsError` —
-fail closed, never a stub. Registered in
+Realize/IR paths are deterministic and offline. Both live lanes are
+**credential-gated** and fail closed, never a stub. Without a deploy key
+(`owner://CONVEX_DEPLOY_KEY`; see `describeConvexTarget`) `deployConvexApp`
+throws `ConvexDeployCredentialsError`. Without a team access token
+(`owner://CONVEX_TEAM_ACCESS_TOKEN`) the resolver refuses with
+`RESOLVER_CREDENTIAL_MISSING` before any Management API call. Registered in
 [docs/reference/live-provider-matrix.md](../../../../../docs/reference/live-provider-matrix.md).
 
 ## Hosting budget execution
 
 Static `estimateCost` values are explicitly `pricingStatus: "estimate"`; they are not
-current account quotes or enforceable liability bounds. Management calls validate an
-HTTPS base without credentials, query or fragment and forbid redirect following before
-sending a deploy credential. Dedicated negative tests cover those boundaries.
+current account quotes or enforceable liability bounds. The resolver sends its team
+access token only to the fixed `https://api.convex.dev` origin under `/v1/`, through
+`guardTransport` with bounded timeouts and response sizes.
 
 Convex's anonymous backend matrix remains an explicit refusal where the host cannot
 supply the official backend's memory and durable storage. A deployment acknowledgement
@@ -239,17 +253,29 @@ API, so a transition that expects an approved artifact fails closed rather than
 trusting a deployment that merely exists. Its outputs are constrained by
 `#ConvexCloudDeploymentOutputs` (`data-models/cloud_deployment.cue`). The PACT
 is `contracts/provider-convex-management.pact.json`; the fixtures replay it.
+The resolver tests vet its outputs and the coverage document with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then
+the `.tools` cache, then `PATH`) and fail when it is missing.
 
-Live lane (read-only; skipped with a visible reason unless all are set):
-`CONVEX_LIVE_TEAM_TOKEN`, `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
-`CONVEX_LIVE_DEPLOYMENT_NAME`, `CONVEX_LIVE_DEPLOYMENT_TYPE`.
+`test/cloud-deployment-resolver.test.ts` runs the shared resolver conformance
+suite from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
+The read-only live lane is `apps/cli/test/live-convex.test.ts` (`pnpm --filter
+@hobo/cli test:live`). It reads the team access token from the owner store
+session as `owner://CONVEX_TEAM_ACCESS_TOKEN`, so it lives with the owner store
+session in `@hobo/cli`, and it is skipped with a visible reason without an
+established session or without `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`,
+`CONVEX_LIVE_DEPLOYMENT_NAME` and `CONVEX_LIVE_DEPLOYMENT_TYPE`. Those four
+name the deployment to observe; none of them is a credential.
 
 ## Runbook
 
 | Symptom | Meaning | Action |
 |---|---|---|
 | `RESOLVER_PROVIDER_REJECTED` "not visible in project" | The named deployment does not exist in the bound project; creation is never attempted. | Create it once in the Convex dashboard or CLI, then reconcile to adopt it. |
-| `RESOLVER_PROVIDER_REJECTED` "needs a team access token" or "another team" | The broker handed a project/deployment token or a token for a different team. | Issue a team access token for the bound team in the Yard broker. |
+| `RESOLVER_PROVIDER_REJECTED` "needs a team access token" or "another team" | The owner store entry holds a project/deployment token or a token for a different team. | Issue a team access token for the bound team and store it as `owner://CONVEX_TEAM_ACCESS_TOKEN`. |
 | `RESOLVER_PRODUCT_UNSUPPORTED` naming `convex.functions/v1` | Code push has no HTTP API. | Run the push as a RUNBOOK hook through RunbookExecutor, or register a `hobo:resolver` WASM component calling an agent-local bridge. |
 | Hosting transition fails with "provider artifact differs" | The plan expects an artifact digest Convex cannot report. | Expected: deliver code with the runbook hook and treat the deployment as config-only, or host the self-hosted OCI form on a container provider. |
 | `RESOLVER_PROVIDER_REJECTED` on delete | HoBo never deletes Convex deployments. | Retire it in the Convex dashboard and reconcile to observe it gone. |

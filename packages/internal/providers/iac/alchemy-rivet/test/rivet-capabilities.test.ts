@@ -1,11 +1,10 @@
 import type { PoolHost } from "@alchemy.run/rivet/Host";
+import { CATALOG } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
-import { CATALOG } from "../../../../core/bindles/src/catalog.js";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	createRivetPrimitiveMappers,
 	describeRivetPrimitiveSupport,
@@ -79,13 +78,13 @@ describe("Rivet source-aware primitive capabilities", () => {
 			expect(Object.isFrozen(row.hosting)).toBe(true);
 		}
 		expect(rows.map((row) => row.kind)).toEqual(
-			CATALOG_ROWS.map((row) => row.factory),
+			CATALOG.map((row) => row.factory),
 		);
 		expect(
 			rows.filter((row) => row.status === "partial").map((row) => row.kind),
 		).toEqual(["web"]);
 		expect(rows.filter((row) => row.status === "unsupported")).toHaveLength(
-			CATALOG_ROWS.length - 1,
+			CATALOG.length - 1,
 		);
 		expect(
 			rows.every(

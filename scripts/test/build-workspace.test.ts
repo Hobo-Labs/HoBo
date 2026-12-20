@@ -213,6 +213,22 @@ describe("selectBuild", () => {
 		);
 	});
 
+	it("accepts a package listed twice and refuses two directories for one name", () => {
+		const leaf = pkg("leaf");
+		assert.deepEqual(
+			selectBuild([leaf, pkg("leaf")], ["leaf"]).map((p) => p.name),
+			["leaf"],
+		);
+		assert.throws(
+			() =>
+				selectBuild(
+					[leaf, pkg("leaf", [], undefined, "packages/other")],
+					["leaf"],
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
+	});
+
 	it("includes packages without build steps when selecting install dependencies", () => {
 		const runtimeOnly = pkg("runtime-only", [], parseBuildScript(""));
 		const application = pkg("application", ["runtime-only"]);
@@ -406,6 +422,14 @@ describe("parseArgs", () => {
 		);
 		assert.throws(() => parseArgs(["--builders", "0"]), /positive integer/u);
 		assert.throws(() => parseArgs(["--nope"]), /unknown argument/u);
+	});
+
+	it("ignores the argument separator pnpm forwards from `pnpm run build -- --filter`", () => {
+		assert.deepEqual(parseArgs(["--", "--filter", "@hobo/cli"]), {
+			packages: ["@hobo/cli"],
+			clean: false,
+			noCheck: false,
+		});
 	});
 });
 

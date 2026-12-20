@@ -17,6 +17,7 @@ import {
 	parseReadRequest,
 	serviceReason,
 } from "@hobo/cd-core/service";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { CdOperatorHost } from "./cd-operators.js";
 import { isJsonString } from "./json.js";
 
@@ -85,7 +86,10 @@ function publicFeed(request: CdOperatorRequest): boolean {
 	return (
 		parsed.ok &&
 		parsed.value.kind === "feed" &&
-		(PUBLIC_FEED_PATHS.has(path) ||
+		((request.method === "POST" &&
+			(request.path === FEED_ROUTES.contentGrant ||
+				request.path === FEED_ROUTES.contentRead)) ||
+			PUBLIC_FEED_PATHS.has(path) ||
 			/^\/v1\/cd\/blobs\/sha256(?::|%3a)[0-9a-f]{1,64}$/iu.test(path))
 	);
 }
@@ -439,7 +443,7 @@ export async function startCdListener(
 	const server: Server =
 		access.kind === "authenticated"
 			? createHttpsServer(access.tls, handler)
-			: createHttpServer(handler);
+			: createHttpServer(guardLoopbackRequests(handler));
 	let attemptedStart = false;
 	try {
 		await new Promise<void>((resolve, reject) => {

@@ -154,6 +154,7 @@ function stubCiEnvironment(event: string, headSha = "") {
 	vi.stubEnv("GITHUB_EVENT_NAME", event);
 	vi.stubEnv("GITHUB_HEAD_SHA", headSha);
 	vi.stubEnv("GITHUB_EVENT_PATH", undefined);
+	vi.stubEnv("HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN", undefined);
 }
 
 function stubCiOff() {
@@ -1847,6 +1848,26 @@ describe("checkAgentPlugin (integration)", () => {
 			report.issues.some(
 				(issue) =>
 					issue.file === "fixtures/deploy" && issue.message.includes("empty"),
+			),
+		).toBe(true);
+	});
+
+	it("requires the typescript package beside the bundle", async () => {
+		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
+			"plugin.json": JSON.stringify(validManifest),
+			"README.md": "# hobo\n",
+			"bin/hobo-mcp.mjs": "x".repeat(1024 * 1024),
+			"fixtures/deploy/vercel/package.json": "{}\n",
+		});
+		const report = await checkAgentPlugin({
+			pluginRoot,
+			repoRoot: scratchRepo,
+		});
+		expect(
+			report.issues.some(
+				(issue) =>
+					issue.file === "node_modules/typescript" &&
+					issue.message.includes("missing"),
 			),
 		).toBe(true);
 	});

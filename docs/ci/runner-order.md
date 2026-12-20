@@ -145,11 +145,24 @@ aws-emulator:
 - A relay that `needs` another job starts its `if` with `!cancelled()` and
   checks the result of each job it needs. Without a status function GitHub
   adds `success()`, which skips the relay, and the job behind it, whenever any
-  job upstream was skipped. A skipped `stack-top` once stopped every split
+  job upstream was skipped. A skipped upstream job once stopped every split
   validation this way. `pnpm run actions:lint` rejects a relay with `needs`
   whose `if` lacks the guard.
 - HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
-  ask the relay for `os: linux`. RelayRunner picks the runner from the
+  ask the relay for `os: linux`. A box pool may answer that request, so the
+  Fabric's Docker lanes never run on `validate` or `validate-parts`: they run
+  in `validate-docker`, whose relay asks for `github: ubuntu-latest` alone
+  (see `docs/ci/lanes.md`). Recovery keeps them hosted too: `validate-direct`
+  runs on the probe's runner and leaves them out, and `validate-retry` runs
+  them on `ubuntu-latest` when `validate-docker` did not succeed. In
+  `verification.yml` a suite whose lane sets `needs.docker` (`ci-deps-image`,
+  `ci-runner-image`, `dev-cold-loop-gate`, `release-oci-live`) runs in
+  `verify-docker`, whose relay `relay-verify-docker` asks for
+  `github: ubuntu-latest` alone; every other suite runs in `verify` on
+  `relay-verify`, which asks for `os: linux`. Each relay's `if` names the
+  Docker suites, and `scripts/test/local-pool-docker-jobs.test.ts` evaluates
+  those conditions for every suite and fails when a Docker suite reaches a
+  box-answerable relay. RelayRunner picks the runner from the
   **runner order on the RelayRunner dashboard** for this repository (ADR-0183);
   `.hobo/ci.json` remains the in-repo contract for the routing engine and
   replay tests, not the live order source.
@@ -164,8 +177,8 @@ aws-emulator:
   refused every Linux relay job before it started.
 - A relay holds no token (`permissions: {}`).
 - One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
-  in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
-  and `lane` are one pair, and `hobo-ci.yml` calls it once per planned bucket.
+  inside the validation jobs of `hobo-ci.yml`: `relay-validate` answers
+  `validate`, and `relay-validate-parts` answers every `validate-parts` worker.
 - The provider ledger runs on a relay with no inputs and scans workflows whose
   relays ask for `os: linux` or bare relays for usage on metered labels.
   A GitHub-only relay does not trigger a scan.
