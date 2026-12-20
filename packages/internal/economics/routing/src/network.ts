@@ -3,12 +3,12 @@ import {
 	compareProviders,
 	parseDecimal,
 } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import type {
 	Network,
 	Path,
 	Resource,
 } from "./_generated/cue/data_models/types.js";
+import { parseNetwork } from "./manifest.js";
 
 export function quoteNetwork(network: Network, request: ComparisonRequest) {
 	const n = parseNetwork(network);
