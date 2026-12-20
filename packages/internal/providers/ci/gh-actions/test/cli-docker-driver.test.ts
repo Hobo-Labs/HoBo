@@ -505,16 +505,21 @@ describe("cli docker driver abort", () => {
 	});
 
 	it("refuses to start docker once its signal has aborted", async () => {
-		const controller = new AbortController();
-		controller.abort();
-		const driver = createCliDockerDriver({
-			binary: "/nonexistent-docker-binary",
-			env: {},
-			signal: controller.signal,
-		});
-		await expect(driver.start("n", "id")).rejects.toThrow(
-			"docker call aborted",
-		);
+		const dir = mkdtempSync(join(tmpdir(), "fake-docker-aborted-"));
+		try {
+			const controller = new AbortController();
+			controller.abort();
+			const driver = createCliDockerDriver({
+				binary: join(dir, "docker"),
+				env: {},
+				signal: controller.signal,
+			});
+			await expect(driver.start("n", "id")).rejects.toThrow(
+				"docker call aborted",
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 
