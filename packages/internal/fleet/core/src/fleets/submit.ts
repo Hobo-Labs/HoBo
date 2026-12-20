@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { create, fromJson, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	CoordinationMode,
 	ReceiptStatus,

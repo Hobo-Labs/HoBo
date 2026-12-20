@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type KeyBundle,
 	KeyBundleSchema,

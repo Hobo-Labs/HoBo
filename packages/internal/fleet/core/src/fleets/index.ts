@@ -1,4 +1,5 @@
-import { create, equals, toBinary } from "@bufbuild/protobuf";
+import { create, equals } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	FleetListSchema,
 	FleetPolicySchema,

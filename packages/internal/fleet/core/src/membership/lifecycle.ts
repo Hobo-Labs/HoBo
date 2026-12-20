@@ -1,5 +1,6 @@
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import type { EventInput, JsonObject } from "@hobo/core";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	ApprovalMode,
 	type Claim,

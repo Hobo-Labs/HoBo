@@ -1,6 +1,7 @@
-import { clone, create, fromBinary, type Message } from "@bufbuild/protobuf";
+import { clone, create, type Message } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type AuditEntry,
 	AuditEntrySchema,
