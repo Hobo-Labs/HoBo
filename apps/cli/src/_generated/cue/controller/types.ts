@@ -25,6 +25,7 @@ HostedRestore?: HostedRestore
 ManagedRelease?: ManagedRelease
 CdController?: CdController
 ReleasePolicy?: ReleasePolicy
+EnrolledMachineYard?: EnrolledMachineYard
 YardProfile?: YardProfile
 YardAssignment?: YardAssignment
 YardRecord?: YardRecord
@@ -255,6 +256,11 @@ secretVersion: Hash
 stateVersion: Id
 stepId: Id
 windowOpen: boolean
+}
+export interface EnrolledMachineYard {
+keyThumbprint: string
+origin: string
+reconcilerId: string
 }
 export interface YardProfile {
 tenant: Id
