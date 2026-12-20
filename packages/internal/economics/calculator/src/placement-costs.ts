@@ -1,3 +1,4 @@
+import type { ParsedPlacementComparison } from "./_generated/cue/data_models/parse.js";
 import type {
 	PlacementComparison,
 	PlacementTerms,
@@ -20,7 +21,10 @@ import { amount } from "./rates.js";
 
 export type { PlacementComparison, PlacementTerms };
 
-function disqualifications(input: PlacementComparison, terms: PlacementTerms) {
+function disqualifications(
+	input: ParsedPlacementComparison,
+	terms: PlacementTerms,
+) {
 	const missing = (input.requiredFeatures ?? []).filter(
 		(item) => !terms.features?.includes(item),
 	);
@@ -38,7 +42,7 @@ function disqualifications(input: PlacementComparison, terms: PlacementTerms) {
 	].filter((r): r is string => r !== false);
 }
 
-function price(input: PlacementComparison, terms: PlacementTerms) {
+function price(input: ParsedPlacementComparison, terms: PlacementTerms) {
 	const { choice, credit } = terms;
 	const paused = choice === "pause",
 		moving = choice === "move";
@@ -138,7 +142,7 @@ function price(input: PlacementComparison, terms: PlacementTerms) {
 	} as const;
 }
 
-function assess(input: PlacementComparison, terms: PlacementTerms) {
+function assess(input: ParsedPlacementComparison, terms: PlacementTerms) {
 	const reasons = disqualifications(input, terms);
 	const context = {
 		id: terms.id,
@@ -197,7 +201,7 @@ function recommend(
 	} as const;
 }
 
-function modelCost(input: PlacementComparison) {
+function modelCost(input: ParsedPlacementComparison) {
 	const model = input.model;
 	if (!model) return;
 	if (model.kind !== "metered") return { kind: model.kind };
