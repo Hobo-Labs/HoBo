@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
+import { CATALOG } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 
 it("covers the primitive catalog and only advertises exported Rivet mapper paths", () => {
-	const report = describeRivetPrimitiveSupport(CATALOG_ROWS, {});
+	const report = describeRivetPrimitiveSupport(CATALOG, {});
 	expect(report.map(({ kind }) => kind)).toEqual(
-		CATALOG_ROWS.map(({ factory }) => factory),
+		CATALOG.map(({ factory }) => factory),
 	);
 	const manifest = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
