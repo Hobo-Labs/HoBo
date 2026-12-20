@@ -1,4 +1,3 @@
-import { parsePlacementComparison } from "./_generated/cue/data_models/parse.js";
 import type {
 	PlacementComparison,
 	PlacementTerms,
@@ -16,6 +15,7 @@ import {
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
 import { active } from "./funding.js";
+import { parsePlacementComparison } from "./manifest.js";
 import { amount } from "./rates.js";
 
 export type { PlacementComparison, PlacementTerms };

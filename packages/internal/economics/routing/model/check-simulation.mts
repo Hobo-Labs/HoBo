@@ -10,6 +10,9 @@ import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
+const compiledSimulationSource = read("../dist/simulation.js");
+const compiledSolverSource = read("../dist/solver.js");
+
 let verified:
 	| Readonly<{ baselineRank: string; baselineProjection: string }>
 	| undefined;
@@ -112,7 +115,7 @@ export function simulate(snapshots, dwellSeconds) {
     });
 }
 `),
-		parse(read("../dist/simulation.js")),
+		parse(compiledSimulationSource),
 		holes,
 	);
 	const projection =
@@ -150,7 +153,7 @@ export function project(model, choices) {
     };
 }
 `);
-	const implementation = parse(read("../dist/solver.js"));
+	const implementation = parse(compiledSolverSource);
 	for (const [index, part] of projection.statements.entries()) {
 		const statement = implementation.statements[index];
 		ok(statement);
@@ -299,80 +302,6 @@ export function project(model, choices) {
 	console.log(
 		"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
 	);
-	const certificate = ts.createSourceFile(
-		"certify.mts",
-		read("certify.mts"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.TS,
-	);
-	const certificateHoles = new Map<string, ts.Node>();
-	function inspect(node: ts.Node) {
-		if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
-			ok(ts.isBlock(node.parent));
-			const start = node.parent.statements.indexOf(node);
-			const point = node.parent.statements[start + 1];
-			ok(point);
-			bind(
-				parse(String.raw`function numeric(value: string) {
- match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
- const [whole, part = ""] = value.split(".");
- return BigInt(whole ?? "") * $multiplier + BigInt(part.padEnd(4, "0"));
- }
- function point(plan: RoutePlan) {
- ok(Number.isSafeInteger(plan.unavailableBps));
- return {
- cost: numeric(plan.expectedMicros),
- latency: numeric(plan.worstLatencyMs),
- risk: BigInt(plan.unavailableBps),
- };
- }`),
-				parse(`${node.getText()}\n${point.getText()}`),
-				certificateHoles,
-			);
-		}
-		ts.forEachChild(node, inspect);
-	}
-	inspect(certificate);
-	const multiplier = certificateHoles.get("$multiplier")?.getText();
-	ok(multiplier && /^[0-9]+n$/.test(multiplier));
-	const trimming = plan
-		.slice(
-			plan.indexOf("(define-fun keep "),
-			plan.indexOf("(define-fun trimmed "),
-		)
-		.replaceAll("amount", "c")
-		.replace("factor", "trimFactor");
-	const projectionText =
-		decimalTextContext.replace("(= joint (* factor power))", "true") +
-		read("ProjectionText.smt2")
-			.replace("@exponent", exponent)
-			.replace("@trimming", trimming)
-			.replace("@multiplier", multiplier.slice(0, -1));
-	strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
-	for (const [from, to] of [
-		["(distinct e 0)", "false"],
-		["(* consumed 10)", "(* consumed 11)"],
-		["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
-		["(< (+ split i) end)", "(< (+ split i 1) end)"],
-		["(* parsedNext 10000)", "(* parsedNext 1000)"],
-		["(select reader 0) 0", "(select reader 0) 1"],
-		[
-			"(- (printed position) 48)",
-			"(ite lastWhole (- (printed position) 48) 0)",
-		],
-		["(=> (< k 4) (= e 0))", "true"],
-		["(keep 10000)", "false"],
-		["(+ split i)) 48", "(+ split i)) 49"],
-	] as const)
-		strictEqual(
-			run(projectionText.replace(from, to)).split("\n")[1],
-			"sat",
-			from,
-		);
-	console.log(
-		"Canonical route text restores the exact cost and latency coefficients",
-	);
 	const history =
 		proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
 		read("DwellHistory.smt2").replace(
@@ -446,6 +375,74 @@ export function project(model, choices) {
 		);
 	}
 	verifyCertificateScope(run);
+	const certificate = parse(read("certify.mts"));
+	const certificateHoles = new Map<string, ts.Node>();
+	function inspect(node: ts.Node) {
+		if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
+			ok(ts.isBlock(node.parent));
+			const start = node.parent.statements.indexOf(node);
+			const point = node.parent.statements[start + 1];
+			ok(point);
+			bind(
+				parse(String.raw`function numeric(value: string) {
+ match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
+ const [whole, part = ""] = value.split(".");
+ return BigInt(whole ?? "") * $multiplier + BigInt(part.padEnd(4, "0"));
+ }
+ function point(plan: RoutePlan) {
+ ok(Number.isSafeInteger(plan.unavailableBps));
+ return {
+ cost: numeric(plan.expectedMicros),
+ latency: numeric(plan.worstLatencyMs),
+ risk: BigInt(plan.unavailableBps),
+ };
+ }`),
+				parse(`${node.getText()}\n${point.getText()}`),
+				certificateHoles,
+			);
+		}
+		ts.forEachChild(node, inspect);
+	}
+	inspect(certificate);
+	const multiplier = certificateHoles.get("$multiplier")?.getText();
+	ok(multiplier && /^[0-9]+n$/.test(multiplier));
+	const trimming = plan
+		.slice(
+			plan.indexOf("(define-fun keep "),
+			plan.indexOf("(define-fun trimmed "),
+		)
+		.replaceAll("amount", "c")
+		.replace("factor", "trimFactor");
+	const projectionText =
+		decimalTextContext.replace("(= joint (* factor power))", "true") +
+		read("ProjectionText.smt2")
+			.replace("@exponent", exponent)
+			.replace("@trimming", trimming)
+			.replace("@multiplier", multiplier.slice(0, -1));
+	strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
+	for (const [from, to] of [
+		["(distinct e 0)", "false"],
+		["(* consumed 10)", "(* consumed 11)"],
+		["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
+		["(< (+ split i) end)", "(< (+ split i 1) end)"],
+		["(* parsedNext 10000)", "(* parsedNext 1000)"],
+		["(select reader 0) 0", "(select reader 0) 1"],
+		[
+			"(- (printed position) 48)",
+			"(ite lastWhole (- (printed position) 48) 0)",
+		],
+		["(=> (< k 4) (= e 0))", "true"],
+		["(keep 10000)", "false"],
+		["(+ split i)) 48", "(+ split i)) 49"],
+	] as const)
+		strictEqual(
+			run(projectionText.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Canonical route text restores the exact cost and latency coefficients",
+	);
 
 	const rankSource = read("BaselineRank.smt2");
 	const rankProof = rankSource.replace(
