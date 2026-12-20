@@ -793,10 +793,9 @@ output across minor versions. For example, zod 4.6 emits the provider union unde
 A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
 entries such as `vercel>esbuild` move those pins onto a version already in the
 tree, reducing the number of native esbuild binaries in an install.
-The `miniflare>workerd`, `wrangler>workerd` and
-`@alchemy.run/cloudflare-runtime>workerd` overrides name the same workerd
-version; bump all three together, since each extra version adds a workerd
-binary of over 100 MB to every install.
+The `workerd` override pins Miniflare, Wrangler and Alchemy to one runtime
+build. Update that single pin when upgrading the runtime. Each additional
+version adds a binary of over 100 MB to every install.
 `@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
 pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
 so protoplugin does not transpile through it.

@@ -7,7 +7,6 @@ settings:
 overrides:
   '@agentv/core>@github/copilot-sdk': '-'
   '@agentv/core>@openai/codex-sdk': '-'
-  '@alchemy.run/cloudflare-runtime>workerd': 1.20261208.1
   '@bufbuild/protoplugin>typescript': 5.9.3
   '@bytecodealliance/jco>componentize-qjs': 0.6.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
@@ -15,9 +14,7 @@ overrides:
   '@vercel/gatsby-plugin-vercel-builder>esbuild': 0.27.7
   '@vercel/node>esbuild': 0.27.7
   miniflare>sharp: 0.35.5
-  miniflare>workerd: 1.20261208.1
   wrangler>esbuild: 0.28.2
-  wrangler>workerd: 1.20261208.1
   '@vercel/node>path-to-regexp': 6.3.0
   '@vercel/node>undici': 5.29.0
   '@vercel/queue>@vercel/oidc': 3.2.0
@@ -27,6 +24,7 @@ overrides:
   ts-autocode-rewrite: workspace:*
   ts-autocode-training: workspace:*
   vercel>esbuild: 0.27.7
+  workerd: 1.20261208.1
   yaml: 2.9.1
 
 packageExtensionsChecksum: sha256-qvRV3kqs33XseinlQ9tP6hoK6qtmkt2nBMvwM/xLAJc=
