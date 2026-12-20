@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { mergeConfig } from "vitest/config";
-import core from "../../../../scripts/ci/vitest-core.js";
+import core from "../../../../vitest.core.config.ts";
 export default mergeConfig(core, {
 	test: {
 		globalSetup: [

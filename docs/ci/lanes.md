@@ -36,6 +36,10 @@ tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
 Bindle test reaches the same example only through a path it assembles, so it
 declares `@hobo/example-hello-bindle#build` in
 `scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
+`lint:test-deps` fails on an entry whose file no longer reaches another
+package, so remove the entry in the change that removes the reach. The composed
+Rivet fixture has no entry: it fences the bundle it deploys rather than workspace
+`dist/` files.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
@@ -163,7 +167,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     which only GitHub-hosted runners answer. The job reuses the validation
     steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
     `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
-    differ from the planner's, and uploads `validation-part-docker`, which
+    differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
+    unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
     finishes, so in a plan that does not split the Docker lanes run after
     the other lanes rather than beside them.

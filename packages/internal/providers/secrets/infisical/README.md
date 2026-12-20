@@ -50,7 +50,10 @@ take it explicitly.
   `{ signedOut: false, error }` instead of throwing; no call forgets a token
   without that 200 (`test/revoke-retry.model.test.ts` checks every sequence of
   up to three unconfirmed answers, 401, 403, 404, 429, 500, 503, a network
-  error or a timeout, through both calls); `forBinding(binding)` binds the same sign-in to another
+  error or a timeout, through both calls, injected in front of
+  `contracts/pacts/infisical-api.pact.json`, which answers the Universal Auth
+  login and the confirming revoke through `pactBackedTransport`);
+  `forBinding(binding)` binds the same sign-in to another
   project or folder on the same origin. The `hobo-mcp` secret capture uses all
   three for its one-use writer session: a Universal Auth client secret with
   `numUsesLimit: 1` spent by one login, writes to the relay's folder and the
