@@ -128,6 +128,7 @@
 		"@hobo/runtime-oci": "workspace:*",
 		"@hobo/runtime-wasm": "workspace:*",
 		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/identity-secret-store-claim": "workspace:*",
 		"@hobo/data-eventstore-postgres": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/manifest-trust": "workspace:*",

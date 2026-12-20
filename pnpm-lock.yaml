@@ -581,6 +581,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/internal/identity/core
+      '@hobo/identity-secret-store-claim':
+        specifier: workspace:*
+        version: link:../../packages/internal/identity/secret-store-claim
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions

@@ -776,6 +776,13 @@ prints the owner's next steps; it never prints a claim link, a password or a
 token. The attach offer for an Infisical Cloud organization the owner already
 has is planned in the dashboard: the owner creates the projects and identities
 there and `connect` records their ids. No token is read from the environment.
+
+For an auth.md store, `hobo claim open secret-store` starts a fresh claim
+attempt each time it runs and prints the `verification_uri`, the `user_code`
+and the code's own expiry (`data.action` in `--json`). An expired code is
+never shown: run `hobo claim open` again for a new one, any time before the
+claim token expires (the item's deadline).
+
 `hobo claim finalize secret-store` for a self-hosted store deletes HoBo's
 bootstrap identity and passes only when Infisical refuses its token.
 Agents drive this through the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md) skill.
