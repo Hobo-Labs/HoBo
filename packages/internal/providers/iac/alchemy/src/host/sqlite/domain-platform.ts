@@ -16,7 +16,7 @@ import {
 	emptySnapshot,
 	emptyStreamMeta,
 	hostedModels,
-	inRange,
+	type ListRange,
 	type ModelHost,
 	Platform,
 	type PolicyStore,
@@ -36,10 +36,11 @@ import {
 	type ViewStore,
 } from "@alchemy.run/domain/Platform";
 import { VaultError } from "@alchemy.run/domain/VaultError";
-import { compareSequences, sequence } from "@hobo/core/order";
+import { sequence } from "@hobo/core/order";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as MutableList from "effect/MutableList";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -60,7 +61,12 @@ import {
 	type SqliteWorkflowHost,
 	scheduleDueMillis,
 } from "./domain-platform-durable.js";
-import { asNumber, asText, type SqliteDriver } from "./driver.js";
+import {
+	asNumber,
+	asText,
+	type SqliteDriver,
+	type SqliteStatement,
+} from "./driver.js";
 
 export { DomainPersistenceError };
 
@@ -200,9 +206,13 @@ const CheckpointsSchema = Schema.Record(Schema.String, Schema.Finite);
 const decodeEnvelope = Schema.decodeUnknownSync(EnvelopeJson);
 const decodeAccepted = Schema.decodeUnknownSync(AcceptedResultSchema);
 const decodeViewSnapshot = Schema.decodeUnknownSync(ViewSnapshotSchema);
-const decodeViewEntry = Schema.decodeUnknownSync(ViewEntrySchema);
+const decodeViewEntry = Schema.decodeSync(
+	Schema.fromJsonString(ViewEntrySchema),
+);
 const decodeStreamMeta = Schema.decodeUnknownSync(StreamMetaSchema);
-const decodeStreamEntry = Schema.decodeUnknownSync(StreamEntrySchema);
+const decodeStreamEntry = Schema.decodeSync(
+	Schema.fromJsonString(StreamEntrySchema),
+);
 const decodeCheckpoints = Schema.decodeUnknownSync(CheckpointsSchema);
 
 export class DomainAggregateVersionConflictError extends Error {
@@ -236,6 +246,56 @@ export class DomainEventSequenceConflictError extends Error {
 		);
 		this.name = "DomainEventSequenceConflictError";
 	}
+}
+
+function entryReader<Entry>(
+	ascending: SqliteStatement,
+	descending: SqliteStatement,
+	decode: (json: string) => Entry,
+) {
+	return (model: string, name: string, key: string, range?: ListRange) => {
+		const newestFirst = range?.order === "desc";
+		const statement = newestFirst ? descending : ascending;
+		const after =
+			range?.after ?? (newestFirst ? Number.MAX_SAFE_INTEGER + 1 : 0);
+		const limit =
+			range?.limit === undefined
+				? -1
+				: Math.min(
+						Number.MAX_SAFE_INTEGER,
+						Math.max(0, Math.trunc(range.limit) || 0),
+					);
+		return statement
+			.all(model, name, key, after, limit)
+			.map((row) => decode(asText(row.entry_json, "entry_json")));
+	};
+}
+
+function tailEntries<State, Entry>(
+	ref: Effect.Effect<SubscriptionRef.SubscriptionRef<State>>,
+	after: number,
+	read: (cursor: number) => ReadonlyArray<Entry>,
+	seq: (entry: Entry) => number,
+) {
+	return Stream.unwrap(
+		ref.pipe(
+			Effect.map((subscription) =>
+				SubscriptionRef.changes(subscription).pipe(
+					Stream.mapAccum(
+						() => sequence(after),
+						(cursor) => {
+							const entries = read(cursor);
+							const last = entries.at(-1);
+							return [
+								last === undefined ? cursor : sequence(seq(last)),
+								entries,
+							] as const;
+						},
+					),
+				),
+			),
+		),
+	);
 }
 
 function isSqlitePrimaryKeyConflict(cause: unknown): boolean {
@@ -294,8 +354,14 @@ export function createSqliteDomainPlatform(
 	const insertViewEntryStmt = driver.prepare(
 		"INSERT OR REPLACE INTO domain_view_entries (model_name, view_name, view_key, seq, entry_json) VALUES (?, ?, ?, ?, ?)",
 	);
-	const loadViewEntriesStmt = driver.prepare(
-		"SELECT entry_json FROM domain_view_entries WHERE model_name = ? AND view_name = ? AND view_key = ? ORDER BY seq ASC",
+	const readViewEntries = entryReader(
+		driver.prepare(
+			"SELECT entry_json FROM domain_view_entries WHERE model_name = ? AND view_name = ? AND view_key = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+		),
+		driver.prepare(
+			"SELECT entry_json FROM domain_view_entries WHERE model_name = ? AND view_name = ? AND view_key = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
+		),
+		decodeViewEntry,
 	);
 	const loadStreamStmt = driver.prepare(
 		"SELECT meta_json FROM domain_streams WHERE model_name = ? AND stream_name = ? AND stream_key = ?",
@@ -306,8 +372,14 @@ export function createSqliteDomainPlatform(
 	const insertStreamEntryStmt = driver.prepare(
 		"INSERT OR REPLACE INTO domain_stream_entries (model_name, stream_name, stream_key, seq, entry_json) VALUES (?, ?, ?, ?, ?)",
 	);
-	const loadStreamEntriesStmt = driver.prepare(
-		"SELECT entry_json FROM domain_stream_entries WHERE model_name = ? AND stream_name = ? AND stream_key = ? ORDER BY seq ASC",
+	const readStreamEntries = entryReader(
+		driver.prepare(
+			"SELECT entry_json FROM domain_stream_entries WHERE model_name = ? AND stream_name = ? AND stream_key = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+		),
+		driver.prepare(
+			"SELECT entry_json FROM domain_stream_entries WHERE model_name = ? AND stream_name = ? AND stream_key = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
+		),
+		decodeStreamEntry,
 	);
 	const loadProjectionStmt = driver.prepare(
 		"SELECT checkpoints_json, processed_position FROM domain_projections WHERE model_name = ? AND projection_name = ? AND projection_key = ?",
@@ -485,44 +557,38 @@ export function createSqliteDomainPlatform(
 				const persistAggregate = makePersistAggregateTransaction(modelName);
 				let outboxBootDrained = false;
 				const inFlightOutboxIds = new Set<number>();
-				const pendingDeliveries: Array<{
+				const pendingDeliveries = MutableList.make<{
 					readonly delivery: Delivery;
 					readonly outboxId: number | undefined;
 					readonly deliver: (delivery: Delivery) => Effect.Effect<void>;
-				}> = [];
+				}>();
 				let drainingDeliveries = false;
-				const drainDeliveryQueue: Effect.Effect<void> = Effect.suspend(() => {
-					if (drainingDeliveries) {
-						return Effect.void;
+				const drainDeliveryQueue = Effect.gen(function* () {
+					while (pendingDeliveries.length > 0) {
+						const next = MutableList.take(pendingDeliveries);
+						if (next === MutableList.Empty) break;
+						yield* deliverKeepingStaged(next.deliver, next.delivery).pipe(
+							Effect.flatMap((delivered) =>
+								delivered && next.outboxId !== undefined
+									? outbox.dropStaged(modelName, [next.outboxId])
+									: Effect.void,
+							),
+							Effect.ensuring(
+								Effect.sync(() => {
+									if (next.outboxId !== undefined) {
+										inFlightOutboxIds.delete(next.outboxId);
+									}
+								}),
+							),
+						);
 					}
-					drainingDeliveries = true;
-					return Effect.gen(function* () {
-						while (pendingDeliveries.length > 0) {
-							const next = pendingDeliveries.shift();
-							if (next === undefined) break;
-							yield* deliverKeepingStaged(next.deliver, next.delivery).pipe(
-								Effect.flatMap((delivered) =>
-									delivered && next.outboxId !== undefined
-										? outbox.dropStaged(modelName, [next.outboxId])
-										: Effect.void,
-								),
-								Effect.ensuring(
-									Effect.sync(() => {
-										if (next.outboxId !== undefined) {
-											inFlightOutboxIds.delete(next.outboxId);
-										}
-									}),
-								),
-							);
-						}
-					}).pipe(
-						Effect.ensuring(
-							Effect.sync(() => {
-								drainingDeliveries = false;
-							}),
-						),
-					);
-				});
+				}).pipe(
+					Effect.ensuring(
+						Effect.sync(() => {
+							drainingDeliveries = false;
+						}),
+					),
+				);
 				const deliverStagedOutbox = (
 					deliveries: ReadonlyArray<Delivery>,
 					stagedOutbox: ReadonlyArray<number>,
@@ -532,18 +598,21 @@ export function createSqliteDomainPlatform(
 						for (let index = 0; index < deliveries.length; index += 1) {
 							const delivery = deliveries[index];
 							if (delivery === undefined) continue;
-							pendingDeliveries.push({
+							MutableList.append(pendingDeliveries, {
 								delivery,
 								outboxId: stagedOutbox[index],
 								deliver,
 							});
 						}
+						if (drainingDeliveries || pendingDeliveries.length === 0)
+							return Effect.void;
+						drainingDeliveries = true;
 						return drainDeliveryQueue;
 					});
 				const host: ModelHost = {
 					aggregate: (_aggregate, kit) =>
 						Effect.gen(function* () {
-							const lock = Semaphore.makeUnsafe(1);
+							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const versions = new Map<
 								string,
 								SubscriptionRef.SubscriptionRef<number>
@@ -630,7 +699,7 @@ export function createSqliteDomainPlatform(
 									let ownedOutboxIds: ReadonlyArray<number> = [];
 									let handedOff = false;
 									return yield* Effect.gen(function* () {
-										const committed = yield* lock.withPermits(1)(
+										const committed = yield* withLock(
 											Effect.gen(function* () {
 												const existingReceiptRow = loadReceiptStmt.get(
 													modelName,
@@ -828,7 +897,7 @@ export function createSqliteDomainPlatform(
 							const store: AggregateStore = {
 								send: commit,
 								schedule: (instanceId, name, command, meta, due) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.suspend(() => {
 											const existing = scheduleStore.load(
 												modelName,
@@ -882,7 +951,7 @@ export function createSqliteDomainPlatform(
 										}),
 									),
 								unschedule: (instanceId, name) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.suspend<
 											void,
 											AlreadyExecuted | AlreadyCancelled | NotScheduled,
@@ -943,35 +1012,18 @@ export function createSqliteDomainPlatform(
 										),
 									),
 								tail: (instanceId, after) =>
-									Stream.unwrap(
-										versionRefOf(instanceId).pipe(
-											Effect.map((ref) => {
-												let last = after;
-												return SubscriptionRef.changes(ref).pipe(
-													Stream.flatMap(() => {
-														const fresh = readEvents(instanceId).filter(
-															(entry) =>
-																compareSequences(
-																	sequence(entry.envelope.seq),
-																	sequence(last),
-																) > 0,
-														);
-														const lastFresh = fresh[fresh.length - 1];
-														if (lastFresh !== undefined) {
-															last = lastFresh.envelope.seq;
-														}
-														return Stream.fromIterable(fresh);
-													}),
-												);
-											}),
-										),
+									tailEntries(
+										versionRefOf(instanceId),
+										after,
+										(cursor) => readEvents(instanceId, cursor),
+										(entry) => entry.envelope.seq,
 									),
 								seed: (instanceId, events) =>
 									Effect.gen(function* () {
 										let ownedOutboxIds: ReadonlyArray<number> = [];
 										let handedOff = false;
 										yield* Effect.gen(function* () {
-											const seeded = yield* lock.withPermits(1)(
+											const seeded = yield* withLock(
 												Effect.gen(function* () {
 													const current = readAggregate(instanceId);
 													const result = yield* kit.seed({
@@ -1025,7 +1077,7 @@ export function createSqliteDomainPlatform(
 
 					view: (_view, kit) =>
 						Effect.sync(() => {
-							const lock = Semaphore.makeUnsafe(1);
+							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const refs = new Map<
 								string,
 								SubscriptionRef.SubscriptionRef<StoredViewSnapshot>
@@ -1039,14 +1091,11 @@ export function createSqliteDomainPlatform(
 								);
 							};
 
-							const readEntries = (key: string): ViewEntry[] =>
-								loadViewEntriesStmt
-									.all(modelName, kit.name, key)
-									.map((row) =>
-										decodeViewEntry(
-											JSON.parse(asText(row.entry_json, "entry_json")),
-										),
-									);
+							const readEntries = (
+								key: string,
+								range?: ListRange,
+							): ViewEntry[] =>
+								readViewEntries(modelName, kit.name, key, range);
 
 							const snapshotRefOf = (key: string) =>
 								Effect.suspend(() => {
@@ -1063,7 +1112,7 @@ export function createSqliteDomainPlatform(
 
 							const store: ViewStore = {
 								receive: (key, deliveries) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.gen(function* () {
 											const current = readSnapshot(key);
 											const applied = yield* kit.apply(
@@ -1097,9 +1146,12 @@ export function createSqliteDomainPlatform(
 											if (ref !== undefined) {
 												yield* SubscriptionRef.set(ref, applied.snapshot);
 											}
-											for (const downstream of applied.downstream) {
-												yield* kit.deliver(downstream);
-											}
+											if (applied.downstream.length === 0) return;
+											yield* Effect.forEach(
+												applied.downstream,
+												(delivery) => kit.deliver(delivery),
+												{ discard: true },
+											);
 											yield* outbox.dropStaged(modelName, stagedOutbox);
 										}),
 									),
@@ -1111,28 +1163,13 @@ export function createSqliteDomainPlatform(
 										),
 									),
 								list: (key, range) =>
-									Effect.sync(() => inRange(readEntries(key), range)),
+									Effect.sync(() => readEntries(key, range)),
 								tail: (key, after) =>
-									Stream.unwrap(
-										snapshotRefOf(key).pipe(
-											Effect.map((ref) => {
-												let last = after;
-												return SubscriptionRef.changes(ref).pipe(
-													Stream.flatMap(() => {
-														const fresh = readEntries(key).filter(
-															(entry) =>
-																compareSequences(
-																	sequence(entry.seq),
-																	sequence(last),
-																) > 0,
-														);
-														const lastFresh = fresh[fresh.length - 1];
-														if (lastFresh !== undefined) last = lastFresh.seq;
-														return Stream.fromIterable(fresh);
-													}),
-												);
-											}),
-										),
+									tailEntries(
+										snapshotRefOf(key),
+										after,
+										(cursor) => readEntries(key, { after: cursor }),
+										(entry) => entry.seq,
 									),
 							};
 							return store;
@@ -1140,17 +1177,16 @@ export function createSqliteDomainPlatform(
 
 					policy: (_policy, kit) =>
 						Effect.sync(() => {
-							const lock = Semaphore.makeUnsafe(1);
+							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const store: PolicyStore = {
-								receive: (delivery: Delivery) =>
-									lock.withPermits(1)(kit.run(delivery)),
+								receive: (delivery: Delivery) => withLock(kit.run(delivery)),
 							};
 							return store;
 						}),
 
 					projection: (_projection, kit) =>
 						Effect.sync(() => {
-							const lock = Semaphore.makeUnsafe(1);
+							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const readCheckpoints = (key: string) => {
 								const row = loadProjectionStmt.get(modelName, kit.name, key);
 								if (row === undefined) {
@@ -1167,7 +1203,7 @@ export function createSqliteDomainPlatform(
 							};
 							const store: ProjectionStore = {
 								receive: (delivery) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.gen(function* () {
 											const checkpoints = readCheckpoints(delivery.key);
 											const prev = checkpoints[delivery.source] ?? 0;
@@ -1205,7 +1241,7 @@ export function createSqliteDomainPlatform(
 
 					stream: (_stream, kit) =>
 						Effect.sync(() => {
-							const lock = Semaphore.makeUnsafe(1);
+							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const refs = new Map<
 								string,
 								SubscriptionRef.SubscriptionRef<StreamMeta>
@@ -1219,14 +1255,11 @@ export function createSqliteDomainPlatform(
 								);
 							};
 
-							const readEntries = (key: string): StreamEntry[] =>
-								loadStreamEntriesStmt
-									.all(modelName, kit.name, key)
-									.map((row) =>
-										decodeStreamEntry(
-											JSON.parse(asText(row.entry_json, "entry_json")),
-										),
-									);
+							const readEntries = (
+								key: string,
+								range?: ListRange,
+							): StreamEntry[] =>
+								readStreamEntries(modelName, kit.name, key, range);
 
 							const metaRefOf = (key: string) =>
 								Effect.suspend(() => {
@@ -1243,7 +1276,7 @@ export function createSqliteDomainPlatform(
 
 							const store: StreamStore = {
 								append: (key, write) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.gen(function* () {
 											const current = readMeta(key);
 											const { meta, appends } = admitStreamWrite(
@@ -1293,7 +1326,7 @@ export function createSqliteDomainPlatform(
 										}),
 									),
 								advance: (key, handled) =>
-									lock.withPermits(1)(
+									withLock(
 										Effect.gen(function* () {
 											const current = readMeta(key);
 											const nextMeta = advanceStreamMeta(current, handled);
@@ -1317,28 +1350,13 @@ export function createSqliteDomainPlatform(
 										),
 									),
 								list: (key, range) =>
-									Effect.sync(() => inRange(readEntries(key), range)),
+									Effect.sync(() => readEntries(key, range)),
 								tail: (key, after) =>
-									Stream.unwrap(
-										metaRefOf(key).pipe(
-											Effect.map((ref) => {
-												let last = after;
-												return SubscriptionRef.changes(ref).pipe(
-													Stream.flatMap(() => {
-														const fresh = readEntries(key).filter(
-															(entry) =>
-																compareSequences(
-																	sequence(entry.seq),
-																	sequence(last),
-																) > 0,
-														);
-														const lastFresh = fresh[fresh.length - 1];
-														if (lastFresh !== undefined) last = lastFresh.seq;
-														return Stream.fromIterable(fresh);
-													}),
-												);
-											}),
-										),
+									tailEntries(
+										metaRefOf(key),
+										after,
+										(cursor) => readEntries(key, { after: cursor }),
+										(entry) => entry.seq,
 									),
 							};
 							return store;

@@ -35,6 +35,7 @@ export class RunnerReleaseFailed extends Domain.Rejection(
 	},
 ) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class RunnerBackend extends Domain.ExternalSystem("RunnerBackend", {
 	provisionRunner: {
 		args: {

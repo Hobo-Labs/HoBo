@@ -64,9 +64,8 @@ export function createHoboClusterDatabaseLayer(
 	});
 }
 
-export function createHoboClusterProviders() {
-	return ClusterProviders.providers();
-}
+export { providers as createHoboClusterProviders } from "@alchemy.run/effect-cluster/Providers";
+export const hoboClusterProviders = ClusterProviders.providers();
 
 export function describeFleetClusterTopology(
 	input: FleetClusterTopologyInput,

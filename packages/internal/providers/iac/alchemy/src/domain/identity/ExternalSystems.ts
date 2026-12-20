@@ -38,6 +38,7 @@ export class IssuerSessionInvalid extends Domain.Rejection(
 	},
 ) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class OwnerVaultPort extends Domain.ExternalSystem("OwnerVaultPort", {
 	verifyKeyLocator: {
 		args: {
@@ -67,6 +68,7 @@ export class OwnerVaultPort extends Domain.ExternalSystem("OwnerVaultPort", {
 	},
 }) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class BetterAuthIssuerPort extends Domain.ExternalSystem(
 	"BetterAuthIssuerPort",
 	{
