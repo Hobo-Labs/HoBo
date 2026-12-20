@@ -23,6 +23,9 @@ packages without one continue using the root template.
 
 Only protoc may compile descriptors. Only protoc-gen-es may emit TypeScript
 bindings. Use the repository CUE version for validation and the Go integration.
+If the cached CUE executable fails its version check, validation stops and
+the cache stays intact. Run `mise install` and put the pinned CUE on PATH.
+
 A replacement must consistently beat the incumbent on the same repository
 inputs with warmups, alternating order, repeated medians and all conversions
 included. Verify generated source parity, invalid input diagnostics, wire
