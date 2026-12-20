@@ -260,3 +260,9 @@ bundles them as `deploy/secret-store.binding.json`, removed once the build is
 staged. They are never Vercel variables and are never committed. Without the
 owner's store session `hobo cd up` stops with
 `HOBO_CD_UP_STORE_SESSION_REQUIRED`.
+
+## Shared test fixtures
+
+The device-flow spec takes the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account`, a declared dependency, never
+through a relative path into another package.
