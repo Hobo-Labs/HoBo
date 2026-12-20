@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { accessSync, constants, mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -339,6 +339,30 @@ export async function runPnpmInstall(
 	return finalStatus;
 }
 
+export type LockfileReader = (path: string) => string | undefined;
+
+const readLockfile: LockfileReader = (path) => {
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		return undefined;
+	}
+};
+
+export function committedLockfileIssue(
+	args: readonly string[],
+	root: string,
+	read: LockfileReader = readLockfile,
+): string | undefined {
+	if (args.includes("--filter") || args.includes("--lockfile-only"))
+		return undefined;
+	const committed = read(join(root, "pnpm-lock.yaml"));
+	const installed = read(join(root, "node_modules", ".pnpm", "lock.yaml"));
+	if (committed === undefined || installed === undefined) return undefined;
+	if (committed === installed) return undefined;
+	return "pnpm-lock.yaml is not in the form pnpm writes: it differs from node_modules/.pnpm/lock.yaml after a full install. Run pnpm install --lockfile-only --offline and commit the result.";
+}
+
 export async function installWithPluginTools(
 	planned: readonly string[],
 	install: () => Promise<number>,
@@ -427,9 +451,14 @@ if (
 				console.warn(`Full workspace install: ${String(error)}`);
 			}
 		}
-		process.exitCode = await installWithPluginTools(lanes, () =>
+		const status = await installWithPluginTools(lanes, () =>
 			runPnpmInstall(args),
 		);
+		const lockfileIssue =
+			status === 0 ? committedLockfileIssue(args, process.cwd()) : undefined;
+		if (lockfileIssue !== undefined)
+			console.error(`::error title=hobo-ci-lockfile-form::${lockfileIssue}`);
+		process.exitCode = lockfileIssue === undefined ? status : 1;
 	} catch (error) {
 		console.error(
 			errorText(error instanceof Error ? error : new Error(String(error))),
